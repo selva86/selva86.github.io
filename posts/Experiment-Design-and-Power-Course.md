@@ -47,11 +47,11 @@ Which test the metric itself dictates: a difference in means, a difference in pr
 
 [Start Lesson 3: Choosing the Test for an Experiment Metric](Choosing-the-Test-for-an-Experiment-Metric.html)
 
-### Lesson 4: Type I error, type II error and power
+### Lesson 4: Type I Error, Type II Error and Power
 
 The three quantities every design trades against each other, built by simulation rather than asserted, so the reader can see power rise as the sample grows.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Type I Error, Type II Error and Power](Type-I-Error-Type-II-Error-and-Power.html)
 
 ### Lesson 5: Power analysis by simulation
 
