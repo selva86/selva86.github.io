@@ -41,11 +41,11 @@ User, session, device or cluster. The same dataset analysed at two units gives t
 
 [Start Lesson 2: Randomisation Units](Randomisation-Units.html)
 
-### Lesson 3: Choosing the test for an experiment metric
+### Lesson 3: Choosing the Test for an Experiment Metric
 
 Which test the metric itself dictates: a difference in means, a difference in proportions, or a rate per user, with Welch rather than Student as the default and a permutation test as the fallback when nothing holds.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Choosing the Test for an Experiment Metric](Choosing-the-Test-for-an-Experiment-Metric.html)
 
 ### Lesson 4: Type I error, type II error and power
 
