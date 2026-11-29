@@ -35,11 +35,11 @@ One experiment walked from question to decision in a single lesson, so the whole
 
 [Start Lesson 1: An A/B Test, End to End](An-A-B-Test-End-to-End.html)
 
-### Lesson 2: Randomisation units
+### Lesson 2: Randomisation Units
 
 User, session, device or cluster. The same dataset analysed at two units gives two answers, which is the lesson.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Randomisation Units](Randomisation-Units.html)
 
 ### Lesson 3: Choosing the test for an experiment metric
 
