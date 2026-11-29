@@ -29,11 +29,11 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: An A/B test end to end
+### Lesson 1: An A/B Test, End to End
 
 One experiment walked from question to decision in a single lesson, so the whole loop is visible before any part of it is examined closely.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: An A/B Test, End to End](An-A-B-Test-End-to-End.html)
 
 ### Lesson 2: Randomisation units
 
