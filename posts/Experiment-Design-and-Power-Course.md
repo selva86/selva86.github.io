@@ -53,11 +53,11 @@ The three quantities every design trades against each other, built by simulation
 
 [Start Lesson 4: Type I Error, Type II Error and Power](Type-I-Error-Type-II-Error-and-Power.html)
 
-### Lesson 5: Power analysis by simulation
+### Lesson 5: Power Analysis by Simulation
 
 Simulating the design you will actually run, with the real metric and its real variance, instead of a formula for a design nobody runs.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Power Analysis by Simulation](Power-Analysis-by-Simulation.html)
 
 ### Lesson 6: Minimum detectable effect
 
