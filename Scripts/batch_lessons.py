@@ -550,6 +550,37 @@ def run_claude_resilient(cli, prompt, timeout, label):
         attempt += 1
 
 
+def _push(label):
+    """Push, then say what actually happened.
+
+    Both sync steps used to run `git push` and print "committed and pushed"
+    without ever looking at its exit code. On 2026-11-30 an SSL handshake
+    failure left the roadmap-sync commit sitting unpushed while the log said it
+    had gone out, and the batch still ended clean: local and origin silently
+    disagreed for hours, and the next run would have built on a branch the
+    remote had never seen.
+
+    The commit itself is safe either way, so only the push needs repeating. One
+    retry covers the transient case, which is what this was; anything that
+    survives the retry is reported loudly enough to act on, and names the
+    recovery, because by then nobody is watching the log live.
+    """
+    env = dict(os.environ, GIT_TERMINAL_PROMPT='0')
+    for attempt in (1, 2):
+        p = subprocess.run(['git', 'push', 'origin', 'HEAD'], cwd=ROOT,
+                           capture_output=True, text=True, env=env)
+        if p.returncode == 0:
+            print('  %s committed and pushed' % label, flush=True)
+            return True
+        tail = ((p.stderr or '') + (p.stdout or '')).strip().splitlines()
+        print('  %s COMMITTED BUT PUSH FAILED (attempt %d, exit %d): %s'
+              % (label, attempt, p.returncode, tail[-1][:200] if tail else '(no output)'),
+              flush=True)
+    print('  %s: the commit is safe locally. Push it by hand before merging, '
+          'or the next run builds on a branch origin has never seen.' % label, flush=True)
+    return False
+
+
 CATALOG_FILES = ['courses.json', 'functions/_data/pro-lessons.json',
                  'functions/_data/exercise-manifest.json']
 
@@ -574,8 +605,7 @@ def sync():
                         + (', course landings' if landings else ''),
                         '--'] + files, cwd=ROOT, capture_output=True, text=True)
     if r.returncode == 0:
-        subprocess.run(['git', 'push', 'origin', 'HEAD'], cwd=ROOT)
-        print('  catalog sync committed and pushed', flush=True)
+        _push('catalog sync')
     else:
         print('  catalog sync commit FAILED: %s' % (r.stderr or r.stdout).strip()[-300:], flush=True)
 
@@ -619,8 +649,7 @@ def refresh_roadmap():
                         'Roadmap sync: rebuild /roadmap/v2 from the lesson catalog',
                         '--', ROADMAP_GLOB], cwd=ROOT, capture_output=True, text=True)
     if c.returncode == 0:
-        subprocess.run(['git', 'push', 'origin', 'HEAD'], cwd=ROOT)
-        print('  roadmap sync committed and pushed', flush=True)
+        _push('roadmap sync')
     else:
         print('  roadmap sync commit FAILED: %s' % (c.stderr or c.stdout).strip()[-300:], flush=True)
 
