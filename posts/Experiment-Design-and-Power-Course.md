@@ -59,11 +59,11 @@ Simulating the design you will actually run, with the real metric and its real v
 
 [Start Lesson 5: Power Analysis by Simulation](Power-Analysis-by-Simulation.html)
 
-### Lesson 6: Minimum detectable effect
+### Lesson 6: Minimum Detectable Effect
 
 The smallest effect worth shipping, chosen as a product decision first and then converted into a sample size.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: Minimum Detectable Effect](Minimum-Detectable-Effect.html)
 
 ### Lesson 7: Sample size and test duration
 
