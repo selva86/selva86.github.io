@@ -104,7 +104,7 @@ def render_masthead(active):
 
 def render_scripts(page_js=None):
     parts = [ANALYTICS,
-             '  <script defer src="/www/auth-hydrate.js?v=16"></script>',
+             '  <script defer src="/www/auth-hydrate.js?v=17"></script>',
              '  <script defer src="/www/signin-modal.js?v=1"></script>',
              '  <script defer src="/www/sections-v3.js?v=2"></script>',
              '  <script defer src="/www/site-nav.js?v=9"></script>',

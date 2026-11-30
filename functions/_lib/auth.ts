@@ -112,7 +112,6 @@ async function getJwks(env: AuthEnv): Promise<JwksKey[]> {
 
 // ===== ES256 verify =====
 async function verifyES256(
-  token: string,
   headerB64: string,
   payloadB64: string,
   signatureB64: string,
@@ -188,7 +187,7 @@ export async function verifyJWT(token: string, env: AuthEnv): Promise<JWTPayload
     let payload: JWTPayload | null = null;
 
     if (header.alg === "ES256") {
-      payload = await verifyES256(token, headerB64, payloadB64, signatureB64, header.kid, env);
+      payload = await verifyES256(headerB64, payloadB64, signatureB64, header.kid, env);
     } else if (header.alg === "HS256") {
       if (!env.SUPABASE_JWT_SECRET) {
         console.warn("[auth] HS256 token received but SUPABASE_JWT_SECRET not configured");
