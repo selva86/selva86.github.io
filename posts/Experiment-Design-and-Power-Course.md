@@ -29,35 +29,35 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: An A/B test end to end
+### Lesson 1: An A/B Test, End to End
 
 One experiment walked from question to decision in a single lesson, so the whole loop is visible before any part of it is examined closely.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: An A/B Test, End to End](An-A-B-Test-End-to-End.html)
 
-### Lesson 2: Randomisation units
+### Lesson 2: Randomisation Units
 
 User, session, device or cluster. The same dataset analysed at two units gives two answers, which is the lesson.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Randomisation Units](Randomisation-Units.html)
 
-### Lesson 3: Choosing the test for an experiment metric
+### Lesson 3: Choosing the Test for an Experiment Metric
 
 Which test the metric itself dictates: a difference in means, a difference in proportions, or a rate per user, with Welch rather than Student as the default and a permutation test as the fallback when nothing holds.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Choosing the Test for an Experiment Metric](Choosing-the-Test-for-an-Experiment-Metric.html)
 
-### Lesson 4: Type I error, type II error and power
+### Lesson 4: Type I Error, Type II Error and Power
 
 The three quantities every design trades against each other, built by simulation rather than asserted, so the reader can see power rise as the sample grows.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Type I Error, Type II Error and Power](Type-I-Error-Type-II-Error-and-Power.html)
 
-### Lesson 5: Power analysis by simulation
+### Lesson 5: Power Analysis by Simulation
 
 Simulating the design you will actually run, with the real metric and its real variance, instead of a formula for a design nobody runs.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Power Analysis by Simulation](Power-Analysis-by-Simulation.html)
 
 ### Lesson 6: Minimum detectable effect
 
