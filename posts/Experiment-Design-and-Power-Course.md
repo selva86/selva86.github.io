@@ -77,11 +77,11 @@ Exposure raised in phases, trading speed against quality and risk, and what each
 
 [Start Lesson 8: Ramping and Staged Rollout](Ramping-and-Staged-Rollout.html)
 
-### Lesson 9: Overlapping experiments, layers and collisions
+### Lesson 9: Overlapping Experiments, Layers and Collisions
 
 Running hundreds of tests at once without them contaminating each other: hashing users into independent layers, what a collision looks like in the data, and the holdback that measures the whole portfolio.
 
-Lesson 9 is coming soon.
+[Start Lesson 9: Overlapping Experiments, Layers and Collisions](Overlapping-Experiments-Layers-and-Collisions.html)
 
 ### Lesson 10: Pre-registration and the analysis plan
 
