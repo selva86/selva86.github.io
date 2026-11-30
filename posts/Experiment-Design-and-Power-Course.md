@@ -83,11 +83,11 @@ Running hundreds of tests at once without them contaminating each other: hashing
 
 [Start Lesson 9: Overlapping Experiments, Layers and Collisions](Overlapping-Experiments-Layers-and-Collisions.html)
 
-### Lesson 10: Pre-registration and the analysis plan
+### Lesson 10: Pre-Registration and the Analysis Plan
 
 Writing the analysis down before the data, and counting the degrees of freedom that closes.
 
-Lesson 10 is coming soon.
+[Start Lesson 10: Pre-Registration and the Analysis Plan](Pre-Registration-and-the-Analysis-Plan.html)
 
 ### Lesson 11: Experiment design quiz
 
