@@ -37,7 +37,8 @@
       var p = PALS[pal], t = THEMES[theme];
       var pre = 'library(ggplot2)\n' + u.rdf(data, [{ name: xlab, key: 'x' }, { name: ylab, key: 'y' }]) + '\n';
       if (pal === 'cb') pre += 'okabe_ito <- c("#E69F00", "#56B4E9", "#009E73", "#0072B2", "#D55E00")\n';
-      return pre + '\nggplot(df, aes(' + xlab + ', ' + ylab + ', fill = ' + xlab + ')) +\n  geom_col() +\n  ' + p.code + ' +\n  ' + t.label + '()';
+      var xr = u.rn(xlab), yr = u.rn(ylab);
+      return pre + '\nggplot(df, aes(' + xr + ', ' + yr + ', fill = ' + xr + ')) +\n  geom_col() +\n  ' + p.code + ' +\n  ' + t.label + '()';
     }
     function render() {
       var t = THEMES[theme], p = PALS[pal];

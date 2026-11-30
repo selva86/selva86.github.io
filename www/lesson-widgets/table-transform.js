@@ -24,11 +24,57 @@
     var delRows = {}; before.rows.forEach(function (r, i) { if (!afterKeys[JSON.stringify(r)]) delRows[i] = 1; });
     var nDel = Object.keys(delRows).length, nAddCol = Object.keys(addCols).length, nDropCol = Object.keys(dropCols).length, nAddRow = Math.max(0, after.rows.length - (before.rows.length - nDel));
 
+    // The frame has to be named what the author's code calls it. This widget used to
+    // hardcode `df` while the code said `sales %>% ...`, so it built a frame nobody
+    // referenced and died on "object 'sales' not found" the first time anyone pressed
+    // Run. Neither publish gate catches that: both read the lesson's literal ```r
+    // fences, and widget code does not exist until a browser mounts the widget.
+    //
+    // Only unambiguous shapes count, in this order: a `data =` argument, a symbol at
+    // the head of a pipe, a symbol being subset, $-access, and a data-first verb's
+    // first argument. For the two shapes a mere COLUMN could also occupy (pipe head
+    // and subset head) a name that is one of this table's own columns is rejected:
+    // there the code is working on a column, not the frame, and naming the frame
+    // after it would turn a clear error into a plausible wrong answer. `$` and a
+    // data-first verb's first argument can only ever be the frame, so they stand.
+    var COL_AMBIGUOUS = { 1: 1, 2: 1 };
+    function frameName() {
+      var pats = [
+        /\bdata\s*=\s*([A-Za-z.][\w.]*)/,
+        /(?:^|\n)\s*([A-Za-z.][\w.]*)\s*(?:%>%|\|>)/,
+        /(?:^|\n)\s*([A-Za-z.][\w.]*)\s*\[/,
+        /([A-Za-z.][\w.]*)\$/,
+        /\b(?:filter|select|mutate|transmute|arrange|summarise|summarize|count|tally|distinct|group_by|ungroup|slice|rename|relocate|pull|drop_na|pivot_longer|pivot_wider|separate|unite|left_join|inner_join|right_join|full_join|semi_join|anti_join)\s*\(\s*([A-Za-z.][\w.]*)\s*[,)]/
+      ];
+      for (var i = 0; i < pats.length; i++) {
+        var m = pats[i].exec(code);
+        if (!m || m[1] === 'library') continue;
+        if (COL_AMBIGUOUS[i] && before.cols.indexOf(m[1]) >= 0) continue;
+        return m[1];
+      }
+      return 'df';
+    }
+    // A single-argument `[` holding a comparison is data.table syntax, not base R:
+    // on a plain data.frame `sales[shop == "Austin"]` is a column selection and dies
+    // on "object 'shop' not found". Same for the `.(...)` j-expression. These lessons
+    // teach data.table, so the frame has to BE one.
+    function isDataTable(frame) {
+      if (/:=|setDT|\.SD|\.N\b|as\.data\.table|data\.table/.test(code)) return true;
+      if (/(?:DT|_dt)$/.test(frame)) return true;
+      var m = /(?:^|\n)\s*[A-Za-z.][\w.]*\s*\[([^\]]*)\]/.exec(code);
+      if (m && /==|%in%|<=|>=|<|>|\.\s*\(/.test(m[1])) return true;
+      return /\[\s*,\s*\.\s*\(/.test(code);
+    }
     // Self-contained, runnable: library + the data frame built inline + the verb.
     function ttCode() {
-      var dt = /:=|setDT|\.SD|data\.table/.test(code);
-      var lib = dt ? 'library(data.table)\nsetDTthreads(1)\n' : 'library(dplyr)\n';
-      return lib + u.rdfCR('df', before.cols, before.rows) + '\n\n' + code;
+      var frame = frameName();
+      var dt = isDataTable(frame);
+      var base = dt ? ['data.table'] : ['dplyr'];
+      if (dt && (/%>%|\|>/.test(code) || /\b(?:filter|select|mutate|arrange|summarise|count)\s*\(/.test(code))) base.push('dplyr');
+      var head = u.rlibs(code, base);
+      if (dt) head += 'setDTthreads(1)\n';
+      return head + u.rdfCR(frame, before.cols, before.rows) +
+        (dt ? '\nsetDT(' + frame + ')' : '') + '\n\n' + code;
     }
     var wrap = document.createElement('div');
     wrap.style.cssText = 'font-family:IBM Plex Sans,system-ui,sans-serif';

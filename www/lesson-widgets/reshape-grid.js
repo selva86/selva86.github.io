@@ -33,10 +33,11 @@
     function rsCode(form) {
       if (form === 'long') {
         return 'library(tidyr)\n' + u.rdfCR('df', wide.cols, wide.rows) + '\n\n' +
-          'pivot_longer(df, cols = -' + idCols.join(', -') + ', names_to = "' + namesTo + '", values_to = "' + valuesTo + '")';
+          'pivot_longer(df, cols = -' + idCols.map(function (c) { return u.rn(c); }).join(', -') +
+          ', names_to = "' + namesTo + '", values_to = "' + valuesTo + '")';
       }
       return 'library(tidyr)\n' + u.rdfCR('long', longCols, longRows) + '\n\n' +
-        'pivot_wider(long, names_from = ' + namesTo + ', values_from = ' + valuesTo + ')';
+        'pivot_wider(long, names_from = ' + u.rn(namesTo) + ', values_from = ' + u.rn(valuesTo) + ')';
     }
     function render(form) {
       if (form === 'wide') {

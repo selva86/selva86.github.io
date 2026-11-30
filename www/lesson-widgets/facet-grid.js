@@ -20,9 +20,10 @@
     var xc = (xlab || 'x').replace(/\s+/g, '_'), yc = (ylab || 'y').replace(/\s+/g, '_'), fc = (fvar || 'group').replace(/\s+/g, '_');
     function fgCode(mode) {
       var base = 'library(ggplot2)\n' + u.rdf(data, [{ name: xc, key: 'x' }, { name: yc, key: 'y' }, { name: fc, key: 'facet' }]) + '\n\n';
+      var xr = u.rn(xc), yr = u.rn(yc), fr = u.rn(fc);
       return mode === 'one'
-        ? base + 'ggplot(df, aes(' + xc + ', ' + yc + ', color = ' + fc + ')) +\n  geom_point()'
-        : base + 'ggplot(df, aes(' + xc + ', ' + yc + ')) +\n  geom_point() +\n  facet_wrap(~ ' + fc + ')';
+        ? base + 'ggplot(df, aes(' + xr + ', ' + yr + ', color = ' + fr + ')) +\n  geom_point()'
+        : base + 'ggplot(df, aes(' + xr + ', ' + yr + ')) +\n  geom_point() +\n  facet_wrap(~ ' + fr + ')';
     }
     function fgSVG(mode) {
       if (mode === 'one') return u.plot(data, { geom: geom, x: xlab, y: ylab, w: 440, h: 260 });

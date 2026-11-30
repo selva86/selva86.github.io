@@ -20,22 +20,66 @@
 
     function ggline(g) {
       if (codeMap[g]) return codeMap[g];
-      var aesX = (g === 'bar' || g === 'col') ? 'factor(' + xlab + ')' : xlab;
-      if (g === 'histogram') return 'ggplot(df, aes(' + xlab + ')) +\n  ' + GEOML[g];
-      if (g === 'boxplot') return 'ggplot(df, aes(' + xlab + ', ' + ylab + ')) +\n  ' + GEOML[g];
-      return 'ggplot(df, aes(' + aesX + ', ' + ylab + ')) +\n  ' + (GEOML[g] || 'geom_point()');
+      var xr = u.rn(xlab), yr = u.rn(ylab);
+      var aesX = (g === 'bar' || g === 'col') ? 'factor(' + xr + ')' : xr;
+      if (g === 'histogram') return 'ggplot(df, aes(' + xr + ')) +\n  ' + GEOML[g];
+      if (g === 'boxplot') return 'ggplot(df, aes(' + xr + ', ' + yr + ')) +\n  ' + GEOML[g];
+      return 'ggplot(df, aes(' + aesX + ', ' + yr + ')) +\n  ' + (GEOML[g] || 'geom_point()');
+    }
+    // Which columns the frame must carry, and what to call them.
+    //
+    // cfg.x / cfg.y are axis labels and are allowed to read as prose ("units sold",
+    // "Demand (GWh)"). When the author also supplies their own ggplot via cfg.code,
+    // THAT code is the authority on column names: naming the frame after the labels
+    // while the author's aes() says `units` builds a frame the plot cannot read, and
+    // no gate catches it because nothing runs widget-generated code.
+    //
+    // So: a label the author's code already references is kept (it is right, and it
+    // may be referenced from facet_wrap rather than aes). Only the labels the code
+    // never mentions are replaced, by the aes symbols left over, in order. A term
+    // that is an expression rather than a bare column blocks replacement entirely,
+    // because the frame would then have to hold values nobody can verify here. And
+    // if the outcome would repeat a column name, the labels stand unchanged: a frame
+    // with two columns of one name is worse than the mismatch it was meant to fix.
+    function colSpec(g) {
+      var keys = ['x'];
+      if ('y' in has) keys.push('y');
+      if ('fill' in has) keys.push('fill');
+      var fb = { x: xlab, y: ylab, fill: 'group' };
+      var spec = keys.map(function (k) { return { name: fb[k], key: k }; });
+      var src = codeMap[g];
+      if (!src) return spec;
+
+      var refs = u.rrefs(src);
+      var a = u.aesCols(src);
+      var kept = {};
+      keys.forEach(function (k) { if (refs[fb[k]]) kept[k] = fb[k]; });
+      var named = (a && a.named) || {};
+      var free = [];
+      if (a) {
+        a.pos.forEach(function (s) {
+          var isKept = keys.some(function (k) { return kept[k] === s; });
+          if (!isKept && named.x !== s && named.y !== s && named.fill !== s) free.push(s);
+        });
+      }
+      var out = keys.map(function (k) {
+        if (named[k] != null) return named[k];
+        if (kept[k] != null) return kept[k];
+        return free.length ? free.shift() : fb[k];
+      });
+      var dup = out.some(function (n, i) { return out.indexOf(n) !== i; });
+      if (dup) return spec;
+      return keys.map(function (k, i) { return { name: out[i], key: k }; });
     }
     // Self-contained, runnable: library + the data frame built inline + the ggplot call.
     // The frame is named to match what the ggplot code references (authors may use a
     // narrative name like `bakery`), so the block stays self-consistent and runs.
     function runnableCode(g) {
-      var cols = [{ name: xlab, key: 'x' }];
-      if ('y' in has) cols.push({ name: ylab, key: 'y' });
-      if ('fill' in has) cols.push({ name: 'group', key: 'fill' });
+      var cols = colSpec(g);
       var line = ggline(g);
       var mm = line.match(/\bggplot\s*\(\s*([A-Za-z.][\w.]*)/);
       var frame = mm ? mm[1] : 'df';
-      return 'library(ggplot2)\n' + u.rdf(data, cols, frame) + '\n\n' + line;
+      return u.rlibs(line, ['ggplot2']) + u.rdf(data, cols, frame) + '\n\n' + line;
     }
 
     var wrap = document.createElement('div'); wrap.style.cssText = 'font-family:IBM Plex Sans,system-ui,sans-serif';

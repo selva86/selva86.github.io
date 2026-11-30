@@ -45,34 +45,161 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
   function num(v) { if (v == null || v === '' || isNaN(v)) return v; var n = +v; return (Math.round(n * 100) / 100).toString(); }
 
+  /* ---- emitting R that actually runs -------------------------------------
+     A widget's cfg carries DISPLAY labels ("units sold", "Demand (GWh)"), and
+     those labels become data.frame column names. R accepts a name unquoted only
+     if it starts with a letter (or a dot not followed by a digit) and holds only
+     letters, digits, dot and underscore. Anything else must be backtick-quoted
+     AND the frame needs check.names = FALSE, or data.frame() silently renames
+     "day t-1 cups" to day.t.1.cups and the aes() reference beside it then points
+     at a column that no longer exists. Nothing downstream catches that: the
+     publish gates run the lesson's literal ```r blocks, and widget code does not
+     exist until the page renders. So the emitters below are the only guard. */
+  var R_RESERVED = {
+    'if': 1, 'else': 1, 'repeat': 1, 'while': 1, 'function': 1, 'for': 1,
+    'next': 1, 'break': 1, 'in': 1, 'TRUE': 1, 'FALSE': 1, 'NULL': 1,
+    'Inf': 1, 'NaN': 1, 'NA': 1, 'NA_integer_': 1, 'NA_real_': 1, 'NA_character_': 1
+  };
+  // Functions that may wrap a column inside aes() without changing which column it is.
+  var R_WRAP = {
+    'factor': 1, 'as.factor': 1, 'as.numeric': 1, 'as.integer': 1,
+    'as.character': 1, 'rev': 1, 'sort': 1, 'fct_rev': 1, 'fct_infreq': 1
+  };
+  var AES_X = { 'x': 1, 'y': 1 };
+  var AES_FILL = { 'fill': 1, 'color': 1, 'colour': 1, 'group': 1, 'shape': 1, 'linetype': 1 };
+
+  // Which package a function belongs to. A widget's emitted block loads only its own
+  // base package, so an author's snippet that reaches for str_detect, fct_infreq or
+  // read_csv fails at the first call unless the library comes with it.
+  var R_LIBFN = [
+    [/\bstr_[a-z_]+\s*\(|\bfixed\s*\(/, 'stringr'],
+    [/\bread_csv\b|\bwrite_csv\b|\bread_tsv\b|\bwrite_tsv\b/, 'readr'],
+    [/\bdrop_na\b|\bpivot_longer\b|\bpivot_wider\b|\bseparate\b|\bunite\b|\bunnest\b|\breplace_na\b|\bnest\s*\(/, 'tidyr'],
+    [/\bfct_[a-z_]+\s*\(/, 'forcats'],
+    [/\bmap[_2a-z]*\s*\(|\bwalk[_2a-z]*\s*\(/, 'purrr'],
+    [/\bymd\b|\bmdy\b|\bdmy\b|\bymd_hms\b|\bhour\s*\(|\bwday\s*\(|\bmonth\s*\(|\byear\s*\(|\bminute\s*\(|\bas_date\b|\bfloor_date\b/, 'lubridate'],
+    [/\bfromJSON\b|\btoJSON\b/, 'jsonlite'],
+    [/\blabel_(?:comma|percent|dollar|number)\b|\bcomma\s*\(|\bpercent\s*\(/, 'scales']
+  ];
+
+  function rvalid(n) {
+    n = String(n);
+    return /^(?:[A-Za-z][A-Za-z0-9._]*|\.(?![0-9])[A-Za-z0-9._]*)$/.test(n) && !R_RESERVED[n];
+  }
+  function rname(n) { return rvalid(n) ? String(n) : '`' + String(n).replace(/`/g, '') + '`'; }
+  function rvalue(v) {
+    return (v == null || v === '' || isNaN(v))
+      ? '"' + String(v == null ? '' : v).replace(/"/g, '') + '"'
+      : (+v);
+  }
+  // Split an R argument list on commas at depth 0, respecting strings and backticks.
+  function splitArgs(s) {
+    var out = [], buf = '', depth = 0, inStr = false, esc = false, inBt = false, i, c;
+    for (i = 0; i < s.length; i++) {
+      c = s[i];
+      if (inStr) { buf += c; if (esc) { esc = false; } else if (c === '\\') { esc = true; } else if (c === '"' || c === "'") { inStr = false; } continue; }
+      if (inBt) { buf += c; if (c === '`') inBt = false; continue; }
+      if (c === '"' || c === "'") { inStr = true; buf += c; }
+      else if (c === '`') { inBt = true; buf += c; }
+      else if (c === '(' || c === '[') { depth++; buf += c; }
+      else if (c === ')' || c === ']') { depth--; buf += c; }
+      else if (c === ',' && depth === 0) { out.push(buf); buf = ''; }
+      else { buf += c; }
+    }
+    if (buf.trim()) out.push(buf);
+    return out;
+  }
+  // A bare column reference, or null when the term is an expression we must not guess at.
+  function bareName(t) {
+    t = String(t).trim();
+    if (/^`[^`]+`$/.test(t)) return t.slice(1, -1);
+    if (/^[A-Za-z.][\w.]*$/.test(t)) return t;
+    var m = /^([A-Za-z_.][\w.]*)\s*\(\s*([\s\S]*?)\s*\)$/.exec(t);
+    if (m && R_WRAP[m[1]]) {
+      var inner = m[2].trim();
+      if (/^`[^`]+`$/.test(inner)) return inner.slice(1, -1);
+      if (/^[A-Za-z.][\w.]*$/.test(inner)) return inner;
+    }
+    return null;
+  }
+
   var u = {
     P: P, esc: esc, num: num,
     // Static, illustrative code panel. Wraps (no horizontal scroll) so the whole
     // snippet is visible in narrow widget columns; min-height keeps it from looking cramped.
     code: function (t) { return '<code style="display:block;font-family:IBM Plex Mono,monospace;font-size:13px;line-height:1.55;background:' + P.codeBg + ';color:' + P.codeFg + ';padding:11px 14px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(t) + '</code>'; },
-    // Build a self-contained R data.frame literal from a widget's JS data.
-    // cols: [{name, key}] -> df <- data.frame(name = c(<d[key] values>)). Strings are quoted.
-    rdf: function (data, cols, varName) {
-      var lines = cols.map(function (c) {
-        var vals = (data || []).map(function (d) {
-          var v = d[c.key];
-          return (v == null || v === '' || isNaN(v)) ? '"' + String(v == null ? '' : v).replace(/"/g, '') + '"' : (+v);
-        }).join(', ');
-        return '  ' + c.name + ' = c(' + vals + ')';
-      });
-      return (varName || 'df') + ' <- data.frame(\n' + lines.join(',\n') + '\n)';
+    // Is this usable as an unquoted R name? / the same name, backticked if it is not.
+    rvalid: rvalid, rn: rname, rval: rvalue,
+    // Read the column references out of a ggplot call's first aes(). Returns
+    // { pos: [...], named: {x, y, fill} }, or null if ANY term is an expression
+    // rather than a bare column, because then the names cannot be trusted.
+    aesCols: function (code) {
+      var src = String(code || '');
+      var m = /\baes\s*\(/.exec(src);
+      if (!m) return null;
+      var open = m.index + m[0].length - 1, depth = 0, end = -1, j;
+      for (j = open; j < src.length; j++) {
+        if (src[j] === '(') depth++;
+        else if (src[j] === ')') { depth--; if (!depth) { end = j; break; } }
+      }
+      if (end < 0) return null;
+      var terms = splitArgs(src.slice(open + 1, end)), res = { pos: [], named: {} }, k, t, p, pm, nm;
+      for (k = 0; k < terms.length; k++) {
+        t = terms[k].trim(); p = null;
+        pm = /^([A-Za-z_.][\w.]*)\s*=\s*([\s\S]*)$/.exec(t);
+        if (pm && (AES_X[pm[1]] || AES_FILL[pm[1]])) { p = pm[1]; t = pm[2].trim(); }
+        nm = bareName(t);
+        if (nm == null) return null;
+        if (AES_X[p]) res.named[p] = nm;
+        else if (p) res.named.fill = nm;
+        else res.pos.push(nm);
+      }
+      return res;
     },
-    // Like rdf but from the cols + rows-of-arrays shape the table widgets use.
-    // Backtick-quotes column names + check.names=FALSE so names like "2020" survive.
-    rdfCR: function (name, cols, rows) {
-      var lines = cols.map(function (c, ci) {
-        var vals = (rows || []).map(function (r) {
-          var v = r[ci];
-          return (v == null || v === '' || isNaN(v)) ? '"' + String(v == null ? '' : v).replace(/"/g, '') + '"' : (+v);
-        }).join(', ');
-        return '  `' + c + '` = c(' + vals + ')';
+    // The library() header a snippet needs: the widget's own base packages plus any
+    // package the snippet's function calls give away, minus anything it already loads.
+    rlibs: function (code, base) {
+      var src = String(code || ''), libs = (base || []).slice();
+      R_LIBFN.forEach(function (p) {
+        if (p[0].test(src) && libs.indexOf(p[1]) < 0) libs.push(p[1]);
       });
-      return name + ' <- data.frame(\n' + lines.join(',\n') + ',\n  check.names = FALSE, stringsAsFactors = FALSE\n)';
+      return libs.filter(function (l) { return src.indexOf('library(' + l + ')') < 0; })
+        .map(function (l) { return 'library(' + l + ')\n'; }).join('');
+    },
+    // Every column name an R snippet REFERENCES: bare identifiers that are not
+    // immediately followed by '(' (so function names drop out), plus backticked names.
+    // Used to decide whether a cfg label is already the name the author's code uses.
+    rrefs: function (code) {
+      var src = String(code || '').replace(/"[^"]*"|'[^']*'/g, '""'), out = {}, m;
+      var re = /`([^`]+)`|([A-Za-z.][A-Za-z0-9._]*)\s*(\()?/g;
+      while ((m = re.exec(src))) {
+        if (m[1]) out[m[1]] = 1;
+        else if (m[2] && !m[3]) out[m[2]] = 1;
+      }
+      return out;
+    },
+    // Build a self-contained R data.frame literal from a widget's JS data.
+    // cols: [{name, key}] -> df <- data.frame(name = c(<d[key] values>)). Strings are
+    // quoted; a name R cannot take unquoted is backticked and pins check.names = FALSE.
+    rdf: function (data, cols, varName) {
+      var quoted = false;
+      var lines = cols.map(function (c) {
+        var vals = (data || []).map(function (d) { return rvalue(d[c.key]); }).join(', ');
+        if (!rvalid(c.name)) quoted = true;
+        return '  ' + rname(c.name) + ' = c(' + vals + ')';
+      });
+      return (varName || 'df') + ' <- data.frame(\n' + lines.join(',\n') +
+        (quoted ? ',\n  check.names = FALSE' : '') + '\n)';
+    },
+    // Like rdf but from the cols + rows-of-arrays shape the table widgets use. Keys are
+    // positional, so a repeated or odd column name cannot collide in the lookup object.
+    rdfCR: function (name, cols, rows) {
+      var data = (rows || []).map(function (r) {
+        var o = {}, i;
+        for (i = 0; i < cols.length; i++) o['k' + i] = r[i];
+        return o;
+      });
+      return u.rdf(data, cols.map(function (c, i) { return { name: c, key: 'k' + i }; }), name);
     },
     // A REAL runnable interactive-R block (same DOM contract as the build emits, so
     // webr-init.js wires Run via the inline onclick + reads code from textContent).

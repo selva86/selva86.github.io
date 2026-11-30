@@ -43,9 +43,10 @@
       var rcols = cols.map(function (c) { return { name: c, key: c }; });
       return 'library(dplyr)\nlibrary(tidyr)\n\n' +
         u.rdf(objs, rcols, 'df') + '\n\n' +
-        'nested <- df |> nest(' + listCol + ' = c(' + dataCols.join(', ') + '))\n' +
+        'nested <- df |> nest(' + u.rn(listCol) + ' = c(' +
+          dataCols.map(function (c) { return u.rn(c); }).join(', ') + '))\n' +
         'nested            # one row per ' + nestBy + ', ' + listCol + ' is a list of tibbles\n\n' +
-        'nested |> unnest(' + listCol + ')   # back to the flat frame';
+        'nested |> unnest(' + u.rn(listCol) + ')   # back to the flat frame';
     }
 
     function render() {
