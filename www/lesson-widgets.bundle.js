@@ -46,34 +46,161 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
   function num(v) { if (v == null || v === '' || isNaN(v)) return v; var n = +v; return (Math.round(n * 100) / 100).toString(); }
 
+  /* ---- emitting R that actually runs -------------------------------------
+     A widget's cfg carries DISPLAY labels ("units sold", "Demand (GWh)"), and
+     those labels become data.frame column names. R accepts a name unquoted only
+     if it starts with a letter (or a dot not followed by a digit) and holds only
+     letters, digits, dot and underscore. Anything else must be backtick-quoted
+     AND the frame needs check.names = FALSE, or data.frame() silently renames
+     "day t-1 cups" to day.t.1.cups and the aes() reference beside it then points
+     at a column that no longer exists. Nothing downstream catches that: the
+     publish gates run the lesson's literal ```r blocks, and widget code does not
+     exist until the page renders. So the emitters below are the only guard. */
+  var R_RESERVED = {
+    'if': 1, 'else': 1, 'repeat': 1, 'while': 1, 'function': 1, 'for': 1,
+    'next': 1, 'break': 1, 'in': 1, 'TRUE': 1, 'FALSE': 1, 'NULL': 1,
+    'Inf': 1, 'NaN': 1, 'NA': 1, 'NA_integer_': 1, 'NA_real_': 1, 'NA_character_': 1
+  };
+  // Functions that may wrap a column inside aes() without changing which column it is.
+  var R_WRAP = {
+    'factor': 1, 'as.factor': 1, 'as.numeric': 1, 'as.integer': 1,
+    'as.character': 1, 'rev': 1, 'sort': 1, 'fct_rev': 1, 'fct_infreq': 1
+  };
+  var AES_X = { 'x': 1, 'y': 1 };
+  var AES_FILL = { 'fill': 1, 'color': 1, 'colour': 1, 'group': 1, 'shape': 1, 'linetype': 1 };
+
+  // Which package a function belongs to. A widget's emitted block loads only its own
+  // base package, so an author's snippet that reaches for str_detect, fct_infreq or
+  // read_csv fails at the first call unless the library comes with it.
+  var R_LIBFN = [
+    [/\bstr_[a-z_]+\s*\(|\bfixed\s*\(/, 'stringr'],
+    [/\bread_csv\b|\bwrite_csv\b|\bread_tsv\b|\bwrite_tsv\b/, 'readr'],
+    [/\bdrop_na\b|\bpivot_longer\b|\bpivot_wider\b|\bseparate\b|\bunite\b|\bunnest\b|\breplace_na\b|\bnest\s*\(/, 'tidyr'],
+    [/\bfct_[a-z_]+\s*\(/, 'forcats'],
+    [/\bmap[_2a-z]*\s*\(|\bwalk[_2a-z]*\s*\(/, 'purrr'],
+    [/\bymd\b|\bmdy\b|\bdmy\b|\bymd_hms\b|\bhour\s*\(|\bwday\s*\(|\bmonth\s*\(|\byear\s*\(|\bminute\s*\(|\bas_date\b|\bfloor_date\b/, 'lubridate'],
+    [/\bfromJSON\b|\btoJSON\b/, 'jsonlite'],
+    [/\blabel_(?:comma|percent|dollar|number)\b|\bcomma\s*\(|\bpercent\s*\(/, 'scales']
+  ];
+
+  function rvalid(n) {
+    n = String(n);
+    return /^(?:[A-Za-z][A-Za-z0-9._]*|\.(?![0-9])[A-Za-z0-9._]*)$/.test(n) && !R_RESERVED[n];
+  }
+  function rname(n) { return rvalid(n) ? String(n) : '`' + String(n).replace(/`/g, '') + '`'; }
+  function rvalue(v) {
+    return (v == null || v === '' || isNaN(v))
+      ? '"' + String(v == null ? '' : v).replace(/"/g, '') + '"'
+      : (+v);
+  }
+  // Split an R argument list on commas at depth 0, respecting strings and backticks.
+  function splitArgs(s) {
+    var out = [], buf = '', depth = 0, inStr = false, esc = false, inBt = false, i, c;
+    for (i = 0; i < s.length; i++) {
+      c = s[i];
+      if (inStr) { buf += c; if (esc) { esc = false; } else if (c === '\\') { esc = true; } else if (c === '"' || c === "'") { inStr = false; } continue; }
+      if (inBt) { buf += c; if (c === '`') inBt = false; continue; }
+      if (c === '"' || c === "'") { inStr = true; buf += c; }
+      else if (c === '`') { inBt = true; buf += c; }
+      else if (c === '(' || c === '[') { depth++; buf += c; }
+      else if (c === ')' || c === ']') { depth--; buf += c; }
+      else if (c === ',' && depth === 0) { out.push(buf); buf = ''; }
+      else { buf += c; }
+    }
+    if (buf.trim()) out.push(buf);
+    return out;
+  }
+  // A bare column reference, or null when the term is an expression we must not guess at.
+  function bareName(t) {
+    t = String(t).trim();
+    if (/^`[^`]+`$/.test(t)) return t.slice(1, -1);
+    if (/^[A-Za-z.][\w.]*$/.test(t)) return t;
+    var m = /^([A-Za-z_.][\w.]*)\s*\(\s*([\s\S]*?)\s*\)$/.exec(t);
+    if (m && R_WRAP[m[1]]) {
+      var inner = m[2].trim();
+      if (/^`[^`]+`$/.test(inner)) return inner.slice(1, -1);
+      if (/^[A-Za-z.][\w.]*$/.test(inner)) return inner;
+    }
+    return null;
+  }
+
   var u = {
     P: P, esc: esc, num: num,
     // Static, illustrative code panel. Wraps (no horizontal scroll) so the whole
     // snippet is visible in narrow widget columns; min-height keeps it from looking cramped.
     code: function (t) { return '<code style="display:block;font-family:IBM Plex Mono,monospace;font-size:13px;line-height:1.55;background:' + P.codeBg + ';color:' + P.codeFg + ';padding:11px 14px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(t) + '</code>'; },
-    // Build a self-contained R data.frame literal from a widget's JS data.
-    // cols: [{name, key}] -> df <- data.frame(name = c(<d[key] values>)). Strings are quoted.
-    rdf: function (data, cols, varName) {
-      var lines = cols.map(function (c) {
-        var vals = (data || []).map(function (d) {
-          var v = d[c.key];
-          return (v == null || v === '' || isNaN(v)) ? '"' + String(v == null ? '' : v).replace(/"/g, '') + '"' : (+v);
-        }).join(', ');
-        return '  ' + c.name + ' = c(' + vals + ')';
-      });
-      return (varName || 'df') + ' <- data.frame(\n' + lines.join(',\n') + '\n)';
+    // Is this usable as an unquoted R name? / the same name, backticked if it is not.
+    rvalid: rvalid, rn: rname, rval: rvalue,
+    // Read the column references out of a ggplot call's first aes(). Returns
+    // { pos: [...], named: {x, y, fill} }, or null if ANY term is an expression
+    // rather than a bare column, because then the names cannot be trusted.
+    aesCols: function (code) {
+      var src = String(code || '');
+      var m = /\baes\s*\(/.exec(src);
+      if (!m) return null;
+      var open = m.index + m[0].length - 1, depth = 0, end = -1, j;
+      for (j = open; j < src.length; j++) {
+        if (src[j] === '(') depth++;
+        else if (src[j] === ')') { depth--; if (!depth) { end = j; break; } }
+      }
+      if (end < 0) return null;
+      var terms = splitArgs(src.slice(open + 1, end)), res = { pos: [], named: {} }, k, t, p, pm, nm;
+      for (k = 0; k < terms.length; k++) {
+        t = terms[k].trim(); p = null;
+        pm = /^([A-Za-z_.][\w.]*)\s*=\s*([\s\S]*)$/.exec(t);
+        if (pm && (AES_X[pm[1]] || AES_FILL[pm[1]])) { p = pm[1]; t = pm[2].trim(); }
+        nm = bareName(t);
+        if (nm == null) return null;
+        if (AES_X[p]) res.named[p] = nm;
+        else if (p) res.named.fill = nm;
+        else res.pos.push(nm);
+      }
+      return res;
     },
-    // Like rdf but from the cols + rows-of-arrays shape the table widgets use.
-    // Backtick-quotes column names + check.names=FALSE so names like "2020" survive.
-    rdfCR: function (name, cols, rows) {
-      var lines = cols.map(function (c, ci) {
-        var vals = (rows || []).map(function (r) {
-          var v = r[ci];
-          return (v == null || v === '' || isNaN(v)) ? '"' + String(v == null ? '' : v).replace(/"/g, '') + '"' : (+v);
-        }).join(', ');
-        return '  `' + c + '` = c(' + vals + ')';
+    // The library() header a snippet needs: the widget's own base packages plus any
+    // package the snippet's function calls give away, minus anything it already loads.
+    rlibs: function (code, base) {
+      var src = String(code || ''), libs = (base || []).slice();
+      R_LIBFN.forEach(function (p) {
+        if (p[0].test(src) && libs.indexOf(p[1]) < 0) libs.push(p[1]);
       });
-      return name + ' <- data.frame(\n' + lines.join(',\n') + ',\n  check.names = FALSE, stringsAsFactors = FALSE\n)';
+      return libs.filter(function (l) { return src.indexOf('library(' + l + ')') < 0; })
+        .map(function (l) { return 'library(' + l + ')\n'; }).join('');
+    },
+    // Every column name an R snippet REFERENCES: bare identifiers that are not
+    // immediately followed by '(' (so function names drop out), plus backticked names.
+    // Used to decide whether a cfg label is already the name the author's code uses.
+    rrefs: function (code) {
+      var src = String(code || '').replace(/"[^"]*"|'[^']*'/g, '""'), out = {}, m;
+      var re = /`([^`]+)`|([A-Za-z.][A-Za-z0-9._]*)\s*(\()?/g;
+      while ((m = re.exec(src))) {
+        if (m[1]) out[m[1]] = 1;
+        else if (m[2] && !m[3]) out[m[2]] = 1;
+      }
+      return out;
+    },
+    // Build a self-contained R data.frame literal from a widget's JS data.
+    // cols: [{name, key}] -> df <- data.frame(name = c(<d[key] values>)). Strings are
+    // quoted; a name R cannot take unquoted is backticked and pins check.names = FALSE.
+    rdf: function (data, cols, varName) {
+      var quoted = false;
+      var lines = cols.map(function (c) {
+        var vals = (data || []).map(function (d) { return rvalue(d[c.key]); }).join(', ');
+        if (!rvalid(c.name)) quoted = true;
+        return '  ' + rname(c.name) + ' = c(' + vals + ')';
+      });
+      return (varName || 'df') + ' <- data.frame(\n' + lines.join(',\n') +
+        (quoted ? ',\n  check.names = FALSE' : '') + '\n)';
+    },
+    // Like rdf but from the cols + rows-of-arrays shape the table widgets use. Keys are
+    // positional, so a repeated or odd column name cannot collide in the lookup object.
+    rdfCR: function (name, cols, rows) {
+      var data = (rows || []).map(function (r) {
+        var o = {}, i;
+        for (i = 0; i < cols.length; i++) o['k' + i] = r[i];
+        return o;
+      });
+      return u.rdf(data, cols.map(function (c, i) { return { name: c, key: 'k' + i }; }), name);
     },
     // A REAL runnable interactive-R block (same DOM contract as the build emits, so
     // webr-init.js wires Run via the inline onclick + reads code from textContent).
@@ -2041,22 +2168,66 @@
 
     function ggline(g) {
       if (codeMap[g]) return codeMap[g];
-      var aesX = (g === 'bar' || g === 'col') ? 'factor(' + xlab + ')' : xlab;
-      if (g === 'histogram') return 'ggplot(df, aes(' + xlab + ')) +\n  ' + GEOML[g];
-      if (g === 'boxplot') return 'ggplot(df, aes(' + xlab + ', ' + ylab + ')) +\n  ' + GEOML[g];
-      return 'ggplot(df, aes(' + aesX + ', ' + ylab + ')) +\n  ' + (GEOML[g] || 'geom_point()');
+      var xr = u.rn(xlab), yr = u.rn(ylab);
+      var aesX = (g === 'bar' || g === 'col') ? 'factor(' + xr + ')' : xr;
+      if (g === 'histogram') return 'ggplot(df, aes(' + xr + ')) +\n  ' + GEOML[g];
+      if (g === 'boxplot') return 'ggplot(df, aes(' + xr + ', ' + yr + ')) +\n  ' + GEOML[g];
+      return 'ggplot(df, aes(' + aesX + ', ' + yr + ')) +\n  ' + (GEOML[g] || 'geom_point()');
+    }
+    // Which columns the frame must carry, and what to call them.
+    //
+    // cfg.x / cfg.y are axis labels and are allowed to read as prose ("units sold",
+    // "Demand (GWh)"). When the author also supplies their own ggplot via cfg.code,
+    // THAT code is the authority on column names: naming the frame after the labels
+    // while the author's aes() says `units` builds a frame the plot cannot read, and
+    // no gate catches it because nothing runs widget-generated code.
+    //
+    // So: a label the author's code already references is kept (it is right, and it
+    // may be referenced from facet_wrap rather than aes). Only the labels the code
+    // never mentions are replaced, by the aes symbols left over, in order. A term
+    // that is an expression rather than a bare column blocks replacement entirely,
+    // because the frame would then have to hold values nobody can verify here. And
+    // if the outcome would repeat a column name, the labels stand unchanged: a frame
+    // with two columns of one name is worse than the mismatch it was meant to fix.
+    function colSpec(g) {
+      var keys = ['x'];
+      if ('y' in has) keys.push('y');
+      if ('fill' in has) keys.push('fill');
+      var fb = { x: xlab, y: ylab, fill: 'group' };
+      var spec = keys.map(function (k) { return { name: fb[k], key: k }; });
+      var src = codeMap[g];
+      if (!src) return spec;
+
+      var refs = u.rrefs(src);
+      var a = u.aesCols(src);
+      var kept = {};
+      keys.forEach(function (k) { if (refs[fb[k]]) kept[k] = fb[k]; });
+      var named = (a && a.named) || {};
+      var free = [];
+      if (a) {
+        a.pos.forEach(function (s) {
+          var isKept = keys.some(function (k) { return kept[k] === s; });
+          if (!isKept && named.x !== s && named.y !== s && named.fill !== s) free.push(s);
+        });
+      }
+      var out = keys.map(function (k) {
+        if (named[k] != null) return named[k];
+        if (kept[k] != null) return kept[k];
+        return free.length ? free.shift() : fb[k];
+      });
+      var dup = out.some(function (n, i) { return out.indexOf(n) !== i; });
+      if (dup) return spec;
+      return keys.map(function (k, i) { return { name: out[i], key: k }; });
     }
     // Self-contained, runnable: library + the data frame built inline + the ggplot call.
     // The frame is named to match what the ggplot code references (authors may use a
     // narrative name like `bakery`), so the block stays self-consistent and runs.
     function runnableCode(g) {
-      var cols = [{ name: xlab, key: 'x' }];
-      if ('y' in has) cols.push({ name: ylab, key: 'y' });
-      if ('fill' in has) cols.push({ name: 'group', key: 'fill' });
+      var cols = colSpec(g);
       var line = ggline(g);
       var mm = line.match(/\bggplot\s*\(\s*([A-Za-z.][\w.]*)/);
       var frame = mm ? mm[1] : 'df';
-      return 'library(ggplot2)\n' + u.rdf(data, cols, frame) + '\n\n' + line;
+      return u.rlibs(line, ['ggplot2']) + u.rdf(data, cols, frame) + '\n\n' + line;
     }
 
     var wrap = document.createElement('div'); wrap.style.cssText = 'font-family:IBM Plex Sans,system-ui,sans-serif';
@@ -5242,9 +5413,10 @@
     var xc = (xlab || 'x').replace(/\s+/g, '_'), yc = (ylab || 'y').replace(/\s+/g, '_'), fc = (fvar || 'group').replace(/\s+/g, '_');
     function fgCode(mode) {
       var base = 'library(ggplot2)\n' + u.rdf(data, [{ name: xc, key: 'x' }, { name: yc, key: 'y' }, { name: fc, key: 'facet' }]) + '\n\n';
+      var xr = u.rn(xc), yr = u.rn(yc), fr = u.rn(fc);
       return mode === 'one'
-        ? base + 'ggplot(df, aes(' + xc + ', ' + yc + ', color = ' + fc + ')) +\n  geom_point()'
-        : base + 'ggplot(df, aes(' + xc + ', ' + yc + ')) +\n  geom_point() +\n  facet_wrap(~ ' + fc + ')';
+        ? base + 'ggplot(df, aes(' + xr + ', ' + yr + ', color = ' + fr + ')) +\n  geom_point()'
+        : base + 'ggplot(df, aes(' + xr + ', ' + yr + ')) +\n  geom_point() +\n  facet_wrap(~ ' + fr + ')';
     }
     function fgSVG(mode) {
       if (mode === 'one') return u.plot(data, { geom: geom, x: xlab, y: ylab, w: 440, h: 260 });
@@ -8484,9 +8656,10 @@
       var rcols = cols.map(function (c) { return { name: c, key: c }; });
       return 'library(dplyr)\nlibrary(tidyr)\n\n' +
         u.rdf(objs, rcols, 'df') + '\n\n' +
-        'nested <- df |> nest(' + listCol + ' = c(' + dataCols.join(', ') + '))\n' +
+        'nested <- df |> nest(' + u.rn(listCol) + ' = c(' +
+          dataCols.map(function (c) { return u.rn(c); }).join(', ') + '))\n' +
         'nested            # one row per ' + nestBy + ', ' + listCol + ' is a list of tibbles\n\n' +
-        'nested |> unnest(' + listCol + ')   # back to the flat frame';
+        'nested |> unnest(' + u.rn(listCol) + ')   # back to the flat frame';
     }
 
     function render() {
@@ -10319,10 +10492,11 @@
     function rsCode(form) {
       if (form === 'long') {
         return 'library(tidyr)\n' + u.rdfCR('df', wide.cols, wide.rows) + '\n\n' +
-          'pivot_longer(df, cols = -' + idCols.join(', -') + ', names_to = "' + namesTo + '", values_to = "' + valuesTo + '")';
+          'pivot_longer(df, cols = -' + idCols.map(function (c) { return u.rn(c); }).join(', -') +
+          ', names_to = "' + namesTo + '", values_to = "' + valuesTo + '")';
       }
       return 'library(tidyr)\n' + u.rdfCR('long', longCols, longRows) + '\n\n' +
-        'pivot_wider(long, names_from = ' + namesTo + ', values_from = ' + valuesTo + ')';
+        'pivot_wider(long, names_from = ' + u.rn(namesTo) + ', values_from = ' + u.rn(valuesTo) + ')';
     }
     function render(form) {
       if (form === 'wide') {
@@ -11770,11 +11944,57 @@
     var delRows = {}; before.rows.forEach(function (r, i) { if (!afterKeys[JSON.stringify(r)]) delRows[i] = 1; });
     var nDel = Object.keys(delRows).length, nAddCol = Object.keys(addCols).length, nDropCol = Object.keys(dropCols).length, nAddRow = Math.max(0, after.rows.length - (before.rows.length - nDel));
 
+    // The frame has to be named what the author's code calls it. This widget used to
+    // hardcode `df` while the code said `sales %>% ...`, so it built a frame nobody
+    // referenced and died on "object 'sales' not found" the first time anyone pressed
+    // Run. Neither publish gate catches that: both read the lesson's literal ```r
+    // fences, and widget code does not exist until a browser mounts the widget.
+    //
+    // Only unambiguous shapes count, in this order: a `data =` argument, a symbol at
+    // the head of a pipe, a symbol being subset, $-access, and a data-first verb's
+    // first argument. For the two shapes a mere COLUMN could also occupy (pipe head
+    // and subset head) a name that is one of this table's own columns is rejected:
+    // there the code is working on a column, not the frame, and naming the frame
+    // after it would turn a clear error into a plausible wrong answer. `$` and a
+    // data-first verb's first argument can only ever be the frame, so they stand.
+    var COL_AMBIGUOUS = { 1: 1, 2: 1 };
+    function frameName() {
+      var pats = [
+        /\bdata\s*=\s*([A-Za-z.][\w.]*)/,
+        /(?:^|\n)\s*([A-Za-z.][\w.]*)\s*(?:%>%|\|>)/,
+        /(?:^|\n)\s*([A-Za-z.][\w.]*)\s*\[/,
+        /([A-Za-z.][\w.]*)\$/,
+        /\b(?:filter|select|mutate|transmute|arrange|summarise|summarize|count|tally|distinct|group_by|ungroup|slice|rename|relocate|pull|drop_na|pivot_longer|pivot_wider|separate|unite|left_join|inner_join|right_join|full_join|semi_join|anti_join)\s*\(\s*([A-Za-z.][\w.]*)\s*[,)]/
+      ];
+      for (var i = 0; i < pats.length; i++) {
+        var m = pats[i].exec(code);
+        if (!m || m[1] === 'library') continue;
+        if (COL_AMBIGUOUS[i] && before.cols.indexOf(m[1]) >= 0) continue;
+        return m[1];
+      }
+      return 'df';
+    }
+    // A single-argument `[` holding a comparison is data.table syntax, not base R:
+    // on a plain data.frame `sales[shop == "Austin"]` is a column selection and dies
+    // on "object 'shop' not found". Same for the `.(...)` j-expression. These lessons
+    // teach data.table, so the frame has to BE one.
+    function isDataTable(frame) {
+      if (/:=|setDT|\.SD|\.N\b|as\.data\.table|data\.table/.test(code)) return true;
+      if (/(?:DT|_dt)$/.test(frame)) return true;
+      var m = /(?:^|\n)\s*[A-Za-z.][\w.]*\s*\[([^\]]*)\]/.exec(code);
+      if (m && /==|%in%|<=|>=|<|>|\.\s*\(/.test(m[1])) return true;
+      return /\[\s*,\s*\.\s*\(/.test(code);
+    }
     // Self-contained, runnable: library + the data frame built inline + the verb.
     function ttCode() {
-      var dt = /:=|setDT|\.SD|data\.table/.test(code);
-      var lib = dt ? 'library(data.table)\nsetDTthreads(1)\n' : 'library(dplyr)\n';
-      return lib + u.rdfCR('df', before.cols, before.rows) + '\n\n' + code;
+      var frame = frameName();
+      var dt = isDataTable(frame);
+      var base = dt ? ['data.table'] : ['dplyr'];
+      if (dt && (/%>%|\|>/.test(code) || /\b(?:filter|select|mutate|arrange|summarise|count)\s*\(/.test(code))) base.push('dplyr');
+      var head = u.rlibs(code, base);
+      if (dt) head += 'setDTthreads(1)\n';
+      return head + u.rdfCR(frame, before.cols, before.rows) +
+        (dt ? '\nsetDT(' + frame + ')' : '') + '\n\n' + code;
     }
     var wrap = document.createElement('div');
     wrap.style.cssText = 'font-family:IBM Plex Sans,system-ui,sans-serif';
@@ -11851,7 +12071,8 @@
       var p = PALS[pal], t = THEMES[theme];
       var pre = 'library(ggplot2)\n' + u.rdf(data, [{ name: xlab, key: 'x' }, { name: ylab, key: 'y' }]) + '\n';
       if (pal === 'cb') pre += 'okabe_ito <- c("#E69F00", "#56B4E9", "#009E73", "#0072B2", "#D55E00")\n';
-      return pre + '\nggplot(df, aes(' + xlab + ', ' + ylab + ', fill = ' + xlab + ')) +\n  geom_col() +\n  ' + p.code + ' +\n  ' + t.label + '()';
+      var xr = u.rn(xlab), yr = u.rn(ylab);
+      return pre + '\nggplot(df, aes(' + xr + ', ' + yr + ', fill = ' + xr + ')) +\n  geom_col() +\n  ' + p.code + ' +\n  ' + t.label + '()';
     }
     function render() {
       var t = THEMES[theme], p = PALS[pal];
