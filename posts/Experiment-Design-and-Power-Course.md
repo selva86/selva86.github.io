@@ -71,11 +71,11 @@ The closed-form number you can produce in a meeting, then the reasons the calend
 
 [Start Lesson 7: Sample Size and Test Duration](Sample-Size-and-Test-Duration.html)
 
-### Lesson 8: Ramping and staged rollout
+### Lesson 8: Ramping and Staged Rollout
 
 Exposure raised in phases, trading speed against quality and risk, and what each phase is actually for.
 
-Lesson 8 is coming soon.
+[Start Lesson 8: Ramping and Staged Rollout](Ramping-and-Staged-Rollout.html)
 
 ### Lesson 9: Overlapping experiments, layers and collisions
 
