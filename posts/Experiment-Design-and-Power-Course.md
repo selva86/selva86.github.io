@@ -65,11 +65,11 @@ The smallest effect worth shipping, chosen as a product decision first and then 
 
 [Start Lesson 6: Minimum Detectable Effect](Minimum-Detectable-Effect.html)
 
-### Lesson 7: Sample size and test duration
+### Lesson 7: Sample Size and Test Duration
 
 The closed-form number you can produce in a meeting, then the reasons the calendar overrides it: weekly cycles, a one-business-cycle floor, and why hitting the count in three days is not permission to stop.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: Sample Size and Test Duration](Sample-Size-and-Test-Duration.html)
 
 ### Lesson 8: Ramping and staged rollout
 
