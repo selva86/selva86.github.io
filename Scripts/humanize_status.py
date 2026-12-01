@@ -168,7 +168,12 @@ def table(d, rows):
         if not r:
             say('%-13s %-52s %4d  %-10s  %-7s  %s' % (c, s[:52], 0, '-', '-', '-'))
             continue
-        h = r['history'][-1]
+        # Show the run whose text is LIVE, not simply the most recent one. Once
+        # a lesson is run twice and the better rewrite ships, the newest run is
+        # often the one that was discarded, and reporting its numbers beside
+        # "not published" describes the lesson backwards.
+        live = [x for x in r['history'] if x.get('published')]
+        h = live[-1] if live else r['history'][-1]
         w = ('%+d' % (h['words_after'] - h['words_before'])
              if h.get('words_after') is not None and h.get('words_before') is not None
              else '-')
