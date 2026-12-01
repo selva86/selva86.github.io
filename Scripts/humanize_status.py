@@ -196,6 +196,9 @@ def main():
     ap.add_argument('--slug', help='one lesson, full history')
     ap.add_argument('--todo', action='store_true', help='only lessons never run')
     ap.add_argument('--record', help='path to a JSON entry to append')
+    ap.add_argument('--add-findings', dest='add_findings',
+                    help='path to {"slug": ..., "findings": [...]}: appends content '
+                         'findings to a lesson without counting another run')
     ap.add_argument('--words', help='print the prose word count of a lesson .md')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
@@ -209,6 +212,24 @@ def main():
         slug = entry.get('slug', '?')   # record() consumes it, so read it first
         row = record(entry, a.ledger)
         say('ledger: %s now has %d run(s)' % (slug, row['runs']))
+        return 0
+
+    if a.add_findings:
+        # A worker's report is the only place the content bugs a prose pass
+        # cannot fix are written down, and worker.log is gitignored output. They
+        # belong here, where check-lesson will find them, and adding one is not
+        # another run.
+        spec = json.load(io.open(a.add_findings, encoding='utf-8'))
+        d = load(a.ledger)
+        row = d.setdefault(spec['slug'], {'runs': 0, 'history': [], 'findings': []})
+        added = 0
+        for f in spec.get('findings', []):
+            if f not in row['findings']:
+                row['findings'].append(f)
+                added += 1
+        save(d, a.ledger)
+        say('%s: %d finding(s) added, %d on record'
+            % (spec['slug'], added, len(row['findings'])))
         return 0
 
     d = load(a.ledger)
