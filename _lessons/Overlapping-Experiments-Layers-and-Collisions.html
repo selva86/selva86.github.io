@@ -26,17 +26,17 @@ catalog_blurb: "How independent salts keep concurrent experiments from colliding
 
 <p>Take Haldor, an online marketplace. Haldor runs about 150 experiments a quarter, spread across six layers: checkout, search, pricing, recommendations, notifications and onboarding. Today we will follow two of them that go live on the same day: Checkout's test of a one-click payment button, and Search's test of a new reranking model. Both run on the same 60,000 shoppers who visit Haldor every day.</p>
 
-<p>Before any of that traffic reaches a single test, Haldor does two things. It hashes every shopper into a bucket for each layer, so Checkout and Search can each run their own experiment on the same shoppers without the two tests leaking into each other. And it carves out a slice of shoppers from every experiment in the quarter, held back on its own.</p>
-<div class="lesson-widget" data-widget-type="process-flow" data-widget-config='{"steps":[{"title":"Hash every shopper","sub":"a bucket from 0 to 99 for each layer, each layer with its own salt"},{"title":"Checkout layer","sub":"its own salt assigns each shopper a bucket, split into treatment and control"},{"title":"Search layer","sub":"a different salt, so its buckets are unrelated to Checkout"},{"title":"Global holdback","sub":"carved out first, held out of every layer for the whole quarter"}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>That is the shape of the whole system: every shopper hashed into each layer on its own terms, and one holdback sitting outside all of them.</p>
+<p>Haldor does two things before any of that traffic reaches a single test. It hashes every shopper into a bucket for each layer, so Checkout and Search can each run an experiment on the same shoppers without the two tests leaking into each other. It also carves a slice of shoppers out of every experiment in the quarter and holds them back.</p>
+<div class="lesson-widget" data-widget-type="process-flow" data-widget-config='{"steps":[{"title":"Hash every shopper","sub":"a bucket from 0 to 99 for each layer, each layer with a separate salt"},{"title":"Checkout layer","sub":"its salt assigns each shopper a bucket, split into treatment and control"},{"title":"Search layer","sub":"a different salt, so its buckets are unrelated to Checkout"},{"title":"Global holdback","sub":"carved out first, held out of every layer for the whole quarter"}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>That is the whole system: Haldor hashes every shopper into each layer separately, and one holdback sits outside all of them.</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
 <h2>Why Haldor cannot test one experiment at a time</h2>
 
-<p>The obvious way to run 150 experiments a quarter is to run them one after another: finish Checkout's test, then start Search's, then Pricing's, and so on. Let's see what that actually costs in time.</p>
+<p>The obvious way to run 150 experiments a quarter is to run them one after another: finish Checkout's test, then start Search's, then Pricing's, and so on. Let's see what that costs in time.</p>
 
-<p>A typical experiment at Haldor needs about two weeks to collect enough shoppers. Running them one after another means the quarter's 150 experiments queue up behind each other.</p>
+<p>A typical experiment at Haldor needs about two weeks to collect enough shoppers. If Haldor runs them one after another, the quarter's 150 experiments queue up behind each other.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -63,15 +63,15 @@ weeks_needed / weeks_in_quarter
 
 <p>300 weeks is close to six years, just to get through a single quarter's worth of ideas. The quarter itself is only 13 weeks long, so testing one experiment at a time would need about 23 quarters squeezed into one.</p>
 
-<p>So Haldor has to run many experiments on the same shoppers, at the same time. That is only safe if the experiments do not interfere with each other, which is exactly the problem hashing shoppers into layers is built to solve.</p>
+<p>So Haldor has to run many experiments on the same shoppers, at the same time. That is only safe if the experiments do not interfere with each other. Hashing shoppers into layers is built to solve exactly that problem.</p>
 </section>
 
 <section class="lesson-step" data-step="3" data-step-type="concept">
 <h2>Hashing a shopper into a layer's bucket</h2>
 
-<p>To run many experiments on the same shoppers safely, each experiment needs its own, independent way of deciding who gets which arm. Haldor does this by hashing.</p>
+<p>To run many experiments on the same shoppers safely, each experiment needs an independent way of deciding who gets which arm. Haldor does this by hashing.</p>
 
-<p>A hash here just means a rule that turns a shopper's id into a number, in a way that always gives the same number back for the same id. Each layer, Checkout, Search, Pricing and the rest, mixes in its own extra number, called a <strong>salt</strong>. The salt is what makes one layer's buckets land differently from another layer's, even though both start from the very same shopper id.</p>
+<p>A hash is a rule that turns a shopper's id into a number, and it always returns the same number for the same id. Each layer (Checkout, Search, Pricing and the rest) mixes in an extra number called a <strong>salt</strong>. The salt makes one layer's buckets land differently from another layer's, even though both start from the same shopper id.</p>
 
 <p>The function below stands in for a real hash like MurmurHash. It seeds a random draw from the shopper's id and the layer's salt combined, then draws one bucket from 0 to 99. Buckets under 50 are the treatment arm, and buckets 50 and over are control.</p>
 
@@ -110,40 +110,40 @@ data.frame(shopper_id, checkout_bucket, checkout_arm, search_bucket, search_arm)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Look at shopper 1. Checkout's salt (17) puts them at bucket 38, so they land in Checkout's treatment arm. Search's salt (911) puts the very same shopper at bucket 75, which is Search's control arm. Nothing ties those two numbers together. Shopper 2 lands in Checkout's control and Search's treatment, the opposite pairing, and the rest of the table mixes the same way.</p>
+<p>Look at shopper 1. Checkout's salt (17) puts them at bucket 38, so they land in Checkout's treatment arm. Search's salt (911) puts the same shopper at bucket 75, which is Search's control arm. Nothing ties those two numbers together. Shopper 2 lands in Checkout's control and Search's treatment, the opposite pairing, and the rest of the table mixes the same way.</p>
 
-<p>That is the property Haldor is actually after. The same shopper always lands in the same bucket for a given layer, so the experiment is reproducible, but swap the salt and the bucket is unrelated to the last one. Each layer gets to run its own treatment and control split without worrying about what any other layer decided for that shopper.</p>
+<p>That is the property Haldor is after. The same shopper always lands in the same bucket for a given layer, so the experiment is reproducible. Swap the salt and the bucket is unrelated to the last one. Each layer runs its treatment and control split without depending on what any other layer decided for that shopper.</p>
 </section>
 
 <section class="lesson-step" data-step="4" data-step-type="widget">
 <h2>Two layers, one shopper population, no correlation between them</h2>
 
-<p>That demo covered 6 shoppers. Haldor's two live experiments, Checkout and Search, actually run on all 60,000 shoppers who visit in a day. If the two layers' salts are doing their job, then which arm a shopper lands in under Checkout should tell you nothing about which arm they land in under Search.</p>
+<p>That demo covered 6 shoppers. Haldor's two live experiments, Checkout and Search, run on all 60,000 shoppers who visit in a day. If the two layers' salts do their job, the arm a shopper lands in under Checkout should tell you nothing about the arm they land in under Search.</p>
 
-<p>The widget below cross-tabs Checkout's arm against Search's arm, counted across all 60,000 shoppers.</p>
+<p>The widget below cross-tabs Checkout's arm against Search's arm across all 60,000 shoppers.</p>
 <div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["checkout arm","search: control","search: treatment"],"rows":[["Control",14892,15138],["Treatment",15087,14883]],"formats":{"search: control":"comma","search: treatment":"comma"},"title":"Checkout arm by Search arm","note":"chi-squared = 3.37 on 1 df, p = 0.066"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Toggle it to the report table and read the four cells: 14,892 shoppers in Checkout control and Search control, 15,138 in Checkout control and Search treatment, 15,087 in Checkout treatment and Search control, and 14,883 in both treatments. All four cells sit close to a quarter of 60,000, with no cell noticeably bigger or smaller than the rest.</p>
+<p>Toggle it to the report table and read the four cells: 14,892, 15,138, 15,087 and 14,883 shoppers. Each sits close to a quarter of 60,000, so no cell is noticeably bigger or smaller than the rest.</p>
 
-<p>A chi-squared test on that table gives 3.37 on 1 degree of freedom, with p = 0.066. That is comfortably above the usual 0.05 cutoff, so there is no evidence here that Checkout's arm and Search's arm move together. The two salts have done exactly what they were supposed to: kept the two layers independent.</p>
+<p>A chi-squared test on that table gives 3.37 on 1 degree of freedom, with p = 0.066. That is comfortably above the usual 0.05 cutoff, so there is no evidence that Checkout's arm and Search's arm move together. The two salts did what they were supposed to do: they kept the two layers independent.</p>
 </section>
 
 <section class="lesson-step" data-step="5" data-step-type="quiz" data-gate="1">
 <h2>Quick check: what independent layering buys you</h2>
 
-<p>Before moving on, here is a check on what that cross-tab actually proves.</p>
+<p>Before moving on, check what that cross-tab proves.</p>
 <section class="exercise" data-exercise-id="Overlapping-Experiments-Layers-and-Collisions-step5" data-grade-mode="self-check" data-difficulty="intermediate">
 <div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Once Checkout and Search are split into separate layers, a shopper can only ever be inside one of the two experiments at a time, site-wide.</span></button>
 <button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Different salts keep Checkout's arm and Search's arm statistically independent of each other, but every shopper still sits inside both experiments at once.</span></button>
 <button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Independent salts guarantee the cross-tab between any two layers will always come back non-significant, no matter how many layers Haldor runs at once.</span></button>
 <button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Splitting shoppers into six layers means each individual experiment now needs a sixth as many shoppers to reach the same power.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. Checkout and Search run on the very same 60,000 shoppers every day. Layering never pulls a shopper out of one test to put them into the other; it only makes sure which arm they land in under one test does not leak into which arm they land in under the other.</div><div class="lesson-qfb lesson-qfb-no">Not quite. Layering assigns each shopper an arm separately in every layer, using a different salt per layer, so one layer's arm draw does not leak into another's. It does not remove anyone from an experiment, it does not guarantee any particular cross-tab will come back non-significant, and it does not change how many shoppers a single experiment needs.</div></div>
+<div class="lesson-qfb lesson-qfb-ok">Right. Checkout and Search run on the same 60,000 shoppers every day. Layering never pulls a shopper out of one test to put them into the other. It only makes sure that the arm a shopper lands in under one test does not leak into the arm they land in under the other.</div><div class="lesson-qfb lesson-qfb-no">Not quite. Layering assigns each shopper an arm separately in every layer, using a different salt per layer, so one layer's arm draw does not leak into another's. It does not remove anyone from an experiment, it does not guarantee any particular cross-tab will come back non-significant, and it does not change how many shoppers a single experiment needs.</div></div>
 </section>
 </section>
 
 <section class="lesson-step" data-step="6" data-step-type="concept">
 <h2>A collision from a shared salt: the mechanical kind</h2>
 
-<p>Now watch what happens when a layer does not get its own salt. Say Haldor is about to launch a Pricing experiment, and whoever wired it up copies Checkout's salt (17) by mistake instead of giving Pricing a new one of its own. Pricing was also meant to cut its bucket at 30 rather than 50, since its test only needed 30% of shoppers in treatment.</p>
+<p>Now watch what happens when two layers share a salt. Say Haldor is about to launch a Pricing experiment, and whoever wired it up copies Checkout's salt (17) by mistake instead of giving Pricing a new one. Pricing was also meant to cut its bucket at 30 rather than 50, since its test only needed 30% of shoppers in treatment.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -177,17 +177,17 @@ chisq.test(table(checkout_arm, pricing_arm), correct = FALSE)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Look at the control row, treatment column: it reads 0. No shopper in Checkout's control arm ever lands in Pricing's treatment arm. That is not a coincidence. Since Pricing reused Checkout's exact salt, every shopper gets the identical bucket number in both layers. A bucket under 30 is always under 50 too, so Pricing's treatment is entirely nested inside Checkout's treatment, and Checkout's control shoppers can never reach it.</p>
+<p>Look at the control row, treatment column: it reads 0. No shopper in Checkout's control arm ever lands in Pricing's treatment arm. That is not a coincidence. Since Pricing reused Checkout's salt, every shopper gets the same bucket number in both layers. A bucket under 30 is always under 50 too, so Pricing's treatment is entirely nested inside Checkout's treatment, and Checkout's control shoppers can never reach it.</p>
 
-<p>The chi-squared test confirms it with a statistic of 25,833 on 1 degree of freedom, with a p-value far below 0.001. That is not what ordinary sampling noise looks like. A real zero cell like this, where one whole combination of arms simply cannot occur, is the signature of a shared salt. Two layers hashed on genuinely different salts never produce one. This is a <strong>mechanical collision</strong>: one layer's bucket assignment determining another's, instead of staying independent of it.</p>
+<p>The chi-squared test confirms it with a statistic of 25,833 on 1 degree of freedom, with a p-value far below 0.001. That is not what ordinary sampling noise looks like. A zero cell like this, where one whole combination of arms cannot occur, is the signature of a shared salt. Two layers hashed on different salts never produce one. This is a <strong>mechanical collision</strong>: one layer's bucket assignment determining another's, instead of staying independent of it.</p>
 </section>
 
 <section class="lesson-step" data-step="7" data-step-type="concept">
 <h2>A collision in the data: the behavioural kind, even with clean hashing</h2>
 
-<p>Haldor fixes that bug and gives Pricing its own salt. But fixing the hashing does not mean every pair of experiments is safe. Checkout and Search, hashed on two genuinely distinct salts (17 and 911), show no mechanical collision at all, as the last widget already confirmed. The open question is whether the two treatments can still affect each other through the metric itself, on daily revenue per shopper.</p>
+<p>Haldor fixes that bug and gives Pricing a distinct salt. But fixing the hashing does not make every pair of experiments safe. Checkout and Search, hashed on two distinct salts (17 and 911), show no mechanical collision, as the last widget confirmed. The open question is whether the two treatments can still affect each other through the metric, daily revenue per shopper.</p>
 
-<p>To see that, simulate a day of revenue for all 60,000 shoppers, built with a real interaction wired into the formula on purpose.</p>
+<p>To see that, simulate a day of revenue for all 60,000 shoppers and wire an interaction into the formula on purpose.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -225,15 +225,15 @@ round(c(lift_control = lift_control, lift_treatment = lift_treatment), 2)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Read the lift, not the raw means. Inside Checkout's control arm, Search's treatment beats its control by $1.49: 41.45 against 39.96. Inside Checkout's treatment arm, that same comparison flips to -$1.52: 40.45 against 41.97. Search looks like a solid win on its own, but only among shoppers who never saw Checkout's new button. Put them on the new button too, and Search's lift turns into a loss.</p>
+<p>Read the lift, not the raw means. Inside Checkout's control arm, Search's treatment beats its control by $1.49: 41.45 against 39.96. Inside Checkout's treatment arm, that same comparison flips to -$1.52: 40.45 against 41.97. Search looks like a solid win on its own, but only among shoppers who never saw Checkout's new button. Give those shoppers the new button too, and Search's lift turns into a loss.</p>
 
-<p>That gap, about $3.01 between the two lifts, is a <strong>behavioural collision</strong>: two treatments that never touched each other's assignment still interact on the outcome itself. Checkout's one-click button appears to be absorbing some of the same gain Search's reranking was chasing, so giving a shopper both at once does not add the two lifts together.</p>
+<p>That gap, about $3.01 between the two lifts, is a <strong>behavioural collision</strong>: two treatments that never touched each other's assignment still interact on the outcome. Checkout's one-click button appears to absorb some of the same gain Search's reranking was chasing, so giving a shopper both at once does not add the two lifts together.</p>
 </section>
 
 <section class="lesson-step" data-step="8" data-step-type="widget">
 <h2>Is that gap a real collision, or just noise</h2>
 
-<p>A $3.01 gap sounds big, but a gap that size could still turn up between any two unrelated numbers just from sampling noise. The way to tell is to fit a regression with an interaction term and look at how far its coefficient sits from zero.</p>
+<p>A $3.01 gap sounds big, but sampling noise could produce a gap that size between any two unrelated numbers. To tell the two apart, fit a regression with an interaction term and look at how far its coefficient sits from zero.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -255,19 +255,19 @@ round(summary(fit)$coefficients, 2)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>The bottom row, <code>checkout_treat:search_treat</code>, is the interaction term. Its estimate is -3.01, matching the gap computed by hand, with a standard error of 0.25. Divide one by the other and the t-statistic comes out at -12.26.</p>
+<p>The bottom row, <code>checkout_treat:search_treat</code>, is the interaction term. Its estimate is -3.01, matching the gap computed by hand, with a standard error of 0.25. Divide the estimate by the standard error and the t-statistic comes out at -12.26.</p>
 
-<p>The widget below draws the distribution that statistic would follow if there really were no interaction between Checkout and Search, the null hypothesis for this test, and shades the two-tailed area beyond however far the statistic sits from zero.</p>
+<p>The widget below draws the distribution that statistic would follow if Checkout and Search had no interaction, which is the null hypothesis for this test. It shades the two-tailed area beyond the statistic.</p>
 <div class="lesson-widget" data-widget-type="null-distribution" data-widget-config='{"tails":2,"max":14,"start":12.26,"label":"interaction t"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Drag the slider down toward zero and watch the shaded area grow: that is what an ordinary, no-interaction result would look like. Haldor's actual statistic, 12.26 in size, sits so far out that almost none of the curve's area lies beyond it. A result that far from the shaded middle is not what sampling noise produces. The interaction is real: Checkout and Search's effects on revenue genuinely depend on each other, even though their hashing never did.</p>
+<p>Drag the slider down toward zero and watch the shaded area grow: that is what an ordinary, no-interaction result looks like. Haldor's statistic, 12.26 in size, sits so far out that almost none of the curve's area lies beyond it. A result that far from zero is not what sampling noise produces. The interaction is real: Checkout and Search's effects on revenue depend on each other, even though their hashing never did.</p>
 </section>
 
 <section class="lesson-step" data-step="9" data-step-type="concept">
 <h2>The global holdback: measuring the whole portfolio at once</h2>
 
-<p>Checkout and Search are just two of Haldor's roughly 150 experiments running this quarter. If two clean, independently hashed experiments can still interact like that, then with 150 of them running together, there are far too many possible pairs, triples and larger combinations to test for collisions one at a time.</p>
+<p>Checkout and Search are two of Haldor's roughly 150 experiments running this quarter. Two clean, independently hashed experiments can still interact like that, and with 150 running together there are far too many possible pairs, triples and larger combinations to test for collisions one at a time.</p>
 
-<p>What Haldor needs instead is one measurement that sees the combined effect of everything shipped this quarter, whatever shape the interactions take. That is what the holdback is for: a slice of shoppers held out of every single experiment, for the whole quarter, then compared against an equal-sized slice of everyone else.</p>
+<p>Instead, Haldor needs one measurement that sees the combined effect of everything shipped this quarter, whatever shape the interactions take. The holdback gives it that: a slice of shoppers that Haldor holds out of every experiment for the whole quarter, then compares against an equal-sized slice of everyone else.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -298,17 +298,17 @@ c(baseline_mean = 180, baseline_sd = 150)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Six percent of Haldor's roughly 2,000,000 quarterly shoppers is about 120,000 people. None of them are ever assigned to Checkout's new button, Search's reranking, or any of the other 148 experiments the quarter runs. The comparison group is another 120,000 shoppers, drawn the same way but left exposed to every change that ships. Compare the two groups' quarterly revenue per shopper, which averages $180 with a standard deviation of $150, and whatever gap shows up is the combined effect of every experiment Haldor shipped this quarter, mechanical collisions, behavioural collisions and all.</p>
+<p>Six percent of Haldor's roughly 2,000,000 quarterly shoppers is about 120,000 people. None of them are ever assigned to Checkout's new button, Search's reranking, or any of the other 148 experiments the quarter runs. The comparison group is another 120,000 shoppers, drawn the same way but left exposed to every change that ships. Compare the two groups' quarterly revenue per shopper, which averages $180 with a standard deviation of $150. Whatever gap shows up is the combined effect of every experiment Haldor shipped this quarter, mechanical collisions, behavioural collisions and all.</p>
 </section>
 
 <section class="lesson-step" data-step="10" data-step-type="widget">
 <h2>Sizing the holdback: the smallest combined effect it can catch</h2>
 
-<p>A holdback this size is only useful if it is actually big enough to detect a real shift. Like any two-sample comparison, that depends on the size of the groups and how big a shift you are trying to catch.</p>
+<p>A holdback this size is useful only if it is big enough to detect a real shift. As in any two-sample comparison, that depends on the size of the groups and how big a shift you are trying to catch.</p>
 
-<p>The widget below shows that trade-off in the units statisticians normally use for it: a standardized effect size, where the spread of the data is fixed at one. Switch between a small, medium and large effect and watch how many shoppers per arm it takes to reach 80% power.</p>
+<p>The widget below shows that trade-off in the units statisticians normally use: a standardized effect size, where the spread of the data is fixed at one. Switch between a small, medium and large effect and watch how many shoppers per arm each needs to reach 80% power.</p>
 <div class="lesson-widget" data-widget-type="power-curve" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>A small, standardized effect needs hundreds of shoppers per arm. A large one needs only a couple of dozen. Haldor's question is not phrased in those standardized units though. It is phrased in real dollars, against revenue's real $150 standard deviation, so the next step asks the same question in Haldor's own numbers.</p>
+<p>A small, standardized effect needs hundreds of shoppers per arm. A large one needs only a couple of dozen. Haldor's question is not phrased in those standardized units, though. It is phrased in dollars, against revenue's $150 standard deviation, so the code below asks the same question in Haldor's numbers.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -335,19 +335,19 @@ ceiling(c(n_1pct = n_1pct, n_2pct = n_2pct))
   <div class="webr-plot-output"></div>
 </div>
 
-<p>A 1% shift in quarterly revenue per shopper, $1.80 off the $180 baseline, needs 109,014 shoppers per arm to catch at 80% power. A 2% shift, $3.60, needs only 27,255. Haldor's holdback holds 120,000 shoppers in each arm, so it clears the first number and comfortably clears the second. A combined effect any smaller than about 1% of quarterly revenue, though, is still too quiet for this holdback to reliably hear.</p>
+<p>A 1% shift in quarterly revenue per shopper, $1.80 off the $180 baseline, needs 109,014 shoppers per arm to catch at 80% power. A 2% shift, $3.60, needs only 27,255. Haldor's holdback holds 120,000 shoppers in each arm, so it clears the first number and comfortably clears the second. A combined effect smaller than about 1% of quarterly revenue is still too small for this holdback to detect reliably.</p>
 </section>
 
 <section class="lesson-step" data-step="11" data-step-type="quiz" data-gate="1">
 <h2>Quick check: layers, collisions and the holdback together</h2>
 
-<p>Here is a check that pulls the last several steps together, before trying to size a holdback yourself.</p>
+<p>Before you size a holdback yourself, answer one check that ties layers, collisions and the holdback together.</p>
 <section class="exercise" data-exercise-id="Overlapping-Experiments-Layers-and-Collisions-step11" data-grade-mode="self-check" data-difficulty="advanced">
 <div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">A non-significant cross-tab between two layers, like Checkout and Search's p = 0.066 a few steps back, rules out any collision between those two experiments.</span></button>
 <button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">It only rules out a mechanical collision, the kind a shared or miswired salt produces. It says nothing about a behavioural collision, and Checkout and Search's own revenue numbers show their effects do interact.</span></button>
 <button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">It means Haldor's 120,000-shopper holdback is unnecessary for Checkout and Search specifically, since their cross-tab already came back clean.</span></button>
 <button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">It means Checkout and Search's revenue effects are independent too, since assignment and outcome always move together.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Exactly. The cross-tab only checks whether one layer's arm assignment leaks into another's. Whether the two treatments interact on the metric itself is a separate question, answered by fitting a model like the interaction regression, not by reading a cross-tab.</div><div class="lesson-qfb lesson-qfb-no">A clean cross-tab, like Checkout and Search's p = 0.066, only rules out a mechanical collision in how shoppers were assigned. It says nothing about whether the two treatments interact on the outcome, which is exactly what the interaction regression caught with a t of -12.26. The holdback answers a third, different question again: the combined effect of all 150 experiments together, not any one pair.</div></div>
+<div class="lesson-qfb lesson-qfb-ok">Exactly. The cross-tab checks only whether one layer's arm assignment leaks into another's. Whether the two treatments interact on the metric is a separate question, and you answer it by fitting a model like the interaction regression, not by reading a cross-tab.</div><div class="lesson-qfb lesson-qfb-no">A clean cross-tab, like Checkout and Search's p = 0.066, only rules out a mechanical collision in how shoppers were assigned. It says nothing about whether the two treatments interact on the outcome, which is exactly what the interaction regression caught with a t of -12.26. The holdback answers a third question: the combined effect of all 150 experiments together, not any one pair.</div></div>
 </section>
 </section>
 
@@ -359,12 +359,12 @@ ceiling(c(n_1pct = n_1pct, n_2pct = n_2pct))
 <div class="lesson-tryit" data-check-regex="(?=[\s\S]*power\.t\.test[(])(?=[\s\S]*delta\s*=\s*0\.9)(?=[\s\S]*sd\s*=\s*150)(?=[\s\S]*power\s*=\s*0\.8)(?=[\s\S]*sig\.level\s*=\s*0\.05)"><textarea class="lesson-tryit-input" spellcheck="false"># Your turn: size a holdback for a 0.5 percent shift in quarterly revenue per shopper, $0.90 off the $180 baseline
 # Call power.t.test() the same way the last two calls did: sd = 150, power = 0.8, sig.level = 0.05
 # Then read off n, the shoppers needed per arm
-</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: n comes out to 436,050 per arm. That is well over three times the size of Haldor's 120,000-shopper holdback, so a shift this small would slip straight past it.</span><span class="lesson-tryit-fb lesson-tryit-no">Call power.t.test() with delta = 0.90, sd = 150, power = 0.8 and sig.level = 0.05, the same four arguments as the last two calls, just with delta changed to 0.90.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Size a holdback for a smaller, 0.5 percent shift in quarterly revenue per shopper: $0.90 off the $180 baseline
+</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: n comes out to 436,050 per arm. That is well over three times the size of the 120,000-shopper holdback, so a shift this small would slip past it.</span><span class="lesson-tryit-fb lesson-tryit-no">Call power.t.test() with delta = 0.90, sd = 150, power = 0.8 and sig.level = 0.05, the same four arguments as the last two calls, with only delta changed to 0.90.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Size a holdback for a smaller, 0.5 percent shift in quarterly revenue per shopper: $0.90 off the $180 baseline
 n_0_5pct &lt;- power.t.test(delta = 0.90, sd = 150, power = 0.8, sig.level = 0.05)$n
 ceiling(n_0_5pct)
 #&gt; [1] 436050</code></pre></details></div>
 </section>
-<p>436,050 shoppers per arm, more than three and a half times what the 120,000-shopper holdback holds. So no, this holdback cannot reliably catch a combined effect that small. Catching it would need a holdback several times the size, which is itself a real cost: that many shoppers would see none of the quarter's improvements at all.</p>
+<p>You need 436,050 shoppers per arm, more than three and a half times what the 120,000-shopper holdback holds. So no, this holdback cannot reliably catch a combined effect that small. Catching it would take a holdback several times the size, which has a real cost: that many shoppers would see none of the quarter's improvements.</p>
 </section>
 
 <section class="lesson-step" data-step="13" data-step-type="concept">
@@ -386,21 +386,21 @@ ceiling(n_0_5pct)
 <section class="lesson-step" data-step="14" data-step-type="complete">
 <h2>Recap: layers, collisions, and the holdback</h2>
 
-<p>You now have the full shape of how Haldor runs 150 experiments a quarter without them tripping over each other.</p>
+<p>You now know how Haldor runs 150 experiments a quarter without them tripping over each other.</p>
 
 <ul>
 
-<li>Hashing each shopper into a layer-specific bucket, with its own salt per layer, keeps one experiment's arm assignment from leaking into another's. Checkout and Search's cross-tab came back at chi-squared 3.37, p = 0.066, exactly what independence looks like.</li>
+<li>Hashing each shopper into a layer-specific bucket, with a separate salt for each layer, keeps one experiment's arm assignment from leaking into another's. Checkout and Search's cross-tab came back at chi-squared 3.37, p = 0.066, which is what independence looks like.</li>
 
-<li>Reusing a salt breaks that guarantee mechanically. Pricing copying Checkout's salt produced a zero cell and a chi-squared of 25,833, a signature no two genuinely different salts ever produce.</li>
+<li>Reusing a salt breaks that guarantee mechanically. Pricing copied Checkout's salt and got a zero cell and a chi-squared of 25,833, a signature that two different salts never produce.</li>
 
-<li>Clean hashing is not the end of the story. Search's lift flipped from $1.49 under Checkout control to -$1.52 under Checkout treatment, a real interaction with t = -12.26, not noise.</li>
+<li>Clean hashing is not enough. Search's lift flipped from $1.49 under Checkout control to -$1.52 under Checkout treatment, a real interaction with t = -12.26, not noise.</li>
 
-<li>No single experiment's control group sees the combined effect of everything Haldor ships. A 120,000-shopper holdback, measured against an equal-sized comparison group, is sized to catch a 1% shift and comfortably catches a 2% one, though not something as small as 0.5%.</li>
+<li>No single experiment's control group sees the combined effect of everything Haldor ships. A 120,000-shopper holdback, measured against an equal-sized comparison group, is sized to catch a 1% shift and comfortably catches a 2% one, though not a shift as small as 0.5%.</li>
 
 </ul>
 
-<p>Next, there's the discipline of writing the analysis plan down before any data arrives.</p>
+<p>Next, you will write the analysis plan down before any data arrives.</p>
 </section>
 
 {% endraw %}
