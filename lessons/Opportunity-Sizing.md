@@ -26,20 +26,20 @@ Larkspur is a grocery delivery app. Its product team is considering a new button
 
 Before committing that time, Aiko, Larkspur's product data scientist, gets asked a plain question: how big could this realistically get?
 
-This lesson works through the answer in three parts.
+You will work out the answer in three parts.
 
-::widget process-flow {"steps":[{"title":"Three numbers multiplied together","sub":"how large the opportunity could get, multiplied out in one line"},{"title":"The one number nobody has measured yet","sub":"the button has never existed, so this one still has to be estimated"},{"title":"A range instead of a point","sub":"a small pilot means the answer comes with real uncertainty"}]}
+::widget process-flow {"steps":[{"title":"Multiply three numbers","sub":"one line of multiplication shows how large the opportunity could get"},{"title":"Estimate the one number nobody has measured yet","sub":"the button has never existed, so nothing in the order logs can supply it"},{"title":"Report a range instead of a point","sub":"a small pilot means the answer comes with real uncertainty"}]}
 
-That is the shape of the answer to come: three numbers multiplied together, one of them still unmeasured, and a final answer that comes as a range rather than a single point.
+The answer multiplies three numbers, one of them still unmeasured, and it comes out as a range rather than a single point.
 
 === step === concept
 ## Why size an opportunity before it is built
 
-Building the Save Cart for Later button costs Larkspur about two months of one engineer's time. Before signing up for that, the team wants an answer to one question first: is this worth building at all?
+Building the Save Cart for Later button costs Larkspur about two months of one engineer's time. Before signing up for that, the team wants one question answered: is this worth building?
 
-That question is exactly what opportunity sizing answers. Opportunity sizing is the practice of estimating a feature's upper-bound impact before any of it gets built, so that estimate can be weighed against what building the feature would cost.
+Opportunity sizing answers that question. It estimates a feature's upper-bound impact before anyone builds it, so the team can weigh that estimate against what building the feature would cost.
 
-That upper bound is called a ceiling. A ceiling is built from assumptions that are optimistic, but still realistic, never invented out of thin air. It is not a promised outcome: once a feature ships, the real result can land anywhere up to the ceiling, and often a bit below it, because an actual rollout rarely performs quite as well as the numbers behind the ceiling suggested.
+That upper bound is called a ceiling. You build a ceiling from assumptions that are optimistic but still realistic, never invented out of thin air. A ceiling is not a promised outcome: once a feature ships, the real result can land anywhere up to the ceiling, and often a bit below it, because a rollout rarely performs as well as the numbers behind the ceiling suggested.
 
 === step === concept
 ## The three numbers that make a ceiling
@@ -48,22 +48,22 @@ Every opportunity-sizing ceiling comes from the same formula.
 
 ceiling = reachable population × conversion rate × effect per conversion
 
-That formula multiplies three numbers together. Here is what each one means for Larkspur's button.
+That formula multiplies three numbers together. For Larkspur's button, they are:
 
-- **Reachable population** - everyone the button could ever reach. For Larkspur, that is not its whole user base, only the shoppers who actually abandon a cart.
+- **Reachable population** - everyone the button could ever reach. For Larkspur, that is not its whole user base, only the shoppers who abandon a cart.
 - **Conversion rate** - of everyone the button reaches, the share who use it and come back to complete a purchase.
-- **Effect per conversion** - the value each one of those completed purchases is worth.
+- **Effect per conversion** - the value of each completed purchase.
 
 Multiply the three together, and the result is the ceiling: the most this feature could plausibly add to revenue each month, if the assumptions behind each number hold.
 
 === step === concept
 ## Two of the three numbers, already sitting in Larkspur's data
 
-Two of those three numbers, Larkspur already has. They come straight out of the order logs the company already keeps, with no pilot required.
+Larkspur already has two of those three numbers. They come straight out of the order logs the company keeps, with no pilot required.
 
 Every month, 24,000 shoppers add something to their cart and then leave without buying it. That is the reachable population: everyone the Save Cart for Later button would ever get a chance to act on.
 
-And when a shopper does come back and complete an order, Larkspur's order logs show that order is worth $42.50 on average. That is the effect per conversion. Both numbers rest on a large, already-recorded sample, thousands of past orders, so there is nothing left to estimate about either one.
+And when a shopper comes back and completes an order, Larkspur's order logs show that order is worth $42.50 on average. That is the effect per conversion. Both numbers rest on a large sample, thousands of past orders already on record, so neither one needs estimating.
 
 Define both known numbers in R.
 
@@ -77,16 +77,16 @@ c(reach = reach, aov = aov)
 #> 24000.0    42.5
 ```
 
-The one number still missing is the conversion rate: the share of those 24,000 who would actually use the button and come back to buy. Nobody can read that off the order logs, because the button has never existed. That is the missing piece the pilot has to supply.
+The one number still missing is the conversion rate: the share of those 24,000 who would use the button and come back to buy. Nobody can read that off the order logs, because the button has never existed, so the pilot has to supply it.
 
 === step === concept
 ## Estimating the missing number from a small pilot
 
-To get that missing number, Larkspur ran a small pilot by hand, before writing a single line of button code. Someone on the team contacted 50 shoppers who had just abandoned a cart, doing manually what the button would eventually do: reminding them and asking them to come back and finish checking out.
+To get that missing number, Larkspur ran a small pilot before writing a single line of button code. Someone on the team contacted 50 shoppers who had just abandoned a cart and did by hand what the button would eventually do: reminded them and asked them to come back and finish checking out.
 
 Out of those 50 shoppers, 6 came back and completed a purchase.
 
-That gives a point estimate for the conversion rate directly: the share who converted, out of the share contacted.
+That gives a point estimate of the conversion rate directly: the share of contacted shoppers who converted.
 
 conversion rate ≈ 6 / 50 = 0.12, or 12%
 
@@ -107,10 +107,10 @@ c(rate_hat = rate_hat, ceiling = ceiling)
 === step === quiz
 ## Quick check: reading the formula correctly
 
-Before moving on, check that each of Larkspur's three numbers is attached to the right term, and that one of them still stands on shakier ground than the other two.
+Match each of Larkspur's three numbers to its term, and find the one that stands on shakier ground than the other two.
 
 ::quiz {"correct": 4, "gate": true, "difficulty": "beginner"}
-- 24,000 is Larkspur's entire user base, 12% is the conversion rate, and $42.50 is the effect per conversion. All three numbers come from the same place, Larkspur's order logs. ::no Larkspur's whole user base is larger than 24,000. The reachable population is only the shoppers who actually abandon a cart, the one slice the button would ever act on, and that is a smaller group than everyone who uses the app.
+- 24,000 is Larkspur's entire user base, 12% is the conversion rate, and $42.50 is the effect per conversion. All three numbers come from the same place, Larkspur's order logs. ::no Larkspur's whole user base is larger than 24,000. The reachable population is only the shoppers who abandon a cart, the one slice the button would ever act on, a smaller group than everyone who uses the app.
 - 24,000 is the reachable population, $42.50 is the conversion rate, and 12% is the effect per conversion. ::no This swaps two of the terms. $42.50 is the effect per conversion, the value of each completed purchase, and 12% is the conversion rate, the share of the reachable population who convert.
 - 24,000 is the reachable population, 12% is the conversion rate, and $42.50 is the effect per conversion. All three rest on the same amount of data, so none of them is any less certain than the others. ::no The term matching is right here, but the certainty is not. 24,000 and $42.50 come from thousands of recorded orders. 12% comes from only 50 pilot shoppers, a far smaller sample.
 - 24,000 is the reachable population, 12% is the conversion rate, and $42.50 is the effect per conversion. Of the three, the conversion rate is the one still resting on just 50 people, not Larkspur's larger order logs. ::ok Exactly right. The terms match, and the conversion rate is the one number here that still rests on a small pilot rather than a large existing sample.
@@ -119,33 +119,31 @@ Before moving on, check that each of Larkspur's three numbers is attached to the
 ## Why one number from 50 people is not the whole story
 ::prose-only names the method to come, the bootstrap; the mechanics and the numbers arrive in the next two steps
 
-12% came from a real pilot, but it also came from only 50 people. And that matters more than it might seem.
+12% came from a real pilot, but the pilot had only 50 people, and that matters.
 
-Imagine Larkspur ran that exact same pilot again, on a different 50 cart-abandoners. Would exactly 6 of them come back and buy, again? Not necessarily. It could just as easily land on 4, or on 9, purely because of who happened to get contacted that time.
+Imagine Larkspur ran the same pilot again, on a different 50 cart-abandoners. Would exactly 6 of them come back and buy, again? Not necessarily. It could just as easily land on 4, or on 9, purely because of who happened to get contacted that time.
 
-So the 12% point estimate by itself overstates how sure Larkspur can be. That uncertainty is real, and it needs to be measured, not ignored.
-
-That uncertainty can be measured directly from the 50 outcomes already collected, using a method called the bootstrap.
+So the 12% point estimate by itself overstates how sure Larkspur can be. That uncertainty is real, so Larkspur should measure it rather than ignore it. The 50 outcomes already collected are enough to do that directly, using a method called the bootstrap.
 
 === step === widget
 ## Drawing one bootstrap resample from the pilot
 
-Here is how the bootstrap works, using Larkspur's own pilot.
+The bootstrap works by resampling Larkspur's pilot.
 
-Picture each one of the 50 pilot shoppers as a card, marked either bought or did not buy. Draw a card at random, write down what it says, and put it back before drawing again. Repeat that 50 times, and the result is one bootstrap resample.
+Picture each of the 50 pilot shoppers as a card, marked either bought or did not buy. Draw a card at random, write down what it says, and put it back before drawing again. Repeat that 50 times, and the result is one bootstrap resample.
 
-Because each card goes back after every draw, the same shopper's card can get drawn more than once in a single resample. By the same logic, some shoppers' cards might not get drawn at all in that resample. The ones left out are called out-of-bag, OOB for short.
+Because each card goes back after every draw, you can draw the same shopper's card more than once in one resample. By the same logic, some shoppers' cards might not get drawn in that resample. The ones left out are called out-of-bag, OOB for short.
 
 The widget below draws one resample live, on a smaller strip of 12 cards standing in for a slice of the 50-person pilot.
 
-::widget bootstrap-sample {"n": 12, "seed": 5, "tail": "This strip stands for a smaller slice of the 50-person pilot Larkspur ran. The real pilot works exactly the same way, just at full size."}
+::widget bootstrap-sample {"n": 12, "seed": 5, "tail": "This strip stands for a smaller slice of the 50-person pilot Larkspur ran. The real pilot works the same way, just at full size."}
 
-Press Draw again, and a new resample comes back each time, a different mix of repeats and OOB cards. That is the one new mechanic behind everything that follows, which builds on doing this same resampling many times over.
+Press Draw again, and a new resample comes back each time, a different mix of repeats and OOB cards. That is the one new mechanic, and next you will repeat it many times over.
 
 === step === concept
 ## From one resample to 2,000 of them
 
-One resample gives one more plausible conversion rate, close to 12% but not always exactly 12%. To see the full range of what is plausible, that resampling needs to happen many times, not once.
+One resample gives one more plausible conversion rate, close to 12% but not always exactly 12%. To see the full range of what is plausible, you have to resample many times, not once.
 
 In R, that means repeating the same resample-and-recompute move 2,000 times: draw 50 outcomes with replacement from the pilot, take their mean as one plausible rate, then multiply that rate by the known reachable population and effect per conversion to get one plausible ceiling. Build the 50-outcome pilot and run that resampling 2,000 times.
 
@@ -169,7 +167,7 @@ quantile(boot_ceilings, probs = c(0.05, 0.5, 0.95))
 #>  61200 122400 204000
 ```
 
-`pilot` holds the 50 outcomes, 6 ones for the conversions and 44 zeros for the rest. `sample(pilot, size = 50, replace = TRUE)` draws one bootstrap resample exactly the way the widget just showed, and `mean()` of that resample is one plausible conversion rate. Doing that 2,000 times, then multiplying each rate by the known reach and effect per conversion, produces 2,000 plausible ceilings instead of just one.
+`pilot` holds the 50 outcomes, 6 ones for the conversions and 44 zeros for the rest. `sample(pilot, size = 50, replace = TRUE)` draws one bootstrap resample the way the widget showed, and `mean()` of that resample is one plausible conversion rate. Doing that 2,000 times, then multiplying each rate by the known reach and effect per conversion, produces 2,000 plausible ceilings instead of one.
 
 Look at the rate quantiles first. The middle of the 2,000 resampled rates sits at 12%, matching the original point estimate, but the 5th percentile drops to 6% and the 95th percentile rises to 20%. The same spread shows up in the ceilings: 5th at $61,200 and 95th at $204,000.
 
@@ -182,15 +180,15 @@ Those 2,000 ceiling estimates are easier to read as a picture than as a table of
 
 Most of the bars sit well below $122,400, the original point estimate, but the bars stretch out past $200,000 too. The middle 90% of all 2,000 estimates, from the 5th percentile to the 95th, runs from $61,200 to $204,000. Statisticians call that range a percentile bootstrap interval: the middle slice of a distribution built entirely by resampling.
 
-$122,400 sits almost exactly in the middle of that range. But the range itself is the more honest answer, because it shows how much that single point estimate could have moved if the pilot had reached a slightly different 50 people.
+$122,400 sits almost exactly in the middle of that range. But the range is the more honest answer, because it shows how much that single point estimate could have moved if the pilot had reached a slightly different 50 people.
 
 === step === quiz
 ## Quick check: the range instead of the point
 
-One more check, on what that range actually means for Larkspur's decision.
+One more check, on what that range means for Larkspur's decision.
 
 ::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- The $61,200 to $204,000 range means the bootstrap failed to settle on a real answer. ::no The bootstrap did exactly what it is supposed to do. A range is not a failure to find one number, it is the honest shape of what a 50-person pilot can actually support.
+- The $61,200 to $204,000 range means the bootstrap failed to settle on a real answer. ::no The bootstrap did what it is supposed to do. A range is not a failure to find one number. It is the honest shape of what a 50-person pilot can support.
 - The honest number to report is still $122,400, since that is what the pilot's point estimate gave. ::no $122,400 is the midpoint of the range, not the full answer. Reporting it alone hides how much a different 50-person pilot could have shifted that single number.
 - The range, $61,200 to $204,000, is the honest answer a 50-person pilot can support, and even its low end, $61,200 a month, is worth weighing against the two months of engineering time the button would cost. ::ok Exactly right. The range is the honest answer, and its low end is the number that should drive the build decision, since it is the floor of what the pilot supports, not just its best case.
 - Larkspur should report $204,000, the upper end of the range, since that is the real ceiling the button could reach. ::no $204,000 is only the top of the middle 90% of resampled estimates, not a guaranteed ceiling. Treating the high end as the one number to plan around overstates what a 50-person pilot can support.
@@ -200,7 +198,7 @@ One more check, on what that range actually means for Larkspur's decision.
 
 Try the same method on a different case.
 
-Haverford is an online course platform considering an enrollment-reminder feature, the same kind of idea as Larkspur's button, aimed at students who start enrolling in a course and then stop partway through. Here is what Haverford's own pilot found.
+Haverford is an online course platform considering an enrollment-reminder feature, the same kind of idea as Larkspur's button, aimed at students who start enrolling in a course and then stop partway through. Haverford's pilot results are in the comments below.
 
 ```r
 # Haverford, an online course platform, is sizing an enrollment-reminder
@@ -259,6 +257,6 @@ Larkspur sized up the Save Cart for Later button before writing a line of code f
 
 Two of those numbers, 24,000 reachable shoppers and a $42.50 effect per conversion, came straight from existing order logs. The third, the conversion rate, had to come from a 50-person pilot, which gave a point estimate of 12% and a point-estimate ceiling of $122,400 a month.
 
-Because 50 people is a small sample, that single number was not the whole story. Resampling the pilot 2,000 times turned the single $122,400 estimate into a percentile bootstrap interval, $61,200 to $204,000, the honest range a pilot that size can actually support.
+Because 50 people is a small sample, that single number was not the whole story. Resampling the pilot 2,000 times turned the single $122,400 estimate into a percentile bootstrap interval, $61,200 to $204,000, the honest range a pilot that size can support.
 
-Next up is a short quiz covering everything in this section.
+Next, take the short quiz that covers everything in this section.
