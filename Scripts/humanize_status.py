@@ -199,6 +199,12 @@ def main():
     ap.add_argument('--add-findings', dest='add_findings',
                     help='path to {"slug": ..., "findings": [...]}: appends content '
                          'findings to a lesson without counting another run')
+    ap.add_argument('--publish-run', dest='publish_run', nargs=2,
+                    metavar=('SLUG', 'N'),
+                    help='mark run N (1-based) as the one whose text is live, and '
+                         'every other run of that lesson as not published. Use when '
+                         'a lesson is run more than once and the better rewrite is '
+                         'the one that ships.')
     ap.add_argument('--words', help='print the prose word count of a lesson .md')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
@@ -212,6 +218,30 @@ def main():
         slug = entry.get('slug', '?')   # record() consumes it, so read it first
         row = record(entry, a.ledger)
         say('ledger: %s now has %d run(s)' % (slug, row['runs']))
+        return 0
+
+    if a.publish_run:
+        # Running a lesson twice and shipping the better rewrite is the normal
+        # case, not an exception: the model does not produce the same quality
+        # twice from the same instructions. Exactly one run of a lesson can be
+        # the live one, so setting it has to clear the others.
+        slug, n = a.publish_run[0], int(a.publish_run[1])
+        d = load(a.ledger)
+        row = d.get(slug)
+        if not row:
+            say('%s: never run' % slug)
+            return 1
+        if not 1 <= n <= len(row['history']):
+            say('%s has %d run(s); %d is out of range' % (slug, len(row['history']), n))
+            return 1
+        for i, h in enumerate(row['history'], 1):
+            h['published'] = (i == n)
+        save(d, a.ledger)
+        h = row['history'][n - 1]
+        say('%s: run %d of %d is now the live one (%s, %s->%s words, archive %s)'
+            % (slug, n, len(row['history']), h.get('date', '?'),
+               h.get('words_before', '?'), h.get('words_after', '?'),
+               h.get('archive', '?')))
         return 0
 
     if a.add_findings:
