@@ -20,15 +20,15 @@ course_prev: "Metric-Drop-Diagnosis.html"
 === step === cover
 ## Funnel Decomposition
 
-Today let's understand how one overall conversion rate breaks apart into the rate of every step inside it.
+Today let's understand how to break one overall conversion rate into the rate of every step inside it.
 
-Harbor Market is a grocery delivery app. Its checkout takes a shopper through five stages: opening the cart, entering a delivery address, choosing a delivery slot, entering payment details, and confirming the order. Last week, fewer than 3 in 10 shoppers who opened the cart made it all the way to a confirmed order.
+Harbor Market is a grocery delivery app. Last week, fewer than 3 in 10 shoppers who opened the cart went on to confirm an order.
 
-Here are those five stages.
+The checkout takes a shopper through these five stages.
 
-::widget process-flow {"steps":[{"title":"Opened the cart","sub":"a shopper adds items and taps checkout"},{"title":"Entered a delivery address","sub":"where the order should be delivered"},{"title":"Chose a delivery slot","sub":"a time window for the delivery"},{"title":"Entered payment details","sub":"a card or a saved payment method"},{"title":"Confirmed the order","sub":"the order is placed"}]}
+::widget process-flow {"steps":[{"title":"Opened the cart","sub":"a shopper adds items and taps checkout"},{"title":"Entered a delivery address","sub":"where the order should be delivered"},{"title":"Chose a delivery slot","sub":"a time window for the delivery"},{"title":"Entered payment details","sub":"a card or a saved payment method"},{"title":"Confirmed the order","sub":"the shopper places the order"}]}
 
-Those five boxes are the stages. What this lesson breaks apart is the rate between each neighboring pair of them.
+You will work out the conversion rate between each neighboring pair of those stages.
 
 === step === concept
 ## Harbor Market's checkout funnel and the number Marcus wants fixed
@@ -36,18 +36,18 @@ Those five boxes are the stages. What this lesson breaks apart is the rate betwe
 
 Noor is a product analyst at Harbor Market. Marcus, the VP of Growth, stops by her desk with one line: checkout conversion is only 28.8%, go fix it.
 
-Here is what that 28.8% is made of. Last week, 10,000 shoppers opened the cart. Of those, 8,000 went on to enter a delivery address, 7,600 chose a delivery slot, 7,200 entered payment details, and 2,880 confirmed the order.
+The 28.8% comes from last week's counts. Of the 10,000 shoppers who opened the cart, 8,000 went on to enter a delivery address, 7,600 chose a delivery slot, 7,200 entered payment details, and 2,880 confirmed the order.
 
-2,880 out of the 10,000 who opened the cart is 2880 / 10000, which is 0.288, or 28.8%. That is the number Marcus just handed Noor.
+Divide the 2,880 confirmed orders by the 10,000 cart openers and you get the number Marcus just handed Noor: 2880 / 10000 = 0.288, or 28.8%.
 
-But "go fix it" does not tell Noor where to start. The 28.8% is one number sitting on top of five stages and four steps between them, and it does not say which of those four steps is where most of the shoppers are actually leaving. That is what Noor has to find next.
+But "go fix it" does not tell Noor where to start. The 28.8% is a single number covering five stages and the four steps between them. That number does not show which of the four steps loses most of the shoppers, so Noor has to find that step next.
 
 === step === concept
 ## What a funnel decomposition breaks a rate into
 
-A funnel is the five stages a shopper passes through in order: opened the cart, entered a delivery address, chose a delivery slot, entered payment details, confirmed the order. Between any two neighboring stages sits one step.
+A funnel is the five stages a shopper passes through in order: opened the cart, entered a delivery address, chose a delivery slot, entered payment details, confirmed the order. One step sits between any two neighboring stages.
 
-For a step, define its **step conversion rate** as the share of the people who entered that step who went on to complete it. In words, step conversion rate equals the number who completed the step divided by the number who entered it, and the number who entered a step is just whoever reached the stage right before it.
+The **step conversion rate** is the share of the people who entered a step and went on to complete it, so you divide the number who completed the step by the number who entered it. The number who entered a step is the number who reached the stage right before it.
 
 Harbor Market's checkout has four such steps: opening the cart then entering a delivery address, entering a delivery address then choosing a delivery slot, choosing a delivery slot then entering payment details, and entering payment details then confirming the order.
 
@@ -76,12 +76,12 @@ round(product_rate * 100, 1)
 #> [1] 28.8
 ```
 
-`entered` and `completed` line up the five counts into the four pairs that each step needs, one stage ahead of the other. Dividing `completed` by `entered` gives the four step rates: 80.0% from opening the cart to entering an address, 95.0% from there to choosing a slot, 94.7% on to entering payment, and only 40.0% from entering payment through to confirming the order.
+`entered` and `completed` line up the five counts into one pair for each of the four steps, with `completed` one stage ahead of `entered`. Dividing `completed` by `entered` gives the four step rates: 80.0% from opening the cart to entering an address, 95.0% from entering an address to choosing a slot, 94.7% from choosing a slot to entering payment, and only 40.0% from entering payment through to confirming the order.
 
 Multiply those four numbers together and you land back on 28.8%, the same overall rate Marcus quoted.
 
 [KEY INSIGHT]
-An overall conversion rate is always the product of every step's conversion rate along the way. So the 28.8% was never one fact. It is four facts multiplied together, and three of those four look perfectly healthy.
+An overall conversion rate is always the product of every step's conversion rate along the way. So the 28.8% is four step rates multiplied together, and three of those four look healthy.
 
 === step === widget
 ## Reading Harbor Market's step conversion rates
@@ -90,30 +90,30 @@ A table puts the four step rates side by side, so the odd one out is easy to fin
 
 ::widget styled-table {"cols":["Step","Users entering","Users completing","Step conversion"],"rows":[["Opening the cart to entering a delivery address",10000,8000,0.800],["Entering a delivery address to choosing a delivery slot",8000,7600,0.950],["Choosing a delivery slot to entering payment details",7600,7200,0.9474],["Entering payment details to confirming the order",7200,2880,0.400]],"formats":{"Users entering":"comma","Users completing":"comma","Step conversion":"pct"},"title":"Harbor Market checkout, step by step","note":"Three steps convert above 80 percent. One sits at 40 percent."}
 
-Three of the four rows sit between 80.0% and 95.0%. The last row, entering payment details through to confirming the order, sits at 40.0%, well below the other three. Toggle the table from raw to formatted and that 40.0% row is the one to look at first.
+Three of the four rows sit between 80.0% and 95.0%. The last row, entering payment details through to confirming the order, sits at 40.0%, well below the other three. Toggle the table from raw to formatted, and look at that 40.0% row first.
 
 === step === widget
 ## Seeing the same rates on a chart
 
-The same four rates read just as clearly as bars.
+A bar chart shows the same four rates just as clearly.
 
 ::widget chart-plotter {"data":[{"x":"Cart to address","y":80.0,"fill":"Healthy"},{"x":"Address to slot","y":95.0,"fill":"Healthy"},{"x":"Slot to payment","y":94.7,"fill":"Healthy"},{"x":"Payment to order","y":40.0,"fill":"Leak"}],"geoms":["bar"],"x":"step","y":"conversion_pct","code":{"bar":"ggplot(step_rates, aes(step, conversion_pct, fill = category)) +\n  geom_col()"}}
 
-Three bars stand at roughly the same height, between 80.0% and 95.0%. The fourth, entering payment details through to confirming the order, comes in at less than half the height of the other three. That gap is exactly what a decomposed funnel chart is for: the overall rate hides it, the chart does not.
+Three bars stand at roughly the same height, between 80.0% and 95.0%. The fourth, entering payment details through to confirming the order, comes in at less than half the height of the other three. A decomposed funnel chart shows you that gap, which the overall rate hides.
 
 === step === quiz
 ## Quick check: what does 28.8% actually tell Noor
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
 - It tells Noor that the step losing the most people in raw count, entering a delivery address, which drops 2,000 shoppers, is the one to fix. ::no
-- It tells Noor Harbor Market's overall share of cart openers who go on to confirm an order, and nothing about which step between the stages loses them. Only the step by step breakdown she just built shows that. ::ok Right. The overall rate is one number built from four step rates multiplied together. Finding which step is leaking needs the step by step breakdown, not the aggregate.
+- It tells Noor Harbor Market's overall share of cart openers who go on to confirm an order, and nothing about which step between the stages loses them. Only the step by step breakdown she just built shows that. ::ok Right. The overall rate multiplies four step rates into one number. To find the leaking step, you need the step by step breakdown, not the aggregate.
 - It tells Noor that each of the four steps loses about the same share of its own entering users. ::no
-- It tells Noor that Harbor Market simply needs more shoppers to open the cart in the first place. ::no Three of these four treat a single aggregate rate as if it could point at a cause by itself. It cannot. 28.8% is the product of four separate step rates, and only a step by step breakdown, like the one just built, shows which of those four is unusually low.
+- It tells Noor that Harbor Market simply needs more shoppers to open the cart in the first place. ::no Three of these four treat a single aggregate rate as if it could point at a cause by itself. It cannot. 28.8% is the product of four separate step rates, and only a step by step breakdown, like the one Noor just built, shows which of those four is unusually low.
 
 === step === concept
 ## Naming the leak, and what it costs Harbor Market
 
-Call a step's rate a **leak** when it sits unusually low next to the other steps in the same funnel. At Harbor Market, the leak sits between entering payment details and confirming the order, where only 40.0% of the 7,200 shoppers who entered payment went on to confirm.
+Call a step's rate a **leak** when it is unusually low compared with the other step rates in the same funnel. At Harbor Market, the leak sits between entering payment details and confirming the order, where only 40.0% of the 7,200 shoppers who entered payment went on to confirm.
 
 A typical rate for a step like this one, confirming an order once payment is already entered, is closer to 90%. One line of code prices the gap between Harbor Market's real 40.0% and that typical 90%.
 
@@ -132,24 +132,24 @@ orders_lost
 #> [1] 3600
 ```
 
-At a 90% rate, the same 7,200 shoppers who entered payment would produce 6,480 confirmed orders instead of 2,880. That gap, 3,600 orders, is what the 40.0% rate costs Harbor Market every week, at last week's traffic.
+At a 90% rate, the same 7,200 shoppers who entered payment would produce 6,480 confirmed orders instead of 2,880. At last week's traffic, the 40.0% rate costs Harbor Market the difference, 3,600 orders, every week.
 
-That is what Noor can now hand back to Marcus. Not "fix checkout", but "entering payment details to confirming the order converts at 40%, and closing that to a typical 90% is worth 3,600 confirmed orders a week."
+Instead of "fix checkout", Noor can now tell Marcus: "entering payment details to confirming the order converts at 40%, and closing that to a typical 90% is worth 3,600 confirmed orders a week."
 
 === step === quiz
 ## Quick check: locating a leak in a funnel you have not decomposed yet
 
-Fernbright, a different app, logs its signup funnel for last week: 20,000 people downloaded the app, 16,000 opened it, 15,200 created an account, 14,400 verified their email, and 10,800 completed their profile.
+Fernbright, a different app, logged this signup funnel last week: 20,000 people downloaded the app, 16,000 opened it, 15,200 created an account, 14,400 verified their email, and 10,800 completed their profile.
 
-Working out the four step rates the same way as Harbor Market's gives 80.0%, 95.0%, 94.7%, and 75.0%, in that order. The first step, downloading the app to opening it, drops the most people in raw count, 4,000. The last step, verifying the email to completing the profile, drops fewer people, 3,600, but at a lower rate, 75.0% against the first step's 80.0%.
+If you work out the four step rates the same way as Harbor Market's, you get 80.0%, 95.0%, 94.7%, and 75.0%, in that order. The first step, downloading the app to opening it, drops the most people in raw count, 4,000. The last step, verifying the email to completing the profile, drops fewer people, 3,600, but converts at a lower rate, 75.0% against the first step's 80.0%.
 
 Which step is Fernbright's leak?
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - Downloading the app to opening it, since it drops the most people in raw count, 4,000. ::no
-- Verifying the email to completing the profile, since its rate, 75.0%, is the lowest of the four, even though it drops fewer people in raw count, 3,600. ::ok Right. A leak is the step with the lowest rate, not the step with the biggest raw headcount loss. 75.0% is lower than the other three rates, so this step loses a bigger share of the people who reached it, even though that share is a smaller raw number.
+- Verifying the email to completing the profile, since its rate, 75.0%, is the lowest of the four, even though it drops fewer people in raw count, 3,600. ::ok Right. A leak is the step with the lowest rate, not the step with the biggest raw headcount loss. 75.0% is lower than the other three rates, so this step loses a bigger share of the people who reached it, even though it loses fewer people in raw count than the first step.
 - Opening the app to creating an account, since 95.0% is the highest of the four and stands furthest from the others. ::no
-- Creating an account to verifying the email, since 94.7% is close to a typical rate for that kind of step. ::no Reading a funnel by raw headcount lost, or by how close a rate sits to some typical value, both miss the leak. The leak is whichever step's rate is the lowest relative to the others in the same funnel, here 75.0% against 80.0%, 95.0% and 94.7%.
+- Creating an account to verifying the email, since 94.7% is close to a typical rate for that kind of step. ::no You will miss the leak if you read a funnel by raw headcount lost, or by how close a rate sits to some typical value. The leak is the step whose rate is lowest relative to the others in the same funnel, here 75.0% against 80.0%, 95.0% and 94.7%.
 
 === step === tryit
 ## Your turn: find Larkspur's leak in R
@@ -178,7 +178,7 @@ leak
 
 Replace the `NA` with the name of the step whose rate is lowest. Press Check when you have it.
 
-::check {"regex": "names[(]step_rate[)].*which\\.min[(]step_rate[)]", "gate": true, "difficulty": "intermediate", "ok": "Right. link_to_password is the lowest of the three at 50%, so confirming the email link through to setting a password is Larkspur's leak, even though every one of its raw counts is smaller than Harbor Market's or Fernbright's.", "no": "Replace the NA with names(step_rate)[which.min(step_rate)]: which.min(step_rate) finds the position of the smallest rate, and names() reads off which step that position belongs to."}
+::check {"regex": "names[(]step_rate[)].*which\\.min[(]step_rate[)]", "gate": true, "difficulty": "intermediate", "ok": "Right. link_to_password has the lowest of the three rates, 50%, so Larkspur leaks between confirming the email link and setting a password, even though all of its raw counts are smaller than those of Harbor Market or Fernbright.", "no": "Replace the NA with names(step_rate)[which.min(step_rate)]: which.min(step_rate) finds the position of the smallest rate, and names() reads off which step that position belongs to."}
 ::solution
 ```r
 # Turn Larkspur's funnel counts into step conversion rates and find the leak
@@ -208,8 +208,8 @@ leak
 
 Harbor Market's checkout converts 28.8% of cart openers into confirmed orders, and that number comes from four step rates multiplied together: 80.0%, 95.0%, 94.7%, and 40.0%.
 
-The 40.0% step, entering payment details through to confirming the order, is the leak. Three steps are healthy, one is not, and the overall rate alone could never have shown which one.
+The 40.0% step, entering payment details through to confirming the order, is the leak. The other three steps are healthy, and the overall rate alone could never have shown which step was leaking.
 
-Closing that step's rate to a typical 90% would be worth 3,600 more confirmed orders a week, at last week's traffic. That is what Noor hands back to Marcus: not a fix for the whole funnel, but one step, named and priced.
+At last week's traffic, raising that step's rate to a typical 90% would be worth 3,600 more confirmed orders a week. So Noor hands Marcus one step, named and priced, instead of a fix for the whole funnel.
 
-The same decomposition, step rates multiplied and checked against each other, works on any funnel: a checkout, a signup flow, a newsletter. The next lesson looks at a different way a metric can mislead: one that looks steady on average while one slice underneath it is moving.
+You can use the same decomposition on any funnel, whether a checkout, a signup flow or a newsletter: multiply the step rates and check them against each other. Next, you will see a different way a metric can mislead: by looking steady on average while one slice underneath it is moving.

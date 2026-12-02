@@ -22,13 +22,13 @@ course_prev: "Proxy-Metrics-and-Surrogacy.html"
 
 Today let's understand why some metrics can hide a real improvement that another metric would catch easily.
 
-Picture a grocery delivery app's checkout page. The team adds a short delivery-time estimate banner to it and runs an A/B test with 10,000 checkout sessions in each arm, every week.
+Picture a grocery delivery app's checkout page. The team adds a short delivery-time estimate banner to the page and runs an A/B test with 10,000 checkout sessions in each arm, every week.
 
-There are two metrics on the table to judge the banner. Checkout completion rate, the share of sessions that end in an order, is expected to rise from 30% to 31.5%. Revenue per session, the average dollars each session brings in, is expected to rise from $18.60 to $19.53. That $18.60 figure is nothing but 30% of sessions buying, multiplied by a $62 average order.
+The team can judge the banner on two metrics. Checkout completion rate, the share of sessions that end in an order, is expected to rise from 30% to 31.5%. Revenue per session, the average dollars each session brings in, is expected to rise from $18.60 to $19.53. You get that $18.60 by multiplying the 30% of sessions that buy by a $62 average order.
 
-Both numbers describe the exact same banner, the exact same test, and the exact same 1.5 percentage point rise in completions. So here is the question this lesson answers: why would a team ever throw out the metric the business cares about most, revenue, in favor of one it cares about less, completion rate?
+Both numbers describe the same banner, the same test, and the same 1.5 percentage point rise in completions. So why would a team ever throw out the metric the business cares about most, revenue, in favor of one it cares about less, completion rate?
 
-Here is what 10,000 simulated checkout sessions look like under each metric.
+The picture below shows 10,000 simulated checkout sessions under each metric.
 
 ![10,000 simulated checkout sessions: completion packed between 0 and 1, revenue per session spread wide and right-skewed.](screenshots/Metric-Sensitivity-cover-histograms.png)
 
@@ -58,9 +58,9 @@ Completion sits packed tightly between 0 and 1, since every session either finis
 === step === concept
 ## How spread out a metric's values are
 
-Every one of those 10,000 simulated sessions is a single data point. To compare the two metrics fairly, you need one number that says how much a typical session's value wanders away from its own average. That number is the standard deviation.
+Each of those 10,000 simulated sessions is a single data point. To compare the two metrics fairly, you need the standard deviation: one number that says how far a typical session's value wanders from the metric's average.
 
-Compute it for both vectors.
+Compute the standard deviation for both vectors.
 
 ```r
 # How far each metric's own values spread from session to session
@@ -70,14 +70,14 @@ round(sd(revenue_session), 0)
 #> [1] 90
 ```
 
-Completion's standard deviation comes out to 0.46. That is not a coincidence: a metric that can only take the value 0 or 1 can never spread very far from its own mean, no matter where that mean sits.
+Completion's standard deviation comes out to 0.46. That is not a coincidence: a metric that can only take the value 0 or 1 can never spread far from its mean, no matter where that mean sits.
 
-Revenue per session's standard deviation comes out to 90, about 200 times larger, even though its own mean, $18.60, is smaller than completion's mean of 0.30. The handful of large orders in the histogram above are doing all of that work. Most sessions sit at 0, but the rare $600 or $3,000 order pulls the spread out a long way.
+Revenue per session's standard deviation comes out to 90, about 200 times larger, even though its mean, $18.60, is smaller than completion's mean of 0.30. The handful of large orders in the revenue histogram cause all of that spread. Most sessions sit at 0, but the rare $600 or $3,000 order pulls the spread out a long way.
 
 === step === concept
 ## Standardizing the lift: Cohen's d
 
-A 1.5 percentage point rise in completion and a 93 cent rise in revenue per session are not directly comparable sizes, because the two metrics do not vary the same amount from session to session. To compare them fairly, divide each metric's expected lift by its own standard deviation. That ratio has a name: Cohen's d, the size of a change measured in units of that metric's own spread.
+You cannot directly compare a 1.5 percentage point rise in completion with a 93 cent rise in revenue per session, because the two metrics vary by different amounts from session to session. To compare them fairly, divide each metric's expected lift by that metric's standard deviation. The ratio is called Cohen's d: the size of a change measured in units of the metric's spread.
 
 Compute d for both metrics.
 
@@ -94,20 +94,20 @@ round(d_revenue, 3)
 #> [1] 0.01
 ```
 
-Completion rate's expected lift is 1.5 percentage points, which is 0.015 as a fraction, divided by its standard deviation of 0.46, giving d = 0.033.
+Completion rate's expected lift is 1.5 percentage points, or 0.015 as a fraction. Divide 0.015 by the standard deviation of 0.46 and you get d = 0.033.
 
-Revenue per session's expected lift comes from that exact same 1.5 percentage point rise in completion, multiplied through the $62 average order: 0.015 times 62, which is 93 cents. Divide that 93 cents by revenue's own standard deviation of 90, and d comes out to 0.01, about a third the size of completion's d. The same real improvement reads three times smaller once it passes through revenue's noisier lens than when it passes through completion's tighter one.
+Revenue per session's expected lift comes from the same 1.5 percentage point rise in completion, multiplied by the $62 average order: 0.015 times 62 is 93 cents. Divide those 93 cents by revenue's standard deviation of 90, and d comes out to 0.01. Through revenue's noisier lens, the same real improvement reads about three times smaller than through completion's tighter one.
 
 === step === widget
 ## Why small effect sizes need so much more data
 
-A smaller d is not just a smaller number on paper. It changes how many sessions you need to prove it is real. This widget shows that relationship directly: how the sample size a test needs for 80% power changes as the effect size changes.
+A smaller d means you need more sessions to prove the lift is real. The widget below shows how the sample size a test needs for 80% power changes with the effect size.
 
 ::widget power-curve {}
 
-Toggle from large (d = 0.8) down to medium (d = 0.5) and down again to small (d = 0.2), and watch the sessions needed for 80% power climb into the hundreds, even at the widget's smallest preset. Each step down roughly quadruples the sessions needed, because power depends on the sample size times d squared, not on d alone.
+Toggle from large (d = 0.8) down to medium (d = 0.5) and down again to small (d = 0.2), and watch the sessions needed for 80% power climb, reaching the hundreds at the widget's smallest preset. Each step down roughly quadruples the sessions needed, because power depends on the sample size times d squared, not on d alone.
 
-Now compare that smallest preset, d = 0.2, to this lesson's own numbers. Completion rate's d is 0.033 and revenue per session's d is 0.01, both far smaller than even that widget's smallest preset, which already needs several hundred sessions per arm. Neither of this lesson's two real metrics comes anywhere close to the easy end of this curve.
+Now compare that smallest preset, d = 0.2, with the numbers from the banner test. Completion rate's d is 0.033 and revenue per session's d is 0.01. Both are far smaller than that preset, which already needs several hundred sessions per arm. Neither of the banner test's metrics comes close to the easy end of this curve.
 
 === step === quiz
 ## Quick check: cutting the effect size in half
@@ -117,15 +117,15 @@ Two metrics measure the same real change, but metric Y's standardized effect siz
 ::quiz {"correct": 3, "gate": true, "difficulty": "beginner"}
 - About twice as large, since the sample size scales directly with the effect size. ::no
 - About the same. Metric Y just needs to run for more calendar time, not more sessions. ::no
-- About four times as large. ::ok Right. Required sample size scales as 1 over d squared, so halving d roughly quadruples the sessions a test needs for the same power, the same pattern the widget above just showed.
-- About eight times as large, since effect size works on a cubed scale. ::no Required sample size does not scale directly with d, and it does not scale with d cubed either. It scales as 1 over d squared, so halving d roughly quadruples the sessions needed, not doubles them or multiplies them by eight.
+- About four times as large. ::ok Right. Required sample size scales as 1 over d squared, so halving d roughly quadruples the sessions a test needs for the same power. The widget showed that pattern.
+- About eight times as large, since effect size works on a cubed scale. ::no Required sample size scales as 1 over d squared, so halving d roughly quadruples the sessions needed. It does not scale directly with d or with d cubed, and halving d neither doubles the sessions nor multiplies them by eight.
 
 === step === concept
 ## The real sample size each metric needs
 
-Cohen's d is useful for comparing metrics side by side, but a team planning an actual test needs a number in sessions, not in standardized units. R's `power.t.test` function takes each metric's own real lift and its own real standard deviation, and returns exactly that.
+Cohen's d works for comparing metrics side by side, but a team planning a test needs a number in sessions, not in standardized units. R's `power.t.test` function takes a metric's real lift and real standard deviation, and returns that number of sessions.
 
-Run it for both metrics.
+Run `power.t.test` for both metrics.
 
 ```r
 # Sample size each metric needs for 80% power, each in its own real units
@@ -158,14 +158,14 @@ power.t.test(delta = 0.93, sd = 90, power = 0.8)
 
 Read the n in each result as the number of sessions needed in each arm of the test, not the total across both arms. Completion rate's call returns n = 14763.83, so round up to 14,764 sessions per arm. Revenue per session's call returns n = 147014.3, so round up to 147,015 sessions per arm.
 
-Both calls ask for the exact same thing: 80% power, meaning the test correctly detects a real effect 80% of the time it truly exists, at the usual 5% false-alarm rate. The delta argument is each metric's own real expected lift, 0.015 for completion rate and 93 cents for revenue per session. The sd argument is each metric's own real standard deviation. Nothing about which metric the business cares about more enters this calculation at all.
+Both calls ask for the same thing: 80% power at the usual 5% false-alarm rate. With 80% power, the test correctly detects a real effect 80% of the time that effect exists. The delta argument is each metric's expected lift, 0.015 for completion rate and 93 cents for revenue per session. The sd argument is each metric's standard deviation. The calculation never asks which metric the business cares about more.
 
-147,015 against 14,764 is almost exactly ten times more sessions, for the exact same underlying improvement in the exact same test. That ten times gap is not a coincidence either. It is what you would expect from completion's d of 0.033 against revenue's d of 0.01, about three times apart, since required sample size scales as 1 over d squared, and three squared is about nine.
+Revenue per session needs 147,015 sessions per arm against 14,764 for completion rate, almost exactly ten times more, for the same underlying improvement in the same test. That ten times gap is what you would expect from the two d values. Completion's d of 0.033 and revenue's d of 0.01 are about three times apart, required sample size scales as 1 over d squared, and three squared is about nine.
 
 === step === concept
 ## Turning sample size into calendar time
 
-A sample size on its own does not tell a team whether a test is realistic to run. The team in this example gets 10,000 checkout sessions per arm every week, so divide each metric's required sessions by that weekly rate to see how many weeks each test actually needs.
+A sample size on its own does not tell a team whether a test is realistic to run. The grocery team gets 10,000 checkout sessions per arm every week, so divide each metric's required sessions by that weekly rate to see how many weeks each test needs.
 
 Compute both.
 
@@ -186,32 +186,32 @@ round(n_revenue / 10000, 1)
 
 Completion rate needs about 1.5 weeks of the team's normal traffic to reach 80% power. Revenue per session needs about 14.7 weeks, which is roughly three and a half months.
 
-Most experimentation teams do not keep a single test running for three and a half months. New features queue up behind it, the product keeps changing underneath the test, and the team waiting on an answer has to wait through all of it. So revenue per session is not just slower to prove here. It is impractical to prove at all within any timeline this team would actually tolerate, no matter how long they let it run.
+Most experimentation teams do not keep a single test running for three and a half months. New features queue up behind the test, the product keeps changing underneath the test, and the team waiting on an answer has to wait the whole time. So revenue per session is not just slower to prove here. Proving a lift on revenue is impractical within any timeline this team would tolerate, no matter how long they let the test run.
 
 === step === widget
 ## Comparing two metrics' practical cost side by side
 
-Seeing 1.5 weeks against 14.7 weeks as numbers is one thing. Seeing them side by side as bars is another.
+The chart below puts the 1.5 weeks and the 14.7 weeks side by side as bars.
 
 ::widget chart-plotter {"data":[{"x":"Completion rate","y":1.5},{"x":"Revenue per session","y":14.7}],"geoms":["bar"],"x":"metric","y":"weeks"}
 
-Completion rate's bar barely clears the bottom of the chart. Revenue per session's bar stands about ten times taller, the same ratio between 147,015 and 14,764 sessions, just easier to see at a glance.
+Completion rate's bar barely clears the bottom of the chart. Revenue per session's bar stands about ten times taller. That is the same ratio as 147,015 sessions to 14,764, only easier to see at a glance.
 
 === step === quiz
 ## Quick check: choosing between the two metrics
 
-Between this lesson's completion rate and revenue per session, both showing the same real improvement, which one reaches 80% power on less traffic, and why?
+In the banner test, completion rate and revenue per session show the same real improvement. Which one reaches 80% power on less traffic, and why?
 
 ::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
 - Revenue per session, because it carries more information per session. ::no
 - Neither. Sample size depends only on how much traffic you have, not on which metric you choose. ::no
-- Completion rate, because its standard deviation is smaller, so the same lift stands out as a larger standardized effect size. ::ok Right. A smaller standard deviation means the same real lift divides into a larger d, and a larger d needs far fewer sessions to reach 80% power. That is the same gap between 14,764 and 147,015 sessions per arm.
-- They need the same traffic, because the real underlying change is identical in both cases. ::no Completion rate reaches 80% power on far less traffic, because its own standard deviation is much smaller. A metric with more information per session, or a metric that shares the exact same real underlying change, can still need far more traffic if its own spread is wide enough to swamp that lift. Sample size always depends on the traffic you have and the metric's own standard deviation together.
+- Completion rate, because its standard deviation is smaller, so the same lift stands out as a larger standardized effect size. ::ok Right. Dividing the same real lift by a smaller standard deviation gives a larger d, and a larger d needs far fewer sessions to reach 80% power. That difference explains the gap between 14,764 and 147,015 sessions per arm.
+- They need the same traffic, because the real underlying change is identical in both cases. ::no Completion rate reaches 80% power on far less traffic, because its standard deviation is much smaller. A metric with more information per session, or a metric that shares the same real underlying change, can still need far more traffic if its spread is wide enough to swamp that lift. Sample size always depends on the traffic you have and the standard deviation of the metric together.
 
 === step === tryit
 ## Your turn: capping revenue's spread
 
-Suppose the team redesigns checkout so that no single order can run away with the total, capping the rare large orders. That redesign cuts revenue per session's standard deviation from 90 to 45, while the 93 cent lift itself stays exactly the same.
+Suppose the team redesigns checkout to cap the rare large orders, so that no single order can run away with the total. The redesign cuts the standard deviation of revenue per session from 90 to 45, while the 93 cent lift stays the same.
 
 Edit the sd argument below from 90 to 45, then read off the new required sessions per arm and the new weeks needed at 10,000 sessions per arm per week.
 
@@ -236,25 +236,25 @@ round(n_revenue45 / 10000, 1)
 #> [1] 3.7
 ```
 
-36,755 sessions per arm, about 3.7 weeks at this team's traffic, down from 147,015 sessions and 14.7 weeks. The lift never changed. Only the metric's own standard deviation did, and that alone was enough to turn an impractical fourteen and a half week test into one the team could comfortably run inside a month.
+The team now needs 36,755 sessions per arm, about 3.7 weeks at its traffic, down from 147,015 sessions and 14.7 weeks. The lift never changed. Only the metric's standard deviation did, and that change alone turned an impractical fourteen and a half week test into one the team could comfortably run inside a month.
 
 === step === concept
 ## References
 ::prose-only the references are text, not a visual
 
-- Cohen, J. (1988). Statistical Power Analysis for the Behavioral Sciences (2nd ed.). Lawrence Erlbaum Associates. The source of the small, medium and large d = 0.2, 0.5 and 0.8 convention this lesson's sample-size widget uses.
+- Cohen, J. (1988). Statistical Power Analysis for the Behavioral Sciences (2nd ed.). Lawrence Erlbaum Associates. The source of the small, medium and large d = 0.2, 0.5 and 0.8 convention that the sample-size widget uses.
 - Kohavi, R., Tang, D., and Xu, Y. (2020). [Trustworthy Online Controlled Experiments: A Practical Guide to A/B Testing](https://doi.org/10.1017/9781108653985). Cambridge University Press. Standard reference on sample size, power and metric sensitivity in industry A/B testing.
-- Deng, A., Xu, Y., Kohavi, R., and Walker, T. (2013). [Improving the Sensitivity of Online Controlled Experiments by Utilizing Pre-Experiment Data](https://doi.org/10.1145/2433396.2433413). WSDM 2013. Introduces CUPED, a technique that uses pre-experiment data to reduce a metric's own standard deviation and so make it more sensitive to a real effect.
-- R Core Team. [power.t.test documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/power.t.test.html), base R stats package. The function used throughout this lesson to turn a lift, a standard deviation and a target power into a required sample size.
+- Deng, A., Xu, Y., Kohavi, R., and Walker, T. (2013). [Improving the Sensitivity of Online Controlled Experiments by Utilizing Pre-Experiment Data](https://doi.org/10.1145/2433396.2433413). WSDM 2013. Introduces CUPED, a technique that uses pre-experiment data to reduce a metric's standard deviation, which makes the metric more sensitive to a real effect.
+- R Core Team. [power.t.test documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/power.t.test.html), base R stats package. Documents the function you used to turn a lift, a standard deviation and a target power into a required sample size.
 
 === step === complete
 ## Before you adopt a metric, check whether it can be powered
 
-Only adopt a metric for a test once you have checked whether its own spread lets it detect the lift that actually matters, inside the traffic and time you actually have. To recap:
+Adopt a metric for a test only after you have checked whether its spread lets it detect the lift that matters, inside the traffic and time you have. To recap:
 
-- Completion rate's standard deviation came out to 0.46, tiny because every session is just a 0 or a 1. Revenue per session's standard deviation came out to 90, about 200 times larger, driven entirely by a handful of large orders.
-- The same 1.5 percentage point lift standardizes to d = 0.033 for completion rate and d = 0.01 for revenue per session, about three times smaller once it passes through the noisier metric.
-- `power.t.test` turned those d's into real sessions: about 14,764 per arm for completion rate against about 147,015 for revenue per session, roughly ten times more, for the exact same underlying improvement.
-- At this team's traffic of 10,000 sessions per arm per week, that is 1.5 weeks against 14.7 weeks, the difference between a test that finishes next week and one that would run for three and a half months.
+- Completion rate's standard deviation came out to 0.46, tiny because every session is a 0 or a 1. Revenue per session's standard deviation came out to 90, about 200 times larger, driven entirely by a handful of large orders.
+- The same 1.5 percentage point lift standardizes to d = 0.033 for completion rate and d = 0.01 for revenue per session, so the lift reads about three times smaller through the noisier metric.
+- `power.t.test` turned those d values into sessions: about 14,764 per arm for completion rate against about 147,015 for revenue per session. That is roughly ten times more, for the same underlying improvement.
+- At the team's traffic of 10,000 sessions per arm per week, those sample sizes mean 1.5 weeks against 14.7 weeks: the difference between a test that finishes next week and one that would run for three and a half months.
 
-None of that gap depended on which metric the business cared about more. It depended only on each metric's own variance, and that is the question to ask before adopting any metric: not whether it matters, but whether it can be measured in the time you actually have.
+None of that gap depended on which metric the business cared about more. The gap depended only on each metric's variance. So the question to ask before you adopt any metric is not whether it matters, but whether you can measure it in the time you have.
