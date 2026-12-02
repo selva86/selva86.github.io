@@ -29,11 +29,11 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: The A/A test
+### Lesson 1: The A/A Test
 
 A test containing no change at all. Whatever it finds is your false-positive rate, and it is usually worse than the nominal one.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: The A/A Test](The-A-A-Test.html)
 
 ### Lesson 2: Sample ratio mismatch
 
