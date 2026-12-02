@@ -53,11 +53,11 @@ What makes a result wrong for this test, versus wrong for everybody outside it, 
 
 [Start Lesson 4: Internal and External Validity](Internal-and-External-Validity.html)
 
-### Lesson 5: Simpson's paradox
+### Lesson 5: Simpson's Paradox
 
 A result that reverses in every segment, and the mix shift that produces it, computed both ways.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Simpson's Paradox](Simpsons-Paradox.html)
 
 ### Lesson 6: Peeking and alpha inflation
 
