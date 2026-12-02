@@ -53,11 +53,11 @@ Pre-period data used as a covariate, what it buys in sample size, and the condit
 
 [Start Lesson 4: Pre-Period Data as a Covariate (CUPED)](CUPED-Pre-Period-Data-as-a-Covariate.html)
 
-### Lesson 5: CUPAC: predictions as covariates
+### Lesson 5: Predictions as Covariates (CUPAC)
 
 A model's prediction in place of the pre-period mean, for units with no history, and the extra variance reduction it recovers.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Predictions as Covariates (CUPAC)](CUPAC-Predictions-as-Covariates.html)
 
 ### Lesson 6: Sequential testing and always-valid inference
 
