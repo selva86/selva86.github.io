@@ -65,11 +65,11 @@ Simulate the error rate under daily checking, so the inflated number is one the 
 
 [Start Lesson 6: Peeking and Alpha Inflation](Peeking-and-Alpha-Inflation.html)
 
-### Lesson 7: Trustworthiness quiz
+### Lesson 7: Quiz
 
 Section quiz.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: Quiz](Trustworthiness-Quiz.html)
 
 ## Who this is for
 
