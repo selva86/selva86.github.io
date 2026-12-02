@@ -29,17 +29,17 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Variance and statistical sensitivity
+### Lesson 1: Variance and Statistical Sensitivity
 
 Why variance rather than effect size usually decides whether a test can answer anything, and the three levers that reduce it.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: Variance and Statistical Sensitivity](Variance-and-Statistical-Sensitivity.html)
 
 ### Lesson 2: Triggering
 
 Restricting analysis to the users a change could possibly have affected, often the single largest sensitivity win available, with the dilution it removes quantified.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Triggering](Triggering.html)
 
 ### Lesson 3: Heavy-tailed metrics: capping and trimming
 

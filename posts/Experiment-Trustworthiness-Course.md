@@ -29,47 +29,47 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: The A/A test
+### Lesson 1: The A/A Test
 
 A test containing no change at all. Whatever it finds is your false-positive rate, and it is usually worse than the nominal one.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: The A/A Test](The-A-A-Test.html)
 
-### Lesson 2: Sample ratio mismatch
+### Lesson 2: Sample Ratio Mismatch
 
 The cheapest check in experimentation. What a failed SRM means mechanically, and why the result is then unusable rather than merely suspicious.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Sample Ratio Mismatch](Sample-Ratio-Mismatch.html)
 
-### Lesson 3: Twyman's law
+### Lesson 3: Twyman's Law
 
 Any figure that looks interesting is usually wrong. The standard culprits, and the habit of checking the pipeline before celebrating.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Twyman's Law](Twymans-Law.html)
 
-### Lesson 4: Internal and external validity
+### Lesson 4: Internal and External Validity
 
 What makes a result wrong for this test, versus wrong for everybody outside it, with a worked example of each.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Internal and External Validity](Internal-and-External-Validity.html)
 
-### Lesson 5: Simpson's paradox
+### Lesson 5: Simpson's Paradox
 
 A result that reverses in every segment, and the mix shift that produces it, computed both ways.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Simpson's Paradox](Simpsons-Paradox.html)
 
-### Lesson 6: Peeking and alpha inflation
+### Lesson 6: Peeking and Alpha Inflation
 
 Simulate the error rate under daily checking, so the inflated number is one the reader produced rather than a warning they half-remember.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: Peeking and Alpha Inflation](Peeking-and-Alpha-Inflation.html)
 
-### Lesson 7: Trustworthiness quiz
+### Lesson 7: Quiz
 
 Section quiz.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: Quiz](Trustworthiness-Quiz.html)
 
 ## Who this is for
 
