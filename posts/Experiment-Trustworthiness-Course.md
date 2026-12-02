@@ -35,11 +35,11 @@ A test containing no change at all. Whatever it finds is your false-positive rat
 
 [Start Lesson 1: The A/A Test](The-A-A-Test.html)
 
-### Lesson 2: Sample ratio mismatch
+### Lesson 2: Sample Ratio Mismatch
 
 The cheapest check in experimentation. What a failed SRM means mechanically, and why the result is then unusable rather than merely suspicious.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Sample Ratio Mismatch](Sample-Ratio-Mismatch.html)
 
 ### Lesson 3: Twyman's law
 
