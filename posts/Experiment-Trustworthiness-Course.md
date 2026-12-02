@@ -47,11 +47,11 @@ Any figure that looks interesting is usually wrong. The standard culprits, and t
 
 [Start Lesson 3: Twyman's Law](Twymans-Law.html)
 
-### Lesson 4: Internal and external validity
+### Lesson 4: Internal and External Validity
 
 What makes a result wrong for this test, versus wrong for everybody outside it, with a worked example of each.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Internal and External Validity](Internal-and-External-Validity.html)
 
 ### Lesson 5: Simpson's paradox
 
