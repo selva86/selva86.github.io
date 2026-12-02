@@ -59,11 +59,11 @@ A result that reverses in every segment, and the mix shift that produces it, com
 
 [Start Lesson 5: Simpson's Paradox](Simpsons-Paradox.html)
 
-### Lesson 6: Peeking and alpha inflation
+### Lesson 6: Peeking and Alpha Inflation
 
 Simulate the error rate under daily checking, so the inflated number is one the reader produced rather than a warning they half-remember.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: Peeking and Alpha Inflation](Peeking-and-Alpha-Inflation.html)
 
 ### Lesson 7: Trustworthiness quiz
 
