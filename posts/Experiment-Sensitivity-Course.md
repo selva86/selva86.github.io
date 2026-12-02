@@ -39,7 +39,7 @@ Why variance rather than effect size usually decides whether a test can answer a
 
 Restricting analysis to the users a change could possibly have affected, often the single largest sensitivity win available, with the dilution it removes quantified.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Triggering](Triggering.html)
 
 ### Lesson 3: Heavy-tailed metrics: capping and trimming
 
