@@ -89,11 +89,11 @@ Writing the analysis down before the data, and counting the degrees of freedom t
 
 [Start Lesson 10: Pre-Registration and the Analysis Plan](Pre-Registration-and-the-Analysis-Plan.html)
 
-### Lesson 11: Experiment design quiz
+### Lesson 11: Quiz
 
 Section quiz.
 
-Lesson 11 is coming soon.
+[Start Lesson 11: Quiz](Experiment-Design-Quiz.html)
 
 ## Who this is for
 
