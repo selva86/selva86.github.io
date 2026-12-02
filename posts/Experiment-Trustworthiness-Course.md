@@ -41,11 +41,11 @@ The cheapest check in experimentation. What a failed SRM means mechanically, and
 
 [Start Lesson 2: Sample Ratio Mismatch](Sample-Ratio-Mismatch.html)
 
-### Lesson 3: Twyman's law
+### Lesson 3: Twyman's Law
 
 Any figure that looks interesting is usually wrong. The standard culprits, and the habit of checking the pipeline before celebrating.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Twyman's Law](Twymans-Law.html)
 
 ### Lesson 4: Internal and external validity
 
