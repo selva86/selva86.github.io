@@ -41,17 +41,17 @@ Restricting analysis to the users a change could possibly have affected, often t
 
 [Start Lesson 2: Triggering](Triggering.html)
 
-### Lesson 3: Heavy-tailed metrics: capping and trimming
+### Lesson 3: Heavy-Tailed Metrics: Capping and Trimming
 
 Revenue per user is skewed enough to break a naive interval, so the sampling distribution of its mean is simulated until it is normal enough to trust, then capping and trimming are applied and the bias they buy is priced.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Heavy-Tailed Metrics: Capping and Trimming](Heavy-Tailed-Metrics-Capping-and-Trimming.html)
 
-### Lesson 4: CUPED: pre-period data as a covariate
+### Lesson 4: Pre-Period Data as a Covariate (CUPED)
 
 Pre-period data used as a covariate, what it buys in sample size, and the conditions under which it buys nothing.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Pre-Period Data as a Covariate (CUPED)](CUPED-Pre-Period-Data-as-a-Covariate.html)
 
 ### Lesson 5: CUPAC: predictions as covariates
 
