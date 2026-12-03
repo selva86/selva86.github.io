@@ -53,11 +53,11 @@ Whole cities or regions as units, how comparable ones are chosen, and the small 
 
 [Start Lesson 4: Geo Experiments](Geo-Experiments.html)
 
-### Lesson 5: Interference detection
+### Lesson 5: Interference Detection
 
 Tests that reveal spillover you did not design for, run after the fact on a dataset that has it.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Interference Detection](Interference-Detection.html)
 
 ### Lesson 6: Interference quiz
 
