@@ -75,7 +75,7 @@ More than two variants, what the control is for, and the correction the extra ar
 
 Showing two rankings to the same user instead of splitting users, and why it reaches an answer far faster for ranking changes.
 
-Lesson 8 is coming soon.
+[Start Lesson 8: Interleaving](Interleaving.html)
 
 ### Lesson 9: Sensitivity quiz
 
