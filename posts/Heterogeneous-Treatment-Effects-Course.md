@@ -41,11 +41,11 @@ The difference between a hypothesis and a search, demonstrated by running the se
 
 [Start Lesson 2: Subgroup Analysis and Pre-Specification](Subgroup-Analysis-and-Pre-Specification.html)
 
-### Lesson 3: Uplift modelling
+### Lesson 3: Uplift Modelling
 
 Modelling the effect rather than the outcome, and why the two rank people differently: the likeliest converters are often the least moved.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Uplift Modelling](Uplift-Modelling.html)
 
 ### Lesson 4: Causal forests and honest estimation
 
