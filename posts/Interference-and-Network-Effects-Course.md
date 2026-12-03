@@ -59,11 +59,11 @@ Tests that reveal spillover you did not design for, run after the fact on a data
 
 [Start Lesson 5: Interference Detection](Interference-Detection.html)
 
-### Lesson 6: Interference quiz
+### Lesson 6: Quiz
 
 Section quiz.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: Quiz](Interference-Quiz.html)
 
 ## Who this is for
 
