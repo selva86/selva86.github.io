@@ -77,11 +77,11 @@ Showing two rankings to the same user instead of splitting users, and why it rea
 
 [Start Lesson 8: Interleaving](Interleaving.html)
 
-### Lesson 9: Sensitivity quiz
+### Lesson 9: Quiz
 
 Section quiz.
 
-Lesson 9 is coming soon.
+[Start Lesson 9: Quiz](Sensitivity-Quiz.html)
 
 ## Who this is for
 
