@@ -29,11 +29,11 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Average and conditional treatment effects
+### Lesson 1: Average and Conditional Treatment Effects
 
 ATE and CATE defined against each other, with a flat headline hiding a real gain for one group and a real loss for another.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: Average and Conditional Treatment Effects](Average-and-Conditional-Treatment-Effects.html)
 
 ### Lesson 2: Subgroup analysis and pre-specification
 
