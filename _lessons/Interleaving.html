@@ -1,0 +1,375 @@
+---
+title: "Experiment Sensitivity Lesson 8: Interleaving"
+description: "Caldera tests two search rankers on one merged result list instead of splitting users, reaching a significant answer on 500 queries instead of about 16,786."
+keywords: "interleaving, team-draft interleaving, click crediting, sign test, binomial test, A/B testing, search ranking, information retrieval, online experiments, click-through rate"
+mathjax: true
+webr: true
+curriculum_id: "3.50.8"
+post_type: "LESSON"
+course_id: "pds-sensitivity"
+course_title: "Experiment Sensitivity"
+course_lesson: "8"
+course_total: "9"
+course_landing: "Experiment-Sensitivity-Course.html"
+course_next: "Sensitivity-Quiz.html"
+course_prev: "A-B-n-Tests-and-Multiple-Comparisons.html"
+lesson_access: "pro"
+catalog_blurb: "How one result list can test two rankers at once, without splitting users."
+---
+{% raw %}
+<!-- md2lesson:generated -->
+
+<section class="lesson-step" data-step="1" data-step-type="cover">
+<h2>Interleaving</h2>
+
+<p>Today let's understand interleaving, a way to test two search rankers against each other without ever splitting users into separate groups.</p>
+
+<p>Caldera is an online marketplace. Its search team has a candidate ranker, call it B, and wants to know if it beats the ranker currently live, A. For the query wireless earbuds, A and B each return their own ranked list of products, and the two lists do not agree on the order.</p>
+
+<p>Caldera ran 500 of these queries through a test that puts both rankers in front of the same user at once, one merged list per query, and counted which ranker's results got clicked more often. Here is how all 500 queries came out.</p>
+<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["outcome","count"],"rows":[["B wins",240],["A wins",160],["Tied",100]],"formats":{"count":"comma"},"title":"500 Caldera queries: who won each one"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>B came out ahead on 240 of the 500 queries, A on 160, and 100 ended tied with neither ranker favored. Every one of those 500 queries went through one merged list built from both A and B at once, never two separate groups of users.</p>
+</section>
+
+<section class="lesson-step" data-step="2" data-step-type="concept">
+<h2>Splitting users, or showing them both at once</h2>
+
+<p>So how do you actually compare two rankers like A and B?</p>
+
+<p>The design you already know is the ordinary split test. You randomly assign each user to see only one version, so half your visitors see ranker A and the other half see ranker B. After enough visitors, you compare the two groups' click-through rate, the share of visits where someone clicked a result. If B's group clicks more often than A's group, B wins.</p>
+
+<p>Interleaving does something different. Instead of splitting users into two groups, every single user sees one merged list, built out of both rankers' results at once. The user never sees A alone or B alone. They see one list, and whichever ranker's items get the clicks on that one list is the one that wins that one impression.</p>
+
+<p>Here are the two designs side by side.</p>
+
+<p><strong>The split test</strong></p>
+<div class="lesson-widget" data-widget-type="process-flow" data-widget-config='{"steps":[{"title":"Randomize every user","sub":"send each visitor to see only ranker A, or only ranker B, never both"},{"title":"Record the click-through rate for each group","sub":"track how often each group of visitors clicks a result, as two separate averages"},{"title":"Compare the two averages","sub":"see whether the B group clicked more often than the A group, across many different users"}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p><strong>Interleaving</strong></p>
+<div class="lesson-widget" data-widget-type="process-flow" data-widget-config='{"steps":[{"title":"Merge both rankers into one list","sub":"build one result list for the query, drawing items from A and B at once"},{"title":"Show it to one user","sub":"the same user sees results from both rankers at once, with no way to tell which item came from which"},{"title":"Compare the clicks inside that one list","sub":"see whether the clicks on that one impression favor items from A or items from B"}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>A split test compares two separate groups of users against each other. Interleaving compares both rankers inside one user's one visit, and that difference is what lets it reach a trustworthy answer on far less data.</p>
+</section>
+
+<section class="lesson-step" data-step="3" data-step-type="concept">
+<h2>What the user actually sees: one merged list, not two</h2>
+
+<p>Before you can build one merged list out of two rankers, you need to see what each ranker actually returned on its own.</p>
+
+<p>Caldera's search team ran the query wireless earbuds through both rankers. Ranker A, the one currently live, returned this top 5, in order: EchoBuds, SoundWave, AirSnap, ClearTone, PulsePods. Ranker B, the candidate, returned a different order: AirSnap, EchoBuds, PulsePods, EchoFit, SoundWave.</p>
+
+<p>Four products show up on both lists, just in a different order: EchoBuds, SoundWave, AirSnap and PulsePods. ClearTone shows up only on A's list. EchoFit shows up only on B's list.</p>
+<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["Rank","Ranker A","Ranker B"],"rows":[[1,"EchoBuds","AirSnap"],[2,"SoundWave","EchoBuds"],[3,"AirSnap","PulsePods"],[4,"ClearTone","EchoFit"],[5,"PulsePods","SoundWave"]],"title":"Two rankers on the query wireless earbuds, before any merging","note":"Four products appear on both lists in a different order. ClearTone appears only on list A, EchoFit only on list B."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>The user who actually runs this search never sees these two lists separately. They see one list, and nothing on it says which ranker contributed which item. The two lists get merged into one list before the user ever sees either of them on its own.</p>
+</section>
+
+<section class="lesson-step" data-step="4" data-step-type="concept">
+<h2>Team-draft interleaving: building the merged list, pick by pick</h2>
+
+<p>The method Caldera uses is called team-draft interleaving, and the name describes exactly what it does. Think of A and B as two team captains taking turns drafting players onto one shared team, the merged list.</p>
+
+<p>The rule is simple. At every turn, whichever ranker has placed fewer items into the merged list so far goes next. If both rankers have placed the same number of items so far, a coin flip decides which one goes. Whichever ranker gets the turn adds its own next-ranked item, the highest one on its own list that is not already in the merged list.</p>
+
+<p>Watch it build, pick by pick, on Caldera's own two lists for wireless earbuds.</p>
+
+<ol>
+
+<li>Pick 1: both rankers have placed 0 items, so it is a tie. The coin flip sends it to A. A adds its top item, EchoBuds.</li>
+
+<li>Pick 2: A has placed 1 item, B has placed 0, so B goes next outright, no coin flip needed. B adds its top unplaced item, AirSnap.</li>
+
+<li>Pick 3: A has 1, B has 1, a tie again. The coin sends it to A. A's own top item, EchoBuds, is already placed, so A adds its next one, SoundWave.</li>
+
+<li>Pick 4: A has 2, B has 1, so B goes next outright. B's own top two items, AirSnap and EchoBuds, are already placed, so B adds its next one, PulsePods.</li>
+
+<li>Pick 5: A has 2, B has 2, a tie again. The coin sends it to B. B adds its next unplaced item, EchoFit.</li>
+
+</ol>
+
+<p>The merged list stops at 5 items, the same length as each ranker's own top 5: EchoBuds (A), AirSnap (B), SoundWave (A), PulsePods (B), EchoFit (B). A's own fourth item, ClearTone, never makes it in, because A never gets a fourth turn. By the time the list fills up, B has had one more turn than A, purely from how the coin landed on picks 1, 3 and 5.</p>
+
+<p>That is purely a coincidence of this one set of coin flips. It does not mean B is actually the better ranker, not from one query alone. A single query, settled by a couple of coin flips, cannot tell you that on its own.</p>
+
+<p>Here is that same process as code, with the coin flips fixed in advance so the result matches exactly what you just walked through by hand.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Merge Caldera's two top-5 rankings into one list, using the team-draft rule
+list_a &lt;- c(&quot;EchoBuds&quot;, &quot;SoundWave&quot;, &quot;AirSnap&quot;, &quot;ClearTone&quot;, &quot;PulsePods&quot;)
+list_b &lt;- c(&quot;AirSnap&quot;, &quot;EchoBuds&quot;, &quot;PulsePods&quot;, &quot;EchoFit&quot;, &quot;SoundWave&quot;)
+
+team_draft &lt;- function(list_a, list_b, tie_breaks) {
+  merged &lt;- character(0)
+  owner &lt;- character(0)
+  picks_a &lt;- 0
+  picks_b &lt;- 0
+  tie_used &lt;- 0
+  target_len &lt;- length(list_a)
+
+  while (length(merged) &lt; target_len) {
+    if (picks_a &lt; picks_b) {
+      turn &lt;- &quot;A&quot;
+    } else if (picks_b &lt; picks_a) {
+      turn &lt;- &quot;B&quot;
+    } else {
+      tie_used &lt;- tie_used + 1
+      turn &lt;- tie_breaks[tie_used]
+    }
+    source_list &lt;- if (turn == &quot;A&quot;) list_a else list_b
+    next_item &lt;- source_list[!(source_list %in% merged)][1]
+    merged &lt;- c(merged, next_item)
+    owner &lt;- c(owner, turn)
+    if (turn == &quot;A&quot;) picks_a &lt;- picks_a + 1 else picks_b &lt;- picks_b + 1
+  }
+  data.frame(position = seq_along(merged), item = merged, owner = owner)
+}
+
+# tie_breaks fixes every coin flip in advance, so the merge is repeatable
+tie_breaks &lt;- c(&quot;A&quot;, &quot;A&quot;, &quot;B&quot;)
+merged_list &lt;- team_draft(list_a, list_b, tie_breaks)
+merged_list
+#&gt;   position      item owner
+#&gt; 1        1  EchoBuds     A
+#&gt; 2        2   AirSnap     B
+#&gt; 3        3 SoundWave     A
+#&gt; 4        4 PulsePods     B
+#&gt; 5        5   EchoFit     B</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p><code>team_draft()</code> runs that exact rule. It compares how many picks each ranker has made, sends a tie to whichever ranker <code>tie_breaks</code> names next, and has that ranker add its next unplaced item. <code>tie_breaks</code> holds <code>&quot;A&quot;, &quot;A&quot;, &quot;B&quot;</code>, standing in for the three coin flips on picks 1, 3 and 5, so running this code always gives back the same five rows you just worked out by hand.</p>
+
+<p>The <code>owner</code> column confirms it: A placed 2 items, B placed 3. A's own fourth item, ClearTone, never made it into the merged list, because the draft stops once the list reaches 5 items, the same length as each ranker's own top 5.</p>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="quiz" data-gate="1">
+<h2>Quick check: whose turn is it</h2>
+
+<p>Partway through a different merge between two rankers, A has placed 3 items into the merged list so far, and B has placed 2. Whose turn is it to add the next item?</p>
+<section class="exercise" data-exercise-id="Interleaving-step5" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">A goes next, since it has placed more items already.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">B goes next, since it has placed fewer items so far, 2 against A's 3, and the counts are not tied so no coin flip is needed.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">It alternates by position number, so whichever ranker went on pick 5 goes again on pick 6.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. The rule only ever compares how many items each ranker has placed so far. B is behind at 2 against A's 3, so B adds its next unplaced item outright.</div><div class="lesson-qfb lesson-qfb-no">Not quite. The team-draft rule always sends the next pick to whichever ranker has placed FEWER items so far, never more, and it is never decided by the position number either. With A on 3 and B on 2, B is the one behind, so B goes next, no coin flip needed.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="concept">
+<h2>Crediting a click to the right ranker</h2>
+
+<p>The merged list hides which ranker contributed which item, but Caldera's system remembers it behind the scenes. So when a real user runs this exact query and clicks a result, that click is credited to whichever ranker's turn produced that slot, regardless of where either ranker's own version of that item sat on its own list.</p>
+
+<p>Say the user who ran this exact search clicks two of the five results: AirSnap, in position 2, and PulsePods, in position 4.</p>
+<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["Position","Item","Ranker","Clicked","Credited to A","Credited to B"],"rows":[[1,"EchoBuds","A","No",0,0],[2,"AirSnap","B","Yes",0,1],[3,"SoundWave","A","No",0,1],[4,"PulsePods","B","Yes",0,2],[5,"EchoFit","B","No",0,2]],"title":"Crediting clicks on one Caldera impression","note":"Both clicks land on slots that a B turn produced, so the tally for this impression ends A 0, B 2."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Position 2 and position 4 were both B's turns in that draft, so both clicks credit B. A placed two items into this list too, EchoBuds and SoundWave, but neither one got clicked, so A earns zero credit on this impression. The tally for this one impression ends A 0, B 2, so B wins it.</p>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="widget">
+<h2>Caldera's raw tally: who won, who lost, who tied</h2>
+
+<p>Caldera does not stop at one query. The same draft, and the same click crediting, run again on every one of 500 wireless-earbuds-style queries, each with its own coin flips and its own user clicking or not clicking.</p>
+
+<p>Every one of those 500 impressions ends in exactly one of three outcomes. B gets credited with more clicks than A, and B wins that impression. A gets credited with more, and A wins. Or the two rankers' credited clicks come out equal, and the impression is tied, carrying no preference either way.</p>
+
+<p>Here is how all 500 of Caldera's queries actually landed.</p>
+<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["outcome","count"],"rows":[["B wins",240],["A wins",160],["Tied",100]],"formats":{"count":"comma"},"title":"500 Caldera queries: who won each one","note":"400 decisive impressions once ties are set aside"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>400 of the 500 impressions are decisive, meaning one ranker or the other actually won. The 100 tied impressions get set aside, because a tie says nothing about which ranker is better. Of those 400 decisive impressions, B won 240 and A won 160.</p>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>Turning a win rate into a decision: the sign test</h2>
+
+<p>240 wins out of 400 decisive impressions is B's win proportion. Divide it out and B wins 0.60, or 60%, of the impressions that actually had a winner.</p>
+
+<p>But 60% on its own does not tell you whether B is really better. If neither ranker were truly preferred, you would still expect B to win roughly half of the decisive impressions, just from the ordinary mix of who happens to click what. So the real question is how far 60% sits from the 50% you would expect under no preference, and whether that gap is bigger than pure chance would produce.</p>
+
+<p>This is exactly what a sign test checks. A sign test compares an observed win proportion against a fixed baseline, here 50%, the same way you would test whether a coin is fair. It turns the gap between your observed proportion and the baseline into a z-score, a measure of how many standard errors away from the baseline your result sits, and the z-score gives you a p-value, the chance of seeing a gap this big or bigger if there were truly no preference.</p>
+
+<p>The z-score for a win proportion \(\hat{p}\) against a 50% baseline, over \(n\) decisive impressions, works out as:</p>
+
+<p>\( z = \dfrac{\hat{p} - 0.5}{\sqrt{0.25 / n}} \)</p>
+
+<p>That 0.25 is 0.5 times 0.5, the variance of a coin flip at the 50% baseline, and it stays fixed no matter what \(\hat{p}\) turns out to be.</p>
+
+<p>For Caldera's tally, \(\hat{p}\) is 0.60 and \(n\) is 400 decisive impressions. Here is that z-score, and the exact sign test, computed on Caldera's own numbers.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Test whether B's decisive win rate beats a 50% no-preference baseline
+b_wins &lt;- 240
+decisive_n &lt;- 400
+
+win_proportion &lt;- b_wins / decisive_n
+win_proportion
+#&gt; [1] 0.6
+
+z &lt;- (win_proportion - 0.5) / sqrt(0.25 / decisive_n)
+z
+#&gt; [1] 4
+
+binom.test(b_wins, decisive_n, p = 0.5)
+#&gt;
+#&gt; 	Exact binomial test
+#&gt;
+#&gt; data:  b_wins and decisive_n
+#&gt; number of successes = 240, number of trials = 400, p-value = 7.427e-05
+#&gt; alternative hypothesis: true probability of success is not equal to 0.5
+#&gt; 95 percent confidence interval:
+#&gt;  0.5501462 0.6483629
+#&gt; sample estimates:
+#&gt; probability of success 
+#&gt;                    0.6 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p><code>z</code> comes out to exactly 4, meaning Caldera's 60% win rate sits 4 standard errors above the 50% baseline, a long way out. <code>binom.test()</code> runs the exact version of the same test and gives back p = 0.0000743, far under the usual 0.05 cutoff experimenters use to call a result real. A gap this big, this far from 50%, is not the kind of thing 400 decisive impressions produce by pure chance.</p>
+
+<div class="callout callout-insight"><div class="callout-label">Key Insight</div><div class="callout-body">A sign test like this one only looks at which ranker won each decisive impression, not by how much. It treats a narrow win and a landslide win the same way, a 1 or a 0 for each impression, which is exactly what makes it simple to run and easy to check.</div></div>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="concept">
+<h2>Why one impression beats splitting users into two groups</h2>
+
+<p>The split test puts different users into two separate groups. Interleaving puts both rankers in front of the same user at once.</p>
+
+<p>A split test's two group averages carry an extra kind of noise that has nothing to do with which ranker a user saw. Some users click on almost everything they are shown, and some barely click at all, no matter which version of the page they land on. That noise sits inside each group's average, and the only way to see past it is to average over enough users that the noise washes out. That takes a lot of users.</p>
+
+<p>Interleaving sidesteps that noise entirely. On a single merged-list impression, the same user who clicks a lot, or barely at all, produces a win, a loss, or a tie for that one impression. The comparison plays out inside one user's own behavior, not between that user's behavior and a different user's. There is no between-user noise to average away, because there is no second user being compared against.</p>
+
+<p>That is why 400 decisive impressions were enough to reach p = 0.0000743. The underlying signal, B genuinely winning more clicks than A, did not have to fight through the extra variation that a split test's two separate groups carry.</p>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="widget">
+<h2>The same real difference, measured the slow way</h2>
+
+<p>So suppose the exact same real improvement that Caldera found with interleaving had instead been measured the traditional way, by splitting users into two groups and comparing each group's click-through rate on the very first result.</p>
+
+<p>Say that improvement shows up as a lift from a 30% click-through rate on A's top result to 32% on B's. That is a real, two-percentage-point gain, the kind of gap Caldera's interleaving test actually detected.</p>
+
+<p>To catch a lift that size reliably, you decide upfront how confident you want to be. The usual choice is 80% power, catching a real effect like this 80% of the time it is really there, at the usual 0.05 significance level, accepting a false alarm at most 5% of the time. R's <code>power.prop.test()</code> works out how many visitors per group that requires.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># How many queries per arm would a traditional split test need for a 30% to 32% lift?
+split_test_n &lt;- power.prop.test(p1 = 0.30, p2 = 0.32, power = 0.80, sig.level = 0.05)
+split_test_n
+#&gt;
+#&gt;      Two-sample comparison of proportions power calculation 
+#&gt;
+#&gt;               n = 8393.198
+#&gt;              p1 = 0.3
+#&gt;              p2 = 0.32
+#&gt;       sig.level = 0.05
+#&gt;           power = 0.8
+#&gt;     alternative = two.sided
+#&gt;
+#&gt; NOTE: n is number in *each* group</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>That is about 8,393 queries in EACH arm, roughly 16,786 in total, against interleaving's 500. Say Caldera sees about 2,000 of these wireless-earbuds-style searches a day. Interleaving's 500 queries finish in about a quarter of a day, 6 hours. The split test's roughly 16,786 queries need about 8.4 days of that same traffic.</p>
+
+<p>Here is what that gap looks like side by side.</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":"Interleaving","y":500},{"x":"Split test","y":16786}],"geoms":["bar"],"x":"test design","y":"queries needed"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>The underlying improvement is identical in both cases. Only how you measured it changed, and that alone is the difference between a few hours and over a week of traffic.</p>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="quiz" data-gate="1">
+<h2>Closing quiz: reading an interleaving result right</h2>
+
+<p>A teammate on Caldera's team sees that interleaving needed only 500 queries where the split test needed about 16,786, and concludes that interleaving must have found a bigger improvement. Which reading is actually right?</p>
+<section class="exercise" data-exercise-id="Interleaving-step11" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-quiz" data-correct="3"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Interleaving must have measured a bigger improvement than the split test would have, since it needed so much less data to reach a clear answer.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Interleaving skips running a real statistical test, so it simply needs less data to finish.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Interleaving compares both rankers inside the same user's one impression, which removes the between-user noise an ordinary split test has to average away, so the same real difference clears significance on far fewer impressions.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. The 500 queries are not measuring a bigger effect, and they are not skipping a test. They need less data because each impression is a direct comparison within one user, not an average across two separate groups.</div><div class="lesson-qfb lesson-qfb-no">Not quite. The underlying improvement was held the same in both cases, a 30% to 32% lift, so interleaving did not measure something bigger. It also is not skipping a real test: a real sign test ran on Caldera's tally, the exact binom.test() on 240 of 400 decisive impressions. What actually changed is only how the comparison was made.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="tryit" data-gate="1">
+<h2>Your turn: run the sign test on a new tally</h2>
+
+<p>A second interleaving test, run the same way as Caldera's own, comes back with its own tally: 320 total impressions, 20 of them tied.</p>
+
+<p><code>total_n</code>, <code>tied_n</code> and <code>b_wins</code> below hold that new test's numbers. Work out how many impressions were actually decisive, then B's win proportion among them, then run the same sign test you ran on Caldera's own tally.</p>
+<section class="exercise" data-exercise-id="Interleaving-step12" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-tryit" data-check-regex="(?=[\s\S]*decisive_n\s*&lt;-\s*total_n\s*-\s*tied_n)(?=[\s\S]*binom[.]test[(]\s*b_wins\s*,\s*decisive_n)"><textarea class="lesson-tryit-input" spellcheck="false"># A second interleaving test's raw tally: 320 impressions, 20 tied
+total_n &lt;- 320
+tied_n &lt;- 20
+b_wins &lt;- 180
+
+# Compute decisive_n &lt;- total_n - tied_n, then win_proportion &lt;- b_wins / decisive_n,
+# then run binom.test(b_wins, decisive_n, p = 0.5).
+# Three lines. Press Check when you have them.</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: 300 decisive impressions, with B winning 180 of them, a win proportion of 0.60, the same rate as Caldera's own test. But binom.test(180, 300, p = 0.5) gives z = 3.46 and p = 0.0006342, a smaller margin than Caldera's 400-impression result, because fewer decisive impressions give the same win rate less room to rule out chance.</span><span class="lesson-tryit-fb lesson-tryit-no">Compute decisive_n <- total_n - tied_n, then win_proportion <- b_wins / decisive_n, then run binom.test(b_wins, decisive_n, p = 0.5).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Find the decisive impressions, the win proportion, and run the sign test
+decisive_n &lt;- total_n - tied_n
+decisive_n
+#&gt; [1] 300
+
+win_proportion &lt;- b_wins / decisive_n
+win_proportion
+#&gt; [1] 0.6
+
+binom.test(b_wins, decisive_n, p = 0.5)
+#&gt;
+#&gt; 	Exact binomial test
+#&gt;
+#&gt; data:  b_wins and decisive_n
+#&gt; number of successes = 180, number of trials = 300, p-value = 0.0006342
+#&gt; alternative hypothesis: true probability of success is not equal to 0.5
+#&gt; 95 percent confidence interval:
+#&gt;  0.5421336 0.6558710
+#&gt; sample estimates:
+#&gt; probability of success 
+#&gt;                    0.6 </code></pre></details></div>
+</section>
+<p>180 of 300 decisive impressions is a win proportion of 0.60, the same rate Caldera's own test found. But <code>binom.test(180, 300, p = 0.5)</code> gives z = 3.46 and p = 0.0006342. That is still comfortably under 0.05, so this test also finds a real preference. The margin is just smaller than Caldera's own result, because 300 decisive impressions give the same 60% win rate less room to rule out chance than 400 did.</p>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="concept">
+<h2>References</h2>
+
+<ul>
+
+<li>Radlinski, F., Kurup, M., and Joachims, T. (2008). <a href="https://doi.org/10.1145/1458082.1458092">How Does Clickthrough Data Reflect Retrieval Quality?</a> Proceedings of the 17th ACM Conference on Information and Knowledge Management (CIKM), 43-52. Introduces team-draft interleaving and its click-crediting rule.</li>
+
+<li>Chapelle, O., Joachims, T., Radlinski, F., and Yue, Y. (2012). <a href="https://doi.org/10.1145/2094072.2094078">Large-Scale Validation and Analysis of Interleaved Search Evaluation</a>. ACM Transactions on Information Systems, 30(1), Article 6. Shows interleaving reaches a significant result on far fewer impressions than a click-through-rate split test for the same ranking change.</li>
+
+<li>Radlinski, F., and Craswell, N. (2013). <a href="https://doi.org/10.1145/2433396.2433429">Optimized Interleaving for Online Retrieval Evaluation</a>. Proceedings of the 6th ACM International Conference on Web Search and Data Mining (WSDM), 245-254. Extends team-draft interleaving and analyzes its sensitivity against alternative interleaving schemes.</li>
+
+<li>Kohavi, R., Tang, D., and Xu, Y. (2020). <a href="https://doi.org/10.1017/9781108653985">Trustworthy Online Controlled Experiments</a>. Cambridge University Press. Covers interleaving as a within-user alternative to a split test for ranking changes, alongside the standard sample-size calculation for a split test.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="complete">
+<h2>What interleaving buys you, and when to reach for it</h2>
+
+<p>Team-draft interleaving merges two rankers' results into one list a single user sees, letting whichever ranker has placed fewer items add its next one, with ties broken by a coin flip. A click on that merged list is credited to whichever ranker's turn produced that slot, and summing credited clicks across many impressions sorts them into wins, losses and ties.</p>
+
+<p>A sign test on the decisive tally turns that scoreboard into a real decision. Caldera's 400 decisive impressions gave p = 0.0000743, far past the usual 0.05 bar.</p>
+
+<p>Comparing both rankers inside the same user's one impression is what makes that possible on so little data. It removes the between-user noise a split test has to average away, which is why interleaving reached its answer on 500 queries where a split test needed about 16,786 for a comparably real lift.</p>
+
+<p>Next time you want to compare two versions of anything that produces a ranked list, a search, a feed, a set of recommendations, interleaving is usually the faster way to get a trustworthy answer.</p>
+</section>
+
+{% endraw %}
