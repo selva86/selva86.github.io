@@ -35,11 +35,11 @@ The assumption every A/B test makes silently, stated precisely, then broken on a
 
 [Start Lesson 1: SUTVA and the No Interference Assumption](SUTVA-and-the-No-Interference-Assumption.html)
 
-### Lesson 2: Cluster randomisation
+### Lesson 2: Cluster Randomisation
 
 Randomising groups rather than individuals, the intra-cluster correlation that drives the cost, and the variance price it charges.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Cluster Randomisation](Cluster-Randomisation.html)
 
 ### Lesson 3: Switchback experiments
 
