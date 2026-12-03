@@ -65,11 +65,11 @@ Confidence sequences that stay valid under continuous monitoring: the fix for pe
 
 [Start Lesson 6: Sequential Testing and Always-Valid Inference](Sequential-Testing-and-Always-Valid-Inference.html)
 
-### Lesson 7: A/B/n tests and multiple comparisons
+### Lesson 7: A/B/n Tests and Multiple Comparisons
 
 More than two variants, what the control is for, and the correction the extra arms require.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: A/B/n Tests and Multiple Comparisons](A-B-n-Tests-and-Multiple-Comparisons.html)
 
 ### Lesson 8: Interleaving
 
