@@ -59,11 +59,11 @@ A model's prediction in place of the pre-period mean, for units with no history,
 
 [Start Lesson 5: Predictions as Covariates (CUPAC)](CUPAC-Predictions-as-Covariates.html)
 
-### Lesson 6: Sequential testing and always-valid inference
+### Lesson 6: Sequential Testing and Always-Valid Inference
 
 Confidence sequences that stay valid under continuous monitoring: the fix for peeking rather than the prohibition, and the power it costs.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: Sequential Testing and Always-Valid Inference](Sequential-Testing-and-Always-Valid-Inference.html)
 
 ### Lesson 7: A/B/n tests and multiple comparisons
 
