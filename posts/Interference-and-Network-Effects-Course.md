@@ -29,11 +29,11 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: SUTVA and the no-interference assumption
+### Lesson 1: SUTVA and the No Interference Assumption
 
 The assumption every A/B test makes silently, stated precisely, then broken on a simulated marketplace so the bias has a size and a sign.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: SUTVA and the No Interference Assumption](SUTVA-and-the-No-Interference-Assumption.html)
 
 ### Lesson 2: Cluster randomisation
 
