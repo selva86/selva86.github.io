@@ -32,7 +32,7 @@ If you treated each of the 21 mornings as its own separate 5% chance of a false 
 
 The simulator below runs exactly that: 21 trials, each one a 5% chance of looking like a win, and counts how many of the 21 come up a win.
 
-::widget luck-simulator {"trials": 21, "p": 0.05, "observed": 1, "unit": "day that looks like a win", "seed": 7}
+::widget luck-simulator {"trials": 21, "p": 0.05, "observed": 1, "unit": "days that look like a win", "seed": 7}
 
 Run it a few times, in batches of 21, and watch how often at least one of the 21 trials comes up a win purely by chance.
 
