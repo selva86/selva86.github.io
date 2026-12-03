@@ -7871,15 +7871,19 @@
 /* luck-simulator.js */
 /* luck-simulator - "could it be pure luck?" made tangible.
  *
- * Simulates a guessing game: someone with NO skill guesses `trials` times,
- * each guess right with probability `p`. Every run counts the lucky hits and
- * drops the result onto a growing histogram. A marker sits at the observed
- * result, and the readout tracks how often pure luck matched or beat it -
- * the beating heart of inference-from-zero (and, later, of p-values).
+ * Runs `trials` independent tries, each landing with probability `p`. Every
+ * run counts the hits and drops the result onto a growing histogram. A marker
+ * sits at the observed result, and the readout tracks how often chance alone
+ * matched or beat it - the beating heart of inference-from-zero (and, later,
+ * of p-values).
+ *
+ * `p` is NOT assumed to be 0.5. Lessons configure it as a false-alarm rate
+ * (0.05), a purchase rate (0.3), a lottery chance (0.001) and more, so every
+ * word of the readout is derived from cfg rather than written for coins.
  *
  * cfg (all optional):
- *   trials    guesses per run            (default 10)
- *   p         chance each guess is right (default 0.5)
+ *   trials    tries per run              (default 10)
+ *   p         chance each try lands      (default 0.5)
  *   observed  the real result to judge   (default 9)
  *   unit      noun for the readout       (default "correct guesses")
  *   seed      RNG seed                   (default 42; deterministic replays)
@@ -7897,6 +7901,16 @@
       t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
+  }
+
+  /* p as a percentage a reader can say out loud: no trailing zeros, and
+     enough precision left for the small rates lessons actually use (0.0085
+     must not round to 1%). */
+  function rateLabel(p) {
+    var v = p * 100;
+    var s = (v >= 10) ? v.toFixed(1) : v.toFixed(2);
+    if (s.indexOf('.') < 0) return s;
+    return s.replace(/0+$/, '').replace(/\.$/, '');
   }
 
   function mount(el, cfg) {
@@ -7959,12 +7973,17 @@
         bars[k].style.height = (counts[k] / max * 100) + '%';
       }
       if (!total) {
-        outEl.innerHTML = 'No games yet. Each game: a pure guesser makes <b>' + trials +
-          '</b> guesses, each right half the time. Press a button and watch where luck lands.';
+        var premise = (trials === 1)
+          ? 'Each game is one try that lands <b>' + rateLabel(p) + '%</b> of the time.'
+          : 'Each game: <b>' + trials + '</b> independent tries, each landing <b>' +
+            rateLabel(p) + '%</b> of the time.';
+        outEl.innerHTML = 'No games yet. ' + premise +
+          ' Press a button and watch how often chance alone reaches <b>' + observed +
+          ' or more ' + unit + '</b>.';
         return;
       }
       var pct = (atLeast / total * 100);
-      outEl.innerHTML = '<b>' + total.toLocaleString() + '</b> games of pure guessing so far. ' +
+      outEl.innerHTML = '<b>' + total.toLocaleString() + '</b> games of pure chance so far. ' +
         'Luck reached <b>' + observed + ' or more ' + unit + '</b> in <b>' + atLeast.toLocaleString() +
         '</b> of them, which is <b>' + (pct < 0.1 && atLeast > 0 ? pct.toFixed(2) : pct.toFixed(1)) + '%</b>.';
     }
