@@ -47,11 +47,11 @@ Turning the whole system on and off over time, for when there is only one market
 
 [Start Lesson 3: Switchback Experiments](Switchback-Experiments.html)
 
-### Lesson 4: Geo experiments
+### Lesson 4: Geo Experiments
 
 Whole cities or regions as units, how comparable ones are chosen, and the small number of units you end up with.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Geo Experiments](Geo-Experiments.html)
 
 ### Lesson 5: Interference detection
 
