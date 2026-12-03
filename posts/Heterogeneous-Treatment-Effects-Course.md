@@ -35,11 +35,11 @@ ATE and CATE defined against each other, with a flat headline hiding a real gain
 
 [Start Lesson 1: Average and Conditional Treatment Effects](Average-and-Conditional-Treatment-Effects.html)
 
-### Lesson 2: Subgroup analysis and pre-specification
+### Lesson 2: Subgroup Analysis and Pre-Specification
 
 The difference between a hypothesis and a search, demonstrated by running the search on pure noise and finding a significant subgroup.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Subgroup Analysis and Pre-Specification](Subgroup-Analysis-and-Pre-Specification.html)
 
 ### Lesson 3: Uplift modelling
 
