@@ -41,47 +41,47 @@ Restricting analysis to the users a change could possibly have affected, often t
 
 [Start Lesson 2: Triggering](Triggering.html)
 
-### Lesson 3: Heavy-tailed metrics: capping and trimming
+### Lesson 3: Heavy-Tailed Metrics: Capping and Trimming
 
 Revenue per user is skewed enough to break a naive interval, so the sampling distribution of its mean is simulated until it is normal enough to trust, then capping and trimming are applied and the bias they buy is priced.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Heavy-Tailed Metrics: Capping and Trimming](Heavy-Tailed-Metrics-Capping-and-Trimming.html)
 
-### Lesson 4: CUPED: pre-period data as a covariate
+### Lesson 4: Pre-Period Data as a Covariate (CUPED)
 
 Pre-period data used as a covariate, what it buys in sample size, and the conditions under which it buys nothing.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Pre-Period Data as a Covariate (CUPED)](CUPED-Pre-Period-Data-as-a-Covariate.html)
 
-### Lesson 5: CUPAC: predictions as covariates
+### Lesson 5: Predictions as Covariates (CUPAC)
 
 A model's prediction in place of the pre-period mean, for units with no history, and the extra variance reduction it recovers.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Predictions as Covariates (CUPAC)](CUPAC-Predictions-as-Covariates.html)
 
-### Lesson 6: Sequential testing and always-valid inference
+### Lesson 6: Sequential Testing and Always-Valid Inference
 
 Confidence sequences that stay valid under continuous monitoring: the fix for peeking rather than the prohibition, and the power it costs.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: Sequential Testing and Always-Valid Inference](Sequential-Testing-and-Always-Valid-Inference.html)
 
-### Lesson 7: A/B/n tests and multiple comparisons
+### Lesson 7: A/B/n Tests and Multiple Comparisons
 
 More than two variants, what the control is for, and the correction the extra arms require.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: A/B/n Tests and Multiple Comparisons](A-B-n-Tests-and-Multiple-Comparisons.html)
 
 ### Lesson 8: Interleaving
 
 Showing two rankings to the same user instead of splitting users, and why it reaches an answer far faster for ranking changes.
 
-Lesson 8 is coming soon.
+[Start Lesson 8: Interleaving](Interleaving.html)
 
-### Lesson 9: Sensitivity quiz
+### Lesson 9: Quiz
 
 Section quiz.
 
-Lesson 9 is coming soon.
+[Start Lesson 9: Quiz](Sensitivity-Quiz.html)
 
 ## Who this is for
 

@@ -29,23 +29,23 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: SUTVA and the no-interference assumption
+### Lesson 1: SUTVA and the No Interference Assumption
 
 The assumption every A/B test makes silently, stated precisely, then broken on a simulated marketplace so the bias has a size and a sign.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: SUTVA and the No Interference Assumption](SUTVA-and-the-No-Interference-Assumption.html)
 
-### Lesson 2: Cluster randomisation
+### Lesson 2: Cluster Randomisation
 
 Randomising groups rather than individuals, the intra-cluster correlation that drives the cost, and the variance price it charges.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Cluster Randomisation](Cluster-Randomisation.html)
 
-### Lesson 3: Switchback experiments
+### Lesson 3: Switchback Experiments
 
 Turning the whole system on and off over time, for when there is only one marketplace to experiment on, and the carryover it must handle.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Switchback Experiments](Switchback-Experiments.html)
 
 ### Lesson 4: Geo experiments
 
