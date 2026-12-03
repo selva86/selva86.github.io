@@ -41,11 +41,11 @@ Randomising groups rather than individuals, the intra-cluster correlation that d
 
 [Start Lesson 2: Cluster Randomisation](Cluster-Randomisation.html)
 
-### Lesson 3: Switchback experiments
+### Lesson 3: Switchback Experiments
 
 Turning the whole system on and off over time, for when there is only one marketplace to experiment on, and the carryover it must handle.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Switchback Experiments](Switchback-Experiments.html)
 
 ### Lesson 4: Geo experiments
 
