@@ -59,11 +59,11 @@ The parallel-trends assumption doing all the work, and a simulated case with per
 
 [Start Lesson 5: Difference-in-Differences](Difference-in-Differences.html)
 
-### Lesson 6: Staggered adoption and two-way fixed effects
+### Lesson 6: Staggered Adoption and Two-Way Fixed Effects
 
 Why the standard estimator breaks when units switch on at different times, shown by recovering a negative weight.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: Staggered Adoption and Two-Way Fixed Effects](Staggered-Adoption-and-Two-Way-Fixed-Effects.html)
 
 ### Lesson 7: Regression discontinuity at a threshold rule
 
