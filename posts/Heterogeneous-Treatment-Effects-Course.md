@@ -47,11 +47,11 @@ Modelling the effect rather than the outcome, and why the two rank people differ
 
 [Start Lesson 3: Uplift Modelling](Uplift-Modelling.html)
 
-### Lesson 4: Causal forests and honest estimation
+### Lesson 4: Causal Forests and Honest Estimation
 
 Using separate data to find a subgroup and to estimate its effect, and how much reusing one overstates the result.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Causal Forests and Honest Estimation](Causal-Forests-and-Honest-Estimation.html)
 
 ### Lesson 5: Multi-armed bandits
 
