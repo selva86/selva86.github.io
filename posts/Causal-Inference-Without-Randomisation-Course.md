@@ -65,7 +65,7 @@ Why the standard estimator breaks when units switch on at different times, shown
 
 Lesson 6 is coming soon.
 
-### Lesson 7: Regression discontinuity
+### Lesson 7: Regression discontinuity at a threshold rule
 
 Threshold rules as natural experiments, the bandwidth choice that changes the answer, and the manipulation check on the running variable.
 
@@ -77,7 +77,7 @@ Encouragement designs, the three conditions marked testable or not, and the weak
 
 Lesson 8 is coming soon.
 
-### Lesson 9: Synthetic control
+### Lesson 9: Synthetic control for a single treated market
 
 One treated market against a weighted blend of the others, with the pre-period fit presented as the credential that earns the counterfactual.
 
@@ -89,13 +89,13 @@ Two chances to be right, what happens when both models are wrong, and the cross-
 
 Lesson 10 is coming soon.
 
-### Lesson 11: Sensitivity analysis and placebo tests
+### Lesson 11: Placebo tests and unmeasured confounding
 
 How strong an unmeasured confounder would have to be to explain the result away, which is the number that belongs in the write-up.
 
 Lesson 11 is coming soon.
 
-### Lesson 12: Causal inference quiz
+### Lesson 12: Quiz
 
 Section quiz.
 

@@ -884,12 +884,12 @@ Relocations come from `ds-experimentation`, `ds-causal` and
 4. Matching - The sample you finish with is not the sample you started with, and the question you are answering changes quietly along with it. widgets: matching-overlap, styled-table
 5. Difference-in-Differences - The parallel-trends assumption doing all the work, and a simulated case with perfect pre-trends that still gives the wrong answer. widgets: did-parallel, chart-plotter
 6. Staggered-Adoption-and-Two-Way-Fixed-Effects - Why the standard estimator breaks when units switch on at different times, shown by recovering a negative weight. widgets: did-parallel, styled-table
-7. Regression-Discontinuity - Threshold rules as natural experiments, the bandwidth choice that changes the answer, and the manipulation check on the running variable. widgets: rdd-cutoff, chart-plotter
+7. Regression-Discontinuity-at-a-Threshold-Rule - Threshold rules as natural experiments, the bandwidth choice that changes the answer, and the manipulation check on the running variable. widgets: rdd-cutoff, chart-plotter
 8. Instrumental-Variables-and-Two-Stage-Least-Squares - Encouragement designs, the three conditions marked testable or not, and the weak-instrument failure produced on purpose. widgets: iv-2stage, chart-plotter
-9. Synthetic-Control - One treated market against a weighted blend of the others, with the pre-period fit presented as the credential that earns the counterfactual. widgets: synth-control, chart-plotter
+9. Synthetic-Control-for-a-Single-Treated-Market - One treated market against a weighted blend of the others, with the pre-period fit presented as the credential that earns the counterfactual. widgets: synth-control, chart-plotter
 10. Doubly-Robust-Estimation-and-Double-Machine-Learning - Two chances to be right, what happens when both models are wrong, and the cross-fitting that removes regularisation bias. widgets: matching-overlap, cv-folds
-11. Sensitivity-Analysis-and-Placebo-Tests - How strong an unmeasured confounder would have to be to explain the result away, which is the number that belongs in the write-up. widgets: assumption-dial, chart-plotter
-12. Causal-Inference-Quiz - Section quiz.
+11. Placebo-Tests-and-Unmeasured-Confounding - How strong an unmeasured confounder would have to be to explain the result away, which is the number that belongs in the write-up. widgets: assumption-dial, chart-plotter
+12. Observational-Causal-Quiz - Section quiz.
 
 ## pds-longterm  (track: product-ds; curriculum_id 3.90; landing Long-Term-Effects-Course.html; access: pro)  [roadmap §9]
 
