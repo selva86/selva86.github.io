@@ -53,11 +53,11 @@ Using separate data to find a subgroup and to estimate its effect, and how much 
 
 [Start Lesson 4: Causal Forests and Honest Estimation](Causal-Forests-and-Honest-Estimation.html)
 
-### Lesson 5: Multi-armed bandits
+### Lesson 5: Multi-Armed Bandits
 
 Adaptive allocation, the regret it saves against a fixed split, and the inference it quietly costs you.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Multi-Armed Bandits](Multi-Armed-Bandits.html)
 
 ### Lesson 6: Thompson sampling and contextual bandits
 
