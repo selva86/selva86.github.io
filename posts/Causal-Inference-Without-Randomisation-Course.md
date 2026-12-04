@@ -65,11 +65,11 @@ Why the standard estimator breaks when units switch on at different times, shown
 
 [Start Lesson 6: Staggered Adoption and Two-Way Fixed Effects](Staggered-Adoption-and-Two-Way-Fixed-Effects.html)
 
-### Lesson 7: Regression discontinuity at a threshold rule
+### Lesson 7: Regression Discontinuity at a Threshold Rule
 
 Threshold rules as natural experiments, the bandwidth choice that changes the answer, and the manipulation check on the running variable.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: Regression Discontinuity at a Threshold Rule](Regression-Discontinuity-at-a-Threshold-Rule.html)
 
 ### Lesson 8: Instrumental variables and two-stage least squares
 
