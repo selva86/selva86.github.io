@@ -51,7 +51,7 @@ Building a pseudo-experiment from observational data, and checking overlap befor
 
 The sample you finish with is not the sample you started with, and the question you are answering changes quietly along with it.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Matching](Matching.html)
 
 ### Lesson 5: Difference-in-differences
 
