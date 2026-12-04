@@ -53,11 +53,11 @@ The sample you finish with is not the sample you started with, and the question 
 
 [Start Lesson 4: Matching](Matching.html)
 
-### Lesson 5: Difference-in-differences
+### Lesson 5: Difference-in-Differences
 
 The parallel-trends assumption doing all the work, and a simulated case with perfect pre-trends that still gives the wrong answer.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Difference-in-Differences](Difference-in-Differences.html)
 
 ### Lesson 6: Staggered adoption and two-way fixed effects
 
