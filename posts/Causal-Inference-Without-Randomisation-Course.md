@@ -41,11 +41,11 @@ DAGs as a way of writing down what you are assuming, and the bias that controlli
 
 [Start Lesson 2: Causal Diagrams, Confounders and Colliders](Causal-Diagrams-Confounders-and-Colliders.html)
 
-### Lesson 3: Propensity scores and inverse probability weighting
+### Lesson 3: Propensity Scores and Inverse Probability Weighting
 
 Building a pseudo-experiment from observational data, and checking overlap before trusting any of it.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Propensity Scores and Inverse Probability Weighting](Propensity-Scores-and-Inverse-Probability-Weighting.html)
 
 ### Lesson 4: Matching
 
