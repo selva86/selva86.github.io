@@ -77,11 +77,11 @@ Encouragement designs, the three conditions marked testable or not, and the weak
 
 [Start Lesson 8: Instrumental Variables and Two-Stage Least Squares](Instrumental-Variables-and-Two-Stage-Least-Squares.html)
 
-### Lesson 9: Synthetic control for a single treated market
+### Lesson 9: Synthetic Control for a Single Treated Market
 
 One treated market against a weighted blend of the others, with the pre-period fit presented as the credential that earns the counterfactual.
 
-Lesson 9 is coming soon.
+[Start Lesson 9: Synthetic Control for a Single Treated Market](Synthetic-Control-for-a-Single-Treated-Market.html)
 
 ### Lesson 10: Doubly robust estimation and double machine learning
 
