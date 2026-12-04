@@ -15,8 +15,16 @@ Usage:
   python Scripts/batch_lessons.py --max 20                      # pending in tracker, capped
   python Scripts/batch_lessons.py --resume                      # finish all not-done
   python Scripts/batch_lessons.py --regenerate                  # rebuild failed from scratch
-  python Scripts/batch_lessons.py --dry-run                     # plan only, no spawns
-Flags: --sync-every N (default 5), --claude <cli path>.
+  python Scripts/batch_lessons.py --dry-run                     # preflight + plan, no spawns
+Flags: --sync-every N (default 5), --claude <cli path>, --skip-preflight.
+
+Every run is preflighted first by Scripts/preflight_lessons.py: it blocks on
+preconditions that cannot change while the run is in flight (an unregistered
+widget, a slug another course already owns, a landing out of step with the
+arc, a branch behind master) and only warns about the machine, which heals
+itself. A blocked run exits 2 having spawned nothing. When the queue empties,
+the same checks are printed for whatever section comes next, because that is
+when a missing precondition is cheapest to fix.
 
 --resume is the flag to reach for after a halt. It resumes each lesson at the
 stage that died, reusing the approved plan, the gated draft and the passed
@@ -730,6 +738,12 @@ def main():
     ap.add_argument('--timeout', type=int, default=1800,
                     help='per-step (write/check/publish) seconds before a worker is treated as '
                          'hung: tree-kill it, mark the lesson failed, and continue. 0 disables.')
+    ap.add_argument('--skip-preflight', dest='skip_preflight', action='store_true',
+                    help='launch even if the preflight finds a blocking problem. The '
+                         'preflight only blocks on preconditions that CANNOT change '
+                         'while the run is in flight (a missing widget, a slug another '
+                         'course owns), so reach for this only when you have read the '
+                         'report and decided it is wrong.')
     args = ap.parse_args()
 
     targets = resolve_targets(args)
@@ -740,6 +754,36 @@ def main():
         return 0
 
     print('Targets (%d): %s' % (len(targets), ', '.join(targets)))
+
+    # ---- Preflight (2026-12-04) ----
+    #
+    # One question, asked before the run spends anything: does this run have
+    # everything it needs? Scripts/preflight_lessons.py blocks ONLY on
+    # preconditions whose answer cannot change while the run is in flight (an
+    # unregistered widget, a slug another course already owns, a landing whose
+    # headings disagree with the arc, a branch behind master). Refusing on
+    # those is free. Machine health stays advisory there, because
+    # wait_for_headroom() already waits it out, and a hard check on something
+    # self-healing is what turned a 15 minute wait into 17 plan_failed lessons
+    # on 2026-11-14.
+    #
+    # The preflight can never stop the factory by failing itself. A broken
+    # check is a worse outcome than no check, so an exception here warns and
+    # proceeds, exactly like wait_for_headroom().
+    hard = 0
+    try:
+        import preflight_lessons
+        hard = preflight_lessons.check(targets)
+    except Exception as e:
+        print('WARNING: the preflight itself failed (%s). Continuing without it.'
+              % str(e)[:140], flush=True)
+    if hard and not (args.dry_run or args.skip_preflight):
+        print('')
+        print('Preflight found %d blocking problem(s). No subprocess was spawned '
+              'and nothing changed.' % hard, flush=True)
+        print('Fix them, or pass --skip-preflight to launch anyway.', flush=True)
+        return 2
+
     if args.dry_run:
         for s in targets:
             if args.plan_only:
@@ -913,6 +957,20 @@ def main():
         except OSError:
             pass
     print('Batch complete: %d built.' % done)
+
+    # ---- Look ahead, on the way OUT ----
+    #
+    # The same checks, aimed at whatever comes next. This is where they are
+    # worth most: a widget that has to be written is a quiet evening's work
+    # when the machine is idle, and a lost batch when it is found at the next
+    # launch. The information has a short shelf life, so it is printed while
+    # someone is still reading the log. Advisory only; it cannot fail the run,
+    # which is already finished.
+    try:
+        import preflight_lessons
+        preflight_lessons.look_ahead(targets)
+    except Exception as e:
+        print('(look-ahead skipped: %s)' % str(e)[:120], flush=True)
     return 0
 
 
