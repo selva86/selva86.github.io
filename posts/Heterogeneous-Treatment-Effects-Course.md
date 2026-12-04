@@ -65,11 +65,11 @@ The sampler built from scratch in a few lines, then extended to use context, wit
 
 [Start Lesson 6: Thompson Sampling and Contextual Bandits](Thompson-Sampling-and-Contextual-Bandits.html)
 
-### Lesson 7: Heterogeneity quiz
+### Lesson 7: Quiz
 
 Section quiz.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: Quiz](Heterogeneity-Quiz.html)
 
 ## Who this is for
 
