@@ -59,11 +59,11 @@ Adaptive allocation, the regret it saves against a fixed split, and the inferenc
 
 [Start Lesson 5: Multi-Armed Bandits](Multi-Armed-Bandits.html)
 
-### Lesson 6: Thompson sampling and contextual bandits
+### Lesson 6: Thompson Sampling and Contextual Bandits
 
 The sampler built from scratch in a few lines, then extended to use context, with regret compared against epsilon-greedy.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: Thompson Sampling and Contextual Bandits](Thompson-Sampling-and-Contextual-Bandits.html)
 
 ### Lesson 7: Heterogeneity quiz
 
