@@ -71,11 +71,11 @@ Threshold rules as natural experiments, the bandwidth choice that changes the an
 
 [Start Lesson 7: Regression Discontinuity at a Threshold Rule](Regression-Discontinuity-at-a-Threshold-Rule.html)
 
-### Lesson 8: Instrumental variables and two-stage least squares
+### Lesson 8: Instrumental Variables and Two-Stage Least Squares
 
 Encouragement designs, the three conditions marked testable or not, and the weak-instrument failure produced on purpose.
 
-Lesson 8 is coming soon.
+[Start Lesson 8: Instrumental Variables and Two-Stage Least Squares](Instrumental-Variables-and-Two-Stage-Least-Squares.html)
 
 ### Lesson 9: Synthetic control for a single treated market
 
