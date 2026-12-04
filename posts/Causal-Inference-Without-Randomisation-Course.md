@@ -35,11 +35,11 @@ The counterfactual you never observe, and why comparing adopters with non-adopte
 
 [Start Lesson 1: Potential Outcomes and the Fundamental Problem](Potential-Outcomes-and-the-Fundamental-Problem.html)
 
-### Lesson 2: Causal diagrams, confounders and colliders
+### Lesson 2: Causal Diagrams, Confounders and Colliders
 
 DAGs as a way of writing down what you are assuming, and the bias that controlling for the wrong variable creates rather than removes.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Causal Diagrams, Confounders and Colliders](Causal-Diagrams-Confounders-and-Colliders.html)
 
 ### Lesson 3: Propensity scores and inverse probability weighting
 
