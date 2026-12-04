@@ -35,11 +35,11 @@ The reasons the two differ, enumerated rather than gestured at, and why the gap 
 
 [Start Lesson 1: Short-Term and Long-Term Treatment Effects](Short-Term-and-Long-Term-Treatment-Effects.html)
 
-### Lesson 2: Novelty and primacy effects
+### Lesson 2: Novelty and Primacy Effects
 
 The first week overstates in one direction and understates in the other. Both simulated, with the test that tells you which you have.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Novelty and Primacy Effects](Novelty-and-Primacy-Effects.html)
 
 ### Lesson 3: Surrogate metrics and the surrogate index
 
