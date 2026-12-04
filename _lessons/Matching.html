@@ -1,0 +1,420 @@
+---
+title: "Causal Inference Without Randomisation Lesson 4: Matching"
+description: "Northflow's AI Summary adopters already used the app more before launch. Fit a propensity score, match similar users, and see what matching really costs."
+keywords: "matching, propensity score matching, nearest neighbor matching, caliper, standardized mean difference, covariate balance, confounding, causal inference, observational data, treatment effect"
+mathjax: false
+webr: true
+curriculum_id: "3.80.4"
+post_type: "LESSON"
+course_id: "pds-causal"
+course_title: "Causal Inference Without Randomisation"
+course_lesson: "4"
+course_total: "12"
+course_landing: "Causal-Inference-Without-Randomisation-Course.html"
+course_next: "Difference-in-Differences.html"
+course_prev: "Propensity-Scores-and-Inverse-Probability-Weighting.html"
+lesson_access: "pro"
+catalog_blurb: "Why the matched estimate describes a smaller, different group than you started with."
+---
+{% raw %}
+<!-- md2lesson:generated -->
+
+<section class="lesson-step" data-step="1" data-step-type="cover">
+<h2>Matching</h2>
+
+<p>Today let's understand matching: a way to compare two groups fairly when nobody flipped a coin to decide who got the treatment and who did not.</p>
+
+<p>Northflow is a project-management app. It gave 160 users the option to turn on a new feature called AI Summary, which auto-generates notes from a meeting. 86 of them turned it on. 74 did not.</p>
+
+<p>Here are 7 of those 160 users, sorted by how much they already used Northflow before AI Summary even existed.</p>
+<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["user","prior_usage","turned_on_ai_summary","post_usage"],"rows":[[18,5.0,0,5.3],[74,25.7,0,21.9],[143,33.3,1,42.2],[10,39.1,1,39.3],[3,45.4,1,59.0],[33,55.5,1,62.4],[118,80.5,1,91.5]],"title":"Northflow: who turned on AI Summary"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p><code>prior_usage</code> is each user's average daily minutes in Northflow over the 30 days before AI Summary existed. <code>post_usage</code> is that same average over the 30 days after. Look at the pattern: the users who barely used Northflow before launch (5.0, 25.7 minutes a day) mostly left AI Summary off, and the users who already used it the most (55.5, 80.5 minutes a day) mostly turned it on.</p>
+</section>
+
+<section class="lesson-step" data-step="2" data-step-type="concept">
+<h2>Why the naive comparison overstates AI Summary's effect</h2>
+
+<p>The obvious thing to do is compare the two groups directly: average <code>post_usage</code> for the 86 users who turned AI Summary on, against average <code>post_usage</code> for the 74 who did not.</p>
+
+<p>Let's build the full dataset of all 160 users and do exactly that.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Create Northflow's 160 users and compare post-feature usage the naive way
+set.seed(42)
+n &lt;- 160
+prior_usage &lt;- round(pmax(rnorm(n, 40, 15), 5), 1)
+treatment &lt;- rbinom(n, 1, plogis((prior_usage - 40) / 10))
+post_usage &lt;- round(prior_usage + 6 * treatment + rnorm(n, 0, 6), 1)
+df &lt;- data.frame(user = 1:n, prior_usage = prior_usage, treatment = treatment, post_usage = post_usage)
+
+mean_prior_on  &lt;- round(mean(df$prior_usage[df$treatment == 1]), 1)
+mean_prior_off &lt;- round(mean(df$prior_usage[df$treatment == 0]), 1)
+mean_post_on   &lt;- round(mean(df$post_usage[df$treatment == 1]), 1)
+mean_post_off  &lt;- round(mean(df$post_usage[df$treatment == 0]), 1)
+naive_gap      &lt;- round(mean_post_on - mean_post_off, 1)
+
+c(prior_on = mean_prior_on, prior_off = mean_prior_off,
+  post_on = mean_post_on, post_off = mean_post_off, naive_gap = naive_gap)
+#&gt;  prior_on prior_off   post_on  post_off naive_gap 
+#&gt;       46.4      31.5      53.0      31.2      21.8 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p><code>treatment</code> is 1 for a user who turned AI Summary on and 0 for a user who did not. <code>post_on</code> and <code>post_off</code> show <code>post_usage</code> averaging 53.0 minutes a day for the group that turned AI Summary on, against 31.2 for the group that did not. That is a naive gap of 21.8 minutes a day, and on its own it looks like AI Summary did a lot of work.</p>
+
+<p>But look at <code>prior_on</code> and <code>prior_off</code>. Before AI Summary even existed, the group that went on to turn it on was already averaging 46.4 minutes a day, against 31.5 for the group that did not. That is a 14.9-minute gap that has nothing to do with AI Summary, because AI Summary had not launched yet.</p>
+
+<p><code>prior_usage</code> is a <strong>confounder</strong> here: a variable that affects both who adopts AI Summary (heavier users were more likely to try it) and <code>post_usage</code> itself (heavier users keep being heavier users, feature or no feature). Comparing the two groups directly mixes AI Summary's own effect in with this pre-existing gap, and the naive gap of 21.8 has no way of telling the two apart.</p>
+</section>
+
+<section class="lesson-step" data-step="3" data-step-type="concept">
+<h2>The propensity score: one number for each user's chance of adopting</h2>
+
+<p>The real problem with the naive comparison is that "heavy prior user" and "light prior user" are mixed together unevenly between the two groups. To fix that, you first need one number that captures how likely each user was to adopt AI Summary, given how much they already used Northflow.</p>
+
+<p>That number is the <strong>propensity score</strong>: the probability that a user turns on AI Summary, given their <code>prior_usage</code>. Logistic regression gives you exactly that, since its whole job is predicting the probability of a yes or no outcome from one or more predictors.</p>
+
+<p>Let's fit it from <code>prior_usage</code>, and look at the 7 spotlight users again.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Fit a propensity score from prior_usage alone
+fit &lt;- glm(treatment ~ prior_usage, data = df, family = binomial)
+round(coef(fit), 4)
+#&gt; (Intercept) prior_usage 
+#&gt;     -3.5098      0.0941 
+
+df$pscore &lt;- predict(fit, type = &quot;response&quot;)
+
+spotlight &lt;- df[df$user %in% c(18, 74, 143, 10, 3, 33, 118), ]
+spotlight &lt;- spotlight[order(spotlight$prior_usage), ]
+spotlight$pscore &lt;- round(spotlight$pscore, 3)
+print(spotlight[, c(&quot;user&quot;, &quot;prior_usage&quot;, &quot;treatment&quot;, &quot;post_usage&quot;, &quot;pscore&quot;)], row.names = FALSE)
+#&gt;  user prior_usage treatment post_usage pscore
+#&gt;    18         5.0         0        5.3  0.046
+#&gt;    74        25.7         0       21.9  0.252
+#&gt;   143        33.3         1       42.2  0.407
+#&gt;    10        39.1         1       39.3  0.543
+#&gt;     3        45.4         1       59.0  0.682
+#&gt;    33        55.5         1       62.4  0.847
+#&gt;   118        80.5         1       91.5  0.983</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p><code>predict(fit, type = &quot;response&quot;)</code> turns the model's coefficients back into a probability for every user, stored here as <code>pscore</code>. Look at user 18, with 5.0 minutes a day of <code>prior_usage</code>: a <code>pscore</code> of 0.046, close to zero, since almost no user that light turned AI Summary on in this data. User 118, at 80.5 minutes a day, gets a <code>pscore</code> of 0.983, close to one.</p>
+
+<p>Notice <code>pscore</code> climbs steadily with <code>prior_usage</code>, exactly as the coefficient 0.0941 on <code>prior_usage</code> says it should: a positive coefficient means more <code>prior_usage</code> pushes the predicted probability of adopting up. The propensity score has not changed any user's actual <code>post_usage</code>. It has only given every one of the 160 users one honest number for how expected it was that they would adopt, which is exactly what you need to build a fair comparison.</p>
+</section>
+
+<section class="lesson-step" data-step="4" data-step-type="concept">
+<h2>Pairing each treated user with its nearest-propensity match</h2>
+
+<p>Now that every user has one <code>pscore</code>, comparing adopters to non-adopters becomes a much narrower, fairer job: for each adopter, find the non-adopter whose <code>pscore</code> is closest, and compare that pair alone.</p>
+
+<p>This is called <strong>nearest-neighbor matching</strong>: pick a treated user, and look through every untreated user for the one with the smallest gap in <code>pscore</code>. Let's do it by hand for one adopter first.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Find adopter 115's nearest untreated match by pscore
+adopter_pscore &lt;- round(df$pscore[df$user == 115], 3)
+controls &lt;- df[df$treatment == 0, ]
+match_gaps &lt;- abs(round(controls$pscore, 3) - adopter_pscore)
+nearest &lt;- which.min(match_gaps)
+
+c(adopter = 115, nearest_control = controls$user[nearest])
+#&gt;         adopter nearest_control 
+#&gt;             115              36 
+
+c(adopter_pscore = adopter_pscore, control_pscore = round(controls$pscore[nearest], 3),
+  pscore_gap = round(match_gaps[nearest], 3))
+#&gt; adopter_pscore control_pscore     pscore_gap 
+#&gt;          0.110          0.102          0.008 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Adopter 115 used Northflow 15.1 minutes a day before AI Summary launched, with a <code>pscore</code> of 0.110. Scanning through all 74 non-adopters, user 36 comes out closest: 14.2 minutes a day of <code>prior_usage</code>, a <code>pscore</code> of 0.102, a gap of only 0.008. These two users looked almost equally likely to adopt AI Summary, so comparing their <code>post_usage</code> values against each other is a much fairer comparison than averaging all 86 adopters against all 74 non-adopters.</p>
+
+<p><code>which.min()</code> is doing the actual search: it looks at every gap in <code>match_gaps</code> and returns the position of the smallest one. That is the whole rule behind nearest-neighbor matching: compute every candidate's gap, then keep only the smallest.</p>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>The caliper: when a match is too far to count</h2>
+
+<p>Matching adopter 115 to user 36 worked because the closest available non-adopter still had a <code>pscore</code> gap of only 0.008. But not every adopter will be so lucky. Some adopters have a <code>pscore</code> that no non-adopter comes close to, simply because too few non-adopters with that kind of <code>prior_usage</code> exist.</p>
+
+<p>A <strong>caliper</strong> fixes that: a maximum <code>pscore</code> gap a match is allowed to have. Pick a candidate match whose gap is larger than the caliper, and you refuse it, leaving that adopter with no match at all rather than a bad one. Here, the caliper is 0.1 on the <code>pscore</code> scale, a common default.</p>
+
+<p>Let's run the matching rule from the last paragraph for every adopter in turn, in a random order, each time picking the closest non-adopter still available and checking it against the caliper.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Match every adopter to its nearest unused non-adopter, within a caliper of 0.1
+caliper &lt;- 0.1
+treated_idx &lt;- which(df$treatment == 1)
+order_treated &lt;- sample(treated_idx)
+
+used_control &lt;- rep(FALSE, n)
+match_of &lt;- rep(NA_integer_, n)
+dropped &lt;- c()
+
+for (ti in order_treated) {
+  available &lt;- which(df$treatment == 0 &amp; !used_control)
+  gaps_i &lt;- abs(df$pscore[available] - df$pscore[ti])
+  best &lt;- which.min(gaps_i)
+  if (gaps_i[best] &lt;= caliper) {
+    used_control[available[best]] &lt;- TRUE
+    match_of[ti] &lt;- available[best]
+  } else {
+    dropped &lt;- c(dropped, ti)
+  }
+}
+
+n_matched &lt;- sum(!is.na(match_of))
+n_dropped &lt;- length(dropped)
+n_unused &lt;- sum(df$treatment == 0 &amp; !used_control)
+c(matched = n_matched, dropped = n_dropped, unused_controls = n_unused)
+#&gt;         matched         dropped unused_controls 
+#&gt;              43              43              31 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The loop goes through the 86 adopters one at a time, in a random order, so that no adopter gets an unfair head start on claiming the best non-adopter. For each adopter, <code>available</code> is every non-adopter not already claimed by an earlier adopter in this loop, <code>gaps_i</code> is that adopter's <code>pscore</code> gap to each of them, and <code>best</code> is the position of the smallest gap, the nearest-neighbor rule applied once per adopter. The <code>if</code> line is the caliper doing its job: if even the closest available non-adopter has a gap bigger than 0.1, that adopter joins <code>dropped</code> instead of getting a match.</p>
+
+<p>The result is blunt. Only 43 of the 86 adopters end up matched. The other 43 are dropped entirely, not because anything is wrong with their data, but because no non-adopter with a similar enough <code>prior_usage</code> was left by the time the loop reached them. On the other side, 31 of the 74 non-adopters are never claimed by anyone, since they simply did not look enough like any adopter. Matching has not reweighted anyone here. It has thrown away roughly half of the 160 users and kept only the 43 pairs where the two members genuinely resemble each other.</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="widget">
+<h2>Checking the match with the standardized mean difference</h2>
+
+<p>Matching only helps if it actually makes the two groups look alike on <code>prior_usage</code>. Eyeballing two histograms is one way to check that, but a single number is easier to report and compare across studies.</p>
+
+<p>That number is the <strong>standardized mean difference</strong> (SMD): <code>(mean_treated - mean_control) / pooled_sd</code>, the gap between the two groups' means divided by their pooled standard deviation.</p>
+
+<p>Dividing by the pooled standard deviation puts the gap in units of how spread out <code>prior_usage</code> normally is, so an SMD of 1 means the two groups' means are a full standard deviation apart. A common rule of thumb treats anything under 0.1 as close enough to call the groups balanced.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Standardized mean difference on prior_usage, before and after matching
+pooled_sd &lt;- function(x1, x2) sqrt((var(x1) + var(x2)) / 2)
+
+smd_before &lt;- (mean(df$prior_usage[df$treatment == 1]) - mean(df$prior_usage[df$treatment == 0])) /
+  pooled_sd(df$prior_usage[df$treatment == 1], df$prior_usage[df$treatment == 0])
+
+matched_treated &lt;- which(!is.na(match_of))
+matched_control &lt;- match_of[matched_treated]
+
+smd_after &lt;- (mean(df$prior_usage[matched_treated]) - mean(df$prior_usage[matched_control])) /
+  pooled_sd(df$prior_usage[matched_treated], df$prior_usage[matched_control])
+
+c(smd_before = round(smd_before, 3), smd_after = round(smd_after, 3))
+#&gt; smd_before  smd_after 
+#&gt;      1.171      0.059 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Before matching, the SMD on <code>prior_usage</code> is 1.171: more than a full standard deviation apart, which matches how different the two groups looked when you first compared their raw averages. After keeping only the 43 matched pairs, the SMD drops to 0.059, comfortably under the 0.1 rule of thumb. The 43 adopters and their 43 matched non-adopters now look close to identical on <code>prior_usage</code>, which is exactly the point of matching on the propensity score in the first place.</p>
+
+<p>The widget below runs this same before and after check on its own simulated treated and control groups, not Northflow's: propensity-score histograms that start far apart and move close together, with an SMD that drops the same way the 1.171-to-0.059 you just computed did.</p>
+<div class="lesson-widget" data-widget-type="matching-overlap" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="widget">
+<h2>The matched sample as a table</h2>
+
+<p>The SMD said the 43 matched pairs look alike on <code>prior_usage</code> as a group. Let's check that pair by pair, and see what is still different between them.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Build a table of the 43 matched pairs, sorted by prior_usage
+pairs &lt;- data.frame(
+  adopter = df$user[matched_treated],
+  match = df$user[matched_control],
+  prior_usage_adopter = df$prior_usage[matched_treated],
+  prior_usage_match = df$prior_usage[matched_control],
+  post_usage_adopter = df$post_usage[matched_treated],
+  post_usage_match = df$post_usage[matched_control]
+)
+pairs$pair_diff &lt;- pairs$post_usage_adopter - pairs$post_usage_match
+pairs &lt;- pairs[order(pairs$prior_usage_adopter), ]
+print(head(pairs, 7), row.names = FALSE)
+#&gt;  adopter match prior_usage_adopter prior_usage_match post_usage_adopter
+#&gt;      115    36                15.1              14.2               18.4
+#&gt;      122    98                17.9              18.1               17.4
+#&gt;       85   129                22.1              21.6               39.0
+#&gt;      150    95                24.2              23.3               34.3
+#&gt;       71    80                24.4              23.5               30.0
+#&gt;      103   136                25.0              23.5               28.4
+#&gt;      124    74                25.1              25.7               29.1
+#&gt;  post_usage_match pair_diff
+#&gt;              22.1      -3.7
+#&gt;              10.3       7.1
+#&gt;              19.1      19.9
+#&gt;              29.2       5.1
+#&gt;              29.8       0.2
+#&gt;              19.4       9.0
+#&gt;              21.9       7.2</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Look at <code>prior_usage_adopter</code> against <code>prior_usage_match</code> in every row: 15.1 against 14.2, 17.9 against 18.1, 25.1 against 25.7, always within about a minute of each other. That is the caliper's work made visible, one pair at a time.</p>
+
+<p>Now look at <code>pair_diff</code>, the gap in <code>post_usage</code> within each pair. It swings from -3.7 up to 19.9, nothing like as tidy as the <code>prior_usage</code> columns. Matching only forces the two members of a pair to look alike on <code>prior_usage</code>, the variable it matched on. It does nothing to make their <code>post_usage</code> outcomes agree, since that outcome still carries AI Summary's effect, plus ordinary noise from one user to the next.</p>
+
+<p>Here is the same 7 pairs again, with a toggle between the raw numbers above and a formatted, report-ready version.</p>
+<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["adopter","match","prior_usage_adopter","prior_usage_match","post_usage_adopter","post_usage_match","pair_diff"],"rows":[[115,36,15.1,14.2,18.4,22.1,-3.7],[122,98,17.9,18.1,17.4,10.3,7.1],[85,129,22.1,21.6,39.0,19.1,19.9],[150,95,24.2,23.3,34.3,29.2,5.1],[71,80,24.4,23.5,30.0,29.8,0.2],[103,136,25.0,23.5,28.4,19.4,9.0],[124,74,25.1,25.7,29.1,21.9,7.2]],"title":"Northflow: 7 of the 43 matched pairs"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>The matched-pairs estimate, next to the naive gap</h2>
+
+<p><code>pair_diff</code> already holds each pair's gap in <code>post_usage</code>. Averaging all 43 of them gives one number: Northflow's best estimate of what AI Summary actually does, built from comparisons that are fair on <code>prior_usage</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Average the 43 pair-wise differences in post_usage
+mean_pair_diff &lt;- round(mean(pairs$pair_diff), 2)
+c(naive_gap = naive_gap, matched_estimate = mean_pair_diff)
+#&gt;        naive_gap matched_estimate 
+#&gt;            21.80             8.08 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The matched-pairs estimate comes out to 8.08 minutes a day. That is well below the naive gap of 21.8, which makes sense: the naive gap was inflated by the 14.9-minute head start adopters already had, and matching removed most of that head start before the comparison was even made.</p>
+
+<p>This dataset was simulated with a true effect of 6 minutes a day built into it on purpose, which is the only reason anyone can say what the "right" answer actually is here. In a real dataset you would never know that number. 8.08 lands far closer to 6 than 21.8 does, but it is still not exact, for two honest reasons: it is an average over only 43 of the 160 users, not all of them, and <code>post_usage</code> still carries ordinary noise from one user to the next on top of the true effect.</p>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="quiz" data-gate="1">
+<h2>Quick check: who is the matched estimate actually about?</h2>
+<section class="exercise" data-exercise-id="Matching-step9" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">All 86 users who turned AI Summary on.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The 43 adopters who found a match within the caliper, nothing wider.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">All 160 Northflow users in the dataset.</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">It doesn't matter, since matching is supposed to answer the question for everyone.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Exactly right. 43 of the 86 adopters were dropped for having no close enough match, and the matched-pairs table only ever showed those 43 pairs. 8.08 is an average over exactly those 43 adopters, not over every adopter who turned AI Summary on.</div><div class="lesson-qfb lesson-qfb-no">Matching buys balance on prior_usage by narrowing the group it can honestly speak for. 8.08 is a statement about the 43 matched pairs alone, and naming that group correctly is part of reporting the result honestly.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="tryit" data-gate="1">
+<h2>Your turn: find this adopter's nearest match</h2>
+
+<p>Adopter 38 turned AI Summary on, with a <code>pscore</code> of 0.279. Here are four non-adopters, none of them shown on this page before now.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Adopter 38's pscore, and four candidate non-adopters' pscores
+adopter_pscore &lt;- 0.279
+candidates &lt;- data.frame(
+  user = c(13, 19, 34, 96),
+  pscore = c(0.154, 0.046, 0.354, 0.277)
+)
+candidates
+#&gt;   user pscore
+#&gt; 1   13  0.154
+#&gt; 2   19  0.046
+#&gt; 3   34  0.354
+#&gt; 4   96  0.277</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Using the nearest-neighbor rule, find which of these four candidates sits closest to adopter 38 on the <code>pscore</code> scale. Then check whether that gap clears the 0.1 caliper.</p>
+<section class="exercise" data-exercise-id="Matching-step10" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-tryit" data-check-regex="which[.]min\s*[(]\s*abs\s*[(]\s*(candidates\$pscore\s*-\s*adopter_pscore|adopter_pscore\s*-\s*candidates\$pscore)\s*[)]\s*[)]"><textarea class="lesson-tryit-input" spellcheck="false"># candidates holds 4 non-adopters, and adopter_pscore holds adopter 38's pscore.
+# Find which candidate's pscore is closest to adopter_pscore.
+# Then print that candidate's row, and the size of the gap.
+# Two lines. Press Check when you have them.</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: user 96 is the nearest, a pscore gap of 0.002, well inside the 0.1 caliper. This pair would be kept.</span><span class="lesson-tryit-fb lesson-tryit-no">Compare adopter_pscore against every value in candidates$pscore and keep the smallest absolute gap: which.min(abs(candidates$pscore - adopter_pscore)).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Find the candidate closest to adopter_pscore, then look at its row and gap
+nearest &lt;- which.min(abs(candidates$pscore - adopter_pscore))
+candidates[nearest, ]
+#&gt;   user pscore
+#&gt; 4   96  0.277
+abs(candidates$pscore[nearest] - adopter_pscore)
+#&gt; [1] 0.002</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>References</h2>
+
+<ul>
+
+<li><a href="https://doi.org/10.1093/biomet/70.1.41">The central role of the propensity score in observational studies for causal effects</a> - Rosenbaum, P.R., Rubin, D.B. (1983), Biometrika, 70(1), 41-55. The paper that introduced the propensity score this lesson fits with <code>glm</code>.</li>
+
+<li><a href="https://doi.org/10.1214/09-STS313">Matching Methods for Causal Inference: A Review and a Look Forward</a> - Stuart, E.A. (2010), Statistical Science, 25(1), 1-21. A survey of nearest-neighbor and caliper matching, and how to check balance after matching.</li>
+
+<li><a href="https://doi.org/10.1080/00273171.2011.568786">An introduction to propensity score methods for reducing the effects of confounding in observational studies</a> - Austin, P.C. (2011), Multivariate Behavioral Research, 46(3), 399-424. A practitioner-level guide to matching, including the standardized mean difference used here.</li>
+
+<li><a href="https://kosukeimai.github.io/MatchIt/">MatchIt: Nonparametric Preprocessing for Parametric Causal Inference</a> - Ho, D., Imai, K., King, G., Stuart, E.A. (2011), Journal of Statistical Software. The R package that runs nearest-neighbor caliper matching and its balance diagnostics in a few lines.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="complete">
+<h2>What matching changes about the question you're answering</h2>
+
+<p>Three numbers carried this whole lesson. The naive gap was 21.8 minutes a day, inflated by a pre-existing 14.9-minute difference in <code>prior_usage</code> between the two groups. The matched-pairs estimate was 8.08, built only from the 43 adopters who found a close enough match. The true effect, known here only because the data was simulated, was 6.</p>
+
+<p>Matching bought that improvement with a real trade. It balanced <code>prior_usage</code> almost perfectly on the 43 pairs that remain, taking the SMD from 1.171 down to 0.059. But it paid for that balance by dropping 43 adopters and leaving 31 non-adopters unused, and the 8.08 estimate only ever describes the 43 who stayed.</p>
+
+<p>That is the trade every matching analysis makes: better balance on the units you keep, bought by naming a narrower group and being honest that the units you dropped are simply not part of the answer anymore.</p>
+
+<p>Matching is not the only way to handle this problem. Another method could keep every one of the 160 users by reweighting them instead of dropping any, which is a different trade with its own cost.</p>
+</section>
+
+{% endraw %}

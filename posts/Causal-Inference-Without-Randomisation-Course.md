@@ -29,73 +29,73 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Potential outcomes and the fundamental problem
+### Lesson 1: Potential Outcomes and the Fundamental Problem
 
 The counterfactual you never observe, and why comparing adopters with non-adopters answers a different question from the one asked.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: Potential Outcomes and the Fundamental Problem](Potential-Outcomes-and-the-Fundamental-Problem.html)
 
-### Lesson 2: Causal diagrams, confounders and colliders
+### Lesson 2: Causal Diagrams, Confounders and Colliders
 
 DAGs as a way of writing down what you are assuming, and the bias that controlling for the wrong variable creates rather than removes.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Causal Diagrams, Confounders and Colliders](Causal-Diagrams-Confounders-and-Colliders.html)
 
-### Lesson 3: Propensity scores and inverse probability weighting
+### Lesson 3: Propensity Scores and Inverse Probability Weighting
 
 Building a pseudo-experiment from observational data, and checking overlap before trusting any of it.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Propensity Scores and Inverse Probability Weighting](Propensity-Scores-and-Inverse-Probability-Weighting.html)
 
 ### Lesson 4: Matching
 
 The sample you finish with is not the sample you started with, and the question you are answering changes quietly along with it.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Matching](Matching.html)
 
-### Lesson 5: Difference-in-differences
+### Lesson 5: Difference-in-Differences
 
 The parallel-trends assumption doing all the work, and a simulated case with perfect pre-trends that still gives the wrong answer.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Difference-in-Differences](Difference-in-Differences.html)
 
-### Lesson 6: Staggered adoption and two-way fixed effects
+### Lesson 6: Staggered Adoption and Two-Way Fixed Effects
 
 Why the standard estimator breaks when units switch on at different times, shown by recovering a negative weight.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: Staggered Adoption and Two-Way Fixed Effects](Staggered-Adoption-and-Two-Way-Fixed-Effects.html)
 
-### Lesson 7: Regression discontinuity
+### Lesson 7: Regression Discontinuity at a Threshold Rule
 
 Threshold rules as natural experiments, the bandwidth choice that changes the answer, and the manipulation check on the running variable.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: Regression Discontinuity at a Threshold Rule](Regression-Discontinuity-at-a-Threshold-Rule.html)
 
-### Lesson 8: Instrumental variables and two-stage least squares
+### Lesson 8: Instrumental Variables and Two-Stage Least Squares
 
 Encouragement designs, the three conditions marked testable or not, and the weak-instrument failure produced on purpose.
 
-Lesson 8 is coming soon.
+[Start Lesson 8: Instrumental Variables and Two-Stage Least Squares](Instrumental-Variables-and-Two-Stage-Least-Squares.html)
 
-### Lesson 9: Synthetic control
+### Lesson 9: Synthetic Control for a Single Treated Market
 
 One treated market against a weighted blend of the others, with the pre-period fit presented as the credential that earns the counterfactual.
 
-Lesson 9 is coming soon.
+[Start Lesson 9: Synthetic Control for a Single Treated Market](Synthetic-Control-for-a-Single-Treated-Market.html)
 
-### Lesson 10: Doubly robust estimation and double machine learning
+### Lesson 10: Doubly-Robust Estimation and Double Machine Learning
 
 Two chances to be right, what happens when both models are wrong, and the cross-fitting that removes regularisation bias.
 
-Lesson 10 is coming soon.
+[Start Lesson 10: Doubly-Robust Estimation and Double Machine Learning](Doubly-Robust-Estimation-and-Double-Machine-Learning.html)
 
-### Lesson 11: Sensitivity analysis and placebo tests
+### Lesson 11: Placebo tests and unmeasured confounding
 
 How strong an unmeasured confounder would have to be to explain the result away, which is the number that belongs in the write-up.
 
 Lesson 11 is coming soon.
 
-### Lesson 12: Causal inference quiz
+### Lesson 12: Quiz
 
 Section quiz.
 
