@@ -29,47 +29,47 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Average and conditional treatment effects
+### Lesson 1: Average and Conditional Treatment Effects
 
 ATE and CATE defined against each other, with a flat headline hiding a real gain for one group and a real loss for another.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: Average and Conditional Treatment Effects](Average-and-Conditional-Treatment-Effects.html)
 
-### Lesson 2: Subgroup analysis and pre-specification
+### Lesson 2: Subgroup Analysis and Pre-Specification
 
 The difference between a hypothesis and a search, demonstrated by running the search on pure noise and finding a significant subgroup.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Subgroup Analysis and Pre-Specification](Subgroup-Analysis-and-Pre-Specification.html)
 
-### Lesson 3: Uplift modelling
+### Lesson 3: Uplift Modelling
 
 Modelling the effect rather than the outcome, and why the two rank people differently: the likeliest converters are often the least moved.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Uplift Modelling](Uplift-Modelling.html)
 
-### Lesson 4: Causal forests and honest estimation
+### Lesson 4: Causal Forests and Honest Estimation
 
 Using separate data to find a subgroup and to estimate its effect, and how much reusing one overstates the result.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Causal Forests and Honest Estimation](Causal-Forests-and-Honest-Estimation.html)
 
-### Lesson 5: Multi-armed bandits
+### Lesson 5: Multi-Armed Bandits
 
 Adaptive allocation, the regret it saves against a fixed split, and the inference it quietly costs you.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Multi-Armed Bandits](Multi-Armed-Bandits.html)
 
-### Lesson 6: Thompson sampling and contextual bandits
+### Lesson 6: Thompson Sampling and Contextual Bandits
 
 The sampler built from scratch in a few lines, then extended to use context, with regret compared against epsilon-greedy.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: Thompson Sampling and Contextual Bandits](Thompson-Sampling-and-Contextual-Bandits.html)
 
-### Lesson 7: Heterogeneity quiz
+### Lesson 7: Quiz
 
 Section quiz.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: Quiz](Heterogeneity-Quiz.html)
 
 ## Who this is for
 

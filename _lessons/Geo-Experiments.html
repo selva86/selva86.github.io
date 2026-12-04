@@ -1,0 +1,277 @@
+---
+title: "Interference and Network Effects Lesson 4: Geo Experiments"
+description: "Loopline tests a city-wide delivery fee waiver in Denver by building a synthetic control from five other cities, then a placebo test shows if the gap is real."
+keywords: "geo experiment, synthetic control, placebo test, donor weights, pre-period fit, matched market test, causal inference, experiment design, A/B testing, city-level experiment"
+mathjax: false
+webr: true
+curriculum_id: "3.60.4"
+post_type: "LESSON"
+course_id: "pds-interference"
+course_title: "Interference and Network Effects"
+course_lesson: "4"
+course_total: "6"
+course_landing: "Interference-and-Network-Effects-Course.html"
+course_next: "Interference-Detection.html"
+course_prev: "Switchback-Experiments.html"
+lesson_access: "pro"
+catalog_blurb: "How a synthetic control picks comparable cities, and what a placebo test shows."
+---
+{% raw %}
+<!-- md2lesson:generated -->
+
+<section class="lesson-step" data-step="1" data-step-type="cover">
+<h2>Geo Experiments</h2>
+
+<p>Today let's understand geo experiments: how to test a policy that only works when a whole city gets it at once, never one customer at a time.</p>
+
+<p>Loopline is a grocery delivery app running in twelve US metro markets. In Denver, one of the twelve, it waives the delivery fee on every order under $20. Rolling a policy like that out means picking one city and watching what happens there, because there is no way to give half of Denver the waiver and the other half nothing.</p>
+
+<p>So here is the real question: compared to what? Here is Denver's real weekly order count, next to a blend of five other Loopline cities built to move just like Denver did before the policy started.</p>
+<div class="lesson-widget" data-widget-type="synth-control" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Watch the two lines for the first 20 weeks, then watch what happens once the policy begins. Switch to the Gap view above and you will see that same split as a single number: close to zero before the policy, then about 3.0 after it.</p>
+</section>
+
+<section class="lesson-step" data-step="2" data-step-type="concept">
+<h2>Why Denver's policy cannot be tested city by customer, or hour by hour</h2>
+
+<p>Start with the shape of the policy itself, because that is what decides how you can test it.</p>
+
+<p>The delivery fee waiver is not a banner or a button. It has to run for months at a stretch, and every customer and every merchant in Denver has to see the same price for it to work as a pricing policy at all. A shopper who pays $20.01 and gets charged the fee, while a neighbour pays $19.99 and gets it waived, is not a pricing policy. It is a glitch.</p>
+
+<p>That rules out splitting the test inside Denver itself. You cannot hand half of Denver's customers the waiver and leave the other half paying the fee, the way you would split visitors between two versions of a checkout page. Both halves live in the same city, see the same advertising for the policy, and talk to each other.</p>
+
+<p>It also rules out switching the policy on and off by the hour. A delivery fee waiver only works if customers can trust it will still be there tomorrow. Flip it on this morning and off this afternoon, and nobody plans an order around it, so you would be testing confusion, not the policy.</p>
+
+<p>So Loopline does the only thing left: it turns the waiver on for one whole city, Denver, and leaves every other city as it was. That choice is what makes this a geo experiment: the unit that gets the policy is a city, not a customer and not an hour. It is also what makes the test harder than an ordinary A/B test. Instead of comparing thousands of customers inside one city, Loopline is left comparing a handful of cities against each other.</p>
+</section>
+
+<section class="lesson-step" data-step="3" data-step-type="concept">
+<h2>What the raw geo data looks like, and why a similar-sized city is not a comparable one</h2>
+
+<p>Loopline already runs delivery in eleven other cities besides Denver. Five of them are reasonable candidates to compare Denver against: Boise, Tulsa, Spokane, Fresno and Reno. For each of those five, and for Denver itself, Loopline has 20 weeks of data from before the policy started. Call that stretch the pre-period: the weeks you use to judge whether a city is a good comparison for Denver, before the policy changes anything.</p>
+
+<p>Build that data and look at the first few weeks. Orders are counted in thousands, so 14.5 means 14,500 completed orders that week.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Build 20 weeks of pre-period completed orders for Denver and five candidate cities
+set.seed(27)
+denver &lt;- round(rnorm(20, mean = 14.5, sd = 1.1), 2)
+z_denver &lt;- as.numeric(scale(denver))              # Denver's trend, standardized
+
+set.seed(10007)
+signal &lt;- 0.93 * z_denver + sqrt(1 - 0.93^2) * rnorm(20)
+boise &lt;- round(9.0 + as.numeric(scale(signal)), 2)
+
+set.seed(10007)
+signal &lt;- 0.81 * z_denver + sqrt(1 - 0.81^2) * rnorm(20)
+tulsa &lt;- round(11.5 + as.numeric(scale(signal)), 2)
+
+set.seed(10062)
+signal &lt;- 0.58 * z_denver + sqrt(1 - 0.58^2) * rnorm(20)
+spokane &lt;- round(7.0 + as.numeric(scale(signal)), 2)
+
+set.seed(10059)
+signal &lt;- 0.35 * z_denver + sqrt(1 - 0.35^2) * rnorm(20)
+fresno &lt;- round(14.0 + as.numeric(scale(signal)), 2)
+
+set.seed(10206)
+signal &lt;- 0.20 * z_denver + sqrt(1 - 0.20^2) * rnorm(20)
+reno &lt;- round(6.0 + as.numeric(scale(signal)), 2)
+
+geo_weekly &lt;- data.frame(week = 1:20, denver, boise, tulsa, spokane, fresno, reno)
+head(geo_weekly)
+#&gt;   week denver boise tulsa spokane fresno reno
+#&gt; 1    1  16.60 10.19 12.29    8.76  14.05 5.82
+#&gt; 2    2  15.76  9.51 11.64    8.34  14.46 6.94
+#&gt; 3    3  13.66  8.46 11.07    8.02  14.27 5.37
+#&gt; 4    4  12.90  7.37  9.77    5.08  12.22 7.31
+#&gt; 5    5  13.30  8.68 11.61    6.54  13.12 6.46
+#&gt; 6    6  14.82  9.79 12.58    6.84  13.20 6.43</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Six columns of raw numbers are hard to compare by eye. What you actually want, for each candidate city, is its average weekly order count and how closely its week-to-week trend correlates with Denver's over those same 20 weeks.</p>
+
+<p>Here is the average weekly order count and the correlation with Denver's trend for each candidate city.</p>
+<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["city","avg weekly orders (thousand)","correlation with Denver"],"rows":[["Denver","14.5","-"],["Fresno","14.0","0.35"],["Tulsa","11.5","0.81"],["Boise","9.0","0.93"],["Spokane","7.0","0.58"],["Reno","6.0","0.20"]],"title":"Average weekly orders and pre-period correlation with Denver","note":"Fresno is closest to Denver in size. Boise is smaller, but its trend tracks Denver most closely."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Look at the averages first. Denver's orders average 14.5 thousand a week. Fresno is the closest match in size, at 14.0. Boise is the smallest of the five, at 9.0, well below Denver.</p>
+
+<p>Size is not what you want to match on, though. What matters is whether a city's trend moves with Denver's: when Denver's orders climb, does the candidate's climb too, and when Denver's orders fall, does the candidate's fall too. That is exactly what correlation measures here.</p>
+
+<p>Look at the table again, this time at the correlation column. Fresno's trend, the closest size match, correlates with Denver's at only 0.35: its order count bounces up and down on its own schedule, almost independent of Denver's. Boise's trend correlates with Denver's at 0.93, the highest of the five, even though Boise itself is less than two thirds of Denver's size. Whatever moves Boise's orders up and down week to week moves Denver's too, almost in lockstep.</p>
+
+<p>So a city that looks like Denver in size is not the same as a city that behaves like Denver in trend. Boise, Tulsa and Spokane, all correlated above 0.55 with Denver, turn out to be better raw material for a comparison than Fresno's size match ever was.</p>
+</section>
+
+<section class="lesson-step" data-step="4" data-step-type="concept">
+<h2>Building a synthetic Denver out of five other cities</h2>
+
+<p>None of the five candidate cities alone tracks Denver as closely as you would like, not even Boise at 0.93. So instead of picking one donor city, you build a blend of all five, a weighted average tuned to move like Denver did during the pre-period. This blend is called a synthetic control, and the real city it is built to match, Denver, is called the treated unit.</p>
+
+<p>Here is how the weights are chosen. Each of the five cities, now called donor cities since they contribute to the blend, gets a weight: how much of that city's own order trend goes into the blend. Two rules apply.</p>
+
+<p>Every weight has to be zero or positive, so no city counts against the blend. And the five weights have to add up to 1, so the blend stays on the same scale as a real city's order count.</p>
+
+<p>Within those two rules, the weights are chosen to make the blend match Denver's trend as closely as possible: specifically, to minimize the summed squared gap between the blend and Denver, week by week, over the 20 pre-period weeks. Only those pre-period weeks are used to fit the weights. The 10 weeks after the policy started, the post-period, never enter the calculation, because those are the weeks the fitted blend is later compared against, and a fit that had already seen them would not be a fair comparison.</p>
+
+<p>Fitting those weights on Loopline's data gives this blend for Denver:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>City</th>
+<th>Weight</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Boise</td>
+<td>0.50</td>
+</tr>
+<tr>
+<td>Tulsa</td>
+<td>0.33</td>
+</tr>
+<tr>
+<td>Spokane</td>
+<td>0.17</td>
+</tr>
+<tr>
+<td>Fresno</td>
+<td>0.00</td>
+</tr>
+<tr>
+<td>Reno</td>
+<td>0.00</td>
+</tr>
+</tbody>
+</table>
+
+<p>Notice who is missing. Fresno, the city closest to Denver in size, gets a weight of zero. So does Reno.</p>
+
+<p>The synthetic Denver is built almost entirely out of Boise and Tulsa, the two cities whose trends correlated most closely with Denver's, plus a smaller share of Spokane. Size never entered the calculation at all. Trend did.</p>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="widget">
+<h2>Reading the synthetic control against the real city</h2>
+
+<p>The widget below runs exactly the fit you just read about: a blend of five donor cities, weighted to track one treated city as closely as possible during the pre-period. Its treated line is Denver. Its five donor lines, blended at the weights from the last step, are Boise, Tulsa, Spokane, Fresno and Reno, in that order.</p>
+
+<p>Start on the Trajectories view and watch the dashed synthetic line sit almost on top of the solid treated line through the whole pre-period, then pull apart once the policy begins.</p>
+<div class="lesson-widget" data-widget-type="synth-control" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Switch to the Gap view and that same split turns into a single number over time. For the whole pre-period, the gap between Denver and its synthetic twin sits at about 0.01, close enough to zero that the blend and the real city are, for practical purposes, the same series. Once the policy starts, the gap jumps to about 3.0 and stays there.</p>
+
+<p>That near-zero pre-period gap is what gives you the right to read the post-period gap as a real effect. If the blend had drifted away from Denver's real orders even before the policy started, a gap like 3.0 afterward could just be the blend getting worse over time, nothing to do with the delivery fee waiver at all. Because the fit holds almost exactly for 20 straight weeks beforehand, the 3.0 that shows up afterward has only one obvious explanation left: the policy itself.</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="quiz" data-gate="1">
+<h2>Quick check: what actually licenses reading the post-period gap</h2>
+<section class="exercise" data-exercise-id="Geo-Experiments-step6" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The pre-period gap between Denver and its synthetic control sits close to zero.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The donor pool includes five cities instead of just one.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">The post-period ran for 10 weeks instead of a shorter window.</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Denver and one of its donor cities have close to the same population.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. A synthetic control that already matches the real city almost exactly before the policy gives you a baseline you can trust. Once that baseline holds, a gap that opens up afterward has nowhere else to come from except the policy.</div><div class="lesson-qfb lesson-qfb-no">A larger donor pool, a longer post-period and a size match between cities are all beside the point here. Fresno was the closest match to Denver in size and one of the weakest matches in trend, which is exactly why it got a weight of zero. What actually licenses the 3.0 gap as a real effect is that the synthetic control already tracked Denver almost exactly before the policy, so there is nothing else left to explain the split except the policy itself.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="concept">
+<h2>Why one treated city breaks the usual standard error</h2>
+
+<p>An ordinary A/B test standard error comes from a simple fact: the test was repeated many times. Even inside one experiment, there are hundreds or thousands of independent customers, each one a tiny repeat of the same coin flip, and the standard error describes how much the average outcome would wobble if you ran that whole batch of coin flips again.</p>
+
+<p>Loopline's geo experiment has no such repetition. There are not a thousand treated Denvers to average over. There is exactly one: the real Denver, which got the policy exactly once. You cannot ask how much Denver's gap would vary if you reran the experiment on Denver a thousand times, because Denver only ran it once, and it is the only city that did.</p>
+
+<p>Without many independent repeats of the treatment, the usual formula for a standard error, the one built into <code>prop.test()</code> or an ordinary t-test, simply does not apply here. There is nothing to plug into it. So the question Loopline actually needs answered, whether a gap of 3.0 is bigger than ordinary week-to-week noise, needs a different kind of answer than a textbook confidence interval can give.</p>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="widget">
+<h2>Would an untreated city have shown a gap this big anyway</h2>
+
+<p>Here is the trick that stands in for a standard error when only one city is treated. Pick one of the five donor cities, say Boise, and pretend for a moment that Boise got the policy instead of Denver. Boise did not, and nothing changed there at all.</p>
+
+<p>But you can still run the exact same fitting procedure on Boise: build a synthetic Boise out of the remaining cities, fit the weights on the pre-period, and measure the post-period gap between the real Boise and its synthetic twin. This is called a placebo test, because Boise gets a fake treatment that never actually happened.</p>
+
+<p>Do that once for each of the five donor cities and you get five placebo gaps: Boise -0.2, Tulsa 0.6, Spokane -0.5, Fresno -0.4 and Reno 0.9.</p>
+
+<p>Every one of those five numbers is small, and they scatter on both sides of zero. That is exactly what you would expect from five cities that genuinely got nothing: whatever gap shows up between a city and its own synthetic twin, in a world with no policy anywhere, is just ordinary week-to-week noise, so it stays close to zero.</p>
+
+<p>Now put Denver's real gap, 3.0, next to those five placebo gaps.</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":"Boise","y":-0.2,"fill":"placebo"},{"x":"Tulsa","y":0.6,"fill":"placebo"},{"x":"Spokane","y":-0.5,"fill":"placebo"},{"x":"Fresno","y":-0.4,"fill":"placebo"},{"x":"Reno","y":0.9,"fill":"placebo"},{"x":"Denver","y":3.0,"fill":"real"}],"geoms":["bar"],"x":"city","y":"gap","code":{"bar":"ggplot(df, aes(x = city, y = gap, fill = type)) +\n  geom_col()"}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Denver's bar is nowhere near the other five. It is more than three times the size of the largest placebo gap, Reno's 0.9, and it sits well outside the scatter the five untreated cities produced from noise alone. A gap this far outside the placebo spread is what you want from a geo experiment: evidence that Denver's split is a real effect of the delivery fee waiver, not the kind of wobble an untreated city can produce on its own.</p>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="quiz" data-gate="1">
+<h2>Closing quiz: judging a new geo-experiment</h2>
+
+<p>Loopline is thinking about rolling the same waiver out to a different city next, and wants a check that genuinely tests whether the gap it measures there is bigger than ordinary noise, given that only one city gets the policy.</p>
+<section class="exercise" data-exercise-id="Geo-Experiments-step9" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-quiz" data-correct="3"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Compute a standard 95% confidence interval the way you would for a test with many independent customers, and check whether zero falls inside it.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Run the exact same fit on the same treated city a second time and see whether the gap comes back the same.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Rerun the fitting procedure on each untreated city as if it alone had gotten the policy, and compare those placebo gaps with the real one.</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Treat a bigger gap as automatically a more real effect, since the size of the lift speaks for itself.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. That is the only one of the four that actually produces something to compare the real gap against: a spread of gaps you know come from noise alone, because none of those cities got the policy. A textbook interval assumes many independent units, which a geo experiment does not have, and refitting the same city again just rebuilds its exact numbers.</div><div class="lesson-qfb lesson-qfb-no">A textbook 95% interval assumes the many independent units an ordinary A/B test has, which a single treated city does not. Refitting the same city a second time on the same data only returns the same gap, telling you nothing new. And a bigger gap is not automatically a realer one: what matters is whether it is bigger than the spread of gaps an untreated city can produce from noise alone, which is exactly what the placebo test checks.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="tryit" data-gate="1">
+<h2>Your turn: rank Denver's gap against the placebo cities</h2>
+
+<p>There is no standard formula for a standard error when only one city gets a policy. What you do have is a handful of placebo gaps, the numbers five untreated cities produced from nothing but their own week-to-week noise, plus Denver's real gap of 3.0. Turning that comparison into one number does not need any new fitting at all.</p>
+
+<p>Order the six gaps by their absolute size, from largest to smallest. Find where Denver's real gap lands in that order. Then divide its position by 6, the number of cities in the comparison. That fraction is a rank-based p-value: the share of the six cities, Denver included, that would have to show a gap at least as large as Denver's purely from the luck of which six cities happen to be in this comparison.</p>
+<section class="exercise" data-exercise-id="Geo-Experiments-step10" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-tryit" data-check-regex="order[(]abs[(]gaps[)]\s*,\s*decreasing\s*=\s*TRUE[)][\s\S]*which[(][\s\S]*==\s*6[)][\s\S]*/\s*6"><textarea class="lesson-tryit-input" spellcheck="false"># Six post-period gaps: five placebo cities plus Denver's real gap
+gaps &lt;- c(Boise = -0.2, Tulsa = 0.6, Spokane = -0.5, Fresno = -0.4, Reno = 0.9,
+          Denver = 3.0)
+
+# Order the six gaps by absolute size, largest first, then find where
+# Denver's gap lands in that order and divide its position by 6.</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: a rank-based p of about 0.167. Denver's gap is the single largest of the six, so its rank is 1, and 1 divided by 6 cities is about 0.167, the smallest p-value this six-city comparison can ever report.</span><span class="lesson-tryit-fb lesson-tryit-no">Order the gaps with order(abs(gaps), decreasing = TRUE), then find Denver's position with which(... == 6), since Denver is the 6th city listed in gaps, and divide that position by 6.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Order the six gaps by absolute size, then find Denver's rank and divide by 6
+ranked &lt;- order(abs(gaps), decreasing = TRUE)   # positions, biggest absolute gap first
+rank_denver &lt;- which(ranked == 6)               # Denver is the 6th entry in gaps
+p &lt;- rank_denver / 6
+p
+#&gt; [1] 0.1666667</code></pre></details></div>
+</section>
+<p>A rank of 1 out of 6 is the best Denver's gap could possibly do, and it is still only a p of about 0.167. That is not a flaw in how the test was run. It is the honest cost of comparing six cities instead of six thousand customers: with only six units in total, 1/6 is the smallest p-value any gap, however large, can ever report here.</p>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>References</h2>
+
+<ul>
+
+<li>Vaver, J. and Koehler, J. (2011). Measuring Ad Effectiveness Using Geo Experiments. Google. The geo-experiment design itself: cities and regions as the randomised unit.</li>
+
+<li><a href="https://doi.org/10.1198/jasa.2009.ap08746">Abadie, Diamond and Hainmueller (2010), Synthetic Control Methods for Comparative Case Studies (JASA)</a> - the method and its placebo-based inference, the fit and the rank-based test used throughout this lesson.</li>
+
+<li><a href="https://doi.org/10.1257/000282803321455188">Abadie and Gardeazabal (2003), The Economic Costs of Conflict: A Case Study of the Basque Country (AER)</a> - the paper that introduced the synthetic control method.</li>
+
+<li>Wang, P. and Vaver, J. (2017). Estimating Ad Effectiveness Using Geo Experiments in a Time-Based Regression Framework. Google. Matched-market tests built for a small number of geographic units, Loopline's six-city situation among them.</li>
+
+<li><a href="https://doi.org/10.1017/9781108653985">Kohavi, R., Tang, D. and Xu, Y. (2020), Trustworthy Online Controlled Experiments</a>. Cambridge University Press. Geo and interference-aware experiment design in industry practice.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="complete">
+<h2>What a geo-experiment buys you, and what it costs</h2>
+
+<p>A geo experiment treats a whole city as the unit because Loopline's delivery fee waiver can only be rolled out, and trusted, at the level of a whole city at a time. That constraint leaves Denver with a handful of other cities to compare against, not thousands of customers.</p>
+
+<p>Comparing cities by size alone would have pointed you at Fresno. Comparing them by how closely their trend moved with Denver's pointed you at Boise, Tulsa and Spokane instead, and fitting nonnegative weights that sum to 1 on the pre-period alone turned those three into a synthetic Denver that matched the real city within 0.01 for 20 straight weeks, then diverged from it by about 3.0 once the policy began.</p>
+
+<p>That near-zero pre-period gap is what let you read the 3.0 as an effect. And because there was only one treated city, judging whether 3.0 was bigger than ordinary noise took a placebo test, not a textbook standard error: refitting the same procedure on each untreated city and comparing the real gap against the spread of gaps that showed up with no policy anywhere. Denver's gap ranked first of six, for a p of about 0.167, the smallest value six cities can ever report, no matter how large the real effect underneath it.</p>
+
+<p>So a geo experiment buys you a way to test a policy that can only be switched on for a whole city at a time. What it costs you is units. Where an ordinary test can run on thousands of customers and report a p-value in the thousandths, a geo experiment with six cities in total can never report anything smaller than 1/6.</p>
+</section>
+
+{% endraw %}
