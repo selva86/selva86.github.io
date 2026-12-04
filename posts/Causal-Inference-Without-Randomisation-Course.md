@@ -83,11 +83,11 @@ One treated market against a weighted blend of the others, with the pre-period f
 
 [Start Lesson 9: Synthetic Control for a Single Treated Market](Synthetic-Control-for-a-Single-Treated-Market.html)
 
-### Lesson 10: Doubly robust estimation and double machine learning
+### Lesson 10: Doubly-Robust Estimation and Double Machine Learning
 
 Two chances to be right, what happens when both models are wrong, and the cross-fitting that removes regularisation bias.
 
-Lesson 10 is coming soon.
+[Start Lesson 10: Doubly-Robust Estimation and Double Machine Learning](Doubly-Robust-Estimation-and-Double-Machine-Learning.html)
 
 ### Lesson 11: Placebo tests and unmeasured confounding
 
