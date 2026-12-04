@@ -47,11 +47,11 @@ Predicting a long-run outcome from short-run signals, the validity conditions, a
 
 [Start Lesson 3: Surrogate Metrics and the Surrogate Index](Surrogate-Metrics-and-the-Surrogate-Index.html)
 
-### Lesson 4: Long-term holdouts
+### Lesson 4: Long-Term Holdouts
 
 Holding a group back for months to measure the cumulative effect: what it buys, what it costs, and how long is long enough.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Long-Term Holdouts](Long-Term-Holdouts.html)
 
 ### Lesson 5: Retention curves and survival analysis
 
