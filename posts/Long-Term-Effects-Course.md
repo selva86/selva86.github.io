@@ -53,11 +53,11 @@ Holding a group back for months to measure the cumulative effect: what it buys, 
 
 [Start Lesson 4: Long-Term Holdouts](Long-Term-Holdouts.html)
 
-### Lesson 5: Retention curves and survival analysis
+### Lesson 5: Retention Curves and Survival Analysis
 
 Retention is a survival curve. Censoring, hazard, and why a single day-30 number hides the shape that decides the business.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Retention Curves and Survival Analysis](Retention-Curves-and-Survival-Analysis.html)
 
 ### Lesson 6: Cannibalisation
 
