@@ -29,11 +29,11 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Short-term and long-term treatment effects
+### Lesson 1: Short-Term and Long-Term Treatment Effects
 
 The reasons the two differ, enumerated rather than gestured at, and why the gap usually runs in a predictable direction.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: Short-Term and Long-Term Treatment Effects](Short-Term-and-Long-Term-Treatment-Effects.html)
 
 ### Lesson 2: Novelty and primacy effects
 
