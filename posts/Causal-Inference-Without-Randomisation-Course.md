@@ -29,11 +29,11 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Potential outcomes and the fundamental problem
+### Lesson 1: Potential Outcomes and the Fundamental Problem
 
 The counterfactual you never observe, and why comparing adopters with non-adopters answers a different question from the one asked.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: Potential Outcomes and the Fundamental Problem](Potential-Outcomes-and-the-Fundamental-Problem.html)
 
 ### Lesson 2: Causal diagrams, confounders and colliders
 
