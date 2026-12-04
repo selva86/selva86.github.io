@@ -41,11 +41,11 @@ The first week overstates in one direction and understates in the other. Both si
 
 [Start Lesson 2: Novelty and Primacy Effects](Novelty-and-Primacy-Effects.html)
 
-### Lesson 3: Surrogate metrics and the surrogate index
+### Lesson 3: Surrogate Metrics and the Surrogate Index
 
 Predicting a long-run outcome from short-run signals, the validity conditions, and the estimate visibly breaking when they fail.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Surrogate Metrics and the Surrogate Index](Surrogate-Metrics-and-the-Surrogate-Index.html)
 
 ### Lesson 4: Long-term holdouts
 
