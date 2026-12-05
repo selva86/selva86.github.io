@@ -265,25 +265,86 @@
       function frame() { return '<line x1="' + m.l + '" y1="' + (m.t + ih) + '" x2="' + (m.l + iw) + '" y2="' + (m.t + ih) + '" stroke="' + P.line + '" stroke-width="1.5"/><line x1="' + m.l + '" y1="' + m.t + '" x2="' + m.l + '" y2="' + (m.t + ih) + '" stroke="' + P.line + '" stroke-width="1.5"/>'; }
       function yax(sy, ticks) { var a = ''; ticks.forEach(function (t) { var y = sy(t); a += '<line x1="' + m.l + '" y1="' + y.toFixed(1) + '" x2="' + (m.l + iw) + '" y2="' + y.toFixed(1) + '" stroke="' + P.line2 + '"/><text x="' + (m.l - 7) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end" font-family="IBM Plex Mono,monospace" font-size="9" fill="' + P.mut + '">' + num(t) + '</text>'; }); return a; }
       function xlab(x, txt) { return '<text x="' + x + '" y="' + (m.t + ih + 16) + '" text-anchor="middle" font-family="IBM Plex Sans,sans-serif" font-size="10.5" fill="' + P.body + '">' + esc(txt) + '</text>'; }
-      function axtitle() { return '<text x="' + (m.l + iw / 2) + '" y="' + (H - 4) + '" text-anchor="middle" font-family="IBM Plex Sans,sans-serif" font-size="11" fill="' + P.mut + '">' + esc(spec.x || '') + '</text><text transform="translate(12,' + (m.t + ih / 2) + ') rotate(-90)" text-anchor="middle" font-family="IBM Plex Sans,sans-serif" font-size="11" fill="' + P.mut + '">' + esc(spec.y || '') + '</text>'; }
-      var body = '', extra = '';
+      // xt/yt override the axis titles. Only the histogram's fall-back path uses
+      // them: when it has to bin the y column, spec.x names the grouping and not
+      // the quantity on the axis, so printing it there would mislabel the chart.
+      function axtitle(xt, yt) { return '<text x="' + (m.l + iw / 2) + '" y="' + (H - 4) + '" text-anchor="middle" font-family="IBM Plex Sans,sans-serif" font-size="11" fill="' + P.mut + '">' + esc(xt != null ? xt : (spec.x || '')) + '</text><text transform="translate(12,' + (m.t + ih / 2) + ') rotate(-90)" text-anchor="middle" font-family="IBM Plex Sans,sans-serif" font-size="11" fill="' + P.mut + '">' + esc(yt != null ? yt : (spec.y || '')) + '</text>'; }
+      // Is every value in this column a finite number? Numeric STRINGS count:
+      // "1982" has always plotted at 1982 and must keep doing so. A label like
+      // "2026-06-01", "old" or "chisq(15)" does not, and that was the whole bug:
+      // +"old" is NaN, so every coordinate derived from it came out NaN, the SVG
+      // parser rejected the attribute, and the mark was never drawn.
+      function allNum(vals) {
+        for (var i = 0; i < vals.length; i++) { var v = vals[i]; if (v == null || v === '' || !isFinite(+v)) return false; }
+        return true;
+      }
+      // Ordinal (band) scale for a categorical column: distinct values in
+      // first-appearance order, one slot each, the mark at the slot centre. The
+      // placement is deliberately boxplot's own formula (m.l + gw * i + gw / 2),
+      // because point and boxplot are the commonest pair on a single chart and
+      // the groups must not shift when the reader toggles between them. ggplot2
+      // treats a discrete x the same way, so the preview matches what Run draws.
+      // .ticks caps the labels at 8: 80 quarters across a 460px chart is a smear.
+      function band(vals, r0, r1) {
+        // Object.create(null): a category literally named 'constructor' or
+        // 'toString' would otherwise test true for `k in at`, never get a slot,
+        // and silently reintroduce NaN. No lesson does that today; nothing
+        // should have to check that it never will.
+        var keys = [], at = Object.create(null);
+        vals.forEach(function (v) { var k = String(v); if (!(k in at)) { at[k] = keys.length; keys.push(k); } });
+        var gw = (r1 - r0) / (keys.length || 1);
+        var f = function (v) { return r0 + gw * (at[String(v)] + 0.5); };
+        f.keys = keys;
+        f.at = function (i) { return r0 + gw * (i + 0.5); };
+        f.ticks = function () { var step = Math.ceil(keys.length / 8) || 1, out = [], i; for (i = 0; i < keys.length; i += step) out.push(i); return out; };
+        return f;
+      }
+      var body = '', extra = '', xtitle = null, ytitle = null;
       if (geom === 'point') {
-        var xs = data.map(function (d) { return +d.x; }), ys = data.map(function (d) { return +d.y; }), xe = ext(xs), ye = ext(ys);
-        var px = (xe[1] - xe[0]) * 0.08 || 1, py = (ye[1] - ye[0]) * 0.08 || 1, sx = lin(xe[0] - px, xe[1] + px, m.l, m.l + iw), sy = lin(ye[0] - py, ye[1] + py, m.t + ih, m.t);
+        var xraw = data.map(function (d) { return d.x; }), ys = data.map(function (d) { return +d.y; }), ye = ext(ys);
+        var xcat = !allNum(xraw), xs, xe, px, sx, bx = null;
+        if (xcat) { bx = band(xraw, m.l, m.l + iw); sx = bx; }
+        else { xs = xraw.map(Number); xe = ext(xs); px = (xe[1] - xe[0]) * 0.08 || 1; sx = lin(xe[0] - px, xe[1] + px, m.l, m.l + iw); }
+        var py = (ye[1] - ye[0]) * 0.08 || 1, sy = lin(ye[0] - py, ye[1] + py, m.t + ih, m.t);
         var gmap = {}, gi = 0; data.forEach(function (d) { var g = d.fill == null ? '_' : d.fill; if (!(g in gmap)) gmap[g] = gi++; });
         body += yax(sy, [ye[0], (ye[0] + ye[1]) / 2, ye[1]]);
-        data.forEach(function (d) { body += '<circle cx="' + sx(+d.x).toFixed(1) + '" cy="' + sy(+d.y).toFixed(1) + '" r="5" fill="' + pal[gmap[d.fill == null ? '_' : d.fill] % pal.length] + '" fill-opacity="0.78"/>'; });
-        if (spec.corr) { var n = xs.length, mx = xs.reduce(function (a, b) { return a + b; }, 0) / n, my = ys.reduce(function (a, b) { return a + b; }, 0) / n, sxy = 0, sxx = 0, syy = 0, i; for (i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) * (xs[i] - mx); syy += (ys[i] - my) * (ys[i] - my); } extra = '<text x="' + (m.l + iw - 4) + '" y="' + (m.t + 13) + '" text-anchor="end" font-family="IBM Plex Mono,monospace" font-size="12" fill="' + P.ink + '">r = ' + num(sxy / Math.sqrt(sxx * syy)) + '</text>'; }
+        data.forEach(function (d) { body += '<circle cx="' + (xcat ? sx(d.x) : sx(+d.x)).toFixed(1) + '" cy="' + sy(+d.y).toFixed(1) + '" r="5" fill="' + pal[gmap[d.fill == null ? '_' : d.fill] % pal.length] + '" fill-opacity="0.78"/>'; });
+        if (xcat) bx.ticks().forEach(function (i) { body += xlab(bx.at(i), bx.keys[i]); });
+        // r is a Pearson correlation. Computed against category SLOTS it would be
+        // a real-looking number that only reflects an arbitrary ordering, which on
+        // a statistics site is worse than the 'r = NaN' this used to print. So the
+        // annotation is withheld entirely when x is not numeric.
+        if (spec.corr && !xcat) { var n = xs.length, mx = xs.reduce(function (a, b) { return a + b; }, 0) / n, my = ys.reduce(function (a, b) { return a + b; }, 0) / n, sxy = 0, sxx = 0, syy = 0, i; for (i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) * (xs[i] - mx); syy += (ys[i] - my) * (ys[i] - my); } extra = '<text x="' + (m.l + iw - 4) + '" y="' + (m.t + 13) + '" text-anchor="end" font-family="IBM Plex Mono,monospace" font-size="12" fill="' + P.ink + '">r = ' + num(sxy / Math.sqrt(sxx * syy)) + '</text>'; }
       } else if (geom === 'line') {
-        var lx = data.map(function (d) { return +d.x; }), ly = data.map(function (d) { return +d.y; }), lxe = ext(lx), lye = ext(ly), sxl = lin(lxe[0], lxe[1], m.l, m.l + iw), syl = lin(Math.min(0, lye[0]), lye[1], m.t + ih, m.t);
-        body += yax(syl, [Math.min(0, lye[0]), lye[1]]) + '<polyline points="' + data.map(function (d) { return sxl(+d.x).toFixed(1) + ',' + syl(+d.y).toFixed(1); }).join(' ') + '" fill="none" stroke="' + pal[0] + '" stroke-width="2.5"/>';
-        data.forEach(function (d) { body += '<circle cx="' + sxl(+d.x).toFixed(1) + '" cy="' + syl(+d.y).toFixed(1) + '" r="3.5" fill="' + pal[0] + '"/>'; });
+        var lraw = data.map(function (d) { return d.x; }), ly = data.map(function (d) { return +d.y; }), lye = ext(ly);
+        var lcat = !allNum(lraw), lx, lxe, sxl, bl = null;
+        if (lcat) { bl = band(lraw, m.l, m.l + iw); sxl = bl; }
+        else { lx = lraw.map(Number); lxe = ext(lx); sxl = lin(lxe[0], lxe[1], m.l, m.l + iw); }
+        var syl = lin(Math.min(0, lye[0]), lye[1], m.t + ih, m.t);
+        var lpos = function (d) { return lcat ? sxl(d.x) : sxl(+d.x); };
+        body += yax(syl, [Math.min(0, lye[0]), lye[1]]) + '<polyline points="' + data.map(function (d) { return lpos(d).toFixed(1) + ',' + syl(+d.y).toFixed(1); }).join(' ') + '" fill="none" stroke="' + pal[0] + '" stroke-width="2.5"/>';
+        data.forEach(function (d) { body += '<circle cx="' + lpos(d).toFixed(1) + '" cy="' + syl(+d.y).toFixed(1) + '" r="3.5" fill="' + pal[0] + '"/>'; });
+        if (lcat) bl.ticks().forEach(function (i) { body += xlab(bl.at(i), bl.keys[i]); });
       } else if (geom === 'bar' || geom === 'col') {
         var bv = data.map(function (d) { return +d.y; }), ymax = (Math.max.apply(null, bv) || 1) * 1.12, syb = lin(0, ymax, m.t + ih, m.t), gap = iw / data.length, bw = gap * 0.62;
         body += yax(syb, [0, ymax / 2, ymax]);
         data.forEach(function (d, i) { var x = m.l + gap * i + (gap - bw) / 2, y = syb(+d.y); body += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (m.t + ih - y).toFixed(1) + '" rx="3" fill="' + pal[i % pal.length] + '"/>' + xlab(x + bw / 2, d.x); });
       } else if (geom === 'histogram') {
-        var hv = data.map(function (d) { return +(d.x != null ? d.x : d.y); }), he = ext(hv), bins = spec.bins || 8, bw2 = (he[1] - he[0]) / bins || 1, cts = [], b;
+        // Which column holds the numbers. The old row-wise test picked x whenever
+        // x was merely present, so a mount whose x is a GROUP LABEL ('statistic',
+        // 'arm', 'company') and whose y holds the measurements binned +'statistic'
+        // = NaN and drew nothing. Decide per COLUMN and fall back to y, which is
+        // what the author's own ggplot does in every such lesson: aes(<y>) with
+        // facet_wrap(~<x>). A mount with x null on every row still lands on y,
+        // exactly as before.
+        var hcx = allNum(data.map(function (d) { return d.x; }));
+        // Retitle ONLY when x actually carries category labels. A mount with no
+        // x at all (x null on every row) has always binned y, and there spec.x is
+        // the label FOR those values ('median ($)'), so it is already right and
+        // must be left alone.
+        var hasx = data.some(function (d) { return d.x != null && d.x !== ''; });
+        if (!hcx && hasx) { xtitle = spec.y || ''; ytitle = 'count'; }
+        var hv = data.map(function (d) { return +(hcx ? d.x : d.y); }), he = ext(hv), bins = spec.bins || 8, bw2 = (he[1] - he[0]) / bins || 1, cts = [], b;
         for (b = 0; b < bins; b++) cts.push(0); hv.forEach(function (v) { cts[Math.min(bins - 1, Math.floor((v - he[0]) / bw2))]++; });
         var cmax = (Math.max.apply(null, cts) || 1) * 1.12, syh = lin(0, cmax, m.t + ih, m.t), sxh = lin(he[0], he[1], m.l, m.l + iw);
         body += yax(syh, [0, cmax / 2, cmax]); cts.forEach(function (c, i) { var x0 = sxh(he[0] + i * bw2), x1 = sxh(he[0] + (i + 1) * bw2), y = syh(c); body += '<rect x="' + x0.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(1, x1 - x0 - 1).toFixed(1) + '" height="' + (m.t + ih - y).toFixed(1) + '" fill="' + pal[0] + '" fill-opacity="0.85"/>'; });
@@ -295,7 +356,7 @@
           var cx = m.l + gw * i + gw / 2, bw3 = gw * 0.4, q1 = sy4(q(0.25)), q2 = sy4(q(0.5)), q3 = sy4(q(0.75)), lo = sy4(vv[0]), hi = sy4(vv[vv.length - 1]);
           body += '<line x1="' + cx + '" y1="' + hi + '" x2="' + cx + '" y2="' + lo + '" stroke="' + P.mut + '"/><rect x="' + (cx - bw3 / 2) + '" y="' + q3 + '" width="' + bw3 + '" height="' + (q1 - q3) + '" fill="' + pal[i % pal.length] + '" fill-opacity="0.5" stroke="' + pal[i % pal.length] + '"/><line x1="' + (cx - bw3 / 2) + '" y1="' + q2 + '" x2="' + (cx + bw3 / 2) + '" y2="' + q2 + '" stroke="' + P.ink + '" stroke-width="2"/>' + xlab(cx, k); });
       }
-      return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:' + W + 'px;display:block" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' + esc(geom) + ' chart">' + frame() + body + axtitle() + extra + '</svg>';
+      return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:' + W + 'px;display:block" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' + esc(geom) + ' chart">' + frame() + body + axtitle(xtitle, ytitle) + extra + '</svg>';
     }
   };
   window.LessonWidgets.u = u;
