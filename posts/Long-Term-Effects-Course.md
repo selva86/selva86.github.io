@@ -63,7 +63,7 @@ Retention is a survival curve. Censoring, hazard, and why a single day-30 number
 
 A launch that moves volume rather than creating it, and the design that tells the two apart.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: Cannibalisation](Cannibalisation.html)
 
 ### Lesson 7: Long-term effects quiz
 
