@@ -13,7 +13,7 @@ course_title: "Long-Term Effects"
 course_lesson: "6"
 course_total: "7"
 course_landing: "Long-Term-Effects-Course.html"
-course_next: "Long-Term-Effects-Quiz.html"
+course_next: ""
 course_prev: "Retention-Curves-and-Survival-Analysis.html"
 ---
 
