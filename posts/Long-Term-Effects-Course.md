@@ -29,41 +29,41 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Short-term and long-term treatment effects
+### Lesson 1: Short-Term and Long-Term Treatment Effects
 
 The reasons the two differ, enumerated rather than gestured at, and why the gap usually runs in a predictable direction.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: Short-Term and Long-Term Treatment Effects](Short-Term-and-Long-Term-Treatment-Effects.html)
 
-### Lesson 2: Novelty and primacy effects
+### Lesson 2: Novelty and Primacy Effects
 
 The first week overstates in one direction and understates in the other. Both simulated, with the test that tells you which you have.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Novelty and Primacy Effects](Novelty-and-Primacy-Effects.html)
 
-### Lesson 3: Surrogate metrics and the surrogate index
+### Lesson 3: Surrogate Metrics and the Surrogate Index
 
 Predicting a long-run outcome from short-run signals, the validity conditions, and the estimate visibly breaking when they fail.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Surrogate Metrics and the Surrogate Index](Surrogate-Metrics-and-the-Surrogate-Index.html)
 
-### Lesson 4: Long-term holdouts
+### Lesson 4: Long-Term Holdouts
 
 Holding a group back for months to measure the cumulative effect: what it buys, what it costs, and how long is long enough.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Long-Term Holdouts](Long-Term-Holdouts.html)
 
-### Lesson 5: Retention curves and survival analysis
+### Lesson 5: Retention Curves and Survival Analysis
 
 Retention is a survival curve. Censoring, hazard, and why a single day-30 number hides the shape that decides the business.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Retention Curves and Survival Analysis](Retention-Curves-and-Survival-Analysis.html)
 
 ### Lesson 6: Cannibalisation
 
 A launch that moves volume rather than creating it, and the design that tells the two apart.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: Cannibalisation](Cannibalisation.html)
 
 ### Lesson 7: Long-term effects quiz
 

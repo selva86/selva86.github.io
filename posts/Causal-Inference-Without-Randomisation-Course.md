@@ -99,7 +99,7 @@ Lesson 11 is coming soon.
 
 Section quiz.
 
-Lesson 12 is coming soon.
+[Start Lesson 12: Quiz](Observational-Causal-Quiz.html)
 
 ## Who this is for
 
