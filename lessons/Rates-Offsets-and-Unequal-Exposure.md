@@ -288,14 +288,19 @@ The three fits, side by side:
 
 Only the offset model finds the rate gap that was there all along.
 
-=== step === quiz
-## Quick check: three fits, three different conclusions
+=== step === widget
+
+## The same counts, plotted as rates
 
 The same twenty machines, the same breakdown counts, three different fits. Here are their rates, breakdowns per hour, plotted by type.
 
 ::widget chart-plotter {"data": [{"x": "old", "y": 0.0332}, {"x": "old", "y": 0.0093}, {"x": "old", "y": 0.0537}, {"x": "old", "y": 0.0394}, {"x": "old", "y": 0.0054}, {"x": "old", "y": 0.0174}, {"x": "old", "y": 0.0155}, {"x": "old", "y": 0.0376}, {"x": "old", "y": 0.0161}, {"x": "old", "y": 0.0314}, {"x": "new", "y": 0.0101}, {"x": "new", "y": 0.0109}, {"x": "new", "y": 0.0073}, {"x": "new", "y": 0.0091}, {"x": "new", "y": 0}, {"x": "new", "y": 0.0116}, {"x": "new", "y": 0.0014}, {"x": "new", "y": 0.0038}, {"x": "new", "y": 0.0134}, {"x": "new", "y": 0.0082}], "geoms": ["point", "boxplot"], "x": "type", "y": "rate"}
 
 Switch to the boxplot view. The old machines' rates sit clearly above the new machines' rates, matching the pooled 0.0250 against 0.0076 computed earlier, the same gap the offset model's 3.29 rate ratio put a number on.
+
+=== step === quiz
+
+## Quick check: three fits, three different conclusions
 
 ::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
 - The naive model, fit on raw counts with no exposure term, found no real difference between old and new machines (p = 0.917). The offset model, with `log(hours)` fixed at 1, found old machines break down 3.29 times as often per hour (p = 9.15e-09). The floated model, which let `log(hours)` estimate its own coefficient, collapsed back to no difference (p = 0.954). ::ok Right. The naive model never saw the gap because it never accounted for exposure. The offset model found it by turning the count model into a rate model. The floated model lost it again, because letting the exposure term compete with type for the same variation undid what the offset was fixing in the first place.

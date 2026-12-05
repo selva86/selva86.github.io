@@ -94,7 +94,8 @@ Which is the honest way to weigh the two?
 - Neither technique is worth using, since a handful of whales out of 10,000 visitors cannot move a mean by much. ::no Those whales are only 0.5% of visitors, but each one spends $900 against an average of $6.80, more than 130 times the mean. A handful of values that extreme moves both the mean and, far more, the standard deviation the test's precision depends on.
 - Both techniques trade some bias for a smaller standard deviation, and which one to use depends on how much bias Meridian can tolerate for the precision it buys back. ::ok Right. Capping's smaller bias, -51% against trimming's -66%, buys back less precision, about 14 times less sample needed against trimming's 45 times. Neither number is free, and the honest call weighs the bias actually tolerable against the precision actually needed.
 
-=== step === quiz
+=== step === widget
+
 ## CUPED: reading the shrink factor on Meridian's returning customers
 
 1,500 of each arm's 2,000 triggered visitors, 3,000 in total, are returning customers with last month's spend already on file. That spend correlates with this week's spend at 0.65, strong enough to be worth subtracting out as a CUPED covariate, since it was fixed before anyone was assigned to an arm.
@@ -106,6 +107,10 @@ Here is that shrink factor shown for three strengths of pre-period correlation, 
 ::widget cuped-variance {}
 
 The widget starts on Moderate, 0.6, almost exactly Meridian's own 0.65. At that setting the CUPED interval already sits visibly shorter than the raw one. Switch to Weak, 0.3, and the shrink becomes barely noticeable. Switch to Strong, 0.85, and the CUPED interval narrows to about half the raw one's width.
+
+=== step === quiz
+
+## The shrink factor at a correlation of 0.65
 
 What is the shrink factor at Meridian's own correlation of 0.65?
 
@@ -145,7 +150,8 @@ What is the honest way to describe the tradeoff?
 - The always-valid band does nothing for the false-positive rate under daily checking; it only changes the width of the interval. ::no The always-valid band is built specifically to hold its false-positive rate near 5% under daily checking, where the naive interval's true rate climbs toward the mid-40s. That is the whole reason to reach for it.
 - The always-valid band holds the false-positive rate near its 5% target under daily checking, in exchange for running meaningfully wider at any single check than the naive interval would. ::ok Right. A wider band at any one check buys honesty at every check, and it still catches a real effect early rather than waiting for one planned look at the end.
 
-=== step === quiz
+=== step === widget
+
 ## A/B/n: reading a corrected p-value right
 
 Before settling on this one redesign, Meridian trial-ran three candidate checkout layouts, B, C and D, against its current layout, A, 15,000 visits to each over the same stretch. Completion rates came back at 8.00% for A, 8.40% for B, 8.73% for C and 7.95% for D.
@@ -159,6 +165,10 @@ Here is that inflation simulated directly, starting at k = 3 to match Meridian's
 With no correction switched on, the chance of at least one false positive among a family of k tests climbs well past 5% as k grows. Switching the toggle to Bonferroni or Holm, dividing the bar each test must clear by k before judging it, brings that rate back down to 5% at every value of k.
 
 Applying the Bonferroni correction to C's own raw p-value, about 0.02, with k = 3 gives an adjusted p-value of about 0.065, still above 0.05.
+
+=== step === quiz
+
+## The honest call on layout C
 
 What is the honest call on C?
 

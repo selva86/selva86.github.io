@@ -89,11 +89,11 @@ Two chances to be right, what happens when both models are wrong, and the cross-
 
 [Start Lesson 10: Doubly-Robust Estimation and Double Machine Learning](Doubly-Robust-Estimation-and-Double-Machine-Learning.html)
 
-### Lesson 11: Placebo tests and unmeasured confounding
+### Lesson 11: Placebo Tests and Unmeasured Confounding
 
 How strong an unmeasured confounder would have to be to explain the result away, which is the number that belongs in the write-up.
 
-Lesson 11 is coming soon.
+[Start Lesson 11: Placebo Tests and Unmeasured Confounding](Placebo-Tests-and-Unmeasured-Confounding.html)
 
 ### Lesson 12: Quiz
 

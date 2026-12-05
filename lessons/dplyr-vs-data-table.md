@@ -220,7 +220,8 @@ In the benchmark, data.table summed revenue by shop in about a fifth of the time
 - data.table runs grouped sums with a hand-written C engine and fuses the work into one pass, so the same job costs less ::ok Right. Optimized C grouping (GForce) plus a fast radix sort plus one fused pass over the rows is the speedup, and `:=` avoids copies on the memory side. No extra cores needed.
 - data.table is a separate language that compiles your code to run faster ::no It is an ordinary R package you load with `library()`. The win is an optimized C implementation of grouping and aggregation, not a different compiled language.
 
-=== step === quiz
+=== step === widget
+
 ::eyebrow Putting it together
 ## So which should you reach for?
 
@@ -231,6 +232,10 @@ Now the honest part: faster does not mean "always use data.table." Each tool has
 And you do not actually have to choose. **dtplyr** (the bridge you will build in Lesson 4) lets you write ordinary dplyr and have data.table run it underneath: wrap a table with `lazy_dt()`, write the verbs you know, and the data.table engine does the work. Readable code on top, fast engine below. The flow sums up the call.
 
 ::widget process-flow {"steps":[{"title":"Small data, shared code","sub":"reach for dplyr: readable, consistent with the tidyverse, and already instant at this size"},{"title":"Large but fits in memory","sub":"reach for data.table: the speed and the lower memory matter, especially for repeated grouped work"},{"title":"Want both","sub":"write dplyr and let dtplyr translate it to data.table under the hood, the Lesson 4 bridge"}]}
+
+=== step === quiz
+
+## Maya's call
 
 Maya has a 200-million-row table that still fits in RAM, she runs the same grouped summary dozens of times a day, and her teammates only know dplyr. What is the soundest call?
 
