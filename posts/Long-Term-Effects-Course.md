@@ -65,11 +65,11 @@ A launch that moves volume rather than creating it, and the design that tells th
 
 [Start Lesson 6: Cannibalisation](Cannibalisation.html)
 
-### Lesson 7: Long-term effects quiz
+### Lesson 7: Quiz
 
 Section quiz.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: Quiz](Long-Term-Effects-Quiz.html)
 
 ## Who this is for
 

@@ -258,13 +258,20 @@ You read an SPSS file with `read_sav()` and one column prints as `1 [North]`, `2
 - It is broken text that read_sav failed to parse; you should read the file again ::no Nothing failed. `<dbl+lbl>` is haven working as designed, preserving both the numeric code and its meaning. `as_factor()` reveals the words.
 - The labels are only for display and are thrown away as soon as you compute on the column ::no The labels are real, stored data, not just decoration. They survive until you choose to convert them, which is exactly what `as_factor()` is for.
 
-=== step === tryit
+=== step === widget
+
 ::eyebrow Put it together
 ## Choose the reader
 
-You have now met three readers for three kinds of file. The flow below is the decision in four steps: spot the format, pick the package, call the reader, check the types. Maria forwards the research firm's customer survey, a file named `survey.sav`. Fill in the one reader that opens it, then check.
+You have now met three readers for three kinds of file. The flow below is the decision in four steps: spot the format, pick the package, call the reader, check the types.
 
 ::widget process-flow {"steps":[{"title":"Spot the format","sub":"look at the extension: .xlsx, .csv, .sav, .dta, .xpt"},{"title":"Pick the package","sub":"readr for text, readxl for Excel, haven for stats files"},{"title":"Call the reader","sub":"read_csv, read_excel, read_sav, read_dta, read_xpt"},{"title":"Check the types","sub":"glance at the tibble type row, fix any labelled columns"}]}
+
+=== step === tryit
+
+## Open the survey file
+
+Maria forwards the research firm's customer survey, a file named `survey.sav`. Fill in the one reader that opens it, then check.
 
 ```r
 library(haven)
