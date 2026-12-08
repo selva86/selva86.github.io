@@ -41,11 +41,11 @@ A significant result not worth shipping and a non-significant one that is, with 
 
 [Start Lesson 2: Statistical and Practical Significance](Statistical-and-Practical-Significance.html)
 
-### Lesson 3: Decision theory and expected loss
+### Lesson 3: Decision Theory and Expected Loss
 
 The decision written as a loss function, where the p-value is one input and the cost of being wrong in each direction is the rest.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Decision Theory and Expected Loss](Decision-Theory-and-Expected-Loss.html)
 
 ### Lesson 4: Bayesian A/B testing
 
