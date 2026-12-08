@@ -29,11 +29,11 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Reading and reporting an effect size
+### Lesson 1: Reading and Reporting an Effect Size
 
 Absolute against relative lift, why the relative interval is not symmetric, and the standardised effect sizes that travel between metrics but mislead a product decision.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: Reading and Reporting an Effect Size](Reading-and-Reporting-an-Effect-Size.html)
 
 ### Lesson 2: Statistical and practical significance
 
