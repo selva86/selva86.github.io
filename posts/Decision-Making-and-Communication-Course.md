@@ -35,11 +35,11 @@ Absolute against relative lift, why the relative interval is not symmetric, and 
 
 [Start Lesson 1: Reading and Reporting an Effect Size](Reading-and-Reporting-an-Effect-Size.html)
 
-### Lesson 2: Statistical and practical significance
+### Lesson 2: Statistical and Practical Significance
 
 A significant result not worth shipping and a non-significant one that is, with the effect size and the cost side by side.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Statistical and Practical Significance](Statistical-and-Practical-Significance.html)
 
 ### Lesson 3: Decision theory and expected loss
 
