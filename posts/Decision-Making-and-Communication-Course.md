@@ -71,11 +71,11 @@ The same result told three ways, to an engineer, a product manager and an execut
 
 [Start Lesson 7: Communicating to Non-Technical Stakeholders](Communicating-to-Non-Technical-Stakeholders.html)
 
-### Lesson 8: Experiment review and launch criteria
+### Lesson 8: Experiment Review and Launch Criteria
 
 What a trustworthy review checks, in what order, and which failures should block a launch outright.
 
-Lesson 8 is coming soon.
+[Start Lesson 8: Experiment Review and Launch Criteria](Experiment-Review-and-Launch-Criteria.html)
 
 ### Lesson 9: Institutional memory and meta-analysis
 
