@@ -89,11 +89,11 @@ Consent, risk and reversibility, and the tests you should not run even though yo
 
 [Start Lesson 10: Research Ethics in Product Experimentation](Research-Ethics-in-Product-Experimentation.html)
 
-### Lesson 11: Decision-making quiz
+### Lesson 11: Quiz
 
 Section quiz.
 
-Lesson 11 is coming soon.
+[Start Lesson 11: Quiz](Decision-Making-Quiz.html)
 
 ## Who this is for
 
