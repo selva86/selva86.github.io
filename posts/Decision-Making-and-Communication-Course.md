@@ -59,11 +59,11 @@ Testing against a margin chosen in advance, so "no effect" becomes a finding you
 
 [Start Lesson 5: Equivalence Testing and How to Report a Null Result](Equivalence-Testing-and-Reporting-a-Null.html)
 
-### Lesson 6: The experiment readout
+### Lesson 6: The Experiment Readout
 
 Its structure, the one chart that earns its place, the caveat that belongs and the three that do not.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: The Experiment Readout](The-Experiment-Readout.html)
 
 ### Lesson 7: Communicating to non-technical stakeholders
 
