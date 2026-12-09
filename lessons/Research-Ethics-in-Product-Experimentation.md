@@ -20,17 +20,17 @@ webr: true
 === step === cover
 ## Research Ethics in Product Experimentation
 
-Today let's understand the three tests that decide whether a product experiment should run at all, before anyone even looks at its numbers.
+Today let's understand the three tests that decide whether a product experiment should run, before anyone looks at its numbers.
 
 Northline is a budgeting and bill-pay app that links to a user's bank account and flags anyone likely to overdraft. Its growth team has drafted a test: send a push notification to every flagged user, stating that an overdraft is coming and that upgrading to Northline Plus avoids the $35 fee.
 
-Here is the brief exactly as it was drafted.
+Here is the brief exactly as the growth team drafted it.
 
 ::widget doc-structure {"blocks":[{"type":"yaml","text":"population: 500,000 eligible users\ntreatment: push notification sent to every user the overdraft model flags\nmetric: premium upgrades within 24 hours of the notification"},{"type":"prose","text":"## Notification text\n\nYou are about to overdraft. Upgrade now to Northline Plus to avoid a $35 fee."}]}
 
-On every technical count, this brief is ready to ship. It names a population, a treatment and a metric, the three things any product test needs, and all three are filled in.
+On every technical count, this brief is ready to ship. It fills in a population, a treatment and a metric, the three things any product test needs.
 
-But read it again. Nowhere does it ask whether this particular test should run at all, and that is the question this lesson answers.
+But read it again. Nowhere does it ask whether this test should run, and that is the question you will answer today.
 
 === step === concept
 ## Why an ordinary product test needs no special review
@@ -40,22 +40,22 @@ Northline runs dozens of small product tests every month: a different button col
 
 A product is allowed to change, and a user who opens an app already expects it might look slightly different tomorrow. Product teams call this kind of change ordinary variation: a change that sits inside what a user already expects a live product to make. A button-colour test is ordinary variation. So is almost every test a product team runs.
 
-Northline's overdraft notification is a different kind of test. It steps outside ordinary variation, and the three tests ahead catch exactly that kind of test before it ships.
+Northline's overdraft notification is a different kind of test. It steps outside ordinary variation, and you will use three tests to catch tests like it before they ship.
 
 === step === concept
 ## The first test: consent, and what it really asks
 ::prose-only the test is a question applied to one sentence of copy; no diagram adds to that
 
-The first test is consent. But consent here does not mean a signature or a checkbox. It means asking one direct question: would a reasonable user feel misled, learning exactly how this message was produced?
+The first test is consent. Consent here is not a signature or a checkbox. It is one direct question: would a reasonable user feel misled, learning exactly how the app produced this message?
 
-Apply that question to Northline's notification. It states "you're about to overdraft" as a plain fact. But that is not a fact. It is a prediction from a model, delivered with no hedge at all.
+Apply that question to Northline's notification. It states "you're about to overdraft" as a plain fact. The claim is not a fact. It is a prediction from a model, delivered with no hedge.
 
-A user who learned that the app does not actually know they are about to overdraft, but is guessing, would reasonably feel misled by the certainty in that wording. Exactly how good that guess is comes next.
+A user who learned that the app does not know they are about to overdraft, but is guessing, would reasonably feel misled by the certainty in that wording. Next, you will see how good that guess is.
 
 === step === concept
 ## How many people a flawed signal actually misleads
 
-Model precision measures exactly how good a flagged guess is. It is the share of everyone the model flags who go on to do the thing it flagged them for, here, to actually overdraft. Northline's overdraft model runs at 61% precision at the flag rate it uses.
+Model precision measures how good a model's flagged guesses are. It is the share of flagged users who go on to do what the model flagged them for, here, to overdraft. Northline's overdraft model runs at 61% precision at the flag rate it uses.
 
 Run the numbers for Northline's 500,000 eligible users.
 
@@ -76,17 +76,17 @@ false_positive
 
 8% of 500,000 users get flagged, 40,000 people. At 61% precision, 39% of those flagged users are false alarms, which comes to 15,600 people told with total certainty that they are about to overdraft when they are not.
 
-That is not a rounding error. That is 15,600 real people, told something false by a message with no hedge in it at all.
+That is not a rounding error. That is 15,600 real people, told something false by a message with no hedge in it.
 
 === step === concept
 ## The second test: naming the realistic worst case
 ::prose-only the test compares two concrete worst cases already described in prose; no diagram adds to that
 
-The second test is risk. It does not ask whether a user might feel annoyed. It asks what the realistic worst case actually is, and who it falls on.
+The second test is risk. It does not ask whether a user might feel annoyed. It asks what the realistic worst case is, and who it falls on.
 
-Northline already ran a different test worth comparing this one against: a plain, factual email reminding a user that a bill is due soon. That email states no prediction and makes no claim beyond a date already on the user's account. Its worst case, if it lands at a bad time, is one ignored email.
+Compare the overdraft notification with a test Northline already ran: a plain, factual email reminding a user that a bill is due soon. That email states no prediction and makes no claim beyond a date already on the user's account. Its worst case, if it lands at a bad time, is one ignored email.
 
-Now apply the same question to the overdraft notification. Its worst case is one of the 15,600 falsely flagged users panicking: moving money out of savings, or taking a costly cash advance, to dodge a $35 fee that was never actually coming.
+Now apply the same question to the overdraft notification. Its worst case is one of the 15,600 falsely flagged users panicking: moving money out of savings, or taking a costly cash advance, to dodge a $35 fee that was never coming.
 
 Those two worst cases are not in the same universe. One costs a user nothing. The other can cost a user real money, for a problem that did not exist.
 
@@ -107,7 +107,7 @@ So reversibility is not about whether a test can be switched off. Every test can
 
 Three separate tests are a lot to hold in your head for every proposed test a team reviews. So turn them into one function, with one plain verdict at the end.
 
-The logic follows the order the three tests actually matter in. A risk that is both serious and cannot be undone blocks a test outright, regardless of consent. Short of that, a test that is deceptive still needs a closer look before it ships. Anything left over, honest, low risk, or easily undone, ships as an ordinary test.
+The logic follows the order in which the three tests matter. A risk that is both serious and cannot be undone blocks a test outright, regardless of consent. Short of that, a test that is deceptive still needs a closer look before it ships. Anything left over, honest, low risk, or easily undone, ships as an ordinary test.
 
 Here is that logic as one function, applied to both of Northline's tests.
 
@@ -143,7 +143,7 @@ Here is Northline's test log: the bill-reminder email, the overdraft notificatio
 
 ::widget styled-table {"cols":["test","deceptive","serious risk","reversible","verdict"],"rows":[["Bill-due reminder email","no","no","yes","ship"],["Overdraft risk notification","yes","yes","no","do not run"],["Button colour test","no","no","yes","ship"],["Delayed card declined alert","yes","yes","no","do not run"],["Onboarding flow test (two variants)","no","no","yes","ship"]],"title":"Five Northline tests against the three tests","note":"Ship means all three tests clear. Do not run means a risk serious enough, and permanent enough, to outweigh any result the test could show."}
 
-Toggle to the formatted view and three of the five tests ship without a second look: the bill reminder, the button-colour test and the onboarding flow test are all honest, low risk and fully reversible. Two do not: the overdraft notification and the delayed decline alert both withhold the truth from a user who could be left without funds, and neither harm can be undone once it happens.
+Toggle to the formatted view. Three of the five tests ship without a second look: the bill reminder, the button-colour test and the onboarding flow test are all honest, low risk and fully reversible. The other two get a do not run verdict: the overdraft notification and the delayed decline alert both withhold the truth from a user who could be left without funds, and neither harm can be undone once it happens.
 
 === step === quiz
 ## Quick check: reading the review table
@@ -159,18 +159,18 @@ Why does the delayed card-declined alert get the same do not run verdict as the 
 === step === widget
 ## Assembling the review memo for Northline's notification test
 
-A one-word verdict is not enough to stop a test on its own. Northline's review team needs one page that states the three answers and the reason together.
+A one-word verdict is not enough to stop a test. Northline's review team needs one page that states the three answers and the reason together.
 
 Here is that page. Toggle between its source and its rendered view.
 
 ::widget doc-structure {"blocks":[{"type":"yaml","text":"test: overdraft risk notification\ndeceptive: yes\nserious_risk: yes\nreversible: no"},{"type":"code","text":"review_test(deceptive = TRUE, serious_risk = TRUE, reversible = FALSE)\n#> [1] \"do not run\""},{"type":"prose","text":"## Decision\n\nDo not run. A serious risk that a panicked user cannot undo outweighs any result this test could show."}]}
 
-The memo states the same three answers already worked out across this lesson: deceptive, a serious risk, and not reversible. Feeding those into `review_test()` returns do not run, and the memo's closing line names exactly why: a risk this serious, once it happens, cannot be taken back.
+The memo states the three answers you worked out for the overdraft notification: deceptive, a serious risk, and not reversible. Those answers make `review_test()` return do not run, and the memo's closing line says why: a risk this serious, once it happens, cannot be taken back.
 
 === step === quiz
 ## Quick check: a new population, the same three tests
 
-Northline is also testing a different idea: a default that automatically moves money into an emergency fund for any user its model flags as an overspender. 120,000 users are eligible, the model flags 15% of them (18,000), at 70% precision. The move happens automatically, and once it happens there is no built-in way to put that money back where it was.
+Northline is also testing a different idea: a default that automatically moves money into an emergency fund for any user its model flags as an overspender. 120,000 users are eligible and the model flags 15% of them (18,000), at 70% precision. Once the money moves, there is no built-in way to put it back where it was.
 
 Work out how many of the 18,000 flagged users are false positives, then pick the verdict the three tests give this test.
 
@@ -184,7 +184,7 @@ Work out how many of the 18,000 flagged users are false positives, then pick the
 
 One more proposed test, and this time you run the three tests yourself. Northline wants to show new sign-ups an inflated app-store rating, a few tenths of a star above its real average, to see whether it lifts day-1 retention.
 
-Work out the three answers first. The rating itself is false, so this test is deceptive. The harm it could cause is reputational, a user feeling tricked, rather than financial, so it carries no serious risk by this lesson's second test. And nothing about a rating shown once is permanent, so it is reversible.
+Work out the three answers first. The rating is false, so this test is deceptive. The harm it could cause is reputational, a user feeling tricked, rather than financial, so it carries no serious risk by the second test. And nothing about a rating shown once is permanent, so it is reversible.
 
 `review_test()` is already defined below. Call it with those three answers and press Check.
 
@@ -206,7 +206,7 @@ review_test <- function(deceptive, serious_risk, reversible) {
 
 ```
 
-::check {"regex": "(?=[\\s\\S]*review_test[(])(?=[\\s\\S]*deceptive[\\s]*=[\\s]*TRUE)(?=[\\s\\S]*serious_risk[\\s]*=[\\s]*FALSE)(?=[\\s\\S]*reversible[\\s]*=[\\s]*TRUE)", "gate": true, "difficulty": "intermediate", "ok": "Right. deceptive is TRUE, since the rating itself is false. serious_risk is FALSE, since the harm here is reputational, not financial. reversible is TRUE, since nothing about a rating shown once is permanent. Feed those into review_test() and it returns needs ethics review, a deceptive test with no serious or lasting harm, not a clean ship and not a do not run.", "no": "Call review_test() with deceptive = TRUE (the rating is false), serious_risk = FALSE (the harm is reputational, not financial) and reversible = TRUE (nothing about it is permanent)."}
+::check {"regex": "(?=[\\s\\S]*review_test[(])(?=[\\s\\S]*deceptive[\\s]*=[\\s]*TRUE)(?=[\\s\\S]*serious_risk[\\s]*=[\\s]*FALSE)(?=[\\s\\S]*reversible[\\s]*=[\\s]*TRUE)", "gate": true, "difficulty": "intermediate", "ok": "Right. deceptive is TRUE, since the rating is false. serious_risk is FALSE, since the harm here is reputational, not financial. reversible is TRUE, since nothing about a rating shown once is permanent. Feed those into review_test() and it returns needs ethics review, a deceptive test with no serious or lasting harm, not a clean ship and not a do not run.", "no": "Call review_test() with deceptive = TRUE (the rating is false), serious_risk = FALSE (the harm is reputational, not financial) and reversible = TRUE (nothing about it is permanent)."}
 ::solution
 ```r
 # Call review_test() on Northline's proposed rating test
@@ -224,7 +224,7 @@ review_test(deceptive = TRUE, serious_risk = FALSE, reversible = TRUE)
 #> [1] "needs ethics review"
 ```
 
-`review_test()` returns needs ethics review. Deceptive, but with no serious or lasting harm attached, is exactly the middle case the first test alone cannot resolve by itself.
+`review_test()` returns needs ethics review. A test that is deceptive but carries no serious or lasting harm is the middle case, and the first test alone cannot resolve it.
 
 === step === concept
 ## References
@@ -237,10 +237,10 @@ review_test(deceptive = TRUE, serious_risk = FALSE, reversible = TRUE)
 === step === complete
 ## What the three tests protect
 
-Three tests decided everything in this lesson, and all three are worth holding onto past Northline's examples.
+Three tests drove every verdict you reached for Northline, and all three are worth keeping beyond these examples.
 
-Consent asks whether a user would feel misled learning exactly how a message was produced. Risk names the realistic worst case and who it falls on, not just whether someone is mildly annoyed. Reversibility asks what survives once the test is switched off.
+Consent asks whether a user would feel misled learning exactly how the app produced a message. Risk names the realistic worst case and who it falls on, not just whether someone is mildly annoyed. Reversibility asks what survives once you switch the test off.
 
-A test that is both seriously risky and irreversible gets blocked outright, regardless of how good its expected lift looks. A test that is only deceptive still needs a closer look before it ships. Most ordinary product tests, a button colour, a reordered menu, a different onboarding flow, clear all three in an instant.
+You block a test that is both seriously risky and irreversible outright, regardless of how good its expected lift looks. A test that is only deceptive still needs a closer look before it ships. Most ordinary product tests, a button colour, a reordered menu, a different onboarding flow, clear all three in an instant.
 
-That is exactly why these three tests do not slow a product team down in practice. They exist for the rare test that would otherwise ship on its numbers alone, the way Northline's overdraft notification nearly did.
+So these three tests do not slow a product team down in practice. They exist for the rare test that would otherwise ship on its numbers alone, the way Northline's overdraft notification nearly did.
