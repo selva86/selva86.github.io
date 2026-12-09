@@ -26,25 +26,25 @@ Portside is an online marketplace, and it has just finished setting up a new exp
 
 So if that test reports a significant result, something is wrong, because there was nothing real to find.
 
-That is not as rare as it sounds. Pure luck can look like a real finding more often than you would guess. Watch the guessing game below: ten purely random guesses, no skill involved at all, and see how often luck alone lands nine or more of them right.
+A significant result with nothing real behind it is not as rare as it sounds, because pure luck can look like a real finding more often than you would guess. Watch the guessing game below: ten purely random guesses with no skill involved, and see how often luck alone lands nine or more of them right.
 
 ::widget luck-simulator {"trials": 10, "p": 0.5, "observed": 9, "unit": "correct guesses"}
 
-That is the same trap an A/A test can fall into. Run the game a few times and watch how often a lucky streak turns up even though nothing about the guesser ever changed.
+An A/A test can fall into the same trap. Run the game a few times and watch how often a lucky streak turns up even though nothing about the guesser ever changed.
 
 === step === concept
 ## What an A/A test is, and why any significant result is a false positive
 
 An **A/A test** is an experiment where both groups see the identical experience: not a new checkout page against an old one, not an orange button against a blue one, but the exact same page shown to both groups.
 
-So by design, no real difference exists between the two groups in an A/A test. Whatever gap you measure between them, however large, comes from nothing but which visitors happened to land in which group.
+So by design, the two groups in an A/A test have no real difference. Any gap you measure between them, however large, comes only from which visitors happened to land in which group.
 
-Now, how do you decide whether a gap like that is worth paying attention to? You run a statistical test, and it returns a **p-value**: the chance of seeing a gap at least this large if there really is no difference between the groups. If that p-value falls below an agreed line, usually 0.05 and called **alpha**, you call the result significant.
+Now, how do you decide whether a gap like that is worth paying attention to? You run a statistical test, and it returns a **p-value**: the chance of seeing a gap at least this large if there is no difference between the groups. If that p-value falls below an agreed line, usually 0.05 and called **alpha**, you call the result significant.
 
-But here is the part that makes an A/A test special. Since no real difference exists in an A/A test by construction, any result that clears that 0.05 line cannot be a real finding. It has to be a **false positive**, also called a **Type I error**: the test flagging a difference that was never there.
+An A/A test has no real difference by construction, so any result that clears that 0.05 line cannot be a real finding. That result has to be a **false positive**, also called a **Type I error**: the test flagging a difference that was never there.
 
 [KEY INSIGHT]
-In an A/A test, significant can never mean real. Both groups saw the same page, so a significant result only ever means the test's own false-alarm rate caught up with you this time.
+In an A/A test, significant can never mean real. Both groups saw the same page, so a significant result only ever means the test's false-alarm rate caught up with you this time.
 
 === step === concept
 ## Running Portside's A/A test and reading the counts
@@ -67,16 +67,16 @@ aa_test
 #> 2     2 20000        2304 0.1152
 ```
 
-Group 1 converts at 12.22%, group 2 at 11.52%. That is a 0.70 percentage point gap between two groups that, by Portside's own design, should behave identically.
+Group 1 converts at 12.22%, group 2 at 11.52%. That is a 0.70 percentage point gap between two groups that, by Portside's design, should behave identically.
 
 So which is it: did group 1 genuinely convert better, or is 0.70 points just the kind of wobble you get whenever you split 40,000 visitors into two piles at random?
 
 === step === widget
 ## Is a 0.70-point gap more than noise?
 
-To judge whether 0.70 points is unusual, put it on a common scale: standard errors instead of percentage points. A **standard error** here is the typical size of the wobble you would expect from splitting visitors into two groups purely at random, and measuring a gap in standard errors tells you how many of those typical wobbles away from zero it sits.
+To judge whether 0.70 points is unusual, put it on a common scale: standard errors instead of percentage points. A **standard error** here is the typical size of the wobble you would expect from splitting visitors into two groups purely at random. Measuring a gap in standard errors tells you how many of those typical wobbles the gap sits away from zero.
 
-If Portside's platform is working the way it should, the gap between two identical groups will cluster around zero most of the time, with the occasional larger gap thinning out the further you move from zero. Portside's 0.70 point gap lands 2.164 standard errors out from that centre.
+If Portside's platform works the way it should, the gap between two identical groups clusters around zero most of the time. Larger gaps are occasional and thin out the further you move from zero. Portside's 0.70 point gap lands 2.164 standard errors out from that centre.
 
 ::widget null-distribution {"tails": 2, "max": 4, "start": 2.164, "label": "the A/A test gap, in standard errors"}
 
@@ -89,11 +89,11 @@ That number, 2.164, is called a **z-statistic**: how many standard errors the re
 
 You already know the gap sits 2.164 standard errors from zero. Now see where that 2.164 comes from, and turn it into an exact p-value.
 
-First, pool both groups together to find the rate you would expect if there were truly one shared conversion rate behind both of them.
+First, pool both groups together to find the rate you would expect if there were one shared conversion rate behind both of them.
 
 \[ \hat p = \frac{2444 + 2304}{20000 + 20000} = \frac{4748}{40000} = 0.1187 \]
 
-Second, use that pooled rate to compute the standard error: the size of a typical gap you would expect from two random groups of this size, if nothing really differed between them.
+Second, use that pooled rate to compute the standard error: the size of a typical gap you would expect from two random groups of this size, if nothing differed between them.
 
 \[ SE = \sqrt{0.1187 \times (1 - 0.1187) \times \left(\frac{1}{20000} + \frac{1}{20000}\right)} \]
 
@@ -128,38 +128,38 @@ prop.test(aa_test$conversions, aa_test$n)
 #> 0.1222 0.1152 
 ```
 
-The hand calculation gives z = 2.164 and a p-value of 0.030. `prop.test()` agrees closely, at p = 0.03165, the small difference coming from a continuity correction `prop.test()` applies by default. Both sit comfortably under the usual 0.05 threshold.
+The hand calculation gives z = 2.164 and a p-value of 0.030. `prop.test()` agrees closely, at p = 0.03165. The small difference comes from a continuity correction that `prop.test()` applies by default. Both p-values sit comfortably under the usual 0.05 threshold.
 
-So by the usual rule, Portside's A/A test is significant. And you already know exactly what that has to mean here: a false positive, because nothing about the two groups actually differed.
+So by the usual rule, Portside's A/A test is significant. You already know what that has to mean here: a false positive, because nothing about the two groups differed.
 
 === step === quiz
 ## Quick check: reading a significant A/A test correctly
 
-Portside's A/A test came back significant: p = 0.03165, under the usual 0.05 threshold. What does this result actually tell you?
+Portside's A/A test came back significant: p = 0.03165, under the usual 0.05 threshold. What does this result tell you?
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
 - Portside's experimentation platform has a bug that needs fixing before it can be trusted. ::no
 - Nothing real differs between the two groups, since both saw the identical checkout page, so this significant result is a false positive. ::ok Right. Both groups saw the identical page, so there was nothing real for the platform to find. p = 0.03165 under 0.05 just means this particular A/A test landed in the slice of cases where pure chance alone clears the bar.
 - Group 1 really does convert better than group 2, just by a small 0.70 point margin. ::no
-- The result would stop being a false positive if Portside tested on more than 20,000 visitors a group. ::no A false positive here has nothing to do with sample size. Both groups saw the exact same checkout page, so there is no real difference of any size for a bigger sample to confirm. A significant result only ever means this test's own false-alarm rate caught up with it.
+- The result would stop being a false positive if Portside tested on more than 20,000 visitors a group. ::no A false positive here has nothing to do with sample size. Both groups saw the exact same checkout page, so there is no real difference of any size for a bigger sample to confirm. A significant result only ever means this test's false-alarm rate caught up with it.
 
 === step === widget
 ## What a calibrated false-positive rate looks like, run twenty times
 
-Portside's single A/A test came back significant. But before reading too much into one result, see what a correctly working 5% false-alarm rate actually looks like over many repeated tests.
+Portside's single A/A test came back significant. But before reading too much into one result, see what a correctly working 5% false-alarm rate looks like over many repeated tests.
 
 The game below runs 20 single-metric A/A tests at a time, each carrying exactly a 5% chance of a false alarm, the same threshold you just saw at work. A marker sits at 1, the number of false alarms you would expect on average across 20 such tests.
 
 ::widget luck-simulator {"trials": 20, "p": 0.05, "observed": 1, "unit": "false alarms"}
 
-Run it a few times, in batches of 20. Some batches land on 0 false alarms, some land on 1, and sometimes a batch lands on 2, 3, or more, purely from the spread pure luck produces around that expected 1.
+Run it a few times, in batches of 20. Some batches land on 0 false alarms, some land on 1, and sometimes a batch lands on 2, 3, or more, purely from the spread luck produces around that expected 1.
 
 === step === concept
 ## Checking the real rate: 2,000 repeats of Portside's own test
 
-The game above showed what a calibrated 5% false-alarm rate looks like in small batches of 20. Now check whether Portside's own single-metric A/A test actually runs at that rate, using far more repeats than any one batch of 20 could show.
+The game above showed what a calibrated 5% false-alarm rate looks like in small batches of 20. Now check whether Portside's single-metric A/A test runs at that rate, using far more repeats than any one batch of 20 could show.
 
-Simulate Portside's exact test 2,000 times. Each time, draw a fresh conversion count for both groups from Portside's own pooled conversion rate, 0.12, then run `prop.test()` exactly as before and record the p-value.
+Simulate Portside's exact test 2,000 times. Each time, draw a fresh conversion count for both groups from Portside's pooled conversion rate, 0.12, then run `prop.test()` exactly as before and record the p-value.
 
 ```r
 # Repeat Portside's own single-metric A/A test 2,000 times in simulation
@@ -175,18 +175,18 @@ mean(sim_single < 0.05)
 #> [1] 0.054
 ```
 
-`rbinom(1, 20000, 0.12)` draws one simulated conversion count out of 20,000 visitors, each converting with probability 0.12, Portside's own pooled rate. Both arms are drawn the exact same way, so by construction neither arm has any real advantage: this is 2,000 fresh A/A tests, all of them truly null.
+`rbinom(1, 20000, 0.12)` draws one simulated conversion count out of 20,000 visitors, each converting with probability 0.12, Portside's pooled rate. The code draws both arms the same way, so by construction neither arm has a real advantage: that gives you 2,000 fresh A/A tests, all of them truly null.
 
-Out of those 2,000 replicate tests, 5.4% came back significant. That is close to the nominal 5% a single-metric test promises: Portside's pipeline, at least when checking one metric at a time, is behaving exactly as a correctly calibrated test should.
+Out of those 2,000 replicate tests, 5.4% came back significant. That is close to the nominal 5% a single-metric test promises: Portside's pipeline, at least when checking one metric at a time, behaves as a correctly calibrated test should.
 
 [NOTE]
-Nominal here means the rate the 0.05 threshold is supposed to produce by design. Empirical means the rate actually measured by running the test over and over. A healthy pipeline makes the two match.
+Nominal here means the rate the 0.05 threshold is supposed to produce by design. Empirical means the rate measured by running the test over and over. A healthy pipeline makes the two match.
 
 === step === concept
 ## Four flags out of twenty: broken pipeline, or something else?
 ::prose-only the count is stated in words here, and the explanation follows afterward
 
-Portside has actually run 20 of these pre-launch A/A tests on its platform over time, checking real metrics each time, not simulated ones. Out of those 20 real tests, 4 came back significant on at least one metric.
+Portside has run 20 of these pre-launch A/A tests on its platform over time, checking real metrics each time, not simulated ones. Out of those 20 real tests, 4 came back significant on at least one metric.
 
 You just confirmed that a single-metric A/A test's false-positive rate matches its nominal 5%. At that rate, 20 tests should produce around 1 false alarm, not 4.
 
@@ -195,9 +195,9 @@ So why did Portside see 4, almost four times what a correctly calibrated 5% rate
 === step === concept
 ## Checking several metrics raises the real false-positive rate
 
-Here is the piece the single-metric simulation left out. It checked exactly one metric, checkout conversion rate. But Portside's real dashboard checks five metrics on every A/A test it runs: checkout conversion rate, average order value, items per order, time on page, and bounce rate.
+The single-metric simulation left something out: it checked exactly one metric, checkout conversion rate. Portside's real dashboard checks five metrics on every A/A test it runs: checkout conversion rate, average order value, items per order, time on page, and bounce rate.
 
-Each of those five metrics gets its own two-proportion test, and each one, on its own, has a 5% chance of a false alarm. Portside calls the whole A/A test a false alarm if even one of the five flags.
+Each of those five metrics gets a two-proportion test, and each test by itself has a 5% chance of a false alarm. Portside calls the whole A/A test a false alarm if even one of the five flags.
 
 So what is the chance that at least one of five independently tested metrics flags, purely by chance? Work it out from the other direction: first find the chance that all five correctly show no effect, then subtract that from 1.
 
@@ -214,7 +214,7 @@ analytic_rate
 #> [1] 0.2262191
 ```
 
-Confirm that by simulation, the same way as before, except now each replicate runs five independent metric checks instead of one, and counts as a false alarm if any of the five comes back significant.
+Confirm that rate by simulation, the same way as before, except that each replicate now runs five independent metric checks instead of one. A replicate counts as a false alarm if any of the five comes back significant.
 
 ```r
 # Simulate 5,000 replicate A/A tests, each checking five metrics
@@ -237,7 +237,7 @@ mean(sim_multi)
 
 5,000 replicate five-metric A/A tests flagged 22.64% of the time, matching the 22.6% the arithmetic predicted.
 
-Now go back to Portside's real 20 tests. At a 22.64% false-alarm rate, 20 tests predict about 20 x 0.2264 = 4.5 tests with at least one flag. Portside saw 4. The pipeline was never broken: checking five metrics instead of one was, on its own, almost enough to explain the whole gap.
+Now go back to Portside's real 20 tests. At a 22.64% false-alarm rate, 20 tests predict about 20 x 0.2264 = 4.5 tests with at least one flag. Portside saw 4. The pipeline was never broken: checking five metrics instead of one almost explains the whole gap by itself.
 
 === step === quiz
 ## Quick check: the cost of checking many metrics
@@ -304,7 +304,7 @@ mean(sim_rate)
 #> [1] 0.3368
 ```
 
-0.3366 from the arithmetic, 0.3368 from 5,000 replicate simulations. Checking eight metrics instead of one turns a 5% false-positive rate into one above 33%.
+The arithmetic gives 0.3366 and the 5,000 replicate simulations give 0.3368. Checking eight metrics instead of one turns a 5% false-positive rate into one above 33%.
 
 === step === concept
 ## References
@@ -318,11 +318,11 @@ mean(sim_rate)
 
 Run back through what Portside's A/A test taught you.
 
-- An A/A test shows both groups the identical experience, so no real difference exists between them by design. Any result that clears the usual 0.05 threshold is therefore always a false positive, never evidence that anything actually changed.
-- Checking one metric, Portside's own false-positive rate measured out at 5.4% across 2,000 replicate tests, close to the nominal 5% a single-metric test promises.
-- But Portside's real dashboard checks five metrics on every test, and that alone raises the real false-positive rate to 22.64%, confirmed by 5,000 replicate simulations and matching the arithmetic, 1 - 0.95^5.
-- At that 22.64% rate, 20 real A/A tests predict about 4.5 with at least one false alarm. Portside saw 4. The pipeline was never broken: checking five metrics instead of one explains nearly all of it.
+- An A/A test shows both groups the identical experience, so the groups have no real difference by design. Any result that clears the usual 0.05 threshold is therefore always a false positive, never evidence that anything changed.
+- Checking one metric, Portside's false-positive rate measured 5.4% across 2,000 replicate tests, close to the nominal 5% a single-metric test promises.
+- But Portside's real dashboard checks five metrics on every test, and that alone raises the real false-positive rate to 22.64%. The 5,000 replicate simulations confirm that rate, and it matches the arithmetic, 1 - 0.95^5.
+- At that 22.64% rate, 20 real A/A tests predict about 4.5 with at least one false alarm. Portside saw 4. The pipeline was never broken: checking five metrics instead of one explains nearly all of the extra false alarms.
 
 So before trusting any experimentation platform with a real test, run an A/A test on it first, and count how many metrics it checks each time, because that count alone decides how often it will cry wolf.
 
-One more thing worth checking before trusting a platform: whether the two groups it actually produced ended up the sizes you asked for in the first place.
+One more thing to check before trusting a platform: whether the two groups it produced came out at the sizes you asked for.
