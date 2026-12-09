@@ -48,7 +48,7 @@ table(booked_call)
 #> 1071  929 
 ```
 
-`engagement` is a standardized score measured before anyone decided anything: 0 is an average user, positive numbers mean more engaged than average, and negative numbers mean less. `booked_call` is 1 for a user who booked the coaching call and 0 for one who didn't. It is built from engagement, so a more engaged user is more likely to be a 1. `savings` is built from both: $180 as a baseline, plus $40 for every point of `booked_call`, plus $60 for every point of `engagement`, plus some random noise. That $40 is the true effect, and we know it because we used it to build the data.
+`engagement` is a standardized score measured before anyone decided anything: 0 is an average user, positive numbers mean more engaged than average, and negative numbers mean less. `booked_call` is 1 for a user who booked the coaching call and 0 for one who didn't. It is built from engagement, so a more engaged user is more likely to be a 1. `savings` is built from both: $180 as a baseline, plus $40 for every point of `booked_call`, plus $60 for every point of `engagement`, plus some random noise. That $40 is the true effect, and you know it because the code above used it to build the data.
 
 Compare the two groups the way Thriftly first did, as a plain difference in mean savings between bookers and non-bookers.
 

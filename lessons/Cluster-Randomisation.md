@@ -122,7 +122,7 @@ The true effect built into this simulation is tau = 0.4, in standard-deviation u
 
 The slider starts at rho = 0.15, the value measured in the pilot. At rho = 0, all four standard errors sit on top of each other, because every customer is a fresh, independent piece of information. Raise the slider and watch the ordinary OLS standard error and the robust HC1 standard error barely move, while the cluster-robust and cluster-means standard errors climb.
 
-That climb has a name: the design effect, 1 + (m - 1) × rho. At rho = 0.15 and m = 10 customers per cafe, the design effect is 1 + 9 × 0.15 = 2.35. The design effect says the 200 raw customers carry only as much information as about 85 truly independent customers would: 200 divided by 2.35.
+That climb has a name. The design effect, 1 + (m - 1) × rho, is how much clustering inflates the variance: at rho = 0.15 and m = 10 customers per cafe, it is 1 + 9 × 0.15 = 2.35. A standard error is the square root of a variance, so the standard error itself climbs by the square root of 2.35, about 1.53 times. The design effect says the 200 raw customers carry only as much information as about 85 truly independent customers would: 200 divided by 2.35.
 
 Do not miss this: HC1, the usual reflex whenever you worry an assumption might be wrong, tracks the ordinary OLS standard error almost exactly, not the true one. HC1 repairs unequal variance across groups, not customers sharing a cafe. You can get a trustworthy standard error here only from the cluster-robust version or, equivalently for this balanced design, from running the comparison on the 20 cafe-level means instead of the 200 customer-level rows.
 

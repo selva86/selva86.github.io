@@ -87,7 +87,7 @@ cat(sprintf("95%% CI: %.2f to %.2f\n", ci_lo, ci_hi))
 
 So the whole result is a 3.24-minute lift, 95% CI 0.75 to 5.73, t(1198) = 2.55, p = 0.011, against a 5-minute bar. Look closely at that interval: it shows something the single number 3.24 does not.
 
-Its low end, 0.75, sits below the 5-minute bar. Its high end, 5.73, sits above it. The interval straddles the bar, not just the lift itself.
+Its low end, 0.75, sits below the 5-minute bar. Its high end, 5.73, sits above it. The lift, 3.24, sits below the bar, but the interval straddles it.
 
 === step === widget
 ## The same result, four write-ups

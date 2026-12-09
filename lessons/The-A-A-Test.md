@@ -24,7 +24,7 @@ Today let's understand the A/A test, the check an experimentation team runs befo
 
 Portside is an online marketplace, and it has just finished setting up a new experimentation platform, the system that will split visitors into groups to test future changes to the site. Before Portside trusts that system with anything real, it runs one test where both groups see the exact same checkout page. Nothing is different between them, on purpose.
 
-So if that test reports a significant result, something is wrong, because there was nothing real to find.
+So that test has nothing real to find, and it should almost always come back not significant.
 
 A significant result with nothing real behind it is not as rare as it sounds, because pure luck can look like a real finding more often than you would guess. Watch the guessing game below: ten purely random guesses with no skill involved, and see how often luck alone lands nine or more of them right.
 
@@ -190,7 +190,7 @@ Portside has run 20 of these pre-launch A/A tests on its platform over time, che
 
 You just confirmed that a single-metric A/A test's false-positive rate matches its nominal 5%. At that rate, 20 tests should produce around 1 false alarm, not 4.
 
-So why did Portside see 4, almost four times what a correctly calibrated 5% rate predicts?
+So why did Portside see 4, four times what a correctly calibrated 5% rate predicts?
 
 === step === concept
 ## Checking several metrics raises the real false-positive rate

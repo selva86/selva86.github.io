@@ -109,7 +109,7 @@ The widget below draws that picture. It uses illustrative numbers rather than Va
 
 Toggle to "Difference-in-differences" and look at the dashed line. The treated group starts at 18 and ends at 30. The control group starts at 20 and ends at 26, a rise of 6. The counterfactual is the dashed line: 18 + 6 = 24, where the treated group would have landed if it had risen at the control group's rate. The gap between the real 30 and the counterfactual 24 is the DiD estimate, 6.
 
-Toggle back to "Naive (post only)" and the chart draws a different, wrong gap: 30 minus 26, which is only 4. That naive comparison ignores that the two groups started six points apart.
+Toggle back to "Naive (post only)" and the chart draws a different, wrong gap: 30 minus 26, which is only 4. That naive comparison ignores that the two groups started two points apart, treated below control, and those 2 points are exactly what it understates the effect by.
 
 ::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
 - 24, leaving a gap of 6 against the treated group's real value of 30. ::ok Right. The dashed counterfactual rises at the control group's rate, from 18 to 24, and the gap against the treated group's real 30 is the DiD estimate, 6.

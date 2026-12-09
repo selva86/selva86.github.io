@@ -154,7 +154,7 @@ Why does the delayed card-declined alert get the same do not run verdict as the 
 - It protects a business metric, like the volume of support tickets a quick decline alert would create. ::no
 - It is technically hard to build a real-time decline alert, so a delay is the practical choice. ::no
 - Both withhold true information from a user who could be left without funds, and neither harm can be undone once it happens. ::ok Right. A delayed decline alert tells the user their card is fine for several minutes when it is not, the same kind of false certainty as the overdraft notification. If that user is stranded without funds in that window, stopping the test afterward does not undo it.
-- It is basically a UI test, the same as the delay itself. ::no Both of these tests withhold true information from a user who could be stranded without funds, and once that happens, ending the test does not undo it. That is what makes them do not run, not a technical difficulty, a business metric, or an ordinary UI delay.
+- It is basically a UI test, the same as the delay itself. ::no Both of these tests withhold true information from a user who could be stranded without funds, and once that happens, ending the test does not undo it. Those two facts drive the do not run verdict, not a technical difficulty, a business metric, or an ordinary UI delay.
 
 === step === widget
 ## Assembling the review memo for Northline's notification test
