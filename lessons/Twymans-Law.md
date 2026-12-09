@@ -30,7 +30,7 @@ Plot the conversion rate for each of the 14 days and day 14 stands out immediate
 
 ::widget chart-plotter {"data":[{"x":1,"y":3.26},{"x":2,"y":3.28},{"x":3,"y":3.17},{"x":4,"y":3.37},{"x":5,"y":3.22},{"x":6,"y":3.12},{"x":7,"y":3.30},{"x":8,"y":3.25},{"x":9,"y":3.20},{"x":10,"y":3.29},{"x":11,"y":3.24},{"x":12,"y":3.18},{"x":13,"y":3.28},{"x":14,"y":9.80}],"geoms":["line","bar","point"],"x":"day","y":"conversion_rate"}
 
-Day 14 jumps to 9.80%, nearly three times the 3.12% to 3.37% band every other day sits inside. Is that a real jump in conversions, or is something wrong with how day 14 was measured? Twyman's law gives a blunt answer: any figure that looks interesting is usually wrong, and that is the question this lesson answers.
+Day 14 jumps to 9.80%, nearly three times the 3.12% to 3.37% band every other day sits inside. Is that a real jump in conversions, or is something wrong with how day 14 was measured? Twyman's law gives a blunt answer: any figure that looks interesting is usually wrong. You will test that answer on day 14.
 
 === step === concept
 ## What Twyman's law actually says
@@ -38,7 +38,7 @@ Day 14 jumps to 9.80%, nearly three times the 3.12% to 3.37% band every other da
 
 Twyman's law states that any figure that looks interesting or different is usually wrong (Kohavi, Tang and Xu, 2020).
 
-That does not mean every big number is fake. It is a prior, a rule about where to spend your checking effort first, not a verdict that settles the question by itself. A genuinely large effect and a broken number both happen in real data, and Twyman's law simply says which one deserves the first look.
+That does not mean every big number is fake. It is a prior, a rule about where to spend your checking effort first. It does not settle the question by itself. A genuinely large effect and a broken number both happen in real data, and Twyman's law tells you to rule out the broken number first.
 
 The checkout funnel's jump to 9.80% on day 14 is exactly the kind of number this law is about.
 
@@ -48,9 +48,9 @@ The checkout funnel's jump to 9.80% on day 14 is exactly the kind of number this
 
 A team watching a funnel like this one glances at dozens of metrics and segments every day. Among all of those glances, a true large change, a conversion rate that genuinely triples overnight, is rare.
 
-A mechanical slip is not rare. A bug, a changed definition, or a batch of the wrong traffic mixed in happens often, and it tends to produce exactly this kind of outlier: a number that jumps far outside its normal range for no business reason anyone can point to.
+Mechanical slips are common. A bug, a changed definition, or a batch of the wrong traffic mixed in all happen often, and each tends to produce exactly this kind of outlier: a number that jumps far outside its normal range for no business reason anyone can point to.
 
-Day 14's 9.80% sits nowhere near the 3.12% to 3.37% band the other 13 days held. That gap, on its own, before anything else gets checked, is the first piece of evidence that something mechanical broke, not that conversions genuinely tripled overnight.
+Day 14's 9.80% sits nowhere near the 3.12% to 3.37% band the other 13 days held. That gap on its own is the first piece of evidence that something mechanical broke, not that conversions genuinely tripled overnight.
 
 === step === concept
 ## The standard culprits behind a surprising number
@@ -58,40 +58,38 @@ Day 14's 9.80% sits nowhere near the 3.12% to 3.37% band the other 13 days held.
 
 Most mechanical breaks that produce a number like day 14's conversion rate fall into five familiar shapes.
 
-1. **An instrumentation bug.** A tracking event fires for the wrong action, or it fires twice for the same action. Either way, the count rises for reasons that have nothing to do with how many people actually did the thing being measured.
-2. **A contaminated population.** Traffic that should never be counted as a real user, bot traffic, QA accounts, or a company's own staff, gets mixed into the real user count. Every one of those extra counts looks identical to a genuine one in the raw numbers.
+1. **An instrumentation bug.** A tracking event fires for the wrong action, or it fires twice for the same action. Either way, the count rises for reasons that have nothing to do with how many people did the thing being measured.
+2. **A contaminated population.** Traffic that should never count as a real user gets mixed into the real user count: bot traffic, QA accounts, or a company's staff. In the raw numbers, each of those extra counts looks identical to a genuine one.
 3. **A changed metric definition.** What counts as a conversion, or what counts as an active user, quietly shifts. The new number ends up measuring something slightly different from what the old number measured, even though both still carry the same name.
 4. **Double counting across a boundary.** A timezone or a date rollover counts one real session on two separate days. The same activity shows up twice in the data instead of once.
-5. **One outlier skewing an aggregate.** A single huge session, or one very active user, dominates a sum or an average. The aggregate moves because of that one case, not because of a broad shift across everyone it is supposed to represent.
+5. **One outlier skewing an aggregate.** A single huge session, or one heavy user, dominates a sum or an average. The aggregate moves because of that one case, not because of a broad shift across everyone it is supposed to represent.
 
 === step === widget
 ## Where the checkout spike's 2,000 conversions came from
 
-Day 14 logged 2,000 conversions in total. Break that number down by where each conversion actually came from, and the cause shows up immediately.
+Day 14 logged 2,000 conversions in total. Here they are split by the source each one came from, and the cause shows up immediately.
 
-Here is day 14's 2,000 conversions split by source.
+::widget styled-table {"cols":["source","conversions logged","share of day 14 total"],"rows":[["Organic customers",640,"32.0%"],["QA load-test script",1360,"68.0%"]],"title":"Where day 14 conversions came from","note":"The QA team ran its load-test script against the live checkout success page right after the deploy."}
 
-::widget styled-table {"cols":["source","conversions logged","share of day 14 total"],"rows":[["Organic customers",640,"32.0%"],["QA load-test script",1360,"68.0%"]],"title":"Where day 14 conversions actually came from","note":"The QA team ran its load-test script against the live checkout success page right after the deploy."}
+Only 640 of those 2,000 conversions came from organic customers buying something. The other 1,360 came from a QA load-test script that, right after the deploy, hit the checkout success page directly. It skipped the cart and the payment steps a real purchase goes through, yet each hit still logged as a conversion event.
 
-Only 640 of those 2,000 conversions came from organic customers actually buying something. The other 1,360 came from a QA load-test script that, right after the deploy, hit the checkout success page directly. It skipped the cart and the payment steps a real purchase goes through, yet each hit still logged as a conversion event.
-
-That is a contaminated population: traffic that should never count as a real customer, here the QA script, got mixed directly into the real customer count. The QA script's hits make up 68.0% of day 14's recorded conversions, more than double the real customers' share.
+That is a contaminated population: the QA script's traffic should never count as real customers, yet it got mixed into the real customer count. The QA script's hits make up 68.0% of day 14's recorded conversions, more than double the real customers' share.
 
 === step === quiz
 ## Quick check: which culprit produced this spike?
 
-Match the checkout funnel's day 14 spike to the culprit that actually produced it.
+Match the checkout funnel's day 14 spike to the culprit that produced it.
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - An instrumentation bug: the conversion event fired twice for every real purchase on day 14. ::no
-- A contaminated population: the QA script's hits got logged as if they came from real customers. ::ok Right. The QA team's own traffic got mixed into the real customer count, which is exactly what a contaminated population looks like.
+- A contaminated population: the QA script's hits got logged as if they came from real customers. ::ok Right. The QA team's traffic got mixed into the real customer count, which is exactly what a contaminated population looks like.
 - A changed metric definition: what counts as a conversion was redefined right before the deploy. ::no
-- One outlier skewing the aggregate: a single huge session accounted for most of day 14's conversions. ::no The spike did not come from a redefinition. Nothing about what counts as a conversion changed. It also did not come from an instrumentation bug, since the event did not fire twice, it fired once for every QA hit, and it did not come from one outlier either, since 1,360 separate script hits is not one large session. It came from a contaminated population: the QA script's traffic mixed into the real customer count.
+- One outlier skewing the aggregate: a single huge session accounted for most of day 14's conversions. ::no The spike did not come from a redefinition, because nothing about what counts as a conversion changed. It did not come from an instrumentation bug either, because the event did not fire twice. It fired once for every QA hit. It also did not come from one outlier, because 1,360 separate script hits are not one large session. It came from a contaminated population: the QA script's traffic mixed into the real customer count.
 
 === step === concept
 ## The real rate, once the QA hits come out
 
-Pull the QA script's hits back out of day 14's count and see what the checkout funnel's conversion rate actually was.
+Pull the QA script's hits out of day 14's count and see what the checkout funnel's conversion rate was.
 
 ```r
 # Recompute day 14's conversion rate once the QA script hits are removed
@@ -113,7 +111,7 @@ cat(sprintf("real rate: %.2f percent\n", real_rate))
 
 The recorded rate, 9.80%, is what day 14 showed before anyone looked inside it. Subtract the 1,360 QA script hits from the 2,000 recorded conversions and only 640 real conversions are left. Divide those 640 by the same 20,400 visits and the real rate comes out at 3.14%, squarely inside the 3.12% to 3.37% band the other 13 days held.
 
-The spike was never there. Once the QA script's hits are removed, day 14 looks exactly like every other ordinary day.
+The spike was never there. Once you remove the QA script's hits, day 14 looks exactly like every other ordinary day.
 
 === step === widget
 ## Reading the spike against 14 days of ordinary variation
@@ -155,22 +153,22 @@ Before trusting a surprising number, run it through five questions.
 2. Did the population change: bots, QA traffic, or internal staff mixed into real users?
 3. Is there double counting across a boundary, a timezone or a date rollover?
 4. Does one outlier dominate the aggregate?
-5. Does the number sit outside the band ordinary days actually show?
+5. Does the number sit outside the band ordinary days show?
 
-Skipping this checklist costs you either way. You might launch on a win that was never there, or kill a feature over a loss that was never real either. Running the checklist costs a few minutes against a segment breakdown, the same kind you just worked through for the checkout funnel.
+Skipping this checklist costs you either way. You might launch on a win that was never there, or kill a feature over a loss that was never real. Running the checklist takes a few minutes with a segment breakdown, the same kind you just worked through for the checkout funnel.
 
 === step === quiz
 ## Closing quiz: Twyman's law in a new case
 
-Try the checklist on a case that has nothing to do with checkout funnels. A mobile app's weekly active users count normally sits around 40,000. Then, the same week the data team ships a change to how active is measured, counting a push notification open as active and not just an actual app open, the count jumps to 81,000.
+Try the checklist on a case that has nothing to do with checkout funnels. A mobile app's weekly active users count normally sits around 40,000. Then, the same week the data team changes how it measures active users, counting a push notification open as active and not just an app open, the count jumps to 81,000.
 
 Which culprit produced this jump?
 
 ::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
 - A contaminated population: a flood of bot accounts started opening the app that week. ::no
 - An instrumentation bug: the active event started firing twice for every app open. ::no
-- A changed metric definition: counting a push notification open as active, not just an app open, changes what the metric measures without any real change in behavior. ::ok Right. Active users did not actually double. The metric itself now counts a broader action, so the jump sits in the definition, not in behavior.
-- One outlier skewing the aggregate: a single account accounted for the extra 41,000 active users. ::no A single point can swing a correlation reading, as the day 14 chart showed earlier, but it cannot manufacture 41,000 extra active users across a whole week on its own. It is also not a contaminated population or a duplicated event, since nothing suggests outside traffic or a doubled count. The real cause is that active itself was redefined.
+- A changed metric definition: counting a push notification open as active, not just an app open, changes what the metric measures without any real change in behavior. ::ok Right. Active users did not double. The metric itself now counts a broader action, so the jump sits in the definition, not in behavior.
+- One outlier skewing the aggregate: a single account accounted for the extra 41,000 active users. ::no A single point can swing a correlation reading, as the day 14 chart showed earlier, but one account cannot manufacture 41,000 extra active users across a whole week. The jump is also not a contaminated population or a duplicated event, since nothing suggests outside traffic or a doubled count. The real cause is that the data team redefined what counts as active.
 
 === step === tryit
 ## Your turn: find the real rate behind a new spike
@@ -216,5 +214,5 @@ Run back through what the checkout funnel's day 14 spike taught you.
 
 - **Twyman's law** says any figure that looks interesting or different is usually wrong. It is a prior for where to check first, not a verdict, since a real large effect and a broken number both happen in real data.
 - A broken number almost always traces to one of five **standard culprits**: an instrumentation bug, a contaminated population, a changed metric definition, double counting across a boundary, or one outlier skewing an aggregate. Here it was a contaminated population, a QA load-test script whose hits made up 68.0% of day 14's recorded conversions.
-- The **real rate** is what is left once the contamination is removed. Day 14's recorded 9.80% became a real rate of 3.14% once the 1,360 QA script hits came out, squarely inside the 3.12% to 3.37% band the other 13 days held.
+- The **real rate** is what remains once you remove the contamination. Day 14's recorded 9.80% became a real rate of 3.14% once the 1,360 QA script hits came out, squarely inside the 3.12% to 3.37% band the other 13 days held.
 - The **habit** is a five-question checklist, run before trusting any surprising number: the metric's definition, the population, double counting, one outlier, and whether the number sits outside its ordinary band.
