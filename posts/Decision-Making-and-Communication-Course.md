@@ -47,11 +47,11 @@ The decision written as a loss function, where the p-value is one input and the 
 
 [Start Lesson 3: Decision Theory and Expected Loss](Decision-Theory-and-Expected-Loss.html)
 
-### Lesson 4: Bayesian A/B testing
+### Lesson 4: Bayesian A/B Testing
 
 The probability that B beats A, which is the quantity stakeholders already believe a p-value gives them, computed properly with the prior made explicit.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Bayesian A/B Testing](Bayesian-A-B-Testing.html)
 
 ### Lesson 5: Equivalence testing and reporting a null
 
