@@ -22,24 +22,24 @@ course_prev: "Short-Term-and-Long-Term-Treatment-Effects.html"
 
 Today let's understand why the exact same test can show a lift that fades away on one metric, and a lift that grows on another, both at once.
 
-Flowcraft, a project-management SaaS, tests a new multi-step onboarding wizard against its old single-page signup form. 2,000 new signups go through the wizard, the treatment group, and another 2,000 go through the old form, the control group. Flowcraft tracks each group's weekly active-use rate, how often a signed-up user actually opens the product that week, for their first 8 weeks since signup.
+Flowcraft, a project-management SaaS, tests a new multi-step onboarding wizard against its old single-page signup form. 2,000 new signups go through the wizard, the treatment group, and another 2,000 go through the old form, the control group. Flowcraft tracks each group's weekly active-use rate, how often a signed-up user opens the product that week, over the first 8 weeks since signup.
 
 Here is that lift, the wizard's active-use rate minus the old form's, week by week.
 
 ::widget chart-plotter {"data":[{"x":1,"y":18.0},{"x":2,"y":12.9},{"x":3,"y":9.8},{"x":4,"y":7.8},{"x":5,"y":6.5},{"x":6,"y":4.5},{"x":7,"y":2.9},{"x":8,"y":3.0}],"geoms":["line","point"],"x":"week since signup","y":"active-use lift in points","code":{"line":"ggplot(df, aes(week, lift)) +\n  geom_line()","point":"ggplot(df, aes(week, lift)) +\n  geom_point()"}}
 
-Week 1 opens with the wizard 18.0 points ahead of the old form. By week 8, that gap has fallen all the way to 3.0 points. The wizard is still ahead, but almost all of its early lead is already gone.
+Week 1 opens with the wizard 18.0 points ahead of the old form. By week 8, that gap has fallen to 3.0 points. The wizard is still ahead, but almost all of its early lead is already gone.
 
 === step === concept
 ## Why the first week lies in one direction: the novelty effect
 
 That falling line, 18.0 points down to 3.0, has a name: the novelty effect.
 
-Some of week 1's 18.0-point lift comes from curiosity, not from the wizard actually doing a better job of onboarding. A new flow draws attention just because it is new. A signup opens it a little more, pokes around it a little more, simply because they have not seen it before. None of that curiosity has anything to do with whether the wizard is a real improvement.
+Some of week 1's 18.0-point lift comes from curiosity, not from the wizard doing a better job of onboarding. A new flow draws attention just because it is new. A signup opens it a little more and pokes around it a little more because they have not seen it before. That curiosity tells you nothing about whether the wizard is a real improvement.
 
-Once the wizard stops being new, that curiosity has nowhere left to go. The extra clicks it was drawing stop, and the lift drifts down toward whatever the wizard is actually worth once nobody is curious about it anymore. That is the shape you just saw: a lift that starts high and keeps falling, week after week, toward some smaller number it seems to be settling on.
+Once the wizard stops being new, that curiosity has nowhere left to go. The extra clicks it was drawing stop, and the lift drifts down toward whatever the wizard is worth without the curiosity. That is the shape you just saw: a lift that starts high and keeps falling, week after week, toward some smaller number it seems to be settling on.
 
-Product teams call this pattern the **novelty effect**: an early lift inflated by curiosity about something merely being new, which fades back out once the new thing stops being new.
+Product teams call this pattern the **novelty effect**: an early lift inflated by curiosity about something being new, which fades back out once the new thing stops being new.
 
 === step === widget
 ## The completion test: a lift that starts negative and grows
@@ -48,7 +48,7 @@ Flowcraft tracks a second metric through the same 8 weeks: weekly task-completio
 
 ::widget chart-plotter {"data":[{"x":1,"y":-4.8},{"x":2,"y":-2.2},{"x":3,"y":-0.2},{"x":4,"y":2.5},{"x":5,"y":4.1},{"x":6,"y":8.2},{"x":7,"y":10.5},{"x":8,"y":12.1}],"geoms":["bar","line","point"],"x":"week since signup","y":"completion lift in points","code":{"bar":"ggplot(df, aes(week, lift)) +\n  geom_col()","line":"ggplot(df, aes(week, lift)) +\n  geom_line()","point":"ggplot(df, aes(week, lift)) +\n  geom_point()"}}
 
-Switch between the three views and look at where the week-1 value sits. The wizard's completion rate is actually 4.8 points below the old form's in week 1: new signups finish the multi-step wizard at a lower rate than the old one-page form, at least at first. But that gap does not stay negative. By week 8, the wizard is 12.1 points ahead of the old form on completion.
+Switch between the three views and look at where the week-1 value sits. The wizard's completion rate is 4.8 points below the old form's in week 1: new signups finish the multi-step wizard at a lower rate than the old one-page form, at least at first. But that gap does not stay negative. By week 8, the wizard is 12.1 points ahead of the old form on completion.
 
 This lift did the opposite of the active-use lift. Instead of starting high and shrinking toward zero, it started low, even negative, and grew.
 
@@ -57,7 +57,7 @@ This lift did the opposite of the active-use lift. Instead of starting high and 
 
 That negative-then-growing shape also has a name: the primacy effect.
 
-The wizard has more steps than the old one-page form. A brand new signup, who has never seen either flow before, naturally takes a little longer and makes a few more missteps working through several screens than filling in one page. So in week 1, completion looks worse on the wizard, purely because it is unfamiliar, not because it is a worse design.
+The wizard has more steps than the old one-page form. Working through several screens, a brand new signup who has never seen either flow takes a little longer and makes a few more missteps than when filling in one page. So in week 1, completion looks worse on the wizard because it is unfamiliar, not because it is a worse design.
 
 But once a user has been through the wizard, that unfamiliarity stops costing anything. The wizard's extra structure, the steps that break a complicated signup into smaller, clearer pieces, starts to help more than it costs. That is why the completion lift keeps climbing instead of fading: the real effect is positive, but it takes a few weeks to show through once the cost of being unfamiliar wears off.
 
@@ -74,23 +74,23 @@ Which effect is this?
 - A novelty effect: the lift keeps shrinking toward a smaller, real size as the carousel stops being new. ::ok Right. A lift that starts high and keeps falling across weeks, without ever going negative, is the novelty effect, the same shape Flowcraft's active-use lift took: 18.0 points down to 3.0.
 - A primacy effect. ::no
 - No real effect, just noise. ::no
-- A seasonal swing in how much people use the app. ::no A shrinking lift that stays positive the whole way is specifically the novelty effect, not one of these three. It is not a primacy effect, because a primacy effect understates and then grows, the opposite shape. It is not noise, because the lift falls in one steady direction over 10 weeks rather than bouncing around. And nothing here points to a season, since the carousel is live the whole time and only the time since the test started changed.
+- A seasonal swing in how much people use the app. ::no A shrinking lift that stays positive the whole way is the novelty effect, not one of these three. It is not a primacy effect, because a primacy effect understates and then grows, the opposite shape. It is not noise, because the lift falls in one steady direction over 10 weeks rather than bouncing around. And nothing here points to a season, since the carousel is live the whole time and only the time since the test started changed.
 
 === step === concept
 ## Why comparing two weeks by eye is not enough
 
-Look closely at the active-use lift again: 18.0, 12.9, 9.8, 7.8, 6.5, 4.5, 2.9, then 3.0. Every number falls until the last one, which actually ticks up, from 2.9 to 3.0.
+Look closely at the active-use lift again: 18.0, 12.9, 9.8, 7.8, 6.5, 4.5, 2.9, then 3.0. Every number falls until the last one, which ticks up, from 2.9 to 3.0.
 
-Does that uptick mean the novelty effect reversed in week 8? No. With 2,000 users in each arm every week, a difference of a tenth of a point between two neighbouring weeks is well within ordinary sampling noise: run the exact same test again and plenty of weeks would tick up by that little purely by chance.
+Does that uptick mean the novelty effect reversed in week 8? No. With 2,000 users in each arm every week, a difference of a tenth of a point between two neighbouring weeks is well within ordinary sampling noise: run the same test again and plenty of weeks would tick up that little by chance.
 
-That is the trouble with reading any one week, or even one pair of neighbouring weeks, by eye. A single week's number can mislead in either direction. What is needed instead is a trend fitted across every week of the test at once, so one noisy week cannot be mistaken for the whole story.
+That is the trouble with reading any one week, or even one pair of neighbouring weeks, by eye. A single week's number can mislead in either direction. Instead, fit a trend across every week of the test at once, so you do not mistake one noisy week for the whole story.
 
 === step === concept
 ## Testing the active-use data for a novelty effect
 
-To test for a novelty effect properly, fit one model across every week of the active-use data at once, instead of eyeballing single weeks. Flowcraft's active-use data has one row per user per week: 2,000 control users and 2,000 treatment users, each followed for 8 weeks.
+To test for a novelty effect, fit one model across every week of the active-use data at once, instead of eyeballing single weeks. Flowcraft's active-use data has one row per user per week: 2,000 control users and 2,000 treatment users, each followed for 8 weeks.
 
-The model is `rate ~ trt * week`: active-use rate explained by which arm a user is in (`trt`), which week it is (`week`), and their interaction (`trt:week`). The `trt:week` row is the one that matters here. It asks whether the gap between the two arms itself changes as the week number goes up: a coefficient of zero would mean the wizard's effect stays the same size every week, and a negative coefficient would mean that gap shrinks, a little more, with every week that passes.
+The model is `rate ~ trt * week`: active-use rate explained by which arm a user is in (`trt`), which week it is (`week`), and their interaction (`trt:week`). The `trt:week` row is the one that matters here. It asks whether the gap between the two arms changes as the week number goes up. A coefficient of zero would mean the wizard's effect stays the same size every week, and a negative coefficient would mean the gap shrinks a little more every week.
 
 ```r
 # Simulate Flowcraft's active-use user-week data and test whether the
@@ -121,9 +121,9 @@ round(coef(summary(fit_active)), 4)
 #> trt:week     -0.0206     0.0007 -27.7781    0.000
 ```
 
-32,000 rows in all: 2,000 control users and 2,000 treatment users, followed across 8 weeks. The other three rows are pieces of the baseline, not the question this lesson is asking: the intercept is the fitted control-arm rate at week 0, `trt` is the arm gap at week 0, and `week` is the control arm's own weekly drift. `trt:week` is the only row that says whether that arm gap itself grows or shrinks as the weeks pass, so it is the row to read.
+The data has 32,000 rows in all: 2,000 control users and 2,000 treatment users, followed across 8 weeks. The other three rows describe the baseline, not the question you are testing: the intercept is the fitted control-arm rate at week 0, `trt` is the arm gap at week 0, and `week` is the control arm's weekly drift. `trt:week` is the only row that says whether the arm gap grows or shrinks as the weeks pass, so it is the row to read.
 
-Its estimate is -0.0206, with a t value of -27.7781, about -27.8 once rounded. Negative tells you the direction: the treatment arm's advantage shrinks by a little over 2 percentage points for every week that passes. Far from zero tells you it is not noise. That is a novelty effect, confirmed by a model fit across every week at once instead of a read of any single week.
+The `trt:week` estimate is -0.0206, with a t value of -27.7781, about -27.8 once rounded. Negative tells you the direction: the treatment arm's advantage shrinks by a little over 2 percentage points for every week that passes. Far from zero tells you it is not noise. That is a novelty effect, confirmed by a model fit across every week at once instead of a read of any single week.
 
 === step === concept
 ## Testing the completion data for a primacy effect
@@ -163,13 +163,13 @@ Positive means the gap is moving the opposite way: the treatment arm's advantage
 === step === widget
 ## Reading the test: the null distribution and the p-value
 
-Both tests just leaned on the phrase "far from zero," and far from zero is what makes a result trustworthy instead of a fluke. Here is what that phrase actually means.
+Both tests relied on the phrase "far from zero," and far from zero is what makes a result trustworthy instead of a fluke. Here is what that phrase means.
 
-If the wizard genuinely had no effect on how the lift moves week to week, the `trt:week` coefficient would come out close to zero, and dividing a small coefficient by its own uncertainty, the standard error, would give a t value close to zero too, give or take some sampling noise. The widget below shows the spread of t values you would see from that noise alone, if the true coefficient really were zero: a null distribution centred on zero, most of its area sitting close in, thinning out fast the further out you go.
+If the wizard had no effect on how the lift moves week to week, the `trt:week` coefficient would come out close to zero, and dividing a small coefficient by its uncertainty, the standard error, would give a t value close to zero too, give or take some sampling noise. The widget below shows the spread of t values you would see from that noise alone, if the true coefficient were zero: a null distribution centred on zero, most of its area sitting close in, thinning out fast the further out you go.
 
 ::widget null-distribution {"tails": 2, "max": 4, "start": 2.5, "label": "t for the treatment-by-week term"}
 
-The curve above is a generic standard normal, not drawn from Flowcraft's own numbers, and its slider starts at 2.5 standard errors out, already in the thin part of both tails. Flowcraft's own two t values, -27.8 and 34.0, sit so far beyond the widget's own displayed range that dragging the slider all the way to its maximum still leaves a visible tail, and the real test statistics are many times further out than that. A t value this far from zero, in either direction, would essentially never happen if the true coefficient were zero. That is what makes both readings, the shrinking novelty effect and the growing primacy effect, something to trust rather than a roll of the dice.
+The curve above is a generic standard normal, not drawn from Flowcraft's numbers, and its slider starts at 2.5 standard errors out, already in the thin part of both tails. Flowcraft's two t values, -27.8 and 34.0, sit far beyond the widget's displayed range: dragging the slider to its maximum still leaves a visible tail, and the real test statistics are many times further out than that. A t value this far from zero, in either direction, would essentially never happen if the true coefficient were zero. That is what makes both readings, the shrinking novelty effect and the growing primacy effect, something to trust rather than a roll of the dice.
 
 === step === quiz
 ## Your turn: reading a third interaction term
@@ -182,20 +182,20 @@ What does that tell you?
 - A primacy effect: the early week understated the treatment's true gain, which grows as users get past the unfamiliarity. ::ok Right. A positive, significant trt:week term is exactly what the completion test showed: a lift understated at first, then growing into its real size.
 - A novelty effect: the early week overstated the treatment's true gain. ::no
 - The treatment has no real effect on this metric. ::no
-- The lift grows for a while, then reverses and shrinks again later. ::no A positive and significant trt:week estimate only tells you the direction the gap is moving in, growing, not that it reverses or that there is no effect. Growing from an understated start is the primacy effect, the same shape the completion test showed, not a novelty effect, which moves the opposite way, and not nothing, since p < 0.001 rules that out.
+- The lift grows for a while, then reverses and shrinks again later. ::no A positive, significant trt:week estimate tells you the gap is growing. It does not say the gap reverses later, and it does not say the effect is absent. Growing from an understated start is the primacy effect, the same shape the completion test showed. It is not a novelty effect, which moves the opposite way, and it is not nothing, because p < 0.001 rules that out.
 
 === step === tryit
 ## Your turn: fit the test on a new metric
 
 Flowcraft also tracks a third metric through the same 8 weeks: signup-speed rate, the share of each week's new signups who finish setting up within one day. This one ran on a smaller slice of the test, 500 users per arm instead of 2,000.
 
-Here is its weekly lift, the wizard's rate minus the old form's, in points.
+Here is the signup-speed weekly lift, the wizard's rate minus the old form's, in points.
 
 | Week | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 |---|---|---|---|---|---|---|---|---|
 | Lift | -2.3 | -0.3 | 2.6 | 3.1 | 4.2 | 7.4 | 6.0 | 12.3 |
 
-It starts negative and ends well above zero, with some weeks dipping and others jumping, same as any single week's number would given sampling noise. Fit the same test used on the last two metrics to find out, with numbers instead of a read by eye, which effect this is.
+The lift starts negative and ends well above zero, but some weeks dip and others jump, as any single week's number can under sampling noise. Fit the same test you used on the last two metrics to find out which effect this is, with numbers instead of a read by eye.
 
 Complete the code below. The data is already built for you. Write the one line that fits `rate ~ trt * week` on `signup_speed_df`, assign it to `fit_signup`, then print its rounded coefficient table.
 
@@ -234,13 +234,13 @@ round(coef(summary(fit_signup)), 4)
 #> trt:week      0.0177     0.0018 10.0640   0.0000
 ```
 
-`trt:week` comes back positive, +0.0177, with a t value of 10.0640, about 10.1 once rounded, and far enough from zero to trust. Positive and significant is the primacy shape: Flowcraft's own completion test showed this exact move, from a loss in the early weeks to a real, growing gain.
+`trt:week` comes back positive, +0.0177, with a t value of 10.0640, about 10.1 once rounded, and far enough from zero to trust. Positive and significant is the primacy shape: Flowcraft's completion test showed this move, from a loss in the early weeks to a real, growing gain.
 
 === step === concept
 ## References
 
 - [Trustworthy Online Controlled Experiments: Five Puzzling Outcomes Explained](https://doi.org/10.1145/2339530.2339653) - Kohavi, Deng, Frasca, Longbotham, Walker, Xu (2012), KDD 2012. Names the novelty and primacy effects among the puzzling outcomes an online experiment can produce.
-- [Online Controlled Experiments and A/B Tests](https://doi.org/10.1007/978-1-4899-7687-1_891) - Kohavi, Longbotham (2017), Encyclopedia of Machine Learning and Data Mining, Springer. A survey entry with its own section on primacy and novelty effects.
+- [Online Controlled Experiments and A/B Tests](https://doi.org/10.1007/978-1-4899-7687-1_891) - Kohavi, Longbotham (2017), Encyclopedia of Machine Learning and Data Mining, Springer. A survey entry with a section on primacy and novelty effects.
 - [Focusing on the Long-Term: It's Good for Users and Business](https://doi.org/10.1145/2783258.2788583) - Hohnhold, O'Brien, Tang (2015), KDD 2015. Tracks how a treatment effect moves with exposure time on real ad experiments.
 - [Trustworthy Online Controlled Experiments: A Practical Guide to A/B Testing](https://doi.org/10.1017/9781108653985) - Kohavi, Tang, Xu (2020), Cambridge University Press. The long-term-effects chapter covers exactly the treatment-by-time interaction test used to tell novelty from primacy.
 
@@ -249,8 +249,8 @@ round(coef(summary(fit_signup)), 4)
 
 Flowcraft ran the same test on two metrics and got two different shapes. Active-use rate opened with an 18.0-point lift that fell to 3.0 points by week 8: a novelty effect, curiosity about something new fading back out. Task-completion rate opened with a 4.8-point loss that grew into a 12.1-point gain by week 8: a primacy effect, early unfamiliarity resolving into a real advantage once users learned the new flow.
 
-Both shapes showed up because of the same test: fit `rate ~ trt * week` across every week at once, and read the sign and size of the `trt:week` coefficient. Negative and far from zero is novelty, a lift shrinking toward its true, smaller size. Positive and far from zero is primacy, a lift growing into its true, larger size.
+The same test told them apart: fit `rate ~ trt * week` across every week at once, and read the sign and size of the `trt:week` coefficient. Negative and far from zero is novelty, a lift shrinking toward its true, smaller size. Positive and far from zero is primacy, a lift growing into its true, larger size.
 
 You can now tell the two apart from how a treatment's weekly lift moves, and you have the one test that confirms which one you are looking at, rather than guessing from a single week's number.
 
-The next lesson in this course picks up a different problem: a surrogate metric, one you can measure quickly, standing in for a result that would otherwise take months to see.
+Next you will take on a different problem: a surrogate metric, one you can measure quickly, standing in for a result that would otherwise take months to see.
