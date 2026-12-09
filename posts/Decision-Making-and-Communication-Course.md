@@ -83,11 +83,11 @@ What a hundred past experiments tell you that one cannot: pooled effects, the wi
 
 [Start Lesson 9: Institutional Memory and Meta-Analysis](Institutional-Memory-and-Meta-Analysis.html)
 
-### Lesson 10: Research ethics in product experimentation
+### Lesson 10: Research Ethics in Product Experimentation
 
 Consent, risk and reversibility, and the tests you should not run even though you can.
 
-Lesson 10 is coming soon.
+[Start Lesson 10: Research Ethics in Product Experimentation](Research-Ethics-in-Product-Experimentation.html)
 
 ### Lesson 11: Decision-making quiz
 
