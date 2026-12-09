@@ -65,11 +65,11 @@ Its structure, the one chart that earns its place, the caveat that belongs and t
 
 [Start Lesson 6: The Experiment Readout](The-Experiment-Readout.html)
 
-### Lesson 7: Communicating to non-technical stakeholders
+### Lesson 7: Communicating to Non-Technical Stakeholders
 
 The same result told three ways, to an engineer, a product manager and an executive, without any of the three being misled.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: Communicating to Non-Technical Stakeholders](Communicating-to-Non-Technical-Stakeholders.html)
 
 ### Lesson 8: Experiment review and launch criteria
 
