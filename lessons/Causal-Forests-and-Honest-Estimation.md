@@ -33,13 +33,13 @@ But that 12.27-point number came from the same search that went looking for it. 
 === step === concept
 ## The DeskHop concierge-call experiment
 
-Let's set up the experiment itself, because every number in this lesson comes from this exact dataset.
+Let's set up the experiment, because every number you see from here on comes from this dataset.
 
-DeskHop ran this test on 8,000 trial users. Half of them, picked at random, got a concierge onboarding call during their 14-day trial. The other half got the ordinary self-serve onboarding, no call. Thirty days later, each user is marked as converted to a paid plan or not.
+DeskHop ran this test on 8,000 trial users. Half of them, picked at random, got a concierge onboarding call during their 14-day trial. The other half got the ordinary self-serve onboarding, no call. Thirty days later, DeskHop marked each user as converted to a paid plan or not.
 
-Alongside the outcome, DeskHop also recorded `num_invites`: how many teammates each user invited during the trial, before the 30-day window closed. It's the one covariate this lesson uses to look for who the call helps most.
+DeskHop also recorded `num_invites`: how many teammates each user invited during the trial, before the 30-day window closed. It's the one covariate you will use to look for who the call helps most.
 
-Build the dataset and look at the plain, no-segment-splitting result first.
+Build the dataset and look at the overall result first, before splitting into segments.
 
 ```r
 # Build the DeskHop trial dataset and compute the overall conversion lift
@@ -67,16 +67,16 @@ cat("lift (points):", round(treat_rate - control_rate, 2), "\n")
 
 4,023 users got no call and converted at 19.46%. 3,977 got the call and converted at 22.83%. So the call lifts conversion by 3.37 points overall, averaged across every user regardless of how many teammates they invited.
 
-But an average hides whoever the call helps a lot and whoever it barely moves at all. That's exactly the question `num_invites` might answer: if the call works better for heavy inviters than for light ones, a flat 3.37-point average buries that difference. So let's go looking for it. How we go looking for it is the whole point of this lesson.
+But an average hides who the call helps a lot and who it barely moves. `num_invites` might answer that: if the call works better for heavy inviters than for light ones, a flat 3.37-point average buries the difference. So let's go looking for it. How you go looking for it is what matters most.
 
 === step === concept
 ## Splitting the data before you search
 
-Here's the part that's easy to skip and expensive to skip: before searching for any subgroup, cut the 8,000 users into two separate pieces, and decide upfront what each piece is allowed to do.
+Before you search for any subgroup, cut the 8,000 users into two pieces and decide upfront what each piece is allowed to do. This step is easy to skip and expensive to skip.
 
 One piece, call it the decide-half, is the only one allowed to go looking for a split. It can scan thresholds, compare leaves, pick whichever looks best. The other piece, the estimate-half, never searches. It only ever reports a number for a split somebody else already chose.
 
-This separation has a name: a split is honest when the data that decided its shape is never the same data used to report its size. Keep the two jobs apart, and the half that reports a number has no way to have picked that split because it happened to flatter itself.
+That separation is what makes a split honest: the data that decided its shape is never the same data used to report its size. Keep the two jobs apart, and the half that reports a number cannot have picked the split because the split happened to flatter it.
 
 ```r
 # Split the 8,000 users into a decide-half and an estimate-half, before any search
@@ -92,7 +92,7 @@ c(decide_half_n = sum(half == 1), estimate_half_n = sum(half == 0))
 === step === concept
 ## Searching for the best-looking split
 
-With the decide-half set aside for searching, let's actually do the search: scan `num_invites` at thresholds 1 through 5, splitting each time into a high-invite leaf (`num_invites` at or above the threshold) and a low-invite leaf (below it), and see which threshold shows the biggest difference between the two.
+Now run the search on the decide-half: scan `num_invites` at thresholds 1 through 5, splitting each time into a high-invite leaf (`num_invites` at or above the threshold) and a low-invite leaf (below it), and see which threshold shows the biggest difference between the two.
 
 ```r
 # Scan num_invites thresholds 1 to 5 on the decide-half only, and compare each split's two leaves
@@ -120,27 +120,27 @@ threshold_scan
 #> 5 5     12.27     3.52 8.75    201  3802
 ```
 
-Look at the `diff` column: 2.42, 4.39, 8.19, 5.57, 8.75. It climbs unevenly, dips back down at t = 4, then rises again at t = 5. The threshold with the biggest gap, 8.75 points, is t = 5, narrowly ahead of t = 3's 8.19. So the search keeps `num_invites >= 5` as the winning split: a high-invite leaf of 201 people reading 12.27 points, against a low-invite leaf of 3,802 reading 3.52.
+Look at the `diff` column: 2.42, 4.39, 8.19, 5.57, 8.75. It climbs unevenly, dips at t = 4, then rises again at t = 5. The biggest gap, 8.75 points, is at t = 5, narrowly ahead of t = 3 at 8.19. So the search keeps `num_invites >= 5` as the winning split: a high-invite leaf of 201 people reading 12.27 points, against a low-invite leaf of 3,802 reading 3.52.
 
-Here is the part worth sitting with. The search did not pick t = 5 because it is the true boundary in how DeskHop's users behave. It picked t = 5 because, in this one sample, on this one random half, that threshold happened to produce the biggest-looking number. A search like this always returns a winner, and the winner is always the biggest number the search happened to turn up, whether or not anything in the data genuinely changes at that exact point.
+The search did not pick t = 5 because it is the true boundary in how DeskHop's users behave. It picked t = 5 because that threshold happened to produce the biggest-looking number in this one random half. A search like this always returns a winner, and the winner is the biggest number the search turned up, whether or not anything in the data genuinely changes at that point.
 
 === step === quiz
 ## Quick check: why the search half's own number is the wrong one to trust
 
-The decide-half's own high-invite leaf reads 12.27 points, a big number from the very data that searched for and picked this split. Which explanation is right?
+The decide-half's high-invite leaf reads 12.27 points, a big number from the same data that searched for and picked this split. Which explanation is right?
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - A bigger sample would always remove this kind of bias, so 4,003 users should already be enough. ::no
-- The decide-half picked `num_invites >= 5` because, among the five thresholds it tried, that one happened to look biggest in this specific sample. A different random half would likely try the same five thresholds and land on a different winner with a different number. ::ok Exactly. The bias does not come from a small sample, it comes from reusing the same data that searched to also report the result. Run the search on a different random half and you would not expect the same threshold, let alone the same 12.27 points.
+- The decide-half picked `num_invites >= 5` because, among the five thresholds it tried, that one happened to look biggest in this specific sample. A different random half would likely try the same five thresholds and land on a different winner with a different number. ::ok Exactly. The bias does not come from a small sample. It comes from reusing the data that searched to also report the result. Run the search on a different random half and you would not expect the same threshold, let alone the same 12.27 points.
 - The number is biased low, because small subgroups like the 201-person leaf tend to understate how big a real effect is. ::no
-- Rerunning the exact same search on the exact same 8,000 users through a different random half-split would give back the same leaf numbers every time. ::no The decide-half did not get unlucky. It did exactly what a search does: tried several thresholds and kept whichever looked biggest in that specific sample. Rerun the same search on a different random half and you would likely land on a different threshold with a different number, not a repeat of 12.27 points. That reuse, not bad luck, is the source of the bias, and no sample size fixes it on its own.
+- Rerunning the exact same search on the exact same 8,000 users through a different random half-split would give back the same leaf numbers every time. ::no The decide-half did not get unlucky. It did what a search does: tried several thresholds and kept whichever looked biggest in that specific sample. Rerun the same search on a different random half and you would likely land on a different threshold with a different number, not a repeat of 12.27 points. That reuse, not bad luck, is the source of the bias, and no sample size fixes it on its own.
 
 === step === concept
 ## The honest estimate: scoring the same split on unseen data
 
-The decide-half's job is done. It found `num_invites >= 5`, and from here on that split is fixed. Nobody re-searches it. The question now is what that exact split is worth, measured on data that never went looking for it.
+The decide-half's job is done. It found `num_invites >= 5`, and from here on that split is fixed. Nobody re-searches it. The question now is what that split is worth, measured on data that never went looking for it.
 
-That data is the estimate-half, the 3,997 users that have sat untouched this whole time. Apply the same `num_invites >= 5` split to them, and read off the two leaves' own conversion rates.
+That data is the estimate-half, the 3,997 users that have sat untouched this whole time. Apply the same `num_invites >= 5` split to them, and read off the two leaves' conversion rates.
 
 ```r
 # Score the chosen split (num_invites >= 5) on the estimate-half, which never searched
@@ -169,31 +169,31 @@ honest
 
 In the high-invite leaf, 110 control users converted at 20.91%, and 108 treatment users converted at 27.78%, a lift of 6.87 points. In the low-invite leaf, 1,906 control users converted at 19.15% and 1,873 treatment users at 21.68%, a lift of 2.53 points.
 
-Put the two numbers for the high-invite leaf side by side: 12.27 points on the decide-half, which found this split, against 6.87 points on the estimate-half, which only ever scored it. The number drops by nearly half the moment it is measured on data that never searched for it. That drop is the cost of the decide-half's own optimism, now removed.
+Put the two numbers for the high-invite leaf side by side: 12.27 points on the decide-half, which found this split, against 6.87 points on the estimate-half, which only ever scored it. The number drops by nearly half the moment it is measured on data that never searched for it. That drop measures the decide-half's optimism, which the estimate-half removes.
 
 === step === concept
 ## How close the honest number gets to the truth
 
-Because this dataset is simulated rather than collected from real DeskHop users, the true effect used to generate it is known exactly. It was built so that for `num_invites >= 3`, the call truly lifts conversion by 4.00 points, and below that, by 2.00 points.
+This dataset is simulated rather than collected from real DeskHop users, so you know the true effect exactly. The code that generated it gives every user with `num_invites >= 3` a true lift of 4.00 points, and every user below that a true lift of 2.00 points.
 
-That lets us check all three numbers, the decide-half's own leaf, the estimate-half's honest leaf, and the truth, side by side.
+That lets you compare all three numbers side by side: the decide-half's leaf, the estimate-half's honest leaf, and the truth.
 
-::widget styled-table {"cols": ["leaf", "Decide-half (reused)", "Estimate-half (honest)", "True"], "rows": [["High invite", 0.1227, 0.0687, 0.0400], ["Low invite", 0.0352, 0.0253, 0.0257]], "formats": {"Decide-half (reused)": "pct", "Estimate-half (honest)": "pct", "True": "pct"}, "title": "Same split, three different numbers", "note": "Decide-half chose this split and is scoring itself. Estimate-half never searched, it only scores the split already chosen."}
+::widget styled-table {"cols": ["leaf", "Decide-half (reused)", "Estimate-half (honest)", "True"], "rows": [["High invite", 0.1227, 0.0687, 0.0400], ["Low invite", 0.0352, 0.0253, 0.0257]], "formats": {"Decide-half (reused)": "pct", "Estimate-half (honest)": "pct", "True": "pct"}, "title": "Same split, three different numbers", "note": "The decide-half chose this split and is scoring itself. The estimate-half never searched: it only scores the split already chosen."}
 
-For the high-invite leaf, the number runs 12.27, then 6.87, then 4.00. For the low-invite leaf, it runs 3.52, then 2.53, then 2.57. In both leaves, the honest estimate-half number sits a lot closer to the truth than the decide-half's own number did. That is honesty doing its job.
+For the high-invite leaf, the number runs 12.27, then 6.87, then 4.00. For the low-invite leaf, it runs 3.52, then 2.53, then 2.57. In both leaves, the estimate-half's honest number sits a lot closer to the truth than the decide-half's number does. That is honesty doing its job.
 
-But look closely at the low-invite leaf's true value: 2.57, not the 2.00 you might expect from a clean split at `num_invites >= 3`. The reason is that the chosen threshold, `num_invites >= 5`, is not the true boundary. The true boundary sits at 3. So the low-invite leaf, everyone with `num_invites < 5`, actually contains a mix: most of it is truly 2.00-point users, but about 28.6% of it is 3 and 4-invite users who are truly 4.00-point users, pulled in because the search settled on 5 as the cutoff rather than 3. Average those two groups together and you land on 2.57, not 2.00.
+But look closely at the low-invite leaf's true value: 2.57, not the 2.00 you might expect from a clean split at `num_invites >= 3`. The chosen threshold, `num_invites >= 5`, is not the true boundary. The true boundary sits at 3. So the low-invite leaf, everyone with `num_invites < 5`, contains a mix. Most of it is truly 2.00-point users, but about 28.6% of it is 3 and 4-invite users who are truly 4.00-point users, pulled in because the search settled on 5 as the cutoff rather than 3. Average those two groups together and you land on 2.57, not 2.00.
 
-The low-invite leaf's honest number, 2.53, already lands almost exactly on that 2.57 truth, because 3,779 people is a big enough group that the noise mostly washes out. The high-invite leaf's honest number, 6.87, still sits well above its 4.00 truth, because 218 people is not enough to wash the noise out completely. Honesty removes the reuse bias a search creates. It does not, and cannot, remove the noise that comes from a leaf simply being small.
+The low-invite leaf's honest number, 2.53, already lands almost exactly on that 2.57 truth, because 3,779 people is a big enough group that the noise mostly washes out. The high-invite leaf's honest number, 6.87, still sits well above its 4.00 truth, because 218 people is not enough to wash the noise out completely. Honesty removes the reuse bias a search creates. It does not, and cannot, remove the noise that comes from a leaf being small.
 
 === step === concept
 ## From one honest split to a forest of them
 
-Step back and look at what the last few steps actually depended on. One random half-and-half division of the 8,000 users. One scan of five thresholds on that one decide-half. A different random half-division would very likely try the same five thresholds and land on a different winner, the same way a different random sample would likely hand the search a different winning threshold. That dependence on exactly which random half you happened to draw is the same leftover noise that kept the small high-invite leaf's honest number running above the truth.
+Look at what the last few steps depended on: one random half-and-half division of the 8,000 users, and one scan of five thresholds on that one decide-half. A different random division would likely try the same five thresholds and land on a different winner. That dependence on which random half you drew is the same leftover noise that kept the small high-invite leaf's honest number above the truth.
 
-A causal forest's answer to that leftover noise is to stop relying on one decide/estimate split at all. Instead, it grows a large number of trees. Each tree draws its own random resample of the users, splits that resample into its own decide and estimate portions, decides where to split using only its own decide portion, and scores its own leaves using only its own estimate portion, exactly the same decide/estimate discipline, repeated tree by tree. Every tree is honest on its own terms.
+A causal forest stops relying on one decide/estimate split. It grows a large number of trees instead. Each tree draws a random resample of the users, splits that resample into a decide portion and an estimate portion, picks its splits using only the decide portion, and scores its leaves using only the estimate portion. That is the same decide/estimate discipline, repeated tree by tree. Every tree is honest on its own terms.
 
-Then, for each user, the forest averages every tree's estimate of that user's effect into one number. Averaging many separately honest numbers shrinks the leftover noise the same way averaging any set of noisy numbers does, the way ten coin-flip trials average out closer to 50% than any one trial does. The standard tool for this is the R package `grf`, short for generalized random forests, and its `causal_forest()` function, built around the honest sample-splitting idea from Wager and Athey (2018).
+Then, for each user, the forest averages every tree's estimate of that user's effect into one number. Averaging many separately honest numbers shrinks the leftover noise, the way the average of ten coin-flip trials lands closer to 50% than any one trial does. The standard tool is the R package `grf` (short for generalized random forests) and its `causal_forest()` function, which builds on the honest sample-splitting idea from Wager and Athey (2018).
 
 ```r-static
 # Run this locally: grf is not available in the browser
@@ -209,18 +209,18 @@ cf <- causal_forest(
 tau_hat <- predict(cf)$predictions   # one estimated effect per user, averaged across many honest trees
 ```
 
-Each call to `causal_forest()` grows its trees this way automatically. `honesty = TRUE` is in fact the default, named here just to make the mechanism explicit. The output, `tau_hat`, is not two leaf numbers anymore. It is one estimated effect per user.
+Each call to `causal_forest()` grows its trees this way automatically. `honesty = TRUE` is the default, and the code names it to make the mechanism explicit. The output, `tau_hat`, is no longer two leaf numbers. It is one estimated effect per user.
 
 === step === concept
 ## Ranking every user by a forest's predicted effect
 
-A single `num_invites >= 5` split only ever gives two groups: treat the 201, or don't. A forest gives something richer, because averaging many honest trees produces a separate predicted effect for every user, not just two leaf averages. That turns the population into a ranked list, from the user the call is predicted to help most, down to the user it is predicted to help least, or even hurt.
+A single `num_invites >= 5` split only ever gives two groups: treat the 201, or don't. A forest gives you more. Averaging many honest trees produces a separate predicted effect for every user, not just two leaf averages. That turns the population into a ranked list, from the user the call is predicted to help most, down to the user it is predicted to help least, or even hurt.
 
-Ranking by predicted effect and targeting from the top is exactly what's plotted below. The widget below uses its own built-in population, not DeskHop's: picture the same idea applied to DeskHop's 8,000 trial users, ranked by their own forest-predicted effect instead of being split only at `num_invites >= 5`.
+The widget below ranks units by predicted effect and targets from the top. It uses a built-in population, not DeskHop's: picture the same idea applied to DeskHop's 8,000 trial users, ranked by their forest-predicted effect instead of split only at `num_invites >= 5`.
 
 ::widget uplift-curve {}
 
-The model curve, built by ranking every unit by its predicted effect and targeting from the top, sits above the random-targeting diagonal: for the same fraction of the population targeted, ranking by predicted effect wins more cumulative incremental conversions than targeting at random. That gap between the two lines is what a forest's per-user ranking buys over a single two-leaf split.
+The model curve sits above the random-targeting diagonal: for the same fraction of the population targeted, ranking by predicted effect wins more cumulative incremental conversions than targeting at random. That gap between the two lines is what a forest's per-user ranking buys over a single two-leaf split.
 
 === step === quiz
 ## Quiz: what honesty fixes, and what it doesn't
@@ -230,13 +230,13 @@ A colleague looks at all this and proposes a shortcut: skip honest splitting alt
 ::quiz {"correct": 3, "gate": true, "difficulty": "advanced"}
 - Yes. 500 trees is already the usual size for a forest, so a forest that big is honest automatically, regardless of how each tree picks its splits. ::no
 - Yes. Honesty is only a concern for a single tree working alone. Once hundreds of trees are being averaged together, it stops mattering which data each tree used to decide its own splits. ::no
-- No. Averaging 500 trees shrinks variance, the kind of leftover noise that still sat on the 201-person high-invite leaf even after it was scored honestly. But if every one of those 500 trees reuses the same full data to both decide its splits and score its own leaves, every tree carries the same reuse bias the decide-half's own number already showed, and averaging 500 biased numbers does not make the average unbiased. ::ok Exactly right. Averaging and honesty fix two different problems: averaging cancels the noise from which particular sample a tree happened to draw, honesty removes the bias from a tree scoring the very split it searched for. Skip honesty and 500 trees just average 500 copies of the same optimistic bias.
-- Yes. The only thing a forest adds over one `num_invites >= 5` split is more votes confirming that same split, so skipping honesty costs nothing extra. ::no A forest's advantage over one tree is not just more votes on one split: averaging many trees gives each user a separate, ranked predicted effect, something a single two-leaf split never gives you. And averaging only ever cancels noise, the randomness in which sample a tree happened to see. It does not cancel bias. If every tree in the forest reuses the same data to pick its splits and then score its own leaves, every tree shares the same optimism the decide-half's own number already showed, and averaging a hundred copies of that same bias leaves the bias exactly where it was.
+- No. Averaging 500 trees shrinks variance, the kind of leftover noise that still sat on the 201-person high-invite leaf even after it was scored honestly. But if every one of those 500 trees reuses the same full data to both decide its splits and score its own leaves, every tree carries the same reuse bias the decide-half's own number already showed, and averaging 500 biased numbers does not make the average unbiased. ::ok Exactly right. Averaging and honesty fix two different problems. Averaging cancels the noise from which sample a tree happened to draw. Honesty removes the bias from a tree scoring the same split it searched for. Skip honesty and 500 trees average 500 copies of the same optimistic bias.
+- Yes. The only thing a forest adds over one `num_invites >= 5` split is more votes confirming that same split, so skipping honesty costs nothing extra. ::no A forest does more than add votes for one split. Averaging many trees gives each user a separate, ranked predicted effect, which a single two-leaf split never does. And averaging only cancels noise, the randomness in which sample a tree happened to see. It does not cancel bias. If every tree reuses the same data to pick its splits and then score its leaves, every tree shares the same optimism the decide-half already showed, and averaging a hundred copies of that bias leaves it exactly where it was.
 
 === step === tryit
 ## Your turn: scoring a found split honestly
 
-`half`, `num_invites`, `treat` and `convert` are still sitting on this page. The honest lift for the high-invite leaf is already worked out: 6.87 points. Now do the low-invite leaf yourself.
+`half`, `num_invites`, `treat` and `convert` are still sitting on this page. You already have the honest lift for the high-invite leaf: 6.87 points. Now do the low-invite leaf yourself.
 
 Filter to the estimate-half (`half == 0`) and the low-invite leaf (`num_invites < 5`). Compute the treatment group's conversion rate and the control group's conversion rate with `mean()`, then take their difference.
 
@@ -256,12 +256,12 @@ round(100 * (low_leaf_treat_rate - low_leaf_control_rate), 2)
 #> [1] 2.53
 ```
 
-That lands exactly on the honest low-invite leaf lift for this split, 2.53 points, well short of the decide-half's own 3.52, and close to the 2.57-point truth.
+That matches the honest low-invite leaf lift for this split, 2.53 points. It is well short of the decide-half's 3.52 and close to the 2.57-point truth.
 
 === step === concept
 ## References
 
-- [Wager and Athey (2018), Estimation and Inference of Heterogeneous Treatment Effects using Random Forests (JASA)](https://doi.org/10.1080/01621459.2017.1319839) - the causal forest, and the honest sample-splitting guarantee used throughout this lesson.
+- [Wager and Athey (2018), Estimation and Inference of Heterogeneous Treatment Effects using Random Forests (JASA)](https://doi.org/10.1080/01621459.2017.1319839) - the causal forest, and the honest sample-splitting guarantee it relies on.
 - [Athey, Tibshirani and Wager (2019), Generalized Random Forests (Annals of Statistics)](https://doi.org/10.1214/18-AOS1709) - the general estimator behind `grf`'s `causal_forest()` and its honesty argument.
 - [Athey and Imbens (2016), Recursive Partitioning for Heterogeneous Causal Effects (PNAS)](https://doi.org/10.1073/pnas.1510489113) - honest splitting worked out for a single causal tree, the building block a forest repeats many times over.
 - [grf: Generalized Random Forests](https://grf-labs.github.io/grf/) - the package documentation for `causal_forest()` and its arguments, including `honesty`.
@@ -269,8 +269,8 @@ That lands exactly on the honest low-invite leaf lift for this split, 2.53 point
 === step === complete
 ## What you can do now with an honest causal forest estimate
 
-DeskHop's own numbers tell the whole story. A search found a split that looked worth 12.27 points on the very data that searched for it. Scored on data that never searched, the same split was worth 6.87 points. And once the generating truth is known, the real value was 4.00 points all along, with the gap that remains explained by nothing more than a 218-person leaf still being a small, noisy group.
+DeskHop's numbers tell the whole story. A search found a split that looked worth 12.27 points on the data that searched for it. Scored on data that never searched, the same split was worth 6.87 points. The generating truth was 4.00 points all along, and the remaining gap comes from nothing more than a 218-person leaf being small and noisy.
 
-A causal forest takes that one honest decide/estimate split and repeats it across many trees, each on its own random resample, each honest on its own terms, then averages every tree's estimate into one steadier, per-user number. You can now tell a found subgroup's own number from an honest one, and explain why a forest needs both honesty on every tree and averaging across many of them.
+A causal forest takes that honest decide/estimate split and repeats it across many trees, each on a random resample and each honest on its own terms, then averages every tree's estimate into one steadier number per user. You can now tell a found subgroup's reused number from an honest one, and you can explain why a forest needs both honesty on every tree and averaging across many of them.
 
-The next question is how to turn those steady per-user estimates into an actual decision about who to treat, when you only get to act once.
+The next question is how to turn those steady per-user estimates into a decision about who to treat, when you only get to act once.

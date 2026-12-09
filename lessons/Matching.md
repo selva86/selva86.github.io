@@ -24,7 +24,7 @@ Today let's understand matching: a way to compare two groups fairly when nobody 
 
 Northflow is a project-management app. It gave 160 users the option to turn on a new feature called AI Summary, which auto-generates notes from a meeting. 86 of them turned it on. 74 did not.
 
-Here are 7 of those 160 users, sorted by how much they already used Northflow before AI Summary even existed.
+Here are 7 of those 160 users, sorted by how much they already used Northflow before AI Summary existed.
 
 ::widget styled-table {"cols": ["user","prior_usage","turned_on_ai_summary","post_usage"], "rows": [[18,5.0,0,5.3],[74,25.7,0,21.9],[143,33.3,1,42.2],[10,39.1,1,39.3],[3,45.4,1,59.0],[33,55.5,1,62.4],[118,80.5,1,91.5]], "title": "Northflow: who turned on AI Summary"}
 
@@ -60,14 +60,14 @@ c(prior_on = mean_prior_on, prior_off = mean_prior_off,
 
 `treatment` is 1 for a user who turned AI Summary on and 0 for a user who did not. `post_on` and `post_off` show `post_usage` averaging 53.0 minutes a day for the group that turned AI Summary on, against 31.2 for the group that did not. That is a naive gap of 21.8 minutes a day, and on its own it looks like AI Summary did a lot of work.
 
-But look at `prior_on` and `prior_off`. Before AI Summary even existed, the group that went on to turn it on was already averaging 46.4 minutes a day, against 31.5 for the group that did not. That is a 14.9-minute gap that has nothing to do with AI Summary, because AI Summary had not launched yet.
+But look at `prior_on` and `prior_off`. Before AI Summary existed, the group that went on to turn it on was already averaging 46.4 minutes a day, against 31.5 for the group that did not. That is a 14.9-minute gap that has nothing to do with AI Summary, because AI Summary had not launched yet.
 
-`prior_usage` is a **confounder** here: a variable that affects both who adopts AI Summary (heavier users were more likely to try it) and `post_usage` itself (heavier users keep being heavier users, feature or no feature). Comparing the two groups directly mixes AI Summary's own effect in with this pre-existing gap, and the naive gap of 21.8 has no way of telling the two apart.
+`prior_usage` is a **confounder** here: a variable that affects both who adopts AI Summary (heavier users were more likely to try it) and `post_usage` (heavier users keep being heavier users, feature or no feature). Comparing the two groups directly mixes AI Summary's effect in with this pre-existing gap, and the naive gap of 21.8 cannot separate the two.
 
 === step === concept
 ## The propensity score: one number for each user's chance of adopting
 
-The real problem with the naive comparison is that "heavy prior user" and "light prior user" are mixed together unevenly between the two groups. To fix that, you first need one number that captures how likely each user was to adopt AI Summary, given how much they already used Northflow.
+The naive comparison goes wrong because "heavy prior user" and "light prior user" are spread unevenly across the two groups. To fix that, you first need one number that captures how likely each user was to adopt AI Summary, given how much they already used Northflow.
 
 That number is the **propensity score**: the probability that a user turns on AI Summary, given their `prior_usage`. Logistic regression gives you exactly that, since its whole job is predicting the probability of a yes or no outcome from one or more predictors.
 
@@ -98,7 +98,7 @@ print(spotlight[, c("user", "prior_usage", "treatment", "post_usage", "pscore")]
 
 `predict(fit, type = "response")` turns the model's coefficients back into a probability for every user, stored here as `pscore`. Look at user 18, with 5.0 minutes a day of `prior_usage`: a `pscore` of 0.046, close to zero, since almost no user that light turned AI Summary on in this data. User 118, at 80.5 minutes a day, gets a `pscore` of 0.983, close to one.
 
-Notice `pscore` climbs steadily with `prior_usage`, exactly as the coefficient 0.0941 on `prior_usage` says it should: a positive coefficient means more `prior_usage` pushes the predicted probability of adopting up. The propensity score has not changed any user's actual `post_usage`. It has only given every one of the 160 users one honest number for how expected it was that they would adopt, which is exactly what you need to build a fair comparison.
+Notice `pscore` climbs steadily with `prior_usage`, exactly as the coefficient 0.0941 on `prior_usage` says it should: a positive coefficient means more `prior_usage` pushes the predicted probability of adopting up. The propensity score has not changed any user's `post_usage`. It has only given each of the 160 users one number for how likely that user was to adopt, and that number is what you need to build a fair comparison.
 
 === step === concept
 ## Pairing each treated user with its nearest-propensity match
@@ -124,18 +124,18 @@ c(adopter_pscore = adopter_pscore, control_pscore = round(controls$pscore[neares
 #>          0.110          0.102          0.008 
 ```
 
-Adopter 115 used Northflow 15.1 minutes a day before AI Summary launched, with a `pscore` of 0.110. Scanning through all 74 non-adopters, user 36 comes out closest: 14.2 minutes a day of `prior_usage`, a `pscore` of 0.102, a gap of only 0.008. These two users looked almost equally likely to adopt AI Summary, so comparing their `post_usage` values against each other is a much fairer comparison than averaging all 86 adopters against all 74 non-adopters.
+Adopter 115 used Northflow 15.1 minutes a day before AI Summary launched, with a `pscore` of 0.110. Scanning through all 74 non-adopters, user 36 comes out closest: 14.2 minutes a day of `prior_usage`, a `pscore` of 0.102, a gap of only 0.008. These two users looked almost equally likely to adopt AI Summary, so comparing their `post_usage` values is much fairer than averaging all 86 adopters against all 74 non-adopters.
 
-`which.min()` is doing the actual search: it looks at every gap in `match_gaps` and returns the position of the smallest one. That is the whole rule behind nearest-neighbor matching: compute every candidate's gap, then keep only the smallest.
+`which.min()` does the search: it looks at every gap in `match_gaps` and returns the position of the smallest one. That is the whole rule behind nearest-neighbor matching: compute every candidate's gap, then keep only the smallest.
 
 === step === concept
 ## The caliper: when a match is too far to count
 
-Matching adopter 115 to user 36 worked because the closest available non-adopter still had a `pscore` gap of only 0.008. But not every adopter will be so lucky. Some adopters have a `pscore` that no non-adopter comes close to, simply because too few non-adopters with that kind of `prior_usage` exist.
+Matching adopter 115 to user 36 worked because the closest available non-adopter still had a `pscore` gap of only 0.008. But not every adopter will be so lucky. Some adopters have a `pscore` that no non-adopter comes close to, because too few non-adopters with that kind of `prior_usage` exist.
 
-A **caliper** fixes that: a maximum `pscore` gap a match is allowed to have. Pick a candidate match whose gap is larger than the caliper, and you refuse it, leaving that adopter with no match at all rather than a bad one. Here, the caliper is 0.1 on the `pscore` scale, a common default.
+A **caliper** fixes that: a maximum `pscore` gap a match is allowed to have. If a candidate match has a gap larger than the caliper, you refuse it. That leaves the adopter with no match rather than a bad one. Here, the caliper is 0.1 on the `pscore` scale, a common default.
 
-Let's run the matching rule from the last paragraph for every adopter in turn, in a random order, each time picking the closest non-adopter still available and checking it against the caliper.
+Let's run nearest-neighbor matching for every adopter in turn, in a random order, each time picking the closest non-adopter still available and checking it against the caliper.
 
 ```r
 # Match every adopter to its nearest unused non-adopter, within a caliper of 0.1
@@ -167,14 +167,14 @@ c(matched = n_matched, dropped = n_dropped, unused_controls = n_unused)
 #>              43              43              31 
 ```
 
-The loop goes through the 86 adopters one at a time, in a random order, so that no adopter gets an unfair head start on claiming the best non-adopter. For each adopter, `available` is every non-adopter not already claimed by an earlier adopter in this loop, `gaps_i` is that adopter's `pscore` gap to each of them, and `best` is the position of the smallest gap, the nearest-neighbor rule applied once per adopter. The `if` line is the caliper doing its job: if even the closest available non-adopter has a gap bigger than 0.1, that adopter joins `dropped` instead of getting a match.
+The loop goes through the 86 adopters one at a time, in a random order, so that no adopter gets an unfair head start on claiming the best non-adopter. For each adopter, `available` holds every non-adopter that an earlier adopter in this loop has not claimed. `gaps_i` holds that adopter's `pscore` gap to each of them. `best` is the position of the smallest gap, which is the nearest-neighbor rule applied once per adopter. The `if` line is the caliper doing its job: if even the closest available non-adopter has a gap bigger than 0.1, that adopter joins `dropped` instead of getting a match.
 
-The result is blunt. Only 43 of the 86 adopters end up matched. The other 43 are dropped entirely, not because anything is wrong with their data, but because no non-adopter with a similar enough `prior_usage` was left by the time the loop reached them. On the other side, 31 of the 74 non-adopters are never claimed by anyone, since they simply did not look enough like any adopter. Matching has not reweighted anyone here. It has thrown away roughly half of the 160 users and kept only the 43 pairs where the two members genuinely resemble each other.
+The result is blunt. Only 43 of the 86 adopters end up matched. The other 43 are dropped entirely, not because anything is wrong with their data, but because no non-adopter with a similar enough `prior_usage` was left by the time the loop reached them. On the other side, 31 of the 74 non-adopters are never claimed by anyone, since they did not look enough like any adopter. Matching has not reweighted anyone here. It has thrown away roughly half of the 160 users and kept only the 43 pairs where the two members resemble each other.
 
 === step === widget
 ## Checking the match with the standardized mean difference
 
-Matching only helps if it actually makes the two groups look alike on `prior_usage`. Eyeballing two histograms is one way to check that, but a single number is easier to report and compare across studies.
+Matching only helps if it makes the two groups look alike on `prior_usage`. Eyeballing two histograms is one way to check that, but a single number is easier to report and compare across studies.
 
 That number is the **standardized mean difference** (SMD): `(mean_treated - mean_control) / pooled_sd`, the gap between the two groups' means divided by their pooled standard deviation.
 
@@ -198,9 +198,9 @@ c(smd_before = round(smd_before, 3), smd_after = round(smd_after, 3))
 #>      1.171      0.059 
 ```
 
-Before matching, the SMD on `prior_usage` is 1.171: more than a full standard deviation apart, which matches how different the two groups looked when you first compared their raw averages. After keeping only the 43 matched pairs, the SMD drops to 0.059, comfortably under the 0.1 rule of thumb. The 43 adopters and their 43 matched non-adopters now look close to identical on `prior_usage`, which is exactly the point of matching on the propensity score in the first place.
+Before matching, the SMD on `prior_usage` is 1.171, so the two groups sit more than a full standard deviation apart. That matches how different they looked when you first compared their raw averages. After keeping only the 43 matched pairs, the SMD drops to 0.059, comfortably under the 0.1 rule of thumb. The 43 adopters and their 43 matched non-adopters now look close to identical on `prior_usage`, which is the point of matching on the propensity score.
 
-The widget below runs this same before and after check on its own simulated treated and control groups, not Northflow's: propensity-score histograms that start far apart and move close together, with an SMD that drops the same way the 1.171-to-0.059 you just computed did.
+The widget below runs the same before and after check on simulated treated and control groups, not Northflow's. You see propensity-score histograms that start far apart and move close together, and an SMD that falls the same way yours did, from 1.171 to 0.059.
 
 ::widget matching-overlap {}
 
@@ -242,16 +242,16 @@ print(head(pairs, 7), row.names = FALSE)
 
 Look at `prior_usage_adopter` against `prior_usage_match` in every row: 15.1 against 14.2, 17.9 against 18.1, 25.1 against 25.7, always within about a minute of each other. That is the caliper's work made visible, one pair at a time.
 
-Now look at `pair_diff`, the gap in `post_usage` within each pair. It swings from -3.7 up to 19.9, nothing like as tidy as the `prior_usage` columns. Matching only forces the two members of a pair to look alike on `prior_usage`, the variable it matched on. It does nothing to make their `post_usage` outcomes agree, since that outcome still carries AI Summary's effect, plus ordinary noise from one user to the next.
+Now look at `pair_diff`, the gap in `post_usage` within each pair. It swings from -3.7 up to 19.9, far messier than the `prior_usage` columns. Matching only forces the two members of a pair to look alike on `prior_usage`, the variable it matched on, and does nothing to make their `post_usage` outcomes agree. `post_usage` still carries AI Summary's effect, plus ordinary noise from one user to the next.
 
-Here is the same 7 pairs again, with a toggle between the raw numbers above and a formatted, report-ready version.
+The widget below shows the same 7 pairs again. Toggle between the raw numbers above and a formatted, report-ready version.
 
 ::widget styled-table {"cols": ["adopter","match","prior_usage_adopter","prior_usage_match","post_usage_adopter","post_usage_match","pair_diff"], "rows": [[115,36,15.1,14.2,18.4,22.1,-3.7],[122,98,17.9,18.1,17.4,10.3,7.1],[85,129,22.1,21.6,39.0,19.1,19.9],[150,95,24.2,23.3,34.3,29.2,5.1],[71,80,24.4,23.5,30.0,29.8,0.2],[103,136,25.0,23.5,28.4,19.4,9.0],[124,74,25.1,25.7,29.1,21.9,7.2]], "title": "Northflow: 7 of the 43 matched pairs"}
 
 === step === concept
 ## The matched-pairs estimate, next to the naive gap
 
-`pair_diff` already holds each pair's gap in `post_usage`. Averaging all 43 of them gives one number: Northflow's best estimate of what AI Summary actually does, built from comparisons that are fair on `prior_usage`.
+`pair_diff` already holds each pair's gap in `post_usage`. Averaging all 43 of them gives one number: Northflow's best estimate of what AI Summary does, built from comparisons that are fair on `prior_usage`.
 
 ```r
 # Average the 43 pair-wise differences in post_usage
@@ -261,9 +261,9 @@ c(naive_gap = naive_gap, matched_estimate = mean_pair_diff)
 #>            21.80             8.08 
 ```
 
-The matched-pairs estimate comes out to 8.08 minutes a day. That is well below the naive gap of 21.8, which makes sense: the naive gap was inflated by the 14.9-minute head start adopters already had, and matching removed most of that head start before the comparison was even made.
+The matched-pairs estimate comes out to 8.08 minutes a day. That is well below the naive gap of 21.8, which makes sense: the naive gap was inflated by the 14.9-minute head start adopters already had, and matching removed most of that head start before you made the comparison.
 
-This dataset was simulated with a true effect of 6 minutes a day built into it on purpose, which is the only reason anyone can say what the "right" answer actually is here. In a real dataset you would never know that number. 8.08 lands far closer to 6 than 21.8 does, but it is still not exact, for two honest reasons: it is an average over only 43 of the 160 users, not all of them, and `post_usage` still carries ordinary noise from one user to the next on top of the true effect.
+You built a true effect of 6 minutes a day into this simulated dataset on purpose. That is the only reason you can say what the "right" answer is here. In a real dataset you would never know that number. 8.08 lands far closer to 6 than 21.8 does, but it is still not exact, for two reasons. It is an average over only 43 of the 160 users, not all of them. And `post_usage` still carries ordinary noise from one user to the next on top of the true effect.
 
 === step === quiz
 ## Quick check: who is the matched estimate actually about?
@@ -272,14 +272,14 @@ This dataset was simulated with a true effect of 6 minutes a day built into it o
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - All 86 users who turned AI Summary on. ::no 43 of those 86 were dropped entirely for having no close enough match, and their post_usage never entered the 8.08 average.
-- The 43 adopters who found a match within the caliper, nothing wider. ::ok Exactly right. 43 of the 86 adopters were dropped for having no close enough match, and the matched-pairs table only ever showed those 43 pairs. 8.08 is an average over exactly those 43 adopters, not over every adopter who turned AI Summary on.
+- The 43 adopters who found a match within the caliper, nothing wider. ::ok Exactly right. 43 of the 86 adopters were dropped for having no close enough match, and the matched-pairs table only ever held those 43 pairs. 8.08 is an average over exactly those 43 adopters, not over every adopter who turned AI Summary on.
 - All 160 Northflow users in the dataset. ::no Matching started from the 86 adopters and 74 non-adopters, then dropped 43 adopters and left 31 non-adopters unused. The estimate describes a far narrower group than all 160 users.
 - It doesn't matter, since matching is supposed to answer the question for everyone. ::no Matching buys balance on prior_usage by narrowing the group it can honestly speak for. 8.08 is a statement about the 43 matched pairs alone, and naming that group correctly is part of reporting the result honestly.
 
 === step === tryit
 ## Your turn: find this adopter's nearest match
 
-Adopter 38 turned AI Summary on, with a `pscore` of 0.279. Here are four non-adopters, none of them shown on this page before now.
+Adopter 38 turned AI Summary on, with a `pscore` of 0.279. Here are four non-adopters you have not seen before.
 
 ```r
 # Adopter 38's pscore, and four candidate non-adopters' pscores
@@ -319,7 +319,7 @@ abs(candidates$pscore[nearest] - adopter_pscore)
 === step === concept
 ## References
 
-- [The central role of the propensity score in observational studies for causal effects](https://doi.org/10.1093/biomet/70.1.41) - Rosenbaum, P.R., Rubin, D.B. (1983), Biometrika, 70(1), 41-55. The paper that introduced the propensity score this lesson fits with `glm`.
+- [The central role of the propensity score in observational studies for causal effects](https://doi.org/10.1093/biomet/70.1.41) - Rosenbaum, P.R., Rubin, D.B. (1983), Biometrika, 70(1), 41-55. The paper that introduced the propensity score you fit with `glm`.
 - [Matching Methods for Causal Inference: A Review and a Look Forward](https://doi.org/10.1214/09-STS313) - Stuart, E.A. (2010), Statistical Science, 25(1), 1-21. A survey of nearest-neighbor and caliper matching, and how to check balance after matching.
 - [An introduction to propensity score methods for reducing the effects of confounding in observational studies](https://doi.org/10.1080/00273171.2011.568786) - Austin, P.C. (2011), Multivariate Behavioral Research, 46(3), 399-424. A practitioner-level guide to matching, including the standardized mean difference used here.
 - [MatchIt: Nonparametric Preprocessing for Parametric Causal Inference](https://kosukeimai.github.io/MatchIt/) - Ho, D., Imai, K., King, G., Stuart, E.A. (2011), Journal of Statistical Software. The R package that runs nearest-neighbor caliper matching and its balance diagnostics in a few lines.
@@ -329,10 +329,10 @@ abs(candidates$pscore[nearest] - adopter_pscore)
 
 ::prose-only closing recap, no new visual needed
 
-Three numbers carried this whole lesson. The naive gap was 21.8 minutes a day, inflated by a pre-existing 14.9-minute difference in `prior_usage` between the two groups. The matched-pairs estimate was 8.08, built only from the 43 adopters who found a close enough match. The true effect, known here only because the data was simulated, was 6.
+Three numbers tell the story. The naive gap was 21.8 minutes a day, inflated by a pre-existing 14.9-minute difference in `prior_usage` between the two groups. The matched-pairs estimate was 8.08, built only from the 43 adopters who found a close enough match. The true effect, known here only because the data was simulated, was 6.
 
 Matching bought that improvement with a real trade. It balanced `prior_usage` almost perfectly on the 43 pairs that remain, taking the SMD from 1.171 down to 0.059. But it paid for that balance by dropping 43 adopters and leaving 31 non-adopters unused, and the 8.08 estimate only ever describes the 43 who stayed.
 
-That is the trade every matching analysis makes: better balance on the units you keep, bought by naming a narrower group and being honest that the units you dropped are simply not part of the answer anymore.
+That is the trade every matching analysis makes: better balance on the units you keep, bought by naming a narrower group and being honest that the units you dropped are not part of the answer anymore.
 
-Matching is not the only way to handle this problem. Another method could keep every one of the 160 users by reweighting them instead of dropping any, which is a different trade with its own cost.
+Matching is not the only way to handle this problem. Another method could keep every one of the 160 users by reweighting them instead of dropping any, which is a different trade at a different cost.

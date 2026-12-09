@@ -20,7 +20,7 @@ webr: true
 === step === cover
 ## Instrumental Variables and Two-Stage Least Squares
 
-Today let's understand instrumental variables and two-stage least squares, a way to pull out a genuine cause-and-effect number even though nobody ever assigned anyone to the thing you actually care about.
+Today let's understand instrumental variables and two-stage least squares, a way to pull out a genuine cause-and-effect number even though nobody assigned anyone to the thing you care about.
 
 Tallyup is a budgeting app. Every new signup gets a five-screen onboarding tour that walks them through linking a bank account and setting a first budget. Users who finish that tour come back 90 days later at 57.4%. Users who do not finish it come back at only 30.5%.
 
@@ -35,9 +35,9 @@ That is a 26.9 percentage point gap. Something is driving it. The open question 
 
 Let's build Tallyup's data ourselves, so you know exactly what went into that 26.9-point gap.
 
-Picture 5,000 new signups. Half of them, picked at random, get a one-time reminder push about the onboarding tour. Call that **Z**: 1 if a user got the push, 0 if they did not.
+Picture 5,000 new signups. Half of them, picked at random, get a one-time reminder push about the onboarding tour. Call the push **Z**: 1 if a user got it, 0 if they did not.
 
-There is also a trait you never get to see directly: how motivated a user already is about managing money. Call it **u**. A highly motivated user is more likely to both finish the tour and come back 90 days later, for reasons that have nothing to do with the tour itself.
+You also never see one trait directly: how motivated a user already is about managing money. Call it **u**. A highly motivated user is more likely to both finish the tour and come back 90 days later, for reasons that have nothing to do with the tour itself.
 
 ```r
 # Simulate 5,000 Tallyup signups: a random push Z, tour completion D, and 90-day retention Y
@@ -70,34 +70,34 @@ round(coef(naive_fit), 3)
 #>       0.306       0.269 
 ```
 
-0.269, or 26.9 percentage points: the same gap from the cover. But that single number mixes two things together. Part of it could be the tour genuinely helping. Part of it could be that more-motivated users, the ones with high **u**, were already more likely to finish the tour on their own. This comparison cannot tell you how much of 26.9 belongs to each piece, because motivation was never measured and never held equal between the two groups.
+0.269, or 26.9 percentage points: the same gap from the cover. But that single number mixes two things together. Part of it could be the tour genuinely helping. Part of it could be that more-motivated users, the ones with high **u**, were already more likely to finish the tour on their own. This comparison cannot tell you how much of the 26.9 comes from the tour and how much from motivation, because motivation was never measured and never held equal between the two groups.
 
 [NOTE]
-This is confounding. **D** (tour completion) and **Y** (retention) both move with **u**, so comparing by **D** alone compares groups that differ in **u** too. What you need instead is a way to move **D** around without touching **u** at all.
+This is confounding. **D** (tour completion) and **Y** (retention) both move with **u**, so comparing by **D** alone compares groups that differ in **u** too. Instead, you need a way to move **D** around without touching **u**.
 
 === step === concept
 ## The encouragement design: a nudge, not a mandate
 
-Here is why Tallyup's random push matters so much. It is a lever that moves tour completion for a reason that has nothing to do with how motivated anyone already is.
+Tallyup's random push matters because it works as a lever: it moves tour completion for a reason that has nothing to do with how motivated anyone already is.
 
 The push was not a requirement. It was a one-time reminder, sent to half of the 5,000 signups at random. Some people who got it still skipped the tour. Some people who never got it finished the tour anyway, on their own. A nudge like this, that shifts the chance of taking an action without forcing it, is called an **encouragement design**.
 
-Here is what it moved.
+Look at what the push moved.
 
 ::widget chart-plotter {"data":[{"x":"No push","y":32.5,"fill":"Completion rate"},{"x":"No push","y":40.0,"fill":"Retention rate"},{"x":"Push","y":48.5,"fill":"Completion rate"},{"x":"Push","y":42.9,"fill":"Retention rate"}],"geoms":["bar"],"x":"Push arm","y":"Percent"}
 
 Tour completion rose from 32.5% to 48.5% once the push went out, a 16-point jump. Retention also rose, from 40.0% to 42.9%, a smaller 2.9-point jump. Because Tallyup decided who got the push by a coin flip, not by anything about the user, **Z** is a candidate for something more specific than a lever: an **instrument**.
 
-An instrument is a variable you use to move a treatment (here, tour completion) so you can read off its effect on an outcome (here, retention), without the hidden confounder getting in the way. Not just any lever qualifies. Three conditions decide whether a candidate instrument like this one can actually be trusted.
+An instrument is a variable you use to move a treatment (here, tour completion) so you can read off its effect on an outcome (here, retention), without the hidden confounder getting in the way. Not just any lever qualifies. Three conditions decide whether a candidate instrument like this one can be trusted.
 
 === step === concept
 ## What makes an instrument valid: three conditions
 
 For **Z**, the push, to work as an instrument for **D**, tour completion, it has to satisfy three conditions.
 
-1. **Relevance.** Z must actually move D. If the push did nothing to completion rates, it would have nothing to work with. You already saw this hold: completion moved from 32.5% to 48.5%. This condition is testable: run a regression of D on Z and check whether the coefficient is different from zero.
+1. **Relevance.** Z must move D. If the push did nothing to completion rates, it would have nothing to work with. You already saw this hold: completion moved from 32.5% to 48.5%. This condition is testable: run a regression of D on Z and check whether the coefficient is different from zero.
 2. **Independence.** Z must be as good as randomly assigned, uncorrelated with anything else that affects Y. Here this is testable, because Tallyup itself handed out the push by a coin flip rather than letting users choose it. Nothing about a user's motivation, their age, or anything else could have influenced who got it.
-3. **Exclusion.** Z must affect Y only through D, through no other path. The push can only help retention by getting someone through the tour. It cannot, for instance, be a general-purpose engagement email that also reminds people about other features and lifts retention directly, sidestepping the tour entirely. This condition cannot be checked against data. You can never observe what would have happened to retention if the push were sent but tour completion stayed fixed. All you can do is argue it from how the push was actually built and worded.
+3. **Exclusion.** Z must affect Y only through D, through no other path. The push can only help retention by getting someone through the tour. It cannot, for instance, be a general-purpose engagement email that also reminds people about other features and lifts retention directly, sidestepping the tour entirely. This condition cannot be checked against data. You can never observe what would have happened to retention if the push were sent but tour completion stayed fixed. All you can do is argue it from how the push was built and worded.
 
 Relevance and independence have a check you can run. Exclusion never does. You argue it, you do not prove it, and every instrumental variables analysis stands or falls on how convincing that argument is.
 
@@ -113,9 +113,9 @@ Relevance and independence have a check you can run. Exclusion never does. You a
 === step === concept
 ## Checking relevance, then running two-stage least squares by hand
 
-You already have reason to believe relevance holds, since the push moved completion by 16 points. Now make that precise, then use it to recover the tour's actual effect.
+You already have reason to believe relevance holds, since the push moved completion by 16 points. Now make that precise, then use it to recover the tour's effect.
 
-**Two-stage least squares**, usually shortened to 2SLS, does this in exactly two regressions. Stage 1 regresses the treatment, tour completion, on the instrument, the push. Stage 2 regresses the outcome, retention, on the part of tour completion that stage 1 says the push actually explains.
+**Two-stage least squares**, usually shortened to 2SLS, recovers that effect with two regressions. Stage 1 regresses the treatment, tour completion, on the instrument, the push. Stage 2 regresses the outcome, retention, on the part of tour completion that stage 1 says the push explains.
 
 ```r
 # Stage 1: does the push move tour completion?
@@ -127,7 +127,7 @@ round(unname(summary(stage1)$fstatistic[1]), 1)
 #> [1] 135.5
 ```
 
-The push's coefficient, 0.1596, is the completion gap you already saw in percentage terms: 15.96, or about 16 points. The number underneath it, 135.5, is the **first-stage F statistic**, a test of whether stage 1's coefficient is reliably different from zero rather than a fluke of this one sample. The rule of thumb practitioners use: if the first-stage F clears 10, the instrument moves the treatment firmly enough to trust what comes next. 135.5 clears that easily.
+The push's coefficient, 0.1596, is the completion gap you already saw in percentage terms: 15.96, or about 16 points. The number underneath it, 135.5, is the **first-stage F statistic**, a test of whether stage 1's coefficient is reliably different from zero rather than a fluke of this one sample. Practitioners use a rule of thumb: if the first-stage F clears 10, the instrument moves the treatment firmly enough to trust what comes next. 135.5 clears 10 easily.
 
 ```r
 # Stage 2: regress retention on the push-driven part of tour completion
@@ -138,9 +138,9 @@ round(coef(stage2), 3)
 #>       0.340       0.184 
 ```
 
-`fitted(stage1)` is each user's predicted tour completion probability from stage 1, the part of **D** that the randomly assigned push explains, stripped of anything motivation contributed. Feeding that into stage 2 gives 0.184. Compare that against the naive 0.269 from two steps back. The naive comparison overstated the tour's effect, because part of that 0.269 was motivation riding along for free. Once you isolate the push-driven part of completion, the honest number is 0.184, meaningfully smaller.
+`fitted(stage1)` is each user's predicted tour completion probability from stage 1, the part of **D** that the randomly assigned push explains, stripped of anything motivation contributed. Feeding these fitted values into stage 2 gives 0.184. Compare 0.184 against the naive 0.269 from two steps back. The naive comparison overstated the tour's effect, because part of that 0.269 was motivation riding along for free. Once you isolate the push-driven part of completion, the honest number is 0.184, meaningfully smaller.
 
-There is a shortcut that makes this even more concrete, and it is worth seeing once.
+One shortcut makes this more concrete, and it is worth seeing once.
 
 ```r
 # The reduced form: retention regressed directly on the push
@@ -152,7 +152,7 @@ round(unname(coef(reduced_form)["Z"] / coef(stage1)["Z"]), 3)
 #> [1] 0.184
 ```
 
-0.0294 is the push's direct effect on retention, close to the 2.9-point rise you already saw by arm. Divide it by the push's effect on completion, 0.1596, and you get 0.184 again, exactly matching stage 2. This ratio has a name: the **Wald estimator**, outcome-move over treatment-move. Because the push is a yes/no instrument, this is not a coincidence of this one dataset. Running two regressions through `lm()` and simply dividing two numbers by hand land on the same answer, always, whenever the instrument is binary.
+0.0294 is the push's effect on retention, close to the 2.9-point rise you already saw by arm. Divide it by the push's effect on completion, 0.1596, and you get 0.184 again, exactly matching stage 2. This ratio has a name: the **Wald estimator**, outcome-move over treatment-move. The match is not a coincidence of this one dataset. Running two regressions through `lm()` and dividing two numbers by hand land on the same answer whenever the instrument is binary, as the push is.
 
 [KEY INSIGHT]
 2SLS is not a new idea bolted onto regression. For a single yes/no instrument, it is the Wald ratio wearing a regression's clothing: how much the outcome moved, divided by how much the treatment moved, both driven by the one thing you know was assigned at random.
@@ -160,9 +160,9 @@ round(unname(coef(reduced_form)["Z"] / coef(stage1)["Z"]), 3)
 === step === widget
 ## Watching a weak instrument fail
 
-Everything so far worked because the push had a strong, clearly measurable pull on tour completion. What happens when an instrument's pull is barely there at all?
+Everything so far worked because the push had a strong, clearly measurable pull on tour completion. What happens when an instrument's pull is barely there?
 
-The widget below runs its own simulation of an instrument, a treatment and an outcome, separate from Tallyup's numbers, with a strong and weak setting standing in for how hard an instrument pulls on the treatment, the same role the push plays here.
+The widget below simulates an instrument, a treatment and an outcome, separate from Tallyup's numbers. A strong and a weak setting stand in for how hard the instrument pulls on the treatment, the same role the push plays here.
 
 ::widget iv-2stage {}
 
@@ -205,7 +205,7 @@ round(coef(weak_stage2), 3)
 
 The first-stage F falls from 135.5 to 9.6, just under the rule-of-thumb line of 10. And the 2SLS estimate jumps from the trustworthy 0.184 to 0.402, more than double, even though nothing about the tour's real effect changed. A weak push barely isolates any push-driven part of completion, so stage 2 is dividing by something close to zero. Small sampling noise in a tiny denominator turns into a wild swing in the answer.
 
-There is a second limit worth naming plainly, one that has nothing to do with weak or strong. The 0.184 estimate from the strong push is not the tour's effect on everyone. It describes **compliers**: the users whose tour completion the push itself changed, people who would have skipped the tour without the push but finished it because of it. Users who would always finish the tour regardless, and users who would always skip it regardless, contribute nothing to that estimate, because the push never moved them one way or the other. This is a real limit of the method, not a flaw in your calculation, and it holds even when the first-stage F is enormous.
+The method has a second limit, and it has nothing to do with weak or strong instruments. The 0.184 estimate from the strong push is not the tour's effect on everyone. It describes **compliers**: the users whose tour completion the push itself changed, people who would have skipped the tour without the push but finished it because of it. Users who would always finish the tour regardless, and users who would always skip it regardless, contribute nothing to that estimate, because the push never moved them one way or the other. This is a real limit of the method, not a flaw in your calculation, and it holds even when the first-stage F is enormous.
 
 === step === tryit
 ## Your turn: computing the Wald estimate for a new nudge test
@@ -231,18 +231,18 @@ round((retention_email - retention_noemail) / (completion_email - completion_noe
 #> [1] 0.2538
 ```
 
-The completion swing behind this ratio, 13 points, sits much closer to the original push's 16-point swing than to the weak push's 4.2-point swing a few steps back. That is exactly the kind of check worth running before trusting any Wald estimate: look at how far the instrument actually moved the treatment, not just whether the ratio produced a number.
+The completion swing behind this ratio, 13 points, sits much closer to the original push's 16-point swing than to the weak push's 4.2-point swing a few steps back. Run that check before you trust any Wald estimate: look at how far the instrument moved the treatment, not just whether the ratio produced a number.
 
 === step === quiz
 ## Quick check: spotting a broken instrument
 
-A colleague proposes dropping the randomly assigned push entirely. Instead, use **days since signup** as the instrument for tour completion: the reasoning being that users who signed up longer ago have had more time to come across the tour and finish it.
+A colleague proposes dropping the randomly assigned push and using **days since signup** as the instrument for tour completion instead. The reasoning: users who signed up longer ago have had more time to come across the tour and finish it.
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "advanced"}
 - Relevance, because days since signup has no realistic link to whether someone finishes a five-screen tour. ::no
 - Independence, because nobody randomly assigned how long ago each user signed up, so earlier and later signups can differ systematically in exactly the kind of hidden traits, like motivation, that also drive retention. ::ok Right. The push worked as an instrument because Tallyup itself handed it out by a coin flip. Days since signup was never assigned by anyone: it is just a fact about who the user happens to be, tangled up with whatever made them sign up when they did.
 - Exclusion, because the three conditions only ever apply to an instrument that was randomly assigned by the person running the test. ::no
-- None of them. Any variable that moves tour completion is automatically a valid instrument. ::no Relevance is necessary but it is only one of three conditions, and days since signup still fails a different one. Tenure plausibly does predict completion, so relevance is fine, and the three conditions apply to every proposed instrument whether or not anyone assigned it. The real problem is independence: nobody randomly assigned how long ago a user signed up, so tenure can carry the same hidden traits, like motivation, that also drive retention.
+- None of them. Any variable that moves tour completion is automatically a valid instrument. ::no Relevance is necessary, but it is only one of three conditions, and days since signup still fails a different one. Tenure plausibly does predict completion, so relevance is fine. The three conditions apply to every proposed instrument, whether or not anyone assigned it. The real problem is independence: nobody randomly assigned how long ago a user signed up, so tenure can carry the same hidden traits, like motivation, that also drive retention.
 
 === step === concept
 ## References
@@ -256,10 +256,10 @@ A colleague proposes dropping the randomly assigned push entirely. Instead, use 
 === step === complete
 ## Quick recap: the push, the two stages, and the number it actually describes
 
-Here is the full chain, start to finish. Comparing tour completers against non-completers the naive way gave a 26.9-point retention gap, but that number was confounded by a hidden motivation trait driving both completion and retention. Because Tallyup assigned its reminder push at random, that push became a candidate instrument, valid as long as it satisfied three conditions: relevance and independence, both checkable, and exclusion, which never is.
+Comparing tour completers against non-completers the naive way gave a 26.9-point retention gap, but a hidden motivation trait driving both completion and retention confounded that number. Because Tallyup assigned its reminder push at random, that push became a candidate instrument, valid as long as it satisfied three conditions: relevance and independence, both checkable, and exclusion, which never is.
 
-Two regressions, one on completion against the push and one on retention against the fitted values from the first, landed on 0.184, the same number a plain Wald ratio gives you by hand from the by-arm rates alone. That 0.184 beat the inflated naive 0.269 because it isolated only the push-driven part of completion. And a first-stage F below 10 is not a minor technicality: you watched the exact same method swing to 0.402 once the push's pull on completion was weakened, with nothing else about the simulation changed.
+Two regressions landed on 0.184: one regressing completion on the push, and one regressing retention on the fitted values from the first. A plain Wald ratio from the by-arm rates alone gives you the same number by hand. That 0.184 improved on the inflated naive 0.269 because it isolated only the push-driven part of completion. And a first-stage F below 10 is not a minor technicality: you watched the same method swing to 0.402 once the push's pull on completion weakened, with nothing else about the simulation changed.
 
-One more thing worth holding onto. 0.184 describes compliers, the users whose completion the push itself changed, not the tour's effect on everyone who ever took it.
+Keep one more point: 0.184 describes compliers, the users whose completion the push itself changed, not the tour's effect on everyone who ever took it.
 
-Next, you will meet a setting where there is no instrument available at all, just one treated unit and no comparison group in sight, and the problem becomes building a believable stand-in for the world where that treatment never happened.
+Next, you will meet a setting where no instrument is available: just one treated unit and no comparison group in sight. The problem becomes building a believable stand-in for the world where that treatment never happened.
