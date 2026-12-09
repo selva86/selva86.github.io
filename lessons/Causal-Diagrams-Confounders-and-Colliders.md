@@ -172,7 +172,7 @@ Step back from PulseFit's numbers and look at the shapes themselves. Any third v
 
 Toggle between the three buttons above. The **confounder** shape is motivation's: Z sends an arrow into both X and Y, and you adjust for it. The **collider** shape is left review's: both X and Y send an arrow into Z, and you never adjust for it, or restrict your sample on it. The **mediator** shape is new: X sends an arrow into Z, and Z sends an arrow into Y, so X's effect on Y runs partly or entirely through Z.
 
-PulseFit has a mediator hiding in its data too. Suppose buying coaching changes how many workouts a user logs inside the app, and logging more workouts is part of why exercise minutes go up. Workouts logged would sit between bought coaching and exercise minutes, not to the side of them.
+PulseFit could have a mediator too, though this dataset does not record one. Suppose buying coaching changes how many workouts a user logs inside the app, and logging more workouts is part of why exercise minutes go up. Workouts logged would sit between bought coaching and exercise minutes, not to the side of them.
 
 Adjust for a mediator and you block part of the effect you are trying to measure. That is why you treat a mediator differently from the other two shapes: before you adjust, decide whether you want the total effect of coaching, workouts included, or only the part that does not run through logged workouts.
 
@@ -192,7 +192,7 @@ The diagram below opens set up like PulseFit's reviewers-only analysis: restrict
 === step === concept
 ## The rule in one line
 
-Each of the three shapes has a rule, and PulseFit has now shown you all three with real numbers.
+Each of the three shapes has a rule. PulseFit has shown you the confounder and the collider with real numbers, and the mediator as a shape to watch for.
 
 - **Confounder.** It has two arrows out, into your treatment and your outcome. Adjust for it. Motivation is PulseFit's confounder: leaving it out gave 53.02, and adjusting for it gave 24.75, next to the true 25.
 - **Collider.** It has two arrows in, from your treatment and your outcome. Never adjust for it, and never restrict your sample to a group it defines. Left review is PulseFit's collider: restricting the sample to reviewers alone dragged 24.75 down to 18.06, which is pure bias.

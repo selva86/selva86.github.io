@@ -178,7 +178,7 @@ round(false_win_rate, 3)
 #> [1] 0.187
 ```
 
-Out of 20,000 simulated nine-day histories where the two arms convert at the same rate, 18.7% still produce at least one day where the running p-value dips under 0.05. That is more than three times the 5% false-positive rate a single pre-planned look would cost. Porchlight's team did not check in quite that often, five times rather than nine, but five looks is still several more chances than the one look a 0.05 threshold was built to cost. That is why day 9's p of 0.03 cannot be read at face value: some unknown part of that result is a real effect, and some part is exactly this kind of chance.
+Out of 20,000 simulated nine-day histories where the two arms convert at the same rate, 18.7% still produce at least one day where the running p-value dips under 0.05. That is more than three times the 5% false-positive rate a single pre-planned look would cost. Porchlight's team did not check in quite that often, five times rather than nine, but five looks are still several more chances than the one look a 0.05 threshold was built to cost. That is why day 9's p of 0.03 cannot be read at face value: some unknown part of that result is a real effect, and some part is exactly this kind of chance.
 
 === step === concept
 ## Check five: is the effect big enough to act on?
