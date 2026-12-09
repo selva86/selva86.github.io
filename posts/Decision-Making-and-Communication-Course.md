@@ -29,71 +29,71 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Reading and reporting an effect size
+### Lesson 1: Reading and Reporting an Effect Size
 
 Absolute against relative lift, why the relative interval is not symmetric, and the standardised effect sizes that travel between metrics but mislead a product decision.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: Reading and Reporting an Effect Size](Reading-and-Reporting-an-Effect-Size.html)
 
-### Lesson 2: Statistical and practical significance
+### Lesson 2: Statistical and Practical Significance
 
 A significant result not worth shipping and a non-significant one that is, with the effect size and the cost side by side.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Statistical and Practical Significance](Statistical-and-Practical-Significance.html)
 
-### Lesson 3: Decision theory and expected loss
+### Lesson 3: Decision Theory and Expected Loss
 
 The decision written as a loss function, where the p-value is one input and the cost of being wrong in each direction is the rest.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Decision Theory and Expected Loss](Decision-Theory-and-Expected-Loss.html)
 
-### Lesson 4: Bayesian A/B testing
+### Lesson 4: Bayesian A/B Testing
 
 The probability that B beats A, which is the quantity stakeholders already believe a p-value gives them, computed properly with the prior made explicit.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Bayesian A/B Testing](Bayesian-A-B-Testing.html)
 
-### Lesson 5: Equivalence testing and reporting a null
+### Lesson 5: Equivalence Testing and How to Report a Null Result
 
 Testing against a margin chosen in advance, so "no effect" becomes a finding you can report rather than a failure you bury.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Equivalence Testing and How to Report a Null Result](Equivalence-Testing-and-Reporting-a-Null.html)
 
-### Lesson 6: The experiment readout
+### Lesson 6: The Experiment Readout
 
 Its structure, the one chart that earns its place, the caveat that belongs and the three that do not.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: The Experiment Readout](The-Experiment-Readout.html)
 
-### Lesson 7: Communicating to non-technical stakeholders
+### Lesson 7: Communicating to Non-Technical Stakeholders
 
 The same result told three ways, to an engineer, a product manager and an executive, without any of the three being misled.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: Communicating to Non-Technical Stakeholders](Communicating-to-Non-Technical-Stakeholders.html)
 
-### Lesson 8: Experiment review and launch criteria
+### Lesson 8: Experiment Review and Launch Criteria
 
 What a trustworthy review checks, in what order, and which failures should block a launch outright.
 
-Lesson 8 is coming soon.
+[Start Lesson 8: Experiment Review and Launch Criteria](Experiment-Review-and-Launch-Criteria.html)
 
-### Lesson 9: Institutional memory and meta-analysis
+### Lesson 9: Institutional Memory and Meta-Analysis
 
 What a hundred past experiments tell you that one cannot: pooled effects, the win rate, and the prior it gives you.
 
-Lesson 9 is coming soon.
+[Start Lesson 9: Institutional Memory and Meta-Analysis](Institutional-Memory-and-Meta-Analysis.html)
 
-### Lesson 10: Research ethics in product experimentation
+### Lesson 10: Research Ethics in Product Experimentation
 
 Consent, risk and reversibility, and the tests you should not run even though you can.
 
-Lesson 10 is coming soon.
+[Start Lesson 10: Research Ethics in Product Experimentation](Research-Ethics-in-Product-Experimentation.html)
 
-### Lesson 11: Decision-making quiz
+### Lesson 11: Quiz
 
 Section quiz.
 
-Lesson 11 is coming soon.
+[Start Lesson 11: Quiz](Decision-Making-Quiz.html)
 
 ## Who this is for
 
