@@ -53,11 +53,11 @@ The probability that B beats A, which is the quantity stakeholders already belie
 
 [Start Lesson 4: Bayesian A/B Testing](Bayesian-A-B-Testing.html)
 
-### Lesson 5: Equivalence testing and reporting a null
+### Lesson 5: Equivalence Testing and How to Report a Null Result
 
 Testing against a margin chosen in advance, so "no effect" becomes a finding you can report rather than a failure you bury.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Equivalence Testing and How to Report a Null Result](Equivalence-Testing-and-Reporting-a-Null.html)
 
 ### Lesson 6: The experiment readout
 
