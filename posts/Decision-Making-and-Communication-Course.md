@@ -77,11 +77,11 @@ What a trustworthy review checks, in what order, and which failures should block
 
 [Start Lesson 8: Experiment Review and Launch Criteria](Experiment-Review-and-Launch-Criteria.html)
 
-### Lesson 9: Institutional memory and meta-analysis
+### Lesson 9: Institutional Memory and Meta-Analysis
 
 What a hundred past experiments tell you that one cannot: pooled effects, the win rate, and the prior it gives you.
 
-Lesson 9 is coming soon.
+[Start Lesson 9: Institutional Memory and Meta-Analysis](Institutional-Memory-and-Meta-Analysis.html)
 
 ### Lesson 10: Research ethics in product experimentation
 
