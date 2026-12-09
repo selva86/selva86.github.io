@@ -24,13 +24,13 @@ Today let's understand placebo tests and the E-value, two ways to ask how much a
 
 Harbor is a logistics-scheduling SaaS. Of 1,800 trial accounts, 540 took a 30-minute setup call from customer success in their first week, and 1,260 did not. Harbor also recorded two things about every account: how many seats it requested at signup, and a 0 to 100 lead score from sales.
 
-Here is the raw renewal picture, before any adjustment at all.
+Here is the raw renewal picture, before any adjustment.
 
 ::widget chart-plotter {"data":[{"x":"Took the call","y":75},{"x":"Did not take the call","y":50}],"x":"group","y":"renewed at 12 months (percent)","geoms":["bar"]}
 
-75% of the accounts that took the call renewed at 12 months, against 50% of the accounts that did not. That is a risk ratio of 1.50. Seats requested and lead score both push an account toward taking the call, and both push it toward renewing anyway, call or not, so some of that 1.50 is not the call's own doing. Once Harbor adjusts for both, the gap narrows to a risk ratio of 1.25.
+75% of the accounts that took the call renewed at 12 months, against 50% of the accounts that did not. That is a risk ratio of 1.50. Seats requested and lead score both push an account toward taking the call, and both push it toward renewing anyway, call or not, so some of that 1.50 is not caused by the call. Once Harbor adjusts for both, the gap narrows to a risk ratio of 1.25.
 
-1.25 still says something real. But it does not say everything, because adjusting for seats and lead score cannot rule out something Harbor never measured in the first place.
+1.25 still says something real. But it does not say everything, because adjusting for seats and lead score cannot rule out something Harbor never measured.
 
 === step === concept
 ## The back door nobody measured
@@ -39,16 +39,16 @@ Here is the raw renewal picture, before any adjustment at all.
 
 Adjusting for seats and lead score only closes the back doors that run through seats and lead score. It cannot touch a back door that runs through something Harbor never wrote down.
 
-Take how sold an account's champion already was before the call ever happened. A champion who arrived convinced is more likely to ask for the call in the first place, and more likely to push the renewal through twelve months later, call or no call. Harbor has no column for that. It cannot enter the regression, because a variable that was never recorded cannot be adjusted for, no matter how carefully the two variables Harbor does have get controlled.
+Take how sold an account's champion already was before the call happened. A champion who arrived convinced is more likely to ask for the call and more likely to push the renewal through twelve months later, call or no call. Harbor has no column for that conviction, so the regression cannot include it. A variable that was never recorded cannot be adjusted for, no matter how carefully Harbor controls the two variables it does have.
 
-So the honest state of Harbor's 1.25 is this: adjusting helped, and it did not erase the question. An unmeasured confounder like a champion's existing conviction could still be sitting inside that number, with no column to catch it and no regression that can rule it out directly.
+So adjusting helped, but it did not erase the question about Harbor's 1.25. An unmeasured confounder like a champion's existing conviction could still be sitting inside that number, and no regression can rule it out directly.
 
 === step === widget
 ## A placebo test: running the same check where the answer must be nothing
 
-If you cannot adjust for the confounder you cannot measure, you can still ask a different question: does the same analysis, run on an outcome the call could not possibly have caused, come back clean?
+If you cannot adjust for the confounder you cannot measure, you can still ask a different question: does the same analysis, run on an outcome the call could not have caused, come back clean?
 
-That is a placebo test. Pick an outcome that happens before the call could have had any effect on it, run the exact same adjustment on it, and see what comes out. Here is Harbor's data, the same 1,800 accounts from the start, built the same way so every number below is real.
+That is a placebo test. Pick an outcome that happens before the call could affect it, run the same adjustment on that outcome, and see what comes out. Here is Harbor's data, the same 1,800 accounts from the start, built the same way so every number below is real.
 
 ```r
 # Build Harbor's 1,800 trial accounts: seats requested, lead score, whether they took the call, and whether they renewed
@@ -78,7 +78,7 @@ round(c(taker_rate = taker_rate, nontaker_rate = nontaker_rate, naive_RR = taker
 #>          0.75          0.50          1.50 
 ```
 
-That matches the opening numbers: 75% against 50%, a naive risk ratio of 1.50. Now adjust it the way Harbor actually does, with a Poisson regression and a robust standard error, which turns the coefficient on `took_call` directly into a risk ratio once seats and lead score sit in the model alongside it.
+That matches the opening numbers: 75% against 50%, a naive risk ratio of 1.50. Now adjust the way Harbor does, with a Poisson regression and a robust standard error. Once seats and lead score sit in the model alongside `took_call`, the coefficient on `took_call` turns directly into a risk ratio.
 
 ```r
 # Adjust for seats and lead score, and read the took_call coefficient off as a risk ratio with a 95% CI
@@ -96,9 +96,9 @@ round(c(adjusted_RR = adj_rr, ci_low = adj_ci_lo, ci_high = adj_ci_hi), 2)
 #>        1.25        1.17        1.34 
 ```
 
-1.25, with a 95% confidence interval of 1.17 to 1.34. That is the number from the start, now grounded in real code instead of just stated.
+The adjusted risk ratio is 1.25, with a 95% confidence interval of 1.17 to 1.34. That is the number from the start, now computed in real code.
 
-Now for the placebo. Pick whether an account logged in on day 0, the very first day of the trial, before the setup call even happens in week one. The call cannot have caused a day-0 login. If the same adjustment still turns up a gap on this outcome, something other than the call is driving part of it.
+For the placebo outcome, use whether an account logged in on day 0, the first day of the trial, before the setup call happens in week one. The call cannot have caused a day-0 login. If the same adjustment still turns up a gap on this outcome, something other than the call is driving part of it.
 
 ```r
 # Build the placebo outcome: logged in on day 0, before any setup call could have happened
@@ -115,20 +115,20 @@ round(placebo_rr, 2)
 #> [1] 1.06
 ```
 
-1.06. Put the two adjusted risk ratios side by side.
+The placebo risk ratio is 1.06. Put the two adjusted risk ratios side by side.
 
 ::widget chart-plotter {"data":[{"x":"Renewal","y":1.25,"fill":"real"},{"x":"Day-0 login","y":1.06,"fill":"placebo"}],"x":"outcome","y":"adjusted RR","geoms":["bar","point"],"code":{"bar":"ggplot(df, aes(factor(outcome), rr)) +\n  geom_col() +\n  geom_hline(yintercept = 1, linetype = \"dashed\")","point":"ggplot(df, aes(factor(outcome), rr)) +\n  geom_point(size = 3) +\n  geom_hline(yintercept = 1, linetype = \"dashed\")"}}
 
 Renewal sits well above the dashed line at 1. Day-0 login sits right on top of it. That is what a passed placebo test looks like: the same adjustment, pointed at an outcome the call could not have touched, comes back near null.
 
-A passed placebo test is a pass, not a proof. It rules out one specific failure mode: a confounder that would have shown up on an account's day-0 behaviour too. It says nothing about a confounder that only touches renewal and never touches login day. That is the real limit of this check, and it is also exactly why Harbor needs a second number.
+A passed placebo test is a pass, not a proof. It rules out one specific failure mode: a confounder that would have shown up on an account's day-0 behaviour too. It says nothing about a confounder that only touches renewal and never touches login day. That is the limit of this check, and it is why Harbor needs a second number.
 
 === step === widget
 ## The E-value: the single number for the write-up
 
 A placebo test either passes or fails. It does not hand you a number you can put in a sentence. For that, you need the E-value.
 
-For an unmeasured confounder to bias Harbor's 1.25, it has to do two things at once: push an account toward taking the call, and push that same account toward renewing, on its own, call or not. Call the strength of each of those two links a risk ratio too. The E-value is the smallest value that risk ratio could take, on both links at once, and still leave zero of the real effect once you account for it.
+For an unmeasured confounder to bias Harbor's 1.25, it has to do two things at once: push an account toward taking the call, and push that same account toward renewing, call or not. Call the strength of each of those two links a risk ratio too. The E-value is the smallest risk ratio, on both links at once, that would leave zero real effect once you account for the confounder.
 
 VanderWeele and Ding's formula turns that question into one line: `E = RR + sqrt(RR * (RR - 1))`, for an RR of 1 or more.
 
@@ -139,13 +139,13 @@ round(e_value(adj_rr), 2)
 #> [1] 1.81
 ```
 
-1.81. Watch what that number does as you let a hypothetical confounder's strength, gamma, climb from 1.0 upward. At each gamma, this is the smallest true risk ratio that could be left once a confounder that strong is fully accounted for.
+The E-value is 1.81. Now let a hypothetical confounder's strength, gamma, climb from 1.0 upward. At each gamma, the line below shows the smallest true risk ratio that could be left once a confounder that strong is accounted for.
 
 ::widget chart-plotter {"data":[{"x":1.0,"y":1.2522},{"x":1.1,"y":1.2419},{"x":1.2,"y":1.2174},{"x":1.3,"y":1.1855},{"x":1.4,"y":1.15},{"x":1.5,"y":1.1131},{"x":1.6,"y":1.0761},{"x":1.7,"y":1.0399},{"x":1.8,"y":1.0049},{"x":1.9,"y":0.9712},{"x":2.0,"y":0.9392},{"x":2.1,"y":0.9086},{"x":2.2,"y":0.8797}],"x":"confounder strength (gamma)","y":"smallest true RR left","geoms":["line"],"code":{"line":"ggplot(df, aes(gamma, rr_floor)) +\n  geom_line(linewidth = 1) +\n  geom_hline(yintercept = 1, linetype = \"dashed\")"}}
 
-The line crosses the dashed line at 1 right around gamma equal to 1.81, the same number the formula gave directly. Below that strength, some of Harbor's 1.25 survives even after accounting for the confounder. At or above it, the confounder alone could explain the entire result away.
+The line crosses the dashed line at 1 right around gamma equal to 1.81, the same number the formula gave directly. Below that strength, some of Harbor's 1.25 survives even after accounting for the confounder. At or above that strength, the confounder alone could explain the entire result away.
 
-So 1.81 is not a probability and it is not a p-value. It is a risk ratio of its own: the weakest confounder, linked that strongly to both the call and renewal, that could still wipe out the whole 1.25. Nothing weaker than that could.
+So 1.81 is not a probability and it is not a p-value. It is a risk ratio: the weakest confounder, linked that strongly to both the call and renewal, that could still wipe out the whole 1.25. Nothing weaker than that could.
 
 === step === quiz
 ## Quick check: what the placebo test and the E-value each tell you
@@ -156,14 +156,14 @@ Harbor's placebo test on day-0 login came back at an adjusted RR of 1.06, and th
 - The placebo test proves Harbor has no unmeasured confounder, since the result came back near 1. ::no
 - The placebo test rules out one specific failure mode, a confounder that works through the call's own timing. The E-value separately bounds how strong any confounder would have to be, on both links, to explain the whole result away. ::ok Exactly. A placebo test only rules out confounders that would show up on an outcome the call could not have touched. The E-value is a separate, formula-driven bound, and the two together cover more ground than either one alone.
 - Together, the two numbers prove that taking the call caused the higher renewal rate. ::no
-- An E-value of 1.81 means the finding is weaker than Harbor hoped, since a bigger E-value signals a shakier result. ::no A placebo test near 1 never proves there is no unmeasured confounder, and it never proves the call caused anything either; it only clears one failure mode. An E-value works the other way round from this answer: a bigger E-value means a confounder has to be stronger to explain the result away, so it signals a more solid finding, not a shakier one.
+- An E-value of 1.81 means the finding is weaker than Harbor hoped, since a bigger E-value signals a shakier result. ::no A placebo test near 1 never proves there is no unmeasured confounder, and it never proves the call caused anything either. It only clears one failure mode. This answer has the E-value backwards: a bigger E-value means a confounder has to be stronger to explain the result away, so a bigger E-value signals a more solid finding, not a shakier one.
 
 === step === concept
 ## Calibrating the E-value: against what was measured, and against the interval
 
-1.81 only means something once you compare it against something real. Harbor has two things to compare it against: the strongest confounder it actually measured, and its own confidence interval.
+1.81 only means something once you compare it against something real. Harbor has two things to compare it against: the strongest confounder it measured, and its confidence interval.
 
-Start with lead score, the strongest of the two variables Harbor recorded. Split accounts into a high lead-score group and a low one, and look at how far apart their renewal rates sit on their own, with no adjustment at all.
+Start with lead score, the strongest of the two variables Harbor recorded. Split accounts into a high lead-score group and a low one, and look at how far apart their renewal rates sit, with no adjustment.
 
 ```r
 # Lead score split into a high half and a low half, and the same E-value formula run on the adjusted RR's own confidence interval
@@ -175,38 +175,38 @@ round(c(lead_score_RR = lead_rr, e_value_ci_bound = e_value(adj_ci_lo)), 2)
 #>             1.34             1.61 
 ```
 
-Lead score, the strongest thing Harbor actually measured, carries a risk ratio of about 1.34 with renewal on its own. The confounder the E-value is asking about would need to be stronger than that, 1.81, to explain the whole result away. So 1.81 is a real ask, not a small one.
+Lead score, the strongest thing Harbor measured, carries an unadjusted risk ratio of about 1.34 with renewal. A confounder would need a risk ratio of 1.81 to explain the whole result away, which is stronger than lead score's 1.34. So 1.81 is a real ask, not a small one.
 
 Now run the same formula on the confidence interval instead of the point estimate. 1.17, the lower bound of the 95% CI, is the smallest adjusted RR Harbor's data is still consistent with. Feed that into the E-value formula and you get 1.61, not 1.81.
 
-1.61 is smaller than 1.81 because 1.17 is a smaller risk ratio than 1.25 to begin with, and a smaller risk ratio always has a smaller E-value. So the confidence interval's own E-value tells you something the point estimate's E-value does not: how strong a confounder would have to be before Harbor's result stopped being statistically significant at all, rather than before it vanished completely. 1.61 is still above the 1.34 lead score carries, so even that weaker bar holds up against the strongest thing Harbor measured. But it is a weaker bar than 1.81, and a write-up that only quotes 1.81 is quietly hiding that.
+1.61 is smaller than 1.81 because 1.17 is a smaller risk ratio than 1.25, and a smaller risk ratio always has a smaller E-value. So the confidence interval's E-value tells you something the point estimate's E-value does not: how strong a confounder would have to be before Harbor's result stopped being statistically significant, rather than before it vanished. 1.61 is still above the 1.34 lead score carries, so even that weaker bar holds up against the strongest thing Harbor measured. But 1.61 is a weaker bar than 1.81, and a write-up that only quotes 1.81 is quietly hiding that.
 
 === step === concept
 ## Putting it together: what goes in Harbor's write-up
 
 ::prose-only the synthesis restates steps 3, 4 and 6 in one place; nothing new is shown
 
-Three numbers, each guarding against a different failure.
+Three numbers each guard against a different failure.
 
-Accounts that took the setup call renewed at a 25% higher adjusted rate, a risk ratio of 1.25 after controlling for seats and lead score. A placebo check on day-0 login, an outcome the call could not have touched, showed no gap, an adjusted RR of 1.06. And an unmeasured confounder would need a risk ratio of 1.81 on both the call and renewal to explain the whole 1.25 away, or only 1.61 to erase its statistical significance.
+Accounts that took the setup call renewed at a 25% higher adjusted rate, a risk ratio of 1.25 after controlling for seats and lead score. A placebo check on day-0 login, an outcome the call could not have touched, showed no gap, an adjusted RR of 1.06. And an unmeasured confounder would need a risk ratio of 1.81 on both the call and renewal to explain the whole 1.25 away, or only 1.61 to erase the result's statistical significance.
 
-Each number does a different job. The placebo test checks one specific way the adjustment could be fooled. The point-estimate E-value says how big a confounder the whole effect can absorb. The CI-bound E-value says how big a confounder the result's significance alone can absorb, which is always the smaller, more cautious number of the two. Quoting any one of the three alone tells only part of the story.
+The placebo test checks one specific way the adjustment could be fooled. The point-estimate E-value says how big a confounder the whole effect can absorb. The CI-bound E-value says how big a confounder the result's significance alone can absorb, which is always the smaller, more cautious number of the two. Quoting any one of the three tells only part of the story.
 
 === step === quiz
 ## Quick check: judging a second company's finding
 
-Meridian, a subscription news app, ran the same three checks on an onboarding email. Its adjusted risk ratio for 12-month renewal was 1.40, and its E-value came out at 2.15. But a placebo test, run on whether a reader opened the app on signup day itself, before the email could have reached anyone, came back with a risk ratio of 1.24, well above 1. Is Meridian's finding solid or fragile?
+Meridian, a subscription news app, ran the same three checks on an onboarding email. Its adjusted risk ratio for 12-month renewal was 1.40, and its E-value came out at 2.15. But a placebo test, run on whether a reader opened the app on signup day, before the email could have reached anyone, came back with a risk ratio of 1.24, well above 1. Is Meridian's finding solid or fragile?
 
 ::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
 - Solid, because an E-value of 2.15 clears Harbor's own bar of 1.81 by a wide margin. ::no
 - Solid, because the adjusted RR of 1.40 is bigger than Harbor's 1.25, so the effect is stronger. ::no
-- Fragile, because the placebo test did not come back near 1, which means something the adjustment did not catch is still driving part of both who gets the email and who renews, whatever the E-value says. ::ok Exactly. A large E-value cannot rescue a failed placebo test. The placebo result says something other than the email is still pushing both the email send and the renewal, uncaught by the adjustment, so the 1.40 estimate cannot be trusted as the email's own effect.
-- Fragile, but only because 1.40 is itself too small a risk ratio to trust. ::no A placebo test that comes back well above 1 is a failed test. It means the adjustment left something uncaught, and no E-value, however large, changes that. A bigger adjusted RR or a bigger E-value makes a finding look more impressive, never more trustworthy, once the placebo test itself has already failed.
+- Fragile, because the placebo test did not come back near 1, which means something the adjustment did not catch is still driving part of both who gets the email and who renews, whatever the E-value says. ::ok Exactly. A large E-value cannot rescue a failed placebo test. The placebo result says something other than the email is still pushing both the email send and the renewal, and the adjustment did not catch it, so the 1.40 estimate cannot be trusted as the email's effect.
+- Fragile, but only because 1.40 is itself too small a risk ratio to trust. ::no A placebo test that comes back well above 1 is a failed test. It means the adjustment left something uncaught, and no E-value, however large, changes that. A bigger adjusted RR or a bigger E-value makes a finding look more impressive, never more trustworthy, once the placebo test has failed.
 
 === step === tryit
 ## Your turn: compute both E-values for a new result
 
-Doyle, a meal-kit subscription service, adjusts for order frequency and signup channel and gets a risk ratio of 1.30 for 12-month renewal, with a 95% confidence interval of 0.93 to 1.82. Compute the E-value for the point estimate, then for the bound of that interval closest to 1. That bound is below 1, so flip it to 1 divided by itself before the formula applies.
+Doyle, a meal-kit subscription service, adjusts for order frequency and signup channel and gets a risk ratio of 1.30 for 12-month renewal, with a 95% confidence interval of 0.93 to 1.82. Compute the E-value for the point estimate, then for the bound of that interval closest to 1. That bound is below 1, so flip it to 1 divided by the bound before the formula applies.
 
 ```r
 # Doyle's adjusted risk ratio and its 95% confidence interval
@@ -234,7 +234,7 @@ round(e_value_ci, 2)
 #> [1] 1.36
 ```
 
-0.93 is a risk ratio below 1, and the E-value formula only takes risk ratios of 1 or more. Flipping it to 1 divided by itself, 1.08, puts it back on the same scale the formula expects, and the rest of the computation runs exactly as before.
+0.93 is a risk ratio below 1, and the E-value formula only takes risk ratios of 1 or more. Flipping it to 1 divided by 0.93, which is 1.08, puts it on the scale the formula expects, and the rest of the computation runs as before.
 
 === step === concept
 ## References
@@ -256,4 +256,4 @@ You took an adjusted result, 1.25, and put it through two checks before trusting
 - A placebo test on day-0 login, an outcome the call could not have caused, came back at an adjusted RR of 1.06, near null. That is a pass, not a proof: it rules out confounders that would show up on login day too, and nothing else.
 - The E-value formula, applied to 1.25, says an unmeasured confounder needs a risk ratio of 1.81 on both the call and renewal to explain the whole result away. Applied to the confidence interval's lower bound of 1.17 instead, it says only 1.61 to erase the result's statistical significance.
 
-Harbor's write-up carries both the placebo result and both E-values, not just the adjusted RR on its own. That is what turns "we adjusted for what we had" into a claim a reader can actually weigh.
+Harbor's write-up carries both the placebo result and both E-values, not just the adjusted RR. Together they turn "we adjusted for what we had" into a claim a reader can weigh.
