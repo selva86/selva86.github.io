@@ -47,7 +47,7 @@ The pooled estimate built as an inverse-variance weighted mean, computed by hand
 
 Between-study variation quantified rather than eyeballed: Q, tau-squared and I-squared each computed by hand and interpreted for what they measure, with the warning that I-squared is a proportion rather than an amount and can be large in a set of studies that all agree closely. Then meta-regression as the follow-up question, regressing the study effect on a study-level covariate such as dose or year, with the aggregation trap flagged, since a study-level relationship is not a patient-level one. Why few studies means a meta-regression that cannot support more than one covariate.
 
-Lesson 3 is coming soon.
+[Start Lesson 3: Heterogeneity and what explains it](Heterogeneity-and-What-Explains-It.html)
 
 ### Lesson 4: Reading a forest plot and a funnel plot
 
