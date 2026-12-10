@@ -35,7 +35,7 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 Four correlated outcomes on the same subjects, and why four separate t-tests are both a multiplicity problem and a waste, since they discard the correlation that carries information. MANOVA is built as one test on all four jointly, with the between and within covariance matrices computed by hand on a small example so the test statistic has a visible origin. The case that justifies it, where no single outcome is significant alone but the joint test is, is simulated. Discriminant analysis and canonical correlation then arrive as the two natural follow-up questions.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: Several outcomes at once](Several-Outcomes-at-Once.html)
 
 ### Lesson 2: PCA and factor analysis are not the same question
 
