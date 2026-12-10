@@ -7,7 +7,7 @@ post_type: "LESSON"
 curriculum_id: "3.50.1"
 webr: true
 mathjax: false
-lesson_access: "pro"
+lesson_access: "free"
 course_id: "pds-sensitivity"
 course_title: "Experiment Sensitivity"
 course_lesson: "1"

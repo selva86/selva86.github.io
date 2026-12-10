@@ -7,7 +7,7 @@ post_type: "LESSON"
 curriculum_id: "3.90.1"
 webr: true
 mathjax: false
-lesson_access: "pro"
+lesson_access: "free"
 course_id: "pds-longterm"
 course_title: "Long-Term Effects"
 course_lesson: "1"
