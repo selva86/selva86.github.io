@@ -7,7 +7,7 @@ post_type: "LESSON"
 curriculum_id: "3.10.5"
 webr: true
 mathjax: false
-lesson_access: "free"
+lesson_access: "pro"
 course_id: "pds-sense"
 course_title: "Product Sense and Metric Diagnosis"
 course_lesson: "5"

@@ -176,31 +176,54 @@ def _title_rule(slug):
             'retitle it. ' % t) if t else ''
 
 def curriculum_access(slug):
-    """The owner's access value for `slug`, derived from Plans/lessons-curriculum.md.
+    """The owner's access value for `slug`. Returns (access, why), or ('', '') with no rule.
 
-    Returns (access, why) or ('', '') when the slug's track has no explicit rule.
+    ONE rule, every track (owner, 2026-12-10):
 
-    The value is fully determined by two things already written down: the
-    course header's `[roadmap SS N]` tag and the lesson's position in that
-    course's numbered arc. Deriving it inside a worker, which is what
-    write-lesson/SKILL.md used to do, means a money-gate depends on an LLM
-    reading a table correctly; it got the OLD rule and would have published
-    section 3 lesson 1 as pro, which also makes www/roadmap-role.js lie.
+        New to R (foundations) is free in full. On every paid track, roadmap
+        section 1 gives its first TWO lessons away and every later section
+        gives its first ONE. Everything else is pro.
+
+    Two already-written-down facts decide it, so nothing here is a judgment
+    call:
+
+      * the lesson's position in its course's numbered arc, from the
+        hand-curated Plans/lessons-curriculum.md, and
+      * which roadmap section that course sits in, from
+        build_lessons_tracker.COURSE_ROADMAP -- the SAME table that stamps
+        `roadmap` into courses.json, so the money-gate and the catalog the
+        reader sees cannot drift apart.
+
+    Do NOT go back to the `[roadmap SS N]` tag in the markdown header for the
+    section number, which is what this did until 2026-12-10. That tag is
+    missing on all 17 da-* and nr-* courses, so the whole Data Analyst and
+    New to R tracks parsed as section 0; and ds-boosting's tag carries a prose
+    note the header regex cannot match, which silently attributed its lessons
+    to section 3. COURSE_ROADMAP covers all 83 courses.
+
+    A section holding two courses (ds 4, ds 16, researcher 4, where a legacy
+    standalone free course is surfaced beside the track's own) gives a free
+    lesson 1 to EACH, because `pos` is a position in a course arc, not a row
+    on the merged page. That reproduces what is live and keeps those legacy
+    free courses free. Narrowing it to one row per section is the owner's
+    call, not this function's.
+
+    Deriving this inside a worker, which write-lesson/SKILL.md used to do,
+    means a money-gate depends on an LLM reading a table correctly; it got the
+    OLD rule and would have published section 3 lesson 1 as pro, which also
+    makes www/roadmap-role.js lie.
     """
     import re
     path = os.path.join(ROOT, 'Plans', 'lessons-curriculum.md')
-    track, section, pos = '', 0, 0
+    course, pos = '', 0
     try:
         with open(path, encoding='utf-8') as f:
             for line in f:
-                h = re.match(r'##\s+(\S+)\s+\((.*)\)\s*(?:\[roadmap\s+\S*?(\d+)\])?\s*$',
-                             line.strip())
+                # Course id only. Deliberately does not require the line to END
+                # after the meta parens, which is what broke on ds-boosting.
+                h = re.match(r'##\s+(\S+)\s+\(', line)
                 if h:
-                    meta = h.group(2)
-                    mt = re.search(r'track:\s*([A-Za-z0-9_-]+)', meta)
-                    track = mt.group(1) if mt else ''
-                    section = int(h.group(3)) if h.group(3) else 0
-                    pos = 0
+                    course, pos = h.group(1), 0
                     continue
                 m = re.match(r'\s*(\d+)\.\s+' + re.escape(slug) + r'\s+-', line)
                 if m:
@@ -208,44 +231,30 @@ def curriculum_access(slug):
                     break
     except OSError:
         return '', ''
-    if not pos or not track:
+    if not pos or not course:
         return '', ''
-    if track == 'researcher':
-        free_upto = 2 if section == 1 else 1
-        access = 'free' if pos <= free_upto else 'pro'
-        return access, ('researcher track, roadmap section %d, lesson %d; the owner rule of '
-                        '2026-11-17 makes section 1 lessons 1-2 free and every later '
-                        "section's lesson 1 free, everything else pro" % (section, pos))
-    if track == 'product-ds':
-        # Two owner rules live side by side on this track.
-        #   1. Section 1 is free IN FULL. That is the old site-wide rule
-        #      (CLAUDE.md section 6) and it matches S(1, true, ...) in
-        #      www/roadmap-curriculum.js.
-        #   2. A section listed in FREE_OPENER gives its lesson 1 away. That is
-        #      the free-opener rule of 2026-11-17, already live on the
-        #      researcher track.
-        # Section 10 was opened on 2026-12-10 at the owner's word and sections 2
-        # to 9 followed the same day, so every section of this track now has a
-        # free opener and www/roadmap-role.js's published line "The first
-        # lesson of every section is free" is true here. Any number missing
-        # from FREE_OPENER is a section where that line would lie. Keep the
-        # set in step with the
-        # committed frontmatter: a disagreement here does not change what the
-        # edge serves today, but it is what the next regeneration of a lesson
-        # would be told to write.
-        FREE_OPENER = {2, 3, 4, 5, 6, 7, 8, 9, 10}
-        if section == 1:
-            return 'free', ('product-ds track, roadmap section 1, lesson %d; section 1 is '
-                            'free in full' % pos)
-        if pos == 1 and section in FREE_OPENER:
-            return 'free', ('product-ds track, roadmap section %d, lesson 1; the owner opened '
-                            "this section's first lesson, so it is the free opener" % section)
-        return 'pro', ('product-ds track, roadmap section %d, lesson %d; past section 1 only a '
-                       "listed section's lesson 1 is free and this is not one" % (section, pos))
-    # A track with no rule here returns nothing, which lets the WORKER choose
-    # lesson_access. That is exactly what the owner rule forbids, so every new
-    # track needs a branch above before its first batch runs.
-    return '', ''
+    try:
+        from build_lessons_tracker import COURSE_ROADMAP
+    except Exception:
+        return '', ''
+    node = COURSE_ROADMAP.get(course) or {}
+    track, section = node.get('track', ''), node.get('section') or 0
+    if not track or not section:
+        # A course with no roadmap seat has no section, so the rule has nothing
+        # to say and the WORKER would choose lesson_access, which the owner
+        # rule forbids. Give the course a COURSE_ROADMAP entry before its first
+        # batch run.
+        return '', ''
+    if track == 'foundations':
+        return 'free', ('foundations track (New to R), course %s, lesson %d; New to R is free in '
+                        'full, which is what allFree does in www/roadmap-role.js' % (course, pos))
+    free_upto = 2 if section == 1 else 1
+    if pos <= free_upto:
+        return 'free', ('%s track, roadmap section %d, course %s, lesson %d; section 1 gives its '
+                        'first two lessons away and every later section its first one'
+                        % (track, section, course, pos))
+    return 'pro', ('%s track, roadmap section %d, course %s, lesson %d; the first %d of the '
+                   'section is all that is free' % (track, section, course, pos, free_upto))
 
 
 def _access_rule(slug):
