@@ -1,0 +1,455 @@
+---
+title: "Multivariate Measurement and Missing Data Lesson 3: Does your scale measure anything?"
+description: "Compute Cronbach's alpha from an item covariance matrix, then see why it climbs with item count alone and still hides a scale measuring two different things."
+keywords: "Cronbach's alpha, scale reliability, item-total correlation, construct validity, internal consistency, item covariance matrix, criterion validity, reliability vs validity, survey scale validation, psychometrics in R"
+mathjax: false
+webr: true
+curriculum_id: "4.150.3"
+post_type: "LESSON"
+course_id: "res-multivariate"
+course_title: "Multivariate Measurement and Missing Data"
+course_lesson: "3"
+course_total: "7"
+course_landing: "Multivariate-Measurement-and-Missing-Data-Course.html"
+course_next: "Fitting-a-Model-of-How-Things-Relate.html"
+course_prev: "PCA-and-Factor-Analysis-Are-Not-the-Same-Question.html"
+lesson_access: "pro"
+catalog_blurb: "Compute Cronbach's alpha by hand and learn what it cannot tell you."
+---
+{% raw %}
+<!-- md2lesson:generated -->
+
+<section class="lesson-step" data-step="1" data-step-type="cover">
+<h2>Does your scale measure anything?</h2>
+
+<p>Today let's understand how to tell whether a survey scale is really measuring one real thing, using a dashboard usability rating as the running example.</p>
+
+<p>Lumen Analytics just shipped a new dashboard, and wants to know if people actually find it usable. So it asks 150 users to rate six things about it, each from 1 to 5: how easy it is, how fast it feels, how clear the layout is, how confident they feel using it, how easy it is to navigate, and how good it looks visually.</p>
+
+<p>Look at how those six ratings move together across the 150 users.</p>
+<div class="lesson-widget" data-widget-type="correlation-heatmap" data-widget-config='{"vars":["ease","speed","clarity","confidence","navigation","visual"],"matrix":[[1,0.59,0.52,0.53,0.5,0.14],[0.59,1,0.42,0.49,0.49,0.2],[0.52,0.42,1,0.43,0.44,0.11],[0.53,0.49,0.43,1,0.3,0.13],[0.5,0.49,0.44,0.3,1,0.03],[0.14,0.2,0.11,0.13,0.03,1]]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Ease, speed, clarity, confidence and navigation move together, correlating .30 to .59 with each other. But visual barely moves with any of them, from only .03 to .20.</p>
+</section>
+
+<section class="lesson-step" data-step="2" data-step-type="concept">
+<h2>Reliability and validity are two different questions</h2>
+
+<p>Before going any further, it helps to pull apart two questions that get mixed together constantly: is Lumen's new scale reliable, and is it valid?</p>
+
+<p>Reliability asks whether the scale gives a consistent score. If Lumen handed the same six questions to the same 150 users again next week, would each of them land close to the same score as before?</p>
+
+<p>Validity asks something different. It asks whether that score is actually usability, and not something else entirely, like how familiar a user already is with dashboards in general.</p>
+
+<p>So a scale can be reliable without being valid. It could hand back the exact same score to the exact same person every single time, and that score could still be measuring the wrong thing. Each question needs its own kind of evidence, and Lumen's six items supply both kinds, one at a time, starting with reliability.</p>
+</section>
+
+<section class="lesson-step" data-step="3" data-step-type="concept">
+<h2>A scale built from a known truth, including one weak item</h2>
+
+<p>To check whether Lumen's numbers can be trusted, it helps to start from a version of the data where the truth is already known. So picture each of the 150 users carrying one real usability score, sitting inside them, that no survey question can see directly.</p>
+
+<p>Each of the six items is built from that one real score, but not equally well. Ease tracks it at a loading of .80, speed at .75, clarity at .68, confidence at .60 and navigation at .57. Visual tracks it at only .12.</p>
+
+<p>A loading is how strongly an item responds to the real score behind it. Square the loading and you get the share of that item's own variance tied to the real score: visual's .12 squared is about .01, so only about 1% of whatever visual varies on has anything to do with usability. The rest is just visual's own noise.</p>
+
+<p>Press Run to build the 150 users and look at the first four of them, across all six items.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Simulate Lumen Analytics' 150 users on a 6-item scale built from one true usability score
+set.seed(403)
+n &lt;- 150
+usability &lt;- rnorm(n)
+
+item_from_loading &lt;- function(loading) {
+  3 + 0.7 * (loading * usability + sqrt(1 - loading^2) * rnorm(n))
+}
+
+ease       &lt;- item_from_loading(0.80)
+speed      &lt;- item_from_loading(0.75)
+clarity    &lt;- item_from_loading(0.68)
+confidence &lt;- item_from_loading(0.60)
+navigation &lt;- item_from_loading(0.57)
+visual     &lt;- item_from_loading(0.12)
+
+scale_data &lt;- data.frame(ease, speed, clarity, confidence, navigation, visual)
+round(head(scale_data, 4), 2)
+#&gt;   ease speed clarity confidence navigation visual
+#&gt; 1 3.01  2.23    3.45       2.18       2.28   2.90
+#&gt; 2 1.67  1.76    2.96       2.16       3.30   2.34
+#&gt; 3 2.72  1.99    2.57       3.01       3.38   2.05
+#&gt; 4 3.19  3.66    3.60       3.32       2.47   3.28</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Each row is one user's six answers, and <code>usability</code> is the one real score behind every one of them, built in on purpose so every number computed from here on can be checked against something known.</p>
+</section>
+
+<section class="lesson-step" data-step="4" data-step-type="concept">
+<h2>Cronbach's alpha, computed from the item covariance matrix</h2>
+
+<p>Now for the number that is supposed to say whether these six items hang together: Cronbach's alpha. It starts from the item covariance matrix, which carries each item's own variance on the diagonal and how every pair of items varies together everywhere else.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compute Cronbach's alpha from the item covariance matrix, by hand
+item_cov &lt;- cov(scale_data)
+round(item_cov, 3)
+#&gt;             ease speed clarity confidence navigation visual
+#&gt; ease       0.458 0.293   0.225      0.242      0.239  0.064
+#&gt; speed      0.293 0.537   0.200      0.243      0.255  0.101
+#&gt; clarity    0.225 0.200   0.416      0.188      0.200  0.050
+#&gt; confidence 0.242 0.243   0.188      0.457      0.144  0.062
+#&gt; navigation 0.239 0.255   0.200      0.144      0.498  0.016
+#&gt; visual     0.064 0.101   0.050      0.062      0.016  0.485
+
+item_var_sum &lt;- sum(diag(item_cov))   # each item's own variance, added up
+total_var    &lt;- sum(item_cov)         # the total score's variance, every cell added up
+k            &lt;- ncol(scale_data)      # number of items
+
+round(item_var_sum, 3)
+#&gt; [1] 2.85
+round(total_var, 3)
+#&gt; [1] 7.892
+
+alpha &lt;- (k / (k - 1)) * (1 - item_var_sum / total_var)
+round(alpha, 3)
+#&gt; [1] 0.767</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Read the diagonal first: each item's own variance, from .416 for clarity up to .537 for speed. Add all six and you get 2.85, which is how much the six items would vary if none of them shared anything with each other at all.</p>
+
+<p>The total score's variance works differently. Add up every single cell in that matrix, not just the diagonal, and you get 7.892. That total includes the diagonal's 2.85 plus every pairwise covariance, so it only grows past 2.85 to the extent that the items actually move together.</p>
+
+<p>Alpha compares the two. With <code>k</code> items, alpha equals k over (k minus 1), times one minus the item variances divided by the total variance. For Lumen's six items that is (6/5) times (1 minus 2.85/7.892), which comes out to .767.</p>
+
+<p>What .767 says is this: about 77% of the total score's variance is a signal shared across the six items, not any one item's own private noise. That shared signal is the closest thing to "usability" these six numbers can see on their own.</p>
+
+<p>That exact same formula gets reused on several other versions of the scale, so wrap it once in a function instead of retyping it each time.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Wrap the same formula in a function, to reuse on other versions of the scale
+cronbach_alpha &lt;- function(df) {
+  k &lt;- ncol(df)
+  (k / (k - 1)) * (1 - sum(diag(cov(df))) / sum(cov(df)))
+}
+round(cronbach_alpha(scale_data), 3)
+#&gt; [1] 0.767</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Same answer, .767, now coming out of a function this lesson will keep calling.</p>
+
+<div class="callout callout-insight"><div class="callout-label">Key Insight</div><div class="callout-body">Alpha is a statement about shared variance, nothing more. It never checks whether that shared signal is the right thing to be measuring, only how much of it there is.</div></div>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>Alpha rises with the number of items, not their quality</h2>
+
+<p>Here is the first place that shared-variance number can mislead you. Picture a much weaker version of a scale: 20 items, each barely related to the real score behind it, at a loading of only .30. Any two of those 20 items correlate about .08 with each other, about as weak a relationship as a researcher would still bother calling real.</p>
+
+<p>Build the first 4 of those items, compute alpha, then do the same at 8, 12 and 20 items, using nothing but more of the exact same weak items.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Build a much weaker scale: 20 items, each correlating only about .08 with every other item
+set.seed(405)
+n_weak &lt;- 150
+true_score &lt;- rnorm(n_weak)
+weak_loading &lt;- 0.30
+
+weak_items &lt;- sapply(1:20, function(i) {
+  weak_loading * true_score + sqrt(1 - weak_loading^2) * rnorm(n_weak)
+})
+
+round(cor(weak_items[, 1], weak_items[, 2]), 2)
+#&gt; [1] 0.08
+
+alpha_at_k &lt;- function(k) cronbach_alpha(as.data.frame(weak_items[, 1:k]))
+
+item_counts &lt;- c(4, 8, 12, 20)
+alphas &lt;- sapply(item_counts, alpha_at_k)
+names(alphas) &lt;- item_counts
+round(alphas, 3)
+#&gt;     4     8    12    20 
+#&gt; 0.197 0.387 0.536 0.674 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>See how alpha climbs as the item count grows.</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":4,"y":0.197},{"x":8,"y":0.387},{"x":12,"y":0.536},{"x":20,"y":0.674}],"geoms":["line","point"],"x":"item_count","y":"alpha"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Alpha climbs from .197 at 4 items, to .387 at 8, to .536 at 12, to .674 at 20, even though not one single item got any better at measuring anything. The only thing that changed between each version is how many of these equally weak items got added.</p>
+
+<p>That climb is the whole limitation. Length alone raises alpha, regardless of whether the items are any good. A twenty-item scale built out of junk can out-alpha a well-built six-item scale, just by being longer.</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="quiz" data-gate="1">
+<h2>Quick check: what a climbing alpha actually tells you</h2>
+
+<p>Lumen's real 6-item scale reaches alpha .767. The hypothetical 20-item scale built from items loading only .30 each reaches alpha .674.</p>
+<section class="exercise" data-exercise-id="Does-Your-Scale-Measure-Anything-step6" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Lumen's lower alpha, .767 against the weak scale's .674, must mean Lumen's six items are worse at measuring usability than the weak scale's twenty items</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Alpha estimates how much of the total score's variance comes from a signal shared across items. The weak scale's climb from .197 to .674 came only from adding more items at the same loading, not from any item measuring usability any better, so item count alone can never rank how well two scales measure something</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Alpha can never be compared across two scales that have different numbers of items at all</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">The weak scale's climb to .674 proves it is the more valid scale</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. Alpha is a share of shared variance, and that share grows with item count on its own. Lumen's .767 on six items still beats the weak scale's .674 on twenty, even though alpha alone never tells you which scale's items are actually better.</div><div class="lesson-qfb lesson-qfb-no">Alpha never speaks to validity. It only estimates how much of a score's variance is a signal shared across items, and that share climbs with item count on its own, exactly as it did here. Whether that shared signal is the right thing to measure is a separate question, one these twenty items never answer.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="concept">
+<h2>A high alpha is consistent with measuring two different things</h2>
+
+<p>Here is the second limitation, and it is sharper than the first, because nothing about a single number like .788 would warn you about it.</p>
+
+<p>Picture a bundled version of Lumen's scale: three usability items, ease, speed and clarity, loading .82, .78 and .70 on the real usability score, plus three completely different items about the support chat, wait time, how clear the agent's answer was, and whether the problem actually got solved, loading .80, .75 and .68 on a real support-quality score. The two real scores behind them are themselves correlated at .50, since a user having a rough day probably rates both a little lower.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Build a hypothetical bundled scale: 3 usability items plus 3 unrelated support-chat items
+set.seed(402)
+n_bundled &lt;- 150
+true_usability &lt;- rnorm(n_bundled)
+true_support   &lt;- 0.50 * true_usability + sqrt(1 - 0.50^2) * rnorm(n_bundled)
+
+bundle_from_loading &lt;- function(loading, true_score) {
+  3 + 0.7 * (loading * true_score + sqrt(1 - loading^2) * rnorm(n_bundled))
+}
+
+bundled &lt;- data.frame(
+  ease    = bundle_from_loading(0.82, true_usability),
+  speed   = bundle_from_loading(0.78, true_usability),
+  clarity = bundle_from_loading(0.70, true_usability),
+  wait    = bundle_from_loading(0.80, true_support),
+  clear   = bundle_from_loading(0.75, true_support),
+  solve   = bundle_from_loading(0.68, true_support)
+)
+
+round(cronbach_alpha(bundled), 3)
+#&gt; [1] 0.788</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Alpha reaches .788, a number most teams would wave through without a second look.</p>
+
+<p>But look at how the six items actually move together.</p>
+<div class="lesson-widget" data-widget-type="correlation-heatmap" data-widget-config='{"vars":["ease","speed","clarity","wait","clear","solve"],"matrix":[[1,0.59,0.61,0.27,0.35,0.3],[0.59,1,0.5,0.24,0.32,0.2],[0.61,0.5,1,0.2,0.24,0.3],[0.27,0.24,0.2,1,0.62,0.53],[0.35,0.32,0.24,0.62,1,0.48],[0.3,0.2,0.3,0.53,0.48,1]]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Ease, speed and clarity correlate .50 to .61 with each other. Wait, clear and solve correlate .48 to .62 with each other. But a usability item and a support item correlate only .20 to .35 with each other, a visible split between two blocks that one alpha number never shows.</p>
+
+<div class="callout callout-insight"><div class="callout-label">Key Insight</div><div class="callout-body">A high alpha only says the items share some signal strongly enough. It never confirms there is just one signal to share.</div></div>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>What reliability cannot tell you</h2>
+
+<p>So alpha has now shown two honest limitations: it rises with item count alone, and a high value tolerates a scale that is secretly measuring two different things. Both of those came from inside the six items themselves.</p>
+
+<p>That is really the whole boundary of what alpha, or any number computed only from the items, can ever tell you. It checks whether the items hang together. It has no way to check what they are hanging together on.</p>
+
+<p>Answering that needs evidence from outside the item set: how each item relates to the rest of the scale, how the total score relates to something it should actually predict, and what to do about an item that is dragging the whole scale down.</p>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="concept">
+<h2>Testing the scale against an outside criterion</h2>
+
+<p>Start with the most direct outside check there is: does Lumen's usability score actually predict something real?</p>
+
+<p>An easier dashboard should mean fewer support tickets the following week. So that is something usability ought to predict, and it comes from completely outside the six survey items.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Generate next week's support ticket counts and test whether the score predicts them
+set.seed(404)
+tickets &lt;- pmax(0, round(3 - 0.5 * usability + rnorm(n, sd = 1.1)))
+
+total_score &lt;- rowSums(scale_data)
+criterion_r &lt;- cor(total_score, tickets)
+round(criterion_r, 3)
+#&gt; [1] -0.405</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The correlation comes out to -.405, a moderate negative relationship: the higher a user's usability score, the fewer tickets they tend to file the following week.</p>
+
+<p>This is not proof. A single correlation never is. But it is exactly the kind of evidence validity needs, because it checks the score against something outside the survey altogether, not against more of the same six items.</p>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="concept">
+<h2>The item-total correlation: a cutoff for a weak item</h2>
+
+<p>Now check the items against each other one more time, but differently: correlate each item against the sum of the other five.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Correlate each item against the sum of the other five
+item_total_r &lt;- sapply(names(scale_data), function(item) {
+  other_items &lt;- scale_data[setdiff(names(scale_data), item)]
+  cor(scale_data[[item]], rowSums(other_items))
+})
+round(item_total_r, 2)
+#&gt;       ease      speed    clarity confidence navigation     visual 
+#&gt;       0.68       0.66       0.56       0.55       0.51       0.16 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Ease, speed, clarity, confidence and navigation cluster between .51 and .68. Visual sits far below the rest, at .16.</p>
+<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["item","item-total r","flag"],"rows":[["ease",0.68,"within range"],["speed",0.66,"within range"],["clarity",0.56,"within range"],["confidence",0.55,"within range"],["navigation",0.51,"within range"],["visual",0.16,"below .30 cutoff"]],"formats":{"item-total r":"1dp"},"title":"Item-total correlation for each of the six items","note":"A common rule flags anything under about .30 as a candidate to cut or rewrite."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>A common rule of thumb flags anything under about .30 as a candidate to cut or rewrite. Visual clears that bar by a wide margin, on the wrong side.</p>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>Dropping the weak item and recomputing alpha</h2>
+
+<p>Visual's item-total correlation was already the warning sign. Now see what dropping it does to alpha itself.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Drop the weak item and recompute alpha on the remaining five
+reduced_data &lt;- scale_data[, setdiff(names(scale_data), &quot;visual&quot;)]
+round(cronbach_alpha(reduced_data), 3)
+#&gt; [1] 0.817
+
+c(six_items = round(cronbach_alpha(scale_data), 3), five_items = round(cronbach_alpha(reduced_data), 3))
+#&gt;  six_items five_items 
+#&gt;      0.767      0.817 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Alpha rises from .767 on six items to .817 on five, even though the scale just lost an item. That is the opposite of the length effect seen with the weak items: there, adding more weak items raised alpha. Here, removing one weak item raised it too, because visual's low item-total correlation had been pulling the shared signal down by more than losing one item costs through length alone.</p>
+
+<p>In practice, that leaves three honest choices for an item like visual: cut it, rewrite it and test it again, or treat it as measuring something else entirely, the way the bundled scale showed is possible.</p>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="quiz" data-gate="1">
+<h2>Quick check: when a high alpha hides a real problem</h2>
+
+<p>A 100-item scale reports alpha = .90. Each item correlates only .29 with the shared signal behind the scale, meaning each one explains under 9% of its own variance that way. A correlation heatmap of all 100 items shows them splitting into several distinct blocks.</p>
+<section class="exercise" data-exercise-id="Does-Your-Scale-Measure-Anything-step12" data-grade-mode="self-check" data-difficulty="advanced">
+<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">An alpha of .90 on its own already proves this is an excellent, valid scale</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">This alpha mainly reflects the item count, not the quality of any one item or a single construct (the one real thing a set of items is supposed to measure), so a high value here says nothing about whether the scale measures one thing well</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">The blocks visible in the correlation heatmap do not matter once alpha itself confirms the items belong together</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Such a high alpha alongside such weak items must mean the loadings were miscalculated</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. A hundred items at this loading will push alpha up from item count alone, the same way the twenty-item scale's alpha climbed. The visible blocks in the heatmap are the multidimensionality limitation showing up directly: a high alpha tolerating a scale that may be measuring more than one thing.</div><div class="lesson-qfb lesson-qfb-no">A high alpha like this is fully consistent with weak items, since alpha climbs with item count on its own, the way the twenty-item scale did. It is also fully consistent with a scale secretly measuring several different things, the way the bundled scale did. Neither limitation is a sign of a miscalculation. Both are honest properties of alpha itself.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="tryit" data-gate="1">
+<h2>Your turn: drop the weak item and recompute alpha</h2>
+
+<p>Reproduce the item-total correlations for these six items, find the item with the lowest one, drop it, and recompute alpha.</p>
+<section class="exercise" data-exercise-id="Does-Your-Scale-Measure-Anything-step13" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-tryit" data-check-regex="names[(]item_total_r[)]\s*[[]\s*which\.min[(]item_total_r[)]\s*\]"><textarea class="lesson-tryit-input" spellcheck="false"># Find the item with the lowest item-total correlation, drop it, and recompute alpha
+item_total_r &lt;- sapply(names(scale_data), function(item) {
+  other_items &lt;- scale_data[setdiff(names(scale_data), item)]
+  cor(scale_data[[item]], rowSums(other_items))
+})
+
+weakest_item &lt;- NA
+reduced_data &lt;- scale_data[, setdiff(names(scale_data), weakest_item)]
+round(cronbach_alpha(reduced_data), 3)
+#&gt; [1] 0.767</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: visual has the smallest item-total correlation, .16, so dropping it raises alpha to .817, even though the scale now has one fewer item.</span><span class="lesson-tryit-fb lesson-tryit-no">Replace the NA with names(item_total_r)[which.min(item_total_r)]: which.min(item_total_r) finds the position of the smallest correlation, and names() reads off which item sits at that position.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Drop the item with the lowest item-total correlation and recompute alpha
+weakest_item &lt;- names(item_total_r)[which.min(item_total_r)]
+weakest_item
+#&gt; [1] &quot;visual&quot;
+
+reduced_data &lt;- scale_data[, setdiff(names(scale_data), weakest_item)]
+round(cronbach_alpha(reduced_data), 3)
+#&gt; [1] 0.817</code></pre></details></div>
+</section>
+<p>Replace the <code>NA</code> with the name of the item with the smallest item-total correlation. Press Check when you have it.</p>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="concept">
+<h2>References</h2>
+
+<ul>
+
+<li>Cronbach, L.J. (1951). "Coefficient Alpha and the Internal Structure of Tests." Psychometrika, 16(3), 297-334. The original derivation of alpha from the item covariance matrix. <a href="https://doi.org/10.1007/BF02310555">Link</a></li>
+
+<li>Cortina, J.M. (1993). "What Is Coefficient Alpha? An Examination of Theory and Applications." Journal of Applied Psychology, 78(1), 98-104. Alpha's dependence on item count and its blindness to multidimensionality. <a href="https://doi.org/10.1037/0021-9010.78.1.98">Link</a></li>
+
+<li>Streiner, D.L. (2003). "Starting at the Beginning: An Introduction to Coefficient Alpha and Internal Consistency." Journal of Personality Assessment, 80(1), 99-103. A practical review of what alpha does and does not show.</li>
+
+<li>Cronbach, L.J. and Meehl, P.E. (1955). "Construct Validity in Psychological Tests." Psychological Bulletin, 52(4), 281-302. The classic case for validity evidence from outside the item set. <a href="http://psychclassics.yorku.ca/Cronbach/construct.htm">Link</a></li>
+
+<li>Nunnally, J.C. and Bernstein, I.H. (1994). "Psychometric Theory" (3rd ed.). McGraw-Hill. Item-total correlation conventions and alpha benchmarks.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="15" data-step-type="complete">
+<h2>What a single reliability number does and does not tell you</h2>
+
+<p>Six numbers on a 1-to-5 scale, and one statistic, turned out to need a lot more context than its single value suggests.</p>
+
+<ul>
+
+<li>Alpha estimates how much of a total score's variance is a signal shared across its items. It is not a quality mark on its own: length alone raises it, and a high value tolerates a scale that is secretly measuring two different constructs underneath.</li>
+
+<li>Validity needs evidence the items themselves cannot supply. An item-total correlation catches a single weak item, and a criterion from outside the survey checks whether the total score predicts something real.</li>
+
+<li>Cutting a weak item can raise alpha even as the scale gets shorter, the opposite of what the length effect alone would predict.</li>
+
+</ul>
+
+<p>Once a scale like this is trusted, the next lesson takes it and fits it into a model of how it relates to other things.</p>
+</section>
+
+{% endraw %}
