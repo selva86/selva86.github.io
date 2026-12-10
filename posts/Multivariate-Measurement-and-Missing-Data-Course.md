@@ -65,7 +65,7 @@ A test score treated as a measurement rather than a count. The item characterist
 
 The three mechanisms defined by what the missingness depends on, then made consequential by simulating all three from one complete dataset and running the identical analysis on each. Complete-case analysis comes out fine under the first, biased under the second and badly biased under the third, so the taxonomy earns its place by predicting the damage. Mean imputation is included and shown to be worse than deletion, because it shrinks the variance and strengthens associations that are not there. The uncomfortable conclusion is stated plainly: you cannot tell MAR from MNAR with the data, only with an argument.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: MCAR, MAR and MNAR told apart](MCAR-MAR-and-MNAR-Told-Apart.html)
 
 ### Lesson 7: Multiple imputation done properly
 
