@@ -7,7 +7,7 @@ post_type: "LESSON"
 curriculum_id: "3.80.1"
 webr: true
 mathjax: false
-lesson_access: "pro"
+lesson_access: "free"
 course_id: "pds-causal"
 course_title: "Causal Inference Without Randomisation"
 course_lesson: "1"

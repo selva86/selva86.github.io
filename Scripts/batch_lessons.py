@@ -224,15 +224,16 @@ def curriculum_access(slug):
         #   2. A section listed in FREE_OPENER gives its lesson 1 away. That is
         #      the free-opener rule of 2026-11-17, already live on the
         #      researcher track.
-        # Section 10 was opened on 2026-12-10 at the owner's word. Sections 2
-        # to 9 still ship a Pro opener and need the same word before they move,
-        # so every number missing from FREE_OPENER is a section where
-        # www/roadmap-role.js prints "The first lesson of every section is
-        # free" over data that says otherwise. Keep this set in step with the
+        # Section 10 was opened on 2026-12-10 at the owner's word and sections 2
+        # to 9 followed the same day, so every section of this track now has a
+        # free opener and www/roadmap-role.js's published line "The first
+        # lesson of every section is free" is true here. Any number missing
+        # from FREE_OPENER is a section where that line would lie. Keep the
+        # set in step with the
         # committed frontmatter: a disagreement here does not change what the
         # edge serves today, but it is what the next regeneration of a lesson
         # would be told to write.
-        FREE_OPENER = {10}
+        FREE_OPENER = {2, 3, 4, 5, 6, 7, 8, 9, 10}
         if section == 1:
             return 'free', ('product-ds track, roadmap section 1, lesson %d; section 1 is '
                             'free in full' % pos)

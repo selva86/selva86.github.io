@@ -7,7 +7,7 @@ post_type: "LESSON"
 curriculum_id: "3.70.1"
 webr: true
 mathjax: false
-lesson_access: "pro"
+lesson_access: "free"
 course_id: "pds-heterogeneity"
 course_title: "Heterogeneous Treatment Effects"
 course_lesson: "1"

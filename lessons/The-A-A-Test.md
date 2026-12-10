@@ -7,7 +7,7 @@ post_type: "LESSON"
 curriculum_id: "3.40.1"
 webr: true
 mathjax: true
-lesson_access: "pro"
+lesson_access: "free"
 course_id: "pds-trust"
 course_title: "Experiment Trustworthiness"
 course_lesson: "1"

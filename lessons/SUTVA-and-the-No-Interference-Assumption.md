@@ -7,7 +7,7 @@ post_type: "LESSON"
 curriculum_id: "3.60.1"
 webr: true
 mathjax: true
-lesson_access: "pro"
+lesson_access: "free"
 course_id: "pds-interference"
 course_title: "Interference and Network Effects"
 course_lesson: "1"

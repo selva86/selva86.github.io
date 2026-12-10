@@ -7,7 +7,7 @@ post_type: "LESSON"
 curriculum_id: "3.30.1"
 webr: true
 mathjax: true
-lesson_access: "pro"
+lesson_access: "free"
 course_id: "pds-design"
 course_title: "Experiment Design and Power"
 course_lesson: "1"
