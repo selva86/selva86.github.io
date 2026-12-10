@@ -217,13 +217,30 @@ def curriculum_access(slug):
                         '2026-11-17 makes section 1 lessons 1-2 free and every later '
                         "section's lesson 1 free, everything else pro" % (section, pos))
     if track == 'product-ds':
-        # The standard site rule (CLAUDE.md section 6), not the researcher one:
-        # section 1 is free in full, sections 2 onward are Pro, no tasters. It
-        # matches S(1, true, ...) in www/roadmap-curriculum.js, and the two must
-        # agree or the roadmap advertises a free lesson the edge then strips.
-        access = 'free' if section == 1 else 'pro'
-        return access, ('product-ds track, roadmap section %d, lesson %d; section 1 is free '
-                        'in full and every later section is pro, with no tasters' % (section, pos))
+        # Two owner rules live side by side on this track.
+        #   1. Section 1 is free IN FULL. That is the old site-wide rule
+        #      (CLAUDE.md section 6) and it matches S(1, true, ...) in
+        #      www/roadmap-curriculum.js.
+        #   2. A section listed in FREE_OPENER gives its lesson 1 away. That is
+        #      the free-opener rule of 2026-11-17, already live on the
+        #      researcher track.
+        # Section 10 was opened on 2026-12-10 at the owner's word. Sections 2
+        # to 9 still ship a Pro opener and need the same word before they move,
+        # so every number missing from FREE_OPENER is a section where
+        # www/roadmap-role.js prints "The first lesson of every section is
+        # free" over data that says otherwise. Keep this set in step with the
+        # committed frontmatter: a disagreement here does not change what the
+        # edge serves today, but it is what the next regeneration of a lesson
+        # would be told to write.
+        FREE_OPENER = {10}
+        if section == 1:
+            return 'free', ('product-ds track, roadmap section 1, lesson %d; section 1 is '
+                            'free in full' % pos)
+        if pos == 1 and section in FREE_OPENER:
+            return 'free', ('product-ds track, roadmap section %d, lesson 1; the owner opened '
+                            "this section's first lesson, so it is the free opener" % section)
+        return 'pro', ('product-ds track, roadmap section %d, lesson %d; past section 1 only a '
+                       "listed section's lesson 1 is free and this is not one" % (section, pos))
     # A track with no rule here returns nothing, which lets the WORKER choose
     # lesson_access. That is exactly what the owner rule forbids, so every new
     # track needs a branch above before its first batch runs.

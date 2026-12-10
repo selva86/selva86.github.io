@@ -7,7 +7,7 @@ post_type: "LESSON"
 curriculum_id: "3.100.1"
 webr: true
 mathjax: true
-lesson_access: "pro"
+lesson_access: "free"
 course_id: "pds-decision"
 course_title: "Decision Making and Communication"
 course_lesson: "1"
