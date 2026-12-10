@@ -291,8 +291,8 @@ function proPanel(L, tracks) {
     '<span class="rmx-prochip">' + ICON_STAR + 'Pro</span>' +
     '<h3>Continue learning</h3>' +
     '<p class="rmx-prosub">Pro opens the rest of this track, every other track on the ' +
-    'site, the graded practice and ' + cert + '. The first lesson of every section ' +
-    'stays free whether you buy or not.</p>' +
+    'site, the graded practice and ' + cert + '. Every section starts with a free ' +
+    'lesson, whether you buy or not.</p>' +
     '<div class="rmx-unlock"><span class="lab">Unlock full access to</span>' +
     '<span class="rmx-chips">' + chips + '</span></div>' +
     '<div class="rmx-opts">' +
@@ -545,8 +545,8 @@ function page(trackKey) {
     : '<div class="rmx-soon">' +
       '<h2>This track is being written</h2>' +
       '<p>The curriculum is planned and published in full. Lessons are being ' +
-      'built section by section, and the first lesson of every section will be ' +
-      'free to run.</p>' +
+      'built section by section, and every section will start with a free ' +
+      'lesson you can run.</p>' +
       '<a class="rmx-buy" href="/roadmap/v2/' + esc(slug) + '-overview.html">' +
       'See the plan &rarr;</a></div>';
 

@@ -155,7 +155,7 @@ async function serveProLesson(
   out.headers.set("Cache-Control", "private, no-store");
   if (scopeCovers(scope, lessonTrack)) return out;
   // Grandfathering (2026-11-11 regating): 17 lessons that were free became
-  // Pro when the free tier was redistributed to the first lesson of every
+  // Pro when the free tier was redistributed to the opening lesson of every
   // section. Anyone who had already opened one keeps it, for good. The map
   // lives in KV as gf:<user id> -> ["slug", ...] rather than in this repo,
   // which is public: it is a list of who read what. 49 users, 146 pairs,

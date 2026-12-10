@@ -14,29 +14,30 @@
   /* Track entries open the v2 player. The v1 pages stay exactly where they
      are and keep working; they are simply no longer the way in. */
   var T = R + 'v2/';
-  /* Access labels follow what is published (courses.json, 2026-10-05): New to R
-     is free in full; Data Analyst, Data Scientist and Forecaster open with a free
-     Section 1; Researcher and R Developer lessons are still being published (no
-     Section 1 yet); ML Engineer is planned and has no sign-up yet, so it offers
-     the plan rather than a notification. Certificate names = _build/tracks-source.json. */
+  /* Access labels follow what is published (courses.json, 2026-12-10): New to R
+     is free in full. Every other published track is Pro, and every section of it
+     starts with a free lesson, so the badge is Pro and the call to action offers
+     that lesson. R Developer has no lessons built yet, so it offers the roadmap;
+     ML Engineer is planned and has no sign-up yet, so it offers the plan rather
+     than a notification. Certificate names = _build/tracks-source.json. */
   var T = [
     {id:'newr', track:'foundations', name:'New to R', href:T+'new-to-r.html', cert:'Certified R Fundamentals',
      desc:'From your first line of R to writing your own functions. No experience needed, and every other track builds on it.',
      b:'free', bl:'Free', act:'Start free', sf:1, icon:'M5 8l4 4-4 4M12 16h7'},
     {id:'da', track:'analyst', name:'Data Analyst', href:T+'data-analyst.html', cert:'Certified R Data Analyst',
-     desc:'Wrangle, visualize, report.', b:'free', bl:'Section 1 free', act:'Start free', sf:1,
+     desc:'Wrangle, visualize, report.', b:'pro', bl:'Pro', act:'Try a free lesson', sf:1,
      icon:'M4 20h16M6 20v-6M10 20V9M14 20v-8M18 20V5'},
     {id:'ds', track:'ds', name:'Data Scientist', href:T+'data-scientist.html', cert:'Certified R Data Scientist',
-     desc:'Machine learning end to end.', b:'pro', bl:'Pro', act:'Try Section 1 free', sf:1,
+     desc:'Machine learning end to end.', b:'pro', bl:'Pro', act:'Try a free lesson', sf:1,
      icon:'M8 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0M20 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0M14 17a2 2 0 1 1-4 0a2 2 0 1 1 4 0M8 7h8M7 9l4 6M17 9l-4 6'},
     {id:'fc', track:'ts', name:'Forecaster', href:T+'forecaster.html', cert:'Certified R Forecaster',
-     desc:'From ARIMA to deep learning, with reliable prediction intervals.', b:'pro', bl:'Pro', act:'Try Section 1 free', sf:1,
+     desc:'From ARIMA to deep learning, with reliable prediction intervals.', b:'pro', bl:'Pro', act:'Try a free lesson', sf:1,
      icon:'M3 17l5-5 4 3 6-7M14 8h4v4'},
     {id:'rs', track:'researcher', name:'Applied Statistician', href:T+'researcher.html', cert:'Certified R Statistician',
-     desc:'Statistical tests to mixed models, Bayesian inference and survival analysis.', b:'pro', bl:'Pro', act:'See the roadmap',
+     desc:'Statistical tests to mixed models, Bayesian inference and survival analysis.', b:'pro', bl:'Pro', act:'Try a free lesson', sf:1,
      icon:'M3 19h18M4 18c3 0 4-11 8-11s5 11 8 11'},
     {id:'pd', track:'product-ds', name:'Product Data Scientist', href:T+'product-data-scientist.html', cert:'Certified R Product Data Scientist',
-     desc:'Metrics, A/B testing and causal measurement for product decisions.', b:'pro', bl:'Pro', act:'See the roadmap',
+     desc:'Metrics, A/B testing and causal measurement for product decisions.', b:'pro', bl:'Pro', act:'Try a free lesson', sf:1,
      icon:'M4 19V9m5 10V5m5 14v-7m5 7V8'},
     {id:'rd', track:'developer', name:'R Developer', href:T+'r-developer.html', cert:'Certified R Developer',
      desc:'Packages, performance, Shiny.', b:'pro', bl:'Pro', act:'See the roadmap',

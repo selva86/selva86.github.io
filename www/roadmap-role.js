@@ -25,10 +25,14 @@
   var role=(document.body.getAttribute('data-role'))||(location.search.match(/[?&]role=([a-z]+)/)||[])[1]||'ds';
   if(ALLOWED.indexOf(role)<0)role='ds';
   var L=RM.byKey(role), secs=RM2.sections[role], cv=CV[role];
-  // Only New to R is free beyond section 1 (Data Analyst sections 2-9 went Pro on
-  // 2026-09-17). Derived from the section number, not the stale per-section flags.
+  // New to R is free in full. On a paid track, section 1 is OPEN by default and
+  // the later sections collapse - a browsing choice, not the access rule. The
+  // access rule is per lesson (section 1 gives its first two lessons away, every
+  // later section its first one) and has one writer: curriculum_access() in
+  // Scripts/batch_lessons.py. The free badge below is written from the lesson
+  // data in courses.json, never from this flag, so it cannot contradict the rows.
   var allFree=(role==='foundations');
-  function isFree(s){return allFree||s.n===1;}
+  function isOpen(s){return allFree||s.n===1;}
   var total=secs.reduce(function(a,s){return a+s.items.length;},0);
 
   if(role==='product-ds')document.documentElement.style.setProperty('--pds','#2f6f8f'); // see dashboard.css
@@ -159,7 +163,7 @@
   document.getElementById('curHead').textContent='The full '+ROLE[role]+' curriculum';
   document.getElementById('curLead').textContent=allFree
     ? 'All '+secs.length+' sections are free.'
-    : 'The first lesson of every section is free. Pro opens the rest, along with the '+L.cert+' certificate.';
+    : 'Every section starts with a free lesson, two in section 1. Pro unlocks the rest, along with the '+L.cert+' certificate.';
 
   function postHref(t){return (RM2.links&&RM2.links[t])||(RM.STOP_LINKS&&RM.STOP_LINKS[t])||'';}
   var ARR='<span class="arr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>';
@@ -178,9 +182,8 @@
     /* Mark the exception, not the rule. Every row in this renderer IS an
        interactive lesson, so stamping "Interactive" on each one is a tautology
        repeated down the whole page; "Quiz" stays because it actually varies.
-       "Free" goes the same way: the section heading already says the section is
-       free to read, so an unmarked row means free and only Pro is worth a
-       word. */
+       "Free" goes the same way: the heading counts the free lessons, so an
+       unmarked row means free and only Pro is worth a word. */
     var chip=(String(l.access||'').toLowerCase()==='pro')?'<span class="ltag pro">Pro</span>':'';
     var tag=chip+(isQ?'<span class="itag quiz">Quiz</span>':'');
     return '<a class="lsn inter" href="/'+l.slug+'.html"><span class="ltwrap"><span class="lt">'+esc(l.title)+'</span></span>'+tag+ARR+'</a>';
@@ -190,15 +193,19 @@
   // upgraded to interactive rows once courses.json loads.
   function lessonsLabel(n){return n+' lesson'+(n===1?'':'s');}
   // one notice where the free part ends, instead of a Pro tag on every section
-  function proBreak(){return '<div class="probreak"><b>Sections 2 to '+secs.length+' are included with Pro.</b><span>Every lesson is listed so you can see what you get.</span><a href="/pricing.html">See plans</a></div>';}
-  function secBlock(s,free){
-    // free sections open by default (the browse-everything feel); Pro sections
+  function proBreak(){return '<div class="probreak"><b>Sections 2 to '+secs.length+' are included with Pro.</b><span>Each one still starts with a free lesson.</span><a href="/pricing.html">See plans</a></div>';}
+  function secBlock(s,openByDefault){
+    // Section 1 opens by default (the browse-everything feel); later sections
     // collapse so long tracks (DS = 29 sections) stay navigable. Both collapsible.
-    return '<details id="rm-s'+s.n+'" class="sec '+(free?'free-sec':'pro-sec')+'"'+(free?' open':'')+'><summary><span class="sn">'+(s.n<10?'0'+s.n:s.n)+'</span>'+
+    // The free-sec/pro-sec class names are historical: they style the open one.
+    // The badge carries the lesson count only. A free count is appended by the
+    // courses.json pass below, so a section never advertises a free lesson that
+    // is not built and not actually free.
+    return '<details id="rm-s'+s.n+'" class="sec '+(openByDefault?'free-sec':'pro-sec')+'"'+(openByDefault?' open':'')+'><summary><span class="sn">'+(s.n<10?'0'+s.n:s.n)+'</span>'+
       '<span class="st">'+esc(s.title)+'<span class="so">'+esc(s.outcome)+'</span>'+
-      '<span class="smeta"><span class="sct">'+lessonsLabel(s.items.length)+'</span> &middot; '+(free?'Free':'<span class="p">Pro</span>')+'</span></span>'+
+      '<span class="smeta"><span class="sct">'+lessonsLabel(s.items.length)+'</span>'+(allFree?' &middot; <b class="sfree">Free</b>':'')+'</span></span>'+
       '<span class="car" aria-hidden="true"></span></summary>'+
-      '<div class="lsns">'+s.items.map(function(t){return conceptRow(t,free);}).join('')+'</div></details>';
+      '<div class="lsns">'+s.items.map(function(t){return conceptRow(t,openByDefault);}).join('')+'</div></details>';
   }
 
   // Tier bands + the credential moment. Only tracks whose sections carry a `tier`
@@ -234,7 +241,7 @@
     secs.forEach(function(s,i){var t=s.tier||null;
       if(t&&t!==prev){if(prev==='core')html+=certMile();html+=bandHead(t);prev=t;}
       if(!allFree&&s.n===2)html+=proBreak();
-      html+=secBlock(s,isFree(s));});
+      html+=secBlock(s,isOpen(s));});
     document.getElementById('curric').innerHTML=html;})();
 
   // deep-link from a lesson player: /roadmap/<role>.html#rm-s<n>. #curric is built
@@ -270,7 +277,7 @@
   document.getElementById('certHead').textContent='Earn the '+L.cert+' certificate';
   document.getElementById('certSub').textContent=allFree
     ? 'Every lesson is free. Graded exercises and the certificate come with Pro.'
-    : 'The first lesson of every section is free. Pro opens the rest, the graded exercises and the '+L.cert+' certificate.';
+    : 'Every section starts with a free lesson, two in section 1. Pro unlocks the rest, the graded exercises and the '+L.cert+' certificate.';
 
   // progress bar + reveal
   var prog=document.getElementById('prog');
@@ -306,6 +313,13 @@
         if(!ls.length)return;
         lsns.innerHTML=ls.map(interRow).join('');
         var sct=det.querySelector('.sct'); if(sct)sct.textContent=lessonsLabel(ls.length);
+        // The free badge, from the catalog rather than from the rule: a section
+        // can only advertise a free lesson courses.json actually marks free.
+        if(!allFree){
+          var nf=0; ls.forEach(function(l){if(String(l.access||'').toLowerCase()!=='pro')nf++;});
+          var sm=det.querySelector('.smeta');
+          if(sm&&!sm.querySelector('.sfree'))sm.insertAdjacentHTML('beforeend',' &middot; <b class="sfree">'+(nf?nf+' free':'Pro')+'</b>');
+        }
         det.classList.add('has-inter');
         grand+=ls.length;
       });

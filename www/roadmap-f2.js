@@ -122,7 +122,7 @@
   /* ---- chapter meta pills ---- */
   function metaPills(key,count){
     var secs=RM2.sections[key]||[], af=(key==='foundations');
-    var bits=[count+' lessons', secs.length+' sections', af?'all free':'Section 1 free'];
+    var bits=[count+' lessons', secs.length+' sections', af?'all free':'free lessons in every section'];
     return bits.map(function(b){var f=/free/i.test(b);return '<span'+(f?' class="free"':'')+'>'+(f?CHECK:'')+esc(b)+'</span>';}).join('');
   }
 
@@ -130,7 +130,7 @@
   function chapterEl(key){
     var L=RM.byKey(key), secs=RM2.sections[key], cv=CVAR[key], count=trackLessonCount(key);
     var body=secs.map(function(s,i){
-      var notice=(i===1&&key!=='foundations')?'<div class="secpro">'+LOCK+'<b>Sections 2 to '+secs.length+' are included with Pro.</b><a href="/pricing.html">See plans</a></div>':'';
+      var notice=(i===1&&key!=='foundations')?'<div class="secpro">'+LOCK+'<b>Sections 2 to '+secs.length+' are included with Pro.</b><span>Each one still starts with a free lesson.</span><a href="/pricing.html">See plans</a></div>':'';
       return notice+sectionEl(key,s,i===0);}).join('');
     var cred='<div class="cred"><span class="cmark">'+SEAL+'</span>'
       +'<span><span class="ct">Certificate: '+esc(CERT[key]||L.cert||'')+'</span>'
@@ -152,7 +152,7 @@
   /* ---- role cards ---- */
   function roleCard(key,spec){
     var cv=CVAR[key], secs=RM2.sections[key], af=(key==='foundations');
-    var pills='<span class="rlc" hidden></span><span>'+secs.length+' sections</span>'+(af?'<span class="free">Free</span>':'<span class="free">Section 1 free</span>');
+    var pills='<span class="rlc" hidden></span><span>'+secs.length+' sections</span>'+(af?'<span class="free">Free</span>':'<span class="free">Free to try</span>');
     return '<a class="rcard'+(spec?' spec':'')+' reveal" style="--c:var('+cv+')" href="'+roleHref(key)+'" data-viz="'+key+'">'
       +'<div class="rviz" data-role="'+key+'"></div>'
       +'<div class="rbody"><div class="reye">'+esc(ROLE[key])+'</div><h3>'+esc(headText(RM.byKey(key)))+'</h3>'

@@ -88,7 +88,7 @@
       el('ac-plan').innerHTML=
         '<div class="plan"><div class="pinfo"><span class="badge free">Free</span>'+
         '<b class="dp" style="margin-top:10px">You are on the free plan</b>'+
-        '<div class="psub">Every lesson is free to read. Pro unlocks graded practice and the credential.</div></div>'+
+        '<div class="psub">R Foundations is free in full, and every section of every other track starts with a free lesson.</div></div>'+
         '<a class="btn btn-primary" href="/pricing.html">See the Program '+ic('i-arr')+'</a></div>'+
         '<ul class="unlocks">'+
           '<li>'+ic('i-check')+' Auto-graded exercises with hints and solutions</li>'+
