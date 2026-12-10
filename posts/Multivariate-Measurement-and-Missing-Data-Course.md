@@ -53,7 +53,7 @@ Reliability and validity separated, then made numerical. Cronbach's alpha is com
 
 Structural equation modelling introduced as the measurement model of lesson 2 and a path model fitted together. A path diagram is drawn first and then written as a model specification, so the arrows and the syntax line up. The fit is read in the order that matters: does it converge, does it fit, and only then what the path coefficients say, with the warning that fit indices routinely disagree. The thing to be most careful about is demonstrated rather than asserted: a well-fitting model is not evidence of causal direction, because the reversed model often fits identically.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Fitting a model of how things relate](Fitting-a-Model-of-How-Things-Relate.html)
 
 ### Lesson 5: Item response theory and the difficulty of a question
 
