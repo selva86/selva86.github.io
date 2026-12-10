@@ -2,7 +2,9 @@
 // The DESIGN is the handoff; the DATA stays live: section titles and projects come from RM2
 // (roadmap-curriculum.js), certificate names from RM.LEVELS (roadmap-data.js), and lesson counts
 // from /courses.json (a baked copy in window.__RMCOUNTS__ paints first, the fetch refreshes it).
-// Access rules, stated once here: New to R is free in full; every other path is free for section 1.
+// Access rules: New to R is free in full; every other path starts each of its
+// sections with a free lesson, two in section 1. The real writer of the per
+// lesson value is curriculum_access() in Scripts/batch_lessons.py.
 (function(){
   'use strict';
   var ROLES=[

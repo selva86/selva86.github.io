@@ -12,8 +12,8 @@
  * cannot be.
  *
  * Access is read PER LESSON from courses.json. The v1 page infers it from the
- * section number, which the regating made approximate: the first lesson of
- * every section is free now, so no section is wholly free or wholly Pro.
+ * section number, which the regating made approximate: every section starts
+ * with a free lesson now, so no section is wholly free or wholly Pro.
  *
  * The pages carry noindex and canonical to their v1 twin. Two indexable pages
  * holding one curriculum would compete with each other, and the v1 page is the
@@ -563,7 +563,7 @@ function page(trackKey) {
     buy: true,
     canon: '/roadmap/v2/' + slug + '.html',
     title: role + ' track, lesson by lesson',
-    desc: 'Every lesson in the ' + role + ' track, which are free, and what Pro opens. ' +
+    desc: 'Every lesson in the ' + role + ' track, which of them are free, and what Pro opens. ' +
       (L.become ? L.become.slice(0, 110) : ''),
   });
 }

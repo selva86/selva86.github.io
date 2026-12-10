@@ -1851,7 +1851,8 @@ def end_of_post_html(slug):
 
     Where lesson-links.json knows the matching interactive lesson, say which one
     (17 tutorials so far, worth extending). Otherwise point at the roadmap,
-    which is true of every page: section 1 of every track is free.
+    which is true of every page: every section of every track starts with a
+    free lesson.
     """
     # Nothing at all when the page already carries the lesson callout under its
     # byline (build_post injects it there for every tutorial lesson-links.json

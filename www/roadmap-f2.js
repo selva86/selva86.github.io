@@ -103,8 +103,9 @@
 
   /* ---- section accordion ---- */
   function sectionEl(key,sec,open){
-    // Only New to R is free beyond section 1 (Data Analyst sections 2-9 went Pro on
-    // 2026-09-17). Derived from the section number, not the stale per-section flags.
+    // DEAD FILE: no page loads www/roadmap-f2.js, and CLAUDE.md says never to
+    // regenerate the roadmap pages with its builder. New to R is free in full; on
+    // a paid track every section starts with a free lesson, two in section 1.
     var allFree=(key==='foundations');
     var isFree=allFree||sec.n===1, pro=!isFree;
     var acc='<span class="sacc'+(pro?' pro':'')+'">'+(pro?'Pro':'Free')+'</span>';
