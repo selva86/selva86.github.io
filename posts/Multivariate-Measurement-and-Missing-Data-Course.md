@@ -71,7 +71,7 @@ The three mechanisms defined by what the missingness depends on, then made conse
 
 Why one imputed dataset is not enough, derived rather than asserted: a single imputation treats a guess as a fact and produces intervals that are too narrow, with the coverage measured. Multiple imputation is then built by hand as a loop, which is all it is, and Rubin's rules for combining the estimates and their variances are written out and applied. The practical decisions that actually matter are covered: what to include in the imputation model, including the outcome, which surprises people, and how many imputations are enough.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: Multiple imputation done properly](Multiple-Imputation-Done-Properly.html)
 
 ## Who this is for
 
