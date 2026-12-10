@@ -35,7 +35,7 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 The problem that makes meta-analysis possible: ten studies measuring the same thing on ten different instruments cannot be averaged until they are put on one scale. A standardized mean difference, a correlation and a log odds ratio are each computed from study summaries by hand, with their standard errors, because the standard error is what every later lesson weights by. Then the conversions between them, done and checked, and the warning that a conversion assumes something about the underlying distributions. Why the interval around an effect size belongs in every report.
 
-Lesson 1 is coming soon.
+[Start Lesson 1: Effect sizes on a common scale](Effect-Sizes-on-a-Common-Scale.html)
 
 ### Lesson 2: Fixed or random effects meta-analysis
 
