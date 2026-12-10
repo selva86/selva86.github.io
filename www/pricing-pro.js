@@ -300,12 +300,12 @@
       }
     } catch (e) {}
     function say(text) { var p = document.createElement('p'); p.className = 'dek rs-personal'; p.style.marginTop = '10px'; p.style.color = 'var(--ink)'; p.style.fontWeight = '500'; p.textContent = text; dek.insertAdjacentElement('afterend', p); }
-    if (!best) { say('Every track opens with a free section. Pro opens the rest tonight, on whichever track you pick.'); return; }
+    if (!best) { say('Every section of every track starts with a free lesson. Pro opens the rest tonight, on whichever track you pick.'); return; }
     fetch('/courses.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (c) {
       var cs = Array.isArray(c) ? c : (c.courses || []);
       var course = null;
       (Array.isArray(cs) ? cs : Object.keys(cs).map(function (k) { return cs[k]; })).forEach(function (x) { if (x && x.course_id === best.cid) course = x; });
-      if (!course) { say('Every track opens with a free section. Pro opens the rest tonight, on whichever track you pick.'); return; }
+      if (!course) { say('Every section of every track starts with a free lesson. Pro opens the rest tonight, on whichever track you pick.'); return; }
       var lessons = (course.lessons || []).slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
       var next = null;
       for (var j = 0; j < lessons.length; j++) { if (!best.completed[lessons[j].slug]) { next = lessons[j]; break; } }

@@ -1,6 +1,9 @@
 // _roadmap-data-v2.js -- reworked 2026 curriculum: balanced sections, practitioner depth.
 // Loads AFTER _roadmap-data.js; reuses RM.byKey. Exposes window.RM2.
-// Access model (applied by the renderer): Steps 1-2 every section free; Steps 3-6 Section 1 free, rest Pro.
+// Access model: see Scripts/batch_lessons.py curriculum_access(), the one writer.
+// New to R is free in full; on a paid track section 1 gives its first two lessons
+// away and every later section its first one. The `free` flag on S() below is
+// DEAD - no renderer reads it. Do not treat it as the rule.
 // IDEAL-FIRST: lessons are what the path SHOULD teach, NOT limited to posts that already exist.
 // Depth targets: Time Series at the grade of Hyndman & Athanasopoulos (fpp3); Statistics beyond
 // statisticsbyjim / Harrell RMS; ML at ISLR/tidymodels + a practitioner "expert edge"; every track
@@ -280,8 +283,9 @@
        the `section` values in Scripts/build_lessons_tracker.py and the titles
        must match its sectionLabel verbatim, or the lesson player's breadcrumb
        and Back button point at the wrong section.
-       Section 1 is free IN FULL and the rest are Pro; the same rule is encoded
-       in Scripts/batch_lessons.py curriculum_access() and all three must agree.
+       Access is per lesson, not per section: curriculum_access() in
+       Scripts/batch_lessons.py is the only writer, and section 1 is NOT free in
+       full (it gives away its first two lessons, as every track does).
        Lesson arcs: Plans/lessons-curriculum.md, the pds-* courses. */
     'product-ds': [
       S(1, true, 'Product sense and metric diagnosis', 'Answer the open-ended questions a product interview and a product team both ask.',
@@ -391,7 +395,7 @@
     PJ(28, 'Conformal prediction in production', 'Data Scientist', 'Capstone', false, 'Wrap any model in distribution-free prediction intervals with guaranteed coverage.', 'probably, tidymodels')
   ];
 
-  // ---- free-lesson deep links to real published posts (Steps 1-2 + Step-3-6 Section 1) ----
+  // ---- free-lesson deep links to real published posts ----
   // Lessons whose title is already a key in RM.STOP_LINKS resolve automatically and are not repeated here.
   var links = {
     // Foundations S4 - importing

@@ -93,7 +93,7 @@ const ROADMAP_MAIN=`<main class="wrap">
   </section>
   <div class="fork reveal"><div class="ln"></div><b class="disp">Earn the Data Analyst credential, then specialize.</b><span>Four specializations, all equal. Pick the one you want, take them in any order, or earn them all.</span></div>
   <section class="section" style="padding-top:8px">
-    <div class="shead reveal"><div class="num">02</div><div><h2 class="disp">Choose your specialization.</h2><p>Section 1 of every track is free. The certificate, graded practice and projects come with the Program.</p></div></div>
+    <div class="shead reveal"><div class="num">02</div><div><h2 class="disp">Choose your specialization.</h2><p>Every section of every track starts with a free lesson. The certificate, graded practice and projects come with the Program.</p></div></div>
     <div class="atlas" id="tracks"></div>
   </section>
   <section class="section" id="proj">
@@ -130,7 +130,7 @@ const ROLE_MAIN=`<main class="wrap">
     <div class="pindex reveal" id="pgrid"></div>
   </section>
   <section class="certband reveal"><div class="in">
-    <div><h2 class="disp" id="certHead">Earn the certificate</h2><p id="certSub">The first lesson of every section is free to read. Pro opens the rest, along with the graded practice and the certificate.</p></div>
+    <div><h2 class="disp" id="certHead">Earn the certificate</h2><p id="certSub">Every section starts with a free lesson, two in section 1. Pro unlocks the rest, along with the graded practice and the certificate.</p></div>
     <a class="primary" href="/pricing.html">Join the Program <span class="a">&rarr;</span></a>
   </div></section>
 </main>`;

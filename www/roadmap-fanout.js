@@ -205,7 +205,7 @@
     if (t) t.textContent = P.title;
     if (n) {
       n.textContent = state === 'locked'
-        ? 'This lesson comes with Pro. The first lesson of every section is free to run.'
+        ? 'This lesson comes with Pro. Every section starts with a free lesson you can run.'
         : 'Sign in to run this lesson in the page.';
     }
     if (play) play.setAttribute('href', '/' + P.slug + '.html');

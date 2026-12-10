@@ -1851,7 +1851,8 @@ def end_of_post_html(slug):
 
     Where lesson-links.json knows the matching interactive lesson, say which one
     (17 tutorials so far, worth extending). Otherwise point at the roadmap,
-    which is true of every page: section 1 of every track is free.
+    which is true of every page: every section of every track starts with a
+    free lesson.
     """
     # Nothing at all when the page already carries the lesson callout under its
     # byline (build_post injects it there for every tutorial lesson-links.json
@@ -1864,9 +1865,10 @@ def end_of_post_html(slug):
     return (
         '<div class="callout callout-next" style="margin:30px 0 0;padding:14px 16px;border:1px solid #DCE3DE;'
         'border-left:4px solid #1f7a55;border-radius:10px;background:#F7FAF8">'
-        '<div style="font-size:15px;line-height:1.55;color:#243349">Prefer to learn by doing? Every track on the '
-        '<a href="/roadmap/" style="color:#1f7a55;font-weight:600">learning roadmap</a> opens with a free section of '
-        'interactive lessons, where you write the R yourself and the page tells you when it is wrong.</div></div>'
+        '<div style="font-size:15px;line-height:1.55;color:#243349">Prefer to learn by doing? Every section of '
+        'every track on the <a href="/roadmap/" style="color:#1f7a55;font-weight:600">learning roadmap</a> starts '
+        'with a free interactive lesson, where you write the R yourself and the page tells you when it is wrong.'
+        '</div></div>'
     )
 
 

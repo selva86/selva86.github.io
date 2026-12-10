@@ -650,7 +650,7 @@
         var cpn = gateCoupon();
         n.textContent = cpn
           ? 'Everything you finished stays on your profile. Your 23% code ' + cpn.code + ' works until ' + new Date(cpn.expires_at * 1000).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }) + '.'
-          : 'Everything you finished stays on your profile, and the first section of every track stays free.';
+          : 'Everything you finished stays on your profile, and every section still starts with a free lesson.';
         var pos = g.querySelector('.lm-gate-pos') || h;
         if (pos && pos.parentNode) pos.parentNode.insertBefore(n, pos.nextSibling);
       }

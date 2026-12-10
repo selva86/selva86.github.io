@@ -2,7 +2,9 @@
 // The DESIGN is the handoff; the DATA stays live: section titles and projects come from RM2
 // (roadmap-curriculum.js), certificate names from RM.LEVELS (roadmap-data.js), and lesson counts
 // from /courses.json (a baked copy in window.__RMCOUNTS__ paints first, the fetch refreshes it).
-// Access rules, stated once here: New to R is free in full; every other path is free for section 1.
+// Access rules: New to R is free in full; every other path starts each of its
+// sections with a free lesson, two in section 1. The real writer of the per
+// lesson value is curriculum_access() in Scripts/batch_lessons.py.
 (function(){
   'use strict';
   var ROLES=[
@@ -44,13 +46,13 @@
   function plural(n,w){return n+' '+w+(n===1?'':'s');}
   function lessonsLabel(n){return n>=10?n+' interactive lessons':(n?plural(n,'lesson')+' so far':'lessons in progress');}
   function structure(k){return plural(secs(k).length,'section')+' · '+lessonsLabel(C.t[k]||0);}
-  function access(r){return r.free?'Free, every lesson':'Section 1 free · full track with Pro';}
+  function access(r){return r.free?'Free, every lesson':'A free lesson in every section · full track with Pro';}
 
   function curItems(k,cap){
     var r=BYKEY[k], list=secs(k), out='';
     list.slice(0,cap||list.length).forEach(function(s){
       var n=C.s[k+':'+s.n]||0;
-      out+='<li><span class="l"><span>Section '+two(s.n)+(s.n===1&&!r.free?' · free':'')+'</span><span>'+(n?plural(n,'lesson'):'Soon')+'</span></span>'
+      out+='<li><span class="l"><span>Section '+two(s.n)+((r.free||!n)?'':(s.n===1?' · 2 free':' · 1 free'))+'</span><span>'+(n?plural(n,'lesson'):'Soon')+'</span></span>'
         +'<span class="t">'+esc(s.title)+'</span></li>';
     });
     return out;
@@ -65,7 +67,7 @@
     var el=$('rmSpecs');if(!el)return;
     el.innerHTML=SPECS.map(function(r){
       return '<button type="button" class="rm-b" data-role="'+r.key+'"><span class="t">'+esc(r.name)+'</span>'
-        +'<span class="d s">'+esc(r.sig)+'</span><span class="a s">Section 1 free</span></button>';
+        +'<span class="d s">'+esc(r.sig)+'</span><span class="a s">Free to try</span></button>';
     }).join('');
   }
   function paintMap(){
