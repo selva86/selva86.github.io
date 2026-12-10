@@ -41,7 +41,7 @@ Four correlated outcomes on the same subjects, and why four separate t-tests are
 
 Two methods constantly confused, separated by what they assume. PCA is a rotation with no model behind it, computed from the eigen-decomposition of the correlation matrix by hand and shown to be exactly reversible. Factor analysis posits latent causes and partitions variance into common and unique, so it can fit badly. The same data runs through both, giving similar loadings and different interpretations, and then data simulated from a known two-factor structure shows factor analysis recovering the truth where PCA does not. Scree plots and the retention decision are treated as the judgment call they are.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: PCA and factor analysis are not the same question](PCA-and-Factor-Analysis-Are-Not-the-Same-Question.html)
 
 ### Lesson 3: Does your scale measure anything
 
