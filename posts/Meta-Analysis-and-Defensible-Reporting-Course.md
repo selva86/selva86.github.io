@@ -37,11 +37,11 @@ The problem that makes meta-analysis possible: ten studies measuring the same th
 
 [Start Lesson 1: Effect sizes on a common scale](Effect-Sizes-on-a-Common-Scale.html)
 
-### Lesson 2: Fixed or random effects meta-analysis
+### Lesson 2: Fixed-effect and random-effects meta-analysis
 
 The pooled estimate built as an inverse-variance weighted mean, computed by hand in three lines, which demystifies the whole procedure. The fixed-effect model's assumption is named, that every study estimates one common effect, and the random-effects model is introduced as what you do when they do not, estimating a between-study variance and widening the weights and the interval accordingly. Both run on the same ten studies, with the pooled estimate barely moving and the interval changing a lot, which is the comparison that teaches what the choice costs.
 
-Lesson 2 is coming soon.
+[Start Lesson 2: Fixed-effect and random-effects meta-analysis](Fixed-or-Random-Effects-Meta-Analysis.html)
 
 ### Lesson 3: Heterogeneity and what explains it
 
