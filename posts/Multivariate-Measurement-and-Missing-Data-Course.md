@@ -59,7 +59,7 @@ Structural equation modelling introduced as the measurement model of lesson 2 an
 
 A test score treated as a measurement rather than a count. The item characteristic curve is a logistic function of latent ability, which makes this a direct application of the generalized linear models section, and each item's difficulty and discrimination are read off its own curve. Several items plotted together show how a test's information concentrates at some ability levels and thins at others, which is the practical payoff: two people with the same raw score can be measured with different precision. One-, two- and three-parameter models are compared on what each extra parameter buys.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Item response theory and the difficulty of a question](Item-Response-Theory-and-the-Difficulty-of-a-Question.html)
 
 ### Lesson 6: MCAR, MAR and MNAR told apart
 
