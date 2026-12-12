@@ -1,0 +1,322 @@
+---
+title: "Meta-Analysis and Defensible Reporting Lesson 6: The garden of forking paths"
+description: "Build a dataset where the true effect is exactly zero, and watch three honest, defensible choices turn it into a result that clears p = 0.05 regardless."
+keywords: "garden of forking paths, researcher degrees of freedom, p-hacking, specification curve, multiplicity problem, multiple comparisons, false discovery, pre-registration, meta-analysis in R"
+mathjax: false
+webr: true
+curriculum_id: "4.160.6"
+post_type: "LESSON"
+course_id: "res-reporting"
+course_title: "Meta-Analysis and Defensible Reporting"
+course_lesson: "6"
+course_total: "10"
+course_landing: "Meta-Analysis-and-Defensible-Reporting-Course.html"
+course_next: "Pre-Registration-and-Open-Science-in-Practice.html"
+course_prev: "Detecting-What-Was-Never-Published.html"
+lesson_access: "pro"
+catalog_blurb: "See how three honest choices can turn a null effect into a false positive."
+---
+{% raw %}
+<!-- md2lesson:generated -->
+
+<section class="lesson-step" data-step="1" data-step-type="cover">
+<h2>The garden of forking paths</h2>
+
+<p>Today let's look at a plain fact that trips up a lot of careful research: the exact same dataset can give you a result that looks real, or doesn't, depending on a few ordinary choices nobody would call dishonest.</p>
+
+<p>Eighty students split evenly between two groups: forty spent a few weeks on a new vocabulary app, and forty just reviewed the old way. Their results get analysed in eight different, equally reasonable ways. Here is what those eight honest analyses of the one dataset actually produced, sorted from the smallest estimated difference between the two groups to the largest.</p>
+<div class="lesson-widget" data-widget-type="spec-curve" data-widget-config='{"specs":[{"est":4.94,"lo":0.33,"hi":9.54,"choices":{"outcome":"immediate","adjusted":"no","exclude":"no"}},{"est":4.5,"lo":0.14,"hi":8.86,"choices":{"outcome":"immediate","adjusted":"no","exclude":"yes"}},{"est":3.37,"lo":-0.21,"hi":6.96,"choices":{"outcome":"immediate","adjusted":"yes","exclude":"no"}},{"est":3.11,"lo":-0.27,"hi":6.49,"choices":{"outcome":"immediate","adjusted":"yes","exclude":"yes"}},{"est":2.27,"lo":-1.88,"hi":6.41,"choices":{"outcome":"delayed","adjusted":"no","exclude":"yes"}},{"est":1.16,"lo":-3.37,"hi":5.69,"choices":{"outcome":"delayed","adjusted":"no","exclude":"no"}},{"est":0.73,"lo":-3.1,"hi":4.57,"choices":{"outcome":"delayed","adjusted":"yes","exclude":"yes"}},{"est":-0.04,"lo":-4.01,"hi":3.94,"choices":{"outcome":"delayed","adjusted":"yes","exclude":"no"}}],"nullAt":0,"ylab":"Estimated difference (points)","dims":[{"key":"outcome","label":"Outcome"},{"key":"adjusted","label":"Adjusted for pretest"},{"key":"exclude","label":"Outliers dropped"}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Six of the eight dots still touch the dashed line at zero, where there is no real difference between the app and the standard review. The other two clear it completely. Nothing about any of these eight analyses was dishonest.</p>
+</section>
+
+<section class="lesson-step" data-step="2" data-step-type="concept">
+<h2>One dataset, three honest choices</h2>
+
+<p>Here is the study in full. Eighty students took part: forty were given the new vocabulary app, and forty were given the standard way of reviewing the material. Every student sat a pretest before starting, and two follow-up tests afterwards: one right after the course ended, and a second one a week later.</p>
+
+<p>A reasonable researcher looking at this data still has to make a few calls, and nobody would call any one of them questionable on its own.</p>
+
+<ul>
+
+<li>Whether to drop a student's score as an outlier: here, any score that sits more than 2 standard deviations from the mean of whichever test is being used.</li>
+
+<li>Whether to adjust the comparison for each student's pretest score, so a student who started out ahead doesn't skew the result.</li>
+
+<li>Which of the two follow-up tests counts as the main outcome: the one right after the course, or the one a week later.</li>
+
+</ul>
+
+<p>Two outcomes, two adjustment choices and two exclusion choices multiply out to eight different, equally defensible analyses of this one dataset.</p>
+</section>
+
+<section class="lesson-step" data-step="3" data-step-type="concept">
+<h2>Building a dataset where the true answer is zero</h2>
+
+<p>Before running any of those eight analyses, it helps to know the true answer in advance, something real research never gets. So the pretest and both follow-up scores here are simulated, built so the vocabulary app has exactly no effect on either follow-up test.</p>
+
+<p>Each student's pretest score is drawn from a Normal distribution centred at 50. Both follow-up scores are then built from that same pretest score, using the identical formula for the app group and the standard group. Group membership never enters either formula, so the app cannot possibly move either score. Any difference that shows up between the two groups afterwards is pure chance.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Build 80 students whose follow-up scores do not actually depend on the app
+set.seed(16)
+pretest &lt;- rnorm(80, 50, 10)
+group &lt;- factor(rep(c(&quot;app&quot;, &quot;standard&quot;), each = 40), levels = c(&quot;standard&quot;, &quot;app&quot;))
+post_immediate &lt;- 50 + 0.6 * (pretest - 50) + rnorm(80, 0, 8)
+post_delayed   &lt;- 48 + 0.5 * (pretest - 50) + rnorm(80, 0, 9)
+students &lt;- data.frame(pretest, group, post_immediate, post_delayed)
+
+round(tapply(students$post_immediate, students$group, mean), 2)
+round(tapply(students$post_delayed, students$group, mean), 2)
+#&gt; standard      app 
+#&gt;    47.55    52.48 
+#&gt; standard      app 
+#&gt;    49.17    50.32 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Even though the app has no real effect by construction, the two groups' averages still land apart: 52.48 against 47.55 on the test taken right after the course, and 50.32 against 49.17 on the test taken a week later. That gap is not the app working. It is what chance alone does to forty students at a time, nothing more.</p>
+</section>
+
+<section class="lesson-step" data-step="4" data-step-type="concept">
+<h2>The analysis a researcher would actually run</h2>
+
+<p>Handed this data with no further instructions, most researchers would run the simplest possible comparison: a linear model of the immediate test score on group, with no adjustment and no outliers removed. Nothing about that choice is unusual. It is the first thing almost anyone would try.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compare the immediate test score between groups, no adjustment or exclusion
+naive_fit &lt;- lm(post_immediate ~ group, data = students)
+round(summary(naive_fit)$coefficients, 3)
+round(confint(naive_fit), 2)
+#&gt;             Estimate Std. Error t value Pr(&gt;|t|)
+#&gt; (Intercept)   47.549      1.635  29.077    0.000
+#&gt; groupapp       4.936      2.313   2.134    0.036
+#&gt;             2.5 % 97.5 %
+#&gt; (Intercept) 44.29  50.80
+#&gt; groupapp     0.33   9.54</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The <code>groupapp</code> row is the one that matters: the app group's average sits 4.94 points above the standard group's, with a 95% interval running from 0.33 to 9.54, and a p-value of 0.036.</p>
+
+<p>Read as an ordinary result, this looks like a real finding. The interval stays clear of zero, the gap is a reasonable size, and 0.036 clears the usual 0.05 bar. A researcher stopping here, having made exactly one honest choice, would have every reason to report the app as working.</p>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>What the other seven honest choices find</h2>
+
+<p>That one analysis is only one of the eight ways to look at this data. The other seven swap in the choices named earlier: adjusting for pretest or not, dropping outliers or not, and using the immediate test or the one from a week later.</p>
+
+<p>The exclusion rule itself needs one more detail. Dropping a score as an outlier means turning it into a z-score, how many standard deviations it sits from the mean, and dropping any student whose z-score on the chosen outcome is bigger than 2 in either direction. <code>scale()</code> is the function that does that conversion.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Recompute the group comparison under all 8 combinations of the three choices
+run_one &lt;- function(outcome, adjusted, exclude) {
+  dd &lt;- students
+  dd$y &lt;- if (outcome == &quot;immediate&quot;) dd$post_immediate else dd$post_delayed
+  if (exclude) {
+    z &lt;- scale(dd$y)[, 1]
+    dd &lt;- dd[abs(z) &lt;= 2, ]
+  }
+  fit &lt;- if (adjusted) lm(y ~ group + pretest, data = dd) else lm(y ~ group, data = dd)
+  co &lt;- summary(fit)$coefficients
+  data.frame(outcome, adjusted, exclude, n = nrow(dd),
+             estimate = round(co[&quot;groupapp&quot;, &quot;Estimate&quot;], 2),
+             p_value = round(co[&quot;groupapp&quot;, &quot;Pr(&gt;|t|)&quot;], 3))
+}
+
+grid &lt;- expand.grid(outcome = c(&quot;immediate&quot;, &quot;delayed&quot;), adjusted = c(FALSE, TRUE), exclude = c(FALSE, TRUE))
+combo8 &lt;- do.call(rbind, Map(run_one, grid$outcome, grid$adjusted, grid$exclude))
+rownames(combo8) &lt;- NULL
+combo8[order(combo8$p_value), ]
+#&gt;     outcome adjusted exclude  n estimate p_value
+#&gt; 1 immediate    FALSE   FALSE 80     4.94   0.036
+#&gt; 5 immediate    FALSE    TRUE 77     4.50   0.043
+#&gt; 3 immediate     TRUE   FALSE 80     3.37   0.064
+#&gt; 7 immediate     TRUE    TRUE 77     3.11   0.070
+#&gt; 6   delayed    FALSE    TRUE 76     2.27   0.280
+#&gt; 2   delayed    FALSE   FALSE 80     1.16   0.612
+#&gt; 8   delayed     TRUE    TRUE 76     0.73   0.705
+#&gt; 4   delayed     TRUE   FALSE 80    -0.04   0.984</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>These are the exact eight dots from the opening page, now with the choices behind each one spelled out. Only two of the eight cross the 0.05 line, and both of them share the same two choices: the immediate test, with no adjustment for pretest. Adjust for pretest even once, or switch to the test taken a week later, and every single analysis lands back above 0.05.</p>
+
+<p>That is the whole finding. Nothing in this table is a mistake. Each row is a complete, correctly run analysis of the identical eighty students. They just disagree, because three ordinary choices were free to go either way.</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="widget">
+<h2>Is two out of eight really surprising?</h2>
+
+<p>Here is the piece that makes this more than a one-off coincidence. Under a true null hypothesis, a p-value behaves like a random draw between 0 and 1. That means any one honest test, all on its own, has exactly a 5% chance of coming back under 0.05, even when there is truly nothing there. That is the fixed rate every single test carries: a 5% false-positive rate, no more and no less.</p>
+
+<p>But the eight analyses above are not one test. They are eight honest tests of the one null hypothesis, each carrying that same 5% risk on its own. Asking "did at least one of eight honest tests cross 0.05" is a different, bigger question than asking it of just one test, and the widget below answers it directly: it runs thousands of simulated studies in which nothing is real, and tracks how often at least one of k honest tests comes back significant.</p>
+
+<p>The widget's own data is not these eighty students. It is a clean simulation of exactly the situation each of the eight analyses above would be in, if every choice behind it carried only its own 5% risk and nothing more: k honest tests, run on data with no real effect anywhere.</p>
+
+<p>Drag the slider up to k = 8, the same count of honest choices from the table above.</p>
+<div class="lesson-widget" data-widget-type="multiplicity-sim" data-widget-config='{"kMax":10,"kStart":8,"alpha":0.05,"nStudies":4000,"corrections":["none"],"seed":11}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>At k = 8, the simulation and the formula agree: about 34% of these simulated studies turn up at least one false positive, not 5%. That 34% is the chance that at least one of eight independent 5%-risk tests comes back significant, worked out as <code>1 - (1 - 0.05)^8</code>, which comes to about 33.7%.</p>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="widget">
+<h2>Twenty choices, forty choices: the false-positive rate keeps climbing</h2>
+
+<p>Eight choices is already a modest count. A real study usually has more defensible calls available than that: more ways to define an outlier, more covariates worth adjusting for, more subgroups worth a look. So it is worth seeing where this number goes as the count of honest choices keeps growing.</p>
+
+<p>Drag the same slider further, up past twenty and on to forty.</p>
+<div class="lesson-widget" data-widget-type="multiplicity-sim" data-widget-config='{"kMax":40,"kStart":20,"alpha":0.05,"nStudies":4000,"corrections":["none"],"seed":11}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>At k = 20, the chance that at least one of the twenty honest tests crosses 0.05 is already about 64%, more likely than not. By k = 40 it is about 87%. Every one of those forty tests still carries only its own 5% risk, the same as each of the eight analyses already seen. Running more of them does not raise any single test's own risk. It raises the chance that at least one of them, by chance, clears the bar.</p>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
+<h2>Quick check: how fast the false-positive rate climbs</h2>
+
+<p>If each of eight honest, individually tested analyses carries its own 5% chance of a false positive, and none of them are compared against the others, what is the chance that at least one of the eight comes back significant?</p>
+<section class="exercise" data-exercise-id="The-Garden-of-Forking-Paths-step8" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">About 5%, the same risk each analysis carries on its own, since nobody looked at more than one of them before reporting a result.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">About 34% at eight honest analyses like these, climbing to about 64% at twenty and about 87% at forty, even though each one still carries only a 5% risk by itself.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Only if the researcher ran all eight analyses on purpose and reported just the smallest p-value, since that is overt cherry picking, a different problem from one analysis chosen after looking.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. The formula behind both widgets, <code>1 - (1 - 0.05)^k</code>, is exactly this: the chance that at least one of k independent 5%-risk tests comes back significant. It climbs fast because there are more chances for one of them to get lucky.</div><div class="lesson-qfb lesson-qfb-no">That describes a real but different problem. Deliberately running several analyses and keeping only the best result is cherry picking, and anyone would call it dishonest. The widgets above never did that: they asked only whether at least one of k honestly run tests crossed 0.05, with nobody comparing results or picking a favourite, and the share still climbed to about 34%, then 87%.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="concept">
+<h2>A hypothesis fixed in advance against one that crystallized while looking</h2>
+
+<p>Picture two researchers given this exact dataset.</p>
+
+<p>The first researcher commits in writing, before collecting a single score, to one specific analysis: the unadjusted comparison on the immediate test. They run it once, get 4.94 points and p = 0.036, and report it. Their p-value means exactly what it says: run this one procedure many times on data with no real effect, and a result this extreme turns up about 3.6% of the time.</p>
+
+<p>The second researcher commits to nothing first. They collect the data, look at it, try the comparison a few reasonable ways, and settle on whichever one seems most sensible once the numbers are in front of them. Say they also land on the unadjusted, immediate-test comparison, and report the identical 4.94 points and p = 0.036.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th></th>
+<th>Decided before seeing the data</th>
+<th>Decided after seeing the data</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What they picked</td>
+<td>The unadjusted, immediate-test comparison, written down in advance</td>
+<td>The same comparison, but only after trying a few and judging which looked best</td>
+</tr>
+<tr>
+<td>What else could have happened</td>
+<td>Nothing. One procedure, run once</td>
+<td>Any of the other seven honest analyses could have looked more sensible instead</td>
+</tr>
+<tr>
+<td>What the p-value means</td>
+<td>The real error rate of the one procedure actually followed</td>
+<td>The error rate of a procedure that was never really fixed, since a different result could have led to a different pick</td>
+</tr>
+</tbody>
+</table>
+
+<p>Both researchers hold an identical number, 0.036. But only the first one's number carries the error rate it states. The second researcher's p-value describes a procedure they did not really follow, because the analysis they ended up reporting was one of several that could just as easily have been picked, depending on what the data happened to look like.</p>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="concept">
+<h2>Why nobody here needs to cheat</h2>
+
+<p>Go back to the very first analysis run on this data: the unadjusted comparison on the immediate test, the one that returned 4.94 points and p = 0.036. That researcher ran one test, honestly, and never once compared it against any of the other seven.</p>
+
+<p>Looked at on its own, that analysis is indistinguishable from any of the other seven. It used one defensible outcome, one defensible adjustment choice, one defensible exclusion rule. Nobody watching that researcher work would find anything to object to.</p>
+
+<p>The problem was never that this particular researcher secretly tried eight versions and quietly kept the best one. That would be a different and far more obviously dishonest story, the overt cherry picking named as an option in the quiz above. The real problem is quieter: the choice itself was free to go a different way, and that freedom alone, even when nobody exploits it, is what inflates the risk from 5% to something far higher.</p>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="quiz" data-gate="1">
+<h2>Quick check: what counts as a forked result</h2>
+
+<p>Which of these actually describes a result produced by the forking-paths problem this lesson has been building?</p>
+<section class="exercise" data-exercise-id="The-Garden-of-Forking-Paths-step11" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Any result that comes from a dataset of only a few hundred rows, since a small sample is what makes an analysis unreliable.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">A result whose analysis was decided only after the researcher had already looked at the data, when other equally defensible choices were available and never formally compared against it.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">A result from a researcher who deliberately ran all eight analyses and reported only the smallest p-value, since that is overt cherry picking, a different problem from one analysis chosen after looking.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. That is exactly the second researcher from a moment ago: one honest analysis, chosen once the data were already visible, out of several that could just as easily have been chosen instead.</div><div class="lesson-qfb lesson-qfb-no">That is a real problem, but a different one. Deliberately running several analyses and reporting only the best result is cherry picking, and it is obviously dishonest. The forking-paths problem is quieter: a single analysis, decided only once, after the data were already in view, with no comparison against the paths not taken.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="tryit" data-gate="1">
+<h2>Your turn: find a ninth path through the garden</h2>
+
+<p>Every honest choice counted so far has used one specific outlier rule: drop a student if their immediate-test score sits more than 2 standard deviations from the mean. But that threshold is itself a choice, and 2 is not the only reasonable value. A stricter researcher might use 1.5 instead.</p>
+
+<p>The code below rebuilds the unadjusted, immediate-test comparison, dropping students whose score is more than <code>threshold</code> standard deviations from the mean. It currently uses the same 2 SD rule as the table above. Change <code>threshold</code> from 2 to 1.5 and run it again.</p>
+<section class="exercise" data-exercise-id="The-Garden-of-Forking-Paths-step12" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-tryit" data-check-regex="threshold\s*&lt;-\s*1\.5"><textarea class="lesson-tryit-input" spellcheck="false"># Rerun the immediate-outcome comparison, dropping students whose score is more than threshold SD from the mean
+threshold &lt;- 2
+excluded &lt;- students[abs(scale(students$post_immediate)[, 1]) &lt;= threshold, ]
+fit &lt;- lm(post_immediate ~ group, data = excluded)
+cat(&quot;students kept:&quot;, nrow(excluded), &quot;\n&quot;)
+round(summary(fit)$coefficients[&quot;groupapp&quot;, c(&quot;Estimate&quot;, &quot;Pr(&gt;|t|)&quot;)], 3)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: loosening the rule to 1.5 SD drops 11 students instead of 3, and the estimate falls to 3.07 with p = 0.133, no longer under 0.05. That stricter rule is itself a ninth honest path through the same data, not a correction of the first one.</span><span class="lesson-tryit-fb lesson-tryit-no">Change the line threshold <- 2 to threshold <- 1.5, keep everything else the same, and run the block again.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Same code, with the threshold loosened from 2 standard deviations to 1.5
+threshold &lt;- 1.5
+excluded &lt;- students[abs(scale(students$post_immediate)[, 1]) &lt;= threshold, ]
+fit &lt;- lm(post_immediate ~ group, data = excluded)
+cat(&quot;students kept:&quot;, nrow(excluded), &quot;\n&quot;)
+round(summary(fit)$coefficients[&quot;groupapp&quot;, c(&quot;Estimate&quot;, &quot;Pr(&gt;|t|)&quot;)], 3)
+#&gt; students kept: 69 
+#&gt; Estimate Pr(&gt;|t|) 
+#&gt;    3.067    0.133 </code></pre></details></div>
+</section>
+<p>A stricter outlier rule is not a fix. It drops the estimate to 3.07 points and the p-value to 0.133, comfortably above 0.05, but it is exactly as defensible as the 2 SD rule used everywhere else in this lesson. It is simply a ninth honest path through the same garden, one more choice that was always free to go either way.</p>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="concept">
+<h2>References</h2>
+
+<ul>
+
+<li><a href="http://www.stat.columbia.edu/~gelman/research/unpublished/p_hacking.pdf">The garden of forking paths: why multiple comparisons can be a problem, even when there is no fishing expedition and the research hypothesis was posited ahead of time</a> - Gelman and Loken (2013), unpublished manuscript, Department of Statistics, Columbia University. The paper this lesson takes its title and its central distinction from.</li>
+
+<li><a href="https://doi.org/10.1511/2014.111.460">The statistical crisis in science</a> - Gelman and Loken (2014), American Scientist 102(6), 460 to 465. A shorter, more general version of the same argument, aimed at a wider audience.</li>
+
+<li><a href="https://doi.org/10.1177/0956797611417632">False-positive psychology: undisclosed flexibility in data collection and analysis allows presenting anything as significant</a> - Simmons, Nelson and Simonsohn (2011), Psychological Science 22(11), 1359 to 1366. The paper that first demonstrated how easily ordinary analytic choices can manufacture a significant result.</li>
+
+<li><a href="https://doi.org/10.1038/s41562-020-0912-z">Specification curve analysis</a> - Simonsohn, Simmons and Nelson (2020), Nature Human Behaviour 4, 1208 to 1214. The source of the specification-curve chart shown on the opening page of this lesson.</li>
+
+<li><a href="https://doi.org/10.3389/fpsyg.2016.01832">Degrees of freedom in planning, running, analyzing, and reporting psychological studies: a checklist to avoid p-hacking</a> - Wicherts, Veldkamp, Augusteijn and colleagues (2016), Frontiers in Psychology 7, 1832. A practical checklist for making the choices behind a result explicit instead of invisible.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="complete">
+<h2>Eight honest analyses, one honest answer</h2>
+
+<p>The true effect in this lesson's data was exactly zero, built in from the start. Eight ordinary, defensible choices on that same data still produced two results that crossed p = 0.05, and the two widgets above show that this is not bad luck. It is what a garden with that many paths does, reliably, every time you simulate it.</p>
+
+<p>Nothing in this lesson required anyone to cheat. The researcher who ran the unadjusted, immediate-test comparison did nothing wrong. The only thing that inflated the risk was the freedom to decide which analysis to run after the data were already in view, with several equally defensible alternatives sitting unused.</p>
+
+<p>Escaping that freedom means deciding the analysis before collecting any data, and writing it down where it cannot quietly shift once the numbers come in.</p>
+</section>
+
+{% endraw %}
