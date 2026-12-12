@@ -84,7 +84,7 @@ export async function sendMail(
      mail (the digest, signup notices, feedback) still works on a preview and
      nobody else is reachable. */
   if (env.ENVIRONMENT !== "production" && !allowlisted(env, args.to.email)) {
-    console.warn(`[email] refused outside production: ${args.to.email} (${args.subject})`);
+    console.warn(`[email] refused outside production: ${args.subject}`);
     return { ok: false, status: 0, error: "blocked_outside_production" };
   }
   if (!env.ZOHO_ZEPTOMAIL_TOKEN || !env.ZOHO_ZEPTOMAIL_SENDER) {
