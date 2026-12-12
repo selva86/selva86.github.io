@@ -59,7 +59,7 @@ The two standard pictures, built rather than consumed. A forest plot is assemble
 
 Publication bias treated as a missing data problem, which connects it straight to the missing data lesson of the previous section: the studies that are absent are absent for a reason related to their results, which is MNAR. It is simulated by generating a hundred studies of a known small effect and keeping only the significant ones, then meta-analysing the survivors, which overstates the effect by a factor the lesson reports. Egger's regression and trim-and-fill are both implemented and applied, with the honest verdict that they detect asymmetry rather than bias and can be fooled by real heterogeneity.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Detecting what was never published](Detecting-What-Was-Never-Published.html)
 
 ### Lesson 6: The garden of forking paths
 
