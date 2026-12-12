@@ -37,7 +37,30 @@
 
   // ----- auth plumbing -----
   function readToken(){ try{ for (var i = 0; i < localStorage.length; i++){ var k = localStorage.key(i); if (!k || k.indexOf('sb-') !== 0 || k.indexOf('-auth-token') < 0) continue; var raw = localStorage.getItem(k); if (!raw) continue; var p = JSON.parse(raw); if (p && typeof p.access_token === 'string') return p.access_token; if (Array.isArray(p) && typeof p[0] === 'string') return p[0]; } }catch(e){} return null; }
-  function api(path){ var t = readToken(), h = { Accept:'application/json' }; if (t) h.Authorization = 'Bearer ' + t; return fetch(path, { credentials:'same-origin', headers:h }).then(function(r){ if (r.status === 401){ var e = new Error('401'); e.a401 = true; throw e; } if (!r.ok) throw new Error(path + ' ' + r.status); return r.json(); }); }
+  // A token the API accepts: the stored one while it is current; an expired one, or one the server refused
+  // (`rejected`), is renewed by window.rsAuth.freshToken (www/auth-hydrate.js, deferred: there by DOMContentLoaded).
+  // null: no session, or the renewal failed.
+  function stale(t){ try{ var p = JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))); return typeof p.exp === 'number' && p.exp * 1000 - Date.now() < 60000; }catch(e){ return false; } }
+  function freshToken(rejected){
+    var t = readToken();
+    if (!t) return Promise.resolve(null);
+    if (!rejected && !stale(t)) return Promise.resolve(t);
+    return new Promise(function(res){
+      function go(){ var a = window.rsAuth; if (a && a.freshToken) a.freshToken(rejected).then(res, function(){ res(null); }); else res(rejected ? null : t); }
+      if (window.rsAuth || document.readyState === 'complete') go(); else document.addEventListener('DOMContentLoaded', go);
+    });
+  }
+  function a401(){ var e = new Error('401'); e.a401 = true; return e; }
+  function signedIn(me){ if (!me || !me.user) throw a401(); return me; }
+  // run() with a current token; when the server refuses it (a401), the token is renewed once and run() goes again.
+  // Rejects with a401 only when there is no session or the renewal failed.
+  function authed(run){
+    return freshToken().then(function(t){
+      if (!t) throw a401();
+      return run().catch(function(e){ if (!(e && e.a401)) throw e; return freshToken(t).then(function(t2){ if (!t2) throw e; return run(); }); });
+    });
+  }
+  function api(path){ return freshToken().then(function(t){ var h = { Accept:'application/json' }; if (t) h.Authorization = 'Bearer ' + t; return fetch(path, { credentials:'same-origin', headers:h }); }).then(function(r){ if (r.status === 401) throw a401(); if (!r.ok) throw new Error(path + ' ' + r.status); return r.json(); }); }
   function soft(path){ var t = readToken(); if (!t) return Promise.resolve(null); return fetch(path, { headers:{ Authorization:'Bearer ' + t } }).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }); }
   function toSignin(){ location.replace('/signin.html?next=/dashboard.html'); }
 
@@ -647,12 +670,12 @@
             { seq:37, subject:'Chi-square tests: which one to use and how', slug:'Which-Test-Mini-5', course:'which-test', closes_at:dn + 70 * 3600 }] };
     renderAll();
   } else {
+    // signed out only with no session, or when the server still refuses the token after one renewal (authed)
     if (!readToken()){ toSignin(); }
-    else Promise.all([
-      api('/api/me'), api('/api/me/stats'), api('/api/me/tracks'), api('/api/me/certificates'),
+    else authed(function(){ return Promise.all([
+      api('/api/me').then(signedIn), api('/api/me/stats'), api('/api/me/tracks'), api('/api/me/certificates'),
       api('/api/me/reading?kind=in_progress&limit=1'), api('/api/me/saved?limit=5')
-    ]).then(function(r){
-      if (!r[0] || !r[0].user) return toSignin();
+    ]); }).then(function(r){
       S.me = r[0]; S.stats = r[1]; S.tracks = r[2]; S.certs = r[3]; S.reading = r[4]; S.saved = r[5];
       renderAll();
       soft('/api/me/daily').then(function(d){ if (d){ S.daily = d; renderHello(); renderFlight(); } });

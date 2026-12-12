@@ -85,11 +85,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   } catch {
     return jsonError(400, "bad_request", "Invalid JSON body");
   }
-  // Diagnostic: every accepted webhook request logs what it's about.
-  // Using console.error because wrangler pages tail's pretty format
-  // suppresses console.log lines but always shows console.error.
-  console.error(
-    `[diag.webhook.supabase] type=${payload.type} schema=${payload.schema} table=${payload.table} record_id=${payload.record?.id ?? payload.old_record?.id ?? "(none)"} record_email=${payload.record?.email ?? "(none)"}`,
+  // Diagnostic: every accepted webhook request logs what it's about, by the
+  // account's id only: no email or name in the Functions logs. console.log, as
+  // it is routine and the error stream stays for errors (if wrangler pages
+  // deployment tail's pretty format hides it, tail with --format json).
+  console.log(
+    `[diag.webhook.supabase] type=${payload.type} schema=${payload.schema} table=${payload.table} record_id=${payload.record?.id ?? payload.old_record?.id ?? "(none)"}`,
   );
   if (!payload.type || !payload.table || payload.schema !== "auth") {
     return jsonError(400, "bad_request", "Unexpected payload shape");

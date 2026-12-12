@@ -161,7 +161,9 @@
     try { document.cookie = 'rsc-at=; Path=/; Max-Age=0; SameSite=Lax; Secure'; } catch (_) {}
   }
 
-  function readAccessToken() {
+  // The stored Supabase session: { key, s } with s in supabase-js's own shape (access_token, refresh_token,
+  // expires_at, user...), or null when there is none.
+  function readStored() {
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -169,8 +171,8 @@
         const raw = localStorage.getItem(key);
         if (!raw) continue;
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed.access_token === 'string') return parsed.access_token;
-        if (Array.isArray(parsed) && typeof parsed[0] === 'string') return parsed[0];
+        if (parsed && typeof parsed.access_token === 'string') return { key, s: parsed };
+        if (Array.isArray(parsed) && typeof parsed[0] === 'string') return { key, s: { access_token: parsed[0] } };
       }
     } catch (_) { /* invalid storage, treat as anon */ }
     return null;
@@ -183,6 +185,7 @@
       const headers = { 'Accept': 'application/json' };
       if (token) headers['Authorization'] = 'Bearer ' + token;
       const resp = await fetch('/api/me', { headers, signal: controller.signal });
+      if (resp.status === 401) return { user: null, pro: false };   // refused: hydrate renews the token once
       if (!resp.ok) return null;
       return await resp.json();
     } catch (_) {
@@ -425,49 +428,102 @@
     }).catch(function () { /* retry next page view */ });
   }
 
-  // A Supabase access token lives one hour. Pages that load the full
-  // supabase-js client (signin, nudge flows) refresh it; every other page
-  // only mirrors what localStorage holds. So after an hour idle the user
-  // LOOKED signed out sitewide (and edge-gated lessons bounced them) until
-  // they passed through a sign-in surface. Fix: when the stored token is
-  // expired or nearly so, lazy-load the client (same pattern the sign-out
-  // path already uses) and let getSession() refresh + persist the session,
-  // then hydrate with the fresh token.
-  function tokenExpiresSoon(token) {
+  // ===== A current access token: window.rsAuth.freshToken() =====
+  // A Supabase access token lives one hour, so someone who comes back later (an
+  // email link to the dashboard) holds an expired one. Before any page decides
+  // they are signed out (hydrate below, and the gated pages: www/dashboard.js,
+  // account.js, team.js), the token is renewed with the stored refresh token,
+  // straight from Supabase's token endpoint (no client library download). The
+  // new session is written back to the same localStorage key in supabase-js's
+  // own shape, so supabase-js (signin.html) and other tabs (storage event)
+  // agree. One renewal at a time per page. Refresh tokens are
+  // single-use: when Supabase refuses one (refresh_token_already_used, or any
+  // 400), storage is read once more, since another tab may have renewed first.
+  //   freshToken()          the stored token, renewed first when it expires within a minute
+  //   freshToken(rejected)  the server refused `rejected`: renewed, unless storage already holds a newer one
+  // Resolves to null when there is no session or the renewal failed: signed out.
+  const RENEW_TIMEOUT_MS = 8000;
+  let renewing = null, authCfg = null;
+
+  function expiresSoon(token) {
     try {
       const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
       return typeof payload.exp === 'number' && (payload.exp * 1000 - Date.now()) < 60000;
     } catch (_) { return false; }
   }
 
-  async function refreshExpiredSession() {
+  function authConfig() {
+    if (!authCfg) {
+      authCfg = fetch('/api/_auth-config').then(r => { if (!r.ok) throw new Error('auth config ' + r.status); return r.json(); });
+      authCfg.catch(() => { authCfg = null; });   // a failed fetch is tried again on the next renewal
+    }
+    return authCfg;
+  }
+
+  async function renew(cur) {
+    let resp, body;
     try {
-      const cfgResp = await fetch('/api/_auth-config');
-      if (!cfgResp.ok) return null;
-      const cfg = await cfgResp.json();
-      const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2.45.4');
-      const supa = createClient(cfg.url, cfg.anonKey, {
-        auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'implicit' },
+      const cfg = await authConfig();
+      resp = await fetch(String(cfg.url).replace(/\/+$/, '') + '/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: cfg.anonKey, Authorization: 'Bearer ' + cfg.anonKey,
+                   'X-Supabase-Api-Version': '2024-01-01' },
+        body: JSON.stringify({ refresh_token: cur.s.refresh_token }),
       });
-      const { data } = await supa.auth.getSession();
-      return (data && data.session && data.session.access_token) || null;
-    } catch (_) { return null; }
+      body = await resp.json().catch(() => null);
+    } catch (_) { return null; }   // no config or no network
+    if (resp.ok && body && body.access_token && body.refresh_token) {
+      // supabase-js stores the token response as is, with expires_at (seconds) added when it has none
+      const s = Object.assign({}, body);
+      if (!s.expires_at && s.expires_in) s.expires_at = Math.round(Date.now() / 1000) + s.expires_in;
+      if (!s.user && cur.s.user) s.user = cur.s.user;
+      try { localStorage.setItem(cur.key, JSON.stringify(s)); } catch (_) {}
+      return s.access_token;
+    }
+    if (resp.status === 400 || (body && body.error_code === 'refresh_token_already_used')) {
+      const again = readStored();
+      if (again && again.s.access_token !== cur.s.access_token && !expiresSoon(again.s.access_token)) return again.s.access_token;
+      // No newer session anywhere: the refresh token is dead. Remove it, as supabase-js does on such a refusal, so
+      // later pages neither try again nor paint the signed-in header first (only if storage still holds that token).
+      if (resp.status === 400 && again && again.key === cur.key && again.s.refresh_token === cur.s.refresh_token) {
+        try { localStorage.removeItem(cur.key); } catch (_) {}
+      }
+    }
+    return null;
+  }
+
+  function freshToken(rejected) {
+    const cur = readStored();
+    if (!cur) return Promise.resolve(null);
+    const t = cur.s.access_token;
+    if (!expiresSoon(t) && (!rejected || t !== rejected)) return Promise.resolve(t);
+    if (!cur.s.refresh_token) return Promise.resolve(rejected ? null : t);
+    if (!renewing) {
+      renewing = Promise.race([renew(cur), new Promise(r => setTimeout(r, RENEW_TIMEOUT_MS, null))])
+        .then(t2 => { renewing = null; return t2; }, () => { renewing = null; return null; });
+    }
+    return renewing;
   }
 
   async function hydrate() {
     injectCssOnce();
     rewriteSigninLinks();
-    let token = readAccessToken();
-    if (token && tokenExpiresSoon(token)) {
-      const fresh = await refreshExpiredSession();
-      if (fresh) token = fresh;
-    }
-    cachedAccessToken = token;
-    syncAuthCookie(token);
+    let token = await freshToken();
     // Fetch /api/me and /api/me/stats in parallel — both gated on the same
     // bearer token. Stats failure (network, server) is non-blocking; the
     // dropdown shows the user without the XP/streak rows.
-    const [me, stats] = await Promise.all([fetchMe(token), hydrateStats(token)]);
+    let [me, stats] = await Promise.all([fetchMe(token), hydrateStats(token)]);
+    // The server answered "signed out" for a token that looked current (revoked,
+    // or this device's clock is off): renew it once and ask again.
+    if (token && me && !me.user) {
+      const t2 = await freshToken(token);
+      if (t2 && t2 !== token) {
+        token = t2;
+        [me, stats] = await Promise.all([fetchMe(token), hydrateStats(token)]);
+      }
+    }
+    cachedAccessToken = token;
+    syncAuthCookie(token);
     setAuthState(me);
     claimNewsletterOptIn(me, token);
     postSignupContext(me, token);
@@ -491,4 +547,5 @@
     rehydrate: hydrate,
     signOut: signOut,
   };
+  window.rsAuth = { freshToken: freshToken };
 })();

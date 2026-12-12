@@ -304,7 +304,7 @@ export const onRequestPost: PagesFunction<BarEnv, string, RequestData> = async (
     siteOrigin: origin,
   });
   if (!offer) {
-    console.error(`[bar-offer] mint failed for ${email}`);
+    console.error(`[bar-offer] mint failed (anon=${anon || "(none)"} campaign=${campaign || "(none)"})`);
     return jsonError(502, "mint_failed", "Could not create the code. Please try again.");
   }
 
@@ -329,7 +329,7 @@ export const onRequestPost: PagesFunction<BarEnv, string, RequestData> = async (
   ).run().catch((e) => { console.error(`[bar-offer] row insert failed for ${offer.code}: ${e}`); });
 
   if (!res.ok) {
-    console.error(`[bar-offer] send failed for ${email}: ${res.error}`);
+    console.error(`[bar-offer] send failed for ${offer.code}: ${res.error}`);
     return jsonError(502, "send_failed", "The code was created but the email did not go out.");
   }
   return json({ sent: true, resent: false });
