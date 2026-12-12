@@ -65,7 +65,7 @@ Publication bias treated as a missing data problem, which connects it straight t
 
 Why a field of careful researchers, none of them cheating, produces a literature that does not replicate. The simulation that makes it undeniable: one dataset, a researcher making a handful of individually defensible choices about which outliers to exclude, which covariates to adjust for and which outcome is primary, and a false-positive rate far above five percent. Then the distinction that matters, between a hypothesis specified in advance and one that crystallized while looking, and why the second kind of p-value does not mean what it says. This is the diagnosis; lessons 7 to 10 are the treatments.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: The garden of forking paths](The-Garden-of-Forking-Paths.html)
 
 ### Lesson 7: Pre-registration and open science in practice
 
