@@ -71,7 +71,7 @@ Why a field of careful researchers, none of them cheating, produces a literature
 
 The response to lesson 6, made concrete and unromantic. What a registration actually contains, written out as a template you can reuse, and what separates a registration that constrains the analysis from one too vague to constrain anything, with a weak and a strong example of the same study side by side. Registered reports, data and code sharing, and the exploratory against confirmatory split within a single paper, which is the practical way to keep discovery without laundering it as confirmation. What to do, and write, when you deviate from the plan.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: Pre-registration and open science in practice](Pre-Registration-and-Open-Science-in-Practice.html)
 
 ### Lesson 8: A manuscript that rebuilds itself
 
