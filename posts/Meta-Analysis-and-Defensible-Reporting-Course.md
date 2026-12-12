@@ -53,7 +53,7 @@ Between-study variation quantified rather than eyeballed: Q, tau-squared and I-s
 
 The two standard pictures, built rather than consumed. A forest plot is assembled from the components of lesson 1, one row per study with its estimate and an interval sized by precision, and the pooled diamond at the bottom, so you learn that the box sizes are weights. A funnel plot is built as effect against precision, with the symmetric cloud expected under no bias, and then the same plot after small null studies are removed, which produces the characteristic gap. Each visual is read for the three things it reveals and the two it cannot.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Reading a forest plot and a funnel plot](Reading-a-Forest-Plot-and-a-Funnel-Plot.html)
 
 ### Lesson 5: Detecting what was never published
 
