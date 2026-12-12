@@ -77,7 +77,7 @@ The response to lesson 6, made concrete and unromantic. What a registration actu
 
 Reproducibility as a property you build in rather than an audit you survive. One analysis is assembled as a document that contains its own code, so every number and figure in the text is generated at render time and cannot drift from the data. Then the two problems that remain and the tools that address them: the order of operations, where a pipeline recomputes only what changed and makes the dependency graph explicit, and the package versions, where a lockfile records what the results were actually produced with. The failure this prevents is a result nobody can regenerate, including its author.
 
-Lesson 8 is coming soon.
+[Start Lesson 8: A manuscript that rebuilds itself](A-Manuscript-That-Rebuilds-Itself.html)
 
 ### Lesson 9: Reporting standards and the checklist that helps
 
