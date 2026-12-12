@@ -20,7 +20,31 @@
   // ---- auth token (for mutations; mirrors auth-hydrate readAccessToken) ----
   function readToken(){try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(!k||k.indexOf('sb-')!==0||k.indexOf('-auth-token')<0)continue;var raw=localStorage.getItem(k);if(!raw)continue;var p=JSON.parse(raw);if(p&&typeof p.access_token==='string')return p.access_token;if(Array.isArray(p)&&typeof p[0]==='string')return p[0];}}catch(e){}return null;}
   function hdr(extra){var t=readToken();var h={Accept:'application/json'};if(t)h.Authorization='Bearer '+t;if(extra)for(var k in extra)h[k]=extra[k];return h;}
-  function api(path,opts){opts=opts||{};opts.credentials='same-origin';opts.headers=hdr(opts.headers);return fetch(path,opts).then(function(r){if(r.status===401){var e=new Error('401');e.a401=true;throw e;}if(!r.ok)throw new Error(path+' '+r.status);return r.status===204?{}:r.json();});}
+  // A token the API accepts: the stored one while it is current; an expired one, or one the server refused (`rejected`),
+  // is renewed by window.rsAuth.freshToken (www/auth-hydrate.js, deferred: there by DOMContentLoaded), which writes the
+  // new session back to storage (so hdr() reads it). null: no session, or the renewal failed.
+  function stale(t){try{var p=JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));return typeof p.exp==='number'&&p.exp*1000-Date.now()<60000;}catch(e){return false;}}
+  function freshToken(rejected){
+    var t=readToken();
+    if(!t)return Promise.resolve(null);
+    if(!rejected&&!stale(t))return Promise.resolve(t);
+    return new Promise(function(res){
+      function go(){var a=window.rsAuth;if(a&&a.freshToken)a.freshToken(rejected).then(res,function(){res(null);});else res(rejected?null:t);}
+      if(window.rsAuth||document.readyState==='complete')go();else document.addEventListener('DOMContentLoaded',go);
+    });
+  }
+  function a401(){var e=new Error('401');e.a401=true;return e;}
+  function signedIn(me){if(!me||!me.user)throw a401();return me;}
+  // run() with a current token; when the server refuses it (a401), the token is renewed once and run() goes again.
+  // Rejects with a401 only when there is no session or the renewal failed.
+  function authed(run){
+    return freshToken().then(function(t){
+      if(!t)throw a401();
+      return run().catch(function(e){if(!(e&&e.a401))throw e;return freshToken(t).then(function(t2){if(!t2)throw e;return run();});});
+    });
+  }
+  // every call (the session, billing portal, cert mint, email prefs) takes a current token
+  function api(path,opts){opts=opts||{};return freshToken().then(function(){opts.credentials='same-origin';opts.headers=hdr(opts.headers);return fetch(path,opts);}).then(function(r){if(r.status===401)throw a401();if(!r.ok)throw new Error(path+' '+r.status);return r.status===204?{}:r.json();});}
   function toSignin(){location.replace('/signin.html?next='+encodeURIComponent(location.pathname));}
 
   function ic(id){return '<svg><use href="#'+id+'"/></svg>';}
@@ -182,18 +206,19 @@
   }
 
   function load(){
+    // signed out only with no session, or when the server still refuses the token after one renewal (authed)
     if(ACCT==='settings'){
-      Promise.all([api('/api/me'),api('/api/me/sessions').catch(function(){return {sessions:[]};})]).then(function(r){
-        if(!r[0]||!r[0].user)return toSignin(); renderSettings(r[0],r[1]);
+      authed(function(){return Promise.all([api('/api/me').then(signedIn),api('/api/me/sessions').catch(function(){return {sessions:[]};})]);}).then(function(r){
+        renderSettings(r[0],r[1]);
       }).catch(fail);
       api('/api/me/email-prefs').then(renderEmailPrefs).catch(function(){
         var e=el('ac-emailprefs'); if(e)e.innerHTML='<div class="note">Could not load email preferences. Refresh to retry.</div>';
       });
     } else if(ACCT==='billing'){
-      api('/api/me').then(function(me){ if(!me||!me.user)return toSignin(); renderBilling(me); }).catch(fail);
+      authed(function(){return api('/api/me').then(signedIn);}).then(function(me){ renderBilling(me); }).catch(fail);
     } else if(ACCT==='certificates'){
-      Promise.all([api('/api/me'),api('/api/me/certificates'),api('/api/me/tracks')]).then(function(r){
-        if(!r[0]||!r[0].user)return toSignin(); renderCerts(r[1],r[2]);
+      authed(function(){return Promise.all([api('/api/me').then(signedIn),api('/api/me/certificates'),api('/api/me/tracks')]);}).then(function(r){
+        renderCerts(r[1],r[2]);
       }).catch(fail);
     }
   }

@@ -33,7 +33,25 @@
   // same pattern as dashboard.js. ?demo=1 renders a populated admin card.
   var DEMO = /[?&]demo=1/.test(location.search);
   var TOKEN = readToken();
-  if (!TOKEN && !DEMO) { location.replace("/signin.html?next=/team.html"); return; }
+  function toSignin() { location.replace("/signin.html?next=/team.html"); }
+  if (!TOKEN && !DEMO) { toSignin(); return; }
+
+  // A token the API accepts: the stored one while it is current; an expired one, or one the server refused
+  // (`rejected`), is renewed by window.rsAuth.freshToken (www/auth-hydrate.js, deferred: there by DOMContentLoaded).
+  // null: no session, or the renewal failed.
+  function stale(t) {
+    try { var p = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); return typeof p.exp === "number" && p.exp * 1000 - Date.now() < 60000; }
+    catch (e) { return false; }
+  }
+  function freshToken(rejected) {
+    var t = readToken();
+    if (!t) return Promise.resolve(null);
+    if (!rejected && !stale(t)) return Promise.resolve(t);
+    return new Promise(function (res) {
+      function go() { var a = window.rsAuth; if (a && a.freshToken) a.freshToken(rejected).then(res, function () { res(null); }); else res(rejected ? null : t); }
+      if (window.rsAuth || document.readyState === "complete") go(); else document.addEventListener("DOMContentLoaded", go);
+    });
+  }
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
@@ -41,10 +59,13 @@
   }
   function api(path, opts) {
     opts = opts || {};
-    return fetch(path, {
-      method: opts.method || "GET",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + TOKEN },
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    return freshToken().then(function (t) {
+      if (t) TOKEN = t;
+      return fetch(path, {
+        method: opts.method || "GET",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + TOKEN },
+        body: opts.body ? JSON.stringify(opts.body) : undefined,
+      });
     }).then(function (r) {
       return r.json().catch(function () { return null; }).then(function (j) { return { status: r.status, json: j }; });
     });
@@ -89,10 +110,16 @@
     render();
   }
 
+  // a refused token is renewed once (freshToken) before the page sends the visitor to sign in
+  var renewed = false;
   function load() {
     if (DEMO) { demoFixture(); return; }
     return api("/api/teams/me").then(function (r) {
-      if (r.status === 401) { location.replace("/signin.html?next=/team.html"); return; }
+      if (r.status === 401) {
+        if (renewed) { toSignin(); return; }
+        renewed = true;
+        return freshToken(TOKEN).then(function (t) { if (!t) { toSignin(); return; } TOKEN = t; return load(); });
+      }
       state.teams = (r.json && r.json.teams) || [];
       render();
       // Load progress for manageable teams after first paint.
@@ -382,8 +409,11 @@
   }
 
   function doCsv(teamId) {
-    fetch("/api/teams/" + encodeURIComponent(teamId) + "/progress?format=csv", {
-      headers: { Authorization: "Bearer " + TOKEN },
+    freshToken().then(function (t) {
+      if (t) TOKEN = t;
+      return fetch("/api/teams/" + encodeURIComponent(teamId) + "/progress?format=csv", {
+        headers: { Authorization: "Bearer " + TOKEN },
+      });
     }).then(function (r) { return r.ok ? r.blob() : null; }).then(function (blob) {
       if (!blob) { msg(teamId, "Could not export CSV.", "err"); return; }
       var a = document.createElement("a");
