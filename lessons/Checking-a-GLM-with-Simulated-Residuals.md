@@ -22,15 +22,15 @@ course_prev: "Too-Many-Zeros-and-the-Two-Ways-to-Model-Them"
 
 Today let's understand why a Poisson GLM's residual plot can look alarming even when the model is exactly right, and how to build a residual that means the same thing no matter which family fit the data.
 
-A city runs 30 bike-share stations. Each station gets its own typical number of daily rentals, anywhere from under 100 to over 300, and each one filed some number of maintenance tickets over the last 30 days.
+A city runs 30 bike-share stations. Each station has a typical number of daily rentals, anywhere from under 100 to over 300, and each station filed some number of maintenance tickets over the last 30 days.
 
 Here are 8 of the 30 stations.
 
-::widget styled-table {"cols": ["daily rentals", "tickets filed"], "rows": [[74, 0], [95, 0], [188, 1], [214, 3], [271, 3], [280, 4], [306, 8], [343, 17]], "formats": {}, "title": "8 of the 30 bike-share stations", "note": "All 30 stations are fit with one Poisson GLM of tickets filed in the last 30 days, modeled on how many rentals the station sees in a typical day."}
+::widget styled-table {"cols": ["daily rentals", "tickets filed"], "rows": [[74, 0], [95, 0], [188, 1], [214, 3], [271, 3], [280, 4], [306, 8], [343, 17]], "formats": {}, "title": "8 of the 30 bike-share stations", "note": "You will fit one Poisson GLM to all 30 stations, modeling tickets filed in the last 30 days on how many rentals each station sees in a typical day."}
 
-Across all 30 stations, tickets filed range from 0 to 17, average 2.97, and 6 stations report none at all. A straight line has no business fitting counts shaped like that, so a Poisson GLM fits these counts instead.
+Across all 30 stations, tickets filed range from 0 to 17 and average 2.97, and 6 stations report none. A straight line is the wrong tool for counts shaped like that, so you fit a Poisson GLM instead.
 
-But once that model is fit, can you read its residual plot the same way you would read one from an ordinary linear regression? The answer turns out to be no, and knowing exactly why changes what you should actually watch for in that plot.
+Once that model is fit, can you read its residual plot the way you read one from an ordinary linear regression? You cannot, and the reason changes what you should watch for in that plot.
 
 === step === widget
 ## Why an ordinary residual plot looks alarming for a GLM
@@ -41,7 +41,7 @@ Flip through the three shapes below to recall that habit.
 
 ::widget residual-plot {"start": "healthy"}
 
-Now fit the Poisson GLM to the 30 stations and look at its own residuals the same way.
+Now fit the Poisson GLM to the 30 stations and look at its residuals the same way.
 
 ```r
 # Build the 30 stations and fit a Poisson GLM of tickets on rentals
@@ -58,9 +58,9 @@ round(unname(exp(coef(fit)["rentals"] * 50)), 2)
 #> [1] 2.26
 ```
 
-The rentals coefficient, exponentiated and scaled to 50 rentals, says each extra 50 daily rentals multiplies the expected ticket rate by 2.26. That is the ordinary way to read a Poisson GLM's coefficient: as a rate ratio.
+Scale the rentals coefficient to 50 rentals and exponentiate it: each extra 50 daily rentals multiplies the expected ticket rate by 2.26. This rate ratio is the ordinary way to read a Poisson GLM coefficient.
 
-Now look at its response residuals, observed tickets minus fitted tickets, split by how low or high the fitted value is.
+Now look at the model's response residuals, observed tickets minus fitted tickets, split by how low or high the fitted value is.
 
 ```r
 # Compare the spread of residuals at the 15 lowest- and 15 highest-fitted stations
@@ -78,29 +78,29 @@ abline(h = 0, lty = 2)
 The spread among the 15 lowest-fitted stations is 0.50. Among the 15 highest-fitted stations it is 1.82, more than three times as wide. That is a real funnel, and the model that produced it is exactly correct.
 
 [KEY INSIGHT]
-A Poisson distribution's variance always equals its mean. A station with a high fitted rate is expected to have a wider spread of possible counts than a station with a low fitted rate, by construction, not by mistake. The funnel you just drew is that fact showing up on a plot, not a sign the model needs fixing.
+A Poisson distribution's variance always equals its mean. So a station with a high fitted rate should have a wider spread of possible counts than a station with a low fitted rate. That wider spread is built into the distribution, not a mistake. The funnel you just drew is that fact showing up on a plot, not a sign the model needs fixing.
 
 === step === quiz
 ## Quick check: is a funnel always trouble?
 
-You fit the Poisson GLM above and look at its residuals against the fitted values. The spread clearly grows as the fitted value rises, the same funnel shape that would mean trouble for an ordinary linear regression. What does this pattern mean here?
+You fit the Poisson GLM above and plot its residuals against the fitted values. The spread grows as the fitted value rises, the same funnel shape that would mean trouble for an ordinary linear regression. What does this funnel mean here?
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
 - The model is wrong. A funnel always means the variance needs fixing before the fit can be trusted. ::no
-- Nothing by itself. A Poisson distribution's variance equals its mean, so the spread of the counts has to grow as the fitted value grows, even when the model is exactly right. ::ok Exactly. The funnel you are looking at is not a symptom, it is Var(Y) = mean doing exactly what a Poisson distribution always does. A GLM residual plot needs a different reading habit than an OLS one.
+- Nothing by itself. A Poisson distribution's variance equals its mean, so the spread of the counts has to grow as the fitted value grows, even when the model is exactly right. ::ok Exactly. The funnel is not a sign of trouble. It comes from Var(Y) = mean, which always holds for a Poisson distribution, so you need to read a GLM residual plot differently from an OLS one.
 - The GLM has a coding error, since a correctly specified model should give residuals with constant spread. ::no
-- The sample of 30 stations is too small to say anything about the fit. ::no A Poisson GLM is not read the way an OLS fit is. Variance equal to the mean means the spread of the residuals has to widen as the fitted value rises, on a model that is exactly right. The shape to actually watch for is not a widening band, it is a pattern the variance-equals-mean rule cannot explain on its own.
+- The sample of 30 stations is too small to say anything about the fit. ::no You cannot read a Poisson GLM the way you read an OLS fit. Its variance equals its mean, so the spread of the residuals has to widen as the fitted value rises, even on a model that is exactly right. Watch for a pattern that the variance-equals-mean rule cannot explain, not for a widening band.
 
 === step === concept
 ## A residual that means the same thing in every family
 
-An ordinary residual, observed minus fitted, means something different depending on the family. A residual of 2 is enormous for a Poisson GLM fitting counts of 1 or 2, but it is nothing on one fitting counts near 500. The simulated quantile residual fixes this by asking a question that means the same thing no matter the family: where does the observed value sit, as a percentile, inside the distribution the model actually predicted for it?
+An ordinary residual, observed minus fitted, means something different depending on the family. A residual of 2 is enormous for a Poisson GLM fitting counts of 1 or 2, but it is nothing for a Poisson GLM fitting counts near 500. The simulated quantile residual fixes that problem by asking a question that means the same thing in every family: where does the observed value sit, as a percentile, inside the distribution the model predicted for that observation?
 
-For a continuous outcome this percentile is one clean number. If a model predicts a Normal distribution for an observation and the observed value lands exactly at the predicted mean, its percentile is 0.5, right in the middle. Across every observation, a correctly specified model should produce percentiles spread evenly between 0 and 1, which is exactly what a Uniform(0,1) distribution looks like.
+For a continuous outcome this percentile is one clean number. If a model predicts a Normal distribution for an observation and the observed value lands exactly at the predicted mean, its percentile is 0.5, right in the middle. Across every observation, a correctly specified model should produce percentiles spread evenly between 0 and 1, which is what a Uniform(0,1) distribution looks like.
 
-A count cannot give you that one clean percentile, because a Poisson distribution only puts probability on whole numbers. Suppose a model predicts a Poisson with mean 2 for an observation, and the real count is 2. \(P(Y < 2)\) works out to 0.406, and \(P(Y \le 2)\) works out to 0.677. Those two numbers bracket everything the count 2 could have been strictly below, and everything it could have been at or below. No single percentile sits at one exact point between 0.406 and 0.677 for a Poisson(2), so a plain percentile does not exist here the way it does for a continuous outcome.
+A count cannot give you that one clean percentile, because a Poisson distribution only puts probability on whole numbers. Suppose a model predicts a Poisson with mean 2 for an observation, and the real count is 2. \(P(Y < 2)\) works out to 0.406, and \(P(Y \le 2)\) works out to 0.677. Those two numbers bracket the count 2: the first is the probability of a count strictly below 2, and the second is the probability of a count at or below 2. Under a Poisson(2), the count 2 has no single point between 0.406 and 0.677 to call its percentile, so a plain percentile does not exist here the way it does for a continuous outcome.
 
-The fix is to draw a uniform random number between those two cumulative probabilities, here, anywhere between 0.406 and 0.677. This randomized draw is the simulated quantile residual. It spreads the tie evenly across the gap a discrete count leaves behind instead of always rounding it the same way, which is exactly what keeps a correctly specified model's residuals looking uniform.
+The fix is to draw a uniform random number between those two cumulative probabilities, here, anywhere between 0.406 and 0.677. This randomized draw is the simulated quantile residual. The random draw spreads the tie evenly across the gap a discrete count leaves behind, instead of always rounding the tie the same way. That even spread keeps a correctly specified model's residuals looking uniform.
 
 === step === concept
 ## Simulating one station's residual by hand
@@ -117,7 +117,7 @@ round(c(rentals = rentals[station], tickets = y_obs, fitted_mu = unname(mu_stati
 #>   271.000     3.000     4.127 
 ```
 
-The model's fitted rate for this station is 4.127 tickets. The station actually filed 3. To find out whether 3 is ordinary or surprising under a Poisson(4.127), draw 1000 counts from that distribution and see where 3 sits among them.
+The model's fitted rate for this station is 4.127 tickets. The station filed 3. To find out whether 3 is ordinary or surprising under a Poisson(4.127), draw 1000 counts from that distribution and see where 3 sits among them.
 
 ```r
 # Draw 1000 Poisson(4.127) counts and read off the two cumulative probabilities
@@ -130,7 +130,7 @@ round(c(p_lower = p_lower, p_upper = p_upper), 3)
 #>   0.242   0.426 
 ```
 
-Of the 1000 simulated counts, 24.2% landed strictly below 3 (\(p_{lower}\)), and 42.6% landed at or below 3 (\(p_{upper}\)). The observed count of 3 is bracketed between those two numbers, exactly the discrete tie a count variable creates and a continuous one never does. Draw the simulated quantile residual by picking a uniform value between them.
+Of the 1000 simulated counts, 24.2% landed strictly below 3 (\(p_{lower}\)), and 42.6% landed at or below 3 (\(p_{upper}\)). Those two numbers bracket the observed count of 3, which is the discrete tie that a count variable creates and a continuous variable never does. Draw the simulated quantile residual by picking a uniform value between the two probabilities.
 
 ```r
 # Draw the simulated quantile residual uniformly between the two probabilities
@@ -140,12 +140,12 @@ round(u, 3)
 #> [1] 0.279
 ```
 
-That single number, 0.279, is the station's simulated quantile residual. It sits closer to 0 than to 1, meaning this station's observed 3 tickets sat on the lower side of what the model expected for it, but nowhere near an extreme. Repeat this exact recipe once for every station, and you have a complete set of residuals that behaves the same way regardless of which family generated the counts.
+That single number, 0.279, is the station's simulated quantile residual. The residual sits closer to 0 than to 1, so this station's 3 observed tickets were on the lower side of what the model expected, but nowhere near an extreme. Repeat this recipe once for every station, and you have a complete set of residuals that behaves the same way whichever family generated the counts.
 
 === step === concept
 ## Every station, and a correct model's residuals come out flat
 
-Scale the station-by-station recipe up to all 30 stations at once. The code below does, for every station, exactly what you just did by hand for one: draw 1000 counts from its own fitted Poisson, find the two cumulative probabilities, and draw a uniform value between them.
+Scale the station-by-station recipe up to all 30 stations at once. For every station, the code below repeats what you just did by hand for one: draw 1000 counts from that station's fitted Poisson, find the two cumulative probabilities, and draw a uniform value between them.
 
 ```r
 # Repeat the hand computation for every station: 1000 draws each, then a uniform draw
@@ -168,7 +168,7 @@ round(sqr, 3)
 #> [25] 0.882 0.547 0.162 0.516 0.008 0.326
 ```
 
-Thirty numbers, scattered across the whole 0 to 1 range rather than clumped near the middle or piled at either end. A histogram and a formal test against Uniform(0,1) confirm it.
+You get 30 numbers scattered across the whole 0 to 1 range, not clumped near the middle or piled at either end. A histogram and a formal test against Uniform(0,1) confirm that spread.
 
 ```r
 # A histogram of the 30 simulated residuals, and a formal test against Uniform(0,1)
@@ -184,12 +184,12 @@ ks.test(sqr, "punif")
 #> alternative hypothesis: two-sided
 ```
 
-The Kolmogorov-Smirnov test compares the 30 simulated residuals against a Uniform(0,1) distribution and returns p = 0.776. There is no evidence here that the residuals depart from uniform, which is exactly what a correctly specified model is supposed to give you. This is your baseline: a healthy set of simulated residuals is a flat histogram and a large KS p-value. Everything from here on is what happens to that flat picture once something is actually wrong with the model.
+The Kolmogorov-Smirnov test compares the 30 simulated residuals against a Uniform(0,1) distribution and returns p = 0.776. The test finds no evidence that the residuals depart from uniform, which is what a correctly specified model is supposed to give you. This is your baseline: a healthy set of simulated residuals gives a flat histogram and a large KS p-value. Now watch what happens to that flat picture when something is wrong with the model.
 
 === step === concept
 ## Fault 1: overdispersion piles residuals into the tails
 
-Suppose the real ticket counts are more erratic than a Poisson distribution allows, some stations running unusually quiet months, others unusually busy ones, beyond what the rentals-driven rate alone would produce. Regenerate the 30 stations' ticket counts from a negative binomial distribution, which has the same fitted means as before but extra variance, then fit a Poisson GLM to the result anyway, the same mistake an analyst who never checked would make.
+Suppose the real ticket counts are more erratic than a Poisson distribution allows. Some stations run unusually quiet months and others unusually busy ones, beyond what the rentals-driven rate alone would produce. Regenerate the 30 stations' ticket counts from a negative binomial distribution, which has the same fitted means as before but extra variance. Then fit a Poisson GLM to the result anyway, the mistake an analyst who never checked would make.
 
 ```r
 # Regenerate tickets with extra variance, and wrongly fit a Poisson GLM to them
@@ -202,7 +202,7 @@ round(dispersion_ratio, 2)
 #> [1] 6.39
 ```
 
-The dispersion ratio, the sum of squared Pearson residuals divided by residual degrees of freedom, should sit near 1 for a well-specified Poisson model. Here it comes out at 6.39, more than six times too much variance for a Poisson to explain. Now check what that does to the simulated quantile residuals.
+The dispersion ratio, the sum of squared Pearson residuals divided by residual degrees of freedom, should sit near 1 for a well-specified Poisson model. Here the ratio comes out at 6.39, more than six times the variance a Poisson can explain. Now check what that extra variance does to the simulated quantile residuals.
 
 ```r
 # Simulated residuals for the overdispersed data, and how many land in the extreme tails
@@ -219,12 +219,12 @@ hist(sqr_od, breaks = 10, col = "grey85", border = "white",
      main = "", xlab = "simulated quantile residual")
 ```
 
-Under a correctly specified model, only about 10% of 30 stations, 3 of them, should land in the extreme 5% tails on either side. Here 13 do, more than four times the expected count. The model assumed too little variance for the data it was given, and the simulated residuals pile up exactly where that mistake would show: hard against 0 and hard against 1, instead of spread evenly across the middle.
+Under a correctly specified model, you expect only about 10% of the 30 stations, 3 of them, to land in the extreme 5% tails on either side. Here 13 do, more than four times the expected count. The model assumed too little variance for the data it was given, so the simulated residuals pile up where that mistake shows: hard against 0 and hard against 1, instead of spreading evenly across the middle.
 
 === step === concept
 ## Fault 2: a missing offset shows up as a trend, not a shape
 
-A different kind of mistake. Suppose some stations were monitored for the full 30 days while others, maybe installed partway through the month, were only watched for a handful of days. Give each station a days_observed value, and regenerate its ticket count so the rate scales with how long it was actually watched.
+A missing offset is a different kind of mistake. Suppose some stations were monitored for the full 30 days while others, maybe installed partway through the month, were only watched for a handful of days. Give each station a days_observed value, and regenerate its ticket count so the rate scales with how long the station was watched.
 
 ```r
 # Give each station a days-observed exposure, and scale its ticket rate to match
@@ -245,9 +245,9 @@ round(cor(sqr_nooffset, days_observed), 2)
 #> [1] 0.19
 ```
 
-The simulated residuals correlate 0.19 with days_observed, a variable the model never saw. Stations watched for fewer days are systematically landing on one side of the residual scale, and stations watched longer land on the other. That is not a shape like the tails you saw with overdispersion, it is a trend against the exact variable the model left out.
+The simulated residuals correlate 0.19 with days_observed, a variable the model never saw. Stations watched for fewer days systematically land on one side of the residual scale, and stations watched longer land on the other.
 
-The fix is to tell the model how long each station was actually watched. Adding `offset(log(days_observed/30))` with its coefficient fixed at one turns the count model into a rate model.
+The fix is to tell the model how long each station was watched. Adding `offset(log(days_observed/30))` with its coefficient fixed at one turns the count model into a rate model.
 
 ```r
 # Add the offset, and recheck the correlation against days observed
@@ -264,12 +264,12 @@ plot(days_observed, sqr_offset, xlab = "days observed", ylab = "simulated residu
 par(mfrow = c(1, 1))
 ```
 
-Once the offset is in place, the correlation drops from 0.19 to -0.05, close enough to zero to call the trend gone. A missing offset leaves its mark as a relationship between the simulated residuals and the exposure variable the model never saw, not as a pile-up in the tails.
+Once the offset is in place, the correlation drops from 0.19 to -0.05, close enough to zero to call the trend gone. A missing offset leaves its mark as a trend between the simulated residuals and the exposure variable the model never saw, not as the pile-up in the tails you saw with overdispersion.
 
 === step === concept
 ## Fault 3: too many real zeros pile residuals at the floor
 
-A third kind of mistake. Suppose 40% of the 30 stations are brand new and sit in a grace period where no tickets are filed at all, regardless of how many rentals they see, while the rest run as ordinary Poisson stations.
+A third fault comes from too many real zeros. Suppose 40% of the 30 stations are brand new and sit in a grace period where no tickets are filed, however many rentals they see, while the rest run as ordinary Poisson stations.
 
 ```r
 # Put 40% of stations through a zero-ticket grace period, then regenerate tickets
@@ -285,7 +285,7 @@ sum(grace_period == 0 & tickets_zi == 0)
 #> [1] 2
 ```
 
-Of 30 stations, 13 report zero tickets. 11 of those are structural, stations in the grace period that could never have filed a ticket no matter their rentals. The other 2 are ordinary stations that simply happened to draw zero from their own Poisson rate. A Poisson GLM has no way to tell these two kinds of zero apart. Fit one anyway, ignorant of the grace period, and look at its simulated residuals.
+Of 30 stations, 13 report zero tickets. 11 of those are structural: they come from stations in the grace period that could never have filed a ticket, no matter their rentals. The other 2 are ordinary stations that happened to draw zero from their Poisson rate. A Poisson GLM has no way to tell these two kinds of zero apart. Fit a Poisson GLM anyway, one that knows nothing about the grace period, and look at its simulated residuals.
 
 ```r
 # Fit a Poisson GLM ignorant of the grace period, and count residuals near the floor
@@ -303,20 +303,20 @@ hist(sqr_zi, breaks = 10, col = "grey85", border = "white",
      main = "", xlab = "simulated quantile residual")
 ```
 
-4 of the 30 simulated residuals sit below 0.05, a pile-up hard against the floor of the 0 to 1 range. The structural zeros the model cannot explain each get the lowest possible percentile under their own fitted rate, because a real zero is far more extreme to a Poisson model than it should be once some stations are never going to report anything else.
+4 of the 30 simulated residuals sit below 0.05, a pile-up hard against the floor of the 0 to 1 range. Each structural zero the model cannot explain gets the lowest possible percentile under that station's fitted rate, because a real zero looks far more extreme to a Poisson model than it should once some stations are never going to report anything but zero.
 
 === step === widget
 ## Checking the whole dataset at once, not just one station
 
-Every fault so far was read off a station-by-station residual. A posterior predictive check asks the same kind of question at the level of the whole dataset: pick a summary statistic, simulate it many times under the fitted model, and see where the real dataset's own value for that statistic falls among the replicates.
+You read all three faults off station-by-station residuals. A posterior predictive check asks the same kind of question about the whole dataset: pick a summary statistic, simulate it many times under the fitted model, and see where the real dataset's value for that statistic falls among the replicates.
 
-This widget runs that check on its own built-in example, counting how many zeros turn up out of 60 observations under a wrong model and a right one.
+This widget runs that check on a built-in example, counting how many zeros turn up out of 60 observations under a wrong model and a right one.
 
 ::widget ppc-overlay {}
 
-Switch between the two fits. Under the wrong model, the observed zero count sits far out in the tail of the replicated counts. Under the right model, it sits comfortably in the crowd. That is the same question the structural zero-inflation example raised, now asked about the dataset as a whole rather than about any one station's residual.
+Switch between the two fits. Under the wrong model, the observed zero count sits far out in the tail of the replicated counts. Under the right model, the observed count sits comfortably in the crowd.
 
-Run that exact check on the 30 stations' zero-inflated data: how many zeros does the fitted Poisson GLM expect across the whole dataset, compared to the 13 actually observed?
+Run that check on the 30 stations' zero-inflated data: how many zeros does the fitted Poisson GLM expect across the whole dataset, compared to the 13 observed?
 
 ```r
 # Posterior predictive check: does the fitted Poisson reproduce 13 observed zeros?
@@ -330,22 +330,22 @@ mean(replicated_zeros >= observed_zeros)
 #> [1] 0.012
 ```
 
-Across 3000 replicated datasets simulated from the fitted model, the average number of zeros is 7.63. The real dataset has 13, and only 1.2% of the replicates reached that many or more. The fitted Poisson GLM, taken as a whole, cannot reproduce how often these stations actually report zero tickets, which is the same miss the station-level residuals already showed you, confirmed from a second angle.
+Across 3000 replicated datasets simulated from the fitted model, the average number of zeros is 7.63. The real dataset has 13, and only 1.2% of the replicates reached that many or more. The fitted Poisson GLM cannot reproduce how often these stations report zero tickets. The station-level residuals already showed you that miss, and this check confirms it from a second angle.
 
 === step === quiz
 ## Your turn: name the fault from its signature
 
-A dataset's simulated quantile residuals are not pushed into the extreme tails, and they do not pile up near zero. But plotted against a variable that was left out of the model, they show a clear upward trend. Which fault produced this pattern?
+A dataset's simulated quantile residuals are not pushed into the extreme tails, and they do not pile up near zero. But when you plot the residuals against a variable left out of the model, they show a clear upward trend. Which fault produced this pattern?
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - Overdispersion. ::no
-- A missing offset. ::ok Right. Overdispersion piles residuals into the tails and zero-inflation piles them at the floor. Neither leaves a trend against an outside variable. A trend against something the model never saw, with no pile-up at either end, is the missing offset's signature, exactly what the simulated residuals showed against days observed.
-- Structural zero-inflation. ::no Each fault leaves its own mark. Overdispersion pushes residuals into the extreme tails because the model assumed too little spread. Structural zero-inflation piles them near zero because the model cannot explain every real zero. A trend against a left-out variable, with no pile-up at either end, is what a missing offset looks like, because the model is scaling its rate wrong for every station in the same direction as that variable.
+- A missing offset. ::ok Right. Overdispersion piles residuals into the tails and zero-inflation piles them at the floor, and neither leaves a trend against an outside variable. A trend against something the model never saw, with no pile-up at either end, is the signature of a missing offset. The simulated residuals showed that trend against days observed.
+- Structural zero-inflation. ::no Each fault leaves a different mark. Overdispersion pushes residuals into the extreme tails because the model assumed too little spread. Structural zero-inflation piles residuals near zero because the model cannot explain every real zero. A missing offset looks like a trend against a left-out variable, with no pile-up at either end, because the model scales every station rate wrong in the same direction as that variable.
 
 === step === tryit
 ## Your turn: compute a dataset's simulated residuals
 
-Here is a fresh set of 10 stations, built the same correct way as the very first 30, a new seed and no injected fault.
+Here is a fresh set of 10 stations, built the same correct way as the first 30, with a new seed and no injected fault.
 
 ```r
 # A fresh 10-station sample, built the same correct way, no injected fault
@@ -359,7 +359,7 @@ round(coef(fit_try), 4)
 #>     -2.6014      0.0133 
 ```
 
-Complete the loop below so it builds each station's simulated quantile residual, one draw of p_lo already written for you.
+Complete the loop below so it builds each station's simulated quantile residual. The p_lo line is already written for you.
 
 ```r
 # Complete the loop: build each station's simulated quantile residual
@@ -375,7 +375,7 @@ round(sqr_try, 3)
 ks.test(sqr_try, "punif")
 # Two lines to fill in one blank. Press Check when you have it.
 ```
-::check {"regex": "mean[(]draws\\s*<=\\s*tickets_try\\[i\\][)]", "gate": true, "difficulty": "intermediate", "ok": "Yes. p_hi is the share of the 1000 simulated draws at or below the station observed ticket count, mean(draws <= tickets_try[i]). The two probabilities box in where the observed count falls, and the uniform draw between them is the simulated quantile residual.", "no": "p_hi is the same idea as p_lo, with the boundary included this time: the share of draws at or below the observed count. Write it as mean(draws <= tickets_try[i])."}
+::check {"regex": "mean[(]draws\\s*<=\\s*tickets_try\\[i\\][)]", "gate": true, "difficulty": "intermediate", "ok": "Yes. p_hi is the share of the 1000 simulated draws at or below the observed ticket count for that station, mean(draws <= tickets_try[i]). The two probabilities bracket the observed count, and the uniform draw between them is the simulated quantile residual.", "no": "p_hi works like p_lo, with the boundary included this time: it is the share of draws at or below the observed count. Write it as mean(draws <= tickets_try[i])."}
 ::solution
 ```r
 # Fill in p_hi, then run the completed loop over all 10 stations
@@ -398,27 +398,27 @@ ks.test(sqr_try, "punif")
 #> alternative hypothesis: two-sided
 ```
 
-The KS test against Uniform(0,1) comes back with p = 0.519, nowhere near small enough to flag a problem. Ten stations is a small sample, so one draw can look a little rough, but there is no overdispersion tail-piling, no trend against a left-out variable, and no floor pile-up here, because none of those faults were ever injected into this sample.
+The KS test against Uniform(0,1) comes back with p = 0.519, nowhere near small enough to flag a problem. Ten stations is a small sample, so one draw can look a little rough. But this sample has no overdispersion piling into the tails, no trend against a left-out variable and no floor pile-up, because you injected none of those faults into it.
 
 === step === concept
 ## References
 
 ::prose-only a list of citations carries no visualizable concept
 
-- [Randomized Quantile Residuals](https://doi.org/10.1080/10618600.1996.10474708) - Dunn, P.K. and Smyth, G.K. (1996), Journal of Computational and Graphical Statistics, 5(3), 236-244. The paper that defined the residual built by hand in this lesson.
-- [DHARMa: Residual Diagnostics for Hierarchical (Multi-Level/Mixed) Regression Models](https://cran.r-project.org/package=DHARMa) - Hartig, F., CRAN. The production shortcut named in the closing step.
-- McCullagh, P. and Nelder, J.A. (1989). Generalized Linear Models, 2nd edition. Chapman and Hall. The source of the variance-equals-mean fact behind the funnel you drew near the start of this lesson.
+- [Randomized Quantile Residuals](https://doi.org/10.1080/10618600.1996.10474708) - Dunn, P.K. and Smyth, G.K. (1996), Journal of Computational and Graphical Statistics, 5(3), 236-244. The paper that defined the residual you built by hand.
+- [DHARMa: Residual Diagnostics for Hierarchical (Multi-Level/Mixed) Regression Models](https://cran.r-project.org/package=DHARMa) - Hartig, F., CRAN. A production shortcut for the loop you built by hand.
+- McCullagh, P. and Nelder, J.A. (1989). Generalized Linear Models, 2nd edition. Chapman and Hall. The source of the variance-equals-mean fact behind the funnel you drew.
 - [Bayesian Data Analysis, 3rd edition](https://sites.stat.columbia.edu/gelman/book/) - Gelman, A., Carlin, J.B., Stern, H.S., Dunson, D.B., Vehtari, A., and Rubin, D.B. (2013), Chapter 6. The posterior predictive check behind the dataset-level zero count test.
-- [Extending the Linear Model with R, 2nd edition](https://www.routledge.com/Extending-the-Linear-Model-with-R-Generalized-Linear-Mixed-Effects-and-Nonparametric-Regression-Models-Second-Edition/Faraway/p/book/9781498720960) - Faraway, J.J. (2016), CRC Press. A practical treatment of GLM diagnostics and the three faults covered in this lesson.
+- [Extending the Linear Model with R, 2nd edition](https://www.routledge.com/Extending-the-Linear-Model-with-R-Generalized-Linear-Mixed-Effects-and-Nonparametric-Regression-Models-Second-Edition/Faraway/p/book/9781498720960) - Faraway, J.J. (2016), CRC Press. A practical treatment of GLM diagnostics and the three faults you tested for.
 
 === step === complete
 ## Checking a GLM with simulated residuals
 
-A Poisson GLM's residual plot fans out even when the model is exactly right, because Poisson variance equals the mean by construction. The simulated quantile residual fixes the reading problem that creates: simulate many counts from the fitted model for each observation, find where the observed count sits between the two cumulative probabilities it straddles, and draw uniformly between them. A correctly specified model gives you residuals that land close to Uniform(0,1), checked here with a Kolmogorov-Smirnov test.
+A Poisson GLM's residual plot fans out even when the model is exactly right, because Poisson variance equals the mean by construction. To read that plot correctly, use the simulated quantile residual: simulate many counts from the fitted model for each observation, find the two cumulative probabilities that the observed count straddles, and draw uniformly between them. A correctly specified model gives you residuals close to Uniform(0,1), which you checked with a Kolmogorov-Smirnov test.
 
-Each fault you injected left its own signature on that set of residuals. Overdispersion piled 13 of 30 into the extreme tails, against an expected 3. A missing offset showed up as a correlation with the exposure variable the model never saw, 0.19 before the fix and -0.05 after. Structural zero-inflation piled residuals at the floor, and the same miss reappeared at the dataset level, 13 zeros observed against 7.63 expected under the fitted model.
+Each fault you injected left a different signature on those residuals. Overdispersion piled 13 of 30 into the extreme tails, against an expected 3. A missing offset showed up as a correlation with the exposure variable the model never saw, 0.19 before the fix and -0.05 after. Structural zero-inflation piled residuals at the floor, and the same miss reappeared at the dataset level: 13 zeros observed against 7.63 expected under the fitted model.
 
-In practice nobody writes this loop by hand every time. The DHARMa package wraps the exact steps you just built: `simulateResiduals()` runs the per-observation simulation, `plotQQunif()` draws the uniform check, and `testDispersion()` and `testZeroInflation()` run the tail and floor checks as formal tests.
+In practice nobody writes this loop by hand every time. The DHARMa package wraps the steps you just built: `simulateResiduals()` runs the per-observation simulation, `plotQQunif()` draws the uniform check, and `testDispersion()` and `testZeroInflation()` run the tail and floor checks as formal tests.
 
 ```r-static
 # Run this locally: DHARMa wraps the hand-built steps above into four calls
@@ -430,4 +430,4 @@ testDispersion(sim)                        # the tail-count check from the overd
 testZeroInflation(sim)                     # the floor-pileup check from the zero-inflation fault
 ```
 
-Next time a GLM's residual plot looks like it is fanning out or curving, check whether that shape is something the family's own variance rule already predicts before you call it a problem. If it genuinely is a problem, a simulated quantile residual will show you which one.
+Next time a GLM residual plot looks like it is fanning out or curving, check whether the family's variance rule already predicts that shape before you call it a problem. If the shape is a real problem, a simulated quantile residual will show you which one.
