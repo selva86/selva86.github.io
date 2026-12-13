@@ -83,13 +83,13 @@ Reproducibility as a property you build in rather than an audit you survive. One
 
 The reporting checklists treated as a reviewer's questions arriving early rather than as bureaucracy. What CONSORT asks of a trial, STROBE of an observational study and PRISMA of a review, with the most commonly missed items identified and each one traced back to the lesson in this track that produced the number it asks for. One short results section is written badly and then rewritten against the checklist, so the improvement is visible rather than described. Which numbers a careful reader needs in order to reuse your work in the meta-analysis of lesson 2.
 
-Lesson 9 is coming soon.
+[Start Lesson 9: Reporting standards and the checklist that helps](Reporting-Standards-and-the-Checklist-That-Helps.html)
 
 ### Lesson 10: Specification curve analysis
 
 The constructive answer to lesson 6: instead of defending one analysis, run all the defensible ones and report the distribution. A specification curve is built by enumerating the reasonable combinations of choices, estimating each, sorting them, and plotting them above a matrix showing which choices produced which estimate, so you can see whether the result depends on one fork. Then the inference layer, which tests whether the observed curve is more extreme than curves generated under the null. The honest limit: a multiverse over choices you thought of says nothing about the one you did not.
 
-Lesson 10 is coming soon.
+[Start Lesson 10: Specification curve analysis](Specification-Curve-Analysis.html)
 
 ## Who this is for
 
