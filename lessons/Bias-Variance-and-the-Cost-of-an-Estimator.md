@@ -20,11 +20,11 @@ course_prev: ""
 === step === cover
 ## Bias, variance, and the cost of an estimator
 
-Today let's work out what actually makes one formula for estimating a number better than a rival formula, not by guessing, but by scoring both against a truth we happen to know.
+Today let's understand what makes one estimation formula better than another, by scoring both against a true value that we know.
 
 A quality engineer on a bolt-manufacturing line pulls n = 6 bolts off the line every shift and measures their diameters, in millimeters. When the line is correctly calibrated, those diameters come from a process with a true mean of 10 mm and a true variance of 0.04 square millimeters, a standard deviation of 0.2 mm.
 
-She wants a formula she can trust to estimate that variance from just one shift's six bolts. Two formulas compete for the job. One divides the sum of squared deviations from the sample mean by n minus 1, which is 5, exactly what R's `var()` function returns. The other divides that same sum by n, which is 6, the maximum likelihood estimator.
+She wants to estimate that variance from one shift's six bolts, using a formula she can trust. She has two formulas to choose from. The first divides the sum of squared deviations from the sample mean by n minus 1, which is 5. This is what R's `var()` function returns. The second divides the same sum by n, which is 6. This is the maximum likelihood estimator.
 
 ::widget bias-variance-target {}
 
@@ -33,22 +33,22 @@ The widget above shows one way a set of repeated estimates can go wrong: a clust
 === step === widget
 ## Picturing bias and variance on a target
 
-Picture an estimator fired at a true value over and over, once per sample it is handed. Bias is how far the average of all those shots sits from the true value. Variance is how spread out the individual shots are around that average, regardless of where the average lands.
+Picture firing an estimator at a true value over and over, one shot for every sample you hand it. Bias is how far the average of all those shots sits from the true value. Variance is how spread out the individual shots are around that average, regardless of where the average lands.
 
 ::widget bias-variance-target {}
 
 Drag the bias slider down to 0 and push the variance slider up past 0.7. The shots spread out widely now, but their average still centers on the bullseye: zero bias, but a lot of variance.
 
-Now push bias back up past 1, and bring variance back down below 0.7. The shots pull back into a tight little cluster, but that cluster sits off away from the bullseye again: bias is back, and variance has dropped.
+Now push bias back up past 1, and bring variance back down below 0.7. The shots pull back into a tight little cluster, but the cluster sits away from the bullseye again: bias is back, and variance has dropped.
 
-Bias and variance are two separate properties of how an estimator behaves across repeats. An estimator can carry either one without the other, or some of both, and nothing about one tells you the value of the other. This dartboard is not using the bolt line's real numbers. It is simply a way to feel what bias and variance mean on their own, independent of any one particular estimator.
+Bias and variance are two separate properties of how an estimator behaves across repeats. An estimator can have either one without the other, or some of both, and knowing one tells you nothing about the value of the other. The dartboard does not use the bolt line's numbers. It lets you see what bias and variance each mean, apart from any particular estimator.
 
 === step === concept
 ## Bias and variance for two competing formulas
 
-Testing one shift's six bolts only gives one estimate from each formula, and one estimate is not enough to say which formula is better. The real test is to repeat the shift many times, apply both formulas every time, and see how their estimates behave across all those repeats.
+One shift of six bolts gives you only one estimate from each formula, and one estimate cannot tell you which formula is better. To find out, repeat the shift many times, apply both formulas every time, and see how the estimates behave across all those repeats.
 
-Simulate 50000 shifts of six bolts each, all drawn from the true process, mean 10 mm and variance 0.04 square millimeters, and score both formulas against that true variance. A real quality engineer never gets to see the true variance directly, but this simulation does, which is exactly why it can settle the question.
+So simulate 50000 shifts of six bolts each, all drawn from the true process with mean 10 mm and variance 0.04 square millimeters, and score both formulas against that true variance. A real quality engineer never sees the true variance directly. The simulation does, and that is why it can settle the question.
 
 ```r
 # Simulate 50000 shifts of n = 6 bolt diameters from a process with true variance 0.04
@@ -74,28 +74,28 @@ round(c(mean = mean(s2_mle), bias = mean(s2_mle) - true_var, variance = var(s2_m
 #>  0.033426 -0.006574  0.000451 
 ```
 
-Across the 50000 simulated shifts, the first formula, divide by 5, averages 0.040111. That average sits just 0.000111 above the true variance, 0.04, a bias close enough to zero to call this formula unbiased. Its variance across those 50000 estimates is 0.000649, a measure of how much any one shift's estimate wanders from that average.
+Across the 50000 simulated shifts, the first formula, divide by 5, averages 0.040111. That average sits just 0.000111 above the true variance of 0.04. The bias is close enough to zero that you can call this formula unbiased. Its variance across those 50000 estimates is 0.000649, which measures how far any one shift's estimate wanders from the average.
 
-The second formula, divide by 6, averages 0.033426, pulled down to 0.006574 below the true variance. That is a real, measurable bias, not noise from the simulation. But its variance is only 0.000451, tighter than the first formula's 0.000649.
+The second formula, divide by 6, averages 0.033426, which is 0.006574 below the true variance. That gap is a real, measurable bias, not simulation noise. But this formula's variance is only 0.000451, tighter than the first formula's 0.000649.
 
-If you ever compute `var()` on a single sample in R, that is exactly the first formula at work, the sum of squared deviations divided by n minus 1. R's default variance estimator is unbiased for exactly this reason.
+When you call `var()` on a single sample in R, you are using the first formula: the sum of squared deviations divided by n minus 1. That is why R's default variance estimator is unbiased.
 
 === step === quiz
 ## Quick check: reading bias and variance apart
 
-Of the bolt line's two formulas just computed, divide by 5 averaged 0.040111 (bias 0.000111, variance 0.000649) and divide by 6 averaged 0.033426 (bias -0.006574, variance 0.000451). Which one is the estimator sitting almost exactly on the true variance, and which one is the estimator whose estimates cluster more tightly around their own, slightly wrong, average?
+You just computed both of the bolt line's formulas. Divide by 5 averaged 0.040111 (bias 0.000111, variance 0.000649) and divide by 6 averaged 0.033426 (bias -0.006574, variance 0.000451). Which estimator sits almost exactly on the true variance, and which one gives estimates that cluster more tightly around an average that is slightly wrong?
 
 ::quiz {"correct": 1, "gate": true, "difficulty": "beginner"}
-- Divide by 5 sits almost exactly on the true variance, since its bias is only 0.000111. Divide by 6 clusters more tightly around its own average, since its variance, 0.000451, is the smaller of the two, even though that average sits below the truth. ::ok Right. Being close to the truth on average, a small bias, and being tightly clustered, a small variance, are two different properties, and this pair of formulas splits them: divide by 5 wins on bias, divide by 6 wins on variance.
+- Divide by 5 sits almost exactly on the true variance, since its bias is only 0.000111. Divide by 6 clusters more tightly around its own average, since its variance, 0.000451, is the smaller of the two, even though that average sits below the truth. ::ok Right. A small bias means the average is close to the truth. A small variance means the estimates cluster tightly. These are two different properties, and the two formulas split them: divide by 5 wins on bias, and divide by 6 wins on variance.
 - Divide by 6 sits almost exactly on the true variance, and divide by 5 clusters more tightly around its own average. ::no
-- Divide by 6, since its variance, 0.000451, is smaller than divide by 5's, 0.000649, meaning divide by 6 must also be the one with less bias. ::no A smaller variance does not mean a smaller bias. Divide by 6's variance is indeed the smaller of the two, 0.000451 against 0.000649, but its bias, -0.006574, is far larger in size than divide by 5's 0.000111. Variance measures spread around an estimator's own average; bias measures how far that average sits from the truth, and the two can move in opposite directions, exactly as they do here.
+- Divide by 6, since its variance, 0.000451, is smaller than divide by 5's, 0.000649, meaning divide by 6 must also be the one with less bias. ::no A smaller variance does not mean a smaller bias. Divide by 6 does have the smaller variance, 0.000451 against 0.000649, but its bias, -0.006574, is far larger in size than divide by 5's 0.000111. Variance measures the spread of the estimates around their average. Bias measures how far that average sits from the truth. The two can move in opposite directions, as they do here.
 
 === step === concept
 ## Mean squared error: combining bias and variance into one number
 
-Bias and variance score an estimator on two separate scales, and neither formula is a clean winner so far: divide by 5 wins on bias, divide by 6 wins on variance. To actually compare them, both scores need to combine into one number. That number is mean squared error, MSE, and it is just bias squared plus variance.
+Divide by 5 wins on bias and divide by 6 wins on variance, so neither formula is a clean winner yet. Bias and variance are two separate scores, and to compare the formulas you need to combine them into one number. That number is mean squared error, MSE, and it is just bias squared plus variance.
 
-MSE also has a second, more direct definition: the average, across all 50000 simulated estimates, of the squared gap between that estimate and the true variance. The two definitions should agree, since they measure the exact same thing two different ways, and the code below checks that they do.
+You can also define MSE more directly: take the squared gap between each estimate and the true variance, then average it across all 50000 simulated estimates. Both definitions measure the same thing, so they should agree. The code below checks that they do.
 
 ```r
 # Two routes to mean squared error for both estimators: the decomposition and the direct average
@@ -117,29 +117,29 @@ round(c(decomposition = mse_mle_decomposition, direct = mse_mle_direct), 7)
 #>     0.0004938     0.0004938 
 ```
 
-Both routes land on the same two numbers. Divide by 5's MSE comes to 0.0006489, whether you add its bias squared to its variance or average the squared gap directly. Divide by 6's MSE comes to 0.0004938, by either route.
+Both routes give the same two numbers. Whether you add bias squared to variance or average the squared gap directly, MSE is 0.0006489 for divide by 5 and 0.0004938 for divide by 6.
 
-Despite carrying a real bias, divide by 6 has the lower MSE, about 24% below divide by 5's. The formula most statistics courses teach you to prefer is not the one that scores best here.
+Divide by 6 carries a real bias, yet its MSE is about 24% lower than divide by 5's. The formula most statistics courses teach you to prefer does not score best here.
 
 === step === concept
 ::prose-only a small table built from this step's own numbers, no new computation
 ## Why a biased estimator can have lower MSE: the arithmetic
 
-Line the four numbers up for each formula and the trade becomes arithmetic, not a trick.
+Line up the four numbers for each formula, and you can see that the trade is plain arithmetic, not a trick.
 
 | Formula | Bias | Bias squared | Variance | MSE |
 |---|---|---|---|---|
 | Divide by 5 | 0.000111 | effectively zero | 0.000649 | 0.000649 |
 | Divide by 6 | -0.006574 | 0.0000432 | 0.000451 | 0.000494 |
 
-Dividing by 6 instead of 5 cuts variance from 0.000649 to 0.000451, a drop of 0.000198, about 31% less. That same change in divisor pulls the average estimate further from the truth, so bias grows in size from 0.000111 to 0.006574. But squaring that bias before it enters MSE shrinks it enormously: 0.006574 squared is only 0.0000432, a little over a fifth of the 0.000198 of variance it bought.
+Dividing by 6 instead of 5 cuts variance from 0.000649 to 0.000451, a drop of 0.000198, about 31% less. The same change of divisor pulls the average estimate further from the truth, so bias grows in size from 0.000111 to 0.006574. But MSE uses the bias squared, and squaring shrinks that number enormously: 0.006574 squared is only 0.0000432. That cost is a little over a fifth of the 0.000198 drop in variance that the bias bought.
 
-MSE is just bias squared plus variance, added up the same way whether an estimator is biased or not. When a small bias buys a much bigger cut in variance, as it does here, the biased estimator's MSE ends up lower. Nothing protects an unbiased estimator from losing this trade. MSE counts exactly what each estimator actually costs, and here the unbiased one costs more.
+MSE adds bias squared to variance the same way whether an estimator is biased or not. When a small bias buys a much bigger cut in variance, as it does here, the biased estimator ends up with the lower MSE. An unbiased estimator has no protection against losing this trade. MSE counts what each estimator costs, and here the unbiased one costs more.
 
 === step === widget
 ## Sliding the divisor: the full bias-variance curve
 
-Divide by 5 and divide by 6 are not the only two choices. Nothing stops you from dividing that same sum of squared deviations by any other number, so sweep the divisor from 4 to 10 and score bias, variance and MSE at every one, using the same 50000 simulated shifts already in hand.
+You are not limited to dividing by 5 or 6. You can divide the same sum of squared deviations by any other number. So sweep the divisor from 4 to 10 and score bias, variance and MSE at each one, using the same 50000 simulated shifts.
 
 ```r
 # Sweep the divisor from 4 to 10 and score bias, variance and MSE at each one
@@ -166,18 +166,18 @@ print(sweep_results, row.names = FALSE)
 
 Read down the bias column and it only gets more negative: a bigger divisor always pulls the estimate down further below the truth. Read down the variance column and it only gets smaller: a bigger divisor always shrinks the spread. Those two columns move in opposite directions the whole way down.
 
-MSE, the last column, does neither. It falls from 0.001117 at divisor 4, down to a low of 0.000460 at divisor 7, then climbs back up to 0.000560 at divisor 10. Divisor 7 is n plus 1, one more than even the maximum likelihood estimator's divisor of 6, and its MSE beats both of the named formulas from earlier, even though its bias, -0.011349, is larger in size than either named formula's own bias.
+MSE, the last column, does neither. It falls from 0.001117 at divisor 4 to a low of 0.000460 at divisor 7, then climbs back up to 0.000560 at divisor 10. Divisor 7 is n plus 1, one more than even the maximum likelihood estimator's divisor of 6. The MSE at divisor 7 beats both of the named formulas from earlier, even though the bias there, -0.011349, is larger in size than either named formula's bias.
 
-The same U shape shows up whenever an error trades off two pieces that move in opposite directions. The widget below is not using the bolt line's own numbers. It plots a different, more familiar version of the same trade: a model's error on data it has not seen, as the model is allowed to get more flexible.
+You get the same U shape whenever an error trades off two pieces that move in opposite directions. The widget below does not use the bolt line's numbers. It plots a different, more familiar version of the same trade: a model's error on data it has not seen, as you let the model get more flexible.
 
 ::widget bias-variance {}
 
-Step its slider across and watch the same shape: one error falling as the model fits the data it has already seen better and better, the other error falling for a while and then climbing back up, the same way the MSE column above fell and then climbed. The slider's exact numbers belong to that different example, not to the bolt line, but the shape it draws is the one divisor 4 through 10 just traced for the bolt line's own variance.
+Step the slider across and watch the two errors. The error on data the model has already seen keeps falling as the model fits that data better and better. The error on unseen data falls for a while, then climbs back up. The slider's numbers belong to that other example, not to the bolt line, but its shape matches the MSE column you just traced from divisor 4 through 10 for the bolt line's variance.
 
 === step === tryit
 ## Your turn: score the divisor with the lowest MSE
 
-`ss` still holds every simulated shift's sum of squared deviations. Divide it by 7 instead of 5 or 6, the way the sweep above did, then score that estimator's bias, variance and MSE exactly the way divide by 5 and divide by 6 were scored earlier.
+`ss` still holds every simulated shift's sum of squared deviations. Divide `ss` by 7 instead of 5 or 6, as the sweep above did. Then score the bias, variance and MSE of this estimator exactly the way you scored divide by 5 and divide by 6 earlier.
 
 ```r
 # ss already holds each simulated shift's sum of squared deviations.
@@ -187,7 +187,7 @@ Step its slider across and watch the same shape: one error falling as the model 
 #   mse_d7 <- bias_d7^2 + variance_d7
 # Four lines. Press Check when you have them.
 ```
-::check {"regex": "ss\\s*/\\s*7\\b", "gate": true, "difficulty": "intermediate", "ok": "Right: bias -0.011349, variance 0.000331, MSE 0.000460, matching the low point the divisor sweep traced above. Divisor 7 beats both divide by 5 and divide by 6 on MSE, even though its own bias is the largest of the three.", "no": "Build a third estimator the same way divide by 5 and divide by 6 were built two steps back, dividing ss by 7 this time: s2_d7 <- ss / 7. Then score it with the same three lines used for the other two estimators."}
+::check {"regex": "ss\\s*/\\s*7\\b", "gate": true, "difficulty": "intermediate", "ok": "Right: bias -0.011349, variance 0.000331, MSE 0.000460. That matches the low point of the divisor sweep above. Divisor 7 beats both divide by 5 and divide by 6 on MSE, even though its bias is the largest of the three.", "no": "Build a third estimator the same way divide by 5 and divide by 6 were built two steps back, dividing ss by 7 this time: s2_d7 <- ss / 7. Then score it with the same three lines used for the other two estimators."}
 ::solution
 ```r
 # Divide each sample's sum of squared deviations by 7 and score the result the same way
@@ -203,12 +203,12 @@ round(c(bias = bias_d7, variance = variance_d7, mse = mse_d7), 6)
 === step === quiz
 ## Quick check: what MSE actually measures
 
-Here is a different, unrelated estimation problem. Estimator P is unbiased: bias 0, variance 0.12. Estimator Q is biased: bias 0.25, variance 0.05. Which one has the lower mean squared error?
+Here is an unrelated estimation problem. Estimator P is unbiased: bias 0, variance 0.12. Estimator Q is biased: bias 0.25, variance 0.05. Which one has the lower mean squared error?
 
 ::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
 - Estimator Q. Its bias squared, 0.0625, plus its variance, 0.05, comes to 0.1125, below estimator P's MSE of 0.12, even though Q carries a real bias and P does not. ::ok Right. 0.25 squared is 0.0625, and 0.0625 plus 0.05 is 0.1125, below P's 0.12. Zero bias does not make P the automatic winner. MSE adds up both costs, and here Q's small bias cost less than the variance it saved.
 - Estimator P, because an unbiased estimator is always the safer choice, whatever its variance turns out to be. ::no
-- Estimator Q, because an estimator with the smaller variance always has the lower MSE, no matter what its bias is. ::no Q does have the lower MSE here, 0.1125 against 0.12, but not because smaller variance always wins. MSE is bias squared plus variance, and a large enough bias can still beat a small variance. Here it happens not to, since 0.25 squared is only 0.0625, but check both numbers every time rather than assuming either one decides it alone.
+- Estimator Q, because an estimator with the smaller variance always has the lower MSE, no matter what its bias is. ::no Q does have the lower MSE here, 0.1125 against 0.12, but not because smaller variance always wins. MSE is bias squared plus variance, and a large enough bias can still outweigh the advantage of a small variance. Q's bias does not do that here, since 0.25 squared is only 0.0625. Check both numbers every time, because neither one decides the result alone.
 
 === step === concept
 ::prose-only the sources are text, not a visual
@@ -223,8 +223,8 @@ Here is a different, unrelated estimation problem. Estimator P is unbiased: bias
 === step === complete
 ## What this trade-off means for every estimator you build next
 
-The formula most people are taught to reach for by default, divide by n minus 1, was not the one with the lowest MSE on the bolt line's own variance. Divide by 6 beat it, and divide by 7 beat them both, trading a bigger bias for an even bigger cut in variance.
+Most people are taught to divide by n minus 1 by default, but that formula did not have the lowest MSE on the bolt line's variance. Divide by 6 beat it, and divide by 7 beat them both, trading a bigger bias for an even bigger cut in variance.
 
-Picture the dartboard once more. A cluster of shots sitting off the bullseye but packed in tight is bias without much variance, and a cluster centered on the bullseye but scattered wide is variance without much bias. Divide by 5's error on the bolt line was almost entirely variance, 0.000649 of it against a bias squared too small to matter. Divide by 6's error was 0.0000432 of bias squared sitting alongside 0.000451 of variance, a worse-looking dart but a better-scoring one.
+Picture the dartboard once more. A tight cluster of shots off the bullseye is bias without much variance. A wide scatter centered on the bullseye is variance without much bias. Divide by 5's error on the bolt line was almost entirely variance: 0.000649, against a bias squared too small to matter. Divide by 6's error was 0.0000432 of bias squared plus 0.000451 of variance. That dart looks worse but scores better.
 
-Being unbiased is not the same as being good. Mean squared error is the number that actually settles which estimator wins, and it counts bias and variance on exactly equal terms.
+Being unbiased is not the same as being good. Mean squared error is the number that settles which estimator wins, and it counts bias and variance on exactly equal terms.
