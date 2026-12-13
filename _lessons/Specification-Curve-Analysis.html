@@ -1,0 +1,428 @@
+---
+title: "Meta-Analysis and Defensible Reporting Lesson 10: Specification curve analysis"
+description: "Build all eight defensible versions of one analysis, sort them into a specification curve, and test whether the real pattern survives against pure chance."
+keywords: "specification curve analysis, researcher degrees of freedom, multiverse analysis, garden of forking paths, permutation test, multiple comparisons, false positive rate, robustness check, p-hacking, meta-analysis"
+mathjax: false
+webr: true
+curriculum_id: "4.160.10"
+post_type: "LESSON"
+course_id: "res-reporting"
+course_title: "Meta-Analysis and Defensible Reporting"
+course_lesson: "10"
+course_total: "10"
+course_landing: "Meta-Analysis-and-Defensible-Reporting-Course.html"
+course_next: ""
+course_prev: "Reporting-Standards-and-the-Checklist-That-Helps.html"
+lesson_access: "pro"
+catalog_blurb: "See whether your result survives every defensible way of running the analysis."
+---
+{% raw %}
+<!-- md2lesson:generated -->
+
+<section class="lesson-step" data-step="1" data-step-type="cover">
+<h2>Specification curve analysis</h2>
+
+<p>Today let's understand specification curve analysis, the honest way to report a result when the data can reasonably be analysed in more than one way.</p>
+
+<p>A company runs a 4-week sleep-nudge experiment. 100 employees take part: 50 get a phone app that nudges them toward an earlier bedtime, and the other 50 go on as usual. A wearable was already tracking everyone's sleep, so there is a baseline reading from before the program and a post-program reading from after it.</p>
+
+<p>Build that data, and run the most ordinary comparison anyone would reach for first: the average post-program sleep of the nudge arm against the average post-program sleep of the control arm, with nothing else taken into account.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Build the sleep-nudge data: 100 employees, 50 per arm, with 5 implausible tracker readings mixed in
+set.seed(2024)
+employee &lt;- 1:100
+treat &lt;- sample(rep(c(&quot;control&quot;, &quot;nudge&quot;), each = 50))
+shift &lt;- rbinom(100, 1, 0.38)
+baseline_sleep &lt;- round(6.8 - 0.5 * shift + rnorm(100, 0, 0.8), 2)
+post_sleep &lt;- round(baseline_sleep + 0.15 + 0.35 * (treat == &quot;nudge&quot;) + rnorm(100, 0, 0.55), 2)
+bad_rows &lt;- sample(1:100, 5)
+post_sleep[bad_rows] &lt;- c(11.6, 2.4, 11.2, 2.1, 11.8)
+sleep &lt;- data.frame(employee, treat, shift, baseline_sleep, post_sleep)
+
+# Compare the two arms with no other choice made yet
+t.test(post_sleep ~ treat, data = sleep, var.equal = TRUE)
+#&gt; 
+#&gt; 	Two Sample t-test
+#&gt; 
+#&gt; data:  post_sleep by treat
+#&gt; t = -1.6082, df = 98, p-value = 0.111
+#&gt; alternative hypothesis: true difference in means between group control and group nudge is not equal to 0
+#&gt; 95 percent confidence interval:
+#&gt;  -1.065608  0.111608
+#&gt; sample estimates:
+#&gt; mean in group control   mean in group nudge 
+#&gt;                6.9362                7.4132 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The nudge arm averaged 7.4132 hours of sleep after the program, the control arm 6.9362: a gap of 0.477 hours, close to half an hour a night. But the p-value is 0.111, well above the usual 0.05 line. So on this one analysis, the result is promising but not significant.</p>
+
+<p>That one comparison is only the first of several equally defensible ways to run this analysis.</p>
+<div class="lesson-widget" data-widget-type="process-flow" data-widget-config='{"steps":[{"title":"Run one ordinary comparison","sub":"adjust for nothing, drop nothing: a gap of 0.477 hours, p = 0.111"},{"title":"Build every other defensible version","sub":"adjust for baseline sleep, for shift status, for outliers, in every combination"},{"title":"Sort them into one curve","sub":"check whether the sign and the size survive every choice"},{"title":"Test the curve against pure chance","sub":"compare it with a null world where the nudge does nothing at all"}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Is the nudge app worthless? Or did this one analysis, out of every reasonable way to run it, simply miss something that is really there?</p>
+</section>
+
+<section class="lesson-step" data-step="2" data-step-type="concept">
+<h2>One result is never the only defensible one</h2>
+
+<p>The comparison above made three choices without saying so out loud.</p>
+
+<p>First, it ignored each employee's baseline sleep. But two employees do not start from the same place: someone already sleeping 7.5 hours a night has less room to gain from a nudge than someone starting at 6 hours. Adjusting for baseline sleep accounts for that difference.</p>
+
+<p>Second, it ignored shift-work status. 37 of the 100 employees work rotating shifts, and rotating shifts disrupt sleep on their own, regardless of any app.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Count shift workers by arm
+table(sleep$treat, sleep$shift)
+#&gt;          
+#&gt;            0  1
+#&gt;   control 28 22
+#&gt;   nudge   35 15</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>That is 22 shift workers in the control arm and 15 in the nudge arm, 37 in total.</p>
+
+<p>Third, it kept all 100 readings, including 5 tracker misreads too extreme to be real: two above 11 hours, one at 11.2, and two near 2 hours. A wearable can glitch, and a careful analyst might drop any reading outside a physiologically plausible range, say 2.8 to 10.5 hours a night, before analysing anything.</p>
+
+<p>Each of these three choices is reasonable either way. Nothing in statistics says you must adjust for baseline sleep, or must not; the same goes for shift and for the outliers.</p>
+<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["choice","option A","option B"],"rows":[["Baseline sleep","Adjust for it","Leave it out"],["Shift-work status","Adjust for it","Leave it out"],["Outlier tracker readings","Drop the 5 implausible readings","Keep all 100 readings"]],"title":"Three independent choices this analysis could make","note":"Each choice is defensible either way. No rule of statistics picks one option over the other."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Three choices, each with two reasonable options, already means the single unadjusted comparison is only one of several equally defensible comparisons of the same 100 employees.</p>
+</section>
+
+<section class="lesson-step" data-step="3" data-step-type="concept">
+<h2>Building all eight specifications</h2>
+
+<p>Statisticians call one complete, fully-specified way of running an analysis a <strong>specification</strong>: one option chosen for each of the three choices above, nothing left open. With three choices and two options each, there are 2 x 2 x 2 = 8 specifications of this one comparison, all built from the same 100 employees.</p>
+
+<p>Fitting a specification means fitting a linear model, <code>lm()</code>, that predicts post-program sleep from a 0/1 flag for whether the employee got the nudge, plus whichever of baseline sleep and shift status that specification adjusts for. The coefficient on the nudge flag is the one number worth keeping from every fit: it estimates how many more, or fewer, hours of sleep the nudge arm got, once whatever else is in that model is accounted for.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Turn treat into a 0/1 flag lm() can use directly, then fit all 8 specifications
+sleep$nudge &lt;- as.numeric(sleep$treat == &quot;nudge&quot;)
+
+combos &lt;- data.frame(
+  adjust_baseline = c(FALSE, TRUE, FALSE, TRUE, FALSE, TRUE, FALSE, TRUE),
+  adjust_shift    = c(FALSE, FALSE, TRUE, TRUE, FALSE, FALSE, TRUE, TRUE),
+  drop_outliers   = c(FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE)
+)
+plausible &lt;- sleep$post_sleep &gt;= 2.8 &amp; sleep$post_sleep &lt;= 10.5
+
+specs &lt;- data.frame()
+for (i in 1:nrow(combos)) {
+  rows &lt;- sleep
+  if (combos$drop_outliers[i]) rows &lt;- sleep[plausible, ]
+  formula_rhs &lt;- &quot;nudge&quot;
+  if (combos$adjust_baseline[i]) formula_rhs &lt;- paste(formula_rhs, &quot;+ baseline_sleep&quot;)
+  if (combos$adjust_shift[i])    formula_rhs &lt;- paste(formula_rhs, &quot;+ shift&quot;)
+  fit &lt;- lm(as.formula(paste(&quot;post_sleep ~&quot;, formula_rhs)), data = rows)
+  coefs &lt;- summary(fit)$coefficients
+  specs &lt;- rbind(specs, data.frame(
+    adjust_baseline = combos$adjust_baseline[i],
+    adjust_shift    = combos$adjust_shift[i],
+    drop_outliers   = combos$drop_outliers[i],
+    n = nrow(rows),
+    estimate = round(coefs[&quot;nudge&quot;, &quot;Estimate&quot;], 3),
+    p_value  = round(coefs[&quot;nudge&quot;, &quot;Pr(&gt;|t|)&quot;], 3)
+  ))
+}
+
+print(specs, row.names = FALSE)
+#&gt;  adjust_baseline adjust_shift drop_outliers   n estimate p_value
+#&gt;            FALSE        FALSE         FALSE 100    0.477   0.111
+#&gt;             TRUE        FALSE         FALSE 100    0.607   0.022
+#&gt;            FALSE         TRUE         FALSE 100    0.420   0.163
+#&gt;             TRUE         TRUE         FALSE 100    0.599   0.027
+#&gt;            FALSE        FALSE          TRUE  95    0.215   0.347
+#&gt;             TRUE        FALSE          TRUE  95    0.315   0.003
+#&gt;            FALSE         TRUE          TRUE  95    0.153   0.505
+#&gt;             TRUE         TRUE          TRUE  95    0.325   0.003</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Eight rows, eight specifications, each one a complete and legitimate way of answering the same question. None of them is more "correct" than the others; they are simply eight different, equally defensible choices about the same 100 employees.</p>
+</section>
+
+<section class="lesson-step" data-step="4" data-step-type="widget">
+<h2>The specification curve: sorted estimates above their choices</h2>
+
+<p>Sort those eight specifications by their estimate, low to high. That ordering is the whole idea behind a specification curve: instead of picking one specification and defending it, look at every defensible one together, sorted, and see what moves and what does not.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Sort the 8 specifications by their estimate, low to high
+specs_sorted &lt;- specs[order(specs$estimate), ]
+print(specs_sorted, row.names = FALSE)
+#&gt;  adjust_baseline adjust_shift drop_outliers   n estimate p_value
+#&gt;            FALSE         TRUE          TRUE  95    0.153   0.505
+#&gt;            FALSE        FALSE          TRUE  95    0.215   0.347
+#&gt;             TRUE        FALSE          TRUE  95    0.315   0.003
+#&gt;             TRUE         TRUE          TRUE  95    0.325   0.003
+#&gt;            FALSE         TRUE         FALSE 100    0.420   0.163
+#&gt;            FALSE        FALSE         FALSE 100    0.477   0.111
+#&gt;             TRUE         TRUE         FALSE 100    0.599   0.027
+#&gt;             TRUE        FALSE         FALSE 100    0.607   0.022</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Every one of the 8 estimates is positive, from 0.153 hours at the low end to 0.607 at the high end. That is the first thing a specification curve checks: does the sign of the effect survive every reasonable choice? Here it does. Nobody, no matter which of the three choices they make, finds the nudge making people sleep less.</p>
+
+<p>The size is a different story. The estimates range nearly fourfold, from 0.153 to 0.607 hours. And only 4 of the 8 clear the conventional p < .05 bar: ranks 3, 4, 7 and 8, worth 0.315, 0.325, 0.599 and 0.607 hours.</p>
+
+<p>Drag through the sorted curve below, and match each point to the choices that produced it.</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":1,"y":0.153},{"x":2,"y":0.215},{"x":3,"y":0.315},{"x":4,"y":0.325},{"x":5,"y":0.42},{"x":6,"y":0.477},{"x":7,"y":0.599},{"x":8,"y":0.607}],"geoms":["point","line"],"x":"rank","y":"estimate"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["rank","baseline adjusted","shift adjusted","outliers dropped","estimate","p"],"rows":[[1,"no","yes","yes",0.153,0.505],[2,"no","no","yes",0.215,0.347],[3,"yes","no","yes",0.315,0.003],[4,"yes","yes","yes",0.325,0.003],[5,"no","yes","no",0.42,0.163],[6,"no","no","no",0.477,0.111],[7,"yes","yes","no",0.599,0.027],[8,"yes","no","no",0.607,0.022]],"title":"The eight specifications, sorted by estimate","note":"Ranks 3, 4, 7 and 8 clear p < .05. All four adjust for baseline sleep; none of the other four do."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Look closer at the table and a pattern jumps out: all four significant specifications adjust for baseline sleep, and none of the four that skip that adjustment clears 0.05. Adjusting for each employee's starting point removes some of the person-to-person noise in post-program sleep, which tightens the estimate enough to cross the bar on this particular data. That does not make the baseline-adjusted specifications "more correct". It is a reminder that a choice which only changes how much noise is removed can flip a result across the significance line, without changing the size of the effect very much at all.</p>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="widget">
+<h2>Before trusting "4 of 8 significant": what chance alone predicts</h2>
+
+<p>Four of eight specifications clearing the bar sounds like real evidence. But before trusting that count, ask what eight honest, independent tests would turn up even if the nudge did absolutely nothing.</p>
+
+<p>Under a true null, where the nudge genuinely has no effect, any one honest significance test has exactly a 5% chance of still coming back under 0.05, purely by chance. That is what the 0.05 cutoff means by construction: a 5% false-positive rate on any single honest test, no more and no less.</p>
+
+<p>With 8 such tests, the chance that at least one of them comes back under 0.05 by pure chance is higher than 5%, because there are 8 separate chances for one of them to get there. That chance works out to <code>1 - (1 - 0.05)^8</code>, about 33.7%, roughly one in three.</p>
+
+<p>The widget below simulates exactly this: thousands of runs of k honest tests, on data with no real effect anywhere, tracking how often at least one of the k tests comes back under 0.05. Its own "tests" are simulated draws, not these 100 employees; they stand in for the same question these eight specifications raise: if the nudge truly does nothing, how often would eight honest tries alone turn up something that looks significant?</p>
+
+<p>Drag k up to 8, the same count as the table above.</p>
+<div class="lesson-widget" data-widget-type="multiplicity-sim" data-widget-config='{"kMax":8,"kStart":1,"alpha":0.05,"nStudies":4000,"corrections":["none"],"seed":11}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>At k = 8 with no correction, the simulated false-positive share climbs to meet the dashed line at close to 33.7%. So out of eight honest tries on data where nothing real is happening, roughly one run in three would still turn up at least one specification under 0.05.</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="quiz" data-gate="1">
+<h2>Quick check: what the curve and the chance baseline actually say</h2>
+
+<p>All eight specifications came out positive, and four of the eight cleared p < .05. Which is the right way to read that, so far?</p>
+<section class="exercise" data-exercise-id="Specification-Curve-Analysis-step6" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Half of the eight specifications are significant, so the effect is confirmed at the usual 5% level.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The direction is stable across every one of the eight choices, but with eight honest tries, chance alone predicts close to a one-in-three shot at turning up at least one significant result even if the nudge does nothing. So the count of significant specifications does not, on its own, settle whether the pattern is real.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">The estimates range from 0.153 to 0.607 hours, so the result depends entirely on which choice is made.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. Every one of the eight specifications lands positive, so the direction does not depend on which of the three choices you make. But four out of eight clearing p < .05 is not automatic confirmation either, because with eight honest tries, chance alone has a real shot at producing at least one. The next two steps work out exactly how big that shot is for these specific eight.</div><div class="lesson-qfb lesson-qfb-no">Neither reading holds up. Every one of the eight estimates is positive, so the result does not swing on which choice you make. And four significant results out of eight is not automatic confirmation either, since eight honest tries give chance alone a real shot at producing at least one, even when nothing real is there.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="concept">
+<h2>Why that chance formula still undersells the real risk here</h2>
+
+<p>The 33.7% figure assumed 8 independent tests. But the eight specifications here are not independent: they are built from the same 100 employees, or a 95-row subset of them, and some of them differ from each other in only one of the three choices.</p>
+
+<p>Take ranks 7 and 8, the two highest estimates, 0.599 and 0.607 hours. Both adjust for baseline sleep, both use the full 100-row sample. They differ only in whether shift is adjusted for.</p>
+
+<p>To see how closely two specifications move together, compare the part of each person's post-program sleep that a specification cannot explain, its residual, on the 95 employees every specification can be scored on. If two specifications are built almost the same way, their residuals should move in near lockstep; if they share none of the three choices, their residuals should move more independently.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compare residuals, on the common 95-row sample, for a close pair and a far pair of specifications
+common &lt;- sleep[plausible, ]
+fit_resid_on_common &lt;- function(adjust_baseline, adjust_shift, drop_outliers) {
+  rows &lt;- sleep
+  if (drop_outliers) rows &lt;- sleep[plausible, ]
+  formula_rhs &lt;- &quot;nudge&quot;
+  if (adjust_baseline) formula_rhs &lt;- paste(formula_rhs, &quot;+ baseline_sleep&quot;)
+  if (adjust_shift)    formula_rhs &lt;- paste(formula_rhs, &quot;+ shift&quot;)
+  fit &lt;- lm(as.formula(paste(&quot;post_sleep ~&quot;, formula_rhs)), data = rows)
+  common$post_sleep - predict(fit, newdata = common)
+}
+
+# Rank 7 and rank 8: share baseline-adjusted and the full sample, differ only in shift
+resid_rank7 &lt;- fit_resid_on_common(TRUE, TRUE, FALSE)
+resid_rank8 &lt;- fit_resid_on_common(TRUE, FALSE, FALSE)
+round(cor(resid_rank7, resid_rank8), 3)
+#&gt; [1] 0.999
+
+# A pair that shares none of the three choices
+resid_none &lt;- fit_resid_on_common(FALSE, FALSE, FALSE)
+resid_all  &lt;- fit_resid_on_common(TRUE, TRUE, TRUE)
+round(cor(resid_none, resid_all), 3)
+#&gt; [1] 0.448</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The close pair's residuals correlate at 0.999, almost perfectly in step. The far pair, sharing none of the three choices, still correlates at 0.448, nowhere near zero, because even that "different" pair is fit on data that overlaps almost entirely: at least 95 of the same 100 employees either way.</p>
+
+<p>So these eight specifications are not eight independent coin flips. They lean on each other. The true chance of at least one false "significant" result among them sits somewhere between 5%, if the eight specifications were really all one test wearing eight disguises, and 33.7%, if they were fully independent. That chance formula cannot tell you exactly where in that range the real number falls.</p>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>The real curve against two thousand null-world curves</h2>
+
+<p>Since the chance formula cannot pin down an exact number for these specific eight specifications, test them directly instead of leaning on a formula built for a different situation.</p>
+
+<p>Build a world where the nudge genuinely does nothing: take the same 100 employees, and shuffle which 50 are labelled "nudge", keeping every other value, baseline sleep, shift status, post-program sleep, exactly as it was. Since the label is now attached at random, any leftover gap between the "nudge" and "control" groups in that shuffled world is there by chance alone.</p>
+
+<p>Fit all 8 specifications on that one shuffled dataset, and take the median of their 8 estimates: one number summarising the whole curve. Repeat this 2000 times. That gives 2000 "null-world" medians, describing how far a specification curve's typical estimate can wander by chance alone when the nudge genuinely does nothing.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Shuffle which employees are labelled nudge, refit all 8 specifications, keep the median estimate; repeat 2000 times
+set.seed(99)
+null_medians &lt;- numeric(2000)
+for (b in 1:2000) {
+  sleep_perm &lt;- sleep
+  sleep_perm$nudge &lt;- sample(sleep$nudge)
+  estimates &lt;- numeric(nrow(combos))
+  for (i in 1:nrow(combos)) {
+    rows &lt;- sleep_perm
+    if (combos$drop_outliers[i]) rows &lt;- sleep_perm[plausible, ]
+    formula_rhs &lt;- &quot;nudge&quot;
+    if (combos$adjust_baseline[i]) formula_rhs &lt;- paste(formula_rhs, &quot;+ baseline_sleep&quot;)
+    if (combos$adjust_shift[i])    formula_rhs &lt;- paste(formula_rhs, &quot;+ shift&quot;)
+    fit &lt;- lm(as.formula(paste(&quot;post_sleep ~&quot;, formula_rhs)), data = rows)
+    estimates[i] &lt;- coef(fit)[&quot;nudge&quot;]
+  }
+  null_medians[b] &lt;- median(estimates)
+}
+
+# Compare the real curve's median against the 2000 null-world medians
+observed_median &lt;- median(specs$estimate)
+observed_median
+#&gt; [1] 0.3725
+round(mean(null_medians), 3)
+#&gt; [1] 0.003
+round(sd(null_medians), 3)
+#&gt; [1] 0.199
+
+hist(null_medians, breaks = 30, col = &quot;grey85&quot;, border = &quot;white&quot;,
+     main = &quot;2,000 null-world curves: the nudge label shuffled, nothing else changed&quot;,
+     xlab = &quot;Median nudge estimate across the 8 specifications (hours)&quot;)
+abline(v = observed_median, col = &quot;red&quot;, lwd = 2)
+abline(v = -observed_median, col = &quot;red&quot;, lwd = 2, lty = 2)
+
+sum(abs(null_medians) &gt;= abs(observed_median))
+#&gt; [1] 138
+round(mean(abs(null_medians) &gt;= abs(observed_median)), 3)
+#&gt; [1] 0.069</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The null-world medians cluster near zero, mean 0.003, with a spread of 0.199 hours. The real curve's median, 0.3725 hours, sits further from zero than all but 138 of the 2000 null-world medians, counting both directions: a two-sided <strong>permutation test</strong> p-value of 0.069.</p>
+
+<p>0.069 is suggestive. Fewer than 1 in 10 null-world curves wander out this far by chance alone. But it falls short of the conventional 0.05 cutoff. So the specification curve, taken as a whole, leans toward the nudge having a real effect, without clearing the bar that would make the case conclusive.</p>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="concept">
+<h2>The honest limit: a multiverse over the choices you thought of</h2>
+
+<p>This curve varied exactly the three choices named earlier: whether to adjust for baseline sleep, whether to adjust for shift, and whether to drop the 5 implausible readings.</p>
+
+<p>It says nothing about a choice nobody thought to list. A different outcome measure, say self-reported sleep quality instead of tracker hours. A different model, say one that uses every night's reading instead of a single post-program average. A different population, say only employees who opened the app at least three times a week. Each of those would need a curve of its own.</p>
+
+<p>Researchers call a curve built from a fixed set of named forks a <strong>multiverse</strong>: every combination of the choices actually listed in advance, not every analysis that could conceivably have been run. Building a multiverse over 3 named forks is honest about those 3 forks, and silent about every fork nobody named.</p>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
+<h2>Your result: reading a two-sided p of .069</h2>
+<section class="exercise" data-exercise-id="Specification-Curve-Analysis-step10" data-grade-mode="self-check" data-difficulty="advanced">
+<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">6.9% of the eight specifications were significant.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">About 6.9% of curves built from data where the nudge truly does nothing would show a median at least as far from zero as 0.3725, in either direction. That is suggestive, but it falls short of the conventional .05 bar.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">The app's effect has been disproven, since .069 is above .05.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. The permutation test never touches whether the nudge actually works. It only asks how often a world with no nudge effect at all would produce a curve this far from zero by chance, and the answer is about 6.9% of the time: close to the conventional bar, but short of it.</div><div class="lesson-qfb lesson-qfb-no">Both readings miss what the permutation test compares. It says nothing about how many of the eight specifications individually cleared .05, that count was already 4 out of 8 back when the curve was first sorted. And a p-value just above .05 is not proof of no effect; it only means this one comparison against the null world fell short of the conventional cutoff.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="tryit" data-gate="1">
+<h2>Your turn: the specification curve's summary numbers</h2>
+
+<p><code>specs</code> still holds the 8 unsorted estimates and p-values built a few steps back. Compute the median of <code>specs$estimate</code>, the curve's one-number summary, and separately count how many rows have <code>specs$p_value</code> under 0.05.</p>
+<section class="exercise" data-exercise-id="Specification-Curve-Analysis-step11" data-grade-mode="self-check" data-difficulty="intermediate">
+<div class="lesson-tryit" data-check-regex="(?=[\s\S]*median[(]specs\$estimate[)])(?=[\s\S]*sum[(][\s\S]*specs\$p_value\s*&lt;\s*0?\.05[\s\S]*[)])"><textarea class="lesson-tryit-input" spellcheck="false"># specs still holds the 8 unsorted estimates and p-values from a few steps back.
+# Compute the median of specs$estimate, then count how many rows have
+# specs$p_value under 0.05. Two lines. Press Check when you have them.</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: median(specs$estimate) comes out at 0.3725, which rounds to 0.37, and sum(specs$p_value < 0.05) counts 4 of the 8. The curve agrees on direction and roughly on size, even though only half of the eight specifications individually clear the conventional bar.</span><span class="lesson-tryit-fb lesson-tryit-no">Write two lines: median(specs$estimate) for the curve's centre, and sum(specs$p_value < 0.05) for how many of the eight specifications clear the conventional bar.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># The two lines that answer the try-it
+median(specs$estimate)
+#&gt; [1] 0.3725
+sum(specs$p_value &lt; 0.05)
+#&gt; [1] 4</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>References</h2>
+
+<ul>
+
+<li><a href="https://doi.org/10.1038/s41562-020-0912-z">Specification curve analysis</a> - Simonsohn, Simmons and Nelson (2020), Nature Human Behaviour 4, 1208-1214. The paper this lesson's method comes from, including the permutation test against a null-world curve.</li>
+
+<li><a href="https://doi.org/10.1177/1745691616658637">Increasing transparency through a multiverse analysis</a> - Steegen, Tuerlinckx, Gelman and Vanpaemel (2016), Perspectives on Psychological Science 11(5), 702-712. The source of the "multiverse" framing used to state the method's honest limit.</li>
+
+<li><a href="https://doi.org/10.1177/0956797611417632">False-positive psychology: undisclosed flexibility in data collection and analysis allows presenting anything as significant</a> - Simmons, Nelson and Simonsohn (2011), Psychological Science 22(11), 1359-1366. The original demonstration of how a handful of defensible choices inflate a false-positive rate.</li>
+
+<li><a href="https://doi.org/10.1016/j.jclinepi.2015.05.029">Assessment of vibration of effects due to model specification can demonstrate the instability of observational associations</a> - Patel, Burford and Ioannidis (2015), Journal of Clinical Epidemiology 68(9), 1046-1058. The same idea applied to observational epidemiology, under the name "vibration of effects".</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="complete">
+<h2>One curve, read honestly</h2>
+
+<p>The same 100 employees. The same eight defensible choices.</p>
+
+<p>One analysis alone, the plain unadjusted comparison, gave a gap of 0.477 hours and a p-value of 0.111. On its own, that result said little: promising, but not significant.</p>
+
+<p>The full curve said more. Every one of the eight specifications pointed the same direction. The size moved nearly fourfold across them, from 0.153 to 0.607 hours. And when the curve's own median was tested against 2000 null-world curves built by shuffling the nudge label, the real curve landed in the thin tail, but not thin enough: a two-sided p-value of 0.069, suggestive and short of the conventional 0.05.</p>
+
+<p>What the method cannot do is cover a choice nobody thought to list. This curve varied three choices. A different outcome, a different model, or a different population would each need a curve of its own.</p>
+
+<ul>
+
+<li>A specification is one complete, defensible way of running an analysis: one option per choice, nothing left open.</li>
+
+<li>Sorting every defensible specification into a curve checks whether a result's sign and its size survive the choices behind it.</li>
+
+<li>Counting how many specifications clear p < .05 overstates the evidence, because the specifications share the same data and are not independent tests.</li>
+
+<li>Comparing the curve's own summary statistic to a null distribution, built by permutation, is the honest way to ask whether the whole curve is more extreme than chance alone would produce.</li>
+
+</ul>
+
+<p>That is the honest version of the result: a direction you can trust, a size still uncertain, and a pattern that leans real without quite clearing the bar.</p>
+</section>
+
+{% endraw %}

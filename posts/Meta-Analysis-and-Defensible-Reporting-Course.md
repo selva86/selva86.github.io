@@ -53,43 +53,43 @@ Between-study variation quantified rather than eyeballed: Q, tau-squared and I-s
 
 The two standard pictures, built rather than consumed. A forest plot is assembled from the components of lesson 1, one row per study with its estimate and an interval sized by precision, and the pooled diamond at the bottom, so you learn that the box sizes are weights. A funnel plot is built as effect against precision, with the symmetric cloud expected under no bias, and then the same plot after small null studies are removed, which produces the characteristic gap. Each visual is read for the three things it reveals and the two it cannot.
 
-Lesson 4 is coming soon.
+[Start Lesson 4: Reading a forest plot and a funnel plot](Reading-a-Forest-Plot-and-a-Funnel-Plot.html)
 
 ### Lesson 5: Detecting what was never published
 
 Publication bias treated as a missing data problem, which connects it straight to the missing data lesson of the previous section: the studies that are absent are absent for a reason related to their results, which is MNAR. It is simulated by generating a hundred studies of a known small effect and keeping only the significant ones, then meta-analysing the survivors, which overstates the effect by a factor the lesson reports. Egger's regression and trim-and-fill are both implemented and applied, with the honest verdict that they detect asymmetry rather than bias and can be fooled by real heterogeneity.
 
-Lesson 5 is coming soon.
+[Start Lesson 5: Detecting what was never published](Detecting-What-Was-Never-Published.html)
 
 ### Lesson 6: The garden of forking paths
 
 Why a field of careful researchers, none of them cheating, produces a literature that does not replicate. The simulation that makes it undeniable: one dataset, a researcher making a handful of individually defensible choices about which outliers to exclude, which covariates to adjust for and which outcome is primary, and a false-positive rate far above five percent. Then the distinction that matters, between a hypothesis specified in advance and one that crystallized while looking, and why the second kind of p-value does not mean what it says. This is the diagnosis; lessons 7 to 10 are the treatments.
 
-Lesson 6 is coming soon.
+[Start Lesson 6: The garden of forking paths](The-Garden-of-Forking-Paths.html)
 
 ### Lesson 7: Pre-registration and open science in practice
 
 The response to lesson 6, made concrete and unromantic. What a registration actually contains, written out as a template you can reuse, and what separates a registration that constrains the analysis from one too vague to constrain anything, with a weak and a strong example of the same study side by side. Registered reports, data and code sharing, and the exploratory against confirmatory split within a single paper, which is the practical way to keep discovery without laundering it as confirmation. What to do, and write, when you deviate from the plan.
 
-Lesson 7 is coming soon.
+[Start Lesson 7: Pre-registration and open science in practice](Pre-Registration-and-Open-Science-in-Practice.html)
 
 ### Lesson 8: A manuscript that rebuilds itself
 
 Reproducibility as a property you build in rather than an audit you survive. One analysis is assembled as a document that contains its own code, so every number and figure in the text is generated at render time and cannot drift from the data. Then the two problems that remain and the tools that address them: the order of operations, where a pipeline recomputes only what changed and makes the dependency graph explicit, and the package versions, where a lockfile records what the results were actually produced with. The failure this prevents is a result nobody can regenerate, including its author.
 
-Lesson 8 is coming soon.
+[Start Lesson 8: A manuscript that rebuilds itself](A-Manuscript-That-Rebuilds-Itself.html)
 
 ### Lesson 9: Reporting standards and the checklist that helps
 
 The reporting checklists treated as a reviewer's questions arriving early rather than as bureaucracy. What CONSORT asks of a trial, STROBE of an observational study and PRISMA of a review, with the most commonly missed items identified and each one traced back to the lesson in this track that produced the number it asks for. One short results section is written badly and then rewritten against the checklist, so the improvement is visible rather than described. Which numbers a careful reader needs in order to reuse your work in the meta-analysis of lesson 2.
 
-Lesson 9 is coming soon.
+[Start Lesson 9: Reporting standards and the checklist that helps](Reporting-Standards-and-the-Checklist-That-Helps.html)
 
 ### Lesson 10: Specification curve analysis
 
 The constructive answer to lesson 6: instead of defending one analysis, run all the defensible ones and report the distribution. A specification curve is built by enumerating the reasonable combinations of choices, estimating each, sorting them, and plotting them above a matrix showing which choices produced which estimate, so you can see whether the result depends on one fork. Then the inference layer, which tests whether the observed curve is more extreme than curves generated under the null. The honest limit: a multiverse over choices you thought of says nothing about the one you did not.
 
-Lesson 10 is coming soon.
+[Start Lesson 10: Specification curve analysis](Specification-Curve-Analysis.html)
 
 ## Who this is for
 
