@@ -179,7 +179,8 @@
 
 <script defer src="/www/google-onetap.js?v=2"></script>
 <script type="module">
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+// Loaded without blocking the page's own code, so the stall timer below runs even when the download is slow.
+const supaMod = import('https://esm.sh/@supabase/supabase-js@2.45.4');
 
 // Honor ?next=<path> for redirect-after-signin. Defaults to /account.html.
 // `next` MUST be a same-origin path (starts with /) to prevent open-redirect.
@@ -291,43 +292,158 @@ function showMsg(kind, text) {
   m.classList.remove('hidden');
 }
 
-(async function init() {
-  // Fetch the public Supabase config from our edge endpoint so we don't
-  // hardcode the URL/anon-key in HTML (avoids manual-paste drift).
-  let cfg;
+// About 6 s after the page opens the form shows, whatever is still pending: a stored session whose check gets no
+// answer (a slow token refresh, or another tab holding supabase-js's lock) used to keep "Loading..." up. The session
+// is kept (no sign-out); if it resolves later, the page still forwards, unless a sign-in has started here.
+const STALL_MS = 6000;
+let busy = false;        // an OAuth or Google sign-in is under way: a late forward must not cut it off
+let formShown = false;
+
+// Fetch the public Supabase config from our edge endpoint so we don't
+// hardcode the URL/anon-key in HTML (avoids manual-paste drift), and make the
+// client from it. Every button waits on this one promise, so the form works
+// whenever it shows.
+const cfgP = fetch('/api/_auth-config').then(resp => {
+  if (!resp.ok) throw new Error('config endpoint returned ' + resp.status);
+  return resp.json();
+});
+const supaP = Promise.all([cfgP, supaMod]).then(([cfg, mod]) => mod.createClient(cfg.url, cfg.anonKey, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+    // Implicit flow: tokens land in the URL hash after redirect, no
+    // PKCE verifier required. Trade-off vs PKCE: magic links work
+    // across browsers/devices (user can click email link on a
+    // different device than where they requested it). For HTTPS-only
+    // sites with short-lived JWTs this is acceptable.
+    flowType: 'implicit',
+  },
+}));
+supaP.catch(() => {});   // reported by init() below and by the buttons
+// google-onetap.js is a deferred script before this one, so it has run by now; waiting for DOMContentLoaded keeps
+// that true if the order ever changes.
+const domReady = document.readyState === 'loading'
+  ? new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }))
+  : Promise.resolve();
+
+// Newsletter opt-in (unticked by default). Captured here as an audit signal;
+// the actual Zoho Campaigns sync is Phase 6. Mirrors www/signin-nudge.js so
+// the key/shape is identical regardless of where the user opted in. Applies to
+// every method: email passes it as user metadata; OAuth stores it locally for
+// Phase 6 to apply post-auth (signInWithOAuth can't carry user metadata).
+function wantsNewsletter() {
+  const c = document.getElementById('newsletter-optin');
+  return !!(c && c.checked);
+}
+function recordOptinSignal() {
   try {
-    const resp = await fetch('/api/_auth-config');
-    if (!resp.ok) throw new Error('config endpoint returned ' + resp.status);
-    cfg = await resp.json();
-  } catch (e) {
-    document.getElementById('booting').innerHTML =
-      '<div class="msg error">Could not load auth config: ' + (e.message || 'unknown error') + '</div>';
-    return;
-  }
+    localStorage.setItem('rs-marketing-optin', JSON.stringify({
+      opted_in: true, source: 'signin-page', at: new Date().toISOString(),
+    }));
+  } catch (_) {}
+}
 
-  const supa = createClient(cfg.url, cfg.anonKey, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
-      // Implicit flow: tokens land in the URL hash after redirect, no
-      // PKCE verifier required. Trade-off vs PKCE: magic links work
-      // across browsers/devices (user can click email link on a
-      // different device than where they requested it). For HTTPS-only
-      // sites with short-lived JWTs this is acceptable.
-      flowType: 'implicit',
-    },
+// OAuth buttons.
+document.querySelectorAll('[data-provider]').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const provider = btn.dataset.provider;
+    const labelSpan = btn.querySelector('span');
+    const origLabel = labelSpan.textContent;
+    if (wantsNewsletter()) recordOptinSignal();
+    busy = true;
+    btn.disabled = true;
+    labelSpan.innerHTML = '<span class="spinner"></span>Redirecting...';
+    let error = null;
+    try {
+      ({ error } = await (await supaP).auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: OAUTH_CALLBACK_URL },
+      }));
+    } catch (e) { error = e; }
+    if (error) {
+      busy = false;
+      showMsg('error', error.message || 'Could not start OAuth flow.');
+      btn.disabled = false;
+      labelSpan.textContent = origLabel;
+    }
   });
+});
 
-  // Already signed in? Skip the form.
-  const { data: { session } } = await supa.auth.getSession();
-  if (session) {
-    postSignupContextNow(session);
-    window.location.replace(REDIRECT_AFTER_AUTH);
-    return;
+// Magic link form.
+document.getElementById('magic-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = document.getElementById('email').value.trim();
+  const btn = document.getElementById('btn-magic');
+  const labelSpan = btn.querySelector('span');
+  if (!email) return;
+  btn.disabled = true;
+  labelSpan.innerHTML = '<span class="spinner"></span>Sending...';
+  const otpOptions = { emailRedirectTo: OAUTH_CALLBACK_URL, data: signupSource() };
+  if (wantsNewsletter()) {
+    recordOptinSignal();
+    Object.assign(otpOptions.data, {
+      marketing_opt_in: true,
+      marketing_opt_in_source: 'signin-page',
+      marketing_opt_in_at: new Date().toISOString(),
+    });
   }
+  let error = null;
+  try {
+    ({ error } = await (await supaP).auth.signInWithOtp({
+      email,
+      options: otpOptions,
+    }));
+  } catch (e2) { error = e2; }
+  btn.disabled = false;
+  labelSpan.textContent = 'Send magic link';
+  if (error) {
+    showMsg('error', error.message || 'Could not send link. Try again.');
+  } else {
+    showMsg('success', 'Check your inbox. Link is good for 60 minutes; you can close this tab.');
+    document.getElementById('email').value = '';
+  }
+});
 
-  // Reveal the UI.
+// White-label Google (GIS + signInWithIdToken): renders Google's own button
+// with no supabase.co line. Progressive enhancement: the OAuth button above
+// stays as the fallback and is only hidden once GIS actually renders.
+function mountGoogle(cfg) {
+  if (!cfg.googleClientId || !window.rsGoogleOneTap) return;
+  const oauthGoogleBtn = document.querySelector('[data-provider="google"]');
+  if (!oauthGoogleBtn) return;
+  const holder = document.createElement('div');
+  holder.id = 'gsi-holder';
+  oauthGoogleBtn.parentNode.insertBefore(holder, oauthGoogleBtn);
+  // GIS needs an explicit pixel width (it ignores CSS width / 100%). Match
+  // the full-width GitHub button so the personalized "Sign in as ..." button
+  // lines up. GIS clamps to [200, 400].
+  const rowWidth = Math.max(200, Math.min(400,
+    Math.round(oauthGoogleBtn.getBoundingClientRect().width) || 356));
+  window.rsGoogleOneTap.mount({
+    clientId: cfg.googleClientId,
+    container: holder,
+    buttonWidth: rowWidth,
+    getSupabase: () => supaP,
+    onBeforeSignIn: () => { busy = true; if (wantsNewsletter()) recordOptinSignal(); },
+    onSuccess: async () => {
+      try {
+        const { data: { session: s2 } } = await (await supaP).auth.getSession();
+        postSignupContextNow(s2);
+      } catch (e) {}
+      window.location.replace(REDIRECT_AFTER_AUTH);
+    },
+    onError: (m) => { busy = false; showMsg('error', m); },
+  }).then(ok => {
+    if (ok) oauthGoogleBtn.style.display = 'none';
+    else holder.remove();
+  });
+}
+
+// Reveal the form. Runs once: on the normal path, or from the stall timer.
+function showForm() {
+  if (formShown) return;
+  formShown = true;
   document.getElementById('booting').classList.add('hidden');
   document.getElementById('ui').classList.remove('hidden');
 
@@ -340,110 +456,39 @@ function showMsg(kind, text) {
     showMsg('info', 'Signed out of every device. Sign in to start a fresh session.');
   }
 
-  // Newsletter opt-in (unticked by default). Captured here as an audit signal;
-  // the actual Zoho Campaigns sync is Phase 6. Mirrors www/signin-nudge.js so
-  // the key/shape is identical regardless of where the user opted in. Applies to
-  // every method: email passes it as user metadata; OAuth stores it locally for
-  // Phase 6 to apply post-auth (signInWithOAuth can't carry user metadata).
-  function wantsNewsletter() {
-    const c = document.getElementById('newsletter-optin');
-    return !!(c && c.checked);
-  }
-  function recordOptinSignal() {
-    try {
-      localStorage.setItem('rs-marketing-optin', JSON.stringify({
-        opted_in: true, source: 'signin-page', at: new Date().toISOString(),
-      }));
-    } catch (_) {}
-  }
+  Promise.all([cfgP, domReady]).then(([cfg]) => mountGoogle(cfg)).catch(() => {});
+}
 
-  // OAuth buttons.
-  document.querySelectorAll('[data-provider]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const provider = btn.dataset.provider;
-      const labelSpan = btn.querySelector('span');
-      const origLabel = labelSpan.textContent;
-      if (wantsNewsletter()) recordOptinSignal();
-      btn.disabled = true;
-      labelSpan.innerHTML = '<span class="spinner"></span>Redirecting...';
-      const { error } = await supa.auth.signInWithOAuth({
-        provider,
-        options: { redirectTo: OAUTH_CALLBACK_URL },
-      });
-      if (error) {
-        showMsg('error', error.message || 'Could not start OAuth flow.');
-        btn.disabled = false;
-        labelSpan.textContent = origLabel;
-      }
-    });
-  });
-
-  // White-label Google (GIS + signInWithIdToken): renders Google's own button
-  // with no supabase.co line. Progressive enhancement — the OAuth button above
-  // stays as the fallback and is only hidden once GIS actually renders.
-  if (cfg.googleClientId && window.rsGoogleOneTap) {
-    const oauthGoogleBtn = document.querySelector('[data-provider="google"]');
-    if (oauthGoogleBtn) {
-      const holder = document.createElement('div');
-      holder.id = 'gsi-holder';
-      oauthGoogleBtn.parentNode.insertBefore(holder, oauthGoogleBtn);
-      // GIS needs an explicit pixel width (it ignores CSS width / 100%). Match
-      // the full-width GitHub button so the personalized "Sign in as …" button
-      // lines up. GIS clamps to [200, 400].
-      const rowWidth = Math.max(200, Math.min(400,
-        Math.round(oauthGoogleBtn.getBoundingClientRect().width) || 356));
-      window.rsGoogleOneTap.mount({
-        clientId: cfg.googleClientId,
-        container: holder,
-        buttonWidth: rowWidth,
-        getSupabase: () => Promise.resolve(supa),
-        onBeforeSignIn: () => { if (wantsNewsletter()) recordOptinSignal(); },
-        onSuccess: async () => {
-          try {
-            const { data: { session: s2 } } = await supa.auth.getSession();
-            postSignupContextNow(s2);
-          } catch (e) {}
-          window.location.replace(REDIRECT_AFTER_AUTH);
-        },
-        onError: (m) => showMsg('error', m),
-      }).then(ok => {
-        if (ok) oauthGoogleBtn.style.display = 'none';
-        else holder.remove();
-      });
-    }
+(async function init() {
+  const stall = setTimeout(showForm, Math.max(0, STALL_MS - performance.now()));
+  let supa;
+  try {
+    supa = await supaP;
+  } catch (e) {
+    clearTimeout(stall);
+    const b = document.getElementById('booting');
+    b.textContent = '';
+    b.classList.remove('hidden');
+    const d = document.createElement('div');
+    d.className = 'msg error';
+    d.textContent = 'Could not load auth config: ' + (e.message || 'unknown error');
+    b.appendChild(d);
+    return;
   }
 
-  // Magic link form.
-  document.getElementById('magic-form').addEventListener('submit', async e => {
-    e.preventDefault();
-    const email = document.getElementById('email').value.trim();
-    const btn = document.getElementById('btn-magic');
-    const labelSpan = btn.querySelector('span');
-    if (!email) return;
-    btn.disabled = true;
-    labelSpan.innerHTML = '<span class="spinner"></span>Sending...';
-    const otpOptions = { emailRedirectTo: OAUTH_CALLBACK_URL, data: signupSource() };
-    if (wantsNewsletter()) {
-      recordOptinSignal();
-      Object.assign(otpOptions.data, {
-        marketing_opt_in: true,
-        marketing_opt_in_source: 'signin-page',
-        marketing_opt_in_at: new Date().toISOString(),
-      });
-    }
-    const { error } = await supa.auth.signInWithOtp({
-      email,
-      options: otpOptions,
-    });
-    btn.disabled = false;
-    labelSpan.textContent = 'Send magic link';
-    if (error) {
-      showMsg('error', error.message || 'Could not send link. Try again.');
-    } else {
-      showMsg('success', 'Check your inbox. Link is good for 60 minutes; you can close this tab.');
-      document.getElementById('email').value = '';
-    }
-  });
+  // Already signed in? Skip the form.
+  let session = null;
+  try { ({ data: { session } } = await supa.auth.getSession()); } catch (_) {}
+  if (session) {
+    if (busy) return;
+    clearTimeout(stall);
+    postSignupContextNow(session);
+    window.location.replace(REDIRECT_AFTER_AUTH);
+    return;
+  }
+
+  clearTimeout(stall);
+  showForm();
 })();
 </script>
 
