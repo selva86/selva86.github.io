@@ -1,0 +1,85 @@
+#!/bin/sh
+# Shared guardrail: the two mistakes a revert cannot undo.
+#
+# 1. A push to master is a production deploy. Cloudflare Pages builds from
+#    master on every push, so there is no staging step to catch it.
+# 2. A changed frozen /www/ asset key splits the site across two cache
+#    entries, and on a year-cached asset it caches the wrong body for a year.
+#
+# Deliberately does NOT run Scripts/check_asset_keys.py: measured at 6m26s on
+# this tree, and it already exits 1 on a clean master because of 18 standing
+# advisories, so as a blocker it would refuse every push. Run it by hand
+# before a release instead. This hook does the fast, precise half: it reads
+# Scripts/hooks/frozen-keys.txt and refuses a push that moves one of those
+# keys without updating the list in the same change.
+
+remote="$1"
+fail=0
+note() { printf '%s\n' "$*" >&2; }
+repo=$(git rev-parse --show-toplevel)
+keys="$repo/Scripts/hooks/frozen-keys.txt"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+	[ -z "$local_ref" ] && continue
+	case "$local_sha" in *[!0]*) ;; *) continue ;; esac   # branch delete
+
+	# ------------------------------------------------------- master ----
+	case "$remote_ref" in
+	refs/heads/master|refs/heads/main)
+		if [ "$ALLOW_MASTER_PUSH" != "1" ]; then
+			note ""
+			note "BLOCKED: pushing to $remote_ref on $remote."
+			note "  Master deploys straight to production. Changes go through"
+			note "  a branch and a Cloudflare preview first."
+			note "  Deliberate release:  ALLOW_MASTER_PUSH=1 git push ..."
+			fail=1
+		fi
+		;;
+	esac
+
+	# --------------------------------------------------- frozen keys ----
+	[ -f "$keys" ] || continue
+	case "$remote_sha" in
+	*[!0]*) range="$remote_sha..$local_sha" ;;
+	*)      range="$(git merge-base origin/master "$local_sha" 2>/dev/null || echo "$local_sha")..$local_sha" ;;
+	esac
+
+	# Lines this push ADDS, outside tools/ (sweeps never reach tools/, so its
+	# older keys are expected and must not block an unrelated push).
+	addedlines=$(git diff "$range" -- . ':(exclude)tools/' ':(exclude)Scripts/hooks/' 2>/dev/null \
+		| grep '^+' | grep -v '^+++')
+	[ -z "$addedlines" ] && continue
+
+	# Was the list itself updated in this push? Then the change is deliberate.
+	listtouched=$(git diff --name-only "$range" 2>/dev/null | grep -c 'Scripts/hooks/frozen-keys.txt')
+
+	grep -v '^#' "$keys" | grep -v '^[[:space:]]*$' | while read -r name canon; do
+		[ -z "$name" ] && continue
+		seen=$(printf '%s\n' "$addedlines" \
+			| grep -o "$(printf '%s' "$name" | sed 's/\./\\./g')?v=[0-9]*" \
+			| sed 's/.*v=//' | sort -u | grep -v "^$canon\$")
+		[ -z "$seen" ] && continue
+		if [ "$listtouched" -eq 0 ]; then
+			note ""
+			note "BLOCKED: this push changes a frozen asset key."
+			note "    $name is frozen at v=$canon, but this push adds v=$seen"
+			note "  Frozen keys ship on short cache headers: edit the file and"
+			note "  push, do not bump the key. If the bump is genuinely needed,"
+			note "  sweep every page that loads it AND update"
+			note "  Scripts/hooks/frozen-keys.txt in the same change."
+			echo "FROZEN_FAIL" >> "$repo/.git/.prepush.$$"
+		fi
+	done
+	if [ -f "$repo/.git/.prepush.$$" ]; then
+		rm -f "$repo/.git/.prepush.$$"
+		fail=1
+	fi
+done
+
+if [ "$fail" -ne 0 ]; then
+	note ""
+	note "pre-push refused. Nothing was pushed."
+	note ""
+	exit 1
+fi
+exit 0

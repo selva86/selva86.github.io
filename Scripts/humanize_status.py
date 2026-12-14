@@ -39,7 +39,22 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..'))
-LEDGER = os.path.join(REPO, '_build', 'humanize-ledger.json')
+# ONE ledger for the whole site, kept OUTSIDE this repo at workspace level.
+#
+# It used to be `<repo>/_build/humanize-ledger.json`, tracked in git. This repo
+# has 42 worktrees, so a tracked file is not one record but one per branch: on
+# 2026-12-15 there were eight copies holding 24 to 120 lessons each, diverged,
+# conflicting on every merge, and each invisible to the others. The 143 KB copy
+# below is the union of all eight.
+#
+# `run.py` passes --ledger explicitly on every call, so writes are correct even
+# from a worktree still carrying an older copy of this file. This default is
+# what a human or an agent gets when they just read the status.
+WORKSPACE_LEDGER = os.path.abspath(
+    os.path.join(REPO, '..', '_build', 'humanize-ledger.json'))
+LEDGER = (os.environ.get('HUMANIZE_LEDGER')
+          or (WORKSPACE_LEDGER if os.path.exists(WORKSPACE_LEDGER)
+              else os.path.join(REPO, '_build', 'humanize-ledger.json')))
 
 DOC = ('Which lessons the humanize-lesson skill has rewritten, how many times, '
        'and under which version of its rules. Written by '

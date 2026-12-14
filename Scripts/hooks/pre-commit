@@ -1,0 +1,91 @@
+#!/bin/sh
+# Shared guardrail for every agent, human and worktree on this repo.
+#
+# Lives in the COMMON .git/hooks, which all 42 linked worktrees share, so one
+# install covers every branch at once. It is deliberately vendor-neutral: it
+# protects the rules whether the committer read CLAUDE.md, read AGENTS.md, or
+# read nothing at all.
+#
+# Every check blocks only what is almost always a mistake, and every check
+# names the override for the times it is not. A guardrail with no escape hatch
+# gets disabled; one with a named escape hatch gets thought about.
+#
+# Fast checks only. check_asset_keys.py takes over three minutes, so it lives
+# in pre-push instead.
+
+fail=0
+note() { printf '%s\n' "$*" >&2; }
+
+staged() { git diff --cached --name-only --diff-filter=ACM; }
+
+# Lines this commit ADDS to the given paths. Only added lines, so pre-existing
+# text never blocks an unrelated commit.
+added() {
+	git diff --cached -U0 --diff-filter=ACM -- "$@" 2>/dev/null \
+		| grep '^+' | grep -v '^+++'
+}
+
+# ---------------------------------------------------------------- tools/ ----
+# build.py re-minifies tools/ and restamps every ?h= on a full build, so a
+# staged tools/ file is churn far more often than it is work.
+if staged | grep -q '^tools/'; then
+	if [ "$ALLOW_TOOLS" != "1" ]; then
+		note ""
+		note "BLOCKED: tools/ is staged."
+		note "  A full build restamps ?h= across tools/, so this is usually churn."
+		note "  Revert it:            git checkout -- tools/"
+		note "  Real tool work:       ALLOW_TOOLS=1 git commit ..."
+		fail=1
+	fi
+fi
+
+# --------------------------------------------------------------- em-dash ----
+EM=$(printf '\342\200\224')
+if added 'lessons/*.md' 'posts/*.md' '_lessons/*.html' '_posts/*.html' \
+	| grep -q "$EM"; then
+	note ""
+	note "BLOCKED: an em-dash is being added to content."
+	note "  House rule: no em-dashes anywhere. Use a comma, a colon, or a"
+	note "  new sentence. Offending lines:"
+	added 'lessons/*.md' 'posts/*.md' '_lessons/*.html' '_posts/*.html' \
+		| grep "$EM" | head -5 | cut -c1-110 | sed 's/^/    /' >&2
+	fail=1
+fi
+
+# ------------------------------------------------------------------ WebR ----
+# Sources only. Built pages legitimately carry runWebR()/resetWebR() button
+# handlers, which are machinery and not reader-visible copy.
+if added 'lessons/*.md' 'posts/*.md' | grep -q 'WebR'; then
+	note ""
+	note "BLOCKED: the literal \"WebR\" is being added to a content source."
+	note "  Never name the runtime in public copy. Say \"interactive R\" or"
+	note "  \"run the code in the page\". Offending lines:"
+	added 'lessons/*.md' 'posts/*.md' | grep 'WebR' | head -5 \
+		| cut -c1-110 | sed 's/^/    /' >&2
+	note "  Quoting a package error that contains the word: ALLOW_WEBR=1 git commit ..."
+	[ "$ALLOW_WEBR" = "1" ] || fail=1
+fi
+
+# ------------------------------------------------------- conflict markers ----
+if git diff --cached -U0 --diff-filter=ACM | grep -qE '^\+(<{7}|={7}|>{7})( |$)'; then
+	note ""
+	note "BLOCKED: a merge conflict marker is being committed."
+	note "  _build/humanize-ledger.json is tracked and forked across worktrees,"
+	note "  so it is the usual source. Resolve it before committing."
+	fail=1
+fi
+
+# -------------------------------------------------------------- env file ----
+if staged | grep -qE '(^|/)\.env($|\.)'; then
+	note ""
+	note "BLOCKED: a .env file is staged. This repo is PUBLIC."
+	fail=1
+fi
+
+if [ "$fail" -ne 0 ]; then
+	note ""
+	note "pre-commit refused the commit. Nothing was changed."
+	note ""
+	exit 1
+fi
+exit 0
