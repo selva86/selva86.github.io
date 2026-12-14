@@ -20,22 +20,22 @@ course_prev: "The-Five-Assumptions-Ranked-by-What-They-Cost.html"
 === step === cover
 ## Diagnosing collinearity without panicking
 
-Today let's understand collinearity very clearly, using a real regression, so you know exactly what it does to your coefficients and, just as importantly, what it does not do.
+Today let's understand what collinearity does to your regression coefficients, and what it does not do, using a real regression.
 
-A real estate team tracks 24 recent home sales. For each house they have the square footage, the number of bedrooms, and the sale price. They want to predict price from square footage and bedroom count together. The trouble is that bigger houses tend to have more bedrooms, so these two predictors move together almost in lockstep.
+A real estate team tracks 24 recent home sales. For each house they have the square footage, the number of bedrooms, and the sale price. They want to predict price from square footage and bedroom count together. But bigger houses tend to have more bedrooms, so these two predictors move together almost in lockstep.
 
-Here is exactly how closely they move together: a Pearson correlation of 0.925 between square footage and bedroom count across the 24 houses.
+Across the 24 houses, square footage and bedroom count have a Pearson correlation of 0.925.
 
 ::widget correlation-heatmap {"vars": ["sqft", "bedrooms"], "data": {"sqft": [2417, 1546, 1963, 2085, 1982, 1752, 2480, 1757, 2708, 1772, 2387, 2829, 1175, 1675, 1740, 2086, 1672, 700, 702, 2394, 1662, 998, 1723, 2347], "bedrooms": [7, 4, 5, 5, 5, 4, 6, 5, 7, 4, 6, 6, 3, 4, 4, 5, 5, 2, 3, 6, 4, 3, 4, 7]}}
 
-That 0.925 in the grid above is what collinearity looks like before it ever touches a model: two predictors that are supposed to each carry their own information, carrying mostly the same information instead.
+The 0.925 in the grid above is what collinearity looks like before you fit any model: two predictors that should each carry separate information are carrying mostly the same information.
 
 === step === concept
 ## Two predictors measuring almost the same thing
 
-Collinearity means two or more predictors in a regression are strongly correlated with each other, not with the outcome. It has nothing to do with whether square footage or bedroom count predicts price well. It is purely about how much those two predictors overlap with each other.
+Collinearity means two or more predictors in a regression are strongly correlated with each other, not with the outcome. How well square footage or bedroom count predicts price does not matter here. Collinearity is only about how much those two predictors overlap.
 
-Here is the full table of 24 houses, and the correlation you just saw on the cover, computed directly.
+The code below builds the full table of 24 houses and computes the correlation you saw on the cover.
 
 ```r
 # Build the 24 home sales and measure how closely square footage and bedroom count move together
@@ -77,27 +77,27 @@ cor(houses$sqft, houses$bedrooms)
 #> [1] 0.9246438
 ```
 
-The reason is just how houses work. A bigger house almost always has more bedrooms built into it, so square footage and bedroom count rise together across these 24 sales. That gives a correlation of 0.925 between the two predictors.
+The correlation is 0.925 because a bigger house almost always has more bedrooms built into it, so square footage and bedroom count rise together across these 24 sales.
 
-Contrast that with square footage's own relationship to price. Square footage correlates strongly with price too, but that correlation is not a problem, because price is the outcome you are trying to predict. Collinearity is specifically about predictors correlating with each other. A predictor correlating strongly with the outcome is just a predictor doing its job.
+Square footage also correlates strongly with price, but that correlation is not a problem, because price is the outcome you are trying to predict. A predictor that correlates strongly with the outcome is doing its job.
 
 === step === widget
 ## A single predictor's coefficient, precisely estimated
 
-Before bedroom count enters the picture at all, look at what square footage alone can do. Fitting a straight line through square footage and price, with no other predictor involved, gives a coefficient you can pin down tightly.
+Before you add bedroom count, look at what square footage can do alone. A straight line fitted through square footage and price, with no other predictor, gives you a coefficient you can pin down tightly.
 
 Drag the sliders below to shrink the sum of squared errors yourself, then press Snap to least squares to check your answer.
 
 ::widget ols-fit {"points": [{"x": 2417, "y": 319.0}, {"x": 1546, "y": 241.8}, {"x": 1963, "y": 278.9}, {"x": 2085, "y": 265.0}, {"x": 1982, "y": 308.1}, {"x": 1752, "y": 259.1}, {"x": 2480, "y": 326.8}, {"x": 1757, "y": 260.4}, {"x": 2708, "y": 368.1}, {"x": 1772, "y": 248.6}, {"x": 2387, "y": 251.0}, {"x": 2829, "y": 360.7}, {"x": 1175, "y": 178.8}, {"x": 1675, "y": 242.5}, {"x": 1740, "y": 256.7}, {"x": 2086, "y": 313.1}, {"x": 1672, "y": 231.1}, {"x": 700, "y": 166.2}, {"x": 702, "y": 154.1}, {"x": 2394, "y": 340.3}, {"x": 1662, "y": 257.5}, {"x": 998, "y": 187.7}, {"x": 1723, "y": 219.5}, {"x": 2347, "y": 320.5}]}
 
-The smallest possible sum of squared errors for these 24 houses comes out to about 9,691.6, at a slope of 0.097 and an intercept of 84.45, the same answer `lm()` gives. Since price is recorded in $1,000s, that slope means an extra square foot predicts about $97 more in sale price, with a standard error of only about $7.70. The fit around square footage alone explains 87.9% of how price varies across these 24 houses (R-squared 0.879). That slope, that standard error, and that R-squared describe square footage acting completely alone, with no other predictor to share credit or blame.
+The smallest possible sum of squared errors for these 24 houses comes out to about 9,691.6, at a slope of 0.097 and an intercept of 84.45, the same answer `lm()` gives. Since price is recorded in $1,000s, that slope means an extra square foot predicts about $97 more in sale price, with a standard error of only about $7.70. A model with square footage alone explains 87.9% of how price varies across these 24 houses (R-squared 0.879). That slope, standard error and R-squared describe square footage acting alone, with no other predictor to share credit or blame.
 
 === step === concept
 ## The variance inflation factor, built from its own definition
 
-Now add bedroom count to the model, and watch what collinearity actually does. The tool for measuring it is the variance inflation factor, VIF. Rather than quote it as a number from a function, build it from what it actually is.
+Now add bedroom count to the model, and watch what collinearity does. You measure collinearity with the variance inflation factor, VIF. Instead of reading VIF off a function, build it from its definition.
 
-VIF for a predictor is computed by regressing that predictor on every other predictor in the model, taking the R-squared of that regression, and plugging it into one formula: VIF = 1 / (1 - R-squared).
+To compute VIF for a predictor, regress that predictor on every other predictor in the model, take the R-squared of that regression, and plug that R-squared into one formula: VIF = 1 / (1 - R-squared).
 
 For square footage in this two-predictor model, the other predictor is just bedroom count. So the auxiliary regression is square footage on bedroom count.
 
@@ -118,7 +118,7 @@ vif(m_full)
 #> 6.894941 6.894941 
 ```
 
-Bedroom count explains 85.5% of square footage's variation across these 24 houses (R-squared 0.855). Plugging that into the formula gives VIF = 1 / (1 - 0.855) = 6.89. Calling `car::vif()` on the full two-predictor model returns exactly that, 6.89, for both square footage and bedrooms. With only two predictors in the model, they always share one VIF, because each one's auxiliary regression is against the same single other predictor.
+Bedroom count explains 85.5% of square footage's variation across these 24 houses (R-squared 0.855). Plugging that into the formula gives VIF = 1 / (1 - 0.855) = 6.89. Calling `car::vif()` on the full two-predictor model returns the same 6.89 for both square footage and bedrooms. With only two predictors in the model, they always share one VIF, because each one's auxiliary regression is against the same single other predictor.
 
 Read 6.89 as a quantity, not as a pass or fail mark against some cutoff. It says square footage's own variation is about 6.89 times larger in this model than it would be if square footage and bedrooms were uncorrelated. That multiplier on variation is exactly what turns into a wider confidence interval on the coefficient itself.
 
@@ -126,23 +126,23 @@ Read 6.89 as a quantity, not as a pass or fail mark against some cutoff. It says
 - 1.25 ::no
 - 0.20 ::no
 - 5 ::ok Right. VIF = 1 / (1 - R-squared) = 1 / (1 - 0.80) = 1 / 0.20 = 5, the same arithmetic you just ran for square footage.
-- 0.80 ::no VIF is 1 divided by 1 minus the auxiliary R-squared, not the R-squared itself (0.80), its reciprocal (1.25), or 1 minus it (0.20). 1 / (1 - 0.80) = 1 / 0.20 = 5.
+- 0.80 ::no VIF is 1 divided by 1 minus the auxiliary R-squared, not the R-squared itself (0.80), the reciprocal of R-squared (1.25), or 1 minus R-squared (0.20). 1 / (1 - 0.80) = 1 / 0.20 = 5.
 
 === step === widget
 ## Watching VIF climb as two predictors move together
 
-The 6.89 you just computed by hand is one point on a curve. As two predictors grow more correlated, their shared VIF climbs, and so does the width of the confidence interval around each one's coefficient. Drag the correlation between two predictors from 0 up toward 0.995 and watch both move together.
+The 6.89 you computed by hand is one point on a curve. As two predictors grow more correlated, their shared VIF climbs, and so does the width of the confidence interval around each predictor's coefficient. Drag the correlation between two predictors from 0 up toward 0.995 and watch VIF and the interval width move together.
 
 ::widget assumption-dial {"assumption": "multicollinearity", "levels": 15}
 
-At the low end, with the two predictors barely correlated, VIF sits close to 1 and the interval stays tight. Push the dial up, and VIF climbs while the interval widens right alongside it. Watch the coverage number as you drag, the share of the dial's repeated simulated studies whose interval actually contains the true coefficient: even at the highest correlation settings, it stays close to 95%. The interval keeps doing its job. It just has to stretch wider to do it.
+At the low end, with the two predictors barely correlated, VIF sits close to 1 and the interval stays tight. Push the dial up, and VIF climbs while the interval widens. Watch the coverage number as you drag. Coverage is the share of the dial's repeated simulated studies whose interval contains the true coefficient, and it stays close to 95% even at the highest correlation settings. The interval keeps doing its job. It just has to stretch wider to do it.
 
-Near the setting where the dial's own correlation reads about 0.924, close to the 0.925 between square footage and bedroom count, its own VIF reads close to 6.9, matching the 6.89 from regressing square footage on bedroom count directly. Collinearity and VIF are the same story told two ways: one correlation number, one resulting multiplier on how imprecise a coefficient's estimate becomes.
+Find the setting where the dial's correlation reads about 0.924, close to the 0.925 between square footage and bedroom count. The VIF there reads close to 6.9, matching the 6.89 from regressing square footage on bedroom count directly. The correlation number measures the collinearity, and VIF turns that correlation into a multiplier on how imprecise a coefficient's estimate becomes.
 
 === step === concept
 ## What adding bedrooms actually does to the fit
 
-You have now seen the mechanism. Here is what it does to real numbers, refitting both models side by side.
+You have now seen the mechanism. Next, refit both models side by side and see what collinearity does to real numbers.
 
 ```r
 # Compare the square-footage-only fit against the fit that also includes bedrooms
@@ -204,7 +204,7 @@ confint(m_full)["sqft", ]
 #> 0.04754619 0.13325336 
 ```
 
-The square-footage-only interval runs from 0.081 to 0.113, a width of 0.032. Once bedrooms enter the model, it runs from 0.048 to 0.133, a width of 0.086, about 2.7 times as wide. Yet look at what did not move. R-squared went from 0.879 to 0.880, essentially unchanged. That leaves one more thing worth checking directly: whether the fitted model's actual predicted prices moved at all.
+The square-footage-only interval runs from 0.081 to 0.113, a width of 0.032. Once bedrooms enter the model, the interval runs from 0.048 to 0.133, a width of 0.086, about 2.7 times as wide. R-squared, though, went from 0.879 to 0.880, essentially unchanged. Next, check whether the fitted model's predicted prices moved.
 
 ```r
 # Compare the two fits' predicted prices for all 24 houses
@@ -244,45 +244,45 @@ max(abs(fitted_compare$fitted_full - fitted_compare$fitted_sqft_only))
 #> [1] 3.57
 ```
 
-Across all 24 houses, the two fits never disagree by more than 3.57, or $3,570, on prices that run from about $154,000 to $368,000. So the full picture is this: adding a correlated predictor left the coefficient almost where it was, tripled its standard error, widened its interval 2.7 times over, and barely touched the fit or a single predicted price. Collinearity attacks precision. It leaves everything else alone.
+Across all 24 houses, the two fits never disagree by more than 3.57, or $3,570, on prices that run from about $154,000 to $368,000. Adding a correlated predictor left the coefficient almost where it was, tripled its standard error, widened its interval 2.7 times over, and barely touched the fit or a single predicted price. Collinearity attacks precision. It leaves everything else alone.
 
 === step === concept
 ## Does a weak p-value mean a weak effect?
 
-Look at the bedrooms row in the full model's summary: a coefficient of 3.06, a standard error of 8.63, and a p-value of 0.73. On its own test, that coefficient looks completely unconvincing. It would be easy to read that and conclude bedroom count does not belong in the model.
+Look at the bedrooms row in the full model's summary: a coefficient of 3.06, a standard error of 8.63, and a p-value of 0.73. Going by that p-value, the coefficient looks unconvincing. You could easily conclude from those numbers that bedroom count does not belong in the model.
 
-That reading would be wrong, and the widened interval you just measured is exactly why. Bedrooms' coefficient is not weak because bedrooms stopped mattering. It is weak because once square footage is already in the model, there is very little independent information left in bedroom count to pin that coefficient down precisely. The standard error of 8.63 is honest. It is reporting real uncertainty, not a defect in the model.
+That conclusion would be wrong, and the widened interval you just measured shows why. Bedroom count has not stopped mattering. The coefficient is weak because, with square footage already in the model, bedroom count has very little independent information left to pin that coefficient down precisely. The standard error of 8.63 is honest. It is reporting real uncertainty, not a defect in the model.
 
-A wide, honest interval is a result you report, not a problem you go fix. The interval already told you square footage's own coefficient was uncertain for the same reason. Bedrooms' p-value is just the same story, carried to its extreme.
+A wide, honest interval is a result you report, not a problem you go fix. Square footage's wider interval already told you that its coefficient was uncertain for the same reason. The p-value for bedrooms shows that same uncertainty, carried to its extreme.
 
 === step === concept
 ## When a high VIF needs action, and when it does not
 
-So what should you actually do when you see a VIF like 6.89? The honest answer is that it depends entirely on what you need from the model.
+So what should you do when you see a VIF like 6.89? That depends on what you need from the model.
 
-::widget process-flow {"steps": [{"title": "You need the prediction", "sub": "VIF does not matter here. The fitted model and its predicted prices already stand as they are."}, {"title": "You need this coefficient, precisely", "sub": "Collect more data, widen the spread of the predictors, or combine the two redundant ones into a single measure."}, {"title": "Tempted to drop one predictor instead", "sub": "That changes which question the remaining coefficient answers. It does not fix anything broken."}]}
+::widget process-flow {"steps": [{"title": "You need the prediction", "sub": "VIF does not matter here. Use the fitted model and its predicted prices as they are."}, {"title": "You need this coefficient, precisely", "sub": "Collect more data, widen the spread of the predictors, or combine the two redundant ones into a single measure."}, {"title": "Tempted to drop one predictor instead", "sub": "Dropping a predictor changes which question the remaining coefficient answers. It does not fix anything broken."}]}
 
 If all you need is a predicted price for a new house, VIF is close to irrelevant. You just saw that the fit and the predictions barely changed between the two models. A high VIF does not break prediction.
 
-If you need the coefficient itself, precisely, because someone wants to know exactly how much an extra square foot adds to price, then the imprecision is the real problem, and it needs a real fix: collect more houses, find houses with a wider spread of square footage relative to bedroom count, or combine the two redundant predictors into one measure, such as square feet per bedroom.
+If someone wants to know exactly how much an extra square foot adds to price, you need the coefficient itself, precisely. The imprecision is then the real problem, and it needs a real fix: collect more houses, find houses with a wider spread of square footage relative to bedroom count, or combine the two redundant predictors into one measure, such as square feet per bedroom.
 
-What you should not do by reflex is drop one of the two correlated predictors to make VIF go away. Numbers like 5 or 10 that get quoted as VIF cutoffs are rules of thumb, not laws of statistics, and dropping a predictor to satisfy one does not fix a broken model, because nothing was broken. It changes the question the remaining coefficient answers. Square footage's coefficient in a model that also controls for bedrooms answers a different question than square footage's coefficient in a model that does not, and neither answer is wrong. They are just answers to two different questions.
+Do not drop one of the two correlated predictors by reflex to make VIF go away. People quote numbers like 5 or 10 as VIF cutoffs, but those cutoffs are rules of thumb, not laws of statistics. Dropping a predictor to satisfy a cutoff does not fix a broken model, because nothing was broken. You only change the question the remaining coefficient answers. Square footage's coefficient answers one question in a model that also controls for bedrooms and a different question in a model that does not, and neither answer is wrong.
 
 === step === quiz
 ## Quick check: reading the before and after fit
 
-Square footage's coefficient moved from 0.097 to 0.090 once bedrooms entered the model, and its 95% interval widened from (0.081, 0.113) to (0.048, 0.133), while R-squared barely moved, 0.879 to 0.880, and the 24 predicted prices stayed almost identical. Which statement reads that pattern correctly?
+Once bedrooms entered the model, square footage's coefficient moved from 0.097 to 0.090, and its 95% interval widened from (0.081, 0.113) to (0.048, 0.133). R-squared barely moved, 0.879 to 0.880, and the 24 predicted prices stayed almost identical. Which statement reads that pattern correctly?
 
 ::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
 - The square-footage coefficient is now unreliable, since the two models gave two different values for it. ::no
 - Bedrooms is not worth including, since R-squared barely moved when it was added. ::no
-- Collinearity has made the square-footage coefficient's estimate less precise, not wrong. The wider interval, the near-unchanged fit, and the near-identical predictions are exactly what collinearity does. ::ok Exactly. Collinearity costs you precision on the coefficient, nothing else. The fit, the predictions, and the interval's own coverage all held steady.
-- The widened interval means its 95% coverage has dropped below 95%. ::no A wider interval is not a broken one. Coverage held near 95% at every correlation setting on the multicollinearity dial. The coefficient did not become unreliable, bedrooms did not become useless just because R-squared held still, and a wider interval is the honest report of less precision, not a drop in coverage.
+- Collinearity has made the square-footage coefficient's estimate less precise, not wrong. The wider interval, the near-unchanged fit, and the near-identical predictions are exactly what collinearity does. ::ok Exactly. Collinearity costs you precision on the coefficient, nothing else. The fit, the predictions, and the interval coverage all held steady.
+- The widened interval means its 95% coverage has dropped below 95%. ::no A wider interval is not a broken one: it honestly reports less precision, not a drop in coverage. Coverage held near 95% at every correlation setting on the multicollinearity dial. The coefficient did not become unreliable, and bedrooms did not become useless just because R-squared held still.
 
 === step === tryit
 ## Your turn: bedrooms without square footage
 
-`houses` is still sitting in your session, with its 24 rows of square footage, bedroom count, and price. Fit price on bedroom count alone, the same way you already fit it on square footage, then look at its R-squared and its p-value.
+`houses` is still in your session, with 24 rows of square footage, bedroom count, and price. Fit price on bedroom count alone, the same way you fit price on square footage, then look at the R-squared and p-value.
 
 ```r
 # Fit price on bedrooms alone and look at its R-squared and p-value
@@ -314,7 +314,7 @@ summary(m_bed)
 #> F-statistic: 73.34 on 1 and 22 DF,  p-value: 1.87e-08
 ```
 
-Bedroom count alone explains 76.9% of price's variation (R-squared 0.769), with a p-value of 1.87e-08, nowhere close to zero. That is a real, strong relationship. It only looked unconvincing buried inside the full model's p = 0.73, because square footage was already explaining almost the same thing. Weak inside a collinear model and weak on its own are two different findings, and this is the difference between them.
+Bedroom count alone explains 76.9% of price's variation (R-squared 0.769), with a p-value of 1.87e-08, nowhere close to zero. That is a real, strong relationship. Bedroom count only looked unconvincing in the full model, with its p-value of 0.73, because square footage was already explaining almost the same thing. Weak inside a collinear model and weak on its own are two different findings.
 
 === step === concept
 ## References
@@ -323,11 +323,11 @@ Bedroom count alone explains 76.9% of price's variation (R-squared 0.769), with 
 - [A Caution Regarding Rules of Thumb for Variance Inflation Factors](https://doi.org/10.1007/s11135-006-9018-6) - O'Brien, R. M. (2007), Quality and Quantity 41(5), 673-690. Behind this lesson's point that no VIF cutoff is universal.
 - Fox, J. and Weisberg, S., "An R Companion to Applied Regression". Documents car::vif(), checked against the hand-built VIF in this lesson.
 - [vif() documentation](https://rdrr.io/cran/car/man/vif.html) - car package, J. Fox. Computes the variance inflation factors this lesson builds by hand first.
-- [confint() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/confint.html) - R Core Team. Builds the widening interval this lesson reads at each step.
+- [confint() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/confint.html) - R Core Team. Computes the confidence interval you watched widen.
 
 === step === complete
 ## What to do once collinearity is diagnosed
 
-Two correlated predictors inflate each other's VIF and widen each other's coefficient intervals. That is the entire mechanism. Through all of it, the interval's own coverage held near 95%, the fit barely changed, and the predicted prices for all 24 houses stayed almost identical.
+Two correlated predictors inflate each other's VIF and widen each other's coefficient intervals. That is the entire mechanism. Through all of it, interval coverage held near 95%, the fit barely changed, and the predicted prices for all 24 houses stayed almost identical.
 
-So the right response depends on one question: do you need the coefficient itself, precisely, or do you only need the prediction? If it is the prediction, a high VIF is close to irrelevant. If it is the coefficient, the honest fixes are more data, more spread in the predictors, or combining the redundant ones, never dropping a predictor by reflex to make a number look smaller. Dropping one does not repair anything. It just changes which question the remaining coefficient is answering.
+So the right response depends on one question: do you need the coefficient itself, precisely, or do you only need the prediction? If you only need the prediction, a high VIF is close to irrelevant. If you need the coefficient, the honest fixes are more data, more spread in the predictors, or combining the redundant ones. Never drop a predictor by reflex to make a number look smaller. Dropping one does not repair anything. It just changes which question the remaining coefficient is answering.
