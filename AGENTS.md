@@ -11,6 +11,30 @@ The site repo is **public** and **deploys to production from master**. Read
 this before touching anything. A `pre-commit` and a `pre-push` hook enforce
 the items marked ENFORCED; the rest are on you.
 
+## Where things live
+
+Paths are relative to the workspace `D:\09_rstatisticsco\`. This table is not
+a description, it is a contract: `Scripts/check_canonical.py` reads it on
+every commit and fails if a file is missing, or if a copy of it turns up
+somewhere the table did not put it. **Move a file and update this table in
+the same commit**, or the next commit will refuse.
+
+| thing | canonical path | other copies |
+|---|---|---|
+| agent rules (this file) | `selva86.github.io/AGENTS.md` | none |
+| repo guide | `selva86.github.io/CLAUDE.md` | none |
+| workspace guide | `CLAUDE.md` | none |
+| humanize ledger | `_build/humanize-ledger.json` | none |
+| humanize skill | `.claude/skills/humanize-lesson/` | none |
+| voice standards | `.claude/skills/humanize-lesson/standards/` | vendored; see that folder's README for the source and commit |
+| secrets | `.env` | none |
+
+Two habits that keep it true. **Never move a file without deleting the
+original in the same commit**: every duplicate this check was built to catch
+came from a move that was really a copy. **Every vendored copy carries a
+provenance line** naming its source repo, tag and commit, so drift can be
+proved with one `md5sum` instead of argued about.
+
 ## 1. Never
 
 - `git clean`, `git stash`, `git stash pop`, `git gc --prune`,
