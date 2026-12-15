@@ -113,54 +113,219 @@ Report anything that looks wrong outside your task; change nothing beyond
 what was asked. Prefer removing to adding. Temporary files go in a scratch
 directory, never the repo root.
 
-## 5. The humanize job
+## 5. The humanize job: the standard operating procedure
 
-If you were opened to rewrite the prose of already-published lessons, use the
-existing pipeline rather than building a second one. It already owns the
-parts that are easy to get wrong: the structural invariant check, the quality
-gate, the browser R verifier, the page rebuild, the commit and the ledger.
+This is THE procedure for rewriting the prose of a published lesson, whether
+one lesson or a whole track, whether you are Claude Code or Antigravity. Do not
+build a second pipeline. This one already owns every part that is easy to get
+wrong: the structural invariant check, the loss ceiling, the quality gate, the
+browser R verifier, the page rebuild, the staging and the ledger.
+
+**Call these scripts by absolute path; your working directory does not matter.**
+Both `run.py` and `humanize_status.py` resolve the skill, the repo, the ledger
+and the claim file from their own location on disk, so they behave identically
+whether you call them from your worktree or anywhere else. Stay in the worktree
+you were given. Nothing here asks you to work from `D:\09_rstatisticsco`
+itself, which holds `.env` and all 42 worktrees.
+
+The paths below are written in full for that reason. `<WS>` means
+`D:\09_rstatisticsco` and `<REPO>` means `D:\09_rstatisticsco\selva86.github.io`.
+
+### 5.1 Who writes the prose
+
+**The worker is `gemini-4-neon-high`, at effort high, in a fresh process per
+lesson.** `run.py --engine agy` launches it. One fresh process per lesson is
+not a style preference: context from lesson 3 leaking into lesson 4 is how a
+pass starts inventing consistency the lessons never had.
+
+Either agent can start a run and the worker is the same either way, so a lesson
+humanized from Claude Code and one humanized from Antigravity are the same
+artifact, produced the same way, recorded the same way.
 
 ```
-1. Read the voice standard you were told to follow, in full, first.
-2. Read the lesson end to end before changing a word:
-       lessons/<slug>.md
-3. Rewrite PROSE ONLY. Never change a number, a heading, a code block, a
-   `#>` output line, a `::` directive, a widget config or a quiz answer.
-   A structural check compares all nine of those and will reject the run.
-4. Write your rewrite to a file OUTSIDE the skill's runs/ folder. A scratch
-   directory is right. Do not edit lessons/<slug>.md directly.
-5. Dry run first. No --publish, so nothing is committed:
-
-   python D:/09_rstatisticsco/.claude/skills/humanize-lesson/run.py <slug> \
-       --repo <absolute path to this worktree> \
-       --install <your-rewrite>.md \
-       --author <your model id, e.g. gemini-3-pro>
-
-   That runs the structural invariant check, the quality gate and the
-   browser R verifier, writes a diff beside the lesson, puts the lesson
-   back as it was, and records the attempt in the ledger.
-6. Read the diff. If the rewrite is good, run the same command again with
-   --publish added. That keeps the rewrite, rebuilds the page, and commits
-   to the current branch.
-7. If the invariant check fails, it names the element that changed. Fix that
-   and re-run. Never bypass it.
+--engine agy      agy -p, gemini-4-neon-high, effort high      THE DEFAULT
+--engine claude   claude -p, claude-sonnet-5-5, effort xhigh
 ```
 
-**`--author` is required with `--install` and the run will refuse without it.**
-Give the real model id. The ledger records it as the author of the prose, and
-a wrong value there is worse than no value, because it reads as a fact.
+`agy` is the default in both `run.py` and `batch.py`, so a bare command gets
+the standardized worker and the commands below name the flag only to be
+explicit. In a batch the JUDGE stays on Claude whatever `--engine` says, so the
+model that wrote a candidate is never the model that grades it.
 
-The ledger is ONE file for the whole site, at workspace level, outside this
-repo: `D:\09_rstatisticsco\_build\humanize-ledger.json`. Do not create a
-per-branch copy, and do not edit it by hand. `run.py` writes it for you.
-Read it with `python Scripts/humanize_status.py` from any worktree.
+**The voice standard is a separate axis from the engine, and it has its own
+default.** `--profile` picks WHAT the prose should read like; `--engine` picks
+WHICH binary writes it. Keep them apart: the same standard has to be runnable
+on either engine or a comparison between them means nothing.
 
-**Do not publish to master.** Push the branch, report the preview URL, stop.
+| profile | standard it applies | status |
+|---|---|---|
+| `humanizer-plugin` | `standards/humanizer-5.0.0.md`, the blader/humanizer plugin with this repo's constraints overriding it, facts LOCKED | **THE DEFAULT** since 2026-12-14 |
+| `house` | `standards/house-2026-12-01.md`, the project's own standard | superseded, still works, `--profile house` |
+| `humanizer-plugin-facts` | as the plugin but the no-new-facts override lifted | REVIEW ONLY, refuses to publish |
 
-**Do not humanize tutorials yet.** The pipeline above is written for
-`lessons/*.md` only. Tutorials under `posts/` have a different structure, a
-different builder and a different gate, and nothing in this pipeline
-understands them.
+So a bare `run.py <slug>` means: **the blader/humanizer standard, written by
+gemini-4-neon-high.** Both halves are deliberate. Neither is inferred from the
+other, and `run.py --list-profiles` prints the current set with their status.
+
+### 5.2 Before you start: the three things that waste a run
+
+**One long-lived worktree per agent, reused for every lesson.** Not a fresh one
+per run. `verify_lesson_webr.mjs` is the last gate before the build and needs
+this repo's own `node_modules`, roughly 276 MB, so a fresh worktree costs that
+much before it can publish anything. `run.py --publish` now refuses up front
+when they are missing rather than after the worker has run, but the fix is
+still `npm install` once in that worktree.
+
+**The worktree must be current with origin/master.** `run.py --publish` refuses
+a stale tree, because rebuilding a page from one silently reverts whatever the
+missing commits changed in it and the diff would not show that.
+
+**Check nobody else holds the lesson** (§5.5). Two agents rewriting one lesson
+in two worktrees is a merge where the second silently wins.
+
+### 5.3 One lesson
+
+```
+1. See the state of that lesson, including anything in flight:
+       python <REPO>/Scripts/humanize_status.py --slug <slug>
+
+2. Dry run. Nothing is committed and the lesson is put back afterwards:
+       python <WS>/.claude/skills/humanize-lesson/run.py <slug> \
+           --repo <absolute path to YOUR worktree> \
+           --engine agy
+
+3. READ THE DIFF. It is printed at the path the run names. This is the step
+   that no gate replaces: the checks catch a wrong lesson, not a worse one.
+
+4. Publish. Same command with --publish. It stages; it does not commit:
+       python <WS>/.claude/skills/humanize-lesson/run.py <slug> \
+           --repo <absolute path to YOUR worktree> \
+           --engine agy --publish
+
+5. Commit and push the branch yourself:
+       cd <your worktree>
+       git checkout -- tools/
+       git status --porcelain          # read it before committing
+       git commit -m "Humanize <slug> (gemini-4-neon)"
+       git push -u origin <branch>
+
+6. Report the preview URL and STOP:
+       https://<branch>.r-statistics-co.pages.dev/<slug>.html
+   Do not merge to master. That is the owner's step and the pre-push hook will
+   refuse you anyway.
+```
+
+Installing a rewrite some other tool produced is the same procedure with
+`--install <path> --author <model id>`. `--author` is required there and the
+run refuses without it: on an install no worker ran, so `--model` would name a
+model that did nothing, and a wrong attribution is worse than none because it
+reads as a fact.
+
+### 5.4 A whole track
+
+`batch.py` does best-of-two per lesson, judges the two candidates against each
+other, and publishes the winner. Same engine flag, same ceiling.
+
+```
+python <WS>/.claude/skills/humanize-lesson/batch.py \
+    --repo <absolute path to YOUR worktree> \
+    --course <course id prefix, e.g. ts-> \
+    --engine agy \
+    --dry-run                      # see the queue first, always
+```
+
+Drop `--dry-run` to run it. `--stop-after N` gives a checkpoint. A batch runs
+for hours; do nothing else in that worktree while it does, because a
+concurrent commit can swallow a worker's staged files.
+
+### 5.5 Knowing the state from a cold start
+
+Two files, both at workspace level, both outside this repo, both readable by
+either agent from any worktree:
+
+| what | where | answers |
+|---|---|---|
+| ledger | `_build/humanize-ledger.json` | every run that FINISHED: when, which model, which standard, words before and after, gate result, archive path, which run is live |
+| claims | `_build/humanize-claims.json` | what is being rewritten RIGHT NOW, by which engine, at which stage, in which worktree, and what a dead run died doing |
+
+```
+python <REPO>/Scripts/humanize_status.py                # the whole site, plus claims
+python <REPO>/Scripts/humanize_status.py --slug <slug>  # one lesson, full history
+python <REPO>/Scripts/humanize_status.py --todo         # never run
+python <REPO>/Scripts/humanize_status.py --claims       # only what is in flight
+python <REPO>/Scripts/humanize_status.py --verify       # ledger vs this tree
+```
+
+Never edit either file by hand. `run.py` writes both.
+
+`--verify` is worth running before you believe a `published` flag. It compares
+the archived text of the run marked published against the prose on disk, and
+groups what differs by the branch the run was made on, so unshipped work on an
+unmerged branch reads as unshipped work rather than as a bug.
+
+### 5.6 The loss ceiling, and what to do when it fires
+
+**A rewrite that drops more than 35% of the prose words is refused, and one
+over 25% prints a warning.** Owner decision, 2026-12-15, after reading the
+compressed output and judging that it reads well. Do not tighten it without
+asking him.
+
+This is the only check in the pipeline that asks whether too much went
+MISSING. Every other one asks whether enough CHANGED: `batch.py` wants at least
+20% of paragraphs and 50% of steps touched, because the failure it was built
+for was a lazy pass that rewrote one step in twelve. Deleting text scores well
+on both of those, so without a ceiling the floors actively reward the worst
+failure mode.
+
+What the ceiling does NOT do is judge quality. Measured 2026-12-15 on a rewrite
+that deleted 39.7% of a lesson, `frozen_check` passed 9 of 9 and
+`lesson_quality_check` passed with 0 fail and 0 warn. Both gates verify that
+nothing was ALTERED; neither has any notion of content simply being absent. So
+between a clean gate and a 35% cut, **the only control is a person reading the
+diff**, which is why that is a numbered step in 5.3 and not advice.
+
+That holds for one reviewed lesson. It does not hold for an unattended track,
+where nobody reads 85 diffs: pass a tighter `--max-loss` for a batch that will
+not be reviewed lesson by lesson.
+
+When it fires, the run is archived and the lesson is put back. Read the diff it
+names. If the cut really was padding, re-run with a higher `--max-loss` and say
+why in `--note`.
+
+### 5.7 When a run dies
+
+A worker killed mid-pass writes no ledger entry, so the lesson would otherwise
+read as never attempted. The claim is the breadcrumb: it survives the death and
+names the stage the run never came back from.
+
+```
+python <REPO>/Scripts/humanize_status.py --claims    # DIED rows name the stage
+git -C <worktree> status --porcelain                # is a half-rewrite sitting there?
+git -C <worktree> checkout -- lessons/<slug>.md     # put it back if so
+python <REPO>/Scripts/humanize_status.py --drop-claim <slug>
+```
+
+Then re-run normally. A claim older than 90 minutes whose process is gone is
+treated as stale and the next run takes it over by itself, recording what it
+took over from.
+
+### 5.8 The rules that do not bend
+
+- **Prose only.** Never a number, a heading, a code block, a `#>` output line,
+  a `::` directive, a widget config or a quiz answer. Nine frozen-element
+  checks compare all of them and reject the run.
+- **Never put an apostrophe inside a `::` directive's JSON.** A widget config
+  is rendered into a single-quoted HTML attribute, so `"Organic's rate"` in a
+  label breaks the page. This cost four wasted rewrites before it was written
+  down. Apostrophes in ordinary prose are fine.
+- **Never write "the rest of the lesson"** or any phrase where the lesson
+  describes its own structure. Say what the reader will do.
+- **Never bypass a gate.** Not `--no-verify`, not a hand-edited ledger. Each
+  refusal prints the override to use when the check is genuinely wrong.
+- **Do not publish to master.** Push the branch, report the preview URL, stop.
+- **Do not humanize tutorials.** This pipeline is for `lessons/*.md` only.
+  Tutorials under `posts/` have a different structure, a different builder and
+  a different gate, and nothing here understands them.
 
 ## 6. When you are unsure
 

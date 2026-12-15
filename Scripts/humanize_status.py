@@ -36,6 +36,7 @@ import json
 import os
 import re
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..'))
@@ -55,6 +56,68 @@ WORKSPACE_LEDGER = os.path.abspath(
 LEDGER = (os.environ.get('HUMANIZE_LEDGER')
           or (WORKSPACE_LEDGER if os.path.exists(WORKSPACE_LEDGER)
               else os.path.join(REPO, '_build', 'humanize-ledger.json')))
+
+# Claims: who is humanizing what RIGHT NOW. The ledger records runs that
+# finished, which cannot answer "is someone already on this lesson?" or "what
+# did the run that never came back die doing?". Two agents and 42 worktrees
+# make both questions routine, so the claim file sits beside the ledger.
+CLAIMS_FILE = os.environ.get('HUMANIZE_CLAIMS') or os.path.abspath(
+    os.path.join(REPO, '..', '_build', 'humanize-claims.json'))
+
+
+def load_claims():
+    """(live, stale) claims. Prefers the workspace skill's own liveness test,
+    which asks the OS whether the pid is still running; falls back to heartbeat
+    age alone when this repo is checked out somewhere the skill is not."""
+    try:
+        with io.open(CLAIMS_FILE, encoding='utf-8') as f:
+            d = json.load(f)
+    except (IOError, OSError, ValueError):
+        return [], []
+    if not isinstance(d, dict):
+        return [], []
+    is_stale = None
+    skill = os.path.abspath(os.path.join(
+        REPO, '..', '.claude', 'skills', 'humanize-lesson'))
+    if os.path.isdir(skill):
+        try:
+            sys.path.insert(0, skill)
+            import claims as C
+            is_stale = C.is_stale
+        except ImportError:
+            pass
+    if is_stale is None:
+        def is_stale(row):
+            return (time.time() - float(row.get('heartbeat') or 0)) > 5400
+    live, stale = [], []
+    for slug, row in sorted(d.items()):
+        if slug == '_last' or not isinstance(row, dict) or 'pid' not in row:
+            continue
+        (stale if is_stale(row) else live).append(row)
+    return live, stale
+
+
+def show_claims(live, stale, header=True):
+    if header and (live or stale):
+        say('')
+    for row in live:
+        say('IN FLIGHT  %-40s %s/%s  stage=%s  pid=%s  since %s'
+            % (row.get('slug', '?'), row.get('engine', '?'),
+               row.get('model', '?'), row.get('stage', '?'),
+               row.get('pid', '?'), row.get('started', '?')))
+        say('           worktree %s' % row.get('worktree', '?'))
+    for row in stale:
+        say('DIED       %-40s %s/%s  died at stage=%s  pid=%s  started %s'
+            % (row.get('slug', '?'), row.get('engine', '?'),
+               row.get('model', '?'), row.get('stage', '?'),
+               row.get('pid', '?'), row.get('started', '?')))
+        say('           worktree %s' % row.get('worktree', '?'))
+    if stale:
+        say('')
+        say('A DIED row means a run never released its claim: the process is gone.')
+        say('The stage names what it did not come back from. Check that lesson in')
+        say('git before re-running it, then clear with --drop-claim <slug>.')
+
 
 DOC = ('Which lessons the humanize-lesson skill has rewritten, how many times, '
        'and under which version of its rules. Written by '
@@ -83,16 +146,58 @@ def load(path=None):
     return d
 
 
+def snapshot(p):
+    """Keep one dated copy of the ledger per day, and prune to a fortnight.
+
+    This file is the ONLY record of every humanize run on the site, it lives
+    outside every git repo here by design (42 worktrees made a tracked copy
+    into eight conflicting ones), and until 2026-12-15 it had no backup of any
+    kind. One bad write and 250 runs across 121 lessons are gone, with the
+    archives they index left as 2,160 orphaned files.
+
+    One a day, not one per write: a snapshot per run would be 250 copies of a
+    140 KB file, and the loss this protects against is a bad day, not a bad
+    second. Fourteen days of 140 KB is 2 MB, which is nothing against what it
+    buys."""
+    if not os.path.exists(p):
+        return
+    d = os.path.join(os.path.dirname(p), 'ledger-backups')
+    try:
+        if not os.path.isdir(d):
+            os.makedirs(d)
+        stamp = time.strftime('%Y%m%d')
+        dest = os.path.join(d, '%s.%s.json' % (
+            os.path.basename(p)[:-5] if p.endswith('.json')
+            else os.path.basename(p), stamp))
+        if not os.path.exists(dest):
+            import shutil
+            shutil.copyfile(p, dest)
+        keep = sorted(f for f in os.listdir(d) if f.endswith('.json'))
+        for f in keep[:-14]:
+            os.remove(os.path.join(d, f))
+    except (IOError, OSError):
+        # A backup that cannot be written must never stop the real write. Say
+        # nothing: this runs inside every record() call and a warning here
+        # would print on every single run.
+        pass
+
+
 def save(d, path=None):
     p = path or LEDGER
+    snapshot(p)
     # Sort so a commit diff shows the lesson that changed, not a reshuffle.
     meta = d.pop('_meta', {})
     out = {'_meta': meta}
     for k in sorted(d):
         out[k] = d[k]
     d['_meta'] = meta
-    io.open(p, 'w', encoding='utf-8', newline='\n').write(
-        json.dumps(out, indent=1, sort_keys=False, ensure_ascii=False) + '\n')
+    body = json.dumps(out, indent=1, sort_keys=False, ensure_ascii=False) + '\n'
+    # Write through a temp file and rename. The previous version opened the
+    # real path with 'w', which truncates it before a single byte is written,
+    # so a process killed mid-write left a half JSON file and no way back.
+    tmp = p + '.tmp.%d' % os.getpid()
+    io.open(tmp, 'w', encoding='utf-8', newline='\n').write(body)
+    os.replace(tmp, p)
     return p
 
 
@@ -128,23 +233,35 @@ def prose_words(md_path):
     fences, `#>` output, tables and `::` directive lines are all excluded, since
     the humanize pass may not touch any of them.
     """
+    return sum(len(ln.split()) for ln in prose_lines(md_path))
+
+
+def prose_lines(md_path):
+    """The reader-visible sentence lines of a lesson, in order.
+
+    Factored out of prose_words so that --verify can compare the PROSE of a
+    published run with the prose on disk. Comparing whole files was the first
+    attempt and it was useless: 63 of 116 lessons came back as mismatched, and
+    the entire difference on the one checked by hand was a later gating sweep
+    flipping `lesson_access: "pro"` to `"free"`. A humanize pass may not touch
+    frontmatter, so frontmatter must not decide whether its rewrite shipped."""
     md = io.open(md_path, encoding='utf-8', errors='replace').read()
     md = md.replace('\r\n', '\n')
     if md.startswith('---'):
         parts = md.split('\n---', 1)
         md = parts[1].split('\n', 1)[1] if len(parts) > 1 and '\n' in parts[1] else md
-    n, fence = 0, False
+    out, fence = [], False
     for ln in md.split('\n'):
-        s = ln.strip()
-        if s.startswith('```'):
+        t = ln.strip()
+        if t.startswith('```'):
             fence = not fence
             continue
-        if fence or not s:
+        if fence or not t:
             continue
-        if s[0] in '#|' or s.startswith('::') or s.startswith('==='):
+        if t[0] in '#|' or t.startswith('::') or t.startswith('==='):
             continue
-        n += len(s.split())
-    return n
+        out.append(t)
+    return out
 
 
 # ------------------------------------------------------------------ reporting
@@ -209,6 +326,165 @@ def table(d, rows):
                 say('      - %s' % f)
 
 
+def verify(d):
+    """Does the ledger agree with this tree?
+
+    `published: true` is a claim, not evidence. It has been wrong at least
+    once: a run marked false was live on master and a run marked true was not.
+    The archive makes the claim checkable, because every run keeps the exact
+    text it produced, so the published run's .after.md either matches the
+    lesson on disk or it does not.
+
+    This checks THIS tree, which is the honest scope. A mismatch on a worktree
+    that is simply on another branch is expected and is reported as such, not
+    as an error."""
+    skill = os.path.abspath(os.path.join(
+        REPO, '..', '.claude', 'skills', 'humanize-lesson'))
+    agree = differ = missing = norun = 0
+    bad = []
+    for slug in sorted(k for k in d if k != '_meta'):
+        hist = d[slug].get('history', [])
+        pub = [h for h in hist if h.get('published')]
+        if not pub:
+            norun += 1
+            continue
+        h = pub[-1]
+        arc = h.get('archive')
+        after = os.path.join(skill, (arc or '').replace('/', os.sep) + '.after.md')
+        live = os.path.join(REPO, 'lessons', slug + '.md')
+        if not arc or not os.path.exists(after) or not os.path.exists(live):
+            missing += 1
+            continue
+        # Prose only. Frontmatter is swept by other jobs (the gating rule
+        # alone has moved lesson_access on dozens of these files since), and a
+        # humanize pass may not touch it, so it cannot be evidence either way.
+        if prose_lines(after) == prose_lines(live):
+            agree += 1
+        else:
+            differ += 1
+            bad.append((slug, h))
+    say('ledger vs %s' % REPO)
+    say('  %4d lessons: the published run matches the lesson on disk' % agree)
+    say('  %4d lessons: marked published but the text on disk is different' % differ)
+    say('  %4d lessons: archive or lesson file not on this branch' % missing)
+    say('  %4d lessons: no run marked published' % norun)
+    if bad:
+        # Group by the branch the run was made on. Nearly every mismatch has
+        # the same cause (a branch that was never merged here), and a list of
+        # 52 slugs hides that while one line per branch shows it.
+        by_branch = {}
+        for slug, h in bad:
+            by_branch.setdefault(h.get('branch') or '(unrecorded)', []).append(slug)
+        here = _branch_here()
+        say('')
+        say('Marked published, but this tree (%s) holds different prose:' % here)
+        for br in sorted(by_branch, key=lambda b: -len(by_branch[b])):
+            merged = _is_merged(br) if br != '(unrecorded)' else None
+            note = {True: 'merged here', False: 'NOT MERGED HERE',
+                    None: 'cannot tell'}[merged]
+            say('  %4d lesson(s) humanized on %-24s %s'
+                % (len(by_branch[br]), br, note))
+        # For a MERGED branch the mismatch needs a second question, because
+        # "merged but different" has an innocent cause that looks identical to
+        # a wrong flag: a later commit edited the prose on purpose. The first
+        # one checked by hand was "Fix nine content defects found during the
+        # humanize review", landing after the humanize commit. Asking git for
+        # the last commit on the file separates the two in one call.
+        edited, unexplained = [], []
+        for br in by_branch:
+            if _is_merged(br) is not True:
+                continue
+            for slug in by_branch[br]:
+                subj = _last_commit_subject(slug)
+                if subj and not subj.lower().startswith('humanize'):
+                    edited.append((slug, subj))
+                else:
+                    unexplained.append((slug, br, subj))
+        if edited:
+            say('')
+            say('Edited after the humanize landed, so the difference is expected:')
+            for slug, subj in sorted(edited)[:12]:
+                say('    %-46s last commit: %s' % (slug, subj[:44]))
+            if len(edited) > 12:
+                say('    ... and %d more' % (len(edited) - 12))
+        if unexplained:
+            say('')
+            say('UNEXPLAINED: merged, not edited since, and still different.')
+            say('These are the only rows worth your time:')
+            for slug, br, subj in sorted(unexplained):
+                say('    %-46s %s (last: %s)' % (slug, br, (subj or '?')[:34]))
+            say('')
+            say('Find what actually shipped with `git log -- lessons/<slug>.md`')
+            say('and point the flag at the right run with --publish-run <slug> <N>.')
+        unmerged = sum(len(v) for b, v in by_branch.items()
+                       if _is_merged(b) is not True)
+        if unmerged:
+            say('')
+            say('The other %d are on a branch this tree has never merged. That is'
+                % unmerged)
+            say('not a ledger error, it is unshipped work: the rewrite exists and')
+            say('production has not seen it.')
+    return 0
+
+
+_SUBJ_CACHE = {}
+
+
+def _last_commit_subject(slug):
+    """Subject of the most recent commit touching this lesson source."""
+    if slug in _SUBJ_CACHE:
+        return _SUBJ_CACHE[slug]
+    import subprocess
+    try:
+        out = subprocess.check_output(
+            ['git', 'log', '-1', '--format=%s', '--',
+             'lessons/' + slug + '.md'], cwd=REPO,
+            stderr=subprocess.STDOUT).decode('utf-8', 'replace').strip()
+    except Exception:
+        out = ''
+    _SUBJ_CACHE[slug] = out
+    return out
+
+
+def _branch_here():
+    try:
+        import subprocess
+        return subprocess.check_output(
+            ['git', 'rev-parse', '--abbrev-ref', 'HEAD'], cwd=REPO,
+            stderr=subprocess.STDOUT).decode('utf-8', 'replace').strip()
+    except Exception:
+        return '?'
+
+
+_MERGED_CACHE = {}
+
+
+def _is_merged(branch):
+    """Is that branch's tip an ancestor of HEAD here? None when unknown."""
+    if branch in _MERGED_CACHE:
+        return _MERGED_CACHE[branch]
+    import subprocess
+    out = None
+    for ref in (branch, 'origin/' + branch):
+        try:
+            subprocess.check_output(['git', 'rev-parse', '--verify', ref],
+                                    cwd=REPO, stderr=subprocess.STDOUT)
+        except Exception:
+            continue
+        try:
+            subprocess.check_output(
+                ['git', 'merge-base', '--is-ancestor', ref, 'HEAD'],
+                cwd=REPO, stderr=subprocess.STDOUT)
+            out = True
+        except subprocess.CalledProcessError:
+            out = False
+        except Exception:
+            out = None
+        break
+    _MERGED_CACHE[branch] = out
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--ledger', default=LEDGER)
@@ -225,6 +501,15 @@ def main():
                          'every other run of that lesson as not published. Use when '
                          'a lesson is run more than once and the better rewrite is '
                          'the one that ships.')
+    ap.add_argument('--claims', action='store_true',
+                    help='only the in-flight and died-mid-run claims')
+    ap.add_argument('--drop-claim', dest='drop_claim', metavar='SLUG',
+                    help='clear a claim left behind by a run that died')
+    ap.add_argument('--verify', action='store_true',
+                    help='check the ledger against this tree: for every lesson '
+                         'whose published run is archived, compare the archived '
+                         'rewrite with the lesson on disk. Catches a published '
+                         'flag that is not what actually shipped.')
     ap.add_argument('--words', help='print the prose word count of a lesson .md')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
@@ -232,6 +517,38 @@ def main():
     if a.words:
         say(prose_words(a.words))
         return 0
+
+    if a.claims:
+        live, stale = load_claims()
+        if not live and not stale:
+            say('no claims: nothing is being humanized right now.')
+            say('(claims file: %s)' % CLAIMS_FILE)
+            return 0
+        show_claims(live, stale, header=False)
+        return 0
+
+    if a.drop_claim:
+        try:
+            with io.open(CLAIMS_FILE, encoding='utf-8') as f:
+                cd = json.load(f)
+        except (IOError, OSError, ValueError):
+            say('no claims file at %s' % CLAIMS_FILE)
+            return 1
+        if a.drop_claim not in cd:
+            say('%s holds no claim' % a.drop_claim)
+            return 1
+        row = cd.pop(a.drop_claim)
+        tmp = CLAIMS_FILE + '.tmp'
+        with io.open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(json.dumps(cd, indent=1, ensure_ascii=False, sort_keys=True))
+        os.replace(tmp, CLAIMS_FILE)
+        say('dropped the claim on %s (was %s/%s at stage %s, pid %s)'
+            % (a.drop_claim, row.get('engine'), row.get('model'),
+               row.get('stage'), row.get('pid')))
+        return 0
+
+    if a.verify:
+        return verify(load(a.ledger))
 
     if a.record:
         entry = json.load(io.open(a.record, encoding='utf-8'))
@@ -300,6 +617,9 @@ def main():
                    else 'dry run'))
         for f in r.get('findings', []):
             say('  finding: %s' % f)
+        live, stale = load_claims()
+        show_claims([x for x in live if x.get('slug') == a.slug],
+                    [x for x in stale if x.get('slug') == a.slug])
         return 0
 
     rows = all_slugs(a.course)
@@ -309,6 +629,7 @@ def main():
         say(json.dumps({s: d.get(s, {'runs': 0}) for _, s in rows}, indent=1))
         return 0
     table(d, rows)
+    show_claims(*load_claims())
     return 0
 
 

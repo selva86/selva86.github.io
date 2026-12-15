@@ -287,7 +287,7 @@ Active skills (`D:\09_rstatisticsco\.claude\skills\`):
 | `write-lesson` | Plan (`--plan-only`) or build (`--build`) one lesson |
 | `check-lesson-plan`, `check-lesson` | Review a lesson plan, review a written lesson |
 | `publish-lesson` | Publish a lesson to the current branch |
-| `humanize-lesson` | Rewrite the prose of one published lesson. Every run, dry or published, is counted in the ONE site ledger at `D:\09_rstatisticsco\_build\humanize-ledger.json` (outside this repo since 2026-12-15; the old in-repo `_build/humanize-ledger.json` is a dead per-branch copy). `--install` requires `--author`, the model that wrote the prose |
+| `humanize-lesson` | Rewrite the prose of one published lesson. **The SOP is `AGENTS.md` section 5; follow it rather than inventing a sequence.** The worker is `--engine agy` (gemini-4-neon-high) since 2026-12-15; `--engine claude` is the old Sonnet path. A rewrite that drops more than 35% of the prose words is REFUSED and one over 25% warns (`--max-loss`, owner-set 2026-12-15); it is the only check here that looks for deleted teaching rather than altered teaching, and it is a bound, not a quality judgement, so the diff still has to be read. Every run, dry or published, is counted in the ONE site ledger at `D:\09_rstatisticsco\_build\humanize-ledger.json`, and what is in flight is in `_build/humanize-claims.json` beside it (both outside this repo since 2026-12-15; the old in-repo `_build/humanize-ledger.json` is a dead per-branch copy). `--install` requires `--author`, the model that wrote the prose |
 | `write-exercise-hub` | Write one exercise hub |
 | `write-handbook-chapter`, `check-handbook-chapter`, `publish-handbook-chapter` | Handbook chapters |
 | `write-assessment` | One 30-question section assessment |
@@ -311,7 +311,7 @@ Scripts you will actually run:
 | `Scripts/update_mini_registry.py` | Mark windowed lessons built in the registry |
 | `Scripts/verify_state.py` | Reconcile every tracker with disk and git |
 | `Scripts/prose_flow_check.py`, `voice_lint.py` | Prose quality measurements |
-| `Scripts/humanize_status.py` | Which lessons `humanize-lesson` has rewritten and how many times, under which version of its rules. Reads `_build/humanize-ledger.json`, which is committed beside `post-dates.json`. `--todo` lists the lessons never run |
+| `Scripts/humanize_status.py` | Which lessons `humanize-lesson` has rewritten and how many times, under which version of its rules, and what is being rewritten right now. Reads the workspace ledger and claim files. `--todo` lists the lessons never run, `--claims` what is in flight or died mid-run, `--verify` compares the archived text of each published run against the prose on disk and groups what differs by the branch it was made on |
 | `_build/build.py` | Build every page (5 to 10 minutes) |
 | `_build/build_with_pagefind.py` | What Cloudflare runs on every push |
 
