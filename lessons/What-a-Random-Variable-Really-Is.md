@@ -20,49 +20,47 @@ course_prev: ""
 === step === cover
 ## What a random variable really is
 
-Today let's understand what a random variable really is, with an example you can picture.
-
-Kavya runs a small sourdough stall. She bakes exactly 20 loaves every morning, and by closing time some of them have sold. Her logbook keeps the last 20 mornings, and the count of loaves sold moves around: 16 one day, 12 the next, 18 on a particularly good one.
+Kavya runs a small sourdough stall. Every morning she bakes 20 loaves, and by closing time some number of them have sold. Across the last 20 mornings in her logbook, the count moves around: 16 one morning, 12 another, 18 on a busy day.
 
 Here are all 20 of those mornings, one bar per day.
 
 ::widget chart-plotter {"data":[{"x":1,"y":16},{"x":2,"y":16},{"x":3,"y":15},{"x":4,"y":12},{"x":5,"y":17},{"x":6,"y":12},{"x":7,"y":12},{"x":8,"y":14},{"x":9,"y":14},{"x":10,"y":18},{"x":11,"y":17},{"x":12,"y":17},{"x":13,"y":14},{"x":14,"y":16},{"x":15,"y":14},{"x":16,"y":15},{"x":17,"y":14},{"x":18,"y":10},{"x":19,"y":16},{"x":20,"y":14}],"geoms":["bar"],"x":"day","y":"sold","code":{"bar":"ggplot(kavya_days, aes(factor(day), sold)) +\n  geom_col()"}}
 
-Twenty mornings, and the number keeps landing somewhere different. So before anything else, there is one question worth answering: what kind of number is "loaves sold", exactly? That is what this lesson is about.
+Twenty mornings, and the tally keeps landing in a different place. Before doing any math with counts like these, you need a clean answer to one question: what kind of thing is "loaves sold"?
 
 === step === concept
 ::prose-only grounded in the cover's bar chart of Kavya's 20 logged days
 ## A random variable is a rule, not a number
 
-Each of those bars is a number: 16, or 12, or 18. But none of those numbers is really what we want to understand. What we want to understand is the thing that produces that number, morning after morning.
+Each bar in that chart is a single day's count: 16, 12, or 18. What you actually want to study is the process that produces a count like that, morning after morning.
 
-Call it X, the number of loaves Kavya sells today. X is not 16, and it is not 12. X is the rule: count how many of the 20 baked loaves find a buyer by closing time. That rule is exactly the same every single day. What changes is the outcome of applying it, which morning you happen to be counting.
+Call it X, the number of loaves Kavya sells on a given day. X is not 16, and it is not 12. X is the rule itself: take the 20 loaves baked that morning and count how many find a buyer by closing time. The rule stays fixed from day to day. What changes is the outcome of the day, so applying the same rule on different mornings hands you different numbers.
 
 [KEY INSIGHT]
-A random variable is a rule that assigns a number to an outcome that is not known in advance, not a number that wiggles by itself. The "random" part sits in which outcome a given morning delivers, not in the rule that turns the outcome into a number.
+A random variable is a rule that turns an uncertain outcome into a number, not a number that wiggles on its own. The randomness lives in what happens on a given morning, not in the counting rule. Because the rule stays fixed, you can study how X behaves before tomorrow's stall even opens.
 
 === step === concept
 ::prose-only the possible-values list 0 through 20
 ## Discrete random variables: counting the loaves sold
 
-Go back to X, the number of loaves Kavya sells today. However busy or quiet the morning, X can only land on one of 21 possible values: 0, 1, 2, 3, and so on, up to 20. It cannot read 14.5, because half a loaf sold does not happen, and it cannot read 23, because she only baked 20.
+However busy or quiet the morning, X can only land on one of 21 possible values: 0, 1, 2, 3, and so on, up to 20. It cannot be 14.5, because Kavya sells whole loaves, not halves, and it cannot be 23, because she only baked 20.
 
-Write out every value X could possibly take, and you get a clean, countable list: 0, 1, 2, 3, all the way to 20. Nothing fits between 14 and 15. The very next value up from 14 is 15, full stop.
+Write down every value X could take and you get a countable list: 0, 1, 2, 3, up to 20. Nothing sits between 14 and 15; the count jumps straight from 14 to 15.
 
-A random variable whose possible values form a list you could count off one at a time, even if the list is long, is called a discrete random variable. Loaves sold is one.
+When a random variable's possible values can be listed one by one, even if the list is long, it is a discrete random variable. Loaves sold is discrete, which means every possible outcome on that list has its own distinct step rather than blending into its neighbours.
 
 === step === concept
 ::prose-only the three weighings beside step 3's discrete list
 ## Continuous random variables: the weight of a loaf
 
-Now look at a different number from the same stall: the weight of one loaf. Kavya's loaves weigh close to 900 grams each. Three real weighings from her kitchen scale came back 897.4 grams, 900.1 grams and 902.6 grams.
+Now look at a different measurement from the same stall: the weight of one loaf. Kavya's loaves weigh close to 900 grams each, and three weighings from her kitchen scale came back 897.4 grams, 900.1 grams and 902.6 grams.
 
-Unlike loaves sold, this number is not stuck on a short, countable list. Between 900.1 grams and 902.6 grams sits 901 grams. Between 900.1 and 901 sits 900.5. Between 900.1 and 900.5 sits 900.3, and so on forever. However finely you slice the gap between any two weights, another weight always fits inside it.
+Unlike loaves sold, loaf weight does not live on a countable list. Between 900.1 grams and 902.6 grams sits 901 grams. Slice closer and 900.5 sits between 900.1 and 901, then 900.3 sits between 900.1 and 900.5, and you can keep subdividing without end. No matter how close two weights are, another valid weight always fits between them.
 
-A random variable whose possible values cannot be listed one at a time, because there is always another value squeezed in between any two, is called a continuous random variable. A loaf's weight is one. Loaves sold is not: it is discrete.
+A random variable like this, whose possible values fill an unbroken range instead of a countable list, is a continuous random variable. Loaf weight is continuous; loaves sold is discrete. In practice, that changes how you ask probability questions: for loaves sold you can ask about an exact count, while for loaf weight you ask about a range.
 
 [NOTE]
-The real test is whether another value always fits between any two you already have, not how many decimal places you happened to write down, and not whether the variable has a lowest or highest possible value. Loaves sold has a maximum (20) and is still discrete; a loaf's weight has an upper limit too, set by the size of the oven, and is still continuous.
+Two things do not decide whether a variable is discrete or continuous: how many decimal places a scale prints, and whether the variable has a minimum or maximum. Loaves sold stops at 20 and is discrete; loaf weight also has an upper limit set by the size of the oven, yet it is still continuous, because between any two possible weights another weight always fits.
 
 === step === quiz
 ## Quick check: discrete or continuous
@@ -80,18 +78,18 @@ Is "minutes the oven stays on" discrete or continuous?
 ::prose-only 14.65 set directly against 15
 ## A population figure versus a sample statistic
 
-Kavya has run this stall for about three years now, somewhere around 900 mornings. Across all of them, 75% of what she bakes has sold by closing time. That 75% was not calculated from last Tuesday, or from any one week. It describes the stall's long-run behaviour, fixed, and the same number whether you ask about this year or last year. Call a number like that a population figure, a property of the process itself, here the 75% sell-through rate, rather than of any one batch of days you happen to look at.
+Kavya has run this stall for about three years, around 900 mornings, and over the long run 75% of the loaves she bakes sell by closing time. Treat that 75% as the stall's underlying sell-through rate: a fixed property of the process itself, not a quirk of last Tuesday or any single week. Numbers that describe the underlying process are called population figures. Here, a 75% sell-through rate on a batch of 20 loaves fixes the population average at 20 times 0.75, which is 15 loaves a morning.
 
-Her logbook of 20 real mornings is a sample, a small slice drawn from that long run. In that sample, the average loaves sold works out to 14.65, not exactly 20 times 0.75, which is 15. Close, but not exact. Nothing has gone wrong. That is what a sample of 20 mornings drawn from a 75% long-run rate looks like. The population figure is 15, fixed. The sample average, 14.65, is just what these particular 20 mornings happened to show.
+Her logbook of 20 real mornings is a sample, a small slice drawn from that process. The sample average across those 20 days comes out to 14.65 loaves, close to 15 without matching it. Nothing is broken: a sample of 20 mornings drawn from a 75% process naturally wanders around 15. The population average is fixed at 15, while the sample average, 14.65, is simply what those particular 20 mornings produced.
 
-That distinction, between the fixed figure behind the process and the number one sample of days hands you, is exactly what expectation and variance are built to pin down.
+Keeping the fixed properties of the process separate from the noisy numbers of one sample is the whole reason statistics defines expectation and variance.
 
 === step === widget
 ## Expectation as a long-run average
 
-So the population sell-through rate, 75%, is fixed. But what does that actually predict about X, the number of loaves sold on any one morning?
+Given a fixed 75% sell-through rate, what should you expect for X, the count of loaves sold on a typical morning?
 
-Let's find out by simulating. `rbinom()` draws from a binomial distribution: give it a number of independent chances, here 20 loaves, each either selling or not, and a probability for each one, here 0.75, and it returns how many of them came out a sale. One call to `rbinom(1, 20, 0.75)` is one simulated morning. Repeat that 2,000 times with `replicate()`, and you get 2,000 simulated mornings of loaves sold.
+You can check by simulating. `rbinom()` draws from a binomial distribution: give it a count of independent chances (here 20 loaves, each either selling or not) and a probability for each one (here 0.75), and it returns how many sold. One call to `rbinom(1, 20, 0.75)` simulates a single morning. Repeat that 2,000 times with `replicate()`, and you get 2,000 simulated mornings of loaves sold.
 
 ```r
 # Simulate 2,000 bakery mornings at a 75% sell-through rate and average them
@@ -101,9 +99,9 @@ mean(sim_days)
 #> [1] 15.058
 ```
 
-Across those 2,000 simulated mornings, the average lands at 15.058, not 14.65. That is because 2,000 mornings pin down the long-run behaviour far more tightly than Kavya's 20 real ones ever could. Run even more simulated mornings and that average keeps settling closer to one fixed number.
+Across those 2,000 simulated mornings, the average comes out to 15.058, much closer to 15 than the 14.65 from Kavya's 20 real mornings. Simulate even more mornings and that average settles closer still to one fixed limit.
 
-That fixed number has a name: the expectation of X, written E[X]. It is the average X would settle to if the rule played out forever, not the average of any one batch of days. For a count built from n independent chances at probability p each, like 20 loaves each selling independently with probability 0.75, there is a shortcut that gives E[X] directly, with no simulation needed.
+That limit is the expectation of X, written E[X]: the average X would converge to if the rule ran forever, rather than the average of any single batch of days. When a count comes from n independent chances each succeeding with probability p, like 20 loaves each selling with probability 0.75, you do not need a simulation to find E[X].
 
 ```r
 # The shortcut for a count built from n independent chances at probability p
@@ -111,23 +109,23 @@ That fixed number has a name: the expectation of X, written E[X]. It is the aver
 #> [1] 15
 ```
 
-n times p, 20 times 0.75, lands at exactly 15. That matches the 2,000-morning simulation almost exactly, and it is no coincidence. The shortcut and the simulation are measuring the same fixed number from two different directions.
+Multiplying n by p, 20 times 0.75, gives 15 exactly. The formula computes the long-run target directly; the 2,000-morning simulation approximates that same number by averaging many draws.
 
-Press the buttons below and watch pure chance pile up, one simulated morning at a time, at Kavya's usual 75% rate.
+Press the buttons below to watch simulated mornings pile up at Kavya's usual 75% rate.
 
 ::widget luck-simulator {"trials": 20, "p": 0.75, "observed": 18, "unit": "loaves sold out of 20"}
 
-Every bar above is a count of simulated mornings that landed on that many loaves sold out of 20. Press "Run 100" or "Run 1,000" a few times and watch where most of the bars pile up: it keeps settling in around 15, the same number the shortcut gave. The orange bars mark mornings that reached 18 or more loaves sold, a particularly good morning by Kavya's usual standard. Keep running games and you will see just how rare those are next to the pile sitting around 15.
+Each bar shows how many simulated mornings landed on that count of loaves sold out of 20. Click "Run 100" or "Run 1,000" a few times and watch the centre of the bars settle around 15, matching the formula. The orange bars mark mornings with 18 or more loaves sold, a strong day for Kavya's stall. Keep running more mornings and you will see how much less often those days appear compared with the main cluster around 15.
 
 [KEY INSIGHT]
-E[X] = 15 belongs to the rule itself, the 20 loaves and the 75% rate. It has nothing to do with which 20 days land in Kavya's logbook, or how many mornings get simulated. Her real 20 days averaged 14.65. The simulation's 2,000 days averaged 15.058. Neither of those is E[X]. E[X] is 15, exactly, every time, because it is a property of the rule, not of any sample drawn from it.
+E[X] = 15 belongs to the rule itself: 20 loaves and a 75% sell-through rate. It does not depend on which 20 mornings sit in Kavya's logbook or how many mornings you simulate. Her 20 real days averaged 14.65, and the 2,000 simulated days averaged 15.058, but neither sample average is E[X]. E[X] stays 15 every time because it is a property of the rule, not of any sample drawn from it.
 
 === step === widget
 ## Seeing the spread: variance in the simulated days
 
-E[X] = 15 tells you where loaves sold is centred. It says nothing about how far a typical morning strays from that centre, and that is exactly what variance measures.
+E[X] = 15 tells you where loaves sold is centred, not how far a typical morning strays from that centre. Variance measures that spread.
 
-`sim_days` still holds the 2,000 mornings you just simulated. Tabulate them, and you can see the whole shape of where they landed.
+`sim_days` still holds the 2,000 mornings you just simulated. Tabulate them to see where all 2,000 days landed.
 
 ```r
 # Tabulate how many of the 2,000 simulated mornings landed on each count
@@ -141,9 +139,9 @@ Here is that same tally, bar by bar.
 
 ::widget chart-plotter {"data":[{"x":8,"y":4},{"x":9,"y":6},{"x":10,"y":16},{"x":11,"y":43},{"x":12,"y":147},{"x":13,"y":211},{"x":14,"y":325},{"x":15,"y":385},{"x":16,"y":376},{"x":17,"y":286},{"x":18,"y":143},{"x":19,"y":47},{"x":20,"y":11}],"geoms":["bar"],"x":"sold","y":"count","code":{"bar":"ggplot(sim_tally, aes(factor(sold), count)) +\n  geom_col()"}}
 
-Most of the 2,000 mornings pile up around 14, 15 and 16, with far fewer out at 9 or 20. That shape, tall in the middle and thin at the edges, is what 2,000 mornings drawn at a 75% rate actually looks like. Kavya's own 20 real mornings, averaging 14.65, are a small and much noisier slice of exactly this same pile.
+Most of the 2,000 mornings cluster around 14, 15 and 16, with far fewer out at 9 or 20. Tall in the middle and thin at the edges, that is what 2,000 mornings at a 75% rate look like. Kavya's 20 real mornings, averaging 14.65, are a small, noisier slice from the same distribution.
 
-Variance measures the typical spread of that pile, as the average squared distance of every value from the centre, 15. Squaring matters because a morning 3 loaves below 15 and a morning 3 loaves above 15 should count as an equally sized miss, and squaring turns both into the same positive number instead of letting them cancel out.
+Variance measures the spread of that pile as the average squared distance of every value from the centre, 15. Squaring keeps misses on both sides from cancelling out: a morning 3 loaves below 15 and a morning 3 loaves above 15 both turn into the same positive number, so they count equally as spread.
 
 ```r
 # Measure how far each simulated morning landed from 15, squared, then average
@@ -152,7 +150,7 @@ mean(sq_dist_from_15)
 #> [1] 3.913
 ```
 
-That is the variance of the 2,000 simulated mornings, computed by hand: 3.913. Exactly as with expectation, a shortcut gives the same number with no simulation at all. For a count built from n independent chances at probability p each, the variance is n times p times (1 minus p).
+Across the 2,000 simulated mornings, that average squared distance from 15 comes out to 3.913. Just as with expectation, a formula gives the exact variance with no simulation needed: for a count built from n independent chances at probability p each, multiply n by p by (1 minus p).
 
 ```r
 # The shortcut for variance: n times p times (1 minus p)
@@ -160,7 +158,7 @@ That is the variance of the 2,000 simulated mornings, computed by hand: 3.913. E
 #> [1] 3.75
 ```
 
-3.75, matching the by-hand 3.913 almost exactly. The small gap is only because 2,000 mornings is a large sample, not an infinite one. Take the square root of either number and you get a typical swing of about 1.94 loaves around 15, in the same units as the loaves themselves, which is usually the easier number to picture.
+The exact value is 3.75, close to the simulated 3.913. The small gap comes from stopping at 2,000 mornings instead of running forever. Because variance is in squared loaves, taking the square root of 3.75 puts the spread back into ordinary loaves: a typical swing of about 1.94 loaves around 15, which is much easier to picture.
 
 ```r
 # The typical swing, in loaves, instead of loaves squared
@@ -168,7 +166,7 @@ sqrt(20 * 0.75 * (1 - 0.75))
 #> [1] 1.936492
 ```
 
-So a count around 13 to 17 loaves on any given morning is unremarkable: it sits well within one typical swing of 15. That variance has a name too, written Var(X). It is the second fixed number the rule carries, Var(X) = 3.75, alongside E[X] = 15.
+A morning anywhere from 13 to 17 loaves is therefore ordinary, sitting right around one typical swing from 15. Written Var(X), this spread is the second fixed number the rule carries: Var(X) = 3.75 alongside E[X] = 15.
 
 === step === quiz
 ## Closing quiz: the rule's number versus one sample's number
@@ -183,19 +181,19 @@ Three numbers have shown up for how many loaves Kavya sells: 14.65, the average 
 === step === tryit
 ## Your turn: expectation and variance for a new rate
 
-Kavya is testing a slower weekend recipe. On weekends, historically only 60% of the 20 loaves she bakes sell by closing time, instead of the usual 75%.
+Kavya is testing a slower weekend recipe. On weekends, only 60% of the 20 loaves she bakes sell by closing time, down from her usual 75%.
 
-Repeat the same two moves from the last two steps for this new rate: simulate 2,000 such weekend mornings, then compute the mean and the average squared distance from the centre the rule predicts.
+Check this weekend rate the same way: simulate 2,000 weekend mornings, then compute their mean and their average squared distance from the centre the rule predicts.
 
 ```r
 # sim_days above was simulated at Kavya's usual 75% sell-through rate.
-# Simulate 2,000 weekend mornings instead, where only 60% of the 20
-# loaves sell: replicate(2000, rbinom(1, 20, 0.6)). Store the result,
-# then print its mean, and the average squared distance of each value
-# from 20 times 0.6.
+# Do the same for the weekend: 2,000 mornings where only 60% of the 20
+# loaves sell. Store the simulated counts, print their mean, then print
+# the average squared distance of each count from the centre the rule
+# predicts, 20 times 0.6.
 # Four lines. Press Check when you have them.
 ```
-::check {"regex": "rbinom[(]1,\\s*20,\\s*0.6[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: a mean near 12 (20 times 0.6) and an average squared distance near 4.8 (20 times 0.6 times 0.4). Same rule, same two moves, just a different rate.", "no": "Change the probability inside the rbinom() call you used for the usual rate: replicate(2000, rbinom(1, 20, 0.6)) in place of 0.75. Then run mean() on the result, and mean() again on the squared distance of each value from 20 times 0.6."}
+::check {"regex": "^(?=[\\s\\S]*(replicate\\s*[(][^)]*2000|rbinom\\s*[(][^)]*2000))(?=[\\s\\S]*0?\\.6)(?=[\\s\\S]*mean\\s*[(][\\s\\S]*mean\\s*[(])(?=[\\s\\S]*(\\^|\\*\\*)\\s*2)", "gate": true, "difficulty": "intermediate", "ok": "Right: a mean near 12 (20 times 0.6) and an average squared distance near 4.8 (20 times 0.6 times 0.4). Same rule, same two moves, just a different rate.", "no": "Three moves. Simulate 2,000 weekend mornings at the 60% rate the same way the 75% ones were simulated, take mean() of the counts, then take mean() of the squared distance of each count from 20 times 0.6. Reveal the solution if you want to compare."}
 ::solution
 ```r
 # Simulate 2,000 weekend mornings at a 60% sell-through rate
@@ -207,15 +205,15 @@ mean((weekend_days - 12)^2)
 #> [1] 4.7125
 ```
 
-11.9845 sits close to 12, which is 20 times 0.6. And 4.7125 sits close to 4.8, which is 20 times 0.6 times 0.4. Same two moves as before, a different rate, and the same match between simulation and the closed-form shortcut.
+The simulated mean, 11.9845, lands close to 12 (20 times 0.6), and the average squared distance, 4.7125, lands close to 4.8 (20 times 0.6 times 0.4). Change the rate and the simulation still lines up with both shortcuts.
 
 === step === concept
 ::prose-only the sources are text, not a visual
 ## References
 
-A few authoritative places to take this further:
+Where to read further:
 
-- [Wasserman, L., *All of Statistics* (Springer), Chapter 2, Random Variables](https://doi.org/10.1007/978-0-387-21736-9) - a compact, rigorous first pass at exactly the definitions taught here.
+- [Wasserman, L., *All of Statistics* (Springer), Chapter 2, Random Variables](https://doi.org/10.1007/978-0-387-21736-9) - a compact, rigorous first pass at these definitions.
 - [Casella, G. and Berger, R., *Statistical Inference* (2nd ed., Chapman and Hall/CRC), Chapter 2, Transformations and Expectations](https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036) - the fuller treatment of expectation and variance, including why the shortcuts work.
 - [NIST/SEMATECH e-Handbook of Statistical Methods, section 1.3.6.1, What is a Probability Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda361.htm) - a free reference page on discrete and continuous probability functions.
 - Khan Academy, Random Variables (Statistics and Probability library) - short videos and practice problems on the same discrete versus continuous split.
@@ -223,8 +221,8 @@ A few authoritative places to take this further:
 === step === complete
 ## Why E[X] describes the rule, not the dataset
 
-Through this whole lesson, two things never changed: the batch size, 20 loaves, and the sell-through rate, 75%. Because those two never moved, E[X] = 15 and Var(X) = 3.75 never moved either. What changed, every time, was which sample happened to land in front of you: 14.65 on Kavya's own 20 real mornings, 15.058 on the first run of 2,000 simulated ones, and something slightly different again had that simulation run on another seed.
+For Kavya's weekday stall, two numbers stayed fixed: the batch size of 20 loaves, and the 75% sell-through rate. Because neither moved, E[X] = 15 and Var(X) = 3.75 never moved either. What changed every time was the sample in front of you: 14.65 across Kavya's 20 real mornings, 15.058 across the 2,000 simulated mornings, and another close number if you rerun the simulation with a new seed.
 
-Neither 14.65 nor 15.058 is wrong. They are both just samples, drawn from a rule whose true centre and spread never move. That is what it means to say E[X] and Var(X) describe the rule itself, and not any one dataset, including Kavya's own.
+Neither 14.65 nor 15.058 is wrong. Both are samples drawn from a rule whose true centre and spread stay put, which is why E[X] and Var(X) belong to the rule itself rather than to any single dataset, including Kavya's logbook.
 
-Next, we will meet four distributions, the normal, the t, the chi-squared and the F, built from exactly this same idea of a rule with a fixed centre and spread, and see what each one is actually the distribution of.
+Next, you will meet four distributions, the normal, the t, the chi-squared and the F, each built on a rule with a fixed centre and spread, and see what quantity each one models.

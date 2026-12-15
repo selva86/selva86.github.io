@@ -173,13 +173,35 @@ on either engine or a comparison between them means nothing.
 
 | profile | standard it applies | status |
 |---|---|---|
-| `humanizer-plugin` | `standards/humanizer-5.0.0.md`, the blader/humanizer plugin with this repo's constraints overriding it, facts LOCKED | **THE DEFAULT** since 2026-12-14 |
+| `humanizer-teach` | `standards/humanizer-5.0.0.md` plus teaching-clarity rules: prose clarification licensed, every number, code block, directive and answer frozen, a wrong claim REPORTED not reworded | **THE DEFAULT** since 2026-12-15 |
+| `humanizer-plugin` | the same standard with this repo's constraints overriding it, facts LOCKED by forbidding any addition | superseded as the default, still supported, `--profile humanizer-plugin` |
 | `house` | `standards/house-2026-12-01.md`, the project's own standard | superseded, still works, `--profile house` |
 | `humanizer-plugin-facts` | as the plugin but the no-new-facts override lifted | REVIEW ONLY, refuses to publish |
 
-So a bare `run.py <slug>` means: **the blader/humanizer standard, written by
+So a bare `run.py <slug>` means: **the humanizer-teach standard, written by
 gemini-4-neon-high.** Both halves are deliberate. Neither is inferred from the
 other, and `run.py --list-profiles` prints the current set with their status.
+
+**Why `humanizer-teach` replaced `humanizer-plugin` as the default.** The
+plugin profile locks facts by forbidding the worker to ADD one, and that also
+stops it REPAIRING a wrong claim it can see. Measured on
+`What-a-Random-Variable-Really-Is`: the plugin run reported a contradiction
+between two steps, returned to that exact sentence, rewrote it, and made the
+contradiction more emphatic. `humanizer-teach` keeps every frozen element
+frozen, licenses plain-language clarification, and requires a defect it must
+not touch to be reported instead. On the same lesson it repaired four real
+defects without changing a digit, by narrowing claims and renaming quantities,
+and escalated the fifth. That is one lesson and one run: prove it on one real
+course before a track-scale batch.
+
+**No profile can add a fact safely, because nothing checks for one.**
+`frozen_check` compares numbers, headings, code, tables, LaTeX, directives,
+quiz options and frontmatter. It reads no claims at all. Measured 2026-12-15:
+a rewrite that invented an attribution, asserted a model was "guaranteed to
+apply", and misstated what a limit theorem proves passed all nine checks and
+exited 0. Rule 1 of every brief is therefore prose the worker must obey, not a
+gate that will catch it. Treat a profile that licenses added facts as a
+detector only, which is what `humanizer-plugin-facts` is for.
 
 ### 5.2 Before you start: the three things that waste a run
 
@@ -281,10 +303,26 @@ dev database and strips every paid step. An agent merging would be shipping
 something it cannot read. The pre-push hook refuses master and prints its own
 override; treat the refusal as the rule, not the override as a door.
 
-**One course per branch, 5 to 12 lessons.** Not a 40-lesson branch. A merge is
-a unit of review, and a unit nobody can review does not get merged: that is
-exactly how 41 lessons ended up sitting on `humanize-researcher`. Do not start
-the next course until the last one is merged or the owner has parked it.
+**One course per branch, 5 to 12 lessons.** Not a 40-lesson branch, and not two
+courses on one branch either. A merge is a unit of review, and a unit nobody can
+review does not get merged: that is exactly how 41 lessons ended up sitting on
+`humanize-researcher`. Do not start the next course until the last one is merged
+or the owner has parked it.
+
+**After the owner merges, the branch is finished: delete it and start the next
+one off `origin/master`.** A branch kept alive across courses drifts behind
+master, and a humanize run on a stale tree silently reverts whatever the missing
+commits changed in the page it rebuilds. `_wt-agy-oec` reached 49 commits behind
+that way. So:
+
+```
+git -C <your worktree> fetch origin
+git -C <your worktree> checkout -b <next course branch> origin/master
+git push origin --delete <the merged branch>
+```
+
+Reusing the same long-lived worktree is still right (§5.2, `node_modules` costs
+276 MB). It is the BRANCH that is per course, not the worktree.
 
 `--sync-master` promotes every pushed lesson that has actually reached master,
 and prints what has not, grouped by the branch that needs merging. It decides
@@ -417,6 +455,10 @@ took over from.
   describes its own structure. Say what the reader will do.
 - **Never bypass a gate.** Not `--no-verify`, not a hand-edited ledger. Each
   refusal prints the override to use when the check is genuinely wrong.
+  `publishable: false` now holds BOTH doors: `run.py --publish` refuses it and
+  `humanize_status.py --publish-run` refuses it too. Until 2026-12-15 only the
+  first door asked, and a review-only rewrite reached a branch by being dry-run,
+  committed by hand, then flipped with that flag.
 - **Do not publish to master.** Push the branch, report the preview URL, stop.
 - **Do not humanize tutorials.** This pipeline is for `lessons/*.md` only.
   Tutorials under `posts/` have a different structure, a different builder and

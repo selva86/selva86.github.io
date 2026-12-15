@@ -392,6 +392,32 @@ def derive_stage(row):
     return 'rewritten_dry'
 
 
+def profile_publishable(standard):
+    """Is a run made under this profile allowed to be the live one?
+
+    `publishable: false` governed exactly one door until 2026-12-15:
+    `run.py --publish` refused it, and `--publish-run` here never looked at the
+    profile at all. So a review-only rewrite reached a branch by being dry-run,
+    committed by hand, and flipped with this flag. Both doors now ask.
+
+    Unknown or missing profile means yes. A ledger carries 250 runs made before
+    profiles existed, and refusing those would break every historic correction.
+    The check is for the profiles that are on disk and marked, not a whitelist.
+    """
+    if not standard:
+        return True
+    skill = os.path.abspath(os.path.join(
+        REPO, '..', '.claude', 'skills', 'humanize-lesson'))
+    f = os.path.join(skill, 'profiles', standard + '.json')
+    if not os.path.isfile(f):
+        return True
+    try:
+        with io.open(f, encoding='utf-8') as fh:
+            return bool(json.load(fh).get('publishable', True))
+    except (ValueError, OSError):
+        return True
+
+
 def prose_lines(md_path):
     """The reader-visible sentence lines of a lesson, in order.
 
@@ -935,6 +961,18 @@ def main():
                 say('%s has %d run(s); %d is out of range'
                     % (slug, len(row['history']), n))
                 return 1
+            std = (row['history'][n - 1].get('standard') or '').strip()
+            if not profile_publishable(std):
+                say('%s run %d was made under profile %r, which is marked'
+                    % (slug, n, std))
+                say('publishable: false. That profile exists to SURFACE content')
+                say('problems, not to ship prose. run.py --publish already')
+                say('refuses it; this flag refused to be the second door.')
+                say('')
+                say('Read the findings, fix the lesson deliberately, then run a')
+                say('publishable profile. If the rewrite itself is genuinely')
+                say('fine, re-run it under one and publish that.')
+                return 2
             for i, h in enumerate(row['history'], 1):
                 h['published'] = (i == n)
             save(d, a.ledger)
