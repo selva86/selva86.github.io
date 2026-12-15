@@ -328,6 +328,70 @@ def prose_words(md_path):
     return sum(len(ln.split()) for ln in prose_lines(md_path))
 
 
+STAGES = ('unstarted', 'in_progress', 'rewritten_dry', 'failed_gate',
+          'built_staged', 'branch_pushed', 'live_on_master')
+
+STAGE_DOC = {
+    'unstarted': 'never run, or no run of it is the live one',
+    'in_progress': 'a run holds it right now, or died holding it',
+    'rewritten_dry': 'a candidate passed the checks; not published',
+    'failed_gate': 'the last attempt was refused by a gate',
+    'built_staged': 'verified and built, staged but not committed',
+    'branch_pushed': 'committed and pushed to a branch, awaiting a merge',
+    'live_on_master': 'merged to master and therefore in production',
+}
+
+
+def set_stage(slug, stage, path=None, **extra):
+    """Record a lesson's coarse stage in the ledger.
+
+    The ledger records OUTCOMES: every run is written at a terminal point, so
+    a run killed mid-pass writes nothing and the lesson reads as never
+    attempted. The claim file carries the fine-grained live stage but is
+    deleted on release, so nothing durable said where a lesson had got to.
+
+    The division is deliberate. This field is coarse and durable; the claim is
+    fine and ephemeral. A lesson left at in_progress with no live claim is a
+    run that died, and --claims names the exact step it died on.
+    """
+    if stage not in STAGES:
+        raise ValueError('unknown stage %r, expected one of %s'
+                         % (stage, ', '.join(STAGES)))
+    with LedgerLock(path or LEDGER):
+        d = load(path)
+        row = d.setdefault(slug, {'runs': 0, 'history': [], 'findings': []})
+        row['stage'] = stage
+        for k, v in extra.items():
+            if v is not None:
+                row[k] = v
+        save(d, path)
+    return stage
+
+
+def derive_stage(row):
+    """The stage of a lesson that predates the field, read off its history.
+
+    120 lessons and 257 runs exist from before this field, so without this
+    every one of them would read as `unstarted` and a track batch would queue
+    the lot.
+    """
+    if not row:
+        return 'unstarted'
+    if row.get('stage'):
+        return row['stage']
+    hist = row.get('history') or []
+    if not hist:
+        return 'unstarted'
+    if any(h.get('published') for h in hist):
+        # Published meant "some branch has this text", which is exactly what
+        # branch_pushed means now. It does NOT mean live: see --sync-master.
+        return 'branch_pushed'
+    last = hist[-1]
+    if 'FAIL' in str(last.get('gate', '')):
+        return 'failed_gate'
+    return 'rewritten_dry'
+
+
 def prose_lines(md_path):
     """The reader-visible sentence lines of a lesson, in order.
 
@@ -538,6 +602,114 @@ def _last_commit_subject(slug):
     return out
 
 
+def git(args, repo=None):
+    import subprocess
+    try:
+        return subprocess.check_output(
+            ['git'] + args, cwd=repo or REPO,
+            stderr=subprocess.STDOUT).decode('utf-8', 'replace').strip()
+    except Exception:
+        return None
+
+
+def is_live(slug, row):
+    """Has this lesson's pushed work actually reached origin/master?
+
+    TWO tests, because neither alone is enough.
+
+    1. Commit ancestry. `git merge-base --is-ancestor <branch_commit>
+       origin/master` is exact, costs one call, and is immune to every later
+       edit of the file. This is why the check is NOT a content hash: measured
+       2026-12-15, the shipped prose legitimately differs from the archived
+       rewrite in most cases, through gating sweeps that moved lesson_access,
+       a follow-up defect-fix commit, and in one lesson a single comma added
+       to dodge a gate false positive. Hashing reported 63 mismatches where
+       there was one real problem.
+
+    2. The Humanize-Run trailer, grepped on origin/master. Ancestry breaks
+       permanently under GitHub's "Squash and merge" and "Rebase and merge",
+       because the branch commit is then never an ancestor of anything. This
+       repo merges with --no-ff from the command line today, so ancestry works,
+       but the day someone presses the squash button every humanized lesson
+       would stick at branch_pushed forever with no error. Antigravity caught
+       this one; the trailer is the cheap insurance.
+    """
+    c = row.get('branch_commit')
+    if c and git(['merge-base', '--is-ancestor', c, 'origin/master']) is not None:
+        return 'ancestry'
+    n = row.get('live_run') or len(row.get('history') or [])
+    if n:
+        hit = git(['log', 'origin/master', '--format=%H', '-1',
+                   '--grep=Humanize-Run: %s#%d' % (slug, n)])
+        if hit:
+            return 'trailer %s' % hit[:10]
+    # 3. A humanize commit on origin/master that touched this lesson.
+    #    Needed for history, not for new work: not one of the 120 lessons
+    #    already in the ledger carries a branch_commit, and none of their
+    #    commits carries the trailer, so tests 1 and 2 would report every
+    #    single one as stuck and the tool would be useless on the day it
+    #    shipped. Weaker evidence than the other two, so it says so.
+    hit = git(['log', 'origin/master', '--format=%H', '-1',
+               '--grep=^Humanize', '--', 'lessons/%s.md' % slug])
+    if hit:
+        return 'commit %s' % hit[:10]
+    return None
+
+
+def sync_master(d, path):
+    """Promote every branch_pushed lesson that has actually reached master."""
+    if git(['fetch', 'origin', '--quiet']) is None:
+        say('could not git fetch origin; working from the refs already here.')
+    moved, stuck = [], []
+    for slug in sorted(k for k in d if k != '_meta'):
+        row = d[slug]
+        if derive_stage(row) != 'branch_pushed':
+            continue
+        how = is_live(slug, row)
+        if how:
+            moved.append((slug, how))
+        else:
+            stuck.append(slug)
+    if moved:
+        with LedgerLock(path or LEDGER):
+            fresh = load(path)
+            for slug, _how in moved:
+                r = fresh.setdefault(slug, {'runs': 0, 'history': [],
+                                            'findings': []})
+                r['stage'] = 'live_on_master'
+            save(fresh, path)
+    say('%d lesson(s) promoted to live_on_master' % len(moved))
+    for slug, how in moved:
+        say('  LIVE   %-50s by %s' % (slug, how))
+    # Group by branch and name it. A list of 41 slugs hides the one fact that
+    # matters, which is that they are nearly all one unmerged branch, and the
+    # branch is the thing you merge. Historic entries carry it per RUN rather
+    # than per lesson, so fall back to the published run's branch.
+    by_branch = {}
+    for slug in stuck:
+        row = d[slug]
+        br = row.get('branch')
+        if not br:
+            pub = [h for h in row.get('history') or [] if h.get('published')]
+            hist = pub or (row.get('history') or [])
+            br = (hist[-1].get('branch') if hist else None) or '(unrecorded)'
+        by_branch.setdefault(br, []).append(slug)
+    say('%d lesson(s) still waiting on a merge, on %d branch(es):'
+        % (len(stuck), len(by_branch)))
+    for br in sorted(by_branch, key=lambda b: -len(by_branch[b])):
+        say('  %4d lesson(s)  %s' % (len(by_branch[br]), br))
+        for slug in sorted(by_branch[br])[:4]:
+            say('                 %s' % slug)
+        if len(by_branch[br]) > 4:
+            say('                 ... and %d more' % (len(by_branch[br]) - 4))
+    if stuck:
+        say('')
+        say('Those are written, pushed and NOT in production. That queue is the')
+        say('bottleneck, not the rewriting: merging is the owner\'s step and')
+        say('neither agent may do it.')
+    return 0
+
+
 def _branch_here():
     try:
         import subprocess
@@ -598,6 +770,17 @@ def main():
                          'every other run of that lesson as not published. Use when '
                          'a lesson is run more than once and the better rewrite is '
                          'the one that ships.')
+    ap.add_argument('--set-stage', dest='set_stage', nargs=2,
+                    metavar=('SLUG', 'STAGE'),
+                    help='record a lesson stage: ' + ', '.join(STAGES))
+    ap.add_argument('--mark-pushed', dest='mark_pushed', metavar='SLUG',
+                    help='record that this lesson is committed and pushed, '
+                         'reading the branch and HEAD commit from --repo-at')
+    ap.add_argument('--repo-at', dest='repo_at', default=None, metavar='PATH',
+                    help='the worktree to read branch and commit from')
+    ap.add_argument('--sync-master', dest='sync_master', action='store_true',
+                    help='promote every branch_pushed lesson whose work has '
+                         'actually reached origin/master')
     ap.add_argument('--claims', action='store_true',
                     help='only the in-flight and died-mid-run claims')
     ap.add_argument('--drop-claim', dest='drop_claim', metavar='SLUG',
@@ -614,6 +797,38 @@ def main():
     if a.words:
         say(prose_words(a.words))
         return 0
+
+    if a.set_stage:
+        slug, stage = a.set_stage
+        if stage not in STAGES:
+            say('unknown stage %r' % stage)
+            say('expected one of: %s' % ', '.join(STAGES))
+            return 2
+        set_stage(slug, stage, a.ledger)
+        say('%s: stage = %s  (%s)' % (slug, stage, STAGE_DOC[stage]))
+        return 0
+
+    if a.mark_pushed:
+        repo = a.repo_at or REPO
+        br = git(['rev-parse', '--abbrev-ref', 'HEAD'], repo)
+        sha = git(['rev-parse', 'HEAD'], repo)
+        if not br or not sha:
+            say('cannot read branch and commit from %s' % repo)
+            return 2
+        if br == 'master':
+            say('%s is on master, so this is not a pushed BRANCH.' % repo)
+            say('If it really is live, use --sync-master instead.')
+            return 2
+        set_stage(a.mark_pushed, 'branch_pushed', a.ledger,
+                  branch=br, branch_commit=sha,
+                  worktree=repo.replace('\\', '/'))
+        say('%s: stage = branch_pushed on %s at %s' % (a.mark_pushed, br, sha[:10]))
+        say('preview: https://%s.r-statistics-co.pages.dev/%s.html'
+            % (br[:28], a.mark_pushed))
+        return 0
+
+    if a.sync_master:
+        return sync_master(load(a.ledger), a.ledger)
 
     if a.claims:
         live, stale = load_claims()

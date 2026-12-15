@@ -107,6 +107,12 @@ the Paddle webhook), `www/` (frozen cache keys), `schema.sql`, `Scripts/` and
 merging anything to master are out of scope unless the owner asks directly,
 in his own words. A plan you wrote for yourself is not an owner request.
 
+**Never edit or reinstall `Scripts/hooks/*`.** All 44 worktrees share ONE
+hooks directory: `git rev-parse --git-common-dir` resolves to the main
+checkout's `.git` from every one of them. So a hook you install or change
+silently changes the other agent's behaviour in every branch at once, and the
+other agent has no way to notice. If a hook is wrong, say so and leave it.
+
 **Respect locks and running processes.** Do not delete `Scripts/*.lock` or
 overwrite a `*-status.json` without first checking that no `python`, `node`
 or `claude` batch is running. A batch can run for hours.
@@ -228,6 +234,46 @@ Installing a rewrite some other tool produced is the same procedure with
 run refuses without it: on an install no worker ran, so `--model` would name a
 model that did nothing, and a wrong attribution is worse than none because it
 reads as a fact.
+
+### 5.3a The whole lifecycle, including the parts you do not own
+
+A humanize pass has nine stages. The six above are yours. Three are not, and
+they were missing from this file until 2026-12-15, which is how stage 8 ended
+up with 41 lessons queued behind it and nobody accountable.
+
+| # | stage | who | recorded by |
+|---|---|---|---|
+| 0 | the lesson is written and live | `batch_lessons.py`, Sonnet 5 | `lessons-status.json` |
+| 1 | `in_progress` | `run.py`, at claim time | ledger + claim |
+| 2 | `rewritten_dry` or `failed_gate` | `run.py`, dry run | ledger |
+| 3 | `built_staged` | `run.py --publish` | ledger |
+| 4 | `branch_pushed` | **you**, after `git push` | `--mark-pushed` |
+| 5 | `live_on_master` | **the owner**, by merging | `--sync-master` |
+
+After you push, record it. One command, and it is the difference between the
+other agent seeing your work and not:
+
+```
+python <REPO>/Scripts/humanize_status.py --mark-pushed <slug> --repo-at <your worktree>
+```
+
+**Stage 5 is the owner's and nobody else's.** Master IS production: the
+Cloudflare deploy is immediate, per file rather than atomic, and neither agent
+can verify the result for a Pro lesson, because a branch preview binds to the
+dev database and strips every paid step. An agent merging would be shipping
+something it cannot read. The pre-push hook refuses master and prints its own
+override; treat the refusal as the rule, not the override as a door.
+
+**One course per branch, 5 to 12 lessons.** Not a 40-lesson branch. A merge is
+a unit of review, and a unit nobody can review does not get merged: that is
+exactly how 41 lessons ended up sitting on `humanize-researcher`. Do not start
+the next course until the last one is merged or the owner has parked it.
+
+`--sync-master` promotes every pushed lesson that has actually reached master,
+and prints what has not, grouped by the branch that needs merging. It decides
+by commit ancestry and a `Humanize-Run:` trailer, never by comparing text: the
+prose on master legitimately differs from the archived rewrite in most cases,
+because gating sweeps and later fix commits edit these files afterwards.
 
 ### 5.4 A whole track
 
