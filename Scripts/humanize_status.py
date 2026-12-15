@@ -776,6 +776,14 @@ def main():
     ap.add_argument('--mark-pushed', dest='mark_pushed', metavar='SLUG',
                     help='record that this lesson is committed and pushed, '
                          'reading the branch and HEAD commit from --repo-at')
+    ap.add_argument('--mark-pushed-all', dest='mark_pushed_all',
+                    action='store_true',
+                    help='mark EVERY lesson this branch humanized, reading the '
+                         'slugs out of the branch\'s own commit subjects. Use '
+                         'after a course batch: marking 12 lessons by hand is '
+                         'not tedious so much as unreliable, and one forgotten '
+                         'slug leaves that lesson at built_staged forever while '
+                         'the other eleven are right.')
     ap.add_argument('--repo-at', dest='repo_at', default=None, metavar='PATH',
                     help='the worktree to read branch and commit from')
     ap.add_argument('--sync-master', dest='sync_master', action='store_true',
@@ -825,6 +833,48 @@ def main():
         say('%s: stage = branch_pushed on %s at %s' % (a.mark_pushed, br, sha[:10]))
         say('preview: https://%s.r-statistics-co.pages.dev/%s.html'
             % (br[:28], a.mark_pushed))
+        return 0
+
+    if a.mark_pushed_all:
+        repo = a.repo_at or REPO
+        br = git(['rev-parse', '--abbrev-ref', 'HEAD'], repo)
+        sha = git(['rev-parse', 'HEAD'], repo)
+        if not br or not sha:
+            say('cannot read branch and commit from %s' % repo)
+            return 2
+        if br == 'master':
+            say('%s is on master, so this is not a pushed BRANCH.' % repo)
+            return 2
+        # Read the slugs from the branch's own history rather than asking for
+        # them. Every commit this pipeline makes is titled "Humanize <slug>",
+        # so the branch already holds the exact list, with nothing to type and
+        # nothing to forget.
+        log = git(['log', 'origin/master..HEAD', '--format=%s'], repo) or ''
+        slugs, seen = [], set()
+        for line in log.splitlines():
+            m = re.match(r'^Humanize(?: prose:)?\s+([A-Za-z0-9][\w.-]*)', line.strip())
+            if m and m.group(1) not in seen:
+                seen.add(m.group(1))
+                slugs.append(m.group(1))
+        if not slugs:
+            say('no "Humanize <slug>" commits on %s above origin/master.' % br)
+            say('Nothing to mark. If the commits are titled differently, use')
+            say('--mark-pushed <slug> once per lesson.')
+            return 1
+        # HEAD for all of them is correct, not a shortcut: if HEAD is an
+        # ancestor of master then so is every commit behind it, which is the
+        # only question --sync-master asks of this field.
+        for slug in slugs:
+            if not os.path.exists(os.path.join(repo, 'lessons', slug + '.md')):
+                say('  skipping %s (no lessons/%s.md in this worktree)'
+                    % (slug, slug))
+                continue
+            set_stage(slug, 'branch_pushed', a.ledger, branch=br,
+                      branch_commit=sha, worktree=repo.replace('\\', '/'))
+            say('  branch_pushed  %s' % slug)
+        say('')
+        say('%d lesson(s) marked on %s at %s' % (len(slugs), br, sha[:10]))
+        say('preview: https://%s.r-statistics-co.pages.dev/<slug>.html' % br[:28])
         return 0
 
     if a.sync_master:

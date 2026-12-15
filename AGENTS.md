@@ -265,6 +265,15 @@ other agent seeing your work and not:
 python <REPO>/Scripts/humanize_status.py --mark-pushed <slug> --repo-at <your worktree>
 ```
 
+After a course batch, mark the whole branch in one call instead. It reads the
+slugs out of the branch's own commit subjects, so there is nothing to type and
+nothing to forget, and one forgotten slug would leave that lesson at
+`built_staged` for good while the other eleven were right:
+
+```
+python <REPO>/Scripts/humanize_status.py --mark-pushed-all --repo-at <your worktree>
+```
+
 **`live_on_master` is the owner's and nobody else's.** Master IS production: the
 Cloudflare deploy is immediate, per file rather than atomic, and neither agent
 can verify the result for a Pro lesson, because a branch preview binds to the
@@ -325,12 +334,22 @@ either agent from any worktree:
 | claims | `_build/humanize-claims.json` | what is being rewritten RIGHT NOW, by which engine, at which stage, in which worktree, and what a dead run died doing |
 
 ```
-python <REPO>/Scripts/humanize_status.py                # the whole site, plus claims
-python <REPO>/Scripts/humanize_status.py --slug <slug>  # one lesson, full history
-python <REPO>/Scripts/humanize_status.py --todo         # never run
-python <REPO>/Scripts/humanize_status.py --claims       # only what is in flight
-python <REPO>/Scripts/humanize_status.py --verify       # ledger vs this tree
+python <REPO>/Scripts/humanize_status.py                 # the whole site, plus claims
+python <REPO>/Scripts/humanize_status.py --slug <slug>   # one lesson, full history
+python <REPO>/Scripts/humanize_status.py --todo          # NEEDS WORK: no live run
+python <REPO>/Scripts/humanize_status.py --never-run     # no ledger entry at all
+python <REPO>/Scripts/humanize_status.py --claims        # only what is in flight
+python <REPO>/Scripts/humanize_status.py --verify        # ledger vs this tree
+python <REPO>/Scripts/humanize_status.py --sync-master   # what has reached production
 ```
+
+**`--todo` and `--never-run` are not the same question, and the difference
+matters because `batch.py` queues from `--todo`.** `--todo` means no run of the
+lesson is marked live, so it includes a lesson that was attempted and refused,
+or attempted and only ever dry-run. `--never-run` means no ledger entry exists
+at all, which is what `--todo` meant until 2026-12-15. Under the old meaning a
+lesson with two failed runs counted as DONE and was silently dropped from every
+track batch, never to be retried. Four lessons were in that state.
 
 Never edit either file by hand. `run.py` writes both.
 
