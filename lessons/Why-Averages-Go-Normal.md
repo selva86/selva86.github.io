@@ -20,24 +20,24 @@ course_prev: "Counting-Outcomes-Binomial-and-Poisson.html"
 === step === cover
 ## Why averages go normal
 
-Today let's understand why a sample average behaves so differently from the individual data points it is built from, and why that difference turns out to be one of the most useful facts in statistics.
+A sample average behaves very differently from the individual observations it comes from. That gap between single measurements and group averages is one of the most practical results in statistics.
 
-Priya runs the front desk at a walk-in clinic. Every time a patient checks in, she notes the time, and when the doctor finally calls them in, she logs how many minutes they waited. Here is what one morning of 20 patients looked like.
+Priya runs the front desk at a walk-in clinic. When a patient checks in, she notes the time, and when the doctor calls them in, she logs how many minutes they waited. Below are the wait times for 20 patients from one morning.
 
 ::widget chart-plotter {"data":[{"x":1,"y":2.4},{"x":2,"y":7.9},{"x":3,"y":3.4},{"x":4,"y":0.5},{"x":5,"y":5.7},{"x":6,"y":17.6},{"x":7,"y":3.8},{"x":8,"y":4.9},{"x":9,"y":14.3},{"x":10,"y":8.6},{"x":11,"y":16.1},{"x":12,"y":28.9},{"x":13,"y":1.2},{"x":14,"y":0.7},{"x":15,"y":15},{"x":16,"y":3.7},{"x":17,"y":5.7},{"x":18,"y":7.5},{"x":19,"y":14.9},{"x":20,"y":4.4}],"geoms":["bar"],"x":"patient","y":"wait_minutes","code":{"bar":"ggplot(clinic, aes(factor(patient), wait_minutes)) +\n  geom_col()"}}
 
-Most patients wait only a few minutes. A handful wait much longer, one even past 28 minutes. That long right-hand tail is what statisticians call right skewed, and it is the shape you see in wait times, incomes, and the gaps between calls at a support desk.
+Most patients wait only a few minutes, while a handful wait much longer, including one past 28 minutes. If you line wait times up from shortest to longest, most pile up at the low end and a long tail stretches out toward the high end. Statisticians call that shape right skewed, and it shows up in wait times, incomes, and the gaps between calls at a support desk.
 
-Here is the claim this lesson is going to test rather than just tell you about. Average the wait times of a group of patients instead of looking at one patient at a time, and that average behaves completely differently from the chart above: it settles into a bell shape, a bump in the middle that falls away evenly on both sides. That result has a name, the central limit theorem, and this lesson tests it directly instead of asking you to take it on faith.
+Something unexpected happens when you average groups of patients instead of looking at one patient at a time. Repeat that group average across many groups, and the averages settle into a symmetric bell shape: a peak in the middle that tapers off evenly on both sides. That pattern is the central limit theorem, and you will test it directly by simulation.
 
 === step === concept
 ## The population we start from
 
-Priya's 20 patients are a small sample. To talk about the clinic's wait times overall, you need the full population they came from: every patient who could possibly walk in, not just the 20 she happened to see that morning.
+Priya's 20 patients are only one small sample. To study the clinic's wait times overall, you need the full population they came from: every patient who could walk in, not just the 20 she logged that morning.
 
-Wait times like these are commonly modelled with the exponential distribution, the standard distribution for how long you wait until something happens at a steady average rate, like a bus arriving or a patient being called in. Its only setting is that rate, and for Priya's clinic it works out to a mean wait of 12 minutes and, for this particular distribution, a standard deviation that also comes out to 12 minutes.
+Wait times like these are commonly modelled with the exponential distribution, which describes how long you wait for an event that happens at a steady average rate, like a bus arriving or a patient being called in. It takes a single setting, that rate. For Priya's clinic, it gives a mean wait of 12 minutes and, because of how the exponential distribution works, a standard deviation of 12 minutes as well.
 
-Draw 2,000 wait times from this population in R, plot them, and check the mean and standard deviation against those two numbers.
+Draw 2,000 wait times from this population in R, plot them, and compare their mean and standard deviation with those two numbers.
 
 ```r
 # Draw a large sample standing in for the clinic's full population of wait times
@@ -50,17 +50,17 @@ round(sd(pop_sample), 2)
 #> [1] 11.88
 ```
 
-`rexp(2000, rate = 1/12)` draws 2,000 random values from the exponential distribution, and the rate argument is set to 1 divided by 12 because the mean of this distribution always equals 1 divided by the rate. The histogram shows the same right skew as Priya's 20 patients: a tall bar near 0 minutes and a long, thinning tail stretching out to the right. And `mean()` and `sd()` both land close to 12, the mean and standard deviation the population was built to have.
+`rexp(2000, rate = 1/12)` draws 2,000 random values from this exponential distribution. The rate is set to 1 divided by 12 because an exponential distribution's mean is always 1 divided by the rate. The histogram shows the same right skew as Priya's 20 patients: a tall bar near 0 minutes and a long, thinning tail stretching to the right. Both `mean()` and `sd()` land close to 12, matching the population's true mean and standard deviation.
 
 [NOTE]
-From here on, `rexp(n, rate = 1/12)` is how this lesson draws n wait times from the clinic's population, every single time.
+From here on, you will use `rexp(n, rate = 1/12)` whenever you draw n wait times from the clinic's population.
 
 === step === concept
 ## One sample, one average, and what happens if you repeat it
 
-In practice, Priya never sees the whole population. She only sees however many patients happen to walk in on a given morning. Say she grabs the wait times of 4 patients and averages them.
+In practice, Priya never sees the whole population. She only sees whoever walks in on a given morning. Suppose she records the wait times of 4 patients and takes their average.
 
-Draw 4 wait times and take their mean.
+Draw 4 wait times and compute their mean.
 
 ```r
 # Draw one small sample of 4 patients and compute its mean
@@ -72,9 +72,9 @@ round(mean(sample1), 2)
 #> [1] 12.44
 ```
 
-That average, 12.44 minutes, is the sample mean of those particular 4 patients.
+That 12.44 minutes is the sample mean for those 4 patients.
 
-Now draw a second group of 4 patients the same way and average them too.
+Now draw a second group of 4 patients the same way and average them.
 
 ```r
 # Draw a second, independent sample of 4 patients and compute its mean
@@ -86,14 +86,14 @@ round(mean(sample2), 2)
 #> [1] 13.75
 ```
 
-The second group averages 13.75 minutes, not 12.44. Same clinic, same sample size, completely different patients, and a different answer. A sample mean, in other words, is itself a quantity that moves around from one sample to the next, exactly the way any other number you compute from data does.
+The second group averages 13.75 minutes instead of 12.44, even though both groups came from the same clinic and had the same size. Different patients produce a different average. Because it depends on which patients happen to be in the sample, a sample mean is a random quantity that changes from one sample to the next.
 
 === step === concept
 ## Building the sampling distribution of the mean with replicate()
 
-Two samples already gave two different means. To see the full range of values a mean of 4 patients can take, two tries is nowhere near enough. `replicate()` runs the same piece of code over and over and collects every result into one vector.
+Two samples already gave two different means, which is nowhere near enough to see the full range of averages a group of 4 patients can produce. `replicate()` runs the same expression repeatedly and collects every result in one vector.
 
-Repeat the 4-patient draw 2,000 times and keep the 2,000 means it produces.
+Repeat that 4-patient draw 2,000 times and store all 2,000 means.
 
 ```r
 # Repeat the 4-patient sample 2000 times, and keep the mean from each one
@@ -102,16 +102,16 @@ means4 <- replicate(2000, mean(rexp(4, rate = 1/12)))
 hist(means4, breaks = 30, main = "2,000 means, each from 4 patients", xlab = "minutes")
 ```
 
-`means4` now holds 2,000 numbers, one sample mean per simulated morning of 4 patients. This collection has its own name: the sampling distribution of the mean, the distribution you would get if you could draw a sample mean over and over and plot every result.
+`means4` now holds 2,000 sample means, one for each simulated morning of 4 patients. Plotting them gives you a close picture of the sampling distribution of the mean: the distribution of sample averages you get when you repeatedly draw a sample of the same size and compute its mean.
 
-Compare this histogram with pop_sample's own histogram. It is already less lopsided, and it is packed into a narrower range of minutes, even though both histograms come from exactly the same underlying clinic.
+Compare this histogram with the histogram of pop_sample. Even though both come from the same clinic, the averages are already less lopsided and sit inside a narrower range of minutes than individual wait times do.
 
 === step === concept
 ## Raising n tightens and smooths it further
 
-If averaging 4 patients narrows the spread, averaging more should narrow it further. Repeat the same experiment, this time averaging 16 patients at a time, and again averaging 64 at a time, 2,000 times each.
+If averaging 4 patients narrows the spread, averaging more patients should narrow it further. Run the same simulation with 16 patients at a time and then 64 patients at a time, repeating each 2,000 times.
 
-Build `means16` and `means64` the same way as `means4`, and plot all three side by side on the same scale.
+Build `means16` and `means64` the same way as `means4`, and plot all three side by side.
 
 ```r
 # Repeat the averaging at n = 16 and n = 64, each one 2000 times
@@ -128,9 +128,9 @@ hist(means64, breaks = 30, main = "n = 64", xlab = "minutes")
 par(mfrow = c(1, 1))
 ```
 
-Each panel is tighter and more symmetric than the one before it. By n = 64 the shape is close to a clean bell, a long way from pop_sample's own right-skewed shape, even though every value in all three panels was drawn from exactly the same clinic.
+Check the horizontal axis across the three panels: the range of minutes tightens and the histogram becomes more symmetric as n increases. By n = 64, the distribution is close to a clean bell curve, a long way from the right-skewed shape of pop_sample, even though every value came from the same clinic.
 
-Now put a number on exactly how much tighter each panel got.
+Next, measure how much the spread shrank at each sample size.
 
 ```r
 # Compare the observed spread of each set of means to sigma divided by the square root of n
@@ -142,86 +142,86 @@ c(n4 = round(12 / sqrt(4), 2), n16 = round(12 / sqrt(16), 2), n64 = round(12 / s
 #> 6.0 3.0 1.5
 ```
 
-The observed spread of the 2,000 means, 5.97 at n = 4, 2.99 at n = 16, 1.54 at n = 64, lines up almost exactly with the second row: 12 divided by the square root of n. This fixed amount by which averaging shrinks the spread has its own name, the standard error, and the formula is simply the population's standard deviation divided by the square root of the sample size.
+The observed standard deviations of the 2,000 means, 5.97 at n = 4, 2.99 at n = 16, and 1.54 at n = 64, closely match the second row: 12 divided by the square root of n. That spread of the sampling distribution of the mean is called the standard error, and its formula is the population's standard deviation divided by the square root of the sample size.
 
-Look closely at how n had to grow to get each halving. Going from n = 4 to n = 16 is a 4 times increase in n, and the spread fell from about 6 to 3, exactly half. Going from n = 16 to n = 64 is another 4 times increase, and the spread fell from 3 to 1.5, half again.
+Notice how much n had to grow for each halving of the standard error. Going from n = 4 to n = 16 multiplies n by 4, and the spread drops from about 6 to 3, cut in half. Going from n = 16 to n = 64 multiplies n by 4 again, and the spread drops from 3 to 1.5, half again.
 
-Halving the spread always costs a 4 times bigger sample, never a 2 times bigger one, because the square root in the formula grows slower than n itself. Push further, to n = 256, and the formula predicts a spread of exactly 0.75 minutes, half of 1.5 again, for a sample 4 times bigger than 64.
+Cutting the standard error in half always takes a sample 4 times as large, not 2 times as large, because the square root grows slower than n. Push further to n = 256, and the formula predicts a spread of 0.75 minutes, half of 1.5 again, for a sample 4 times larger than 64.
 
 === step === widget
 ## Narrowing the sampling distribution with a slider
 
-From here, the simulating moves to a widget built to run far more repeats than this page can print. It draws its own skewed population every time it loads, shaped just like pop_sample's wait times though not using Priya's exact numbers.
+Now try adjusting n directly in an interactive simulator. It generates a right-skewed population shaped like pop_sample, though on a different scale from Priya's clinic.
 
-Here is that population on the left, and the sampling distribution of its mean on the right, starting at a sample size of 5.
+The skewed population is on the left, and the sampling distribution of its mean is on the right, starting at a sample size of 5.
 
 ::widget clt-sampler {"parent": "skew", "n": 5}
 
-That population has a standard deviation of 1, so the formula predicts a spread of 1 divided by the square root of 5, about 0.447. The readout below the chart reports an observed spread of 0.450, close enough that the small difference is just the usual noise of one particular run of 1,200 repeats.
+This population has a standard deviation of 1, so the standard error formula predicts a spread of 1 divided by the square root of 5, or about 0.447. The readout below the chart reports an observed spread of 0.450; that small gap is ordinary sampling noise across 1,200 repeats.
 
-At n = 5 the right panel is still a little lopsided, but already far narrower than the population on the left. Drag the slider up toward 100 and watch it pull in tight around the green bell curve the formula predicts, however skewed the left panel still looks. Then drag it back down to n = 1: a mean of one patient is just that one patient's wait time, so the right panel collapses back into a copy of the skewed population on the left.
+At n = 5, the right panel is still slightly lopsided, though already much narrower than the population on the left. Drag the slider up toward 100 and watch the bars pull in around the green bell curve predicted by the formula, while the population on the left stays skewed. Then drag the slider back down to n = 1: the mean of a single value is just that value itself, so the right panel turns back into a copy of the skewed population on the left.
 
 === step === quiz
 ## Quick check: how the standard error changes with n
 
-Before moving to a completely different population, check what you can already predict about the standard error itself. The standard error was 3.0 minutes at n = 16 and 1.5 minutes at n = 64. n rose from 16 to 64, a factor of 4. What happened to the standard error?
+Before testing a different population, check how the standard error scales with sample size. Earlier, the standard error was 3.0 minutes at n = 16 and 1.5 minutes at n = 64. When n grew from 16 to 64, a factor of 4, what happened to the standard error?
 
 ::quiz {"correct": 1, "gate": true, "difficulty": "beginner"}
-- It is cut in half, because the standard error is the population's standard deviation divided by the square root of n, and the square root of 4 is 2. ::ok Right. n rose by a factor of 4, from 16 to 64, and the standard error only moves by the square root of that factor. The square root of 4 is 2, so the standard error fell from 3.0 to 1.5 minutes, exactly half.
+- It is cut in half, because the standard error is the population's standard deviation divided by the square root of n, and the square root of 4 is 2. ::ok Right. n increased by a factor of 4, from 16 to 64, and the standard error shrinks by the square root of that factor. Since the square root of 4 is 2, the standard error dropped from 3.0 to 1.5 minutes, cutting it in half.
 - It is cut to a quarter, matching the factor of 4 that n itself rose by. ::no
-- It stays the same, because the central limit theorem is about the sampling distribution becoming bell shaped, not about how spread out it is. ::no The standard error moves with n even though turning bell shaped is a separate part of the same result. n rose by a factor of 4 going from 16 to 64, and the standard error falls by the square root of that factor, from 3.0 to 1.5, not by the factor itself and not by nothing at all.
+- It stays the same, because the central limit theorem is about the sampling distribution becoming bell shaped, not about how spread out it is. ::no The standard error shrinks as n grows; becoming bell shaped and getting narrower happen together. Raising n by a factor of 4, from 16 to 64, divides the standard error by the square root of that factor, dropping it from 3.0 to 1.5 minutes.
 
 === step === widget
 ## Shape does not matter: a two-humped population folds into a bell too
 
-Switch the same widget to a population that looks nothing like the clinic's: two separate humps, the shape you would see if two different groups, say children and adults, were measured together with nothing in the data saying which group was which.
+Now switch the simulator to a population that looks nothing like Priya's clinic: two separate humps, like measurements from children and adults mixed together without any label saying which group each person came from.
 
-Here is that two-humped population on the left, averaged 10 at a time on the right.
+The two-humped population is on the left, and the distribution of sample means for groups of 10 is on the right.
 
 ::widget clt-sampler {"parent": "bimodal", "n": 10}
 
-The left panel shows those two humps clearly separated. The right panel, averaging 10 values at a time, has already folded into a single bell rather than keeping the two humps: the count of values that happen to land in each hump varies a little from sample to sample, and averaging over 10 of them smooths that variation out faster than you might expect.
+The left panel shows two distinct humps. On the right, averaging 10 values at a time has already produced a single bell curve. Most samples of 10 pull some values from the left hump and some from the right, so their averages cluster in the middle between the two peaks instead of staying split.
 
-This population's standard deviation is the square root of 2.5, about 1.58, so the formula predicts a spread of the square root of 2.5 divided by the square root of 10, which simplifies to exactly 0.5. The readout below reports an observed spread of 0.496, matching the formula closely.
+This population's standard deviation is the square root of 2.5, or about 1.58, so the standard error formula predicts the square root of 2.5 divided by the square root of 10, which simplifies to exactly 0.5. The readout below reports an observed spread of 0.496, right in line with the formula.
 
-Drag the slider down to n = 1 and the two humps reappear immediately, because a mean of one value is that value, drawn from whichever hump it happened to come from. Drag it back up and the two humps merge into one bell well before n reaches 30. The population on the left never changes shape. Only how fast its sample mean settles into a bell does, and here it settles faster than the clinic's skewed population did.
+Drag the slider down to n = 1 and the two humps return immediately, because a mean of one value is just that single draw from whichever hump it came from. Drag it back up and the two humps merge into one bell well before n reaches 30. Moving the slider never changes the population on the left; it only changes the sampling distribution on the right. Switching to a different population shape only changes how quickly the sample mean settles into a bell, and here it settles faster than it did for the clinic's skewed wait times.
 
 === step === widget
 ## When averaging does not help: a population with no finite variance
 
-This last switch of the same widget mounts a population with a heavy tail, the shape of some real financial returns, again nothing to do with the clinic.
+Next, switch the simulator to a heavy-tailed population, a shape seen in some financial returns.
 
-Here is that heavy-tailed population on the left, averaged 100 at a time on the right.
+The heavy-tailed population is on the left, and the distribution of sample means for groups of 100 is on the right.
 
 ::widget clt-sampler {"parent": "heavy", "n": 100}
 
-A heavy tail means extreme values show up often enough that there is no fixed number you could call the population's variance or standard deviation. No matter how far out you look, more of the probability keeps sitting further out still, so the usual formula for spread never settles on one value.
+In this heavy-tailed population, extreme values happen so often that the population has no finite variance or standard deviation. Because the tails stay thick far from the centre, the usual calculation for spread never settles on a fixed number.
 
-Because there is no standard deviation to report, the readout below gives the interquartile range instead, the width of the middle half of the 1,200 simulated means, which comes out to 2.075 at n = 100. 117 of those 1,200 means landed completely outside the plotted window. Drag the slider down to n = 1 and a similar 121 out of 1,200 fall outside that same window. Averaging 100 values at a time instead of 1 has not narrowed anything.
+With no finite standard deviation to report, the readout below shows the interquartile range instead: the width of the middle half of the 1,200 simulated means, which is 2.075 at n = 100. Meanwhile, 117 of those 1,200 means landed outside the plotted window. Drag the slider down to n = 1 and almost the same number, 121 out of 1,200, fall outside that window. Averaging 100 values at a time instead of 1 did not narrow the spread at all.
 
-This is the condition the central limit theorem actually needs: a finite variance in the population being averaged. Wait times and most quantities you would measure in practice have one. Some heavy-tailed returns do not, and no amount of averaging fixes that.
+That exposes the condition the central limit theorem depends on: the population being averaged must have a finite variance. Wait times and most quantities you measure in practice have one, whereas heavy-tailed populations like this one do not, so averaging fails to pull their sample means into a tighter bell curve.
 
 === step === concept
 ## What the central limit theorem actually says, and why it matters
 
-You have now seen the same result three times: on a skewed population, on a two-humped population, and its failure on a population with no finite variance. Put a single sentence around all of it.
+You saw the sample mean fold into a bell curve for a skewed population and for a two-humped population, and you saw that pattern fail when the population had no finite variance. Together, those three cases state the theorem.
 
 [KEY INSIGHT]
-For any population with a finite variance, call its mean mu and its standard deviation sigma. As the sample size n grows, the distribution of the sample mean approaches a normal distribution, the familiar symmetric bell curve, centred at mu, with a standard deviation of sigma divided by the square root of n. This holds regardless of the shape of the original population. That is the central limit theorem.
+The central limit theorem states that for any population with a finite variance, a mean mu, and a standard deviation sigma, the distribution of the sample mean approaches a normal bell curve as the sample size n grows. That bell curve is centred at mu and has a standard deviation of sigma divided by the square root of n, regardless of the shape of the original population.
 
-Tie that back to Priya's clinic. One patient's wait time is heavily right skewed, nowhere near a bell curve. But the average wait across enough patients is close to normally distributed, centred at 12 minutes, with a spread that keeps shrinking as more patients are counted into it.
+At Priya's clinic, a single patient's wait time is heavily right skewed, nowhere near a bell curve. Even so, the average wait across enough patients follows a near-normal bell curve centred at 12 minutes, with a spread that keeps shrinking as you include more patients.
 
-This is why so many statistical methods are allowed to assume a normal sampling distribution of the mean even when the raw data behind it is nowhere close to normal. A method built on that assumption does not need normal data. It needs a large enough sample of it, and a population whose variance is finite in the first place.
+This is why many statistical methods can rely on a normal sampling distribution of the mean even when the raw measurements are far from normal. Those methods do not require normal raw data; they require a large enough sample from a population with a finite variance.
 
 === step === quiz
 ## Practice: a new population, same reasoning
 
-Try the same reasoning on a population you have not simulated yet. Suppose you are looking at the daily percentage return of one especially volatile stock, a population known to have a heavy tail much like the one shown by the heavy-tailed widget. You average 1,000 daily returns at once. What happens to the spread of that average?
+Apply the same reasoning to a new setting. Suppose you are tracking the daily percentage return of a volatile stock whose returns follow a heavy-tailed distribution like the one in the simulator. If you average 1,000 daily returns at once, what happens to the spread of that average?
 
 ::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Averaging still does not help, because a heavy-tailed population like this one has no finite variance for the standard error formula to shrink. ::ok Right. The bell shape and the shrinking spread both depend on the population having a finite variance in the first place. A heavy-tailed return series does not have one, so no amount of averaging narrows the spread, the same result the heavy-tailed widget showed at n = 100.
+- Averaging still does not help, because a heavy-tailed population like this one has no finite variance for the standard error formula to shrink. ::ok Right. Both the bell shape and the shrinking standard error require a population with a finite variance. Because a heavy-tailed return series like this one lacks one, averaging does not narrow the spread, matching what the simulator showed at n = 100.
 - Any sample size eventually gives a bell curve, since the central limit theorem applies to every population given enough n. ::no
-- n = 1,000 is simply too small, and a larger n would finally narrow the spread. ::no The central limit theorem's guarantee is conditional on a finite variance first; growing n only helps once that condition is met. A heavy-tailed return series fails it, so no n, however large, narrows the spread. Shape never mattered in this lesson, the two-humped population proved that, but a missing variance always does.
+- n = 1,000 is simply too small, and a larger n would finally narrow the spread. ::no The central limit theorem only applies when the population has a finite variance; increasing n helps only after that condition holds. A heavy-tailed series like this one fails it, so even a huge n will not narrow the spread. The two-humped population showed that starting shape does not stop the theorem, but having no finite variance does.
 
 === step === tryit
 ## Your turn: check the formula on a new clinic
@@ -261,11 +261,11 @@ round(20 / sqrt(25), 2)
 === step === complete
 ## What today's simulation showed
 
-You built the central limit theorem yourself, piece by piece, instead of taking it on faith. To sum it up:
+You tested the central limit theorem directly through simulation:
 
-- Averaging 4, then 16, then 64 patients at a time narrowed the spread of the sampling distribution of the mean from about 6 to 3 to 1.5 minutes, tracking 12 divided by the square root of n exactly.
-- That narrowing, and the move toward a bell shape, happened whether the starting population was right skewed like the clinic's wait times or split into two separate humps.
-- The one thing that breaks it is a population with no finite variance. There, averaging 100 values narrowed nothing that averaging 1 value did not already show.
-- The formula held again on a second clinic with completely different numbers: a predicted spread of exactly 4 minutes against an observed 4.05.
+- Averaging 4, then 16, then 64 patients at a time narrowed the spread of the sampling distribution of the mean from about 6 to 3 to 1.5 minutes, closely tracking 12 divided by the square root of n.
+- Both that narrowing and the shift toward a bell shape happened whether the starting population was right skewed like the clinic's wait times or split into two separate humps.
+- The exception is a population with no finite variance. There, averaging 100 values did not narrow the spread compared with taking 1 value at a time.
+- The same standard error formula held on a second, slower clinic: a predicted spread of exactly 4 minutes against an observed 4.05.
 
-So whenever a method assumes its sample mean is approximately normal, what it is actually assuming is smaller and more checkable than it sounds: a large enough sample, drawn from a population whose variance is finite. The next lesson in this course turns the same simulation habit on other statistics altogether, including a median and a proportion.
+When a statistical method assumes the sample mean is approximately normal, it does not require normal raw data. It requires a large enough sample from a population with a finite variance. Next, you will run the same kind of simulation on other statistics, including the median and a proportion.
