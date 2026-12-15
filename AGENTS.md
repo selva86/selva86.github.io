@@ -237,18 +237,26 @@ reads as a fact.
 
 ### 5.3a The whole lifecycle, including the parts you do not own
 
-A humanize pass has nine stages. The six above are yours. Three are not, and
-they were missing from this file until 2026-12-15, which is how stage 8 ended
-up with 41 lessons queued behind it and nobody accountable.
+The six steps in 5.3 are yours. Two things happen after them that are not, and
+neither was written down here until 2026-12-15, which is how `branch_pushed`
+came to have 41 lessons queued behind it with nobody accountable.
 
-| # | stage | who | recorded by |
-|---|---|---|---|
-| 0 | the lesson is written and live | `batch_lessons.py`, Sonnet 5 | `lessons-status.json` |
-| 1 | `in_progress` | `run.py`, at claim time | ledger + claim |
-| 2 | `rewritten_dry` or `failed_gate` | `run.py`, dry run | ledger |
-| 3 | `built_staged` | `run.py --publish` | ledger |
-| 4 | `branch_pushed` | **you**, after `git push` | `--mark-pushed` |
-| 5 | `live_on_master` | **the owner**, by merging | `--sync-master` |
+**Stages are named, never numbered.** The names below are the literal values
+`run.py` writes and `humanize_status.py` validates, so the file and the code
+cannot drift apart. An earlier version of this section numbered them and
+immediately contradicted itself, saying "nine stages" and "stage 8" above a
+table numbered 0 to 5, because the steps a person performs and the states the
+ledger stores are different counts of different things. Antigravity caught it.
+Use the names.
+
+| stage | who | recorded by |
+|---|---|---|
+| (the lesson is written and live) | `batch_lessons.py`, Sonnet 5 | `lessons-status.json`, not the humanize ledger |
+| `in_progress` | `run.py`, at claim time | ledger + claim |
+| `rewritten_dry` or `failed_gate` | `run.py`, dry run | ledger |
+| `built_staged` | `run.py --publish` | ledger |
+| `branch_pushed` | **you**, after your own `git push` | `--mark-pushed` |
+| `live_on_master` | **the owner**, by merging | `--sync-master` |
 
 After you push, record it. One command, and it is the difference between the
 other agent seeing your work and not:
@@ -257,7 +265,7 @@ other agent seeing your work and not:
 python <REPO>/Scripts/humanize_status.py --mark-pushed <slug> --repo-at <your worktree>
 ```
 
-**Stage 5 is the owner's and nobody else's.** Master IS production: the
+**`live_on_master` is the owner's and nobody else's.** Master IS production: the
 Cloudflare deploy is immediate, per file rather than atomic, and neither agent
 can verify the result for a Pro lesson, because a branch preview binds to the
 dev database and strips every paid step. An agent merging would be shipping
