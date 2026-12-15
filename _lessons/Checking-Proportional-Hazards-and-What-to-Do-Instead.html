@@ -22,39 +22,39 @@ catalog_blurb: "How to test whether one hazard ratio holds throughout a trial's 
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Checking proportional hazards and what to do instead</h2>
 
-<p>Today let's understand what the Cox model's proportional-hazards promise really claims, and what to do when a trial breaks it.</p>
+<p>Today let's understand what the Cox model's proportional-hazards promise claims, and what to do when a trial breaks that promise.</p>
 
-<p>The chart below is not this lesson's trial yet. It is a generic baseline survival curve, and a second curve you can pull with the hazard ratio toggle above it.</p>
+<p>The chart below does not show our trial yet. It shows a generic baseline survival curve, plus a second curve that you can pull with the hazard ratio toggle above the chart.</p>
 <div class="lesson-widget" data-widget-type="hazard-ratio" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Toggle the hazard ratio and watch the second curve move, always on the same side of the baseline, right from month zero to the end of follow-up. That is the geometric promise of proportional hazards: one hazard ratio scales the whole curve the same way at every single month, so the two curves never cross.</p>
+<p>Toggle the hazard ratio and watch the second curve move. It stays on the same side of the baseline from month zero to the end of follow-up. Proportional hazards makes that geometric promise: one hazard ratio scales the whole curve the same way at every month, so the two curves never cross.</p>
 
-<p>Here is a trial that will test whether a real drug keeps that promise. A clinic runs a 36-month trial on 40 patients with a chronic condition. Twenty get standard care, and twenty get a new drug, and every patient is followed until the condition returns or the trial ends, whichever comes first.</p>
+<p>Now take a clinic that runs a 36-month trial on 40 patients with a chronic condition. Twenty get standard care and twenty get a new drug. The clinic follows every patient until the condition returns or the trial ends, whichever comes first.</p>
 
-<p>Early in the trial, the new drug looked like a clear win. But by month 36, that early advantage looked like it had faded. This lesson asks whether one hazard ratio can honestly describe a drug whose effect changes like that, and if not, what to report instead.</p>
+<p>Early in the trial, the new drug looked like a clear win. But by month 36, that early advantage looked like it had faded. Can one hazard ratio honestly describe a drug whose effect changes like that? If it cannot, what should you report instead?</p>
 
-<p>That never-crossing picture above is the claim we are about to test against this trial's own numbers.</p>
+<p>You will use the numbers from this trial to test whether a real drug keeps the never-crossing promise in the chart above.</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
 <h2>What the proportional-hazards assumption actually claims</h2>
 
-<p>Here is that promise, written as one equation.</p>
+<p>You can write the proportional-hazards promise as one equation.</p>
 
 <p>\[ \frac{h_{\text{drug}}(t)}{h_{\text{standard}}(t)} = HR \quad \text{for every value of } t \]</p>
 
-<p>\(h_{\text{drug}}(t)\) and \(h_{\text{standard}}(t)\) are each arm's hazard at month \(t\): the instantaneous risk that the condition returns right at that month, among patients who have made it that far without it returning. The part that matters most is "for every value of t". The ratio has to be the same number whether \(t\) is month 2 or month 30, not something you average once over the whole trial and call it a day.</p>
+<p>\(h_{\text{drug}}(t)\) and \(h_{\text{standard}}(t)\) are each arm's hazard at month \(t\): the instantaneous risk that the condition returns at that month, among patients who have reached that month without the condition returning. The words "for every value of t" matter most. The ratio has to be the same number whether \(t\) is month 2 or month 30. You cannot average the ratio once over the whole trial and call it a day.</p>
 
-<p>HR itself is not a separate guess. It comes straight out of the Cox model's own fitted coefficient.</p>
+<p>HR is not a separate guess. It comes straight out of the coefficient that the Cox model fits.</p>
 
 <p>\[ HR = e^{\beta} \]</p>
 
-<p>where \(\beta\) is the coefficient <code>coxph()</code> estimates for the arm variable. That is exactly the shape a never-crossing pair of curves draws: pick any one hazard ratio, and the two curves keep that same relationship at every month, which is only possible if the ratio itself never changes.</p>
+<p>where \(\beta\) is the coefficient <code>coxph()</code> estimates for the arm variable. A constant ratio draws a pair of curves that never cross. Pick any one hazard ratio, and the two curves keep the same relationship at every month. They can only do that if the ratio never changes.</p>
 </section>
 
 <section class="lesson-step" data-step="3" data-step-type="concept">
 <h2>The trial, and the one hazard ratio it returns</h2>
 
-<p>Here is the trial built from the actual follow-up times, with one Cox model fit across both arms at once.</p>
+<p>Let's build the trial from the recorded follow-up times and fit one Cox model across both arms at once.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -104,27 +104,27 @@ summary(fit)
 
 <p><code>status</code> is 1 when the condition returned and 0 when the patient was still return-free at last contact, so <code>time</code> and <code>status</code> together are exactly what <code>Surv()</code> needs. Out of 40 patients, 36 eventually had the condition return and 4 were still return-free when the trial ended.</p>
 
-<p>Read the coefficient row first. The coefficient is -0.515, so <code>HR = exp(-0.515) = 0.598</code>. A hazard ratio below 1 means the drug lowers the hazard: across the whole trial, a drug patient's risk of the condition returning at any given month is 0.598 times a standard-care patient's risk at that same month. The 95% interval runs from 0.308 to 1.158, and it crosses 1, so this pooled hazard ratio is not even significant on its own, p = 0.127.</p>
+<p>Read the coefficient row first. The coefficient is -0.515, so <code>HR = exp(-0.515) = 0.598</code>. A hazard ratio below 1 means the drug lowers the hazard: across the whole trial, a drug patient's risk of the condition returning at any given month is 0.598 times a standard-care patient's risk at that same month. The 95% interval runs from 0.308 to 1.158. That interval crosses 1, so this pooled hazard ratio is not even significant, p = 0.127.</p>
 
-<p>Concordance is a different number answering a different question. Pick any two patients where you know who returned first, and ask how often the model ranks them in the right order: that share is concordance, running from 0.5 (no better than a coin flip) to 1 (perfect ranking). Concordance here is 0.616, better than chance but far from perfect, which is a statement about ranking, not about whether 0.598 is one honest number for the whole 36 months.</p>
+<p>Concordance is a different number answering a different question. It is the share of patient pairs that the model ranks in the right order, counting pairs where you know whose condition returned first. Concordance runs from 0.5 (no better than a coin flip) to 1 (perfect ranking). Here it is 0.616, better than chance but far from perfect. That figure tells you about ranking. It does not tell you whether 0.598 is one honest number for the whole 36 months.</p>
 </section>
 
 <section class="lesson-step" data-step="4" data-step-type="concept">
 <h2>Schoenfeld residuals: comparing each death to its risk set, by hand</h2>
 
-<p>A Schoenfeld residual is not computed for every patient. It is computed only at the moment an event happens, and it compares that one patient's arm against what the fitted hazard ratio would expect the arm value to average out to among everyone still being followed at that exact moment.</p>
+<p>You compute a Schoenfeld residual only at the moment an event happens, so not every patient gets one. The residual compares the arm of the patient who had the event with the average arm value that the fitted hazard ratio expects among everyone still being followed at that exact moment.</p>
 
 <p>Take the first event, at month 0.8. At that instant all 40 patients are still being followed: nobody has had the condition return yet, and nobody has been censored. Twenty are on standard care, arm value 0, and twenty are on the drug, arm value 1.</p>
 
-<p>If the hazard ratio of 0.598 really held at month 0.8, the drug patients in that risk set carry 0.598 times the hazard of a standard-care patient. So the expected arm value is not a plain fifty-fifty average. It is weighted by hazard: each standard patient counts once, each drug patient counts 0.598 times, because a hazard ratio below 1 means a drug patient is less likely to be the one who fails right now.</p>
+<p>If the hazard ratio of 0.598 holds at month 0.8, each drug patient in that risk set carries 0.598 times the hazard of a standard-care patient. So a plain fifty-fifty average does not give you the expected arm value. You weight the average by hazard: each standard patient counts once and each drug patient counts 0.598 times, because a hazard ratio below 1 means a drug patient is less likely to be the one whose condition returns right now.</p>
 
-<p>That weighted average has one formula: the number of drug patients at risk, times HR, divided by the whole risk set weighted the same way.</p>
+<p>To get that weighted average, multiply the number of drug patients at risk by HR, then divide by the whole risk set weighted the same way.</p>
 
 <p>\[ \text{weighted mean} = \frac{n_{\text{drug}} \cdot HR}{n_{\text{std}} + n_{\text{drug}} \cdot HR} \]</p>
 
-<p>With 20 standard and 20 drug patients both still at risk at month 0.8, and HR = 0.598, that works out to \(20 \times 0.598 / (20 + 20 \times 0.598) = 0.374\). The patient who actually had the condition return at month 0.8 was on standard care, arm value 0. So the Schoenfeld residual at that event is 0 minus 0.374, which is -0.374.</p>
+<p>With 20 standard and 20 drug patients still at risk at month 0.8, and HR = 0.598, the weighted mean is \(20 \times 0.598 / (20 + 20 \times 0.598) = 0.374\). The patient whose condition returned at month 0.8 was on standard care, arm value 0. So the Schoenfeld residual at that event is 0 minus 0.374, which is -0.374.</p>
 
-<p>Six more events, computed the same way by hand, line up exactly with what R's own <code>residuals()</code> returns.</p>
+<p>The code below repeats this hand calculation for six more events and checks all seven against R's <code>residuals()</code>.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -167,15 +167,15 @@ print(schoenfeld_table, row.names = FALSE)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Here is that same table twice, a raw print beside a formatted version, with the arm of the patient who actually had the event added in.</p>
-<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["time","arm","n_std_at_risk","n_drug_at_risk","weighted_mean","residual"],"rows":[[0.8,"standard",20,20,0.374,-0.374],[3.3,"drug",16,20,0.428,0.572],[6.1,"drug",10,18,0.518,0.482],[12.6,"standard",9,15,0.499,-0.499],[17.2,"drug",5,14,0.626,0.374],[25.5,"drug",4,8,0.544,0.456],[33.7,"drug",3,3,0.374,0.626]],"formats":{},"title":"Each event compared with its own risk set","note":"weighted_mean uses the risk set sizes and the fitted hazard ratio, 0.598."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Notice the risk set shrinking as the months go by: 20 and 20 at month 0.8, down to 3 and 3 by month 33.7, since every earlier event and every censoring removes one more patient from the pool. The hand-built residual matches R's own <code>residuals()</code> to three decimal places at all seven events. One residual on its own just says whether this particular event matched or beat what a constant hazard ratio of 0.598 would expect. Whether all 36 of them, taken together, actually drift with time is a separate question, and it is exactly what comes next.</p>
+<p>The widget below shows that table twice, as a raw print beside a formatted version, and adds the arm of the patient who had each event.</p>
+<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["time","arm","n_std_at_risk","n_drug_at_risk","weighted_mean","residual"],"rows":[[0.8,"standard",20,20,0.374,-0.374],[3.3,"drug",16,20,0.428,0.572],[6.1,"drug",10,18,0.518,0.482],[12.6,"standard",9,15,0.499,-0.499],[17.2,"drug",5,14,0.626,0.374],[25.5,"drug",4,8,0.544,0.456],[33.7,"drug",3,3,0.374,0.626]],"formats":{},"title":"Each event compared with its risk set","note":"weighted_mean uses the risk set sizes and the fitted hazard ratio, 0.598."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Notice the risk set shrinking as the months go by: 20 and 20 at month 0.8, down to 3 and 3 by month 33.7, since every earlier event and every censoring removes one more patient from the pool. The hand-built residual matches <code>residuals()</code> to three decimal places at all seven events. A single residual only says whether one event matched or beat what a constant hazard ratio of 0.598 would expect. Next you will test a separate question: do all 36 residuals, taken together, drift with time?</p>
 </section>
 
 <section class="lesson-step" data-step="5" data-step-type="concept">
 <h2>Testing the whole trial at once: cox.zph() and its plot</h2>
 
-<p><code>cox.zph()</code> takes every one of the trial's 36 Schoenfeld residuals, rescales each one by how much uncertainty the fitted hazard ratio carried at that moment, and tests whether that rescaled series trends with time instead of scattering flat around zero.</p>
+<p><code>cox.zph()</code> takes all 36 Schoenfeld residuals from the trial and rescales each one by how much uncertainty the fitted hazard ratio carried at that moment. It then tests whether the rescaled residuals trend with time instead of scattering flat around zero.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -194,9 +194,9 @@ cox.zph(fit)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>A chi-square of 6.78 on 1 degree of freedom gives p = 0.0092. If proportional hazards really held, a trend this strong would turn up only about 9 times in 1,000 trials by chance alone. That is small enough to say the hazard ratio is not holding steady across the 36 months.</p>
+<p>A chi-square of 6.78 on 1 degree of freedom gives p = 0.0092. If proportional hazards held, chance alone would produce a trend this strong in only about 9 trials out of 1,000. That p-value is small enough to say the hazard ratio does not hold steady across the 36 months.</p>
 
-<p>Here is that same test drawn as a picture: each of the 36 rescaled residuals plotted against the month it happened, with a smooth line fit through them.</p>
+<p>Now draw the same test as a picture: plot each of the 36 rescaled residuals against the month its event happened, with a smooth line fit through them.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -212,13 +212,13 @@ plot(cox.zph(fit))</div>
   <div class="webr-plot-output"></div>
 </div>
 
-<p>A flat, roughly horizontal line through these points would say the hazard ratio implied by the data stays the same number throughout follow-up. Here the fitted line climbs as the months go by, low on the left and higher on the right, which is the same drift the chi-square test already caught, just drawn out in full.</p>
+<p>A flat, roughly horizontal line through these points would say the hazard ratio implied by the data stays the same number throughout follow-up. Here the fitted line climbs as the months go by, low on the left and higher on the right. That climb is the drift the chi-square test caught, drawn out in full.</p>
 </section>
 
 <section class="lesson-step" data-step="6" data-step-type="concept">
 <h2>Splitting the follow-up: two hazard ratios instead of one</h2>
 
-<p>If the hazard ratio is drifting, the natural next move is to stop asking for one number and compute two instead: one for early follow-up, one for late.</p>
+<p>If the hazard ratio is drifting, stop asking for one number and compute two instead: one for early follow-up and one for late.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -250,25 +250,25 @@ round(c(pooled = unname(exp(coef(fit))), early = unname(exp(coef(fit_early))), l
   <div class="webr-plot-output"></div>
 </div>
 
-<p><code>survSplit()</code> cuts every patient's follow-up at month 12, so a patient who had the condition return at month 20 now contributes one row for months 0 to 12 (still return-free) and a second row for months 12 to 20 (the event). Fitting a separate Cox model on each half gives two very different answers. In the first 12 months the drug's hazard ratio is 0.199, p = 0.0135: a strong, real effect. From month 12 onward it is 1.140, p = 0.778: no effect at all, and if anything, the drug patients are doing very slightly worse.</p>
+<p><code>survSplit()</code> cuts every patient's follow-up at month 12, so a patient who had the condition return at month 20 now contributes one row for months 0 to 12 (still return-free) and a second row for months 12 to 20 (the event). Fit a separate Cox model on each period and you get two different answers. In the first 12 months the drug's hazard ratio is 0.199, p = 0.0135: a strong, real effect. From month 12 onward the hazard ratio is 1.140, p = 0.778: no effect, and if anything, the drug patients are doing slightly worse.</p>
 
-<p>The pooled hazard ratio of 0.598 is not a typo and it is not wrong arithmetic. It is the average of a real early effect and no late effect at all, which is a number that honestly describes neither period. That is exactly the drift <code>cox.zph()</code> already flagged, now visible as two concrete, opposite-looking hazard ratios instead of one trend line.</p>
+<p>The pooled hazard ratio of 0.598 is correct arithmetic, not a typo. But 0.598 averages a real early effect with a late period of no effect, so it honestly describes neither period. <code>cox.zph()</code> already flagged that drift, and you can now see it as two concrete, opposite-looking hazard ratios instead of one trend line.</p>
 </section>
 
 <section class="lesson-step" data-step="7" data-step-type="widget">
 <h2>The same drift, across many simulated trials</h2>
 
-<p>This one trial's split could in principle be a fluke of which 40 patients happened to enroll. The widget below checks that by running the same kind of drift 600 times over, on its own simulated data rather than this trial's numbers.</p>
+<p>The split in this one trial could be a fluke of which 40 patients happened to enroll. The widget below checks for that by running the same kind of drift on simulated data, not on the numbers from this trial.</p>
 
-<p>Its proportional-hazards setting fixes an early hazard ratio at 0.50 and drags a late hazard ratio from 0.50 up to 1.00 as you move the severity dial, rerunning 600 simulated trials at every setting on the dial.</p>
+<p>In its proportional-hazards setting, the early hazard ratio stays at 0.50. As you move the severity dial, the late hazard ratio rises from 0.50 to 1.00, and the widget reruns 600 simulated trials at every setting.</p>
 <div class="lesson-widget" data-widget-type="assumption-dial" data-widget-config='{"assumption":"proportional-hazards"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>This trial's own early hazard ratio of 0.199 and late hazard ratio of 1.140 sit close to the dial's severe end. Drag it there and two things happen together: the 95% interval quoted for the early-period effect misses the true value far more often than the 95% it promises, while the model's concordance barely moves. A Cox model can keep ranking patients just as well while the one number it reports for an effect is already badly wrong for one half of the follow-up.</p>
+<p>The early hazard ratio of 0.199 and late hazard ratio of 1.140 from this trial sit close to the severe end of the dial. Drag the dial there and two things happen together. The 95% interval quoted for the early-period effect contains the true value far less often than the 95% it promises, while the concordance of the model barely moves. A Cox model can keep ranking patients just as well while the one number it reports for an effect is badly wrong for one period of the follow-up.</p>
 </section>
 
 <section class="lesson-step" data-step="8" data-step-type="concept">
 <h2>Three responses to the violation, and what each one gives up</h2>
 
-<p>There are three honest ways to respond once <code>cox.zph()</code> says one hazard ratio will not do, and they are worth comparing side by side.</p>
+<p>Once <code>cox.zph()</code> says one hazard ratio will not do, you have three honest ways to respond. Compare them side by side.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -298,13 +298,13 @@ round(summary(fit_int)$coefficients, 4)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>The first response, <code>strata(period)</code>, lets the baseline hazard differ between the early and late period while still asking for one arm coefficient. It returns -0.515, exactly the pooled coefficient from the first fit, and concordance of 0.616, also unchanged. Stratifying by period fixes nothing here, and there is a reason: every risk set in this split data already sits entirely inside one period or the other, so letting only the baseline hazard move by period has no way to change what a single, assumed-constant arm coefficient estimates.</p>
+<p>The first response, <code>strata(period)</code>, lets the baseline hazard differ between the early and late period while still asking for one arm coefficient. That fit returns -0.515, exactly the pooled coefficient from the first fit, and concordance stays at 0.616. Stratifying by period fixes nothing here because every risk set in this split data already sits entirely inside one period or the other. Letting only the baseline hazard move by period cannot change what a single arm coefficient, assumed constant, estimates.</p>
 
-<div class="callout callout-note"><div class="callout-label">Note</div><div class="callout-body">The output also lists <code>periodlate</code> as NA, and that is not an error. At any single moment in this split data, every patient still being followed is in the early period or the late period together, never a mix, because period is just a label for when the calendar sits, the same for everyone at that instant. <code>coxph()</code> estimates an effect by comparing patients within the same risk set, and a covariate that never varies within any one risk set gives it nothing to compare. That is the same reason stratifying by period left the arm coefficient untouched: period's own effect is already absorbed into which risk set a patient belongs to.</div></div>
+<div class="callout callout-note"><div class="callout-label">Note</div><div class="callout-body">The output also lists <code>periodlate</code> as NA, and that is not an error. <code>coxph()</code> estimates an effect by comparing patients within the same risk set. At any single moment in this split data, every patient still being followed is in the early period or the late period together, never a mix. Period only labels the point in time, which is the same for everyone at that instant, so period never varies within a risk set and gives <code>coxph()</code> nothing to compare. For the same reason, stratifying by period left the arm coefficient untouched: the risk set a patient belongs to already absorbs the effect of period.</div></div>
 
-<p>The second response adds an explicit interaction, <code>arm * period</code>. The interaction term, <code>armdrug:periodlate</code>, comes out at 1.744, a hazard ratio of 5.72, with p = 0.0295. That is a direct, significant test that the arm effect itself changes between the two periods, at the cost of a model with one more term to explain to a reader.</p>
+<p>The second response adds an explicit interaction, <code>arm * period</code>. The interaction term, <code>armdrug:periodlate</code>, comes out at 1.744, a hazard ratio of 5.72, with p = 0.0295. This term tests directly whether the arm effect changes between the two periods, and the result is significant. The price is a model with one more term to explain to a reader.</p>
 
-<p>The third response needs no new model at all: report the two period-specific hazard ratios from the split fits, 0.199 and 1.140, as two separate numbers instead of folding them into one. It is the least elegant of the three on paper and the most honest on the page, since it never pretends a single number was ever describing the whole 36 months.</p>
+<p>The third response needs no new model: report the two period-specific hazard ratios from the split fits, 0.199 and 1.140, as two separate numbers instead of folding them into one. This response is the least elegant of the three on paper and the most honest on the page, because you never pretend that a single number described the whole 36 months.</p>
 </section>
 
 <section class="lesson-step" data-step="9" data-step-type="quiz" data-gate="1">
@@ -316,7 +316,7 @@ round(summary(fit_int)$coefficients, 4)
 <button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">No. Concordance measures how well the model ranks patients by risk, which is a different question from whether one hazard ratio holds constant over the whole follow-up period. cox.zph() already returned p = 0.0092 for that second question, and splitting the follow-up confirmed it: an early hazard ratio of 0.199 against a late hazard ratio of 1.140, two different effects the pooled number of 0.598 averages away.</span></button>
 <button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Yes, because the pooled hazard ratio's own p-value, 0.127, is not significant, which already rules out a real drug effect.</span></button>
 <button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">No, but only because a Schoenfeld residual causes concern only when it turns out negative.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Exactly. A model can rank patients well while still reporting one number for an effect that is really two different numbers, early and late. That gap is what cox.zph() is built to catch.</div><div class="lesson-qfb lesson-qfb-no">A hazard ratio that is constant over time and a model that ranks patients well are two different claims. cox.zph() tests the first directly, and its p-value here, 0.0092, says the hazard ratio is drifting. Splitting the follow-up at month 12 shows exactly how: an early hazard ratio of 0.199 next to a late hazard ratio of 1.140. Concordance and a non-significant pooled p-value do not touch that question, and the sign of a Schoenfeld residual is not what cox.zph() tests either.</div></div>
+<div class="lesson-qfb lesson-qfb-ok">Exactly. A model can rank patients well while still reporting one number for an effect that is two different numbers, early and late. cox.zph() is built to catch that gap.</div><div class="lesson-qfb lesson-qfb-no">A hazard ratio that is constant over time and a model that ranks patients well are two different claims. cox.zph() tests the first directly, and its p-value here, 0.0092, says the hazard ratio is drifting. Splitting the follow-up at month 12 shows how: an early hazard ratio of 0.199 next to a late hazard ratio of 1.140. Concordance and a non-significant pooled p-value do not touch that question, and cox.zph() does not test the sign of a Schoenfeld residual either.</div></div>
 </section>
 </section>
 
@@ -328,7 +328,7 @@ round(summary(fit_int)$coefficients, 4)
 <div class="lesson-tryit" data-check-regex="(?=[\s\S]*coxph[(])(?=[\s\S]*arm\s*[*:]\s*period|[\s\S]*period\s*[*:]\s*arm)"><textarea class="lesson-tryit-input" spellcheck="false"># fit_check should be a Cox fit on d_split, with an outcome of Surv(tstart, time, status)
 # and a formula that includes an arm-by-period interaction, written as arm * period.
 # Two lines: fit the model, then print round(summary(fit_check)$coefficients, 4).
-# Press Check when you have them.</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right. The interaction coefficient on arm:period(late) is 1.744, a hazard ratio of 5.72, with p = 0.0295: the drift between the early and late hazard ratios is itself a real, detectable effect, not just two noisy separate estimates that happen to look different.</span><span class="lesson-tryit-fb lesson-tryit-no">fit_check needs a coxph() call on d_split, with an interaction term between arm and period, written as arm * period or arm:period.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Fit the arm-by-period interaction model and read its interaction coefficient
+# Press Check when you have them.</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right. The interaction coefficient on arm:period(late) is 1.744, a hazard ratio of 5.72, with p = 0.0295. So the drift between the early and late hazard ratios is a real, detectable effect, not two noisy separate estimates that happen to look different.</span><span class="lesson-tryit-fb lesson-tryit-no">fit_check needs a coxph() call on d_split, with an interaction term between arm and period, written as arm * period or arm:period.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Fit the arm-by-period interaction model and read its interaction coefficient
 fit_check &lt;- coxph(Surv(tstart, time, status) ~ arm * period, data = d_split)
 round(summary(fit_check)$coefficients, 4)
 #&gt;                       coef exp(coef) se(coef)       z Pr(&gt;|z|)
@@ -343,7 +343,7 @@ round(summary(fit_check)$coefficients, 4)
 
 <ul>
 
-<li><a href="https://doi.org/10.1093/biomet/69.1.239">Partial residuals for the proportional hazards regression model</a> - Schoenfeld (1982), Biometrika 69(1), 239-241. The original paper defining the Schoenfeld residual used by hand in this lesson.</li>
+<li><a href="https://doi.org/10.1093/biomet/69.1.239">Partial residuals for the proportional hazards regression model</a> - Schoenfeld (1982), Biometrika 69(1), 239-241. The original paper defining the Schoenfeld residual that you computed by hand.</li>
 
 <li><a href="https://doi.org/10.1093/biomet/81.3.515">Proportional hazards tests and diagnostics based on weighted residuals</a> - Grambsch and Therneau (1994), Biometrika 81(3), 515-526. The scaled-residual test behind <code>cox.zph()</code>.</li>
 
@@ -359,11 +359,11 @@ round(summary(fit_check)$coefficients, 4)
 <section class="lesson-step" data-step="12" data-step-type="complete">
 <h2>What this gives you, and what comes next</h2>
 
-<p>A single sentence covers why 0.598 was never the honest answer: it averaged a real early effect, hazard ratio 0.199, against a late period with no effect at all, hazard ratio 1.140, into one number that was not even significant on its own and that <code>cox.zph()</code> flagged at p = 0.0092.</p>
+<p>The pooled hazard ratio of 0.598 was never the honest answer. It averaged a real early effect, hazard ratio 0.199, with a late period that showed no effect, hazard ratio 1.140. The result was one number that was not even significant, and <code>cox.zph()</code> flagged it at p = 0.0092.</p>
 
-<p>Stratifying by period alone did not fix anything, since every risk set already sat inside one period, leaving the arm coefficient exactly where it started. Adding an explicit arm-by-period interaction confirmed the drift was real, p = 0.0295 on the interaction term, and reporting the two period-specific hazard ratios separately covered both halves of the trial honestly instead of averaging them away.</p>
+<p>Stratifying by period alone fixed nothing: every risk set already sat inside one period, so the arm coefficient stayed exactly where it started. An explicit arm-by-period interaction confirmed that the drift was real, with p = 0.0295 on the interaction term. Reporting the two period-specific hazard ratios separately described both periods of the trial honestly instead of averaging them away.</p>
 
-<p>The next lesson takes on a covariate that is not fixed at the start of follow-up at all, one that changes value partway through, like a treatment a patient starts midway, and the row-per-interval layout that handles it correctly.</p>
+<p>Next, you will handle a covariate that is not fixed at the start of follow-up: one that changes value partway through, like a treatment a patient starts midway. You will also learn the row-per-interval layout that handles such a covariate correctly.</p>
 </section>
 
 {% endraw %}

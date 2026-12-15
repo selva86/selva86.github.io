@@ -20,15 +20,15 @@ course_prev: "Randomize-What-You-Can-Block-What-You-Cannot"
 === step === cover
 ## Factorial designs and the split-plot trap
 
-Today let's look at what happens when a study tests two things at once instead of one at a time, and why doing that well turns out to need more care than it looks.
+Today let's understand how to test two factors at once in a factorial design, and how to analyse the results when one factor is harder to change than the other.
 
-Here is the example we will use throughout. A bakery wants to know what makes its cookies spread more on the tray: the oven temperature, Standard at 325F or High at 375F, and the recipe, the Original one or a New one with extra butter.
+Let's say a bakery wants to know what makes its cookies spread more on the tray. It will test two factors: the oven temperature, Standard at 325F or High at 375F, and the recipe, the Original one or a New one with extra butter.
 
-Temperature is awkward to test. Switching the oven from Standard to High and letting it settle again takes about 20 minutes, so a bakery cannot flip it before every single tray. Recipe is nothing like that. A baker can hand the New dough to one tray and the Original dough to the next tray in the very same oven run, with no waiting at all.
+Temperature is awkward to change. Switching the oven from Standard to High and letting it settle again takes about 20 minutes, so a bakery cannot flip it before every tray. Recipe is easy to change. A baker can put the New dough on one tray and the Original dough on the next tray in the same oven run, with no waiting.
 
-That gap, one factor cheap to change tray by tray and the other expensive to change at all, is already a hint that this design is going to need more care than a simple one.
+So recipe is cheap to change tray by tray, and temperature is expensive to change. That difference is your first hint that this design needs more care than a simple one.
 
-Here is the design the bakery is going to run, before baking a single cookie.
+Before baking a single cookie, the bakery lays out the design it is going to run.
 
 ![Eight oven runs, four at Standard and four at High, with one tray of each recipe baked inside every run.](screenshots/Factorial-Designs-and-the-Split-Plot-Trap-cover-design.png)
 
@@ -52,12 +52,12 @@ ggplot(trays, aes(x = Run, y = Recipe, color = Recipe)) +
   theme_minimal()
 ```
 
-Every tray in this design already carries one level of each factor, before a single cookie has even gone into the oven. That pairing, both factors crossed on the very same trays, is what makes testing them together worth more than testing them apart.
+Every tray in this design already has one level of each factor before any cookie goes into the oven. Because both factors are crossed on the same trays, testing them together is worth more than testing them apart.
 
 === step === concept
 ## Why one factorial experiment beats two separate ones
 
-Before looking at a single measured cookie, it's worth asking why the bakery would bother testing both factors at once instead of running two separate, simpler experiments.
+Why would the bakery test both factors at once, when it could run two separate, simpler experiments?
 
 Suppose the bakery settles on 4 replicate trays for every combination it tests. For the factorial design, that means 4 trays times the 2x2 = 4 combinations of temperature and recipe, 16 trays total.
 
@@ -77,18 +77,18 @@ print(c(factorial = trays_factorial, two_separate_tests = trays_two_separate_tes
 #>                 16                  32 
 ```
 
-Those same 16 trays still compare 8 High trays against 8 Standard trays for temperature's main effect, because every tray serves both factors at once: each of the 4 Standard-run trays carries Original or New, and so does each of the 4 High-run trays, for 8 trays on each side.
+Those 16 trays still compare 8 High trays against 8 Standard trays for temperature's main effect, because every tray serves both factors at once. Each of the 4 Standard-run trays carries Original or New, and so does each of the 4 High-run trays, for 8 trays on each side.
 
-Now suppose the bakery tests the factors one at a time instead. Matching that same 8-versus-8 precision on temperature alone needs 16 trays. Matching it again on recipe alone, holding temperature fixed, needs another 16. Testing them apart costs 32 trays for the exact same precision on each factor that the factorial design got from 16.
+Now suppose the bakery tests the factors one at a time instead. To match that 8-versus-8 precision on temperature alone, it needs 16 trays. To match it again on recipe alone, holding temperature fixed, it needs another 16. So testing the factors apart costs 32 trays for the precision on each factor that the factorial design got from 16.
 
-That extra efficiency has a name, hidden replication. Every tray in the factorial design works for the temperature comparison and the recipe comparison at the same time, which is why 16 trays buy as much precision on each factor as 32 would buying them one at a time.
+That extra efficiency has a name, hidden replication: every tray in the factorial design works for the temperature comparison and the recipe comparison at the same time.
 
-There is a second reason the one-factor-at-a-time test can never catch up, no matter how many trays it gets. It never bakes the New recipe at High temperature, so it can never tell whether temperature changes how much the New recipe spreads. That question needs both factors crossed in the same design. It is called an interaction.
+There is a second reason testing one factor at a time can never catch up, no matter how many trays the bakery uses. Those separate tests never bake the New recipe at High temperature, so they can never tell whether temperature changes how much the New recipe spreads. That question is about an interaction, and only a design that crosses both factors can answer it.
 
 === step === concept
 ## Reading an interaction from cell means
 
-Here is what the bakery actually measured: every tray's cookie spread, in centimeters, once all 16 trays came out of the oven.
+The bakery measured the cookie spread on each tray, in centimeters, once all 16 trays came out of the oven.
 
 ```r
 # Measure the spread each of the 16 trays actually produced
@@ -123,17 +123,15 @@ cell_means[order(cell_means$Temp, cell_means$Recipe), ]
 #> 4     High      New   7.35
 ```
 
-Standard/Original trays spread to 5.73 cm on average, and Standard/New trays spread to 6.25 cm. That's a 0.52 cm bump from switching to the New recipe, if the oven stays at Standard temperature.
+At Standard temperature, switching to the New recipe takes the average spread from 5.73 cm to 6.25 cm, a 0.52 cm bump. At High temperature, the same switch takes the average from 5.99 cm to 7.35 cm, a 1.36 cm bump.
 
-At High temperature, Original trays spread to 5.99 cm and New trays spread to 7.35 cm, a 1.36 cm bump from that same recipe switch.
+The New recipe adds spread at both temperatures, but it adds far more at High than at Standard. That is what statisticians call an interaction: the effect of one factor, recipe, depends on the level of the other factor, temperature. If the two did not interact, the New recipe would have added roughly the same bump at both temperatures.
 
-The New recipe always adds spread, but it adds far more of it at High temperature than at Standard. That is what statisticians call an interaction: the effect of one factor, recipe, depends on the level of the other factor, temperature. If the two did not interact, New would have added roughly the same bump at both temperatures.
-
-Here are all 16 trays plotted together, and then split one chart per temperature so the two recipe gaps sit side by side.
+The plot below shows all 16 trays together, then split into one chart per temperature so you can compare the two recipe gaps side by side.
 
 ::widget facet-grid {"data":[{"x":0.012,"y":5.88,"facet":"Standard"},{"x":0.946,"y":6.18,"facet":"Standard"},{"x":0.026,"y":5.6,"facet":"Standard"},{"x":1.069,"y":6.04,"facet":"Standard"},{"x":0.005,"y":5.02,"facet":"Standard"},{"x":1.065,"y":5.8,"facet":"Standard"},{"x":0.024,"y":6.43,"facet":"Standard"},{"x":0.971,"y":6.99,"facet":"Standard"},{"x":-0.02,"y":6.83,"facet":"High"},{"x":0.955,"y":8.14,"facet":"High"},{"x":0.007,"y":5.75,"facet":"High"},{"x":1.001,"y":7.21,"facet":"High"},{"x":-0.043,"y":6.17,"facet":"High"},{"x":1.019,"y":6.89,"facet":"High"},{"x":0.026,"y":5.22,"facet":"High"},{"x":1.02,"y":7.15,"facet":"High"}],"geom":"point","x":"recipe code","y":"spread in cm","facetVar":"Temp"}
 
-In the combined chart, the New recipe's points already sit a little higher than Original's. Split by temperature, the High panel shows a clearly bigger gap between the two recipes than the Standard panel does, the same interaction the cell means already showed in numbers.
+In the combined chart, the New recipe's points already sit a little higher than Original's. Once you split by temperature, the gap between the two recipes is clearly bigger in the High panel than in the Standard panel. That is the interaction you just read from the cell means.
 
 === step === quiz
 ## Quick check: reading an interaction from cell means
@@ -142,17 +140,17 @@ The bakery's four cell means: Standard/Original 5.73 cm, Standard/New 6.25 cm, H
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - New recipe always spreads more regardless of temperature, so the exact size of the gap at each temperature does not matter. ::no
-- Recipe's effect on spread depends on temperature: a small bump at Standard and a much bigger one at High. That dependence is what statisticians call an interaction. ::ok Right. If recipe and temperature did not interact, New would have added roughly the same bump at both temperatures. Here it adds 0.52 cm at Standard and 1.36 cm at High, so recipe's own effect changes size depending on which temperature the oven was running at.
-- Temperature has no effect on spread, since Original's spread barely moves between temperatures. ::no Temperature does have its own effect, visible in the Original trays alone, 5.73 cm at Standard against 5.99 cm at High. The real story here is an interaction: recipe's own bump in spread is not one fixed number, it depends on which temperature the oven was running at.
+- Recipe's effect on spread depends on temperature: a small bump at Standard and a much bigger one at High. That dependence is what statisticians call an interaction. ::ok Right. If recipe and temperature did not interact, New would have added roughly the same bump at both temperatures. Here it adds 0.52 cm at Standard and 1.36 cm at High, so the size of the recipe effect depends on the oven temperature.
+- Temperature has no effect on spread, since Original's spread barely moves between temperatures. ::no The two gaps show an interaction: the bump from the New recipe is not one fixed number, because it depends on the oven temperature. Temperature also has an effect, which you can see in the Original trays alone: 5.73 cm at Standard against 5.99 cm at High.
 
 === step === concept
 ## What makes a factor hard to change, and why that forces a split-plot
 
-Temperature and recipe got onto these 16 trays in very different ways, and that difference has a name.
+The bakery assigned temperature and recipe to these 16 trays in two different ways, and each way has a name.
 
-Temperature is set once per oven run. The bakery ran the oven 8 times total, 4 runs at Standard and 4 at High, and every tray baked in that run shares whatever temperature the oven happened to be at. An oven run is what statisticians call the whole plot, the bigger experimental unit that one level of the hard-to-change factor gets assigned to.
+The bakery sets temperature once per oven run. It ran the oven 8 times total, 4 runs at Standard and 4 at High, and every tray baked in a run shares the temperature of that run. Statisticians call an oven run the whole plot: the bigger experimental unit that gets one level of the hard-to-change factor.
 
-Recipe is set once per tray. Inside a single oven run, one tray gets the Original dough and the other gets the New dough. A tray is the subplot, the smaller unit nested inside the whole plot, where the easy-to-change factor gets assigned.
+The bakery sets recipe once per tray. Inside a single oven run, one tray gets the Original dough and the other gets the New dough. A tray is the subplot, the smaller unit nested inside the whole plot, where the easy-to-change factor gets assigned.
 
 Here are all 16 trays, grouped by the oven run that produced them.
 
@@ -182,14 +180,14 @@ Every pair of rows sharing a Run number also shares a Temp value. That's whole-p
 
 This split matters because it creates two separate sources of random noise. Run-to-run noise, called whole-plot error, comes from everything that varies from one oven run to the next: a slightly different oven calibration, a slightly different ambient humidity, the exact way the oven behaved during its 20 minutes of restabilizing. Tray-to-tray noise within the same run, called subplot error, comes from smaller things, like exact dough placement or a slightly uneven spot on the same rack.
 
-In this bakery's data, whole-plot error has a standard deviation of 0.5 cm and subplot error has a standard deviation of 0.25 cm, half as much. That's typical. A whole oven run picks up more ways to go wrong than two trays baked side by side in the same run ever will.
+In this bakery's data, whole-plot error has a standard deviation of 0.5 cm and subplot error has a standard deviation of 0.25 cm, half as much. That's typical, because more can go wrong from one oven run to the next than between two trays baked side by side in the same run.
 
-So this design produces two different error terms, and a correct analysis has to test each factor against the right one. That is the split-plot structure.
+So this split-plot design produces two different error terms, and a correct analysis has to test each factor against the right one.
 
 === step === concept
 ## The trap: the same data, two analyses, two different answers for temperature
 
-Fit the obvious analysis first, the one that ignores all of that whole-plot and subplot structure and throws temperature, recipe and their interaction into one plain factorial ANOVA. Then fit the correct one, which tells `aov()` to split the error into the whole-plot term with `Error(Run)` and the subplot term left over.
+First fit the naive analysis. It is a plain factorial ANOVA of temperature, recipe and their interaction, and it ignores the whole-plot and subplot structure. Then fit the correct analysis, where `Error(Run)` tells `aov()` to separate the whole-plot error from the subplot error that is left over.
 
 ```r
 # Fit the same 16 trays two ways: a plain factorial, then the correct split-plot
@@ -222,13 +220,13 @@ summary(correct_fit)
 
 Read the naive analysis first. Temp comes back with F = 5.35 and p = 0.039, comfortably under the usual 0.05 cutoff. By this analysis, temperature's effect on spread looks statistically significant.
 
-Now look inside the `Error: Run` block of the correct analysis. Temp gets F = 2.99 and p = 0.134. The exact same data, analysed correctly, says temperature is not significant.
+Now look inside the `Error: Run` block of the correct analysis. Temp gets F = 2.99 and p = 0.134. The same data, analysed correctly, says temperature is not significant.
 
-What changed is only the denominator. The naive analysis divides temperature's effect by one pooled error term built from all 12 leftover degrees of freedom, mean square 0.343. The correct analysis divides it by the whole-plot error alone, mean square 0.6135 on 6 degrees of freedom, nearly twice as large. Temperature was only ever tested on 8 oven runs, 4 per level, not on 16 trays, and the correct error term reflects that smaller effective sample size.
+Only the denominator changed. The naive analysis divides temperature's effect by one pooled error term built from all 12 leftover degrees of freedom, mean square 0.343. The correct analysis divides the same effect by the whole-plot error alone, mean square 0.6135 on 6 degrees of freedom, nearly twice as large. The bakery tested temperature on only 8 oven runs, 4 per level, not on 16 trays, and the correct error term reflects that smaller effective sample size.
 
-The mistake runs the other way for recipe and its interaction with temperature. Both belong to the subplot error, mean square 0.073 on 6 degrees of freedom, far smaller than the naive analysis's pooled 0.343. The naive analysis gives the interaction F = 2.03, p = 0.179, not significant, while the correct analysis gives it F = 9.61, p = 0.021, significant. One pooled error term was too small for temperature and too big for the interaction, both at the same time.
+The mistake runs the other way for recipe and its interaction with temperature. The correct analysis tests both against the subplot error, mean square 0.073 on 6 degrees of freedom, far smaller than the naive analysis's pooled 0.343. The naive analysis gives the interaction F = 2.03, p = 0.179, not significant, while the correct analysis gives it F = 9.61, p = 0.021, significant. So the same pooled error term was too small for temperature and too big for the interaction.
 
-That is one dataset. To check it isn't just an unlucky draw, simulate the same 16-tray design 1000 times with temperature, recipe and the interaction all set to exactly zero, so any analysis that rejects the null hypothesis here is simply wrong.
+That is one dataset. To check that it is not just an unlucky draw, simulate the same 16-tray design 1000 times with the temperature, recipe and interaction effects all set to zero. Any analysis that rejects the null hypothesis in this simulation is wrong.
 
 ```r
 # Simulate the same design 1000 times under a true null, and compare the two analyses
@@ -263,37 +261,37 @@ round(100 * c(naive = mean(naive_reject), correct = mean(correct_reject)), 1)
 #>    13.4     5.5 
 ```
 
-Out of 1000 simulated experiments where nothing was really going on, the naive analysis called temperature significant 13.4% of the time. It should have done that about 5% of the time, the usual false-positive rate for a 0.05 cutoff. The correct split-plot analysis called it significant only 5.5% of the time, right where it should be.
+Across the 1000 simulated experiments with no true effect, the naive analysis called temperature significant 13.4% of the time. It should have done that about 5% of the time, the usual false-positive rate for a 0.05 cutoff. The correct split-plot analysis called temperature significant only 5.5% of the time, right where it should be.
 
-A naive factorial ANOVA on a split-plot design does not just get one p-value wrong by chance. It is wrong in a predictable direction, every time, because it tests the hard-to-change factor against the wrong error term.
+A naive factorial ANOVA on a split-plot design is not just unlucky on one p-value. It errs in a predictable direction, every time, because it tests the hard-to-change factor against the wrong error term.
 
 === step === widget
 ## The intraclass correlation sets how much the two error terms disagree
 
-The size of the gap between the naive and the correct analysis is not random. It is set by one number: how much of the total noise sits between oven runs rather than between trays within the same run. Statisticians call that the intraclass correlation.
+One number sets how far apart the naive and the correct analysis land: the share of the total noise that sits between oven runs rather than between trays within the same run. Statisticians call that share the intraclass correlation.
 
-For this bakery, whole-plot variance is 0.5 squared, 0.25, and subplot variance is 0.25 squared, 0.0625. The intraclass correlation is the whole-plot share of the total: 0.25 divided by (0.25 + 0.0625), which is 0.8. Eighty percent of the total noise in a tray's spread comes from which oven run it was baked in, not from the tray itself.
+For this bakery, whole-plot variance is 0.5 squared, 0.25, and subplot variance is 0.25 squared, 0.0625. The intraclass correlation is the whole-plot share of the total: 0.25 divided by (0.25 + 0.0625), which is 0.8. Eighty percent of the total noise in a tray's spread comes from the oven run it was baked in, not from the tray itself.
 
-The widget below runs the same comparison this lesson has been building, but lets you drag that intraclass correlation up from 0 and watch four different standard errors for the same effect pull apart. Its "cluster" is this lesson's oven run and its "observation" is a tray, the same whole-plot and subplot pairing the bakery's design already uses.
+The widget below runs the same comparison with the intraclass correlation on a dial, so you can watch four different standard errors for one effect pull apart as the dial rises from 0. In the widget, a "cluster" is an oven run and an "observation" is a tray, the same whole-plot and subplot pairing as in the bakery's design.
 
 ::widget cluster-icc-sim {"k": 8, "m": 2, "tau": 0.9, "iccMax": 0.8, "levels": 11, "start": 0, "sims": 3000, "seed": 412}
 
-At an intraclass correlation of 0 there is nothing to correct for, so every standard error agrees. Drag the dial up toward 0.8, this bakery's own value, and the ordinary and robust standard errors stay flat and wrong while the cluster-aware ones climb to match the truth. The further the dial moves, the more a naive analysis understates how uncertain the hard-to-change factor's effect really is.
+At an intraclass correlation of 0 there is nothing to correct for, so every standard error agrees. Drag the dial up toward 0.8, the bakery's value, and the ordinary and robust standard errors stay flat and wrong while the cluster-aware ones climb to match the truth. The further you move the dial, the more a naive analysis understates the uncertainty in the effect of the hard-to-change factor.
 
 === step === quiz
 ## Quiz: which error term is right
 
-Suppose a different bakery runs the exact same oven-run and tray design, 8 runs of 2 trays each, and gets a naive p-value for temperature that looks promising. Which analysis actually gives temperature's effect the right standard error?
+Suppose a different bakery runs the same oven-run and tray design, 8 runs of 2 trays each, and gets a promising naive p-value for temperature. Which analysis gives the effect of temperature the right standard error?
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "advanced"}
 - A plain aov(spread ~ Temp * Recipe, data = trays), since it fits every row of the data and nothing is left out. ::no
-- aov(spread ~ Temp * Recipe + Error(Run), data = trays), so temperature's effect is tested against the whole-plot error instead of one error term pooled across every row. ::ok Right. Temperature only ever changed between oven runs, so its effect has to be judged against how much oven runs vary from each other, not against how much individual trays vary within the same run.
-- It does not matter which call you use, since both give the same p-value for temperature here. ::no They do not agree, and they are not supposed to. This lesson's own 16 trays gave the pooled analysis p = 0.039 for temperature and the split-plot analysis p = 0.134, because the pooled analysis tests temperature against an error term built mostly out of tray-to-tray noise instead of the bigger run-to-run noise it actually varied with.
+- aov(spread ~ Temp * Recipe + Error(Run), data = trays), so temperature's effect is tested against the whole-plot error instead of one error term pooled across every row. ::ok Right. Temperature changed only between oven runs, so you have to judge its effect against how much oven runs vary from each other, not against how much trays vary within the same run.
+- It does not matter which call you use, since both give the same p-value for temperature here. ::no On the 16 cookie trays, the pooled analysis gave temperature p = 0.039 and the split-plot analysis gave p = 0.134, so the two calls do not agree, and they are not supposed to. The pooled analysis tests temperature against an error term built mostly out of tray-to-tray noise, instead of the bigger run-to-run noise that temperature varied with.
 
 === step === tryit
 ## Your turn: write the split-plot formula
 
-The 16-row `trays` data frame, spread column and all, is still sitting in memory. Fill in the blank so this call analyses it as the split-plot design it actually is, rather than as a plain factorial.
+The 16-row `trays` data frame, spread column included, is still in memory. Fill in the blank so this call analyses the trays as a split-plot design rather than a plain factorial.
 
 ```r
 # Analyse the 16 trays with the correct split-plot structure
@@ -302,7 +300,7 @@ summary(aov(spread ~ Temp * Recipe + ____, data = trays))
 
 Press Check when you have it.
 
-::check {"regex": "Error\\s*[(]\\s*Run\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right. Error(Run) tells aov() that Run is the whole-plot unit, so Temp gets tested against run-to-run variation while Recipe and the interaction get tested against the smaller tray-to-tray variation within a run.", "no": "Add Error(Run) after Temp * Recipe. Run is the whole-plot unit temperature was actually assigned to, so it needs its own error term separate from the trays."}
+::check {"regex": "Error\\s*[(]\\s*Run\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right. Error(Run) tells aov() that Run is the whole-plot unit. So aov() tests Temp against run-to-run variation, and tests Recipe and the interaction against the smaller tray-to-tray variation within a run.", "no": "Add Error(Run) after Temp * Recipe. The bakery assigned temperature to whole runs, so Run is the whole-plot unit and needs an error term separate from the trays."}
 ::solution
 ```r
 # Analyse the 16 trays with the correct split-plot structure
@@ -329,17 +327,17 @@ summary(aov(spread ~ Temp * Recipe + Error(Run), data = trays))
 - [Design and Analysis of Experiments, 10th edition](https://www.wiley.com/en-us/Design+and+Analysis+of+Experiments%2C+10th+Edition-p-9781119722106) - Montgomery, D.C. (2019), Wiley. The standard text covering both factorial and split-plot designs.
 - [Statistics for Experimenters: Design, Innovation, and Discovery, 2nd edition](https://www.wiley-vch.de/de/fachgebiete/mathematik-und-statistik/statistics-for-experimenters-978-0-471-71813-0) - Box, G.E.P., Hunter, W.G. and Hunter, J.S. (2005), Wiley. The hidden-replication argument for factorial design.
 - [The Design and Analysis of Factorial Experiments](https://repository.rothamsted.ac.uk/id/eprint/31748) - Yates, F. (1937), Imperial Bureau of Soil Science, Technical Communication No. 35. The original agricultural split-plot structure.
-- [aov: Fit an Analysis of Variance Model](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/aov.html) - R Core Team, the documentation for aov() and the Error() term used throughout this lesson.
+- [aov: Fit an Analysis of Variance Model](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/aov.html) - R Core Team, the documentation for aov() and the Error() term.
 
 === step === complete
 ## What a split-plot buys you, and what it costs
 
-Two results carry this whole lesson, and they are worth holding onto past this one bakery.
+Two results are worth holding onto past this one bakery.
 
-One factorial experiment answers two questions, and sees how they interact, for close to the price of testing one question twice. Sixteen trays here did the work that would have taken 32 trays run one factor at a time, and the one-at-a-time version could never have shown that the New recipe's extra spread depends on temperature at all.
+One factorial experiment answers two questions, and shows how they interact, for close to the price of testing one question twice. Sixteen trays here did the work that would have taken 32 trays run one factor at a time. And the one-at-a-time version could never have shown that the New recipe's extra spread depends on temperature.
 
-A split-plot design, which shows up any time one factor is harder to change than another, hands over two different error terms whether you ask for them or not. Analyse it as a plain factorial and you borrow the wrong error term for at least one factor, usually the hard-to-change one, and that factor's p-value cannot be trusted no matter how carefully the rest of the analysis was done.
+You get a split-plot design any time one factor is harder to change than another, and it hands you two different error terms whether you ask for them or not. If you analyse it as a plain factorial, you borrow the wrong error term for at least one factor, usually the hard-to-change one. Then you cannot trust that factor's p-value, no matter how carefully you did everything else.
 
-Next time an ANOVA table crosses your desk, it's worth asking one question before trusting any of its p-values: was every factor actually easy to change on every single row, or did one of them come from a bigger, harder-to-change unit?
+The next time an ANOVA table crosses your desk, ask one question before you trust any of its p-values: was every factor easy to change from one row to the next, or did one of them come from a bigger, harder-to-change unit?
 
-Next: turning this same approach, simulating a study many times and counting what happens, toward a different question: how many runs a study actually needs before you ever collect a single row.
+Next, you will use the same approach, simulating a study many times and counting what happens, on a different question: how many runs a study needs before you collect a single row.

@@ -20,22 +20,22 @@ course_prev: "Generalized-Additive-Models-One-Smooth-at-a-Time"
 === step === cover
 ## Choosing how wiggly is too wiggly
 
-Today let's understand what actually decides how wiggly a fitted curve should be, when that decision is left to a rule instead of your own eye.
+Today let's understand how a rule, instead of your eye, decides how wiggly a fitted curve should be.
 
-Here is the running example for this lesson. A ride-hailing app recorded the pickup wait time, in minutes, for 400 rides spread across one week, against the hour of day each ride happened, 0 to 24. Underneath the noise, the true wait time has a baseline of about 5 minutes, with two real rush-hour bumps, one near 8am and one near 6pm, each adding about 9 minutes, so wait climbs to around 14 minutes right at the two peaks.
+A ride-hailing app recorded the pickup wait time, in minutes, for 400 rides spread across one week, against the hour of day each ride happened, 0 to 24. Underneath the noise, the true wait time has a baseline of about 5 minutes and two real rush-hour bumps, one near 8am and one near 6pm. Each bump adds about 9 minutes, so the wait climbs to around 14 minutes right at the two peaks.
 
 Now suppose two people each draw a curve through that scatter by eye. One of them draws something close to a straight, gently rising line. The other draws something that bends sharply around almost every point. Both could defend their choice. Neither has a number to back it up.
 
-The widget below is not drawn from today's 400 rides. It uses its own small built-in example, a wavy curve with noise on top, but the question it lets you play with is exactly the one this lesson is about: how far should a fitted curve be allowed to bend?
+The widget below does not use today's 400 rides. It has a small built-in example, a wavy curve with noise on top, but you can play with the same question: how far should a fitted curve be allowed to bend?
 
 ::widget spline-smoother {}
 
-Drag the slider all the way to one end, then the other. At one end the fit barely leaves a straight line. At the other it bends enough to chase every little zigzag in the points, including the noise. You have just made, by eye, the same two choices that opened this lesson, and the rest of it is about replacing that guess with a number.
+Drag the slider all the way to one end, then the other. At one end the fit barely leaves a straight line. At the other it bends enough to chase every little zigzag in the points, including the noise. You have just made, by eye, the same two choices those two people made. Now you will replace that guess with a number.
 
 === step === concept
 ## Why wiggliness cannot be chosen by eye
 
-Let's see that same tension on the app's own numbers. Here are all 400 rides, with two very different curves fitted through them: one stiff, one wiggly, both chosen to sit at opposite extremes of how much a curve is allowed to bend.
+Let's see the same tension on the app's numbers. The code below fits two very different curves through all 400 rides, one stiff and one wiggly, at opposite extremes of how much a curve is allowed to bend.
 
 ```r
 # Fit two very different curves through the same 400 rides, one stiff and one wiggly
@@ -66,26 +66,26 @@ ggplot(rides, aes(hour, wait)) +
   scale_linetype_manual(values = c(stiff = "solid", wiggly = "solid", true = "dashed"))
 ```
 
-Look at the stiff, blue curve first. Across the whole 24 hours it only rises from about 6.2 minutes to about 8.3 minutes. At hour 8 it sits near 7.5, and at hour 18 near 8.2, nowhere close to the real 14-minute peaks. It smooths both rush hours away completely, and in exchange it overshoots the quiet stretches instead, reading closer to 8 minutes where the true wait is only about 5.
+Look at the stiff, blue curve first. Across the whole 24 hours it only rises from about 6.2 minutes to about 8.3 minutes. At hour 8 it sits near 7.5, and at hour 18 near 8.2, nowhere close to the real 14-minute peaks. The stiff curve smooths both rush hours away completely. It also overshoots the quiet stretches, reading closer to 8 minutes where the true wait is only about 5.
 
-Now look at the orange, wiggly curve. Between the two rush hours it does not sit still. It rises and dips in small zigzags from ride to ride, tracking individual noisy points rather than the one smooth shape those points actually came from. It still finds both peaks, but it is paying for that by also chasing noise it should be ignoring.
+Now look at the orange, wiggly curve. Between the two rush hours, it rises and dips in small zigzags from ride to ride. It tracks individual noisy points instead of the one smooth shape those points came from. It still finds both peaks, but it pays for that by also chasing noise it should ignore.
 
-So which one is right? By eye, you could defend either: the stiff one looks calmer, the wiggly one looks like it tries harder to fit the data. That is exactly the problem. Eyeballing a curve gives different people different answers, and neither answer comes with a number attached to say how good it actually is. The next step writes down the number that both curves are secretly being judged against.
+So which one is right? By eye, you could defend either curve: the stiff one looks calmer, and the wiggly one looks like it tries harder to fit the data. That is exactly the problem. Eyeballing a curve gives different people different answers, and neither answer comes with a number that says how good it is. Let's write down the number that both curves are judged against.
 
 === step === concept
 ## The penalized objective a GAM actually minimizes
 
-A GAM does not pick its curve by eye. It picks the curve, out of everything the data could support, that makes one specific quantity as small as possible.
+A GAM does not pick its curve by eye. Out of all the curves the data could support, it picks the one that makes a specific quantity as small as possible.
 
 \[ \text{RSS}(f) + \lambda \int f''(x)^2\, dx \]
 
-Read it in two pieces. **RSS(f)**, the residual sum of squares, is the fit's distance from the data: take every one of the 400 rides, subtract the curve's own predicted wait time from the ride's actual wait time, square that gap, and add up all 400 squares. The smaller RSS is, the closer the curve passes to the actual points.
+Read it in two pieces. **RSS(f)**, the residual sum of squares, is the fit's distance from the data: take each of the 400 rides, subtract the curve's predicted wait time from the ride's actual wait time, square that gap, and add up all 400 squares. The smaller the RSS, the closer the curve passes to the points.
 
-The second piece, \( \int f''(x)^2\, dx \), is the curve's **roughness**. \( f''(x) \) is the curve's second derivative, how sharply it is bending at each point along the hour axis. Squaring it and adding it up across the whole range gives one number for how much total curvature the whole fit contains: a straight line scores exactly 0, and a curve that zigzags through every point scores something large.
+The second piece, \( \int f''(x)^2\, dx \), is the curve's **roughness**. \( f''(x) \) is the curve's second derivative, which tells you how sharply the curve is bending at each point along the hour axis. Square the second derivative and add it up across the whole range, and you get one number for the total curvature in the fit: a straight line scores exactly 0, and a curve that zigzags through every point scores something large.
 
-\( \lambda \) is the **penalty weight** that decides how much that roughness is allowed to cost. Push \( \lambda \) toward infinity and the roughness term dominates, so the fit is forced toward a straight line no matter what RSS says. Set \( \lambda \) to 0 and the roughness term vanishes, so the fit is free to curve as much as it likes to drive RSS down, even if that means interpolating the noise.
+\( \lambda \) is the **penalty weight** that decides how much that roughness costs. Push \( \lambda \) toward infinity and the roughness term dominates, so the penalty forces the fit toward a straight line no matter what RSS says. Set \( \lambda \) to 0 and the roughness term vanishes, so the fit is free to curve as much as it likes to drive RSS down, even if that means interpolating the noise.
 
-Here is that formula on the two fits from the last step: RSS stands in for how well each one tracks the 400 wait times, and a numeric roughness measure, the summed squared second differences of the fitted curve, stands in for the integral.
+Now compute both pieces for the stiff and wiggly fits. RSS measures how well each fit tracks the 400 wait times. In place of the integral, the code uses a numeric roughness measure, the summed squared second differences of the fitted curve.
 
 ```r
 # Compute RSS and a roughness measure for the stiff and wiggly fits
@@ -104,29 +104,33 @@ round(c(roughness_stiff = roughness(fit_stiff), roughness_wiggly = roughness(fit
 #>           0.0293          10.7907 
 ```
 
-Now the trade-off has numbers on it. The stiff fit's roughness, 0.0293, is almost nothing, basically a straight line, but its RSS, 5172.8, is the worst of the two by a wide margin. The wiggly fit flips that completely: its roughness, 10.7907, is about 368 times larger, but its RSS, 1218.0, is the smallest.
+Now the trade-off has numbers on it. The stiff fit's roughness is 0.0293, almost nothing, so the fit is basically a straight line. But its RSS of 5172.8 is the worse of the two by a wide margin. The wiggly fit flips that completely: its roughness of 10.7907 is about 368 times larger, but its RSS of 1218.0 is the smaller of the two.
 
-Neither fit wins on both counts, and that is exactly the point. Picking the curve with the lowest RSS alone would always hand you the wiggliest fit available, since nothing stops it from chasing every point. Picking the lowest roughness alone would always hand you a straight line. The formula above adds the two together, weighted by \( \lambda \), so the right amount of wiggle is whichever value of \( \lambda \) makes that sum smallest, not whichever extreme wins a single term.
+Neither fit wins on both counts, and that is exactly the point. If you pick a curve on RSS alone, you always get the wiggliest fit available, because nothing stops that fit from chasing every point. If you pick on roughness alone, you always get a straight line. The formula above adds the two together, weighted by \( \lambda \), so the right amount of wiggle is whichever value of \( \lambda \) makes that sum smallest, not whichever extreme wins a single term.
 
 === step === widget
 ## Turning the smoothness dial by hand
 
-The widget below is the same one from the cover, back for a hands-on pass at \( \lambda \) itself. Its own slider is labelled basis size k, but here it is standing in for the penalty: sliding it one way does the same job as raising \( \lambda \), stiffening the fit toward a line, and sliding it the other way does the same job as lowering \( \lambda \) toward 0, loosening the fit until it is free to interpolate.
+Now try \( \lambda \) by hand, using the same widget you dragged at the start. The slider is labelled basis size k, but here it stands in for the penalty. Slide it one way and you do the same job as raising \( \lambda \): the fit stiffens toward a line. Slide it the other way and you do the same job as lowering \( \lambda \) toward 0: the fit loosens until it is free to interpolate.
 
-It is still running on its own small built-in example, not today's 400 rides. Its x-axis plays the role hour of day plays here, and its y-axis plays the role wait time does.
+The widget still runs on its small built-in example, not today's 400 rides. Read its x-axis as hour of day and its y-axis as wait time.
 
 ::widget spline-smoother {}
 
-Push the slider to its stiffest end and you get something close to last step's stiff fit: low roughness, high RSS. Push it to its most flexible end and you get something close to the wiggly fit: low RSS, high roughness. Somewhere in between sits a fit that neither extreme reached on its own, tracking the curve's real shape without chasing its noise.
+Push the slider to its stiffest end and you get something close to the stiff fit: low roughness, high RSS. Push it to its most flexible end and you get something close to the wiggly fit: low RSS, high roughness. Somewhere in between you will find a fit that neither extreme reached, one that tracks the real shape of the curve without chasing the noise.
 
-You just found that middle ground by hand, by dragging a slider and judging the result with your own eye again. A GAM does not get a slider or an eye. What it has instead is a criterion that searches for that same middle ground on its own, which is exactly what the next step computes.
+You just found that middle ground by hand, by dragging a slider and judging the result by eye again. A GAM has no slider and no eye. Instead, it has a criterion that searches for the same middle ground automatically. Let's compute that criterion next.
 
 === step === concept
 ## GCV and REML, plotted against the penalty
 
-Before searching for the right \( \lambda \), a GAM needs a ceiling on how wiggly the curve is even allowed to become. That ceiling is called the **basis dimension**, k: it sets how many basis functions the curve is built from, and however small \( \lambda \) gets, the fit can never bend more than k - 1 of those functions allow. Setting k = 20 here gives the curve up to 19 effective bends to spend, plenty of room above the two real rush-hour bumps.
+Before a GAM searches for the right \( \lambda \), it needs a ceiling on how wiggly the curve may become. That ceiling is called the **basis dimension**, k. It sets how many basis functions the curve is built from. However small \( \lambda \) gets, the fit can never bend more than k - 1 of those functions allow. With k = 20, the curve gets up to 19 effective bends to spend, plenty of room above the two real rush-hour bumps.
 
-With that ceiling fixed, mgcv can search for the \( \lambda \) that minimizes the penalized objective from two steps back. It does that search by scoring a grid of fixed \( \lambda \) values two different ways: **generalized cross-validation (GCV)**, which estimates how well a fit would predict a wait time it had not seen, built entirely from the training residuals and a correction for how many effective parameters the fit spent; and **REML**, restricted maximum likelihood, which treats \( \lambda \) itself as something to estimate, the same way you would estimate a variance, and scores how well a given \( \lambda \) explains the data once the curve's own coefficients are accounted for. Both scores are computed from the training fit alone.
+With that ceiling fixed, mgcv can search for the \( \lambda \) that minimizes the penalized objective. To see that search, the code below scores a grid of fixed \( \lambda \) values two different ways.
+
+The first score is **generalized cross-validation (GCV)**, which estimates how well a fit would predict a wait time it had not seen. GCV is built entirely from the training residuals and a correction for how many effective parameters the fit spent.
+
+The second is **REML**, restricted maximum likelihood. REML treats \( \lambda \) itself as something to estimate, the same way you would estimate a variance. It scores how well a given \( \lambda \) explains the data once the curve's coefficients are accounted for. Both scores are computed from the training fit alone.
 
 ```r
 # Score a grid of fixed penalty values two ways: GCV and REML
@@ -159,9 +163,9 @@ ggplot(scores, aes(sp, score)) +
   facet_wrap(~criterion, scales = "free_y")
 ```
 
-Each panel traces a shallow U: the score is high when \( \lambda \) is tiny (an almost unpenalized, overfit curve), high again when \( \lambda \) is huge (an almost straight line), and lowest somewhere in between. The orange point marks each one's own minimum.
+Each panel traces a shallow U: the score is high when \( \lambda \) is tiny (an almost unpenalized, overfit curve), high again when \( \lambda \) is huge (an almost straight line), and lowest somewhere in between. The orange point marks the minimum in each panel.
 
-Now fit the same curve without fixing \( \lambda \) at all, and let mgcv search for it under each criterion on its own.
+Now fit the same curve without fixing \( \lambda \) at all, and let mgcv search for \( \lambda \) under each criterion.
 
 ```r
 # Let mgcv search for its own penalty under each criterion
@@ -179,18 +183,18 @@ data.frame(
 #> 2      REML    0.0018 828.621 15.325
 ```
 
-Compare those chosen penalties against the grid's own minima: 0.0028 for GCV, 0.0017 for REML. Both land within rounding of where mgcv's own automatic search stopped. The grid was only drawn to show you the shape of the search; mgcv's own fit found the same floor without ever being handed a grid.
+Compare those chosen penalties with the minima on the grid: 0.0028 for GCV, 0.0017 for REML. Both grid minima land within rounding of where mgcv's automatic search stopped. The grid was only drawn to show you the shape of the search. mgcv found the same floor without ever being handed a grid.
 
-Read the **edf** column, short for **effective degrees of freedom**: it is the count of parameters the penalty actually let the curve spend, out of the k = 20 ceiling. GCV settled on 14.007, REML on 15.325, both comfortably under the 19 the ceiling would allow, and both far above a straight line's 1. Nobody set that penalty by hand. The search over \( \lambda \) landed there on its own, close to the hands-on middle ground you found with the slider a step ago.
+Read the **edf** column, short for **effective degrees of freedom**. The edf counts the parameters the penalty let the curve spend, out of the k = 20 ceiling. GCV settled on 14.007 and REML on 15.325. Both are comfortably under the 19 the ceiling would allow, and far above a straight line's 1. Nobody set either penalty by hand. The search over \( \lambda \) landed there automatically, close to the middle ground you found by hand with the slider.
 
 === step === quiz
 ## Quick check: what the minimum means
 
 ::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- The penalty value that best trades the fit's accuracy against the curve's roughness, using only the training data's own residuals. ::ok Right. GCV and REML each search the same training fit for the penalty that keeps that trade-off smallest, with no outside data involved.
+- The penalty value that best trades the fit's accuracy against the curve's roughness, using only the training data's own residuals. ::ok Right. GCV and REML each search the training fit for the penalty with the best trade-off. Neither one uses outside data.
 - A validation set that GCV held back from training and scored the fit against. ::no
 - Whichever penalty value lets the curve wiggle as much as the basis size allows. ::no
-- Whichever value makes the GCV or REML score lowest, which always means a better fit on data you have not seen yet. ::no GCV and REML are both computed from the training fit alone, no held-out data involved. Their minimum is not the wiggliest setting the basis allows, it is the one balancing fit against roughness. And a lower score only describes this dataset's own trade-off, not a guarantee about data you have not seen yet.
+- Whichever value makes the GCV or REML score lowest, which always means a better fit on data you have not seen yet. ::no GCV and REML are both computed from the training fit alone, with no held-out data. Their minimum is not the wiggliest setting the basis allows. It is the setting that balances fit against roughness. A lower score describes the trade-off on this dataset only, and guarantees nothing about data you have not seen yet.
 
 === step === concept
 ## The check that matters: a smooth fitted to pure noise
@@ -209,18 +213,18 @@ round(range(fitted(fit_noise)), 3)
 #> [1] 6.592 8.636
 ```
 
-noise_x here is 400 draws from a standard normal, paired with the same 400 wait times, carrying no real relationship to any of them by construction. The fitted edf comes back at 1, the lowest a smooth term in mgcv can ever report. It is not quite the 0 you might expect, because one unpenalized straight line is always left over inside the term. But an edf of 1 still means the penalty crushed every bit of extra bend out of the curve, leaving only that line.
+noise_x here is 400 draws from a standard normal, paired with the same 400 wait times. By construction, noise_x has no real relationship to any of those wait times. The fitted edf comes back at 1, the lowest a smooth term in mgcv can ever report. You might expect 0, but one unpenalized straight line is always left over inside the term. An edf of 1 still means the penalty crushed every bit of extra bend out of the curve, leaving only that line.
 
-And that line barely moves. Across all 400 rides it only runs from 6.592 to 8.636, a span of about 2 minutes, nothing like the real curve's 9-minute bumps. Its own p-value, 0.1, cannot even tell that line apart from perfectly flat. If GCV had mistaken this noise for a real pattern, edf would have climbed well past 1 the way it did for the real hour effect last step, at 14.007. It did not. Handed nothing, the criterion correctly found nothing.
+And that line barely moves. Across all 400 rides it only runs from 6.592 to 8.636, a span of about 2 minutes, nothing like the 9-minute bumps in the real curve. With a p-value of 0.1, you cannot even tell that line apart from perfectly flat. If GCV had mistaken this noise for a real pattern, edf would have climbed well past 1, the way it climbed to 14.007 for the real hour effect. The edf did not climb. Handed nothing, the criterion correctly found nothing.
 
 === step === widget
 ## The other failure: a basis dimension too small to reach the truth
 
-There is a second way smoothness selection can fail, and it has nothing to do with the penalty. The widget below is back one more time, at its stiffest setting, where its own basis size k is pinned down near 2.
+Smoothness selection can fail in a second way, and this one has nothing to do with the penalty. Drag the widget below to its stiffest setting, where basis size k is pinned down near 2.
 
 ::widget spline-smoother {}
 
-This time its own label is being used exactly as written, not as a stand-in for something else: at k = 2 the curve is built from so few basis functions that no penalty, however small, could make it bend twice. It is still the widget's own small built-in example, not today's 400 rides, but the limit it shows is the same limit about to show up on the real data.
+This time, read the slider label exactly as written, not as a stand-in for the penalty. At k = 2 the curve is built from so few basis functions that no penalty, however small, could make it bend twice. The widget still uses its small built-in example, not today's 400 rides, but you are about to see the same limit on the real data.
 
 ```r
 # Cap the basis at k = 3: too few functions to bend twice
@@ -233,25 +237,25 @@ round(predict(fit_k3, newdata = data.frame(hour = c(0, 2, 8, 13, 18, 24))), 2)
 #> [1] 4.70 5.63 8.03 8.88 8.40 6.82
 ```
 
-With k = 3, this smooth has only 2 effective slots to spend, and edf comes back at 1.97, pinned right against that ceiling. Compare its predictions at the two rush hours against the truth: 8.03 at hour 8 and 8.40 at hour 18, nowhere near the real 14-minute peaks, while hours 13 and 24, which should sit near the 5-minute baseline, come back at 8.88 and 6.82 instead. Two separate bends, one for each rush hour, is more than 2 effective slots can represent, so the fit compromises on one broad, washed-out hump that gets no part of the curve right.
+With k = 3, this smooth has only 2 effective slots to spend. The edf comes back at 1.97, pinned right against that ceiling. Now compare the predictions with the truth. At the two rush hours the fit predicts 8.03 at hour 8 and 8.40 at hour 18, nowhere near the real 14-minute peaks. Hours 13 and 24 should sit near the 5-minute baseline, but they come back at 8.88 and 6.82. Two separate bends, one for each rush hour, are more than 2 effective slots can represent. So the fit compromises on one broad, washed-out hump that gets no part of the curve right.
 
-This is a different failure from the last step's. Pure noise gave you an edf of 1 because there was truly nothing to find. This gives you an edf of nearly 2 because there was plenty to find, but the ceiling was set too low to reach it, and no amount of searching for the right penalty can fix a ceiling.
+This low edf has a different cause from the one you saw with pure noise. Pure noise gave you an edf of 1 because there was nothing to find. The k = 3 fit gives you an edf of nearly 2 because there was plenty to find, but the ceiling was set too low to reach it. No amount of searching for the right penalty can fix a ceiling.
 
 === step === quiz
 ## Practice: reading a smoothness diagnosis
 
-Here is a summary from a fit you have not seen run on this page: edf = 3.99, GCV score = 9.34, and the fitted curve is one broad hump that never quite reaches either rush-hour peak. For comparison, this lesson's own best fit scored edf = 14.007 and GCV = 3.317, and the pure-noise check scored edf = 1.
+Read this summary from a fit you have not seen run: edf = 3.99, GCV score = 9.34, and a fitted curve that is one broad hump, never quite reaching either rush-hour peak. For comparison, the best fit to these rides scored edf = 14.007 and GCV = 3.317, and the pure-noise check scored edf = 1.
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - A correct procedure fitted pure noise; the penalty found nothing in this predictor worth keeping. ::no
-- The basis dimension was set too low to reach the truth, the same failure as the k = 3 fit earlier: edf of 3.99 is nowhere near the noise check's edf of 1, so this was not nothing, but the GCV score of 9.34 still sits far above the lesson's best score of 3.317, and one broad hump missing both peaks is exactly that failure's signature. ::ok Right. An edf of 3.99 rules out the pure-noise case, and a GCV of 9.34 rules out calling it reasonable. What is left is a basis dimension too small to bend twice, the same signature the k = 3 fit showed.
+- The basis dimension was set too low to reach the truth, the same failure as the k = 3 fit earlier: edf of 3.99 is nowhere near the noise check's edf of 1, so this was not nothing, but the GCV score of 9.34 still sits far above the lesson's best score of 3.317, and one broad hump missing both peaks is exactly that failure's signature. ::ok Right. An edf of 3.99 rules out the pure-noise case, and a GCV of 9.34 rules out calling the fit reasonable. That leaves a basis dimension too small to bend twice, the same signature the k = 3 fit showed.
 - This is a reasonable fit; a GCV score of 9.34 is close enough to the lesson's best score of 3.317. ::no
-- A correct procedure fitted pure noise, since an edf under 4 is still close enough to a flat line. ::no An edf of 3.99 is nowhere near the noise check's edf of 1, so this was not nothing. Nor is a GCV of 9.34 reasonable next to the lesson's own best score of 3.317. What is left is the other failure: a basis dimension too small to bend twice, the same signature the k = 3 fit showed earlier.
+- A correct procedure fitted pure noise, since an edf under 4 is still close enough to a flat line. ::no An edf of 3.99 is nowhere near the edf of 1 from the noise check, so this was not nothing. A GCV of 9.34 is also not reasonable next to the best score of 3.317. That leaves the other failure: a basis dimension too small to bend twice, the same signature the k = 3 fit showed.
 
 === step === tryit
 ## Your turn: tell underfit from overfit
 
-The starter code below fits the same k = 3 smooth from two steps back and prints its edf and GCV score.
+The starter code below fits the same k = 3 smooth again and prints its edf and GCV score.
 
 ```r
 # Starter: a basis dimension too small, capped at k = 3
@@ -264,7 +268,7 @@ round(c(edf = summary(g_try)$s.table[1, 1], gcv = g_try$gcv.ubre), 3)
 
 Raise the 3 in `k = 3` to something comfortably bigger, press Run again, and read what happens to both numbers.
 
-::check {"regex": "s[(]hour,\\s*k\\s*=\\s*([4-9]|[12][0-9]|30)[)]", "gate": true, "difficulty": "beginner", "ok": "Right: raising the cap lets edf keep climbing well past the 1.97 that k = 3 pinned it at, and the GCV score drops back down toward 3.317, the same score this lesson's uncapped fit reached.", "no": "Edit the 3 inside s(hour, k = 3) to something bigger, like 10 or 20, so the smooth has enough basis functions to bend twice."}
+::check {"regex": "s[(]hour,\\s*k\\s*=\\s*([4-9]|[12][0-9]|30)[)]", "gate": true, "difficulty": "beginner", "ok": "Right: raising the cap lets edf keep climbing well past the 1.97 where k = 3 pinned it, and the GCV score drops back down toward 3.317, the same score the uncapped fit reached.", "no": "Edit the 3 inside s(hour, k = 3) to something bigger, like 10 or 20, so the smooth has enough basis functions to bend twice."}
 ::solution
 ```r
 # Raise the basis size and watch edf and the GCV score recover
@@ -275,20 +279,20 @@ round(c(edf = summary(g_try)$s.table[1, 1], gcv = g_try$gcv.ubre), 3)
 #> 14.007      3.317 
 ```
 
-At k = 20, edf climbs all the way to 14.007, the same value the uncapped fit found several steps back, and the GCV score drops from 12.572 down to 3.317 right alongside it. Nothing about the penalty changed between the two runs. Only the ceiling did, and that alone was enough to recover the real curve.
+At k = 20, edf climbs all the way to 14.007, the same value the uncapped fit found, and the GCV score drops from 12.572 down to 3.317 right alongside it. Nothing about the penalty changed between the two runs. Only the ceiling changed, and that alone was enough to recover the real curve.
 
 === step === concept
 ## References
 
-- Wood, S.N. (2017), [Generalized Additive Models: An Introduction with R](https://www.routledge.com/products/9781498728331), 2nd ed., CRC Press. The textbook behind the penalty, GCV and REML used throughout this lesson, written by the author of mgcv.
-- Wood, S.N. (2011), Fast stable restricted maximum likelihood and marginal likelihood estimation for semiparametric generalized linear models, JRSS-B 73(1), 3-36. The paper behind the REML criterion fitted and plotted in this lesson.
+- Wood, S.N. (2017), [Generalized Additive Models: An Introduction with R](https://www.routledge.com/products/9781498728331), 2nd ed., CRC Press. The textbook behind the penalty, GCV and REML you used here, written by the author of mgcv.
+- Wood, S.N. (2011), Fast stable restricted maximum likelihood and marginal likelihood estimation for semiparametric generalized linear models, JRSS-B 73(1), 3-36. The paper behind the REML criterion you fitted and plotted.
 - Craven, P. and Wahba, G. (1978), Smoothing noisy data with spline functions, Numerische Mathematik 31(4), 377-403. The paper that introduced generalized cross-validation, GCV, for choosing a smoothing parameter.
 - Wood, S.N. (2003), [Thin Plate Regression Splines](https://doi.org/10.1111/1467-9868.00374), JRSS-B 65(1), 95-114. The paper behind the default spline basis mgcv builds for a term like s(hour).
-- [mgcv package documentation](https://cran.r-project.org/package=mgcv) - CRAN. The reference for gam(), s(), and the sp and method arguments used throughout.
+- [mgcv package documentation](https://cran.r-project.org/package=mgcv) - CRAN. The reference for gam(), s(), and the sp and method arguments you used.
 
 === step === complete
 ## Choosing smoothness well
 
-A GAM's smoothness is not a setting you eyeball. It is the \( \lambda \) that minimizes RSS plus a roughness penalty, found by a criterion, GCV or REML, searching the training fit alone. Two checks confirm it is working: pure noise comes back flat, and a basis dimension set too low stays flat no matter what the penalty does, which is the one failure the penalty itself can never fix.
+You do not set a GAM's smoothness by eye. A criterion, GCV or REML, searches the training fit alone and finds the \( \lambda \) that minimizes RSS plus a roughness penalty. Two checks confirm it is working: pure noise comes back flat, and a basis dimension set too low stays flat no matter what the penalty does. A low basis dimension is the one failure the penalty itself can never fix.
 
-Choosing a smooth's wiggliness was about a conditional mean: the average wait time at each hour. Estimating a density without assuming one, next, turns that question around and asks about the unconditional shape of the data itself.
+When you chose how wiggly a smooth should be, you were working on a conditional mean: the average wait time at each hour. Next, estimating a density without assuming one turns that question around and asks about the unconditional shape of the data itself.

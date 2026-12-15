@@ -24,18 +24,18 @@ Today let's understand how to run one Bayesian analysis so carefully that a skep
 
 Picture an app's support team. They track how many customers escalate a problem to a human agent each day, for 60 days around the launch of a new self-serve help article: 30 days before it went live and 30 days after.
 
-Across those 60 days, 293 customers escalated in total. The daily average was 6.0 before the article and 3.7 after it. Two of the 60 days had no escalations at all, and the busiest day saw 11.
+Across those 60 days, 293 customers escalated in total. The daily average was 6.0 before the article and 3.7 after it. Two of the 60 days had no escalations, and the busiest day saw 11.
 
-The team wants one honest answer: did the article actually cut escalations, or could a drop this size just be noise? Getting that answer right, in a way that survives questioning, takes more than fitting one model and reading off a number. It takes an order of operations, followed every time.
+The team wants one honest answer: did the article cut escalations, or could a drop this size be noise? To get an answer that survives questioning, you need more than one fitted model and a number read off it. You need an order of operations, and you follow it every time.
 
-::widget process-flow {"steps":[{"title":"Write the model","sub":"likelihood plus prior, named before any data is touched"},{"title":"Check the prior","sub":"simulate from the prior alone, look for impossible values"},{"title":"Fit","sub":"draw from the posterior with a sampler"},{"title":"Check convergence","sub":"trace, R-hat, effective sample size"},{"title":"Check the fit","sub":"posterior predictive check against the real data"},{"title":"Compare","sub":"predictive accuracy against the alternative model"},{"title":"Report","sub":"priors, diagnostics, and a posterior summary"}]}
+::widget process-flow {"steps":[{"title":"Write the model","sub":"name the likelihood and prior before touching any data"},{"title":"Check the prior","sub":"simulate from the prior alone, look for impossible values"},{"title":"Fit","sub":"draw from the posterior with a sampler"},{"title":"Check convergence","sub":"trace, R-hat, effective sample size"},{"title":"Check the fit","sub":"posterior predictive check against the real data"},{"title":"Compare","sub":"predictive accuracy against the alternative model"},{"title":"Report","sub":"priors, diagnostics, and a posterior summary"}]}
 
-Every step in this lesson follows one of these seven stages, in this order, on the support team's own 60 days of data.
+You will take the 60 days of data from the support team through these seven stages, in this order.
 
 === step === concept
 ## The question and the two models on the table
 
-Let's build the data first, the same way every computation in this lesson will use it.
+Let's build the data first, because every computation you run will use it.
 
 ```r
 # Simulate 60 days of daily escalations, 30 days before the article and 30 days after
@@ -57,47 +57,47 @@ max(y)
 #> [1] 11
 ```
 
-`mean(before)` and `mean(after)` give the daily averages, 6.03 before the article and 3.73 after it. `sum(y)` confirms the 293 total, `sum(y == 0)` counts the 2 days with no escalations at all, and `max(y)` is the single busiest day, 11. `post_ind` is a 0/1 marker for whether a day comes before or after the launch, 0 for the first 30 days and 1 for the last 30. It is the switch one of the two candidate models will use, and the other will ignore.
+`mean(before)` and `mean(after)` give the daily averages, 6.03 before the article and 3.73 after it. `sum(y)` confirms the 293 total, `sum(y == 0)` counts the 2 days with no escalations, and `max(y)` is the busiest day, 11. `post_ind` is a 0/1 marker for the launch: 0 for the first 30 days and 1 for the last 30. One of the two candidate models will use this marker, and the other will ignore it.
 
-Two models are on the table for these 60 days, each written down before either one is fitted.
+You have two models for these 60 days, and you write both down before fitting either one.
 
 Model A says the escalation rate never moved: one constant daily rate explains all 60 days, before and after the article alike.
 
 Model B says the rate shifted the moment the article went live: one rate for the 30 days before, a different rate for the 30 days after.
 
-Only one of those two claims can be right, or neither is. Finding out which one actually fits the data better, honestly, is the point.
+At most one of those two claims is right. Your job is to find out, honestly, which model fits the data better.
 
 === step === concept
 ## Writing each model down: likelihood and prior
 
-A Bayesian model has two parts, and both get written down before any fitting happens: a **likelihood**, which says how the data was generated given some unknown rate, and a **prior**, which says what values that rate could plausibly take before the data is seen.
+A Bayesian model has two parts, and you write both down before any fitting. The **likelihood** says how the data was generated, given some unknown rate. The **prior** says what values that rate could plausibly take before you see the data.
 
-For Model A, every one of the 60 days shares the same rate, written as lambda ("the rate"). A daily count generated from a single rate like this is described by the **Poisson distribution**, the standard model for a count of events, here escalations, that happen at some average rate over a fixed span of time, here one day.
+For Model A, all 60 days share the same rate, written as lambda ("the rate"). The **Poisson distribution** describes a daily count generated from a single rate like this. It is the standard model for a count of events (here, escalations) that happen at some average rate over a fixed span of time (here, one day).
 
 \[ y_i \sim \text{Poisson}(\lambda) \]
 
-That rate needs a prior. The one chosen here is **Gamma(2, 1)**, a distribution commonly used for a rate that has to stay positive:
+That rate needs a prior. Use **Gamma(2, 1)**, a distribution commonly used for a rate that has to stay positive:
 
 \[ \lambda \sim \text{Gamma}(2, 1) \]
 
-For Model B, the rate is allowed to differ before and after the launch. Call it lambda_i, a separate rate for each day i, tied to `post_ind` (0 before, 1 after) through:
+Model B lets the rate differ before and after the launch. Call the rate for day i lambda_i, and tie it to `post_ind` (0 before, 1 after) through:
 
 \[ \log(\lambda_i) = \beta_0 + \beta_1 \cdot \text{post}_i \]
 
-beta0 is the log of the before-rate, and beta1 is how much the log-rate shifts after the launch. Working on the log scale like this, called a **log link**, is what keeps lambda_i positive automatically, whatever beta0 and beta1 turn out to be: exponentiating any real number always gives something positive.
+beta0 is the log of the before-rate, and beta1 is how much the log-rate shifts after the launch. Working on the log scale like this is called a **log link**. It keeps lambda_i positive whatever beta0 and beta1 turn out to be, because exponentiating any real number gives something positive.
 
 Both beta0 and beta1 get a prior too, chosen to be weakly informative:
 
 \[ \beta_0, \beta_1 \sim \text{Normal}(0, 1.5) \]
 
-Whether 1.5 is actually a safe width, or just a different-looking guess, has to be checked rather than assumed. The way to check it is to simulate from the prior alone, before it ever meets the data.
+Is 1.5 a safe width, or only a different-looking guess? Check instead of assuming: simulate from the prior alone, before the prior meets the data.
 
 === step === concept
 ## Checking a prior before it meets the data
 
-A prior is checked the same way any claim is checked: push it to its logical conclusion and see whether that conclusion still makes sense.
+You check a prior the way you check any claim: push it to its logical conclusion and see whether that conclusion still makes sense.
 
-Here, that means drawing many values of beta0 from each candidate prior, turning each one into a daily rate with lambda = exp(beta0), and looking at what range of rates the prior is actually claiming is plausible.
+Here, you draw many values of beta0 from each candidate prior, turn each value into a daily rate with lambda = exp(beta0), and look at which range of rates the prior claims is plausible.
 
 ```r
 # Check what each prior on beta0 implies for daily escalation rates, before using any data
@@ -118,27 +118,29 @@ mean(tight_lambda >= 0.5 & tight_lambda <= 50)
 #> [1] 0.6746
 ```
 
-Look at the vague prior, Normal(0, 10), first. Out of 5000 draws, 23.64% imply a daily rate above 1000 escalations, and the single largest draw implies a rate of about 1.5 quadrillion escalations in one day. No support team on earth sees numbers like that.
+Look at the vague prior, Normal(0, 10), first. Out of 5000 draws, 23.64% imply a daily rate above 1000 escalations, and the largest draw implies a rate of about 1.5 quadrillion escalations in one day. No support team on earth sees numbers like that.
 
 A prior that puts almost a quarter of its weight on impossible values is not a neutral or safe choice. It is a strong, if accidental, claim that extreme rates are common.
 
-Now look at the chosen prior, Normal(0, 1.5). None of its 5000 draws exceed 1000, and 67.46% of them land between 0.5 and 50 escalations a day, a range that actually matches what a support team's daily counts look like. That is why Normal(0, 1.5) is the prior used for beta0 and beta1 in Model B.
+Now look at the chosen prior, Normal(0, 1.5). None of its 5000 draws exceed 1000, and 67.46% of them land between 0.5 and 50 escalations a day, a range that matches what daily counts for a support team look like. That is why Model B uses Normal(0, 1.5) as the prior for beta0 and beta1.
 
 [KEY INSIGHT]
-A wide prior is often picked because it sounds neutral, as though it lets the data decide everything. What it actually does is spread belief across values nobody would call plausible before ever touching the data. A prior has to be checked by simulation, the same way a model's fit does, and this check runs before any data is involved at all.
+People often pick a wide prior because it sounds neutral, as though it lets the data decide everything. But a wide prior spreads belief across values nobody would call plausible before ever seeing the data. Check a prior by simulation, just as you check the fit of a model, and run the prior check before any data is involved.
 
 === step === widget
 ## Fitting by sampling: the chain and its trace
 
-Model A has a shortcut. Because the Gamma prior and the Poisson likelihood pair together exactly, a pairing called **conjugacy**, its posterior comes out in closed form, with no sampling needed. Model B has no such shortcut: its posterior has to be explored with a sampler, a procedure that proposes a new guess for beta0 and beta1, accepts or rejects that guess based on how much it improves the fit, and repeats thousands of times until the accepted guesses settle into a shape that is the posterior.
+Model A has a shortcut. The Gamma prior and the Poisson likelihood pair together exactly, a pairing called **conjugacy**. So the posterior for Model A comes out in closed form, with no sampling needed.
 
-The simplest version of that procedure is the **Metropolis algorithm**. The widget below runs it on a generic example, not this lesson's escalation counts: a single unknown mean, explored with the same propose-and-accept idea.
+Model B has no such shortcut, so you have to explore its posterior with a sampler. A sampler proposes a new guess for beta0 and beta1, then accepts or rejects that guess based on how much it improves the fit. The sampler repeats this thousands of times, until the accepted guesses settle into a shape that is the posterior.
 
-Drag its proposal width and watch what happens to the chain. Too small and it crawls, barely moving. Too large and almost every proposal gets rejected. Somewhere in between, it mixes well, covering the whole posterior.
+The simplest version of that procedure is the **Metropolis algorithm**. The widget below runs it on a generic example, not the escalation counts: a single unknown mean, explored with the same propose-and-accept idea.
+
+Drag the proposal width and watch what happens to the chain. Make the width too small and the chain crawls, barely moving. Make it too large and almost every proposal gets rejected. Somewhere in between, the chain mixes well and covers the whole posterior.
 
 ::widget mcmc-walk {}
 
-Below that, the same Metropolis idea runs for real, on beta0 and beta1, using the escalation counts from earlier in this lesson.
+The code below the widget runs the same Metropolis idea for real, on beta0 and beta1, using the escalation counts you built earlier.
 
 ```r
 # Fit Model B with a from-scratch Metropolis sampler: two chains, 8000 draws each
@@ -191,20 +193,22 @@ round(quantile(beta1_draws, c(0.025, 0.975)), 3)
 #> -0.719 -0.239 
 ```
 
-Each chain runs for 8000 draws, with the proposal step sizes tuned so that about half the proposals are accepted, 0.5 and 0.51 here, a healthy range for this kind of sampler. The first 2000 draws of each chain are discarded as **warm-up**: the chain needs time to wander away from its arbitrary starting point of beta0 = beta1 = 0 and find the region the posterior actually lives in. Keeping the remaining 6000 draws from each chain gives 12,000 post-warm-up draws total, pooled into `beta0_draws` and `beta1_draws`.
+Each chain runs for 8000 draws. The proposal step sizes are tuned so that about half the proposals are accepted (0.5 and 0.51 here), a healthy range for this kind of sampler.
 
-The posterior mean of beta1 comes out at -0.478, with a 95% interval from -0.719 to -0.239. Since beta1 is the shift in the log-rate after the launch, a negative value means the rate fell, and the fact that the whole interval sits below zero means the data is fairly confident about that direction.
+You discard the first 2000 draws of each chain as **warm-up**, because the chain needs time to wander away from its arbitrary starting point of beta0 = beta1 = 0 and find the region where the posterior lives. The remaining 6000 draws from each chain give 12,000 post-warm-up draws in total, pooled into `beta0_draws` and `beta1_draws`.
 
-But a number from one chain is not yet a result worth reporting. Whether that chain can be trusted at all is a separate question, and it has its own check.
+The posterior mean of beta1 comes out at -0.478, with a 95% interval from -0.719 to -0.239. Since beta1 is the shift in the log-rate after the launch, a negative value means the rate fell. The whole interval sits below zero, so the data is fairly confident about that direction.
+
+But a number from one chain is not yet a result worth reporting. First you have to check whether that chain can be trusted.
 
 === step === concept
 ## Did it converge? Trace, R-hat and effective sample size
 
-A single number from a single chain proves nothing on its own. That chain might have gotten stuck in one corner of the posterior and never found the rest of it. The way to catch that is to run a second, independent chain from a different starting seed and check whether the two agree.
+A single number from a single chain proves nothing. That chain might have gotten stuck in one corner of the posterior and never found the rest of it. To catch that, run a second, independent chain from a different starting seed and check whether the two chains agree.
 
-That comparison is called **R-hat**, or the Gelman-Rubin statistic. It compares the variance of beta1 within each chain to the variance between the two chains' overall positions. If both chains are exploring the same posterior, those two variances should be close, and R-hat should sit near 1.00. A number clearly above 1.01 is the sign that the chains disagree, which means at least one of them has not yet converged.
+That comparison is called **R-hat**, or the Gelman-Rubin statistic. R-hat compares the variance of beta1 within each chain to the variance between the overall positions of the two chains. If both chains are exploring the same posterior, those two variances should be close, and R-hat should sit near 1.00. An R-hat clearly above 1.01 means the chains disagree, so at least one of them has not yet converged.
 
-The second number worth checking is **effective sample size (ESS)**: how many genuinely independent draws a chain's thousands of correlated draws are actually worth. A sampler that moves in small, correlated steps can hand back thousands of draws that only carry the information of a few hundred independent ones.
+The second number to check is **effective sample size (ESS)**: how many independent draws the thousands of correlated draws in a chain are worth. A sampler that moves in small, correlated steps can hand back thousands of draws that carry only the information of a few hundred independent ones.
 
 ```r
 # Check whether the two chains agree (R-hat) and how many independent draws they really give (ESS)
@@ -235,24 +239,24 @@ round(effective_sample_size(beta1_chain2))
 #> [1] 458
 ```
 
-R-hat for beta1 comes out at 1.001, close enough to 1.00 that the two chains agree: both are describing the same posterior, not two different ones. The effective sample size is 415 for the first chain and 458 for the second, 873 independent-equivalent draws out of the 12,000 kept. That is plenty to trust the interval reported a moment ago.
+R-hat for beta1 comes out at 1.001, close enough to 1.00 to say that the two chains agree and are describing the same posterior. The effective sample size is 415 for the first chain and 458 for the second. Together that makes 873 independent-equivalent draws out of the 12,000 kept, which is plenty to trust the interval for beta1 you computed earlier.
 
-Had R-hat come back at, say, 1.08, the fix would never be to shorten the run. It would be to run both chains much longer, or redesign the sampler, since a short run cannot resolve a disagreement a long one has not yet resolved either.
+If R-hat had come back at, say, 1.08, shortening the run would never be the fix. You would run both chains much longer, or redesign the sampler, because a short run cannot settle a disagreement that a long run has not settled.
 
 === step === widget
 ## Did the model reproduce the data? The posterior predictive check
 
-Convergence only says the sampler explored the posterior it was given reliably. It says nothing about whether that posterior actually describes the real data well. That second question needs a different check: the **posterior predictive check (PPC)**.
+Convergence only tells you that the sampler reliably explored the posterior it was given. It does not tell you whether that posterior describes the real data well. For that second question you need a different check: the **posterior predictive check (PPC)**.
 
 The idea: pick some feature of the data that matters, simulate many brand-new datasets from the fitted model's posterior, compute that same feature on each simulated dataset, and see where the real data's value falls among them. A real value sitting comfortably in the bulk of the simulated ones says the model reproduces that feature well. A real value sitting out in the tail says the model is missing something.
 
-Here, the feature chosen is the number of zero-escalation days, since 2 out of 60 is a specific, checkable fact a model could easily get wrong, for instance by predicting too few zero days if its fitted rate runs too high.
+Here, you check the number of zero-escalation days. The real data has 2 such days out of 60, a specific, checkable fact that a model could easily get wrong. For instance, a model whose fitted rate runs too high would predict too few zero days.
 
-The widget below runs this same check on a generic example, not this lesson's escalation counts: a zero-heavy count variable, fit once with a Normal distribution and once with a Poisson, so you can see a check that catches a real problem, the Normal fit, as well as one that passes, the Poisson fit.
+The widget below runs this same check on a generic example, not the escalation counts. The example is a zero-heavy count variable, fit once with a Normal distribution and once with a Poisson. You will see the check catch a real problem with the Normal fit and pass the Poisson fit.
 
 ::widget ppc-overlay {}
 
-Below that, the same check runs on Model B and the real escalation data.
+The code below the widget runs the same check on Model B and the real escalation data.
 
 ```r
 # Simulate 2000 replicate 60-day datasets from the posterior, and count zero-escalation days in each
@@ -275,22 +279,26 @@ mean(zero_days_replicated >= zero_days_observed)
 #> [1] 0.2035
 ```
 
-Each of the 2000 replicate datasets draws its own beta0 and beta1 from the posterior, turns those into 60 daily rates, and simulates a fresh set of 60 counts from them. On average, those replicate datasets have 0.81 zero-escalation days. The real data had 2.
+For each of the 2000 replicate datasets, the code draws one beta0 and one beta1 from the posterior, turns them into 60 daily rates, and simulates a fresh set of 60 counts from those rates. On average, the replicate datasets have 0.81 zero-escalation days. The real data had 2.
 
 That gap might look like a mismatch, but the last line puts it in context: 20.35% of the 2000 replicates matched or exceeded the observed 2 zero-days. That share is the **PPC p-value**.
 
-It is not a hypothesis-test p-value against some null claim. It is simply how common a result at least this extreme is among the model's own simulated data, and 0.2035 sits comfortably in the middle of the plausible range, nowhere near the extremes that would flag a problem. Model B reproduces this feature of the real data well.
+A PPC p-value is not a hypothesis-test p-value against some null claim. It is how common a result at least this extreme is among the datasets the model simulates, and 0.2035 sits comfortably in the middle of the plausible range, nowhere near the extremes that would flag a problem. Model B reproduces this feature of the real data well.
 
 === step === concept
 ## Comparing the two models by predictive accuracy
 
-Model A and Model B have each been fit on their own. Comparing them by which one fits the 293 observed escalations more closely would be unfair to Model A: a model with more free parameters, like Model B's two, can almost always match the data it was fit on a little better, whether or not it would predict new data any better.
+Comparing Model A and Model B by which one fits the 293 observed escalations more closely would be unfair to Model A. A model with more free parameters, like Model B with its two, can almost always match the data it was fit on a little better, whether or not it would predict new data any better.
 
-The honest comparison is by **out-of-sample predictive accuracy**: how well each model would predict a new day it has not yet seen. **WAIC** (Widely Applicable Information Criterion) estimates that directly from the posterior draws already on hand, with no new data required.
+The honest comparison is by **out-of-sample predictive accuracy**: how well each model would predict a new day it has not yet seen. **WAIC** (Widely Applicable Information Criterion) estimates that accuracy from the posterior draws you already have, with no new data required.
 
-WAIC is built from a **log-likelihood matrix**: for every day and every posterior draw, how likely was that day's actual count under that draw's rate. Two numbers come out of this matrix for each model.
+WAIC is built from a **log-likelihood matrix**. For every day and every posterior draw, the matrix records how likely the actual count on that day was under the rate from that draw. For each model, two numbers come out of this matrix.
 
-The **lppd** (log pointwise predictive density) measures how well the model's full posterior, not just one point estimate, predicts each day: average each day's likelihood across all draws with `rowMeans`, after undoing the earlier log scale with `exp`, then take `log` of that average. The **p_waic** measures how many effective parameters the model is really using, found from the `var`iance of each day's log-likelihood across draws. WAIC combines them as -2 times lppd minus p_waic, on the same scale as a deviance, where lower is better.
+The **lppd** (log pointwise predictive density) measures how well the full posterior of the model, not just one point estimate, predicts each day. To get it, undo the earlier log scale with `exp`, average the likelihood for each day across all draws with `rowMeans`, then take the `log` of that average.
+
+The **p_waic** measures how many effective parameters the model is using. You get it from the `var`iance of the log-likelihood for each day across draws.
+
+WAIC combines the two as -2 times (lppd minus p_waic). The result is on the same scale as a deviance, where lower is better.
 
 ```r
 # Fit Model A in closed form, and compute each model's log-likelihood for every posterior draw
@@ -329,9 +337,11 @@ round(waic_A - waic_B, 2)
 #> [1] 14.54
 ```
 
-Model A's WAIC is 281.72. Model B's is 267.18, lower by 14.54, which under WAIC's lower-is-better convention makes Model B the more accurate predictor of a new day. Model B also uses more effective parameters, 2.08 against Model A's 1.28, which makes sense: it has an extra coefficient to let the rate shift after the launch, and the p_waic term already prices that extra flexibility in rather than rewarding it for free.
+Model A's WAIC is 281.72. Model B's is 267.18, lower by 14.54. Lower WAIC is better, so Model B is the more accurate predictor of a new day.
 
-A gap of 14.54 sounds decisive, but a gap only means something once its own uncertainty is known.
+Model B also uses more effective parameters, 2.08 against 1.28 for Model A. That makes sense: Model B has an extra coefficient that lets the rate shift after the launch. The p_waic term already charges Model B for that extra flexibility instead of rewarding it for free.
+
+A gap of 14.54 sounds decisive, but a gap only means something once you know its uncertainty.
 
 ```r
 # Compute the standard error of the WAIC difference, day by day
@@ -346,70 +356,70 @@ round((waic_A - waic_B) / se_diff, 2)
 #> [1] 1.77
 ```
 
-Breaking the difference down day by day and taking the variance of those 60 per-day gaps gives a standard error of 8.23. The gap of 14.54 is only 1.77 times that standard error: a real signal in Model B's favor, but not an overwhelming, one-sided one. Reporting that standard error next to the gap, instead of just the gap on its own, is part of what makes this comparison defensible.
+The code breaks the difference down day by day and uses the variance of those 60 per-day gaps to get a standard error of 8.23. The gap of 14.54 is only 1.77 times that standard error. That is a real signal in Model B's favor, but not an overwhelming, one-sided one. Report the standard error next to the gap, not the gap on its own. Doing so is part of what makes this comparison defensible.
 
 === step === concept
 ## Reporting a result that survives review
 ::prose-only the step assembles numbers already shown on earlier pages into a written report; nothing new is being visualized
 
-Every number needed for an honest report already exists on this page. Writing it up is just assembling them in the order a skeptical reviewer would ask for them: why these priors, whether the sampler can be trusted, whether the fitted model actually reproduces the data, and what the comparison between models shows once its own uncertainty is accounted for.
+You already have every number an honest report needs. Write the report by assembling those numbers in the order a skeptical reviewer would ask for them: why these priors, whether the sampler can be trusted, whether the fitted model reproduces the data, and what the model comparison shows once you account for its uncertainty.
 
-> **Priors.** beta0 and beta1 each got a Normal(0, 1.5) prior. A simulation check beforehand showed why: a vaguer Normal(0, 10) prior put 23.64% of its implied daily rates above 1000 escalations, a range no support team would call plausible, while Normal(0, 1.5) put 0% above 1000 and 67.46% between 0.5 and 50, matching the data's actual range.
+> **Priors.** beta0 and beta1 each got a Normal(0, 1.5) prior. A simulation check beforehand showed why. A vaguer Normal(0, 10) prior put 23.64% of its implied daily rates above 1000 escalations, a range no support team would call plausible. Normal(0, 1.5) put 0% above 1000 and 67.46% between 0.5 and 50, matching the data's actual range.
 
 > **Convergence.** Two independent Metropolis chains of 8000 draws each, 2000 discarded as warm-up, gave an R-hat of 1.001 for beta1, and an effective sample size of 873 out of the 12,000 post-warm-up draws kept. Both numbers say the two chains settled on the same posterior.
 
-> **Model check.** A posterior predictive check on the number of zero-escalation days gave a PPC p-value of 0.2035: the observed 2 zero-days sits comfortably among the 2000 simulated replicates, not out in either tail.
+> **Model check.** A posterior predictive check on the number of zero-escalation days gave a PPC p-value of 0.2035: the observed count of 2 zero-days sits comfortably among the 2000 simulated replicates, not out in either tail.
 
 > **Result.** The posterior mean for beta1, the shift in the log-rate after the article launched, is -0.478, with a 95% interval from -0.719 to -0.239, entirely below zero. By WAIC, Model B predicts new days better than Model A by 14.54, against a standard error of 8.23: a real but not overwhelming margin.
 
-If that last interval had straddled zero instead, say -0.30 to 0.15, the honest sentence to write is not "no effect was found." It is: "the data cannot rule out either a drop or a rise of this size, and more days of data would be needed to say more." A wide interval is itself a result, the result that the current data only pins the answer down loosely.
+If that last interval had straddled zero instead, say -0.30 to 0.15, the honest sentence to write is not "no effect was found." It is: "the data cannot rule out either a drop or a rise of this size, and more days of data would be needed to say more." A wide interval is a result too: the current data pins the answer down only loosely.
 
-This sequence, not just its final number, is the answer to the standard objection that a Bayesian result is just whichever prior you picked.
+The standard objection says a Bayesian result is just whichever prior you picked. You answer that objection with the whole sequence, not only its final number.
 
-- The prior was checked by simulation before it saw any data, not chosen to flatter an outcome.
-- The sampler was checked for agreement across two independent chains.
-- The fit was checked against the real data it was supposed to explain.
-- The comparison against the alternative came with its own uncertainty attached.
+- You checked the prior by simulation before it saw any data, and did not choose it to flatter an outcome.
+- You checked that two independent chains agree.
+- You checked the fit against the real data the model was supposed to explain.
+- You compared the model with the alternative and attached the uncertainty to that comparison.
 
-A reviewer can push on any one of those four checks, and each one already has a recorded answer waiting.
+A reviewer can push on any one of those four checks, and you have a recorded answer for each one.
 
 === step === quiz
 ## Quick check: a chain that disagrees with itself
 
-Suppose Model B's two chains had come back with an R-hat of 1.08 instead of 1.001 for beta1. What should happen next?
+Suppose Model B's two chains had come back with an R-hat of 1.08 instead of 1.001 for beta1. What should you do next?
 
 ::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Run both chains for many more draws, and consider redesigning the sampler, since 1.08 means the two chains have not yet settled on the same posterior. ::ok Exactly. R-hat compares the variance within each chain to the variance between them. A value clearly above 1.01 says the two chains still disagree about where the posterior actually is, and a short run cannot resolve a disagreement a longer one has not yet resolved either.
-- Stop the chains early to save compute, since the disagreement will not get any worse. ::no Stopping earlier only locks the disagreement in before either chain has had a chance to find the region the other one is missing. An R-hat above 1.01 means more draws are needed, not fewer.
-- Average the two chains' beta1 values together and report that as the posterior mean. ::no Averaging two chains that have not converged to the same posterior just blends two different, unreliable answers into one number that looks more precise than it is. R-hat has to come down first.
-- Keep only the chain with the narrower interval, since the narrower one is more precise. ::no A narrower interval from an unconverged chain is not more trustworthy; it may just mean that chain got stuck in one corner of the posterior. R-hat exists precisely because a single chain cannot tell you that on its own.
+- Run both chains for many more draws, and consider redesigning the sampler, since 1.08 means the two chains have not yet settled on the same posterior. ::ok Exactly. R-hat compares the variance within each chain to the variance between the chains. A value clearly above 1.01 says the two chains still disagree about where the posterior is, and a short run cannot settle a disagreement that a longer run has not settled.
+- Stop the chains early to save compute, since the disagreement will not get any worse. ::no Stopping earlier locks the disagreement in before either chain has had a chance to find the region the other chain is missing. An R-hat above 1.01 means you need more draws, not fewer.
+- Average the two chains' beta1 values together and report that as the posterior mean. ::no Averaging two chains that have not converged to the same posterior blends two different, unreliable answers into one number that looks more precise than it is. Bring R-hat down first.
+- Keep only the chain with the narrower interval, since the narrower one is more precise. ::no A narrower interval from an unconverged chain is not more trustworthy, because that chain may have got stuck in one corner of the posterior. R-hat exists because a single chain cannot tell you that.
 
 === step === quiz
 ## Quick check: is a wide prior ever the safe default?
 
-A colleague argues: "I will just use a very wide prior, like Normal(0, 10), so I am not adding any assumptions of my own." Based on the prior check run earlier in this lesson, is that reasoning sound?
+A colleague argues: "I will just use a very wide prior, like Normal(0, 10), so I am not adding any assumptions of my own." Based on the earlier prior check, is that reasoning sound?
 
 ::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- Yes, a wider prior always lets the data decide the answer with no assumptions added by the person fitting the model. ::no A prior always adds some assumption, since it is a claim about what values are plausible before the data arrives. The only question is whether that assumption is a reasonable one, and the check earlier showed Normal(0, 10) was not.
-- Yes, since both Normal(0, 10) and Normal(0, 1.5) are proper, well-defined distributions, so either one is an equally fine choice. ::no Being a valid, proper distribution is not the same as being a reasonable one. The check earlier showed Normal(0, 10) puts 23.64% of its weight on daily rates above 1000 escalations, a range nobody would call plausible, regardless of how well-defined the distribution is mathematically.
-- No. The prior check showed Normal(0, 10) puts 23.64% of its implied daily rates above 1000 escalations, an outcome nobody considers plausible. A wide prior is not neutral; it is a strong claim that extreme values are common. ::ok Exactly. "Wide" sounds cautious, but it concentrates very little probability on the range that actually matters, 0.5 to 50 escalations a day here, and spreads the rest across values a support team would never see.
-- No, because a wide prior always makes the sampler converge more slowly, which is unrelated to what values it implies. ::no Convergence speed and prior plausibility are two separate issues. The reason Normal(0, 10) is a poor choice in this lesson is specifically the implausible daily rates it implies, which is what the simulation check caught.
+- Yes, a wider prior always lets the data decide the answer with no assumptions added by the person fitting the model. ::no A prior always adds some assumption, because a prior is a claim about which values are plausible before the data arrives. The only question is whether that assumption is reasonable, and the earlier check showed that the Normal(0, 10) assumption was not.
+- Yes, since both Normal(0, 10) and Normal(0, 1.5) are proper, well-defined distributions, so either one is an equally fine choice. ::no Being a valid, proper distribution is not the same as being a reasonable one. The earlier check showed that Normal(0, 10) puts 23.64% of its weight on daily rates above 1000 escalations. Nobody would call that range plausible, however well-defined the distribution is mathematically.
+- No. The prior check showed Normal(0, 10) puts 23.64% of its implied daily rates above 1000 escalations, an outcome nobody considers plausible. A wide prior is not neutral; it is a strong claim that extreme values are common. ::ok Exactly. "Wide" sounds cautious, but a wide prior puts little probability on the range that matters here, 0.5 to 50 escalations a day, and spreads the remaining probability across values a support team would never see.
+- No, because a wide prior always makes the sampler converge more slowly, which is unrelated to what values it implies. ::no Convergence speed and prior plausibility are two separate issues. Normal(0, 10) is a poor choice here because it implies implausible daily rates, and the simulation check caught those rates.
 
 === step === quiz
 ## Quick check: reading a PPC p-value near the extremes
 
-This lesson's posterior predictive check gave a p-value of 0.2035 for the number of zero-escalation days, comfortably in the middle of the plausible range. What would a PPC p-value of 0.99 have meant instead?
+The posterior predictive check on Model B gave a p-value of 0.2035 for the number of zero-escalation days, comfortably in the middle of the plausible range. What would a PPC p-value of 0.99 have meant instead?
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - That the model is an even better fit than it already is. ::no A PPC p-value near either extreme, 0 or 1, is the sign of a problem, not a bonus. 0.99 would mean almost every simulated replicate had fewer zero-days than the real data, not that the model is doing great.
-- That the observed data sits in the extreme tail of what the fitted model predicts for this feature, a sign the model does not reproduce it well. ::ok Exactly. A PPC p-value near 0 or 1 both say the same thing: the real data is an outlier among the model's own simulated replicates, for the specific feature being checked, here the count of zero-escalation days.
-- That the sampler's two chains had not converged. ::no Convergence and model fit are two different checks. The posterior predictive check assumes the posterior draws are already trustworthy, and asks a separate question: does the fitted model reproduce the real data well.
-- That the priors need to be made wider to fix the mismatch. ::no A posterior predictive check flags a problem with how the model describes the data, which could mean the wrong likelihood family or a missing predictor. Widening the priors is not a general fix for that, and the prior check earlier in this lesson already showed a wider prior creates its own problems.
+- That the observed data sits in the extreme tail of what the fitted model predicts for this feature, a sign the model does not reproduce it well. ::ok Exactly. A PPC p-value near 0 and one near 1 say the same thing: for the feature being checked, here the count of zero-escalation days, the real data is an outlier among the datasets simulated from the model.
+- That the sampler's two chains had not converged. ::no Convergence and model fit are two different checks. The posterior predictive check assumes the posterior draws are already trustworthy, and asks a separate question: does the fitted model reproduce the real data well?
+- That the priors need to be made wider to fix the mismatch. ::no A posterior predictive check flags a problem with how the model describes the data, which could mean the wrong likelihood family or a missing predictor. Widening the priors is not a general fix for that, and the earlier prior check already showed that a wider prior creates problems.
 
 === step === tryit
 ## Your turn: score a third model by WAIC
 
-A third candidate is worth checking: instead of a before/after split, what if the escalation rate simply depends on the day of the week? That model is already fit for you below, the same conjugate way Model A was fit, just with seven rates instead of one.
+Now check a third candidate: what if the escalation rate depends on the day of the week, not on a before/after split? The code below already fits that model for you, in the same conjugate way as Model A, with seven rates instead of one.
 
 ```r
 # Already fit for you: each weekday gets its own Gamma(2,1) posterior rate, exactly like Model A
@@ -431,7 +441,7 @@ dim(log_lik_C)
 #> [1]   60 6000
 ```
 
-`log_lik_C` holds 6000 posterior draws of log-likelihood for every one of the 60 days, under this day-of-week model. Score it by WAIC the same way as the model comparison earlier: average exp(log-likelihood) across draws for each day with `rowMeans`, log that for the lppd, and take the `var`iance of each day's log-likelihood across draws for p_waic.
+`log_lik_C` holds 6000 posterior draws of log-likelihood for each of the 60 days, under this day-of-week model. Score it by WAIC the same way as the model comparison earlier: average exp(log-likelihood) across draws for each day with `rowMeans`, log that for the lppd, and take the `var`iance of each day's log-likelihood across draws for p_waic.
 
 ```r
 # log_lik_C holds 6000 posterior draws of log-likelihood for each of the 60 days
@@ -442,7 +452,7 @@ waic_C <- -2 * (sum(pointwise_lppd_C) - sum(pointwise_pwaic_C))
 round(waic_C, 2)
 # One line. Press Check when you have it.
 ```
-::check {"regex": "(?=[\\s\\S]*rowMeans)(?=[\\s\\S]*exp)(?=[\\s\\S]*apply[(]log_lik_C,\\s*1,\\s*var[)])", "gate": true, "difficulty": "intermediate", "ok": "Right: a WAIC of 291.6, worse than Model A's 281.72 and worse than Model B's 267.18. The day-of-week split loses to both; the pre/post split earlier in this lesson still wins.", "no": "Reuse the earlier formula: the per-day parameter penalty is apply(log_lik_C, 1, var), the same way p_waic_A and p_waic_B were computed."}
+::check {"regex": "(?=[\\s\\S]*rowMeans)(?=[\\s\\S]*exp)(?=[\\s\\S]*apply[(]log_lik_C,\\s*1,\\s*var[)])", "gate": true, "difficulty": "intermediate", "ok": "Right: a WAIC of 291.6, worse than the 281.72 for Model A and the 267.18 for Model B. The day-of-week split loses to both, and the pre/post split still wins.", "no": "Reuse the earlier formula: the per-day parameter penalty is apply(log_lik_C, 1, var), the same way you computed p_waic_A and p_waic_B."}
 ::solution
 ```r
 # Score the day-of-week model by WAIC, the same way as Model A and Model B earlier
@@ -454,27 +464,27 @@ round(waic_C, 2)
 #> [1] 291.6
 ```
 
-A WAIC of 291.6 is worse than both Model A's 281.72 and Model B's 267.18. The day-of-week split loses to both: it spends more effective parameters, seven rates instead of one or two, without buying back enough predictive accuracy to justify them. The pre/post split from earlier in this lesson still wins.
+A WAIC of 291.6 is worse than both Model A's 281.72 and Model B's 267.18. The day-of-week split loses to both: it spends more effective parameters, seven rates instead of one or two, without buying back enough predictive accuracy to justify them. The earlier pre/post split still wins.
 
 === step === concept
 ## References
 
-- [Bayesian Workflow](https://arxiv.org/abs/2011.01808) - Gelman, A., Vehtari, A., Simpson, D., Margossian, C. C., Carpenter, B., Yao, Y., Kennedy, L., Gabry, J., Burkner, P-C., Modrak, M. (2020), arXiv:2011.01808. The paper this lesson's order of operations follows: write the model, check the prior, fit, check convergence, check the fit, compare, report.
+- [Bayesian Workflow](https://arxiv.org/abs/2011.01808) - Gelman, A., Vehtari, A., Simpson, D., Margossian, C. C., Carpenter, B., Yao, Y., Kennedy, L., Gabry, J., Burkner, P-C., Modrak, M. (2020), arXiv:2011.01808. The order of operations you followed comes from this paper: write the model, check the prior, fit, check convergence, check the fit, compare, report.
 - [Inference from Iterative Simulation Using Multiple Sequences](https://doi.org/10.1214/ss/1177011136) - Gelman, A., Rubin, D. B. (1992), Statistical Science, 7(4), 457 to 472. The original R-hat (Gelman-Rubin) statistic, used here to check whether two chains agree.
-- [Practical Bayesian model evaluation using leave-one-out cross-validation and WAIC](https://doi.org/10.1007/s11222-016-9696-4) - Vehtari, A., Gelman, A., Gabry, J. (2017), Statistics and Computing, 27(5), 1413 to 1432. The WAIC formula, and its standard error, used in this lesson's model comparison.
-- [Visualization in Bayesian workflow](https://doi.org/10.1111/rssa.12378) - Gabry, J., Simpson, D., Vehtari, A., Betancourt, M., Gelman, A. (2019), Journal of the Royal Statistical Society: Series A, 182(2), 389 to 402. On using simulated replicates, the same idea behind this lesson's posterior predictive check, to catch a model's problems.
-- [Statistical Rethinking: A Bayesian Course with Examples in R and Stan](https://www.routledge.com/product/isbn/9780367139919) - McElreath, R. (2020), 2nd edition, CRC Press. A fuller treatment of every stage in this lesson's workflow, from prior simulation through model comparison.
+- [Practical Bayesian model evaluation using leave-one-out cross-validation and WAIC](https://doi.org/10.1007/s11222-016-9696-4) - Vehtari, A., Gelman, A., Gabry, J. (2017), Statistics and Computing, 27(5), 1413 to 1432. The WAIC formula, and its standard error, used in the model comparison.
+- [Visualization in Bayesian workflow](https://doi.org/10.1111/rssa.12378) - Gabry, J., Simpson, D., Vehtari, A., Betancourt, M., Gelman, A. (2019), Journal of the Royal Statistical Society: Series A, 182(2), 389 to 402. On using simulated replicates to catch a model's problems, the same idea behind your posterior predictive check.
+- [Statistical Rethinking: A Bayesian Course with Examples in R and Stan](https://www.routledge.com/product/isbn/9780367139919) - McElreath, R. (2020), 2nd edition, CRC Press. A fuller treatment of every stage in this workflow, from prior simulation through model comparison.
 
 === step === complete
 ## What this workflow buys you
 
-Seven stages, in order: write the model, check the prior, fit, check convergence, check the fit, compare, report. Every step in this lesson was one of those seven, run once, honestly, on one dataset.
+Seven stages, in order: write the model, check the prior, fit, check convergence, check the fit, compare, report. You ran each of those seven once, honestly, on one dataset.
 
 None of those stages is there for show.
 
 - Drop the prior check and a vague prior's implausible values go unnoticed.
 - Drop the convergence check and a disagreeing pair of chains hands back a confident-looking number anyway.
 - Drop the posterior predictive check and a model that misses an obvious feature of the data still gets compared and reported as if it fit.
-- Drop the standard error on the model comparison and a 14.54-point gap gets read as decisive when it is really 1.77 times its own uncertainty.
+- Drop the standard error on the model comparison and a 14.54-point gap gets read as decisive when the gap is only 1.77 times its standard error.
 
-Run all seven, and the result that comes out the other end, Model B's rate falling after the article launched, with a 95% interval sitting entirely below zero, is not just a number from a model. It is a number with a recorded answer to every question a reviewer would think to ask about it.
+Run all seven, and you get more than a number from a model. Your result, that Model B's rate fell after the article launched, with a 95% interval sitting entirely below zero, comes with a recorded answer to every question a reviewer would think to ask about it.

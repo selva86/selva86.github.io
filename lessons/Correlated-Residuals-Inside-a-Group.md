@@ -21,11 +21,11 @@ catalog_blurb: "See why a random intercept misses correlation over time, and how
 === step === cover
 ## Correlated residuals inside a group
 
-Today let's look at what is actually left over once a mixed model's random intercept has finished its job.
+Today let's understand how to spot and correct residuals that stay correlated over time after a mixed model's random intercept has done its job.
 
-Twenty patients are enrolled in a 12 week blood pressure trial, with a check-in every week. A random intercept gives each patient their own starting level: some patients run high on average, some run low, and the intercept is exactly the number that tells them apart.
+Twenty patients are enrolled in a 12 week blood pressure trial, with a check-in every week. A random intercept gives each patient a separate starting level. Some patients run high on average and some run low, and the intercept is the number that tells them apart.
 
-Simulate the trial, then print patient 1 and patient 2's own 12 readings.
+Simulate the trial, then print the 12 readings for patient 1 and patient 2.
 
 ```r
 # Simulate 20 patients over 12 weekly blood pressure visits
@@ -59,7 +59,7 @@ round(full$bp[full$patient == 2], 1)
 #>  [1] 136.9 137.8 135.1 125.9 120.5 128.1 127.3 121.9 123.0 127.4 131.6 126.6
 ```
 
-Plot those same two patients to see the shape instead of just the numbers.
+Plot those same two patients to see the shape behind the numbers.
 
 ```r
 # Plot the two patients side by side
@@ -70,15 +70,15 @@ ggplot(full[full$patient %in% c(1, 2), ], aes(week, bp, color = patient)) +
   labs(x = "Week", y = "Systolic blood pressure")
 ```
 
-Both patients drift down over the 12 weeks, which is the treatment working. Patient 2 just happens to run lower overall than patient 1, and a random intercept is built exactly to capture a difference like that: one number per patient that shifts their whole line up or down, fitted straight from the data.
+Both patients drift down over the 12 weeks, which is the treatment working. Patient 2 runs lower overall than patient 1, and a random intercept is built to capture that kind of difference: one number per patient, fitted from the data, that shifts the patient's whole line up or down.
 
-But that one number per patient says nothing about the smaller week to week bounce inside each patient's own 12 readings. Is that bounce independent noise, the way a plain mixed model assumes? Or does a high week still lean on the week right before it, something a random intercept was never built to catch? Measure it properly, rather than guess at it by eye.
+But that one number says nothing about the smaller week to week bounce inside each patient's 12 readings. Is that bounce independent noise, as a plain mixed model assumes? Or does a high week still lean on the week right before it? A random intercept was never built to catch that. Measure the bounce properly instead of guessing at it by eye.
 
-Here is patient 1's own run once more, so you can look at that week to week bounce up close.
+Look at patient 1's readings once more to see that week to week bounce up close.
 
 ::widget chart-plotter {"data": [{"x":1,"y":143.5},{"x":2,"y":144.3},{"x":3,"y":145},{"x":4,"y":144.3},{"x":5,"y":141.9},{"x":6,"y":144.8},{"x":7,"y":141.3},{"x":8,"y":145},{"x":9,"y":140.5},{"x":10,"y":141.4},{"x":11,"y":144.5},{"x":12,"y":134.8}], "geoms": ["point", "line"], "x": "Week", "y": "Systolic blood pressure", "code": {}}
 
-Switch between the point and line view above. The same twelve readings sit there either way, with whatever link connects one week to the next still hidden inside them.
+Switch between the point view and the line view above. Both show the same twelve readings, and neither one tells you how strongly one week links to the next.
 
 === step === concept
 ## What a random intercept leaves behind
@@ -98,11 +98,11 @@ round(sqrt(diag(vcov(m_lmer))), 3)
 #>       1.142       0.058 
 ```
 
-The week slope comes out at -1.211, with a standard error of 0.058, close to the true weekly drop of -1.2 used to build the data. So the fixed part of the model, the part that is the same for every patient, looks right.
+The week slope comes out at -1.211, close to the true weekly drop of -1.2 used to build the data, and its standard error is 0.058. So the fixed part of the model, the part that is the same for every patient, looks right.
 
-Now check the part that is specific to each patient: the residuals left over once the model's own fitted line is subtracted out. If the random intercept had already caught everything that keeps a patient's readings together over time, each patient's own 12 residuals should look like independent noise, with no real link between one week's residual and the next.
+Now check the part that is specific to each patient: the residuals left over after you subtract the model's fitted line. If the random intercept had caught everything that ties a patient's readings together over time, that patient's 12 residuals would look like independent noise, with no real link between one week's residual and the next.
 
-Split the residuals by patient, and for each patient correlate every residual with the very next week's residual, what statisticians call the lag-1 correlation. Average that correlation across all 20 patients.
+Split the residuals by patient. For each patient, correlate every residual with the next week's residual, which statisticians call the lag-1 correlation. Then average that correlation across all 20 patients.
 
 ```r
 # Check whether each patient's own residuals still move together week to week
@@ -112,47 +112,47 @@ round(mean(lag1_by_patient), 3)
 #> [1] 0.314
 ```
 
-0.314 is nowhere close to zero. A random intercept is a single number per patient, fixed for every one of that patient's 12 weeks, so it cannot create or remove any link between neighbouring weeks on its own. Whatever is producing that 0.314 came from somewhere else, something still sitting inside the week-to-week readings themselves.
+0.314 is nowhere close to zero. A random intercept is one number per patient, fixed for all 12 of that patient's weeks, so it cannot create or remove a link between neighbouring weeks. Something else is producing that 0.314, and it is still sitting inside the week-to-week readings.
 
 === step === widget
 ## Watching a confidence interval fail while the fit looks fine
 
-The pattern just measured, where a residual depends partly on the residual right before it, has a name: an autoregressive process of order 1, or AR(1) for short. In an AR(1) process, today's residual is written as a fraction of yesterday's residual, plus a fresh nudge that owes nothing to the past:
+The pattern you just measured, where a residual depends partly on the residual right before it, is called an autoregressive process of order 1, or AR(1) for short. In an AR(1) process, today's residual is a fraction of yesterday's residual, plus a fresh nudge that owes nothing to the past:
 
 \(e_{i,t} = \phi \, e_{i,t-1} + \varepsilon_{i,t}\)
 
-Here \(\phi\) (phi) is a single number between -1 and 1 that sets how strongly a residual leans on the one before it, and \(\varepsilon_{i,t}\) is the fresh nudge. When \(\phi\) is 0, every residual is independent of the last, which is exactly what a plain mixed model always assumes. The 0.314 you just measured says that assumption is already shaky.
+Here \(\phi\) (phi) is a single number between -1 and 1 that sets how strongly a residual leans on the one before it, and \(\varepsilon_{i,t}\) is the fresh nudge. When \(\phi\) is 0, every residual is independent of the last, which is what a plain mixed model assumes. The 0.314 you just measured says that assumption is already shaky.
 
 Drag the severity dial below from none to severe, and read two numbers together: how often a 95% interval still covers the true value (coverage), and how good the fit looks by R-squared.
 
 ::widget assumption-dial {"assumption": "autocorrelation"}
 
-This dial is not reading the patient panel above. It runs its own single 60 point time series, rebuilt fresh at every setting, but driven by the exact same AR(1) process just defined, so it is measuring the identical disease on a scale you can turn up by hand. Drag it toward severe, and coverage falls well below the 95% it claims, while R-squared holds steady or even climbs a little. The fit gives no sign that anything is wrong. Only the coverage does.
+The dial does not read the patient data above. It runs a separate 60 point time series, rebuilt fresh at every setting but driven by the same AR(1) process, so it measures the same problem on a scale you can turn up by hand. Drag the dial toward severe, and coverage falls well below the claimed 95%, while R-squared holds steady or even climbs a little. R-squared gives no sign that anything is wrong. Only the coverage does.
 
 === step === widget
 ## Reading the dial at this trial's own strength
 
-Now pin that same dial at roughly this trial's own strength, instead of its most extreme setting.
+Now set the same dial at roughly the strength of this trial, instead of its most extreme setting.
 
 ::widget assumption-dial {"assumption": "autocorrelation", "start": 6}
 
-At this setting the dial's own \(\phi\) works out to about 0.92 times six tenths, or roughly 0.55, close to the 0.6 used to simulate the patients and close to the 0.554 that an AR(1) model fits later in this lesson, on these patients' own data. Read the coverage number at this setting, and hold onto it. It is roughly how far a 95% interval's true coverage has already fallen for a trial shaped like this one, before anyone corrects for it.
+At this setting, the dial's \(\phi\) is 0.92 times six tenths, or roughly 0.55. That is close to the 0.6 used to simulate the patients, and close to the 0.554 you will get when you fit an AR(1) model to their data. Read the coverage number at this setting, and hold onto it. It shows roughly how low the true coverage of a 95% interval has already fallen for a trial shaped like this one, before anyone corrects for it.
 
 === step === quiz
 ## Quick check: fit versus coverage
 
-On that dial, dragging toward severe left R-squared steady or higher while coverage fell well below 95%. Which statement reads that correctly?
+When you drag that dial toward severe, R-squared holds steady or rises while coverage falls well below 95%. Which statement reads that correctly?
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - Because R-squared held steady or even rose as the dial moved, the interval's reported coverage must still be trustworthy too. ::no
 - A confidence interval's coverage can fall well below 95% even while R-squared holds steady or rises, because autocorrelation damages the standard error, not the fitted line. ::ok Right. A violated independence assumption attacks the standard error quoted around an estimate. It does not have to touch how well the fitted line matches the data, which is what R-squared measures.
 - Once autocorrelation is present, the fitted slope itself becomes biased, which is why the interval needs fixing. ::no
-- R-squared and interval coverage always move together, so if one looks fine the other does too. ::no No. On the dial, R-squared held steady or even rose while coverage fell well below 95%. A violated independence assumption breaks the standard error quoted around an estimate. It does not have to touch the fitted line's own fit statistic at all. The two numbers answer different questions, and only coverage tells you whether the interval can be trusted.
+- R-squared and interval coverage always move together, so if one looks fine the other does too. ::no No. On the dial, R-squared held steady or even rose while coverage fell well below 95%. A violated independence assumption breaks the standard error quoted around an estimate. It does not have to change R-squared. The two numbers answer different questions, and only coverage tells you whether you can trust the interval.
 
 === step === concept
 ## Fitting the correction with lme() and corAR1()
 
-Fit the same mean structure twice on the full trial: once assuming independent residuals, and once letting each patient's own residuals follow an AR(1) process in time.
+Fit the same mean structure twice on the full trial. The first fit assumes independent residuals. The second lets each patient's residuals follow an AR(1) process in time.
 
 ```r
 # Fit the same model with and without an AR(1) correlation structure on the residuals
@@ -173,9 +173,9 @@ anova(m_lme_indep, m_lme_ar1)
 #> m_lme_ar1       2  5 1248.194 1265.555 -619.0968 1 vs 2 55.92952  <.0001
 ```
 
-The `correlation = corAR1(form = ~week | patient)` argument tells `lme()` to let each patient's own residuals follow the AR(1) process just defined, ordered by week, with the `patient` column marking where one patient's own series ends and the next one's begins.
+The argument `correlation = corAR1(form = ~week | patient)` tells `lme()` to let each patient's residuals follow that AR(1) process. The `week` column sets the order, and the `patient` column marks where one patient's series ends and the next one begins.
 
-The fitted \(\phi\) comes out at 0.554, close to the 0.6 used to build the data in the first place. AIC rewards a model for fitting better, but it also charges a penalty for every extra parameter a model spends, and here it drops from 1302.1 without the correction to 1248.2 with it, comfortably clearing that penalty. A likelihood-ratio test puts a number on how unlikely a drop that size would be if the simpler, independent-residual model were actually correct: L.Ratio of 55.93 on the one extra parameter corAR1() spends, with a p-value under 0.0001. The correlated-residual model is not a cosmetic add-on. The data clearly prefer it.
+The fitted \(\phi\) comes out at 0.554, close to the 0.6 used to build the data. AIC rewards a model for fitting better, but it also charges a penalty for every extra parameter a model spends. Here AIC drops from 1302.1 without the correction to 1248.2 with it, comfortably clearing that penalty. A likelihood-ratio test puts a number on how unlikely a drop that size would be if the simpler, independent-residual model were correct: the L.Ratio is 55.93 on the one extra parameter corAR1() spends, with a p-value under 0.0001. The correlated-residual model is not a cosmetic add-on. The data clearly prefer it.
 
 === step === concept
 ## What changes for the treatment effect, and what does not
@@ -196,14 +196,14 @@ round(se_ratio, 2)
 #> [1] 1.57
 ```
 
-The slope itself barely moves: -1.211 without the correction, -1.210 with it, the same number to two decimal places. Correcting for autocorrelation did not change the estimated treatment effect at all.
+The slope barely moves: -1.211 without the correction and -1.210 with it, the same number to two decimal places. Correcting for autocorrelation left the estimated treatment effect where it was.
 
-What changed is the standard error: 0.058 without the correction, 0.092 with it, 1.57 times larger. That 1.57 is not a quirk of this one fit. Twelve weekly readings on the same patient are not twelve independent pieces of evidence when neighbouring weeks move together, because each new reading partly repeats what the week before it already said. A model that assumes independent rows, like the plain random-intercept fit, treats all twelve as fully independent and ends up quoting a standard error that is too small for the information it actually has. The AR(1) correction counts the real, smaller amount of independent information honestly, so its standard error comes out larger, and that larger number is the trustworthy one.
+The correction does change the standard error, from 0.058 to 0.092, 1.57 times larger. That 1.57 is not a quirk of this one fit. When neighbouring weeks move together, twelve weekly readings on the same patient are not twelve independent pieces of evidence, because each new reading partly repeats what the week before it already said. A model that assumes independent rows, like the plain random-intercept fit, counts all twelve as fully independent. It then quotes a standard error that is too small for the information it has. The AR(1) correction counts the real, smaller amount of independent information, so its standard error comes out larger. Trust that larger number.
 
 === step === concept
 ## How many visits before this correction is worth it?
 
-Run the exact same comparison again, on the same 20 patients, but with only 3 visits each instead of 12.
+Run the same comparison again on the same 20 patients, but with only 3 visits each instead of 12.
 
 ```r
 # Repeat the comparison, but with only 3 visits per patient instead of 12
@@ -227,9 +227,9 @@ round(se_ratio_s, 2)
 #> [1] 1.22
 ```
 
-With only 3 visits per patient, AIC barely moves, 351.3 without the correction against 350.9 with it, and the likelihood-ratio test does not clear the usual 0.05 bar: its p-value is 0.124. The standard-error ratio shrinks too, from 1.57 times with 12 visits down to 1.22 times with 3.
+With only 3 visits per patient, AIC barely moves: 351.3 without the correction and 350.9 with it. The likelihood-ratio test gives a p-value of 0.124, which does not clear the usual 0.05 bar. The standard-error ratio shrinks too, from 1.57 times with 12 visits down to 1.22 times with 3.
 
-The reason is the same effective-information idea from a moment ago, just run in the other direction. With only 3 readings per patient, there are only 2 gaps between neighbouring weeks for the correlation to act on, far too little for an AR(1) correction to earn its extra parameter back. With 12 readings per patient, there are 11 such gaps, plenty for the same correlation to add up to something that matters. The rule that falls out of both comparisons: check for this correction when each subject carries many repeated measurements, and feel safe skipping it when each subject only has a handful.
+The same idea about independent information explains this, running in the other direction. With only 3 readings per patient, the correlation has only 2 gaps between neighbouring weeks to act on, far too few for an AR(1) correction to earn back its extra parameter. With 12 readings per patient, it has 11 such gaps, plenty for the same correlation to add up to something that matters. Both comparisons point to one rule: check for this correction when each subject carries many repeated measurements, and feel safe skipping it when each subject only has a handful.
 
 === step === quiz
 ## Quick check: putting it together
@@ -239,13 +239,13 @@ A colleague brings two new datasets. The first follows 40 patients through 6 mon
 ::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
 - Both datasets are different enough from the 3-visit and 12-visit cases that nothing learned here carries over to them. ::no
 - Fit the AR(1) correction by default on every mixed model, no matter how many visits each subject has, since it can only help. ::no
-- The 20-visit study has enough repeated measurements per subject for the correction to likely matter, much as the 12-visit trial did. The 6-visit study sits closer to the 3-visit case, where the correction barely moved anything. ::ok Right. The number of repeated measurements per subject, not the dataset's name or its total size, is what decides whether this correction is worth fitting.
-- Skip the AR(1) correction on both datasets, since it spends an extra parameter and makes the model harder to explain. ::no No. The correction is not free, but it is not optional either. A handful of visits per subject rarely carries enough signal for it to move the answer, the way the 3-visit comparison showed. Many repeated visits per subject, as in the 20-visit study, carries enough signal for the same correlation to matter, the way the 12-visit comparison showed. There is no single default: check for it when subjects carry many repeated measurements, and feel safe skipping it when they only have a few.
+- The 20-visit study has enough repeated measurements per subject for the correction to likely matter, much as the 12-visit trial did. The 6-visit study sits closer to the 3-visit case, where the correction barely moved anything. ::ok Right. The number of repeated measurements per subject decides whether this correction is worth fitting, not the name of the dataset or its total size.
+- Skip the AR(1) correction on both datasets, since it spends an extra parameter and makes the model harder to explain. ::no No. The correction costs an extra parameter, but you cannot always skip it. The 3-visit comparison showed that a handful of visits per subject rarely carries enough signal for the correction to move the answer. The 12-visit comparison showed that many repeated visits per subject, as in the 20-visit study, carry enough signal for the same correlation to matter. There is no single default: check for the correction when subjects carry many repeated measurements, and feel safe skipping it when they only have a few.
 
 === step === tryit
 ## Your turn: add the correction yourself
 
-`full` still holds all 20 patients' 12 weekly readings. Add the AR(1) correlation structure to this plain `lme()` call, the same way it was fitted earlier in this lesson, then compare the week slope's standard error to the 0.058 a plain fit gives.
+`full` still holds all 20 patients' 12 weekly readings. Add the AR(1) correlation structure to this plain `lme()` call the same way as before, then compare the week slope's standard error to the 0.058 a plain fit gives.
 
 ```r
 # Add the AR(1) correction to this model, then compare its standard error
@@ -254,7 +254,7 @@ m_lme_corrected <- lme(bp ~ week, random = ~1 | patient, data = full,
 
 round(summary(m_lme_corrected)$tTable["week", c("Value", "Std.Error")], 3)
 ```
-::check {"regex": "corAR1[(]form *= *~week *[|] *patient[)]", "gate": true, "difficulty": "beginner", "ok": "Right. The standard error should land at about 0.092 now, close to 0.058 times 1.57, the exact relationship just computed by hand.", "no": "The correlation argument goes inside the same lme() call, right after data: correlation = corAR1(form = ~week | patient)."}
+::check {"regex": "corAR1[(]form *= *~week *[|] *patient[)]", "gate": true, "difficulty": "beginner", "ok": "Right. The standard error should now be about 0.092, close to 0.058 times 1.57, the ratio you computed from the two full-trial fits.", "no": "The correlation argument goes inside the same lme() call, right after data: correlation = corAR1(form = ~week | patient)."}
 ::solution
 ```r
 # Add the AR(1) correction to this model, then compare its standard error
@@ -280,12 +280,12 @@ round(summary(m_lme_corrected)$tTable["week", c("Value", "Std.Error")], 3)
 === step === complete
 ## What the autoregressive correction changed, and what it did not
 
-This lesson started with twenty patients, twelve weekly readings each, and a random intercept that only ever tells one patient's line apart from another's.
+You started with twenty patients, twelve weekly readings each, and a random intercept that does one job: telling one patient's line apart from another's.
 
-That random intercept left a real signal behind: a mean lag-1 residual correlation of 0.314 across all 20 patients, far from the zero a plain mixed model assumes. Fitting an AR(1) correction with corAR1() put a proper number on it, phi of 0.554, close to the 0.6 used to build the data, and it earned its place: AIC dropped from 1302.1 to 1248.2, backed by a likelihood-ratio test that does not leave much room for doubt.
+That random intercept left a real signal behind: a mean lag-1 residual correlation of 0.314 across all 20 patients, far from the zero a plain mixed model assumes. You then fitted an AR(1) correction with corAR1(), which estimated phi at 0.554, close to the 0.6 used to build the data. The correction earned its place: AIC dropped from 1302.1 to 1248.2, and the likelihood-ratio test leaves little room for doubt.
 
-The week slope itself barely moved, -1.211 to -1.210. What moved was the honesty of its standard error, up from 0.058 to 0.092, 1.57 times larger, because 12 correlated weekly readings never carried 12 independent readings' worth of information in the first place.
+The week slope barely moved, from -1.211 to -1.210. Its standard error became honest, rising from 0.058 to 0.092, 1.57 times larger, because 12 correlated weekly readings never carried as much information as 12 independent ones.
 
-None of that showed up with only 3 visits per patient. AIC barely moved, the likelihood-ratio test did not clear its usual bar, and the standard-error ratio shrank to 1.22. So the rule is about how many repeated measurements each subject carries, not about whether a model happens to have a time variable in it: check for this correction with many repeated visits per subject, and feel safe skipping it with only a few.
+With only 3 visits per patient, the case for the correction weakened. AIC barely moved, the likelihood-ratio test did not clear its usual bar, and the standard-error ratio shrank to 1.22. So let the number of repeated measurements per subject guide you, not whether a model has a time variable in it: check for this correction with many repeated visits per subject, and feel safe skipping it with only a few.
 
-The next part of this course asks what to do when a mixed model like this one refuses to converge at all.
+Next, you will work out what to do when a mixed model like this one refuses to converge.
