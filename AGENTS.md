@@ -277,20 +277,34 @@ because gating sweeps and later fix commits edit these files afterwards.
 
 ### 5.4 A whole track
 
-`batch.py` does best-of-two per lesson, judges the two candidates against each
-other, and publishes the winner. Same engine flag, same ceiling.
+`batch.py` rewrites each lesson in a fresh cold worker, runs the same gates and
+the same ceiling as a single run, publishes, and commits one lesson per commit.
 
 ```
 python <WS>/.claude/skills/humanize-lesson/batch.py \
     --repo <absolute path to YOUR worktree> \
     --course <course id prefix, e.g. ts-> \
-    --engine agy \
     --dry-run                      # see the queue first, always
 ```
 
 Drop `--dry-run` to run it. `--stop-after N` gives a checkpoint. A batch runs
 for hours; do nothing else in that worktree while it does, because a
 concurrent commit can swallow a worker's staged files.
+
+**`--candidates 1` is the default** (owner decision, 2026-12-15): one cold
+rewrite per lesson, one retry if a gate refuses it, no judge. `--candidates 2`
+produces two independent rewrites and has a third session pick the winner, with
+every quote in its verdict checked against the file it is attributed to.
+
+Two is roughly three times the cost and is **the only check in this pipeline
+that weighs quality rather than conformance**. Everything else asks whether the
+rules were followed; the judge asks which rewrite is better. At one candidate
+the reader of the diff is the only thing in that role, so for a track nobody
+will read lesson by lesson, either use two or tighten `--max-loss`.
+
+A batch stops cleanly and counts nothing against a lesson when the account runs
+out of quota or is signed out. Re-run the same command when it is clear: the
+ledger knows what is done and the queue resumes where it stopped.
 
 ### 5.5 Knowing the state from a cold start
 
