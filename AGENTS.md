@@ -21,13 +21,21 @@ the same commit**, or the next commit will refuse.
 
 | thing | canonical path | other copies |
 |---|---|---|
-| agent rules (this file) | `selva86.github.io/AGENTS.md` | none |
-| repo guide | `selva86.github.io/CLAUDE.md` | none |
-| workspace guide | `CLAUDE.md` | none |
+| agent rules (this file) | `selva86.github.io/AGENTS.md` | backup copy in the private repo, see below |
+| repo guide | `selva86.github.io/CLAUDE.md` | backup copy in the private repo, see below |
+| workspace guide | `CLAUDE.md` | backup copy in the private repo, see below |
 | humanize ledger | `_build/humanize-ledger.json` | none |
 | humanize skill | `.claude/skills/humanize-lesson/` | none |
 | voice standards | `.claude/skills/humanize-lesson/standards/` | vendored; see that folder's README for the source and commit |
 | secrets | `.env` | none |
+
+**The backup copies are declared, not accidental: do not delete them.**
+`selva86.github.io` is public, and the workspace guide sits above every git
+repo here and has nowhere in it to be committed to, so every rule file is also
+tracked in the private `rsc-factory` repo under `.claude/guides/`. They are
+copies kept honest by a check, not links trusted to be the same file: the
+hardlink scheme that preceded them broke silently and left the private repo
+three months stale. Verify with `python .claude/sync_private.py --check`.
 
 Two habits that keep it true. **Never move a file without deleting the
 original in the same commit**: every duplicate this check was built to catch

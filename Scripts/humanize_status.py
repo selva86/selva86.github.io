@@ -35,6 +35,7 @@ import io
 import json
 import os
 import re
+import socket
 import sys
 import time
 
@@ -146,6 +147,93 @@ def load(path=None):
     return d
 
 
+class LedgerLock(object):
+    """Serialize read-modify-write on the ledger across processes.
+
+    The atomic write added earlier stops a CRASH from truncating the file. It
+    does nothing about two writers: load() then save() is read-modify-write,
+    so if Claude and Antigravity both do it in the same window the second
+    silently discards the first's entry. With two agents running batches over
+    100+ lessons that is a matter of time, not luck.
+
+    O_CREAT|O_EXCL rather than msvcrt or fcntl so one implementation covers
+    every platform this runs on. The lock records its pid, and a lock whose
+    process is gone, or that is simply older than TTL, is broken rather than
+    waited on: a stuck lock must never be able to stop the ledger being
+    written, because losing the record is worse than racing for it.
+    """
+    TTL = 120.0          # no legitimate holder keeps it for two minutes
+    WAIT = 30.0          # how long to wait before breaking a live-looking lock
+
+    def __init__(self, ledger):
+        self.path = ledger + '.lock'
+        self.fd = None
+
+    def _holder(self):
+        try:
+            with io.open(self.path, encoding='utf-8') as f:
+                return json.loads(f.read() or '{}')
+        except (IOError, OSError, ValueError):
+            return {}
+
+    def _dead(self, info):
+        if not info:
+            return True
+        if (time.time() - float(info.get('at') or 0)) > self.TTL:
+            return True
+        if info.get('host') != socket.gethostname():
+            return False        # another machine: age is all we can judge by
+        pid = info.get('pid')
+        if not pid:
+            return True
+        if os.name == 'nt':
+            import ctypes
+            h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+            if not h:
+                return True
+            code = ctypes.c_ulong()
+            ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))
+            ctypes.windll.kernel32.CloseHandle(h)
+            return code.value != 259
+        try:
+            os.kill(int(pid), 0)
+        except OSError:
+            return True
+        return False
+
+    def __enter__(self):
+        deadline = time.time() + self.WAIT
+        while True:
+            try:
+                self.fd = os.open(self.path,
+                                  os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.write(self.fd, json.dumps({
+                    'pid': os.getpid(), 'host': socket.gethostname(),
+                    'at': time.time()}).encode('utf-8'))
+                return self
+            except OSError:
+                info = self._holder()
+                if self._dead(info) or time.time() > deadline:
+                    try:
+                        os.remove(self.path)
+                    except OSError:
+                        pass
+                    continue
+                time.sleep(0.2)
+
+    def __exit__(self, *exc):
+        if self.fd is not None:
+            try:
+                os.close(self.fd)
+            except OSError:
+                pass
+        try:
+            os.remove(self.path)
+        except OSError:
+            pass
+        return False
+
+
 def snapshot(p):
     """Keep one dated copy of the ledger per day, and prune to a fortnight.
 
@@ -205,20 +293,24 @@ def record(entry, path=None):
     """Append one run to one lesson's history. `entry` carries `slug` plus any of
     date, skill_md5, skill_label, model, effort, worker_s, gate, words_before,
     words_after, published, commit, findings, note."""
-    d = load(path)
-    slug = entry.pop('slug')
-    findings = entry.pop('findings', None)
-    label = entry.pop('skill_label', None)
-    if label and entry.get('skill_md5'):
-        d['_meta']['versions'][entry['skill_md5']] = label
-    row = d.setdefault(slug, {'runs': 0, 'history': [], 'findings': []})
-    row['history'].append(entry)
-    row['runs'] = len(row['history'])
-    if findings:
-        for f in findings:
-            if f not in row['findings']:
-                row['findings'].append(f)
-    save(d, path)
+    # The whole read-modify-write under one lock. Without it a second writer
+    # that loaded before this save() will write back a copy of the ledger that
+    # never had this run in it.
+    with LedgerLock(path or LEDGER):
+        d = load(path)
+        slug = entry.pop('slug')
+        findings = entry.pop('findings', None)
+        label = entry.pop('skill_label', None)
+        if label and entry.get('skill_md5'):
+            d['_meta']['versions'][entry['skill_md5']] = label
+        row = d.setdefault(slug, {'runs': 0, 'history': [], 'findings': []})
+        row['history'].append(entry)
+        row['runs'] = len(row['history'])
+        if findings:
+            for f in findings:
+                if f not in row['findings']:
+                    row['findings'].append(f)
+        save(d, path)
     return row
 
 
@@ -490,7 +582,12 @@ def main():
     ap.add_argument('--ledger', default=LEDGER)
     ap.add_argument('--course', help='prefix, e.g. pds- or res-')
     ap.add_argument('--slug', help='one lesson, full history')
-    ap.add_argument('--todo', action='store_true', help='only lessons never run')
+    ap.add_argument('--todo', action='store_true',
+                    help='only lessons that still NEED work: no run of them is '
+                         'marked as the live one. This is what batch.py queues.')
+    ap.add_argument('--never-run', dest='never_run', action='store_true',
+                    help='only lessons with no ledger entry at all, which is '
+                         'what --todo used to mean')
     ap.add_argument('--record', help='path to a JSON entry to append')
     ap.add_argument('--add-findings', dest='add_findings',
                     help='path to {"slug": ..., "findings": [...]}: appends content '
@@ -563,17 +660,19 @@ def main():
         # twice from the same instructions. Exactly one run of a lesson can be
         # the live one, so setting it has to clear the others.
         slug, n = a.publish_run[0], int(a.publish_run[1])
-        d = load(a.ledger)
-        row = d.get(slug)
-        if not row:
-            say('%s: never run' % slug)
-            return 1
-        if not 1 <= n <= len(row['history']):
-            say('%s has %d run(s); %d is out of range' % (slug, len(row['history']), n))
-            return 1
-        for i, h in enumerate(row['history'], 1):
-            h['published'] = (i == n)
-        save(d, a.ledger)
+        with LedgerLock(a.ledger):
+            d = load(a.ledger)
+            row = d.get(slug)
+            if not row:
+                say('%s: never run' % slug)
+                return 1
+            if not 1 <= n <= len(row['history']):
+                say('%s has %d run(s); %d is out of range'
+                    % (slug, len(row['history']), n))
+                return 1
+            for i, h in enumerate(row['history'], 1):
+                h['published'] = (i == n)
+            save(d, a.ledger)
         h = row['history'][n - 1]
         say('%s: run %d of %d is now the live one (%s, %s->%s words, archive %s)'
             % (slug, n, len(row['history']), h.get('date', '?'),
@@ -587,14 +686,16 @@ def main():
         # belong here, where check-lesson will find them, and adding one is not
         # another run.
         spec = json.load(io.open(a.add_findings, encoding='utf-8'))
-        d = load(a.ledger)
-        row = d.setdefault(spec['slug'], {'runs': 0, 'history': [], 'findings': []})
-        added = 0
-        for f in spec.get('findings', []):
-            if f not in row['findings']:
-                row['findings'].append(f)
-                added += 1
-        save(d, a.ledger)
+        with LedgerLock(a.ledger):
+            d = load(a.ledger)
+            row = d.setdefault(spec['slug'],
+                               {'runs': 0, 'history': [], 'findings': []})
+            added = 0
+            for f in spec.get('findings', []):
+                if f not in row['findings']:
+                    row['findings'].append(f)
+                    added += 1
+            save(d, a.ledger)
         say('%s: %d finding(s) added, %d on record'
             % (spec['slug'], added, len(row['findings'])))
         return 0
@@ -615,6 +716,14 @@ def main():
                    h.get('worker_s', 0),
                    ('published ' + str(h.get('commit') or '')) if h.get('published')
                    else 'dry run'))
+            who = [h.get('model') or '?']
+            if h.get('engine'):
+                who.append('via %s' % h['engine'])
+            if h.get('initiated_by'):
+                who.append('started from %s' % h['initiated_by'])
+            if h.get('loss_pct') is not None:
+                who.append('%+.1f%% prose' % -float(h['loss_pct']))
+            say('     %s' % ', '.join(who))
         for f in r.get('findings', []):
             say('  finding: %s' % f)
         live, stale = load_claims()
@@ -623,8 +732,18 @@ def main():
         return 0
 
     rows = all_slugs(a.course)
-    if a.todo:
+    if a.never_run:
         rows = [(c, s) for c, s in rows if s not in d]
+    elif a.todo:
+        # "Needs work" means no run of this lesson is marked as the live one.
+        # It used to mean "absent from the ledger", which counted a lesson with
+        # two failed or dry-only runs as DONE. batch.py builds its queue from
+        # this very flag, so those lessons were not merely mis-reported, they
+        # were silently dropped from every track run. Four lessons were in that
+        # state on 2026-12-15, two of them known gaps.
+        rows = [(c, s) for c, s in rows
+                if not any(h.get('published')
+                           for h in d.get(s, {}).get('history', []))]
     if a.json:
         say(json.dumps({s: d.get(s, {'runs': 0}) for _, s in rows}, indent=1))
         return 0
