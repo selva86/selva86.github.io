@@ -187,13 +187,13 @@ Check this weekend rate the same way: simulate 2,000 weekend mornings, then comp
 
 ```r
 # sim_days above was simulated at Kavya's usual 75% sell-through rate.
-# Simulate 2,000 weekend mornings instead, where only 60% of the 20
-# loaves sell: replicate(2000, rbinom(1, 20, 0.6)). Store the result,
-# then print its mean, and the average squared distance of each value
-# from 20 times 0.6.
+# Do the same for the weekend: 2,000 mornings where only 60% of the 20
+# loaves sell. Store the simulated counts, print their mean, then print
+# the average squared distance of each count from the centre the rule
+# predicts, 20 times 0.6.
 # Four lines. Press Check when you have them.
 ```
-::check {"regex": "rbinom[(]1,\\s*20,\\s*0.6[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: a mean near 12 (20 times 0.6) and an average squared distance near 4.8 (20 times 0.6 times 0.4). Same rule, same two moves, just a different rate.", "no": "Change the probability inside the rbinom() call you used for the usual rate: replicate(2000, rbinom(1, 20, 0.6)) in place of 0.75. Then run mean() on the result, and mean() again on the squared distance of each value from 20 times 0.6."}
+::check {"regex": "^(?=[\\s\\S]*(replicate\\s*[(][^)]*2000|rbinom\\s*[(][^)]*2000))(?=[\\s\\S]*0?\\.6)(?=[\\s\\S]*mean\\s*[(][\\s\\S]*mean\\s*[(])(?=[\\s\\S]*(\\^|\\*\\*)\\s*2)", "gate": true, "difficulty": "intermediate", "ok": "Right: a mean near 12 (20 times 0.6) and an average squared distance near 4.8 (20 times 0.6 times 0.4). Same rule, same two moves, just a different rate.", "no": "Three moves. Simulate 2,000 weekend mornings at the 60% rate the same way the 75% ones were simulated, take mean() of the counts, then take mean() of the squared distance of each count from 20 times 0.6. Reveal the solution if you want to compare."}
 ::solution
 ```r
 # Simulate 2,000 weekend mornings at a 60% sell-through rate
