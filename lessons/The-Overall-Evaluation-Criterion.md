@@ -20,48 +20,48 @@ course_prev: "Metric-Taxonomy-Input-Output-Leading-Lagging.html"
 === step === cover
 ## The Overall Evaluation Criterion
 
-When an A/B test improves two metrics and worsens two others, a team needs a way to turn all four into one number that decides whether to ship.
+Arrow Outfitters, an online apparel retailer, is running an A/B test on a redesigned product page with a bigger image gallery and a simpler size chart. Equal-sized groups of visitors see either the current page (Control) or the redesign (Variant B).
 
-Arrow Outfitters, an online apparel retailer, is A/B testing a redesigned product page with a bigger image gallery and a simpler size chart against its current page. Equal-sized groups of visitors see the current page (Control) and the redesign (Variant B).
+By the end of the test, all four tracked metrics have moved. Conversion rate rose from 3.80% to 4.10%, and revenue per visitor climbed from \$3.10 to \$3.25. At the same time, return rate jumped from 9.0% to 10.4%, while page load time slowed from 1.8 seconds to 2.1 seconds.
 
-When the test finishes, all four numbers have moved. Conversion rate climbed from 3.80% to 4.10%, and revenue per visitor rose from \$3.10 to \$3.25. Over the same test, return rate jumped from 9.0% to 10.4%, and page load time slowed from 1.8 seconds to 2.1 seconds.
+Side by side, the results split down the middle.
 
 ::widget styled-table {"cols":["Metric","Control","Variant B"],"rows":[["Conversion rate","3.80%","4.10%"],["Revenue per visitor","$3.10","$3.25"],["Return rate","9.00%","10.40%"],["Page load time","1.8s","2.1s"]],"formats":{},"title":"Control vs Variant B for Arrow Outfitters","note":"Conversion rate and revenue per visitor favour Variant B. Return rate and page load time do not."}
 
-Two of the four numbers favour Variant B and two go against it, so the table alone cannot say which page wins.
+Variant B comes out ahead on two metrics and falls behind on two. On its own, the table leaves the launch decision unresolved.
 
 === step === concept
 ## What the Overall Evaluation Criterion is
 
-A test that moves four metrics in opposite directions leaves the team stuck. Read conversion rate alone and Variant B looks good. Read page load time alone and it looks bad. Whichever metric someone checks first ends up driving the launch call, and another teammate's favourite metric would point the other way.
+When an experiment pulls four metrics in opposite directions, deciding whether to ship turns into a tug of war. Looking only at conversion rate makes Variant B look like a clear win; looking only at page load time makes it look like a mistake. Without a single decision rule, whichever metric gets checked first tends to settle the launch, and someone with a different favourite metric can argue the opposite case.
 
 ::prose-only the definition stated plainly, no new visual needed yet
 
-In controlled experiments, teams solve this with an Overall Evaluation Criterion, or OEC: a single number built from several metrics that the team agrees in advance will govern the ship decision. The advance agreement matters most. Before the test starts, while nobody knows which page will win, the team chooses which metrics go in and how much each counts. Once the results arrive, you read off the OEC rather than renegotiating it.
+In controlled experiments, teams solve this with an Overall Evaluation Criterion, or OEC: a single score built from multiple metrics that the team agrees on before the test begins. Before anyone sees which page won, the team decides which metrics enter the score and how much each one counts. Once the results come in, the team reads the OEC and follows it instead of negotiating over which metric to trust.
 
 === step === concept
 ## Choosing which metrics belong in the OEC
 
-Arrow Outfitters puts all four metrics from the first table into its OEC, split into two pairs.
+Arrow Outfitters includes all four metrics from the experiment, split into two groups: the goals of the redesign and its potential side effects.
 
 ::prose-only the four metrics sorted into outcome and cost, no new visual needed
 
-Conversion rate and revenue per visitor measure what the redesign is meant to achieve: a bigger image gallery and a simpler size chart should get more visitors to buy and raise revenue per visitor.
+Conversion rate and revenue per visitor measure what the redesign is meant to achieve. A larger image gallery and a cleaner size chart are supposed to help more shoppers buy and lift the revenue earned from each visit.
 
-Return rate and page load time track the costs those same changes can introduce. Larger images can slow the page down, and a simpler size chart can lead buyers to pick the wrong size and send items back.
+Return rate and page load time capture the trade-offs that same redesign can introduce. Larger images add weight to the page and can slow loading down, while a stripped-down size chart can leave buyers guessing their fit and sending more orders back.
 
-Leave either pair out and the score misleads you. Without the cost metrics, a redesign that lifts sales while hurting size accuracy or page speed still scores well. Without the outcome metrics, a fast page with few returns that sells nothing scores well too. A useful OEC covers both what the change is trying to win and what it might damage.
+Leaving out either side breaks the score. Without the cost metrics, a redesign could rack up higher sales while slowing the site or driving a wave of returns and still earn a strong OEC. Without the outcome metrics, a bare page that loads fast and rarely gets returned could score well even if it barely sells anything.
 
 === step === concept
 ## Putting four differently-scaled metrics on one scale
 
-Even with the right four metrics in hand, you cannot simply add their raw changes. Conversion rate moved up 0.30 percentage points (from 3.80% to 4.10%), revenue per visitor gained \$0.15 (from \$3.10 to \$3.25), return rate increased by 1.4 percentage points (from 9.0% to 10.4%), and page load time grew by 0.3 seconds (from 1.8 to 2.1).
+Selecting the right four metrics does not mean you can add their raw movements together. Conversion rate rose 0.30 percentage points (from 3.80% to 4.10%), while revenue per visitor increased by \$0.15 (from \$3.10 to \$3.25). On the cost side, return rate climbed 1.4 percentage points (from 9.0% to 10.4%), and page load time grew by 0.3 seconds (from 1.8 to 2.1).
 
-Adding 0.30, 0.15, 1.4 and 0.3 mixes percentage points on different bases, dollars and seconds. It makes no more sense than adding 2 kilograms to 2 minutes.
+Those raw movements live in incompatible units: percentage points on two different baselines, dollars, and seconds. Adding 0.30, 0.15, 1.4, and 0.3 together makes no more sense than adding 2 kilograms to 2 minutes.
 
-What all four metrics have in common is how large each shift is relative to its starting value. Divide each change by its Control value and multiply by 100 to turn every metric into a unitless percent change relative to Control.
+To put all four on common ground, express each change relative to where it started. Divide every metric's difference by its Control value and multiply by 100. That turns every raw movement into a unitless percent change from Control.
 
-Press Run to convert all four raw changes to percent changes.
+Press Run to convert all four raw changes into percent changes from Control.
 
 ```r
 # Turn each raw metric change into a percent change relative to control
@@ -73,20 +73,20 @@ round(pct_change, 2)
 #>       7.89       4.84      15.56      16.67 
 ```
 
-Relative to Control, conversion rate rose 7.89%, revenue per visitor rose 4.84%, return rate rose 15.56%, and page load time rose 16.67%. All four now sit on one scale, so 7.89 and 15.56 are directly comparable despite coming from different bases, and both sit alongside 16.67 even though load time started in seconds.
+Relative to Control, conversion rate rose 7.89%, revenue per visitor rose 4.84%, return rate rose 15.56%, and page load time rose 16.67%. Every figure now sits on a single unitless scale, making 7.89, 15.56, and 16.67 directly comparable even though the first two began as percentage-point shifts on different baselines and the last came from seconds.
 
 === step === concept
 ## Weighting each metric by how much it matters
 
-Putting all four metrics on one scale still does not say how much Arrow Outfitters cares about each one. A 16.67% jump in page load time does not carry the same business weight as a 4.84% gain in revenue per visitor.
+Putting all four metrics on one scale still treats them as equally important, and Arrow Outfitters does not value them equally. A 16.67% jump in page load time does not carry the same business importance as a 4.84% rise in revenue per visitor.
 
-The team assigns each metric a weight to reflect its importance: 0.50 for revenue per visitor (the top priority), 0.30 for conversion rate, -0.15 for return rate, and -0.05 for page load time.
+To reflect its priorities, the team assigns each metric a weight. Revenue per visitor carries the largest share at 0.50, followed by conversion rate at 0.30. Return rate takes -0.15, and page load time takes -0.05.
 
-Return rate and page load time get negative weights so that an increase in either cost subtracts from the final score instead of adding to it.
+The negative signs on return rate and page load time flip their direction in the score. When a cost metric rises, multiplying by a negative weight pulls the total down.
 
-The weights' absolute values sum to 1 (0.50 plus 0.30 plus 0.15 plus 0.05). That keeps the final score on the same scale as a single percent change, instead of inflating the score whenever another metric is added.
+Notice also that the absolute values of the weights add up to 1 (0.50 plus 0.30 plus 0.15 plus 0.05). Normalising the weights that way keeps the final OEC on the scale of a percent change instead of letting it grow larger whenever more metrics are added.
 
-Press Run to see each metric's percent change next to the weight the team gave it.
+Press Run to check the weight sum and pair each metric's percent change with its weight.
 
 ```r
 # Give each metric a business-chosen weight, negative for a cost metric
@@ -101,40 +101,38 @@ data.frame(percent_change = round(pct_change, 2), weight = weights_v1)
 #> load_time           16.67  -0.05
 ```
 
-`sum(abs(weights_v1))` confirms the absolute weights sum to 1, and the table pairs the two ingredients of the score. The first column came from the test data; the second came from a business decision about priorities made before anyone saw the results.
+`sum(abs(weights_v1))` confirms that the absolute weights sum to 1, and the table puts the two inputs side by side. The percent changes come from the experiment data; the weights come from the team's priorities, locked in before anyone saw the results.
 
 === step === widget
 ## Arrow Outfitters' OEC, laid out as one table
 
-Multiply each metric's percent change by its weight to get its contribution to the score, then add all four contributions to get the Overall Evaluation Criterion.
+Each metric's contribution is its percent change multiplied by its weight. Summing all four contributions produces the Overall Evaluation Criterion.
 
 ::widget styled-table {"cols":["Metric","Percent change","Weight","Weighted contribution"],"rows":[["Conversion rate","+7.89%","0.30","+2.37"],["Revenue per visitor","+4.84%","0.50","+2.42"],["Return rate","+15.56%","-0.15","-2.33"],["Page load time","+16.67%","-0.05","-0.83"],["Overall Evaluation Criterion","","","+1.62"]],"formats":{},"title":"The Overall Evaluation Criterion for Arrow Outfitters","note":"Weighted contribution is percent change multiplied by weight. The four contributions sum to the OEC."}
 
-Conversion rate adds +2.37 (7.89% times 0.30) and revenue per visitor adds +2.42 (4.84% times 0.50). On the cost side, return rate contributes -2.33 (15.56% times -0.15) and page load time contributes -0.83 (16.67% times -0.05), both pulling the score down.
+On the gain side, conversion rate adds +2.37 (7.89% times 0.30) and revenue per visitor adds +2.42 (4.84% times 0.50). On the cost side, return rate contributes -2.33 (15.56% times -0.15), and page load time contributes -0.83 (16.67% times -0.05).
 
-Sum the four full-precision contributions and round once, and the OEC comes to +1.62. If you add the rounded figures from the table by hand (2.37 plus 2.42 minus 2.33 minus 0.83), you get 1.63 instead, because rounding each row first discards a sliver of precision. Because +1.62 is positive, the pre-agreed rule says Arrow Outfitters ships Variant B.
+Summed together, the four contributions produce an OEC of +1.62. If you add the rounded figures from the table by hand (2.37 plus 2.42 minus 2.33 minus 0.83), you get 1.63 instead, because rounding each row early drops a sliver of precision. Computing the sum at full precision and rounding only at the end gives +1.62. Because the score is positive, the pre-agreed rule tells Arrow Outfitters to ship Variant B.
 
-Both cost metrics, return rate and page load time, got worse under Variant B. The OEC still finished positive because the gains on conversion rate and revenue per visitor carried heavier weights and outweighed those costs.
+Both cost metrics, return rate and page load time, got worse under Variant B. Even so, the OEC stays above zero because conversion rate and revenue per visitor carried heavier weights and outweighed those losses. The launch decision came from the weighted sum as a whole.
 
 === step === widget
 ## Charting the OEC as a balance of gains and costs
 
-Plotting the same four weighted contributions as bars makes it easier to see at a glance which metrics pull the score up and which pull it down.
+Plotting the same four weighted contributions as bars makes the tug of war easier to read than a column of figures, showing at a glance which metrics push the score up and which drag it down.
 
 ::widget chart-plotter {"data":[{"x":"Conversion","y":2.37},{"x":"Revenue","y":2.42},{"x":"Returns","y":-2.33},{"x":"Load time","y":-0.83}],"geoms":["bar"],"x":"metric","y":"weighted_contribution"}
 
-Conversion rate and revenue per visitor rise above zero, while return rate and page load time drop below it. The OEC is not a fifth bar; it is what is left once the bars above zero and the bars below zero are added together, +2.37 plus 2.42 minus 2.33 minus 0.83, the same +1.62 as before.
-
-The chart shows the OEC for what it is: a net balance of four contributions pulling in two directions, where the sign tells you which side won.
+Conversion rate and revenue per visitor rise above zero, while return rate and page load time drop below it. The OEC is the net balance left after combining the positive and negative bars: +2.37 plus 2.42 minus 2.33 minus 0.83, giving the same +1.62 as before. Viewed as a balance of gains against costs, the final score simply records which side outweighs the other.
 
 === step === concept
 ## What changing the weights does to the decision
 
-Suppose another team at Arrow Outfitters cared much more about returns, because shipping and restocking cost more than a sale is worth. That team might weight revenue per visitor at 0.35, conversion rate at 0.20, return rate at -0.35, and page load time at -0.10. The absolute values still sum to 1, so these weights form a valid OEC that puts heavier emphasis on costs.
+Now suppose another team at Arrow Outfitters worries far more about returns, perhaps because shipping and restocking eat up more than the profit on a sale. That team might put revenue per visitor at 0.35, conversion rate at 0.20, return rate at -0.35, and page load time at -0.10. Their absolute values still sum to 1, making this an equally valid OEC that puts heavier penalties on the cost side.
 
-Nothing about the test itself changes: both teams feed the exact same four percent changes (7.89, 4.84, 15.56 and 16.67) into the formula.
+Nothing from the experiment changes. Both teams work from the same four percent changes: 7.89, 4.84, 15.56, and 16.67.
 
-Press Run to recompute the OEC with these new weights on the same percent changes.
+Press Run to recalculate the OEC with these stricter weights.
 
 ```r
 # Re-weight toward the cost metrics and recompute the OEC on the same data
@@ -144,22 +142,22 @@ round(oec_v2, 2)
 #> [1] -3.84
 ```
 
-The OEC flips to -3.84. On the exact same test and the exact same four percent changes, this weighting blocks the launch that the first weighting approved.
+This time the OEC lands at -3.84. From the exact same experiment and the exact same four percent changes, the first weight set approved the launch while the second blocks it.
 
-Because changing the weights alone can flip the decision, the team has to agree on them before the test runs. Picking weights after seeing +1.62 and -3.84 is not measuring the redesign; it is choosing the answer you already want.
+That sensitivity is why the weights have to be agreed before the test starts. Changing the weights alone flipped the score from +1.62 to -3.84. If a team waits until results arrive to pick its weights, anyone can tune the formula to produce whichever decision they already wanted.
 
 === step === concept
 ## What the OEC score does and does not tell you
 
-Go back to Arrow Outfitters' first weighting, which produced +1.62 and a ship decision.
+Return to Arrow Outfitters' original weighting, which produced an OEC of +1.62 and a decision to ship.
 
 ::prose-only the point is what the score from the earlier table settles versus what it leaves open, no new visual needed
 
-That score settles one pre-agreed question: given these four metrics and weights, does the weighted, normalised combination favour Variant B? Here it does, so the team ships Variant B, and no one can swap in a different decision rule after seeing the results.
+That +1.62 answers one specific question: under the four metrics and weights agreed before the test, does the weighted, normalised combination favour Variant B? Here the score is positive, so the team ships the redesign. Fixing that rule in advance keeps anyone from swapping in a more convenient verdict after the data arrives.
 
-A positive score does not mean every metric improved. Return rate and page load time both got worse under Variant B; the OEC simply weighs the gains against those costs and still lands above zero.
+A positive score does not mean every metric moved in the right direction. Return rate and page load time both worsened under Variant B, as the opening table showed. The OEC weighs those regressions against the gains in conversion and revenue without erasing them.
 
-The score also leaves open whether either cost is unacceptable on its own. A 15.56% jump in return rate may still demand attention even when the overall score says to ship.
+The score also leaves open whether any single regression is serious enough to block or follow up on. A 15.56% jump in returns could still warrant a fix, or even a hold, despite a positive overall score. Answering that takes a separate check outside the OEC.
 
 === step === quiz
 ## Quick check: reading an OEC score
@@ -168,13 +166,13 @@ Arrow Outfitters' first weighting gave an OEC of +1.62. What does that number te
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - Every one of Arrow Outfitters' four metrics improved under Variant B. ::no
-- The weighted, normalised combination of the four metrics favours Variant B, which is why the team ships it. ::ok Right. An OEC settles one question: under the pre-agreed weights, does the combined score favour the variant? It does not mean every metric improved, and the weights were fixed in advance rather than estimated from the test.
-- The weights were estimated by measuring how much each metric moved during the test, the way a regression coefficient is estimated. ::no The weights are not estimated from test data. Arrow Outfitters chose 0.30, 0.50, -0.15 and -0.05 before the test ran, like setting weights on a scale rather than fitting a regression. A positive OEC does not mean every metric improved either; return rate and page load time both worsened under Variant B.
+- The weighted, normalised combination of the four metrics favours Variant B, which is why the team ships it. ::ok Right. An OEC settles one question: under the weights agreed before the test, does the combined score favour the variant? It does not mean every metric improved, and the weights are a business choice set ahead of time rather than estimates from the test.
+- The weights were estimated by measuring how much each metric moved during the test, the way a regression coefficient is estimated. ::no The weights are chosen ahead of time, not estimated from the experiment. Arrow Outfitters set 0.30, 0.50, -0.15, and -0.05 by hand before the test ran rather than fitting them like regression coefficients. A positive OEC also does not mean every metric improved; return rate and page load time both got worse under Variant B.
 
 === step === tryit
 ## Your turn: compute the OEC under a new set of weights
 
-`pct_change` still holds the four percent changes. Suppose a third team sets the weights to 0.30 for conversion, 0.40 for revenue, -0.20 for returns, and -0.10 for load time. Compute the OEC under these weights and check which side of zero it lands on.
+`pct_change` still holds the four percent changes. Suppose a third team sets the weights at conversion 0.30, revenue 0.40, returns -0.20, and load time -0.10. Compute the OEC for these weights and check which side of zero it lands on.
 
 ```r
 # Compute a third OEC score from the same percent changes, a different weight set
@@ -182,7 +180,7 @@ weights_v3 <- c(conversion = 0.30, revenue = 0.40, returns = -0.20, load_time = 
 oec_v3 <- ____
 round(oec_v3, 2)
 ```
-::check {"regex": "(?=[\\s\\S]*sum[(])(?=[\\s\\S]*weights_v3)(?=[\\s\\S]*pct_change)", "gate": true, "difficulty": "intermediate", "ok": "Right: -0.47. That score is just below zero, so this third weighting also blocks the launch. Landing this close to zero shows how sensitive the ship decision is to the weights chosen before the test.", "no": "Multiply the weight vector by the pct_change object and add the four products: sum(weights_v3 * pct_change)."}
+::check {"regex": "(?=[\\s\\S]*sum[(])(?=[\\s\\S]*weights_v3)(?=[\\s\\S]*pct_change)", "gate": true, "difficulty": "intermediate", "ok": "Right: -0.47. Negative, so this third weighting also lands on the do not ship side, though only just. A weight set this close to zero shows how sensitive the ship decision can be to a choice made before anyone sees the data.", "no": "Multiply the weight vector by the pct_change object and add the four products: sum(weights_v3 * pct_change)."}
 ::solution
 ```r
 # Compute a third OEC score from the same percent changes, a different weight set
@@ -204,10 +202,10 @@ round(oec_v3, 2)
 === step === complete
 ## One number, chosen in advance
 
-Arrow Outfitters ran one test and got two opposite answers. Under the first weights (conversion 0.30, revenue 0.50, returns -0.15, load time -0.05), the OEC was +1.62 and the page shipped. Under the second weights (revenue 0.35, conversion 0.20, returns -0.35, load time -0.10), the exact same four percent changes produced -3.84 and blocked the launch.
+Arrow Outfitters ran a single experiment and could have reached two opposite conclusions. With the first weights (conversion 0.30, revenue 0.50, returns -0.15, load time -0.05), the OEC came to +1.62 and the redesign shipped. With the second weights (revenue 0.35, conversion 0.20, returns -0.35, load time -0.10), the same percent changes produced -3.84 and blocked the launch.
 
-Nothing in the experiment moved between those two scores: conversion rate rose 7.89%, revenue per visitor rose 4.84%, return rate rose 15.56%, and page load time rose 16.67%. Only the weights changed, and weights are a business decision, not a measurement.
+The experiment data did not move between those two scores: conversion rate rose 7.89%, revenue per visitor 4.84%, return rate 15.56%, and page load time 16.67%. Only the weights changed, because weights reflect business priorities rather than a measurement from the test.
 
-An Overall Evaluation Criterion only works when the weights are locked before the test starts. Choose metrics for both the gains you want and the costs you risk, convert their raw changes to percent changes, and agree on weights the team can defend before any result arrives. Pick the weights after seeing the data, and the score stops measuring the change.
+An Overall Evaluation Criterion works only when the team commits to those weights before the experiment runs. Choose metrics that cover both expected gains and plausible costs, convert raw changes into percent changes, and agree on weights everyone will stand behind before results arrive. Pick the weights after seeing the data, and the score turns into a way to justify whatever outcome someone already prefers.
 
-The next lesson covers guardrail metrics, which can block a launch even when the OEC improves.
+Next come guardrail metrics, which can stop a launch when a single cost crosses an unacceptable threshold even if the OEC stays positive.
