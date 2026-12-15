@@ -29,12 +29,48 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.abspath(os.path.join(HERE, '..'))
+CHECKOUT = os.path.abspath(os.path.join(HERE, '..'))
+
+
+def main_checkout(start):
+    """The MAIN checkout, even when this file is running from a linked worktree.
+
+    `git rev-parse --git-common-dir` resolves to <main checkout>/.git from any
+    worktree, so its parent is the main checkout. Falls back to the current
+    one if git cannot be reached.
+
+    Getting this wrong is not academic. The first version resolved everything
+    against the checkout it happened to be running in. Inside a worktree that
+    had merged master, the worktree's own tracked AGENTS.md and CLAUDE.md were
+    then compared against a table that names them under selva86.github.io/,
+    did not match, and were reported as stale duplicates. Result: the hook
+    refused EVERY commit in every worktree that was up to date, which is
+    exactly backwards. The files being there is git working correctly.
+    """
+    try:
+        import subprocess
+        common = subprocess.check_output(
+            ['git', 'rev-parse', '--git-common-dir'], cwd=start,
+            stderr=subprocess.STDOUT).decode('utf-8', 'replace').strip()
+        if not os.path.isabs(common):
+            common = os.path.join(start, common)
+        return os.path.abspath(os.path.dirname(common))
+    except Exception:
+        return start
+
+
+REPO = main_checkout(CHECKOUT)
 WORKSPACE = os.path.abspath(os.path.join(REPO, '..'))
-TABLE_FILE = os.path.join(REPO, 'AGENTS.md')
+# Read the table from the checkout we are standing in, so a branch that has
+# not merged master yet is judged by the table it actually carries.
+TABLE_FILE = os.path.join(CHECKOUT, 'AGENTS.md')
+if not os.path.exists(TABLE_FILE):
+    TABLE_FILE = os.path.join(REPO, 'AGENTS.md')
 
 # The places a person or an agent would plausibly look for one of these files.
-# Deliberately not recursive and deliberately not the worktrees.
+# Deliberately not recursive, and deliberately the MAIN checkout rather than
+# whichever worktree we are in: a tracked file appearing in a worktree is git
+# doing its job, not a duplicate.
 SEARCH_DIRS = [
     WORKSPACE,
     REPO,
