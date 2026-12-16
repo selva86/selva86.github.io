@@ -20,26 +20,26 @@ course_prev: "Maximum-Likelihood-from-the-Curve-Up.html"
 === step === cover
 ## Matching moments to estimate a parameter
 
-Today let's work out how to estimate a parameter by matching arithmetic you already know how to do, a mean, a variance, straight to the distribution's own version of it, then solving.
+You can estimate a distribution's parameters using summary numbers you already know how to compute, such as a sample mean or a sample variance. These summaries are called moments: you compute them from your data, set them equal to the distribution's formulas for the same moments, and solve for the unknown parameters.
 
-Priya runs the helpdesk for a small software company, and she logs everything that moves through it. She has logged forty hourly counts of how many tickets came in, which average 4 an hour. She has timed forty gap times between one ticket and the next, which average 15 minutes. And she has fifty handling times, how long it took to close a ticket once someone picked it up, which average 8 minutes with a moment variance of 16 around that average.
+Priya runs the helpdesk for a small software company and logs everything that moves through it. She has three sets of records: forty hourly counts of incoming tickets that average 4 an hour, forty gap times between consecutive tickets that average 15 minutes, and fifty handling times (from picking up a ticket to closing it) that average 8 minutes with a moment variance of 16.
 
-Each of those logs hides a parameter Priya wants a number for: how many tickets to expect in an hour, how long a gap between tickets typically runs, and how a handling time is spread around its own average. For every one of them, this lesson uses the same three moves.
+Each log points to an unknown parameter Priya wants to estimate: how many tickets to expect in an hour, how long a gap between tickets typically runs, and how handling times are spread around their average. To estimate each one, you follow the same three steps.
 
-::widget process-flow {"steps":[{"title":"Compute the sample moment(s)","sub":"the mean, and the variance when a second parameter is unknown"},{"title":"Set it equal to the same moment of the distribution","sub":"the formula already relating the parameter to its mean and variance"},{"title":"Solve the small system for the parameter","sub":"algebra only, no optimiser"}]}
+::widget process-flow {"steps":[{"title":"Compute the sample moments","sub":"the mean, plus the variance when a second parameter is unknown"},{"title":"Set them equal to the distribution moments","sub":"the formulas linking each parameter to the mean and variance"},{"title":"Solve for the parameters","sub":"plain algebra, no optimiser needed"}]}
 
-That is the whole shape of it. Everything from here works this exact recipe on Priya's own numbers, one distribution at a time.
+You will now apply these three steps to Priya's logs, one distribution at a time.
 
 === step === concept
 ## The method of moments on one parameter: tickets per hour
 
-Start with Priya's simplest log: how many tickets arrive in an hour. Over forty different hours she counted the tickets that came in each time, and those forty counts average 4 tickets an hour.
+Start with Priya's simplest log: how many tickets arrive in an hour. Over forty separate hours she counted the incoming tickets, and those forty counts average 4 per hour.
 
-A Poisson distribution is the usual model for a count like this, the number of events in a fixed window with no upper limit. It has exactly one parameter, written \(\lambda\) (lambda), and lambda is not just some number attached to the distribution. It is literally the Poisson's own mean. Whatever value lambda takes, that is also the average count the Poisson produces.
+A Poisson distribution is the standard model for counting events in a fixed window with no upper cap. It has one parameter, written \(\lambda\) (lambda), which equals the distribution's mean. Whatever value lambda takes is the average count the Poisson distribution produces.
 
-So the method of moments here is short. Compute the sample's own mean, Priya's forty counts. Set it equal to the Poisson's mean, lambda. Solve for lambda, which takes one line because the Poisson's mean already equals lambda with nothing else attached.
+That makes the method of moments immediate. Compute the mean of Priya's forty counts, set it equal to the Poisson mean (lambda), and read off the estimate directly.
 
-Compute that sample mean directly in R.
+Compute that sample mean in R.
 
 ```r
 # Match the sample mean of 40 hourly ticket counts to the Poisson's own mean, lambda
@@ -51,22 +51,22 @@ lambda_hat
 #> [1] 4
 ```
 
-The forty counts average exactly 4, so lambda-hat, the method-of-moments estimate of lambda, is 4. Nothing was optimised and nothing was searched for. The sample's own mean was already the answer the moment equation asked for.
+Because the forty counts average 4, the method-of-moments estimate lambda-hat is 4. You did not need to run a search or an optimiser: the moment equation simply equates lambda to the sample mean.
 
-The chart below plots the full shape of those forty counts, not just their average.
+Here is the full spread of those forty hourly counts.
 
 ::widget chart-plotter {"data":[{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":3},{"x":3},{"x":3},{"x":3},{"x":3},{"x":3},{"x":3},{"x":3},{"x":3},{"x":3},{"x":5},{"x":5},{"x":5},{"x":5},{"x":5},{"x":5},{"x":5},{"x":5},{"x":5},{"x":5}],"geoms":["histogram"],"x":"ticket_count"}
 
-Twenty of the forty hours sat at exactly 4 tickets, with ten running a little lower at 3 and ten a little higher at 5. That is the shape behind the single number 4. Not every hour saw exactly 4 tickets, but 4 is exactly where the counts centre, which is why it is also the Poisson's own mean.
+Twenty of the forty hours had 4 tickets, ten had 3, and ten had 5. Individual hours bounce around, but the sample centres at 4. Because the Poisson mean is lambda itself, matching the two sets lambda-hat to 4.
 
 === step === concept
 ## The gaps between tickets: matching moments for the exponential
 
-Now look at a different kind of log: not how many tickets arrive in an hour, but how long the gap is between one ticket and the next. Priya timed forty of these gaps, in minutes, and they average 15 minutes.
+Next, instead of counting tickets per hour, look at the gap between one ticket and the next. Priya timed forty consecutive gaps in minutes, and their average is 15 minutes.
 
-A gap like this, the waiting time until the next event in a process with no memory of how long you have already waited, is usually modelled with an exponential distribution. It also has exactly one parameter, written \(\theta\) (theta), called its rate. But unlike the Poisson, the exponential's own mean is not theta itself. It is 1 over theta. A higher rate means shorter average gaps, and a lower rate means longer ones.
+Waiting times until the next event, in a process with no memory of how long you have already waited, are commonly modelled with an exponential distribution. It has one parameter, written \(\theta\) (theta), called the rate. Unlike the Poisson, the exponential's mean is 1 over theta rather than theta itself: a higher rate produces shorter average gaps, and a lower rate produces longer ones.
 
-So the method of moments here runs the same three moves, with one extra step at the end. Compute the sample mean, 15 minutes. Set it equal to the exponential's own mean, 1 over theta. Solve for theta by taking the reciprocal.
+You follow the same three steps as before, with one quick piece of algebra at the end. Compute the sample mean (15 minutes), set it equal to 1 over theta, and take the reciprocal to solve for theta.
 
 ```r
 # Match the sample mean of 40 gap times to the exponential's own mean, 1 over the rate
@@ -79,44 +79,44 @@ round(theta_hat, 5)
 #> [1] 0.06667
 ```
 
-The forty gaps average exactly 15 minutes, so theta-hat, the rate that makes the exponential's own mean equal to 15, is 1 divided by 15, about 0.0667 tickets a minute. The gap and the rate are just two readings of the same fact: a gap of 15 minutes on average means a ticket arrives at a rate of roughly 1 every 15 minutes.
+Because the forty gaps average 15 minutes, theta-hat is 1 divided by 15, or about 0.0667 tickets per minute. Mean gap and rate express the same pace from two angles: waiting 15 minutes on average between tickets is the same as receiving roughly 1 ticket every 15 minutes.
 
-The widget below shows the same recipe at work on a different, smaller set of waiting times, so you can watch what moves and what does not as the sample grows.
+Try the interactive curve on a separate set of shorter waiting times to see what changes as the sample grows.
 
 ::widget likelihood-curve {"model": "expo", "n": 40}
 
-This widget runs on its own canned waiting-time data, not Priya's own gaps. Its waits average 2 minutes rather than her 15, so its rate-hat settles at 0.5 rather than Priya's roughly 0.0667. The mechanics are identical either way: match a sample mean to 1 over the rate, then watch the curve.
+These built-in waiting times average 2 minutes instead of Priya's 15, so the estimated rate sits at 0.5 rather than about 0.0667. Either way, the estimate comes from setting the sample mean equal to 1 over the rate.
 
-Move the slider across the sample sizes and watch the curve sharpen around that peak as the sample grows. The peak itself never moves, because the widget always holds its own mean fixed at 2 minutes. That is the exact same thing that would happen to the picture behind Priya's 0.0667 if she kept logging more gaps at the same 15-minute average: the estimate would stay put, and only the certainty around it would improve.
+Drag the sample-size slider and watch the curve narrow around its peak as the sample gets larger. The peak stays fixed at 0.5 because the built-in data keeps its mean at 2 minutes at every sample size. If Priya kept logging more gaps with the same 15-minute average, the same thing would happen around her 0.0667 estimate: the estimate itself would stay put while your certainty about it tightened.
 
 === step === concept
 ## Why these moment estimates are also maximum likelihood estimates
 
-Maximum likelihood scores every candidate value of a parameter by how probable the data actually observed would be under that value, and keeps whichever value scores highest. That sounds like a completely different computation from matching a mean to a mean. For the Poisson and the exponential, it is not.
+Maximum likelihood scores each candidate parameter value by how probable the observed data would be under that value, then picks the value with the highest score. That sounds completely different from matching a sample mean to a distribution mean, yet for the Poisson and the exponential both methods lead to the same equation.
 
-Take the Poisson first. For n ticket counts \(x_1\) through \(x_n\), the log of the likelihood is
+Take the Poisson first. For n ticket counts \(x_1\) through \(x_n\), the log-likelihood is
 
 \[\ell(\lambda) = \Big(\sum x_i\Big)\log\lambda - n\lambda - \sum\log(x_i!)\]
 
-At the peak of this curve, its slope is zero, so differentiate with respect to lambda and set the result to zero:
+At the peak of this curve the slope is zero, so differentiate with respect to lambda and set the derivative to zero:
 
 \[\frac{d\ell}{d\lambda} = \frac{\sum x_i}{\lambda} - n = 0 \quad\Rightarrow\quad \hat\lambda = \frac{\sum x_i}{n}\]
 
-That last line is the sample mean. It is the exact same equation the moment-matching step already solved: set lambda equal to the sample mean.
+That right-hand side is the sample mean, the exact equation you already solved by matching moments.
 
-The exponential works out the same way. For n gaps, the log-likelihood is
+The exponential works the same way. For n gaps, the log-likelihood is
 
 \[\ell(\theta) = n\log\theta - \theta\sum x_i\]
 
-Differentiate with respect to theta and set it to zero:
+Differentiate with respect to theta and set the derivative to zero:
 
 \[\frac{d\ell}{d\theta} = \frac{n}{\theta} - \sum x_i = 0 \quad\Rightarrow\quad \hat\theta = \frac{n}{\sum x_i} = \frac{1}{\bar{x}}\]
 
-That is again exactly the moment equation: the rate that makes 1 over theta equal to the sample mean.
+Again, this is the moment equation: the rate that sets 1 over theta equal to the sample mean.
 
-So moment matching and maximum likelihood are not two different answers that happen to coincide here. For these two distributions, the equation moment matching solves by algebra and the equation maximum likelihood solves by calculus are the same equation, written two different ways.
+For these two distributions, matching moments by algebra and maximising the log-likelihood by calculus reduce to the exact same equation.
 
-Confirm that numerically, by handing each log-likelihood to `optimise()` and comparing its answer to lambda-hat and theta-hat.
+Check this numerically by passing both log-likelihoods to `optimise()` and comparing the peaks it finds against lambda-hat and theta-hat.
 
 ```r
 # Confirm the moment estimates sit at the peak of each log-likelihood
@@ -134,38 +134,38 @@ round(c(theta_hat = theta_hat, theta_opt = theta_opt), 6)
 #>   0.066667   0.066648 
 ```
 
-`optimise()` searches for the peak without ever touching calculus, and it lands within a hair of both lambda-hat and theta-hat. The tiny gap left over, 0.000001 for lambda and 0.00002 for theta, is only there because `optimise()` stops as soon as it is close enough rather than solving the algebra all the way through.
+`optimise()` searches for each peak numerically without calculus and lands right next to lambda-hat and theta-hat. The tiny differences left over, 0.000001 for lambda and about 0.00002 for theta, come only from `optimise()` stopping once it is close enough instead of solving the algebra exactly.
 
 === step === quiz
 ## Quick check: why do these two estimates agree with maximum likelihood?
 
-Lambda-hat came out to 4. Theta-hat came out to 1 over 15. It turns out both of those numbers are also the maximum likelihood estimate for their own distribution, the value that makes the data actually observed the most probable, found by a completely different calculation. Why do the two methods land on the exact same number here?
+Lambda-hat came out to 4 and theta-hat came out to 1 over 15. Both values are also the maximum likelihood estimates for their distributions, the values that make the observed data most probable. Why do the two methods produce the exact same estimates here?
 
 ::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Because for the Poisson and the exponential, setting the log-likelihood's slope to zero algebraically reduces to the exact same equation the moment-matching step already solved: the sample mean equals the distribution's own mean. ::ok Exactly right. The two recipes look different on the surface, arithmetic against calculus, but for these two distributions they are forced down to one identical equation.
+- Because for the Poisson and the exponential, setting the log-likelihood's slope to zero algebraically reduces to the exact same equation the moment-matching step already solved: the sample mean equals the distribution's own mean. ::ok Right. Matching averages and setting a derivative to zero look like different procedures, but for the Poisson and the exponential they reduce to the same equation.
 - Because method of moments and maximum likelihood always land on the same estimate, for any distribution. ::no
-- Because this particular sample of forty tickets and forty gaps happened to behave unusually well; a different sample would likely give the two methods two different numbers. ::no Not a coincidence of this one sample. For the Poisson and the exponential, the equation method of moments solves by hand is identical, term for term, to the equation calculus produces by setting the log-likelihood's derivative to zero. A different sample of forty would still make both methods agree, just at a different lambda or theta.
+- Because this particular sample of forty tickets and forty gaps happened to behave unusually well; a different sample would likely give the two methods two different numbers. ::no This agreement does not depend on Priya's particular sample. For the Poisson and the exponential, the moment equation is algebraically identical to the equation you get by setting the log-likelihood's derivative to zero. Any other sample of forty would still give the same answer from both methods, just at a different lambda or theta.
 
 === step === concept
 ## Matching two moments at once: how long a ticket takes to resolve
 
-The Poisson and the exponential each had one unknown parameter, and one moment equation was enough to find it. Handling time, how long it takes to close a ticket once someone picks it up, needs two.
+The Poisson and exponential models each had one unknown parameter, so a single moment equation was enough to estimate it. Handling time, how long it takes to close a ticket once someone picks it up, calls for a two-parameter model.
 
-Priya logged fifty handling times, in minutes. They average 8 minutes, with a moment variance of 16. Moment variance means the average squared distance of each handling time from that 8-minute average, dividing by 50 rather than by 49 the way R's own `var()` does. It is a small difference, but it is the version the method of moments actually matches.
+Priya logged fifty handling times in minutes. They average 8 minutes, with a moment variance of 16. Here, moment variance is the average squared distance of each handling time from that 8-minute mean, dividing by 50 instead of 49 the way R's `var()` does. The difference is small, but dividing by 50 gives the exact variance formula that the method of moments matches.
 
-A gamma distribution is the usual model for a positive, right-skewed measurement like a handling time: most tickets close reasonably quickly, and a few take much longer. It has two parameters, shape and rate, and this time one moment equation is not enough. The gamma's own mean is shape divided by rate, and its own variance is shape divided by rate squared:
+A gamma distribution is the standard model for a positive, right-skewed measurement like handling time, where most tickets close fairly quickly and a few take much longer. It has two parameters, shape and rate, so one moment equation is not enough. Its mean is shape divided by rate, and its variance is shape divided by rate squared:
 
 \[\text{mean} = \frac{\text{shape}}{\text{rate}}, \qquad \text{variance} = \frac{\text{shape}}{\text{rate}^2}\]
 
-Two equations, two unknowns. Divide the variance equation by the mean equation and the shape cancels, leaving the rate on its own:
+That gives two equations in two unknowns. Divide the variance equation by the mean equation so shape cancels and leaves rate on its own:
 
 \[\frac{\text{variance}}{\text{mean}} = \frac{1}{\text{rate}} \quad\Rightarrow\quad \hat{\text{rate}} = \frac{\text{mean}}{\text{variance}}\]
 
-Then the mean equation hands back the shape directly:
+Substitute that rate back into the mean equation to get shape:
 
 \[\hat{\text{shape}} = \hat{\text{rate}} \times \text{mean}\]
 
-No optimiser anywhere, just two equations solved by substitution. Here are fifty handling times, built in code so the mean and moment variance land on exactly the 8 and 16 Priya actually measured.
+You solve for both parameters by substitution, without an optimiser. Run this code to generate fifty handling times whose mean and moment variance equal the 8 and 16 Priya measured, then apply both formulas.
 
 ```r
 # Match two moments at once: the gamma's mean and variance, to the 50 handling times
@@ -184,7 +184,7 @@ round(c(m1 = m1, m2 = m2, rate_hat = rate_hat, shape_hat = shape_hat), 4)
 #>       8.0      16.0       0.5       4.0 
 ```
 
-Rate-hat comes out to 0.5 and shape-hat to 4, both closed form, both read straight off the mean and the moment variance with no search. Plot a histogram of those fifty handling times with the gamma density that shape-hat and rate-hat describe drawn over it.
+Both estimates come straight from the mean and moment variance in closed form: rate-hat is 0.5 and shape-hat is 4. Next, plot a histogram of the fifty handling times and overlay the gamma density defined by shape-hat and rate-hat.
 
 ```r
 # Plot the 50 handling times with the fitted gamma density drawn over them
@@ -196,14 +196,14 @@ ggplot(handling_df, aes(handling_time)) +
                 color = "steelblue", linewidth = 1)
 ```
 
-The blue curve is not a separate fit laid on top as decoration. It is exactly the gamma with shape 4 and rate 0.5, the two numbers the moment equations above just handed back. It tracks the grey bars closely: a right-skewed hump centred a little under 8 minutes, with a long thin tail stretching out toward the handful of longer handling times.
+That blue curve is the gamma density with shape 4 and rate 0.5, plugged straight in from the moment equations. It follows the grey bars closely: a right-skewed hump peaking a little under 8 minutes, with a long thin tail reaching out to the handful of slower tickets.
 
 === step === concept
 ## Fitting the same handling times by maximum likelihood
 
-The moment equations above solved for shape and rate directly, with no searching. Maximum likelihood cannot do that here. Differentiating the gamma's log-likelihood with respect to shape traps shape inside a function with no algebraic inverse, so there is no formula to solve by substitution the way there was for the mean and the variance. Maximum likelihood has to search for the gamma's shape and rate instead, the same way `optimise()` searched for lambda and theta earlier, except now searching over two unknowns at once with `optim()`.
+The moment equations gave shape and rate directly with no searching, but maximum likelihood cannot do that for a gamma distribution. Differentiating the gamma log-likelihood with respect to shape traps shape inside a function with no algebraic inverse, so you cannot isolate it by substitution. Instead, maximum likelihood has to search numerically over both unknowns at once, using `optim()` the way `optimise()` searched over one unknown earlier.
 
-`optim()` only knows how to minimise a function, so the code below flips the sign of the log-likelihood and asks `optim()` to minimise that. Minimising the negative of something is the same as maximising the thing itself.
+Because `optim()` only minimises functions, you flip the sign of the log-likelihood and ask `optim()` to minimise that negative log-likelihood instead. Minimising the negative of a function finds the same peak as maximising the function itself.
 
 ```r
 # Fit the gamma by maximum likelihood with optim(), starting from the moment estimates
@@ -218,14 +218,14 @@ round(c(shape_hat = shape_hat, rate_hat = rate_hat), 4)
 #>       4.0       0.5 
 ```
 
-This time the two methods do not agree. Maximum likelihood puts shape at 3.6621 and rate at 0.4578. The moment equations above put them at 4 and 0.5. Both describe roughly the same gamma, close but not identical, because unlike the Poisson and the exponential, the gamma's moment equation and its likelihood equation are not the same equation underneath. `optim()` started its search right at the moment estimates and still moved a little further to find its own, genuinely different, peak.
+This time the two methods disagree. Maximum likelihood puts shape at 3.6621 and rate at 0.4578, while the moment equations gave 4 and 0.5. The estimates are close, not identical, because for the gamma distribution the moment equations and the likelihood equations are different equations underneath. Even starting directly at the moment estimates, `optim()` stepped away to a different peak.
 
 === step === concept
 ## Why a moment estimator breaks first when the model is slightly wrong
 
-Every number so far came from a clean sample of fifty handling times. Real logs are rarely that clean. Suppose two tickets this month took far longer than usual to close, 70 minutes and 90 minutes, and those two join the same fifty.
+Everything so far used a clean sample of fifty handling times, and real logs rarely stay that clean. Suppose two tickets this month took far longer than usual to close, 70 minutes and 90 minutes, and join the same fifty.
 
-Recompute both the moment estimate and the maximum likelihood estimate on the fifty-two handling times now, and compare each to what it was before the two long ones arrived.
+Recompute both the moment estimates and the maximum likelihood estimates on all fifty-two handling times, then compare each one to its value before those two long tickets arrived.
 
 ```r
 # Add two unusually long handling times and recompute both estimators
@@ -254,29 +254,29 @@ print(tab, row.names = FALSE)
 #>      MLE rate 0.4578 0.1477 -0.3101 -67.7
 ```
 
-Read the change column. The moment-based shape estimate fell from 4 to 0.5498, a drop of 86.3%. The maximum likelihood shape estimate also fell, from 3.6621 to 1.5905, but only by 56.6%, a smaller move on the exact same two extra values. The rate tells the same story: the moment rate dropped 89.8%, the likelihood rate 67.7%.
+Look at the change column. The moment shape estimate fell from 4 to 0.5498, a drop of 86.3%. The maximum likelihood shape estimate also fell, from 3.6621 to 1.5905, a drop of 56.6% on the same two extra values. The rate estimates moved the same way: the moment rate dropped 89.8%, while the likelihood rate dropped 67.7%.
 
-There is a sharper way to see how much that moment-based drop costs. A gamma with shape below 1 has no hump at all; its density is highest right at zero and falls away from there. The moment estimate's shape just crossed that line, from 4, comfortably bell-shaped around 8 minutes, to 0.5498, which describes a distribution piled up near zero, nothing like fifty-two handling times that mostly run between 4 and 15 minutes. The likelihood estimate's shape, 1.5905, stayed on the believable side of that same line.
+That larger drop changes the whole shape of the fitted curve. A gamma distribution with shape below 1 has no hump at all: its density is highest right at zero and falls away from there. The moment estimate crossed that threshold, dropping from 4 (a clear hump near 8 minutes) to 0.5498, which describes handling times piled up near zero rather than fifty-two tickets that mostly run between 4 and 15 minutes. The likelihood estimate stayed at 1.5905, above that threshold, so the fitted curve keeps its hump.
 
-Why does the moment estimator move so much further on the same two numbers? Its equations are built from squared deviations, the same m2 computed above. Squaring a deviation of 70 or 90 minutes against a mean near 8 produces a huge number, and that huge number dominates the average it sits inside. The equation `optim()` is actually solving underneath is built differently, from the mean of the logarithms of the data rather than the mean of their squares, and a large value's logarithm grows far more slowly than its square does. Ninety's logarithm is only a little bigger than eight's; ninety squared against eight's own spread is enormous by comparison.
+The reason the moment estimator moves so much further lies in how m2 is built. It averages squared deviations from the mean, so squaring the distance from 70 or 90 minutes to a mean near 8 produces an enormous term that dominates the whole variance. By contrast, the gamma likelihood equation that `optim()` solves works with the logarithms of the data rather than squared deviations, and a logarithm grows far more slowly than a square. The logarithm of ninety is only a little larger than the logarithm of eight, whereas squaring how far ninety sits from eight overwhelms the spread of the other fifty tickets.
 
-That is the trade the method of moments makes for its speed. It replaces a search with algebra by matching moments built from squares, but a square amplifies a stray large value far more than a logarithm does. So the moment estimator is usually the first one to move when a sample picks up a few genuinely unusual values, exactly as it just did here.
+Speed is what the method of moments buys, and sensitivity to extreme values is what it pays whenever its equations rely on squared deviations. Because squaring magnifies a stray large value far more than taking a logarithm does, the moment estimator pulls away much faster than maximum likelihood when a few unusual values enter a gamma sample.
 
 === step === quiz
 ## Quick check: method of moments and its limits
 
-Here is a different situation to test the same judgement on. A different team logs sixty call-wait times and fits a two-parameter distribution to them by matching its first two moments, the same way this lesson matched the gamma's. Partway through logging, a handful of unusually long waits get added to the sixty. What should the team expect?
+Another team logs sixty call-wait times and fits a two-parameter distribution by matching its first two moments, just as you did for the gamma. Partway through logging, a handful of unusually long waits join the sixty. What should the team expect?
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - The moment estimate and the maximum likelihood estimate will still land on the same number, the way lambda-hat and theta-hat did for the Poisson and the exponential. ::no
-- The moment estimate will move more than a maximum likelihood estimate on the same contaminated data would, because the moment equations run on squared deviations, which a few large values dominate far more than a likelihood equation does. ::ok Right. The Poisson and the exponential were the special case where the two methods are forced to agree. For a two-parameter distribution like this one, or the gamma matched earlier, they already differ before any contamination, and the moment estimate is the one that moves further once a few large values arrive.
+- The moment estimate will move more than a maximum likelihood estimate on the same contaminated data would, because the moment equations run on squared deviations, which a few large values dominate far more than a likelihood equation does. ::ok Right. The Poisson and exponential were special cases where both methods reduce to the same equation. For a model like the gamma, the two estimates already differ on clean data, and the moment estimate shifts further once a few unusually long waits arrive.
 - Method of moments cannot be used here at all, since it only works when there is a single unknown parameter. ::no
-- The moment estimate will be biased by the same fixed amount no matter how many long waits get added, since bias is a property of the estimator, not of the data in front of it. ::no Three slips to untangle here. Method of moments and maximum likelihood only agree exactly for a few distributions, including the Poisson and the exponential; for a two-parameter distribution like the gamma, the two already disagreed even before any contamination. Method of moments works perfectly well with two parameters, matching two moments at once is exactly what Priya's handling times did. And what moves here is not a fixed bias; it is the moment estimate's own sensitivity to a few extreme values, which grows with how extreme they are, the same way shape-hat collapsed from 4 to 0.5498 once two long handling times joined the sample.
+- The moment estimate will be biased by the same fixed amount no matter how many long waits get added, since bias is a property of the estimator, not of the data in front of it. ::no Method of moments and maximum likelihood agree exactly only for certain distributions such as the Poisson and the exponential; for the gamma, they already disagreed on clean data. Method of moments also handles two parameters directly, as you saw with Priya's handling times. Finally, the shift here is not a fixed bias: it comes from how sensitive squared deviations are to extreme values, which grows with how far out those values sit, just as shape-hat dropped from 4 to 0.5498 after two long handling times were added.
 
 === step === tryit
 ## Your turn: match the moments for a new parameter
 
-Priya also keeps each resolved ticket's customer satisfaction score, from 1 to 10. Ten of those scores are given below, and they look roughly normal. Match the normal distribution's first two moments to this sample the same way you just matched the gamma's two moments: set mu-hat equal to the sample mean, and sigma2-hat equal to the sample's moment variance, the average squared distance from that mean.
+Priya also records a customer satisfaction score from 1 to 10 for each resolved ticket. Here are ten of those scores, and they look roughly normal. Match the normal distribution's first two moments to this sample the same way you matched the gamma's: set mu-hat equal to the sample mean, and sigma2-hat equal to the sample's moment variance, the average squared distance from that mean.
 
 ```r
 # Match the normal's two moments, mu and sigma^2, to these ten satisfaction scores
@@ -286,7 +286,7 @@ x <- c(6, 7, 8, 7, 9, 6, 8, 7, 9, 8)
 
 
 ```
-::check {"regex": "(?=[\\s\\S]*mu_hat\\s*<-\\s*mean[(]x[)])(?=[\\s\\S]*sigma2_hat\\s*<-\\s*mean[(][(]x\\s*-\\s*mean[(]x[)][)]\\^2[)])", "gate": true, "difficulty": "beginner", "ok": "Right: mu-hat is 7.5 and sigma2-hat is 1.05. A normal distribution has two parameters that are just its own mean and variance, so matching moments for it needs no algebra at all beyond computing the sample mean and moment variance directly.", "no": "Use the same two-line recipe shown for the gamma, now written for a normal distribution instead: mu_hat <- mean(x), then sigma2_hat <- mean((x - mean(x))^2)."}
+::check {"regex": "(?=[\\s\\S]*mu_hat\\s*<-\\s*mean[(]x[)])(?=[\\s\\S]*sigma2_hat\\s*<-\\s*mean[(][(]x\\s*-\\s*mean[(]x[)][)]\\^2[)])", "gate": true, "difficulty": "beginner", "ok": "Right: mu-hat is 7.5 and sigma2-hat is 1.05. A normal distribution has its mean and variance as its two parameters, so computing the sample mean and moment variance gives both estimates directly.", "no": "Compute both moments in two lines: mu_hat <- mean(x), then sigma2_hat <- mean((x - mean(x))^2)."}
 ::solution
 ```r
 # Match the normal's two moments to the ten satisfaction scores
@@ -298,7 +298,7 @@ round(c(mu_hat = mu_hat, sigma2_hat = sigma2_hat), 2)
 #>       7.50       1.05 
 ```
 
-For a normal distribution, matching moments could not be more direct. Its two parameters are literally its own mean and variance, so the moment equations and the parameters are the same two numbers, with nothing left to solve for after you compute them.
+For a normal distribution, its two parameters are simply its mean and its variance. Once you compute the sample mean and moment variance, you already have both estimates with no extra algebra.
 
 === step === concept
 ::prose-only the sources are text, not a visual
@@ -314,8 +314,8 @@ For a normal distribution, matching moments could not be more direct. Its two pa
 === step === complete
 ## What the method of moments gives, and what it costs
 
-Three distributions, one recipe each time. Compute a sample moment, set it equal to the distribution's own, solve. For the Poisson and the exponential that solved in one line and landed on exactly the number maximum likelihood would have found by searching. For the gamma, matching two moments at once still solved in one line, closed form, no optimiser, but it landed a little away from the number maximum likelihood actually searches for, and a lot further away once two unusually long handling times joined the sample.
+Across all three distributions, you used the same recipe: compute the sample moments, set them equal to the distribution's moment formulas, and solve. For the Poisson and the exponential, that took one line of algebra and gave the exact same answer maximum likelihood finds by searching. For the gamma, matching two moments at once still gave closed-form estimates with no optimiser, though they differed slightly from maximum likelihood on clean data and pulled much further away once two unusually long handling times entered the sample.
 
-That is the whole trade. The method of moments buys speed: arithmetic instead of a search, exact for some distributions, close for others. What it spends is robustness, because the moments it matches are built from squares, and a square magnifies a stray large value far more than a search built on likelihoods does.
+That tradeoff is the price of the method's speed. You get quick closed-form arithmetic instead of a numerical search, exact for some distributions and close for others. When a second moment is required, however, relying on squared deviations costs robustness, because squaring magnifies stray large values far more than a logarithm-based likelihood like the gamma's does.
 
-Forty counts, forty gaps, fifty handling times: none of those numbers is the true parameter itself, only this lesson's best arithmetic guess at it from one particular sample. A different forty hours, a different fifty tickets, would have handed back a slightly different lambda-hat, theta-hat, shape-hat and rate-hat every time.
+None of these estimates from forty counts, forty gaps, or fifty handling times equals the true parameter; each reflects only one sample. Draw a different forty hours or a different fifty tickets, and you would get a slightly different lambda-hat, theta-hat, shape-hat, and rate-hat every time.
