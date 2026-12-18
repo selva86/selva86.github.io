@@ -1,13 +1,11 @@
 ---
 title: "Confidence Intervals and P-Values Lesson 1: Interpreting Confidence Intervals"
-catalog_blurb: "What the 95% on a confidence interval actually promises, and what it does not."
-description: "A 95% confidence interval is not a 95% chance the truth is inside it. See what the 95% really promises, and check it with a coverage simulation you run."
-keywords: "confidence interval, coverage, coverage probability, interval estimation, standard error, sampling distribution, z interval, t interval, bootstrap, confidence band, prediction band, R"
 post_type: "LESSON"
 curriculum_id: "4.30.1"
 webr: true
-mathjax: true
+mathjax: false
 lesson_access: "free"
+target_minutes: "6"
 course_id: "res-inference"
 course_title: "Confidence Intervals and P-Values"
 course_lesson: "1"
@@ -15,185 +13,230 @@ course_total: "6"
 course_landing: "Confidence-Intervals-and-P-Values-Course.html"
 course_next: "What-a-P-Value-Is-and-Is-Not.html"
 course_prev: ""
+catalog_blurb: "Read 95% intervals accurately, build one in R, and verify long-run coverage."
+description: "Learn what a 95% confidence interval actually promises about repeated samples, avoid the two classic misreadings, build a t interval in R, and verify its coverage rate by simulation."
+keywords: "interpreting confidence intervals, 95% confidence interval, coverage rate, t interval in R, simulation coverage"
 ---
 
 === step === cover
 ## Interpreting Confidence Intervals
 
-Today let's understand what a 95% confidence interval actually promises, using an example where, for once, you get to know the real answer and check the promise against it.
+<img src="www/lesson-scenes/What-a-Confidence-Interval-Promises.webp" alt="Minimalist flat illustration of an emerald green coffee bag with a folded kraft top seal sitting on a slate charcoal kitchen scale beside two smaller kraft sample bags and a wooden scoop with four roasted coffee beans" class="lesson-scene-img">
 
-Picture a help desk's ticket queue. Tickets never arrive on a tidy schedule, so what the team tracks is the gap, in minutes, between one ticket landing and the next. In real life you would never know this gap's true mean across every ticket that could ever arrive, and not knowing it is exactly why anyone builds a confidence interval in the first place. But to check whether a confidence interval's 95% label is honest, this lesson needs to know the real answer up front. So every ticket gap here is simulated from a population whose true mean is fixed at 1 minute, with most gaps short and a few running long: a skewed shape called an Exponential distribution, the same shape real waiting times and incomes often take.
+Every morning, a specialty coffee roastery checks its 250-gram bag filler. Instead of shutting down the line to weigh all 5,000 bags, the shift lead weighs just 10 bags and writes down one range stamped "95% confidence interval."
 
-Draw a small sample of 5 of those simulated gaps, and build the usual 95% confidence interval for the mean gap from that one sample. Now do that 60 times over, 60 fresh samples of 5 gaps each, 60 intervals. If the "95%" on the label means what it says, only about 3 of those 60 should miss the true mean of 1.
-
-Here is what 60 of them actually look like.
-
-::widget ci-coverage {"method":"z","parent":"skew","n":5}
-
-50 of those 60 touch the true mean of 1. 10 miss it outright, and every interval was built the exact same honest way, with the exact same 95% formula. So what happened to the other 10? That is exactly what this lesson is about.
+What does that 95% actually promise? By the end of this lesson, you will know what it guarantees (and what it does not), build a 95% `t` interval in R, and test its promise across thousands of simulated mornings.
 
 === step === concept
-## Building one confidence interval from one sample
+## One Morning, Ten Bags
 
-Before asking what the 95% means, build one confidence interval the usual way, so there's something concrete to ask the question about.
+On Monday morning, the roastery weighs 10 bags of espresso beans. The machine fills bags around one fixed true average weight, though the shift lead never sees that number directly.
 
-Draw a single sample of 20 of the help desk's ticket gaps and press Run.
+<img src="www/lesson-diagrams/What-a-Confidence-Interval-Promises/one-sample-vs-bags.svg" alt="Number line plotting Monday's 10 individual coffee bag weights from 244.9 to 254.6 grams alongside the narrow 95 percent interval for the mean from 247.09 to 251.71 grams, showing only 5 of the 10 bags inside" class="lesson-diagram">
+
+Notice the visual gap right away. Monday's 95% interval runs from **247.09 g to 251.71 g**, just 4.62 g wide, while the 10 individual bags spread nearly 10 g from lightest to heaviest. Only **5 of the 10 bags** even sit inside it.
+
+Let's inspect Monday's weights in R and compare their spread against that range.
 
 ```r
-# Draw one sample of 20 help-desk ticket gaps and build its 95% interval
-set.seed(2026)
-ticket_gaps <- rexp(20, rate = 1)
-
-xbar <- mean(ticket_gaps)
-se   <- sd(ticket_gaps) / sqrt(20)
-ci   <- xbar + c(-1, 1) * 1.96 * se
-
-round(c(xbar = xbar, se = se, lower = ci[1], upper = ci[2]), 4)
-#>   xbar     se  lower  upper 
-#> 1.6477 0.4039 0.8560 2.4394 
+# Inspect Monday's 10 coffee bag weights (grams)
+monday <- c(247.4, 253.8, 244.9, 250.2, 248.1,
+            254.6, 246.3, 251.9, 249.6, 247.2)
+mean(monday)
+#> [1] 249.4
+range(monday)
+#> [1] 244.9 254.6
 ```
 
-Four numbers came out of that, and each one has a name.
+=== step === quiz
+## Trust Your Gut: What Does 95% Mean?
 
-`xbar`, the sample mean, is the average of these particular 20 ticket gaps: 1.6477 minutes. It's one estimate of the true mean, built from just one sample, so it won't land exactly on the truth.
+Before stating the formal rule, go with your instincts. Monday's clipboard now shows two printed numbers: **247.09 g to 251.71 g**, stamped "95% confidence interval for the true mean fill weight."
 
-`se`, the standard error, is how much that sample mean would move around if you kept drawing fresh samples of 20 gaps and recomputing the mean each time: 0.4039 here, the sample's own spread shrunk down by the size of the sample.
+What does that 95% actually tell the roastery?
 
-The recipe behind a 95% confidence interval is simple: take the sample mean, then add and subtract a margin of error built from the standard error.
-
-\[\bar{x} \pm 1.96 \times SE\]
-
-The 1.96 comes from the normal distribution: it's the cutoff that leaves 2.5% in each tail, 95% in the middle. Multiplied by SE, it gives the margin of error, and the interval's two ends, 0.856 and 2.4394, are exactly xbar minus and plus that one margin: 2.4394 minus 1.6477 is 0.7917, the same margin on both sides.
-
-As it happens, this particular interval does contain the true mean of 1. Worth noticing, because what that "95%" on the label actually buys you turns out to be narrower than it sounds.
+::quiz {"correct":2, "gate":true, "retry":true}
+- About 95% of Monday's individual coffee bags weigh between 247.09 g and 251.71 g. ::no Look back at the 10 dots from Monday: half of them fell outside 247.09 g to 251.71 g.
+- Across many repeated mornings using this same method, about 95% of the intervals built will contain the machine's true mean. ::ok That is the promise: the 95% belongs to the repeated-sample method, not to one printed range or to individual bags.
+- There is a 95% chance the machine's true mean jumped into this specific printed range. ::no Once the range is printed, neither the endpoints nor the machine's true mean moves.
+::hint Remember how many of Monday's own 10 bags landed inside 247.09 g to 251.71 g.
+::hint Ask yourself what is random once a sample has already been weighed and printed.
 
 === step === concept
-::prose-only the reasoning works directly off the interval's two endpoints already printed above; no new visual needed
-## The misreading almost everyone starts with
+## The Fixed Truth and the Moving Net
 
-Look at that interval again: 0.856 to 2.4394. It would be natural to say "there's a 95% probability the true mean falls inside this interval." Nearly everyone says exactly that the first time. But it isn't right, and seeing why matters more than memorising the fix.
+A **confidence interval** works like a ring toss in the dark. Before you throw, a 95% player lands around the fixed peg on 95 out of 100 throws. Once a single ring stops on the floor, it either encircles the peg or it does not.
 
-Once xbar and se are computed from the sample of 20 gaps, the two endpoints of the interval, 0.856 and 2.4394, are fixed numbers. They don't move. The true mean, whatever it actually is, is also a fixed number, and it was fixed before anyone drew a single sample. So the true mean either sits between 0.856 and 2.4394, or it does not. There's no dice roll left to describe. A probability describes something that can still come out one way or another, and nothing about this interval is still undecided.
+<img src="www/lesson-diagrams/What-a-Confidence-Interval-Promises/ring-toss-vs-single-interval.svg" alt="Two-panel comparison: on the left, 10 repeated sample intervals vary around a fixed true mean line with 9 hits and 1 miss; on the right, Monday's single printed interval from 247.09 to 251.71 grams is fixed while the true mean is hidden, so it is either inside or outside" class="lesson-diagram">
 
-[KEY INSIGHT]
-The 95% is not a property of this one interval. It is a property of the procedure that built it: draw a sample, compute xbar and se, add and subtract 1.96 times se. Run that procedure many times, on many fresh samples, and about 95% of the intervals it produces will contain the true mean. This interval is one outcome of that procedure, already decided, with no probability left to attach to it.
+Statisticians call that long-run hit percentage the **coverage rate**. Two things follow right away from Monday's coffee bags:
 
-So the honest sentence does not describe this one interval at all. It describes what happens across many repeats of the whole recipe, sampling included. That's exactly the sentence the 60 ticket-gap intervals were built to test, and the 50-of-60 count is the proof of it.
+- **Not about one fixed range:** Monday's printed interval (247.09 to 251.71 g) is done moving, and the machine's true mean is fixed. The true mean is either inside (1) or outside (0); we simply do not know which.
+- **Not about individual bags:** The standard error divides bag spread by `sqrt(n)`, so the interval shrinks around the *average*, not the individual bags. For a bell-shaped filler centered at 250.0 g with SD 3.2 g, only about 52% of individual bags fall inside Monday's interval.
 
 === step === quiz
-## Quick check: which sentence about the interval is defensible
+## Spot the True Promises
 
-Three sentences, all about the same interval from a moment ago, 0.856 to 2.4394. Only one of them says what the 95% actually promises.
+Suppose the roastery keeps weighing 10 bags every morning and builds a fresh 95% interval each shift. Which **two** statements are true?
 
-::quiz {"correct": 3, "gate": true, "difficulty": "beginner"}
-- There is a 95% probability that the true mean ticket gap lies inside this particular interval, 0.856 to 2.4394. ::no Not quite. Once the interval's two endpoints are computed from the sample, they are fixed numbers, and the true mean is a fixed number too, so there is no probability left to attach to this one interval.
-- 95% of the ticket gaps in the sample of 20 fall inside this interval. ::no Not quite. This reading confuses the interval for the mean with the spread of the raw ticket gaps themselves, and the other common reading, that there is a 95% probability the truth lies in this one interval, is wrong too: once the interval is computed, its endpoints and the true mean are both fixed numbers, so there is no probability left to attach to it. The 95% belongs to the sampling-and-building procedure, run many times, not to this single result.
-- If the sampling and interval-building were repeated many times, about 95% of the resulting intervals would contain the true mean. ::ok Right. The interval on the page is one outcome of a procedure. Run that procedure, drawing a fresh sample and building the interval the same way, many times over, and about 95% of the resulting intervals contain the true mean. That's exactly what the 60 intervals at the start of this lesson showed: 50 of 60 touching the true value.
-
-=== step === widget
-## Switching the method and the population
-
-The same 60 samples from the start of this lesson can be run back through a different interval recipe, or through a different population, without redrawing anything. Switching either one isolates exactly what's responsible for the shortfall.
-
-::widget ci-coverage {"method":"z","parent":"skew","n":5}
-
-Switch the top toggle from the z interval to the bootstrap, keeping the skewed population and n = 5. The count drops to 48 of 60, no better than the z recipe's 50. Two different recipes, one built on the normal approximation, one built on resampling, and neither keeps its 95% promise on this population at this sample size.
-
-Now switch the population toggle to the bell-shaped control instead, still at n = 5. Watch the count climb back up toward 60. On a population that actually looks like what the z formula assumes, the formula keeps its promise even at this small a sample size. The failure was never about a small sample on its own. It was about a small sample from a population whose shape the formula didn't expect.
-
-Push the sample-size slider up with the skewed population selected again, and the shortfall shrinks without fully closing, climbing back toward 95% as n grows but never quite arriving within the 60 draws shown here. Press Run on the code beneath this widget to get exact numbers instead of a visual impression.
+::multi-select {"correct":[1,3], "gate":true, "ok":"Exactly right. The 95% belongs to the long-run coverage rate of the procedure, and one unlucky morning can still miss the true mean completely.", "no":"Check both common traps: a single printed interval has no moving parts left, and individual bags vary far more than the sample mean."}
+- If the procedure runs over many mornings, about 95% of the resulting intervals will trap the machine's true mean.
+- There is a 95% probability that the true mean sits inside Monday's printed range of 247.09 g to 251.71 g.
+- A single morning's interval can miss the true mean purely by chance, even when every calculation is correct.
+- About 95% of all individual 250-gram bags produced on Monday will weigh between 247.09 g and 251.71 g.
+::hint Look for statements about the procedure across repeated mornings, not a single finished interval.
+::hint Compare the spread of individual bags (nearly 10 g on Monday) to the width of the interval (4.62 g).
 
 === step === concept
-::prose-only reading back the exact numbers the runnable code above already printed, instead of a new visual
-## Quantifying the shortfall: running the check ten thousand times
+## Build One 95% t Interval in R
 
-60 samples is enough to see that something is wrong, but not enough to put a confident number on how wrong. The code you just ran repeats the same check 10,000 times instead of 60, for the z recipe and for a t recipe, at five different sample sizes. The t recipe uses the same formula as z, but with a cutoff slightly wider than 1.96, to pay for estimating the standard error from the sample itself rather than knowing it in advance.
+::prose-only translates the already-drawn interval bracket into six lines of R code
 
-On the skewed ticket-gap population, here's what came back for the z recipe: 80.9% coverage at n = 5, 87.1% at n = 10, 90.3% at n = 20, 92.4% at n = 40, and 93.6% at n = 80, climbing steadily but never touching the 95% on the label, even at the largest sample size tested.
+To check the roastery's 95% promise directly, first build one interval in R. Every piece is already in your toolkit: the sample size `n`, the standard error `sd / sqrt(n)`, and the two-sided Student's `t` cutoff `qt(0.975, df = n - 1)`.
 
-The t recipe does a little better at every size: 88.4%, 90.6%, 91.8%, 93.2% and 93.6%, at those same five sample sizes. By n = 80 it has caught up with z exactly, because its cutoff has, by then, nearly closed in on 1.96 itself.
+Using `0.975` leaves 2.5% in each tail and 95% in the middle. Using `t` instead of `1.96` pays for estimating the machine's spread from just 10 bags (`df = 9`, giving `2.2622`).
 
-Run the same ten-thousand-repetition check on a bell-shaped population instead, and the t recipe sits at 94.8%, 95.1% and 95.2% for n = 5, 10 and 20, not climbing toward 95% but already there, from the smallest sample size shown.
+```r
+# Build a 95% t interval for Monday's 10 bag weights
+monday <- c(247.4, 253.8, 244.9, 250.2, 248.1,
+            254.6, 246.3, 251.9, 249.6, 247.2)
+n     <- length(monday)
+se    <- sd(monday) / sqrt(n)
+t_cut <- qt(0.975, df = n - 1)
+ci    <- mean(monday) + c(-1, 1) * t_cut * se
+round(ci, 2)
+#> [1] 247.09 251.71
+```
 
-[KEY INSIGHT]
-The gap belongs to the population's skew, not to the sample size by itself. A small sample from a bell-shaped population is no problem for this formula. A small sample from a skewed population is, and growing the sample only closes the gap slowly.
+Those two numbers match the emerald bracket from Monday's diagram to the hundredth of a gram.
 
 === step === tryit
-## Your turn: check the coverage at a size not yet shown
+## Your Turn: Build Tuesday's Interval
 
-The sweep above skipped straight from n = 10 to n = 20. Before running anything, guess where n = 15 should land on the z recipe, on that same skewed population. Then check it.
+On Tuesday morning, the shift lead weighs **12** fresh bags (`tuesday`). Compute Tuesday's 95% `t` interval using `mean()`, `sd()`, `sqrt()`, and `qt()` with the right degrees of freedom, and display both endpoints.
 
 ```r
-# Reuse the coverage() recipe to check a sample size the sweep skipped
-set.seed(1)
-
-coverage <- function(n, reps = 10000, mu = 1, rule = "z") {
-  hit <- replicate(reps, {
-    x  <- rexp(n, rate = 1)
-    se <- sd(x) / sqrt(n)
-    k  <- if (rule == "z") 1.96 else qt(0.975, df = n - 1)
-    ci <- mean(x) + c(-1, 1) * k * se
-    ci[1] <= mu && mu <= ci[2]
-  })
-  mean(hit)
-}
-
-# Call coverage() to check n = 15 under the z recipe:
+# Starter data: Tuesday's 12 coffee bag weights (grams)
+tuesday <- c(248.6, 251.2, 246.4, 253.5, 249.8, 250.9,
+             247.1, 254.0, 248.3, 252.4, 249.1, 251.9)
 
 ```
-::check {"regex": "coverage[(]\\s*15\\s*,\\s*rule\\s*=\\s*\"z\"\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: 0.893, almost exactly between the n = 10 value (0.871) and the n = 20 value (0.903) from the sweep above. The climb from one sample size to the next is smooth, not a jump.", "no": "Call the same function defined above, filling in 15 for n: coverage(15, rule = \"z\")"}
+
+::check {"regex":"(?=[\\s\\S]*mean\\s*[(]\\s*tuesday\\s*[)])(?=[\\s\\S]*sd\\s*[(]\\s*tuesday\\s*[)])(?=[\\s\\S]*sqrt\\s*[(])(?=[\\s\\S]*qt\\s*[(]\\s*0?[.]975\\s*,\\s*(?:df\\s*=\\s*)?(?:11(?![0-9])|12\\s*-\\s*1(?![0-9])|[A-Za-z._][A-Za-z0-9._]*(?:\\s*[(][^)]*[)])?\\s*-\\s*1(?![0-9])))(?=[\\s\\S]*[*])", "gate":true, "ok":"Nice work! The 95% t interval for Tuesday lands around 248.71 to 251.82 g, slightly narrower than the Monday range because of the extra bags and smaller spread.", "no":"Build the interval from tuesday using mean(tuesday), sd(tuesday), sqrt(), and qt(0.975, df = ...) with n - 1 degrees of freedom (11 for 12 bags)."}
+::hint Store n <- length(tuesday), then compute the standard error as sd(tuesday) / sqrt(n).
+::hint Multiply your standard error by qt(0.975, df = n - 1), then subtract and add that margin from mean(tuesday).
 ::solution
 ```r
-# Check the coverage at n = 15 under the z recipe
-coverage(15, rule = "z")
-#> [1] 0.893
+# Compute Tuesday's 95% t confidence interval for 12 coffee bags
+tuesday <- c(248.6, 251.2, 246.4, 253.5, 249.8, 250.9,
+             247.1, 254.0, 248.3, 252.4, 249.1, 251.9)
+n <- length(tuesday)
+se <- sd(tuesday) / sqrt(n)
+ci <- mean(tuesday) + c(-1, 1) * qt(0.975, df = n - 1) * se
+round(ci, 2)
+#> [1] 248.71 251.82
 ```
 
-0.893, landing right between the n = 10 value of 0.871 and the n = 20 value of 0.903. The climb continues smoothly from one sample size to the next, because the same slowly-fading skew drives it at every size in between.
+=== step === concept
+## Simulating One Fresh Morning
 
-=== step === widget
-## A confidence band is the same promise, drawn along a line
+::prose-only introduces rnorm and logical counting in R before the 60-morning interactive view
 
-Everything so far has been about a single number, the mean ticket gap. The same 95% promise shows up again when the thing being estimated is not one number but a whole line, and it comes with a second band that is easy to confuse it with.
+On the real roastery floor, you never know the machine's true mean. Inside a simulation, you *play the machine*: pick a true mean (`250` g) and spread (`3.2` g), then draw 10 bell-shaped bags with `rnorm()`. Calling `set.seed()` locks the random draw so everyone gets the same numbers.
 
-The widget below uses its own canned data, not the ticket gaps: points scattered around a straight line, with some noise added. Move the sample-size slider and watch two bands drawn around the fitted line.
+In R, `TRUE` counts as `1` and `FALSE` counts as `0`. That lets `sum()` count hits and `mean()` compute the fraction of hits directly.
 
-::widget regression-intervals {}
+```r
+# Simulate one morning of 10 bags and check if the CI catches 250
+set.seed(7)
+bags <- rnorm(10, mean = 250, sd = 3.2)
+ci   <- mean(bags) + c(-1, 1) * qt(0.975, df = 9) * sd(bags) / sqrt(10)
+round(ci, 2)
+#> [1] 247.43 253.23
+ci[1] <= 250 & 250 <= ci[2]
+#> [1] TRUE
+sum(c(TRUE, FALSE, TRUE, TRUE))
+#> [1] 3
+```
 
-The green band is the confidence band: a 95% interval for the true line's height, built fresh at every x value along the line. It is exactly the same kind of interval as the ticket-gap intervals, just computed once for every x instead of once for the whole sample. Push n up, and the green band collapses tightly onto the line, because more data pins down where the true line sits more precisely.
-
-The orange band is a prediction band: an interval for where one new point might land, not for the line itself. Push n up here too, and the orange band barely moves. A new point's scatter around the line doesn't shrink just because the line has been measured more precisely. That scatter is set by the noise in the data, and more samples cannot undo noise that is already there.
-
-[NOTE]
-A confidence band answers "how well is the average known," and keeps shrinking as the data grows. A prediction band answers "where might one new case land," and stays about as wide as the data's own scatter, no matter how much data is added.
+With `set.seed(7)`, the interval `[247.43, 253.23]` caught `250` (`TRUE`). Try `set.seed(13)` in your head or later in the console: that single draw happens to produce `[250.32, 253.52]`, missing `250` (`FALSE`) by pure luck.
 
 === step === quiz
-## Quick check: confidence band or prediction band?
+## Predict the Hit Counter
 
-Same question as before, now asked about the band instead of a single interval.
+Here are four simulated shift intervals stored as lower bounds (`lo`) and upper bounds (`hi`). How many of them contain the true mean of `250`?
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Under repeated sampling, about 95% of such confidence bands would contain the true line's height at that x, the same promise as the 60 ticket-gap intervals, now repeated along x. ::ok Right. A confidence band is the 60-ticket-gap promise, repeated at every x: a 95% interval for the true line's height there, so about 95% of such bands would contain it under repeated sampling.
-- The confidence band is where 95% of the individual data points should fall. ::no Not quite. This confuses the confidence band with a statement about where the raw data points fall, rather than a statement about the true line's height.
-- The confidence band stops narrowing past some sample size because the noise in the data sets a floor. ::no Not quite. This describes the PREDICTION band, which really does stop narrowing because it's floored by the scatter around the line. The CONFIDENCE band keeps narrowing as n grows, because it's about how precisely the line's own height is known, not about the data's spread.
+::predict {"correct":3, "gate":true, "code":"lo <- c(247.2, 248.0, 244.1, 246.8)\nhi <- c(251.4, 252.5, 249.3, 250.6)\nsum(lo <= 250 & 250 <= hi)", "ok":"Right: 3. Shift 1, Shift 2, and Shift 4 all bracket 250, while Shift 3 stops at 249.3 and misses.", "no":"Check each pair (lo, hi) one by one to see whether 250 sits between the lower and upper endpoint, then add up the TRUE values."}
+- 1
+- 2
+- 3
+- 4
+::hint Pair up the numbers by position: Shift 1 is 247.2 to 251.4, Shift 2 is 248.0 to 252.5, and so on.
+::hint Shift 3 ends at 249.3, which sits below 250.
+
+=== step === widget
+## Sixty Mornings at Once
+
+Four mornings are too few to judge a 95% promise. Below are **60 repeated samples of 10 observations** drawn from a bell-shaped population, with the true mean pinned at the vertical black line. Every green bar catches the truth; an orange bar with a dot misses it.
+
+Starting on **t interval**, **Bell-shaped**, and **Sample size 10**, notice that **58 of 60 intervals (97%)** catch the true value and just 2 miss. Slide **Sample size** from 5 up to 80 and toggle between **t interval** and **z interval** (keeping **Bell-shaped** selected) to watch the intervals tighten while their hit rate hovers around 95%.
+
+::widget ci-coverage {"method":"t","parent":"norm","n":10}
 
 === step === concept
-::prose-only the sources are text, not a visual
+## Verify Long-Run Coverage in R
+
+::prose-only scales the repeated-sample count from 60 visual bars to 2,000 simulated mornings in R
+
+Sixty mornings bounce around the target by a few percentage points (58 of 60 is 97%; another batch of 60 might hit 55 of 60, or 92%). To verify the true long-run rate of the coffee-roastery recipe, repeat the morning draw **2,000 times** with `replicate()` and take `mean(hits)`.
+
+```r
+# Verify long-run coverage of the 95% t interval across 2,000 mornings
+set.seed(42)
+hits <- replicate(2000, {
+  x  <- rnorm(10, mean = 250, sd = 3.2)
+  ci <- mean(x) + c(-1, 1) * qt(0.975, df = 9) * sd(x) / sqrt(10)
+  ci[1] <= 250 & 250 <= ci[2]
+})
+sum(hits)
+#> [1] 1898
+mean(hits)
+#> [1] 0.949
+```
+
+Out of 2,000 independent mornings from the exact same bell-shaped machine, **1,898 intervals** trapped `250.0 g` (**94.9%**), and **102 missed** it completely. The 95% promise holds across the procedure.
+
+=== step === quiz
+## How Many Mornings Will Miss?
+
+Now turn that 95% coverage rate around. Suppose the roastery runs this exact 95% `t` interval procedure on **400** new mornings of 10 bell-shaped bags. Roughly how many of those 400 intervals should you expect to **miss** the true 250.0 g mean?
+
+::slider-guess {"gate":true, "min":0, "max":60, "step":1, "start":35, "answer":20, "tol":5, "label":"Expected misses out of 400 mornings", "unit":" mornings", "ok":"Spot on! A 95% coverage rate leaves a 5% miss rate, and 5% of 400 is 20 intervals.", "no":"If 95% of intervals catch the true mean, the remaining 5% miss it. Take 5% of 400."}
+::hint A 95% coverage rate means 5% of repeated intervals miss the true mean.
+::hint Multiply 0.05 by 400 (or divide 400 by 20).
+
+=== step === quiz
+## Lock In the Promise
+
+Complete this one-sentence summary of what a 95% confidence interval for a mean actually guarantees.
+
+::fill-blank {"gate":true, "prompt":"The 95% describes the long-run ___ of the procedure across repeated ___, not the chance that one fixed interval traps the true ___.", "blanks":["coverage","samples","mean"], "bank":["coverage","samples","mean","observations","range"], "ok":"Clean summary. Long-run coverage across repeated samples, targeting the true mean, not individual observations and not one frozen interval.", "no":"Think about the three ideas from the coffee bags: the hit rate of the procedure, what you repeat each morning, and the single fixed population number you estimate."}
+::hint The first blank names the hit-rate property of the procedure over many repetitions.
+::hint The third blank is the population average, not the individual bag observations.
+
+=== step === concept
 ## References
 
-- [Neyman, J. (1937). Outline of a theory of statistical estimation based on the classical theory of probability](https://doi.org/10.1098/rsta.1937.0005). Philosophical Transactions of the Royal Society A, 236, 333-380. The original paper that defined a confidence interval's guarantee as a property of repeated sampling, not of any one interval.
-- [Hoekstra, R., Morey, R. D., Rouder, J. N., and Wagenmakers, E.-J. (2014). Robust misinterpretation of confidence intervals](https://doi.org/10.3758/s13423-013-0572-3). Psychonomic Bulletin and Review, 21(5), 1157-1164. Survey evidence that researchers and students read a single interval as a probability statement far more often than not.
-- [Morey, R. D., Hoekstra, R., Rouder, J. N., Lee, M. D., and Wagenmakers, E.-J. (2016). The fallacy of placing confidence in confidence intervals](https://doi.org/10.3758/s13423-015-0947-8). Psychonomic Bulletin and Review, 23(1), 103-123. The exact misreading this lesson corrects, traced through where it comes from and why it persists.
-- [Greenland, S., Senn, S. J., Rothman, K. J., Carlin, J. B., Poole, C., Goodman, S. N., and Altman, D. G. (2016). Statistical tests, P values, confidence intervals, and power: a guide to misinterpretations](https://doi.org/10.1007/s10654-016-0149-3). European Journal of Epidemiology, 31(4), 337-350. Catalogs this and related misinterpretations for applied researchers.
-- [Casella, G. and Berger, R. L. (2002). Statistical Inference, 2nd edition](https://openlibrary.org/isbn/9780534243128). Duxbury. The formal treatment of interval estimation and coverage probability this lesson builds the intuition for.
+::prose-only the sources are text, not a visual
+
+- [NIST Engineering Statistics Handbook: Confidence Limits for the Mean](https://www.itl.nist.gov/div898/handbook/eda/section3/eda352.htm) - concise definition and `t` interval formula.
+- [Greenland et al. (2016), A Guide to Misinterpretations](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4877414/) - classic reference explaining why a single fixed 95% interval does not carry a 95% probability for the parameter.
+- [Penn State STAT 500: Applied Statistics](https://online.stat.psu.edu/stat500/) - clear frequentist wording and common confidence-interval mistakes.
+- [OpenIntro: Introduction to Modern Statistics](https://www.openintro.org/book/ims/) - accessible free textbook covering estimation and repeated-sample intervals.
 
 === step === complete
-## Reporting a confidence interval so it survives a referee
+## You Can Read a Confidence Interval Honestly
 
-Here's the sentence that survives contact with a careful reader, written the way you would actually report it.
+You now know what the "95%" on the roastery's clipboard actually guarantees: across repeated samples from a bell-shaped machine, the `t` interval procedure captures the true mean about 95% of the time (and misses about 5%). It does **not** put a 95% probability on one already-printed range, and it does **not** enclose 95% of individual bag weights.
 
-"The 95% confidence interval for the mean ticket gap was 0.86 to 2.44 minutes. Under repeated sampling, about 95% of such intervals would contain the true mean."
-
-Two sentences that sound almost the same get it wrong. "There is a 95% probability the true mean lies in this interval" puts a probability on a fixed interval that no longer has one to give. "The interval shows where 95% of the gaps fall" describes the raw data's spread, not where the mean sits. Only the first sentence says what was actually promised: not a fact about this one interval, but a fact about the procedure that built it.
-
-The 60 intervals at the very start of this lesson are the worked proof of that sentence. 50 of them touched the true mean of 1. 10 of them didn't, not because anyone made a mistake, but because the 95% was never a promise about any one of those 60 intervals. It was a promise about the 60 of them together, and about every interval the same recipe would go on to build.
+You also built a 95% `t` interval directly in R and verified its long-run coverage with a 2,000-morning simulation (`0.949`). Next in this course, you will apply the same careful lens to what a p-value is and is not.
