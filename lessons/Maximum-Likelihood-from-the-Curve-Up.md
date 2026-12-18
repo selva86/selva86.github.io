@@ -20,17 +20,15 @@ course_prev: "Bias-Variance-and-the-Cost-of-an-Estimator.html"
 === step === cover
 ## Maximum Likelihood Estimation
 
-When you have data from a process with an unknown setting, maximum likelihood gives you a direct way to estimate that setting: pick the value that makes your observed data most probable.
+Mia has a coin she suspects is weighted, and she wants to estimate how heavily. She flips it 40 times and gets 12 heads, which is 30% heads and 70% tails.
 
-Mia has a coin she suspects is weighted, and she wants to estimate how heavily. She flips it 40 times and gets 12 heads. That is 30% heads and 70% tails.
+Behind those flips sits one unknown number: the true probability that the coin lands heads, which statisticians call a parameter. Call it p. Mia cannot inspect p directly; she only has those 40 flips and 12 heads to go on.
 
-The coin has one unknown number behind those flips, the true probability that it lands heads, which statisticians call a parameter. Call it p. Mia cannot inspect p directly; all she has are these 40 flips and the 12 heads they produced.
-
-Given 12 heads in 40 flips, which value of p best explains what Mia saw? You can work that out in three steps.
+When you have data from a process with an unknown setting like p, maximum likelihood estimates that setting by picking the value that makes your observed data most probable. For 12 heads in 40 flips, you can find that value of p in three steps.
 
 ::widget process-flow {"steps":[{"title":"40 flips, 12 heads","sub":"the observed data Mia has in hand"},{"title":"Score every candidate value of p","sub":"how probable these flips are under each value"},{"title":"Keep the best-scoring value","sub":"that value is the maximum likelihood estimate"}]}
 
-Start by putting numbers on that second step for a few candidate values of p on Mia's coin.
+Next, put numbers on that second step by scoring a few candidate values for Mia's coin.
 
 === step === concept
 ## Scoring one candidate value against the data
@@ -39,7 +37,7 @@ Pick a candidate value for p and ask: if that value were true, how probable woul
 
 R has a built-in function for this calculation. `dbinom(k, n, p)` returns the probability of getting exactly k successes in n independent trials, each with success probability p. For Mia's coin, k = 12 heads out of n = 40 flips.
 
-Score three candidate values of p: 0.1, 0.3 and 0.6.
+Run `dbinom(k, n, p)` in R to score three candidate values of p, 0.1, 0.3, and 0.6, and compare how probable each one makes 12 heads.
 
 ```r
 # Score three candidate values of p against Mia's data: 12 heads in 40 flips
@@ -53,40 +51,40 @@ round(scores, 6)
 #> 0.000292 0.136574 0.000088 
 ```
 
-If p were 0.1, getting 12 heads would have a probability of only 0.000292. If p were 0.6, that probability drops even further to 0.000088. At p = 0.3, the exact same outcome has probability 0.136574, hundreds of times higher than at 0.1 and well over a thousand times higher than at 0.6.
+At p = 0.1, getting 12 heads has probability 0.000292, and at p = 0.6 it drops even lower to 0.000088. At p = 0.3, the same 12 heads have probability 0.136574, hundreds of times higher than at 0.1 and well over a thousand times higher than at 0.6.
 
-So 0.3 explains Mia's 40 flips far better than 0.1 or 0.6 does. When you hold the observed data fixed and evaluate `dbinom(12, 40, p)` at a candidate value of p, that score is called the **likelihood** of p. Likelihood measures how probable the observed data would be if that candidate were true, not how probable the candidate itself is. A score of 0.136574 at p = 0.3 tells you the chance of observing 12 heads if p were 0.3; it does not mean there is a 0.136574 probability that p equals 0.3.
+When you hold the observed data fixed and evaluate `dbinom(12, 40, p)` at a candidate value of p, that score is the **likelihood** of p. Read it in the right direction: 0.136574 at p = 0.3 is the probability of observing 12 heads in 40 flips if p were 0.3, not the probability that p equals 0.3. Because each candidate score is worked out under its own assumed value of p, likelihoods across different candidates do not have to add up to 1; you just compare which candidate scores higher.
 
 === step === widget
 ## Plotting the score across every value of p
 
-Comparing three candidates showed that 0.3 beats 0.1 and 0.6 by a wide margin, and you do not have to stop at three. You can score candidate values of p across a whole range and inspect the full curve.
+Three candidates showed that 0.3 beats 0.1 and 0.6 by a wide margin, but testing only three values leaves most of the range unchecked. Scoring candidates across a whole range lets you inspect the full curve.
 
-Away from the peak, `dbinom()` returns tiny probabilities that are hard to compare on a single axis, as you saw at p = 0.1 and p = 0.6. Taking the logarithm of the likelihood turns those tiny values into ordinary numbers that plot cleanly. Because a larger positive number always has a larger logarithm, taking the log preserves the exact ranking of all candidates and never changes which value of p scores highest. That transformed score is the **log-likelihood**.
+Away from the peak, `dbinom()` returns tiny probabilities like those at p = 0.1 and p = 0.6, which flatten out near the bottom of a plot and are hard to compare on one axis. Taking the logarithm turns those tiny probabilities into ordinary numbers that plot cleanly. Because a larger positive number always has a larger logarithm, the log keeps every candidate in the exact same order and never changes which value of p scores highest. That transformed score is the **log-likelihood**.
 
-This plot shows the log-likelihood across p from 0.02 to 0.60, shifted upward by a constant so the highest point sits at zero. Try switching between the point view and the line view; both trace the same curve.
+This plot traces the log-likelihood across p from 0.02 to 0.60, shifted upward by a constant so the highest point sits at zero. Switch between the point view and the line view; both show the same curve.
 
 ::widget chart-plotter {"data":[{"x":0.02,"y":-23.075},{"x":0.0332,"y":-17.379},{"x":0.0464,"y":-13.75},{"x":0.0595,"y":-11.137},{"x":0.0727,"y":-9.132},{"x":0.0859,"y":-7.534},{"x":0.0991,"y":-6.228},{"x":0.1123,"y":-5.142},{"x":0.1255,"y":-4.229},{"x":0.1386,"y":-3.455},{"x":0.1518,"y":-2.797},{"x":0.165,"y":-2.236},{"x":0.1782,"y":-1.759},{"x":0.1914,"y":-1.356},{"x":0.2045,"y":-1.017},{"x":0.2177,"y":-0.735},{"x":0.2309,"y":-0.505},{"x":0.2441,"y":-0.323},{"x":0.2573,"y":-0.185},{"x":0.2705,"y":-0.087},{"x":0.2836,"y":-0.026},{"x":0.2968,"y":-0.001},{"x":0.31,"y":-0.009},{"x":0.3232,"y":-0.05},{"x":0.3364,"y":-0.121},{"x":0.3495,"y":-0.221},{"x":0.3627,"y":-0.35},{"x":0.3759,"y":-0.507},{"x":0.3891,"y":-0.691},{"x":0.4023,"y":-0.902},{"x":0.4155,"y":-1.14},{"x":0.4286,"y":-1.404},{"x":0.4418,"y":-1.694},{"x":0.455,"y":-2.01},{"x":0.4682,"y":-2.353},{"x":0.4814,"y":-2.722},{"x":0.4945,"y":-3.119},{"x":0.5077,"y":-3.543},{"x":0.5209,"y":-3.996},{"x":0.5341,"y":-4.477},{"x":0.5473,"y":-4.988},{"x":0.5605,"y":-5.53},{"x":0.5736,"y":-6.103},{"x":0.5868,"y":-6.71},{"x":0.6,"y":-7.351}],"geoms":["point","line"],"x":"p","y":"log_likelihood"}
 
-The curve climbs from the left, reaches a single peak near p = 0.3, and drops off again on the right. Every candidate away from that peak, including 0.1 and 0.6, receives a lower log-likelihood than the values right around 0.3.
+The curve climbs from the left, reaches a single peak near p = 0.3, and drops off on the right, showing that values near 0.3 score higher than any candidate further away, including 0.1 and 0.6.
 
 === step === quiz
 ## Quick check: what a likelihood score means
 
-`dbinom(12, 40, 0.3)` gave a score of 0.136574.
+In the earlier calculation, `dbinom(12, 40, 0.3)` gave a score of 0.136574. What does that number mean?
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
 - It is the probability that 0.3 is the true heads-probability of Mia's coin. ::no
-- It is the probability of seeing the data Mia actually has, 12 heads in 40 flips, worked out as if p were 0.3. ::ok Right. A likelihood score tells you how probable the observed data would be under a given candidate parameter value, not how probable that parameter value is.
+- It is the probability of seeing the data Mia actually has, 12 heads in 40 flips, worked out as if p were 0.3. ::ok Right. A likelihood score tells you how probable the observed data would be under a candidate parameter value, not how probable that parameter value is.
 - It is one of several numbers that must add up to 1 as p ranges over every candidate value. ::no
 - It is how many more heads Mia's coin would show at p = 0.3 than at p = 0.1 or p = 0.6. ::no A likelihood score is the probability of the observed data assuming a candidate value of p. It does not give the probability of p itself, and likelihoods across different values of p do not have to sum to 1: the three candidates you tested summed to just over 0.13.
 
 === step === concept
 ## Finding the peak numerically: grid search and optimise()
 
-Reading a peak off a chart gets you close, but eyeballing "close to 0.3" does not pin down the number. In R, you can locate the peak numerically in two ways.
+Reading a peak off a chart tells you it sits near 0.3, not the exact number. In R, you can locate the peak numerically in two ways.
 
-First, use a grid search: evaluate the log-likelihood at every value of p from 0.01 to 0.99 in steps of 0.0005 (nearly 2,000 candidates) and keep the one with the highest score.
+First, define `loglik(p)` with just the part of the log-likelihood that depends on p, leaving out the constant term that does not change with p and never shifts the peak. Then compare a **grid search** across nearly 2,000 candidates from 0.01 to 0.99 in steps of 0.0005 against R's `optimise()` function, which searches continuously between 0.001 and 0.999. Notice how closely the two answers agree.
 
 ```r
 # Find the value of p that maximizes the log-likelihood: grid search, then optimise()
@@ -102,22 +100,22 @@ p_hat_opt
 #> [1] 0.2999945
 ```
 
-`loglik(p)` keeps the part of the log-likelihood that depends on p, leaving out the constant term that does not change with p and never shifts the peak. `which.max()` returns the index of the largest score in the grid, and `p_grid[...]` pulls out the value of p at that index. Because 0.3 falls on this grid, the grid search lands on 0.3.
+`which.max()` returns the index of the largest score in the grid, and `p_grid[...]` pulls out the value of p at that index. Because 0.3 falls on this grid, the grid search lands on 0.3.
 
-The second method skips building a grid. `optimise()` searches continuously for the value of p that maximizes `loglik()`, evaluating candidates as it homes in on the top of the curve and stopping once its search interval is narrow enough. That is why it returns 0.2999945, within 0.0000055 of 0.3: a tiny numerical stopping gap, not a different peak.
+`optimise()` skips building a grid and instead narrows its search interval around the top of `loglik()` until the interval is narrow enough to stop. That stopping rule leaves it at 0.2999945, within 0.0000055 of 0.3, which is a small numerical stopping gap rather than a different peak.
 
-The curve, the grid search, and optimise() all point to 0.3. The parameter value that maximizes the likelihood of the observed data is called the **maximum likelihood estimate**, or MLE.
+The curve, the grid search, and optimise() all point to 0.3. The parameter value that maximizes the likelihood of the observed data is the **maximum likelihood estimate**, or MLE.
 
 === step === concept
 ## Why the maximum likelihood estimate works out to k over n
 
-Grid search and optimise() both converged on 0.3 by testing candidate values and keeping the best one. For this coin problem, you can skip searching altogether: write the log-likelihood as a function of p, use calculus to find where the curve stops climbing and starts falling, and solve for p directly.
+Grid search and optimise() both found 0.3 by testing candidate values and keeping the best one. For coin flips, you can skip searching altogether: write the log-likelihood as an equation in p, use calculus to find where the curve flattens out at the top, and solve for p directly.
 
-Written for a general k heads in n flips instead of Mia's specific counts, the log-likelihood (without the constant term) is:
+Written for k heads in n flips instead of Mia's specific counts, the log-likelihood without its constant term is:
 
 $$\ell(p) = k \log(p) + (n - k)\log(1 - p)$$
 
-At the top of this smooth curve, the slope flattens out to zero. Differentiate with respect to p and set the derivative to zero:
+At the peak of this smooth curve, the slope equals zero. Differentiate with respect to p and set the derivative to zero:
 
 $$\frac{d\ell}{dp} = \frac{k}{p} - \frac{n-k}{1-p} = 0$$
 
@@ -125,7 +123,9 @@ Multiply both sides by p(1 - p) to clear the fractions, and the kp terms cancel 
 
 $$k(1-p) = p(n-k) \quad\Rightarrow\quad k - kp = pn - pk \quad\Rightarrow\quad k = pn \quad\Rightarrow\quad \hat{p} = \frac{k}{n}$$
 
-The maximum likelihood estimate of the heads-probability is simply the proportion of flips that landed heads. For Mia's coin, that is 12 divided by 40. An equation you can plug data into directly, without running a numerical search, is called a **closed form**.
+The maximum likelihood estimate of the heads-probability is the proportion of flips that landed heads, which is 12 divided by 40 for Mia's coin. An equation you can plug data into directly, without running a numerical search, is called a **closed form**.
+
+Check in R that `k / n` matches the estimate from optimise().
 
 ```r
 # Check the closed-form shortcut against the slower optimise() result from before
@@ -135,29 +135,25 @@ round(c(formula = p_hat_formula, optimise = p_hat_opt), 4)
 #>     0.3      0.3 
 ```
 
-Both round to 0.3 because they target the same peak on the same curve. The closed form simply finds that peak analytically instead of searching for it numerically.
+Both round to 0.3 because they find the same peak on the same curve, one by exact algebra and the other by numerical search.
 
 === step === widget
 ## Watching the curve as the sample grows
 
-Every calculation so far used one sample: 40 flips and 12 heads. What happens to the log-likelihood curve if Mia flips more or fewer times while landing on the same 30% heads rate?
+Every calculation so far used Mia's sample of 40 flips and 12 heads. What happens to the log-likelihood curve if Mia flips more or fewer times while landing on the same 30% heads rate?
 
-Use the slider to change the sample size while keeping the observed heads rate fixed at 30%. At 40 flips, the curve matches Mia's 12 heads in 40 flips; other settings show smaller or larger samples with that same proportion.
+This widget plots the curve as you vary the sample size with the observed heads rate held at 30%, starting at 40 flips. Drag the slider from 10 flips up to 320 and watch two things: where the peak sits, and how the horizontal axis scale and the readout below the plot change.
 
 ::widget likelihood-curve {"model": "bern", "n": 40}
 
-Drag the slider from 10 flips up to 320 and compare the peak's location with the curve's width.
+The peak stays fixed at 0.3 across every sample size, because the observed ratio of heads to flips is held at 30% and the MLE equals that ratio.
 
-The peak stays fixed at 0.3 across every sample size, because the observed ratio of heads to flips is held at 30%, and the MLE equals that ratio.
-
-The width of the curve changes sharply. At 10 flips, the curve is wide and flat: many nearby values of p score almost as well as 0.3 because 10 flips leave plenty of room for other rates. At 320 flips, the curve is steep and narrow: values even slightly away from 0.3 score much worse because 320 flips rule them out. You can read that tighter precision in the standard error of the estimate, which measures how much the estimate would typically vary across repeated samples of that size: it drops from about 0.1449 at 10 flips to about 0.0256 at 320 flips.
-
-Holding the proportion at 0.3 leaves the estimate unchanged, while adding more flips narrows the curve to a tighter range of plausible values around 0.3.
+What changes is how steeply the curve drops away from 0.3, which shows up in the shrinking scale along the horizontal axis and in the readout. At 10 flips, many nearby values of p score almost as well as 0.3 because 10 flips leave plenty of room for other rates. At 320 flips, values even slightly away from 0.3 score much worse because 320 flips rule them out. You can read that tighter precision in the standard error, which measures how much the estimate would typically vary across repeated samples of that size: it drops from about 0.1449 at 10 flips to about 0.0256 at 320 flips.
 
 === step === quiz
 ## Quick check: does the estimate move, or just the curve?
 
-A different coin is flipped 80 times and lands heads 24 times, the same 30% rate as Mia's 40-flip coin.
+A different coin is flipped 80 times and lands heads 24 times, the same 30% rate as Mia's 40-flip coin. What happens to its MLE and log-likelihood curve?
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - Its maximum likelihood estimate is higher than 0.3, because 24 heads is a bigger number than Mia's 12. ::no
@@ -211,8 +207,8 @@ Both methods give 0.18. The closed form finds the peak in a single division, and
 === step === complete
 ## What you can do with any likelihood curve now
 
-Mia's coin gave an estimate of 0.3, and the second coin, with 9 heads in 50 flips, gave 0.18. Both came from the same principle: score candidate parameter values by how probable they make the observed data, and pick the value with the highest score.
+Mia's coin gave an estimate of 0.3, and the second coin, with 9 heads in 50 flips, gave 0.18. Both came from the same rule: score candidate parameter values by how probable they make the observed data, and pick the value with the highest score.
 
-Reading the log-likelihood curve by eye got you close to that peak, and three methods pinned it down. A grid search scored candidates along a fine grid and kept the best one. optimise() searched for the same peak directly without building a grid. For a heads-probability, calculus gave a closed-form shortcut, k divided by n, that lands on the same peak without running any search at all.
+Plotting the log-likelihood curve showed roughly where the peak sat, and three methods pinned it down: scoring candidates along a fine grid, letting optimise() search continuously without building a grid, or solving the calculus equation for k divided by n directly.
 
-Next, you will estimate a parameter a different way, by matching the sample's mean to a distribution's mean instead of maximizing a likelihood, and compare what that shortcut gets right with what maximum likelihood still does better.
+Next, you will estimate a parameter a different way, by matching a sample's mean to a distribution's mean instead of maximizing a likelihood, and compare the two methods.
