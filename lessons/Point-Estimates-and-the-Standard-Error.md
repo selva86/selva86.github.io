@@ -209,11 +209,10 @@ Compute her estimated standard error at n = 80 using the square root of phat tim
 
 ```r
 # phat = 0.25 is today's estimate, the best guess available for the unknown true rate.
-# Compute the estimated standard error at n = 80 instead of 20:
-# sqrt(phat * (1 - phat) / 80)
+# Compute the estimated standard error at n = 80 instead of 20.
 # One line. Press Check when you have it.
 ```
-::check {"regex": "sqrt[(]\\s*phat\\s*[*]\\s*[(]1\\s*-\\s*phat[)]\\s*/\\s*80\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: 0.0484, half of 0.0968. Quadrupling the sample cuts the standard error in half, matching the square-root-of-n pace from the regression plot.", "no": "Reuse the standard error formula with 80 as the sample size: sqrt(phat * (1 - phat) / 80)."}
+::check {"regex": "(?:^|\\n)[^#\\n]*sqrt\\s*[(]\\s*phat\\s*[*]\\s*[(]\\s*1\\s*-\\s*phat\\s*[)]\\s*/\\s*80(?![0-9.])\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: 0.0484, half of 0.0968. Quadrupling the sample cuts the standard error in half, matching the square-root-of-n pace from the regression plot.", "no": "Reuse the standard error formula with 80 as the sample size: sqrt(phat * (1 - phat) / 80)."}
 ::solution
 ```r
 # Estimated standard error at n = 80, plugging in phat for the unknown true rate
@@ -229,7 +228,7 @@ round(se_80, 4)
 - [Casella, G. and Berger, R., *Statistical Inference* (2nd ed., Chapman and Hall/CRC), Chapter 7.3, bias, variance and mean squared error of a point estimator](https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036)
 - [Wasserman, L., *All of Statistics* (Springer), Chapter 9, the standard error of an estimator and how it is estimated from data](https://doi.org/10.1007/978-0-387-21736-9)
 - Agresti, A. (2013). *Categorical Data Analysis* (3rd ed.). Wiley. Shrinkage and add-constant estimators of a binomial proportion, including Laplace's rule of succession.
-- [R documentation for replicate(), rbinom() and var()](https://search.r-project.org/R/refmans/base/html/replicate.html)
+- [R documentation for replicate()](https://search.r-project.org/R/refmans/base/html/replicate.html)
 
 === step === complete
 ## What today's two estimators showed
