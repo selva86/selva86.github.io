@@ -1,0 +1,250 @@
+---
+title: "Probability and Estimation Lesson 3: Chi-Squared and F Distributions"
+description: "Build a chi-squared statistic to test one machine's variance against a target, build an F ratio to compare two machines' variances, and match all four inference distributions to their jobs."
+keywords: "chi-squared distribution, F distribution, sample variance, degrees of freedom, variance ratio, qchisq, qf, R"
+mathjax: false
+webr: true
+curriculum_id: "4.10.2b"
+post_type: "LESSON"
+course_id: "res-probability"
+course_title: "Probability and Estimation, from the ground up"
+course_lesson: "3"
+course_total: "8"
+course_landing: "Probability-and-Estimation-Course.html"
+course_next: "Counting-Outcomes-Binomial-and-Poisson.html"
+course_prev: "The-Four-Distributions-Inference-Runs-On.html"
+lesson_access: "free"
+catalog_blurb: "Check one batch variance with chi-squared and compare two machines with F."
+target_minutes: "6"
+---
+{% raw %}
+<!-- md2lesson:generated -->
+
+<div class="lm-meta" data-target-minutes="6" hidden></div>
+
+<section class="lesson-step" data-step="1" data-step-type="cover">
+<h2>Chi-Squared and F Distributions</h2>
+
+<p>Renu's 16 bags from Machine A averaged 200.675 grams, close to the 200 gram label. Yet an on-target mean can still hide wild bag-to-bag swings, so she now needs to check Machine A's consistency and compare it against a second roaster, Machine B.</p>
+
+<img src="www/lesson-diagrams/Chi-Squared-and-F-Distributions/four-distributions-family.svg" alt="How the four inference distributions grow from the Standard Normal" class="lesson-diagram">
+
+<p>Just like z and t, the <strong>chi-squared</strong> and <strong>F</strong> distributions grow straight out of standard normal building blocks. One checks how scattered a single batch is against a target spread, whereas the other compares scatter across two machines at once.</p>
+</section>
+
+<section class="lesson-step" data-step="2" data-step-type="concept" data-gate="1">
+<h2>Testing one batch variance with chi-squared</h2>
+
+<p>Is Machine A's spread today ordinary for a machine whose true standard deviation is 5 grams (true variance 25), or has the filler drifted loose? A sample variance starts by subtracting the batch mean from every bag, squaring those deviations so signs cannot cancel, and adding them together.</p>
+
+<p>Dividing that sum of squares by the target variance (<code>5^2 = 25</code>) behaves like summing 15 squared independent standard normals, 15 rather than 16 because fixing the batch mean uses up one degree of freedom. Summing those squared standard normals follows the <strong>chi-squared distribution</strong> with <code>df = 15</code>.</p>
+
+<p>Run the code below to verify that simulated sums of 15 squared standard normals match <code>qchisq()</code>, then compute Machine A's chi-squared statistic.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Build chi-squared(15) as a sum of squared standard normals, then check Machine A's variance
+set.seed(21)
+bagsA &lt;- round(rnorm(16, 200, 5), 1)
+sigma_known &lt;- 5
+
+set.seed(1)
+chisq_proof &lt;- replicate(20000, sum(rnorm(15)^2))
+round(quantile(chisq_proof, c(0.05, 0.5, 0.95)), 2)
+#&gt;    5%   50%   95% 
+#&gt;  7.29 14.36 24.97
+round(qchisq(c(0.05, 0.5, 0.95), df = 15), 2)
+#&gt; [1]  7.26 14.34 25.00
+
+renu_chisq &lt;- (length(bagsA) - 1) * var(bagsA) / sigma_known^2
+round(renu_chisq, 3)
+#&gt; [1] 22.426
+round(qchisq(c(0.025, 0.975), df = 15), 3)
+#&gt; [1]  6.262 27.488</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Machine A produces a statistic of 22.426, which sits inside the middle 95% band from 6.262 to 27.488, showing nothing unusual about today's scatter. Trace the exact pipeline from raw weights to a chi-squared statistic below.</p>
+<section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step2" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-reorder"><div class="lesson-check-prompt">Order the steps that turn coffee bag weights into a chi-squared statistic:</div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Subtract the sample mean from each bag weight</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Square every deviation so opposite signs cannot cancel</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Sum the squared deviations across all 16 bags</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Divide the sum of squares by the target variance sigma squared</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Exact sequence: center each weight around the mean, square the deviations, sum them up, then divide by sigma squared.</div><div class="lesson-qfb lesson-qfb-no">Trace the variance formula from inside the parentheses outward.</div><div class="lesson-hints" data-total="2"><button type="button" class="lesson-hint-btn">Need a hint? (0/2)</button><div class="lesson-hint-list"><div class="lesson-hint-item" data-hint-i="1" hidden><strong>Hint 1:</strong> Start inside the parentheses with individual deviations from the batch mean.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><strong>Hint 2:</strong> Scaling by sigma squared comes last, turning squared grams into dimensionless standard normal squares.</div></div></div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="3" data-step-type="widget" data-gate="1">
+<h2>Reading the skewed chi-squared curve</h2>
+
+<p>Because every term inside a chi-squared sum is squared, the curve hits a hard floor at zero and can never turn negative. While most batches cluster near the lower end, occasional noisy batches stretch out into a long right tail, pulling the curve's mean up to <code>df</code>.</p>
+
+<p>Explore the <strong>chi-squared</strong> curve below at <code>df = 15</code>, then predict how its median compares with 15.</p>
+<div class="lesson-widget" data-widget-type="dist-shapes" data-widget-config='{"dist":"chisq","df":15}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step3" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="1" data-retry="1"><div class="lesson-check-prompt">Predict the result before running:</div><pre class="lesson-predict-code"><code>qchisq(0.5, df = 15) &lt; 15</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">TRUE, because the long right tail pulls the mean of 15 above the median</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">FALSE, because chi-squared is symmetric around its mean of 15</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">FALSE, because summing 15 squared standard normals always exceeds 15</span></button>
+<div class="lesson-qfb lesson-qfb-ok">TRUE! Because chi-squared is right-skewed, the upper tail pulls the mean to 15 while the 50th percentile sits lower at 14.34.</div><div class="lesson-qfb lesson-qfb-no">Look at the right-skewed shape above: a long upper tail pulls the mean above the median rather than below it.</div><div class="lesson-hints" data-total="2"><button type="button" class="lesson-hint-btn">Need a hint? (0/2)</button><div class="lesson-hint-list"><div class="lesson-hint-item" data-hint-i="1" hidden><strong>Hint 1:</strong> In a right-skewed distribution, extreme values in the upper tail lift the mean above the 50th percentile.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><strong>Hint 2:</strong> Check the simulated 50th percentile from the R block: it landed at 14.36, just under 15.</div></div></div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="4" data-step-type="concept">
+<h2>Comparing two machines with the F ratio</h2>
+
+<p>Renu also runs a second roaster, Machine B, and wants to know whether its fills scatter more widely than Machine A's. Instead of comparing against a known <code>sigma</code>, she weighs 10 bags from Machine B and divides its sample variance by Machine A's sample variance.</p>
+
+<img src="www/lesson-diagrams/Chi-Squared-and-F-Distributions/variance-to-f-ratio.svg" alt="Comparing Machine B and Machine A variances with the F ratio" class="lesson-diagram">
+
+<p>That variance ratio is an <strong>F statistic</strong>, following the <strong>F distribution</strong> with <code>df1 = 9</code> from Machine B's 10 bags and <code>df2 = 15</code> from Machine A's 16 bags.</p>
+
+<p>Because each variance equals a scaled chi-squared divided by its degrees of freedom, the true shared variance cancels when both machines match, keeping the ratio near 1.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compare Machine B (10 bags) against Machine A (16 bags) with an F ratio
+set.seed(21)
+bagsA &lt;- round(rnorm(16, 200, 5), 1)
+set.seed(22)
+bagsB &lt;- round(rnorm(10, 200, 8), 1)
+
+F_stat &lt;- var(bagsB) / var(bagsA)
+round(var(bagsA), 3)
+#&gt; [1] 37.377
+round(var(bagsB), 3)
+#&gt; [1] 63.492
+round(F_stat, 3)
+#&gt; [1] 1.699
+round(qf(0.95, df1 = length(bagsB) - 1, df2 = length(bagsA) - 1), 3)
+#&gt; [1] 2.588</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Although Machine B's observed variance (<code>63.492</code>) is nearly double Machine A's (<code>37.377</code>), the F ratio of 1.699 stays comfortably under the 95% cutoff of 2.588. With only 10 bags from Machine B, that gap can still arise from ordinary batch noise alone.</p>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="widget" data-gate="1">
+<h2>How F changes with degrees of freedom</h2>
+
+<p>Like chi-squared, the F distribution starts at zero and leans right, centering near 1 whenever numerator and denominator share the same true variance. In the explorer below, the denominator is fixed at <code>df2 = 12</code> so you can slide <code>df1</code> from 1 up to 15 and see larger numerator samples tighten the right tail.</p>
+<div class="lesson-widget" data-widget-type="dist-shapes" data-widget-config='{"dist":"f","df":9}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step5" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-slider" data-min="1.0" data-max="4.5" data-step="0.05" data-answer="2.59" data-tol="0.3" data-unit=""><div class="lesson-slider-head"><span class="lesson-check-prompt">Estimate the 95% F cutoff for df1 = 9 and df2 = 15:</span><strong class="lesson-slider-val">3.5</strong></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="1.0" max="4.5" step="0.05" value="3.5"><div class="lesson-slider-ticks"><span>1.0</span><span>4.5</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Right in the zone! The exact cutoff is qf(0.95, df1 = 9, df2 = 15) = 2.588.</div><div class="lesson-qfb lesson-qfb-no">Watch where the F density flattens toward zero on the right: 95% of equal-variance ratios fall below roughly 2.6.</div><div class="lesson-hints" data-total="2"><button type="button" class="lesson-hint-btn">Need a hint? (0/2)</button><div class="lesson-hint-list"><div class="lesson-hint-item" data-hint-i="1" hidden><strong>Hint 1:</strong> Equal variances cluster near 1, leaving only 5% of F(9, 15) draws beyond the right-tail cutoff.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><strong>Hint 2:</strong> Inspect the curve between 2.3 and 2.8: almost all the area under the F curve already lies to the left.</div></div></div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="concept" data-gate="1">
+<h2>Four inference distributions, one shared family</h2>
+
+<p>Every classical test statistic maps directly onto one of these four curves, depending on whether you are scoring a sample mean or a sample spread. Pair each distribution below with the exact question it answers.</p>
+<section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step6" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-check-prompt">Match each inference distribution to the exact question it answers:</div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>Normal (z)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>Student t</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>Chi-squared</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>F distribution</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Where is the mean when population sigma is known?</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Where is the mean when spread s is estimated?</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Is one batch variance out of line with a target?</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>Do two machines have different variances?</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Every distribution matched! First ask whether you are scoring a mean or a spread, then check whether sigma is known.</div><div class="lesson-qfb lesson-qfb-no">Check the highlighted pairs: group mean questions under Normal or t, and group variance questions under Chi-squared or F.</div><div class="lesson-hints" data-total="2"><button type="button" class="lesson-hint-btn">Need a hint? (0/2)</button><div class="lesson-hint-list"><div class="lesson-hint-item" data-hint-i="1" hidden><strong>Hint 1:</strong> Means belong to Normal (known sigma) and Student t (estimated s).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><strong>Hint 2:</strong> One batch variance against a target uses chi-squared, whereas a ratio of two sample variances uses F.</div></div></div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="quiz" data-gate="1">
+<h2>Quick check: picking the variance comparison tool</h2>
+
+<p>Renu installs a third roaster, Machine C, and wants to know whether its bag weights vary more widely than Machine A's by comparing sample batches from both machines. Which distribution answers that question directly?</p>
+<section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step7" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="1" data-retry="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The F distribution, because it models a ratio of two independent sample variance estimates.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The chi-squared distribution, because it describes how one machine's sample variance varies around a fixed target.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">The Student t distribution, because both machines have unknown population standard deviations.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. An F statistic divides Machine C variance by Machine A variance, directly testing whether the two machines differ in spread.</div><div class="lesson-qfb lesson-qfb-no">Not quite. Chi-squared checks a single batch variance against a known sigma squared, whereas comparing two sample variances requires their F ratio.</div><div class="lesson-hints" data-total="2"><button type="button" class="lesson-hint-btn">Need a hint? (0/2)</button><div class="lesson-hint-list"><div class="lesson-hint-item" data-hint-i="1" hidden><strong>Hint 1:</strong> Notice that Renu is comparing two sample variances against each other rather than testing one sample mean.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><strong>Hint 2:</strong> Taking the ratio of two variance estimates cancels out the shared true variance when both machines match.</div></div></div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="tryit" data-gate="1">
+<h2>Your turn: test Machine C both ways</h2>
+
+<p>Renu pulls <code>n_C = 12</code> bags from Machine C and measures a sample variance of <code>var_C = 50</code>. Fill in <code>n_C</code> and <code>var_C</code> below, then run the code to test Machine C against Machine A's known <code>sigma = 5</code> with chi-squared and against Machine A's sample variance with F.</p>
+<section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step8" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="n_C\s*&lt;-\s*12(?![0-9.])[\s\S]*var_C\s*&lt;-\s*50(?![0-9.])"><textarea class="lesson-tryit-input" spellcheck="false"># Fill in Machine C sample size and variance, then run both chi-squared and F checks
+n_C &lt;- ____
+var_C &lt;- ____
+
+sigma_known &lt;- 5
+set.seed(21)
+bagsA &lt;- round(rnorm(16, 200, 5), 1)
+
+chisq_C &lt;- (n_C - 1) * var_C / sigma_known^2
+round(chisq_C, 3)
+round(qchisq(c(0.025, 0.975), df = n_C - 1), 3)
+
+F_C &lt;- var_C / var(bagsA)
+round(F_C, 3)
+round(qf(0.95, df1 = n_C - 1, df2 = length(bagsA) - 1), 3)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Exact! Machine C clears the chi-squared upper cutoff (22 > 21.920) against a fixed sigma = 5, yet its F ratio against Machine A is only 1.338, well under 2.507.</span><span class="lesson-tryit-fb lesson-tryit-no">Set n_C to 12 and var_C to 50, then run the check again.</span></div><div class="lesson-hints" data-total="2"><button type="button" class="lesson-hint-btn">Need a hint? (0/2)</button><div class="lesson-hint-list"><div class="lesson-hint-item" data-hint-i="1" hidden><strong>Hint 1:</strong> Assign n_C <- 12 for the 12 sampled bags and var_C <- 50 for the observed variance.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><strong>Hint 2:</strong> Leave sigma_known and bagsA unchanged so both tests compare against Machine A cleanly.</div></div></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Machine C chi-squared test and F ratio with n_C = 12 and var_C = 50
+n_C &lt;- 12
+var_C &lt;- 50
+
+sigma_known &lt;- 5
+set.seed(21)
+bagsA &lt;- round(rnorm(16, 200, 5), 1)
+
+chisq_C &lt;- (n_C - 1) * var_C / sigma_known^2
+round(chisq_C, 3)
+#&gt; [1] 22
+round(qchisq(c(0.025, 0.975), df = n_C - 1), 3)
+#&gt; [1]  3.816 21.920
+
+F_C &lt;- var_C / var(bagsA)
+round(F_C, 3)
+#&gt; [1] 1.338
+round(qf(0.95, df1 = n_C - 1, df2 = length(bagsA) - 1), 3)
+#&gt; [1] 2.507</code></pre></details></div>
+</section>
+<p>Notice why the two checks diverge: <code>chisq_C = 22</code> edges past 21.920 because it tests 50 against a fixed <code>sigma = 5</code>, whereas <code>F_C = 1.338</code> stays well below 2.507 because comparing 50 against Machine A's noisy sample variance (<code>37.377</code>) demands a much wider gap to rule out chance.</p>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="concept">
+<h2>References</h2>
+
+<p>Four places to dig deeper into how chi-squared and F connect to the normal family:</p>
+
+<ul>
+
+<li><a href="https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036">Casella, G. and Berger, R., <em>Statistical Inference</em> (2nd ed., Chapman and Hall/CRC), Chapter 5</a> - derivations of the chi-squared and F distributions from normal samples.</li>
+
+<li><a href="https://doi.org/10.1007/978-0-387-21736-9">Wasserman, L., <em>All of Statistics</em> (Springer), Chapter 5</a> - concise reference on the normal and its derived distributions.</li>
+
+<li><a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda36.htm">NIST/SEMATECH e-Handbook of Statistical Methods, section 1.3.6, Gallery of Distributions</a> - shapes, formulas, and critical values for chi-squared and F, free to read.</li>
+
+<li>[R documentation: the F distribution (<code>Fdist</code>)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Fdist.html) - R Core Team reference for <code>df()</code>, <code>pf()</code>, and <code>qf()</code>.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="complete">
+<h2>Checking spread for one batch or two</h2>
+
+<p>You scaled Machine A's variance into a chi-squared statistic (<code>22.426</code>, inside <code>[6.262, 27.488]</code>) to check one target, then divided Machine B's variance by Machine A's into an F ratio (<code>1.699</code>, below <code>2.588</code>). Together with normal and t, these four distributions cover classical inference.</p>
+
+<p>Next, you will leave continuous bag weights behind and move to counting whole-number outcomes with the binomial and Poisson distributions.</p>
+</section>
+
+{% endraw %}

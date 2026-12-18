@@ -1,5 +1,5 @@
 ---
-title: "Probability and Estimation Lesson 5: Sampling Distributions of Statistics"
+title: "Probability and Estimation Lesson 6: Sampling Distributions of Statistics"
 catalog_blurb: "Why a statistic's standard error isn't the data's spread, and when normal approximation fails."
 description: "The mean's sampling distribution goes normal. Does a median's, a proportion's and a variance's? Simulate each and check the normal approximation by its tails."
 keywords: "sampling distribution, standard error, replicate, sample proportion, sample median, sample variance, order statistic, R"
@@ -10,8 +10,8 @@ mathjax: false
 lesson_access: "pro"
 course_id: "res-probability"
 course_title: "Probability and Estimation, from the ground up"
-course_lesson: "5"
-course_total: "7"
+course_lesson: "6"
+course_total: "8"
 course_landing: "Probability-and-Estimation-Course.html"
 course_next: "Point-Estimates-and-the-Standard-Error.html"
 course_prev: "Why-Averages-Go-Normal.html"

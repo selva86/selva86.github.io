@@ -1,5 +1,5 @@
 ---
-title: "Probability and Estimation Lesson 4: The Central Limit Theorem"
+title: "Probability and Estimation Lesson 5: The Central Limit Theorem"
 catalog_blurb: "Why sample averages turn bell shaped as n grows, and when they don't."
 description: "The central limit theorem, checked by simulation: why a sample mean turns bell shaped as n grows, and the one population where averaging never helps at all."
 keywords: "central limit theorem, sampling distribution of the mean, standard error, replicate, rexp, sample mean, R"
@@ -10,8 +10,8 @@ mathjax: false
 lesson_access: "pro"
 course_id: "res-probability"
 course_title: "Probability and Estimation, from the ground up"
-course_lesson: "4"
-course_total: "7"
+course_lesson: "5"
+course_total: "8"
 course_landing: "Probability-and-Estimation-Course.html"
 course_next: "The-Sampling-Distribution-of-a-Statistic.html"
 course_prev: "Counting-Outcomes-Binomial-and-Poisson.html"
