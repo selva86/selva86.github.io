@@ -549,8 +549,17 @@ took over from.
 **For any brand-new interactive lesson, and for any rebuild of an existing
 one, use `.claude/skills/author-interactive-lesson/`: `SKILL.md` plus
 `rubric.md`.** It supersedes `write-lesson`. Three settings, all deliberate:
-model `pro`, worker `gemini-helium-tiered-xhigh`, effort `xhigh`, run as a
-three-stage pipeline.
+model `pro`, worker `gemini-helium-tiered-xhigh`, effort `xhigh`.
+
+The shape is a **Step 0 split audit** and then three stages. Step 0 is the
+orchestrator's and is never delegated: it reads the course's lesson list from
+`courses.json` and frontmatter alone, decides BEFORE any authoring whether a
+lesson carries more than one mental model or runs past about seven minutes,
+and if so assigns the sibling slug and renumbers `course_lesson`,
+`course_total`, `course_prev` and `course_next` across the whole course.
+Splitting inside parallel stage 1 workers collides on numbering and on the
+catalog files. Stage 1 then authors cold, stage 2 grades blind against
+`rubric.md` with none of stage 1's notes, and stage 3 applies the fixes.
 
 What it produces is a Lesson Engine v2 lesson: airy micro-steps, interactive
 checks in seven formats either on their own slide or inline, progressive
