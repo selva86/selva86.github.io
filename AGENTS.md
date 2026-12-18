@@ -147,8 +147,10 @@ The paths below are written in full for that reason. `<WS>` means
 
 ### 5.1 Who writes the prose
 
-**The worker is `gemini-4-neon-high`, at effort high, in a fresh process per
-lesson.** `run.py --engine agy` launches it. One fresh process per lesson is
+**The worker is `gemini-4-hydrogen-high`, at effort high, in a fresh process
+per lesson.** `run.py --engine agy` launches it. It was `gemini-4-neon-high`
+until the owner moved it on 2026-12-18; Neon is still what to use for the
+phase 1 audit in 5.2a, which is a read rather than a rewrite. One fresh process per lesson is
 not a style preference: context from lesson 3 leaking into lesson 4 is how a
 pass starts inventing consistency the lessons never had.
 
@@ -157,7 +159,7 @@ humanized from Claude Code and one humanized from Antigravity are the same
 artifact, produced the same way, recorded the same way.
 
 ```
---engine agy      agy -p, gemini-4-neon-high, effort high      THE DEFAULT
+--engine agy      agy -p, gemini-4-hydrogen-high, effort high  THE DEFAULT
 --engine claude   claude -p, claude-sonnet-5-5, effort xhigh
 ```
 
@@ -173,14 +175,22 @@ on either engine or a comparison between them means nothing.
 
 | profile | standard it applies | status |
 |---|---|---|
-| `humanizer-teach` | `standards/humanizer-5.0.0.md` plus teaching-clarity rules: prose clarification licensed, every number, code block, directive and answer frozen, a wrong claim REPORTED not reworded | **THE DEFAULT** since 2026-12-15 |
+| `humanizer-teach-v2` | as `humanizer-teach`, plus four more teaching rules: problem first and term second, the why and not only the what, advance rather than repeat, and a plain-words bridge into every widget and code block. The closing report must also name a wrong quiz key, a leaky `::check` regex or a misplaced widget | **THE DEFAULT** since 2026-12-18 |
+| `humanizer-teach` | `standards/humanizer-5.0.0.md` plus teaching-clarity rules: prose clarification licensed, every number, code block, directive and answer frozen, a wrong claim REPORTED not reworded | superseded as the default on 2026-12-18, still supported, `--profile humanizer-teach` |
 | `humanizer-plugin` | the same standard with this repo's constraints overriding it, facts LOCKED by forbidding any addition | superseded as the default, still supported, `--profile humanizer-plugin` |
 | `house` | `standards/house-2026-12-01.md`, the project's own standard | superseded, still works, `--profile house` |
 | `humanizer-plugin-facts` | as the plugin but the no-new-facts override lifted | REVIEW ONLY, refuses to publish |
 
-So a bare `run.py <slug>` means: **the humanizer-teach standard, written by
-gemini-4-neon-high.** Both halves are deliberate. Neither is inferred from the
-other, and `run.py --list-profiles` prints the current set with their status.
+So a bare `run.py <slug>` means: **the humanizer-teach-v2 standard, written by
+gemini-4-hydrogen-high.** Both halves are deliberate. Neither is inferred from
+the other, and `run.py --list-profiles` prints the current set with their
+status.
+
+**Never edit `briefs/humanizer-teach.txt` or `standards/humanizer-5.0.0.md`.**
+`skill_version()` hashes the BRIEF plus the STANDARD and nothing else, so those
+two files ARE the fingerprint every past ledger row is keyed on. The profile
+JSON beside them is not hashed, so its description can be corrected freely. A
+new standard is a new brief under a new name, which is exactly what v2 is.
 
 **Why `humanizer-teach` replaced `humanizer-plugin` as the default.** The
 plugin profile locks facts by forbidding the worker to ADD one, and that also
@@ -191,8 +201,25 @@ contradiction more emphatic. `humanizer-teach` keeps every frozen element
 frozen, licenses plain-language clarification, and requires a defect it must
 not touch to be reported instead. On the same lesson it repaired four real
 defects without changing a digit, by narrowing claims and renaming quantities,
-and escalated the fifth. That is one lesson and one run: prove it on one real
-course before a track-scale batch.
+and escalated the fifth. That started as one lesson and one run; as of
+2026-12-18 it is 9 lessons published and live on master under
+`humanizer-teach`, which is the one real course the caveat asked for.
+
+**Why `humanizer-teach-v2` replaced `humanizer-teach` as the default.** Owner
+decision 2026-12-18. v1 licenses clarification but says nothing about the
+ORDER a lesson introduces things in, so its passes kept needing the same four
+repairs supplied by hand: a term named before the problem it solves, a rule
+stated without the why under it, a point restated either side of a widget, and
+a code block dropped in with no plain-words bridge. v2 writes those four in,
+and widens the closing report so a worker names a wrong quiz key, a leaky
+`::check` regex or a misplaced widget rather than only a factual error.
+Measured on two Applied Statistics lessons, both live on master 2026-12-18:
+`The-Four-Distributions-Inference-Runs-On` 2415 to 2228 prose words (-7.7%),
+frozen ok, gate 0 fail 0 warn, 7 content defects escalated to findings instead
+of reworded; `Counting-Outcomes-Binomial-and-Poisson` 3030 to 2710 (-10.6%) on
+`gemini-4-hydrogen-high`, frozen ok, gate 0 fail 0 warn. Two lessons is not a
+track, and nothing in this pipeline weighs quality rather than conformance, so
+the diff is still the only control on a pass that cut teaching.
 
 **No profile can add a fact safely, because nothing checks for one.**
 `frozen_check` compares numbers, headings, code, tables, LaTeX, directives,
@@ -218,6 +245,58 @@ missing commits changed in it and the diff would not show that.
 
 **Check nobody else holds the lesson** (§5.5). Two agents rewriting one lesson
 in two worktrees is a merge where the second silently wins.
+
+### 5.2a The one-lesson pass, in three phases
+
+Owner decision 2026-12-18, out of the two lessons that moved the default to
+`humanizer-teach-v2`. A humanize run is the LAST of three phases now, not the
+whole job. Both of those lessons needed a content fix before the prose pass,
+and on `Counting-Outcomes-Binomial-and-Poisson` the structural repair took its
+own commit and its own gate run before any rewriting began.
+
+**Phase 1, pre-audit the lesson before any rewrite.** Read it for structural,
+factual and regex defects: an arithmetic claim the lesson's own code
+contradicts, a quiz option keyed wrong or given feedback that argues the
+opposite, a `::check` regex with no boundary after a number so `120` passes a
+check meant for `12`, a widget whose data disagrees with the prose beside it, a
+concept used before the step that introduces it. Run the audit on
+`gemini-4-neon-high`, or do it yourself as the parent agent. It is a READ: no
+claim is taken, no run is recorded, and it costs a fraction of a rewrite.
+
+**Phase 2, if the audit found anything, fix it in its own commit FIRST.** One
+commit, titled `Fix structure and content defects in <slug>`, carrying only the
+content repair, and it passes both gates before it lands:
+
+```
+python Scripts/lesson_quality_check.py lessons/<slug>.md
+node Scripts/verify_lesson_webr.mjs <slug>
+```
+
+Separate from the prose commit on purpose, and not a matter of taste. A content
+fix moves numbers, answers and code, which is precisely what `frozen_check`
+exists to refuse, so folding it into a humanize run either fails that gate or
+buries a real edit inside a prose diff nobody can review. Once it has landed and
+the gates have passed, close the findings it answered:
+
+```
+python <REPO>/Scripts/humanize_status.py --resolve-findings <slug> \
+    --repo-at <your worktree> --note "<what you actually fixed>"
+```
+
+**Phase 3, run `humanizer-teach-v2` once.** One pass,
+`gemini-4-hydrogen-high`, strict `frozen_check`, by the mechanics in 5.3 below.
+Once, not until it reads well: a second pass rewrites prose the first already
+rewrote, so there is no longer a baseline to judge it against, and the ledger
+ends up carrying runs where only the last one is live. If the one pass is
+refused by a gate, read the diff and fix the cause, do not re-roll it.
+
+Two things in `run.py` now refuse rather than carry on, both added 2026-12-18
+after a transient 404 logged a clean-looking no-op: a worker that exits non-zero
+for any reason other than quota or auth, and a pass whose diff is 0 lines. Both
+put the lesson back, restore the stage the run found, record NO run, and build
+nothing, with or without `--publish`. An unchanged lesson passes `frozen_check`
+9 of 9 and `lesson_quality_check` at 0 fail 0 warn by definition, because
+neither of them asks whether the prose changed.
 
 ### 5.3 One lesson
 

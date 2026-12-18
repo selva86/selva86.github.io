@@ -289,6 +289,27 @@ def save(d, path=None):
     return p
 
 
+def ledger_row(d, slug):
+    """Get or create one lesson's row, with every key the rest of this script
+    assumes is present.
+
+    setdefault alone is NOT enough, and that was a real bug. It supplies the
+    default only when the SLUG is absent, so a row written before `findings`
+    existed kept its old shape forever and `row['findings']` raised KeyError on
+    it. Measured 2026-12-18: 118 of the 129 rows in the merged ledger had no
+    `findings` key, so --add-findings crashed on every already-known lesson,
+    which is every lesson a humanize run has ever touched. run.py calls it
+    after each pass, so each crash silently dropped the content defects a
+    worker had just reported. Normalise here, in one place, rather than at
+    four call sites that each have to remember."""
+    row = d.setdefault(slug, {'runs': 0, 'history': [], 'findings': []})
+    row.setdefault('history', [])
+    row.setdefault('findings', [])
+    row.setdefault('findings_resolved', [])
+    row.setdefault('runs', len(row['history']))
+    return row
+
+
 def record(entry, path=None):
     """Append one run to one lesson's history. `entry` carries `slug` plus any of
     date, skill_md5, skill_label, model, effort, worker_s, gate, words_before,
@@ -303,7 +324,7 @@ def record(entry, path=None):
         label = entry.pop('skill_label', None)
         if label and entry.get('skill_md5'):
             d['_meta']['versions'][entry['skill_md5']] = label
-        row = d.setdefault(slug, {'runs': 0, 'history': [], 'findings': []})
+        row = ledger_row(d, slug)
         row['history'].append(entry)
         row['runs'] = len(row['history'])
         if findings:
@@ -790,6 +811,16 @@ def main():
     ap.add_argument('--add-findings', dest='add_findings',
                     help='path to {"slug": ..., "findings": [...]}: appends content '
                          'findings to a lesson without counting another run')
+    ap.add_argument('--resolve-findings', dest='resolve_findings',
+                    metavar='SLUG',
+                    help='close this lesson\'s open content findings, moving '
+                         'them to findings_resolved against the HEAD commit of '
+                         '--repo-at. Run it only after a content-fix commit has '
+                         'landed and lesson_quality_check.py plus '
+                         'verify_lesson_webr.mjs have passed on it.')
+    ap.add_argument('--note', default='',
+                    help='free text stored with --resolve-findings: what was '
+                         'actually fixed, in your words')
     ap.add_argument('--publish-run', dest='publish_run', nargs=2,
                     metavar=('SLUG', 'N'),
                     help='mark run N (1-based) as the one whose text is live, and '
@@ -991,16 +1022,68 @@ def main():
         spec = json.load(io.open(a.add_findings, encoding='utf-8'))
         with LedgerLock(a.ledger):
             d = load(a.ledger)
-            row = d.setdefault(spec['slug'],
-                               {'runs': 0, 'history': [], 'findings': []})
-            added = 0
+            row = ledger_row(d, spec['slug'])
+            added, reopened = 0, 0
             for f in spec.get('findings', []):
-                if f not in row['findings']:
-                    row['findings'].append(f)
-                    added += 1
+                if f in row['findings']:
+                    continue
+                # A finding that matches one already marked resolved is not
+                # noise, it is the fix failing review. Say so loudly rather
+                # than filing it as new.
+                if any(f in grp.get('findings', [])
+                       for grp in row['findings_resolved']):
+                    reopened += 1
+                row['findings'].append(f)
+                added += 1
             save(d, a.ledger)
         say('%s: %d finding(s) added, %d on record'
             % (spec['slug'], added, len(row['findings'])))
+        if reopened:
+            say('  %d of them was already marked RESOLVED. The content fix did '
+                'not hold.' % reopened)
+        return 0
+
+    if a.resolve_findings:
+        # The other half of --add-findings. Until now a finding could be
+        # recorded and never closed, so the ledger only ever grew: 47 open
+        # findings across 10 lessons on 2026-12-18 with no way to retire one
+        # that a content-fix commit had already dealt with. They are moved,
+        # not deleted, because the defect and the commit that answered it are
+        # the evidence that the pass which reported it was worth running.
+        slug = a.resolve_findings
+        repo = a.repo_at or REPO
+        sha = git(['rev-parse', 'HEAD'], repo)
+        subject = git(['log', '-1', '--format=%s'], repo)
+        with LedgerLock(a.ledger):
+            d = load(a.ledger)
+            if slug not in d:
+                say('%s is not in the ledger.' % slug)
+                return 2
+            row = ledger_row(d, slug)
+            open_now = list(row['findings'])
+            if not open_now:
+                say('%s: no open findings to resolve.' % slug)
+                say('  %d already resolved in %d batch(es).'
+                    % (sum(len(g.get('findings', []))
+                           for g in row['findings_resolved']),
+                       len(row['findings_resolved'])))
+                return 0
+            row['findings_resolved'].append({
+                'date': time.strftime('%Y-%m-%d'),
+                'commit': sha, 'subject': subject,
+                'note': a.note or '', 'findings': open_now})
+            row['findings'] = []
+            save(d, a.ledger)
+        say('%s: %d finding(s) resolved by %s'
+            % (slug, len(open_now), (sha or '?')[:10]))
+        if subject:
+            say('  %s' % subject[:100])
+        for f in open_now:
+            say('  closed: %s' % str(f)[:110])
+        say('')
+        say('Nothing is verified by this command: it records that YOU verified')
+        say('the fix. lesson_quality_check.py and verify_lesson_webr.mjs are')
+        say('what prove it, and they have to have passed before you run this.')
         return 0
 
     d = load(a.ledger)
@@ -1029,6 +1112,11 @@ def main():
             say('     %s' % ', '.join(who))
         for f in r.get('findings', []):
             say('  finding: %s' % f)
+        for grp in r.get('findings_resolved', []):
+            say('  %d finding(s) resolved %s by %s  %s'
+                % (len(grp.get('findings', [])), grp.get('date', '?'),
+                   str(grp.get('commit') or '?')[:10],
+                   (grp.get('subject') or '')[:70]))
         live, stale = load_claims()
         show_claims([x for x in live if x.get('slug') == a.slug],
                     [x for x in stale if x.get('slug') == a.slug])
