@@ -3,8 +3,8 @@
   <head>
     <title>Probability and Estimation Lesson 2: Normal and t Distributions</title>
     <meta charset="utf-8">
-    <meta name="Description" content="Learn when to use the standard normal curve versus Student's t distribution, why estimating spread thickens tails, and how to compute 95% intervals in R.">
-    <meta name="Keywords" content="normal distribution, t distribution, Student t, z-score, degrees of freedom, pnorm, qnorm, qt, confidence interval, R">
+    <meta name="Description" content="Learn why sample averages wobble less than single measurements, compute z-scores using standard error, and compare qnorm() and qt() cutoffs for small samples.">
+    <meta name="Keywords" content="normal distribution R, Student t distribution, standard error, z-score, qnorm vs qt, degrees of freedom">
     <meta name="Distribution" content="Global">
     <meta name="Author" content="Selva Prabhakaran">
     <meta name="Robots" content="index, follow">
@@ -663,14 +663,14 @@
     </style>
     <!-- Open Graph -->
     <meta property="og:title" content="Probability and Estimation Lesson 2: Normal and t Distributions">
-    <meta property="og:description" content="Learn when to use the standard normal curve versus Student's t distribution, why estimating spread thickens tails, and how to compute 95% intervals in R.">
+    <meta property="og:description" content="Learn why sample averages wobble less than single measurements, compute z-scores using standard error, and compare qnorm() and qt() cutoffs for small samples.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://r-statistics.co/The-Four-Distributions-Inference-Runs-On.html">
     <meta property="og:site_name" content="r-statistics.co">
     <meta property="og:image" content="https://r-statistics.co/screenshots/og/The-Four-Distributions-Inference-Runs-On.png">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Probability and Estimation Lesson 2: Normal and t Distributions">
-    <meta name="twitter:description" content="Learn when to use the standard normal curve versus Student's t distribution, why estimating spread thickens tails, and how to compute 95% intervals in R.">
+    <meta name="twitter:description" content="Learn why sample averages wobble less than single measurements, compute z-scores using standard error, and compare qnorm() and qt() cutoffs for small samples.">
     <meta name="twitter:image" content="https://r-statistics.co/screenshots/og/The-Four-Distributions-Inference-Runs-On.png">
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
@@ -678,7 +678,7 @@
       "@context": "https://schema.org",
       "@type": ["TechArticle", "LearningResource"],
       "headline": "Probability and Estimation Lesson 2: Normal and t Distributions",
-      "description": "Learn when to use the standard normal curve versus Student's t distribution, why estimating spread thickens tails, and how to compute 95% intervals in R.",
+      "description": "Learn why sample averages wobble less than single measurements, compute z-scores using standard error, and compare qnorm() and qt() cutoffs for small samples.",
       "author": {"@type": "Person", "name": "Selva Prabhakaran", "url": "https://r-statistics.co/about/", "jobTitle": "Data Scientist"},
       "publisher": {"@type": "Organization", "name": "r-statistics.co", "url": "https://r-statistics.co/", "logo": {"@type": "ImageObject", "url": "https://r-statistics.co/icon-512.png"}},
       "url": "https://r-statistics.co/The-Four-Distributions-Inference-Runs-On.html",
@@ -787,64 +787,56 @@
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Normal and t Distributions</h2>
 
-<img src="www/lesson-scenes/The-Four-Distributions-Inference-Runs-On.webp" alt="Minimalist illustration of an emerald-green battery pack, three spare cells, a muted ochre analog stopwatch, and a kraft-tan coiled test lead on white" class="lesson-scene-img">
+<img src="www/lesson-scenes/The-Four-Distributions-Inference-Runs-On.webp" alt="Minimalist flat illustration of a kraft crate holding four emerald green olive oil bottles beside a single bottle on a charcoal balance scale beneath a brass filling spout with one ochre droplet." class="lesson-scene-img">
 
-<p>A greenhouse team runs overnight temperature sensors on rechargeable battery packs. Years of bench logs for the current supplier show an average runtime of 40 hours, with packs typically staying within about 2 hours of that mark.</p>
+<p>An artisan olive oil bottler sets its filling machine to a <strong>500 mL</strong> target. When one bottle lands at 496 mL, nobody blinks: individual bottles always wobble a bit.</p>
 
-<p>Now a new supplier drops off just five prototype packs. Draining each pack completely takes nearly two days, so five readings are all the team gets before signing a contract.</p>
+<p>Yet when a restaurant's 16-bottle crate averages <strong>497.6 mL</strong>, the owner stops the line. Why is a 2.4 mL dip yawn-worthy for one bottle and eye-catching for a 16-bottle average?</p>
 
-<p>Can you judge how surprising a battery runtime is on the same yardstick when you only have five packs? In the next few minutes, you will measure surprise on a bell curve, see why small samples demand wider safety margins, and compute both intervals in interactive R.</p>
+<p>And on Monday, when a brand-new nozzle only has <strong>5 test bottles</strong>, the usual yardstick breaks down. You will build both yardsticks in R and see when to switch.</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>How far is far from average?</h2>
+<h2>Single Bottles vs Crate Averages</h2>
 
-<p>Suppose one battery pack dies at 36 hours, which is 4 hours below the 40-hour average. Whether that signals trouble depends entirely on how consistent the supplier usually is.</p>
+<p>Start with the established bottling line, which has poured thousands of bottles around the 500 mL target. Single bottles vary with a known standard deviation of <code>sigma = 4.0</code> mL, so pours between 496 mL and 504 mL happen routinely.</p>
 
-<p>On the stable line, where the typical spread is 2 hours, 36 hours sits <strong>2 spreads below average</strong>, which is unusually short. On a looser line whose typical spread is 8 hours, 36 hours sits only <strong>half a spread below average</strong>, which happens all the time.</p>
+<p>Now shift from one bottle (<code>n = 1</code>) to the <strong>average of a crate</strong> (<code>n = 4</code> or <code>n = 16</code>). Inside a crate, one light bottle at 496 mL and one heavy bottle at 504 mL pull against each other and cancel out when averaged. Because errors partly cancel, crate averages huddle far closer to 500 mL than single bottles do.</p>
 
-<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/normal-z-yardstick.svg" alt="Two bell curves on a shared 24 to 56 hour axis showing a 36 hour reading at z equals minus 2.0 for a tight supplier with sigma 2 hours and z equals minus 0.5 for a loose supplier with sigma 8 hours" class="lesson-diagram">
+<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/single-vs-mean.svg" alt="Three bell curves centered at 500 mL on the same horizontal mL scale: single bottles dashed grey with SD 4.0 mL, 4-bottle crate means ochre with SE 2.0 mL, and 16-bottle crate means emerald green with SE 1.0 mL." class="lesson-diagram">
 
-<p>Dividing the gap from the population mean (<code>mu</code>) by the population standard deviation (<code>sigma</code>) removes the units and gives you a <strong>z-score</strong>: <code>z = (x - mu) / sigma</code>. Placing z-scores on a symmetric bell curve centered at 0 with spread 1 gives the <strong>standard normal distribution</strong>.</p>
+<p>That narrower wobble of a sample mean has its own name: the <strong>standard error</strong>, written <code>SE = sigma / sqrt(n)</code>. Notice the square root: packing <strong>4 times</strong> as many bottles (<code>n = 4</code>) cuts the wobble in half (<code>4.0 / 2 = 2.0</code> mL), and packing <strong>16 times</strong> as many (<code>n = 16</code>) cuts it to a quarter (<code>4.0 / 4 = 1.0</code> mL).</p>
 </section>
 
 <section class="lesson-step" data-step="3" data-step-type="quiz" data-gate="1">
-<h2>Match each reading to its z-score</h2>
+<h2>Estimate the Crate Wobble</h2>
 
-<p>For the stable battery line (<code>mu = 40</code> hours, <code>sigma = 2</code> hours), connect each runtime on the left to its z-score and plain-English meaning on the right.</p>
+<p>A wholesale customer orders <strong>25-bottle crates</strong> from the same established line, where single bottles still vary with <code>sigma = 4.0</code> mL.</p>
 <section class="exercise" data-exercise-id="The-Four-Distributions-Inference-Runs-On-step3" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Click a battery runtime, then click its matching z-score.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Subtract 40 first, then divide the result by the spread of 2 hours.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> A reading below 40 gets a negative z-score; a reading above 40 gets a positive one.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>40 hours</span></button>
-<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>44 hours</span></button>
-<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>36 hours</span></button>
-<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>39 hours</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>z = 0 (right at average)</span></button>
-<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>z = +2.0 (two spreads above)</span></button>
-<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>z = -2.0 (two spreads below)</span></button>
-<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>z = -0.5 (half a spread below)</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Every reading reduces to a count of standard deviations from 40 hours.</div><div class="lesson-qfb lesson-qfb-no">Compute (reading - 40) / 2 and re-link the pairs that do not match.</div></div>
+<div class="lesson-slider" data-min="0" data-max="4" data-step="0.1" data-answer="0.8" data-tol="0.15" data-unit=" mL"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Estimated standard error of a 25-bottle crate mean (mL)</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">2.0 mL</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Recall the formula: SE = sigma / sqrt(n).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> The square root of 25 is 5, so compute 4.0 / 5.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0" max="4" step="0.1" value="2.0"><div class="lesson-slider-ticks"><span>0 mL</span><span>4 mL</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on: 4.0 / sqrt(25) = 4.0 / 5 = 0.8 mL.</div><div class="lesson-qfb lesson-qfb-no">Divide sigma (4.0) by the square root of 25, not by 25 itself.</div></div>
 </section>
 </section>
 
 <section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>Turn a z-score into a probability</h2>
+<h2>Watch Averaging Shrink the Spread</h2>
 
-<p>Once a reading is on the standard normal scale, R translates back and forth between cutoffs and areas with two opposite functions.</p>
-
-<p><code>pnorm()</code> takes a cutoff and returns the area to its left (the probability of landing at or below that value). <code>qnorm()</code> runs in reverse: give it a left-tail probability, and it hands back the cutoff.</p>
-
-<p>To capture the middle 95% of a bell curve, you leave 2.5% in the lower tail and 2.5% in the upper tail, so the upper cutoff sits at left-tail probability <code>0.975</code>. Run the block to compute both numbers for our 36-hour pack.</p>
+<p>You do not even need bell-shaped bottles for averaging to calm things down. In the simulator below, keep the tab on <strong>Flat</strong> (or try <strong>Skewed</strong>) and drag <code>n</code> from <strong>1</strong> up to <strong>30</strong>. Leave <strong>Heavy tail</strong> alone here: the square-root rule assumes the population has a finite spread.</p>
+<div class="lesson-widget" data-widget-type="clt-sampler" data-widget-config='{"parent":"unif","n":10}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>As <code>n</code> climbs, the right-hand histogram tightens on the same horizontal axis and matches the <code>sigma / sqrt(n)</code> readout right beneath the chart. Let's compute the exact standard errors for our olive oil crates (<code>n = 1, 4, 16</code>) in R:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute tail probability and 95% cutoff for the 40-hour battery line</span></span>
-<span class="cl">mu <span class="o">&lt;-</span> <span class="m">40</span></span>
-<span class="cl">sigma <span class="o">&lt;-</span> <span class="m">2</span></span>
-<span class="cl">z <span class="o">&lt;-</span> (<span class="m">36</span> <span class="o">-</span> mu) <span class="o">/</span> sigma</span>
-<span class="cl">prob_below_36 <span class="o">&lt;-</span> <span class="nf">pnorm</span>(z)</span>
-<span class="cl">cutoff_95 <span class="o">&lt;-</span> <span class="nf">qnorm</span>(<span class="m">0.975</span>)</span>
-<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(z <span class="o">=</span> z, prob_below_36 <span class="o">=</span> prob_below_36, cutoff_95 <span class="o">=</span> cutoff_95), <span class="m">3</span>)</span>
-<span class="cl"><span class="c1">#&gt;             z prob_below_36     cutoff_95 </span></span>
-<span class="cl"><span class="c1">#&gt;        -2.000         0.023         1.960</span></span></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute standard error for 1-, 4-, and 16-bottle crates</span></span>
+<span class="cl">sigma <span class="o">&lt;-</span> <span class="m">4.0</span></span>
+<span class="cl">n <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">1</span>, <span class="m">4</span>, <span class="m">16</span>)</span>
+<span class="cl">se <span class="o">&lt;-</span> sigma <span class="o">/</span> <span class="nf">sqrt</span>(n)</span>
+<span class="cl"><span class="nf">data.frame</span>(bottles <span class="o">=</span> n, se_ml <span class="o">=</span> se)</span>
+<span class="cl"><span class="c1">#&gt;   bottles se_ml</span></span>
+<span class="cl"><span class="c1">#&gt; 1       1     4</span></span>
+<span class="cl"><span class="c1">#&gt; 2       4     2</span></span>
+<span class="cl"><span class="c1">#&gt; 3      16     1</span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -854,80 +846,114 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Only about 2.3% of packs on the stable line die at or before 36 hours, and the middle 95% stretches from <code>-1.960</code> to <code>+1.960</code> standard deviations.</p>
+<p>Each time <code>n</code> quadruples, <code>se_ml</code> drops by half.</p>
 </section>
 
-<section class="lesson-step" data-step="5" data-step-type="quiz" data-gate="1">
-<h2>Predict what pnorm() returns</h2>
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>Measuring Drift in Standard Errors</h2>
 
-<p>Before revealing the output, trace what the difference of these two left-tail probabilities equals.</p>
-<section class="exercise" data-exercise-id="The-Four-Distributions-Inference-Runs-On-step5" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-predict" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Each tail outside -1.96 and +1.96 holds about 0.025 of the total area.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Subtract both tails (0.025 + 0.025) from 1.00 to find the area between them.</div></div></div><pre class="lesson-predict-code"><code>round(pnorm(1.96) - pnorm(-1.96), 2)</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">0.50</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">0.68</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">0.95</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">0.98</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right: subtracting the area below -1.96 from the area below +1.96 leaves the middle 95% of the curve.</div><div class="lesson-qfb lesson-qfb-no">Think about what fraction lies below -1.96 and what fraction lies above +1.96.</div></div>
+<p>Return to that restaurant crate: <code>n = 16</code> bottles averaging <strong>497.6 mL</strong>, which sits <code>2.4</code> mL below the 500 mL target.</p>
+
+<p>Compare the exact same <code>-2.4</code> mL gap against both yardsticks:</p>
+
+<ul>
+
+<li><strong>One bottle</strong> (<code>sigma = 4.0</code> mL): <code>-2.4 / 4.0 = -0.6</code> spreads below target. Completely ordinary.</li>
+
+<li><strong>16-bottle mean</strong> (<code>SE = 1.0</code> mL): <code>(497.6 - 500) / 1.0 = -2.4</code> standard errors below target. Far less ordinary.</li>
+
+</ul>
+
+<p>That count of standard errors from the target is a <strong>z-score</strong>: <code>z = (sample mean - target) / SE</code>. When <code>sigma</code> is known and sample means follow a bell curve, <code>z</code> follows the <strong>standard normal distribution</strong> (centered at 0, spread 1).</p>
+
+<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/standard-normal-cutoffs.svg" alt="Standard normal bell curve with z-score axis from -4 to +4, shaded green middle 95 percent between -1.960 and +1.960, shaded ochre 2.5 percent tails on each side, and a red marker at z = -2.4 for the 497.6 mL restaurant crate." class="lesson-diagram">
+
+<p>To mark the <strong>middle 95%</strong> of ordinary crate means in R, we call <code>qnorm(0.975)</code>. Why <code>0.975</code> instead of <code>0.95</code>? Because the outer 5% splits evenly into 2.5% on the left and 2.5% on the right, so <code>97.5%</code> of the curve lies to the left of the upper cutoff (<code>+1.960</code>). By symmetry, the lower cutoff is <code>-1.960</code>, placing the restaurant crate (<code>z = -2.4</code>) outside the middle 95% zone.</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="quiz" data-gate="1">
+<h2>Predict the z-Score</h2>
+
+<p>Another 16-bottle crate from the same line (<code>sigma = 4.0</code> mL, target 500 mL) averages <strong>502.0 mL</strong>. Predict what R prints before running the expression in your head.</p>
+<section class="exercise" data-exercise-id="The-Four-Distributions-Inference-Runs-On-step6" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> First compute the standard error for n = 16: 4.0 / sqrt(16).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Now divide the gap from target (+2.0 mL) by that standard error (1.0 mL).</div></div></div><pre class="lesson-predict-code"><code>sigma &lt;- 4.0
+n &lt;- 16
+xbar &lt;- 502.0
+(xbar - 500) / (sigma / sqrt(n))</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">-2</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">0.5</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">2</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">8</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right: the gap is +2.0 mL, and SE is 4.0 / sqrt(16) = 1.0 mL, so z = +2.0.</div><div class="lesson-qfb lesson-qfb-no">First find SE = 4.0 / sqrt(16), then divide (502.0 - 500) by that SE.</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>What breaks when sigma is unknown?</h2>
+<section class="lesson-step" data-step="7" data-step-type="concept">
+<h2>When Spread Comes From the Sample</h2>
 
-<p>Back to the new supplier with only five prototype packs and no historical logs. Now you do not know the true spread <code>sigma</code>, so you have to estimate it using the sample standard deviation <code>s</code> from those same five batteries.</p>
+<p>Now switch to Monday morning: the bottler installs a <strong>brand-new nozzle</strong> aimed at the same 500 mL target. There is no historical <code>sigma</code> yet, only a small test crate of <code>n = 5</code> bottles.</p>
 
-<p>That substitution adds hidden wobble. Whenever a tiny sample happens to cluster closely by luck, <code>s</code> comes out too small, inflating the ratio <code>(x_bar - mu) / (s / sqrt(n))</code> into a dramatic spike even when the supplier truly averages 40 hours.</p>
+<p>With <code>sigma</code> gone, we plug in the crate's own sample standard deviation <code>s = sd(crate)</code> instead:</p>
 
-<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/t-vs-normal-tails.svg" alt="Overlay comparing the Student t curve with 4 degrees of freedom to the dashed standard normal curve, highlighting the lower peak at 0.375 versus 0.399, extra tail mass of 6.1% versus 2.5% past 1.96, and wider 95% cutoff of 2.776" class="lesson-diagram">
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Measure a 5-bottle test crate from the new nozzle</span></span>
+<span class="cl">crate <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">497.2</span>, <span class="m">500.6</span>, <span class="m">496.0</span>, <span class="m">499.4</span>, <span class="m">495.8</span>)</span>
+<span class="cl">n <span class="o">&lt;-</span> <span class="nf">length</span>(crate)</span>
+<span class="cl">xbar <span class="o">&lt;-</span> <span class="nf">mean</span>(crate)</span>
+<span class="cl">s <span class="o">&lt;-</span> <span class="nf">sd</span>(crate)</span>
+<span class="cl">se_est <span class="o">&lt;-</span> s <span class="o">/</span> <span class="nf">sqrt</span>(n)</span>
+<span class="cl">t_score <span class="o">&lt;-</span> (xbar <span class="o">-</span> <span class="m">500</span>) <span class="o">/</span> se_est</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(mean <span class="o">=</span> xbar, s <span class="o">=</span> s, se_est <span class="o">=</span> se_est, t_score <span class="o">=</span> t_score), <span class="m">3</span>)</span>
+<span class="cl"><span class="c1">#&gt;    mean       s  se_est t_score </span></span>
+<span class="cl"><span class="c1">#&gt; 497.800   2.121   0.949  -2.319</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
 
-<p>To account for those extra extreme ratios, the curve trades a slightly lower peak for heavier tails. This adjusted curve is <strong>Student's t distribution</strong>, controlled by one knob called <strong>degrees of freedom</strong> (<code>df = n - 1</code> for a single sample mean, because one piece of information is spent estimating the average before measuring spread around it).</p>
+<p>Here is why the standard normal curve no longer fits. Before, only the numerator (<code>xbar - 500</code>) wobbled from crate to crate. Now <strong>both</strong> the numerator and the sample spread (<code>s</code>) inside the denominator wobble.</p>
 
-<p>With <code>n = 5</code> (<code>df = 4</code>), <code>6.1%</code> of ratios fall above <code>1.96</code> instead of <code>2.5%</code>. To keep 95% in the middle, the cutoff widens from <code>1.960</code> to <code>2.776</code>.</p>
-</section>
+<p>In a small crate, five bottles occasionally land tightly bunched purely by chance, making <code>s</code> unusually small. Dividing by a tiny <code>s</code> shoots the ratio out into the far tails much more often than a normal curve allows.</p>
 
-<section class="lesson-step" data-step="7" data-step-type="widget">
-<h2>Watch the t curve settle onto the normal</h2>
-
-<p>Use the interactive widget below to compare the solid <code>t</code> curve against the dashed standard normal. Drag the <strong>df</strong> slider from <code>1</code> up to <code>30</code> and watch both the tails and the 95% cutoff tighten toward <code>1.960</code>.</p>
-
-<p>Keep the switch on <code>t</code> and <code>Normal</code> while exploring. The <code>Chi-squared</code> and <code>F</code> tabs handle variances and ratios of variances separately.</p>
-<div class="lesson-widget" data-widget-type="dist-shapes" data-widget-config='{"dist":"t","df":4}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>At <code>df = 4</code>, the cutoff <code>2.776</code> makes a 95% interval <strong>42% wider</strong> than the normal version. By <code>df = 30</code>, the estimated spread is much steadier, so the cutoff drops to <code>2.042</code>, only about 4% wider than <code>1.960</code>.</p>
+<p>That thicker-tailed bell is <strong>Student's t distribution</strong>. Its shape is controlled by <strong>degrees of freedom</strong>, <code>df = n - 1</code> (here <code>df = 4</code>). Once you fix a 5-bottle crate's average, 4 bottle gaps from that average can vary freely, and the 5th is locked so the gaps sum to zero.</p>
 </section>
 
 <section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
-<h2>Estimate the t cutoff for 11 batteries</h2>
+<h2>Fill the Small-Sample Gap</h2>
 
-<p>Suppose a second batch gives you <code>n = 11</code> packs, so <code>df = 10</code>. Without running R, slide to your best estimate of the two-sided 95% <code>t</code> cutoff (<code>qt(0.975, df = 10)</code>).</p>
+<p>Lock in the three pieces that shift us from the standard normal curve to Student's t curve.</p>
 <section class="exercise" data-exercise-id="The-Four-Distributions-Inference-Runs-On-step8" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-slider" data-min="1.8" data-max="3.2" data-step="0.05" data-answer="2.23" data-tol="0.15" data-unit=""><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Two-sided 95% t cutoff at df = 10</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">2.8</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The cutoff shrinks rapidly as df rises from 4 toward 10, so it sits much closer to 2.042 than to 2.776.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Aim between 2.10 and 2.35 for df = 10.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="1.8" max="3.2" step="0.05" value="2.8"><div class="lesson-slider-ticks"><span>1.8</span><span>3.2</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Close to the exact value 2.228. Most of the gap between 2.776 (df = 4) and 1.960 (normal) disappears once you reach 10 degrees of freedom.</div><div class="lesson-qfb lesson-qfb-no">Recall the cutoff is 2.776 at df = 4, 2.042 at df = 30, and 1.960 for the normal.</div></div>
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The symbol for the sample standard deviation computed by sd() is a single letter.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Dividing by an unusually tiny sample spread pushes extreme ratios into the far ends of the curve.</div></div></div><div class="lesson-fill-sent">When sigma is unknown, plugging in the sample spread <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="s">___</button> adds extra wobble to the denominator, creating heavier <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="tails">___</button> described by the t distribution with df equal to <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="n - 1">___</button>.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="s">s</button><button type="button" class="lesson-chip" data-chip="1" data-val="z">z</button><button type="button" class="lesson-chip" data-chip="2" data-val="tails">tails</button><button type="button" class="lesson-chip" data-chip="3" data-val="peaks">peaks</button><button type="button" class="lesson-chip" data-chip="4" data-val="n - 1">n - 1</button><button type="button" class="lesson-chip" data-chip="5" data-val="n">n</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right: estimating s creates heavier tails governed by df = n - 1.</div><div class="lesson-qfb lesson-qfb-no">Check the highlighted slot. Think about what replaces sigma, where extra extreme ratios pile up, and how many gaps vary freely.</div></div>
 </section>
 </section>
 
 <section class="lesson-step" data-step="9" data-step-type="concept">
-<h2>Build a 95% interval from 5 packs</h2>
+<h2>Comparing Normal and t Cutoffs</h2>
 
-<p>Now plug in the five prototype runtimes from the new supplier: <code>41.2, 38.4, 37.9, 43.1, 39.4</code> hours.</p>
-
-<p>Because a five-pack average wobbles less than a single pack, divide the sample spread <code>s</code> by <code>sqrt(n)</code> to get the <strong>standard error</strong> (<code>se</code>). Then compare the naive <code>z</code> interval (using <code>1.960</code>) against the honest <code>t</code> interval (using <code>qt(0.975, df = n - 1)</code>), and check the result against R's built-in <code>t.test()</code>.</p>
+<p>Stay on the <strong>t</strong> tab below and drag <code>df</code> from <strong>1</strong> up to <strong>30</strong> (ignore the other two tabs for now; they appear in later lessons). Notice how the solid green <code>t</code> curve sits lower at the center and higher in the tails than the dashed standard normal curve when <code>df</code> is small.</p>
+<div class="lesson-widget" data-widget-type="dist-shapes" data-widget-config='{"dist":"t","df":4}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>As <code>df</code> grows, <code>s</code> becomes a steadier stand-in for <code>sigma</code>, so the solid curve settles right onto the dashed normal. Let's compare R's <code>qt()</code> cutoff against <code>qnorm(0.975)</code> across four crate sizes:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare naive z and honest t 95% intervals for five prototype battery packs</span></span>
-<span class="cl">packs <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">41.2</span>, <span class="m">38.4</span>, <span class="m">37.9</span>, <span class="m">43.1</span>, <span class="m">39.4</span>)</span>
-<span class="cl">n <span class="o">&lt;-</span> <span class="nf">length</span>(packs)</span>
-<span class="cl">avg <span class="o">&lt;-</span> <span class="nf">mean</span>(packs)</span>
-<span class="cl">se <span class="o">&lt;-</span> <span class="nf">sd</span>(packs) <span class="o">/</span> <span class="nf">sqrt</span>(n)</span>
-<span class="cl">ci_z <span class="o">&lt;-</span> avg <span class="o">+</span> <span class="nf">c</span>(<span class="m">-1</span>, <span class="m">1</span>) <span class="o">*</span> <span class="nf">qnorm</span>(<span class="m">0.975</span>) <span class="o">*</span> se</span>
-<span class="cl">ci_t <span class="o">&lt;-</span> avg <span class="o">+</span> <span class="nf">c</span>(<span class="m">-1</span>, <span class="m">1</span>) <span class="o">*</span> <span class="nf">qt</span>(<span class="m">0.975</span>, df <span class="o">=</span> n <span class="o">-</span> <span class="m">1</span>) <span class="o">*</span> se</span>
-<span class="cl"><span class="nf">round</span>(<span class="nf">rbind</span>(z_interval <span class="o">=</span> ci_z, t_interval <span class="o">=</span> ci_t), <span class="m">2</span>)</span>
-<span class="cl"><span class="c1">#&gt;             [,1]  [,2]</span></span>
-<span class="cl"><span class="c1">#&gt; z_interval 38.12 41.88</span></span>
-<span class="cl"><span class="c1">#&gt; t_interval 37.34 42.66</span></span>
-<span class="cl"><span class="nf">round</span>(<span class="nf">t.test</span>(packs)[[<span class="s">&quot;conf.int&quot;</span>]][<span class="m">1</span><span class="o">:</span><span class="m">2</span>], <span class="m">2</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 37.34 42.66</span></span></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare middle-95% upper cutoffs: t (qt) vs standard normal (qnorm)</span></span>
+<span class="cl">dfs <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">4</span>, <span class="m">9</span>, <span class="m">29</span>, <span class="m">99</span>)</span>
+<span class="cl">z_cut <span class="o">&lt;-</span> <span class="nf">qnorm</span>(<span class="m">0.975</span>)</span>
+<span class="cl">t_cut <span class="o">&lt;-</span> <span class="nf">qt</span>(<span class="m">0.975</span>, df <span class="o">=</span> dfs)</span>
+<span class="cl"><span class="nf">data.frame</span>(df <span class="o">=</span> dfs, t_cut <span class="o">=</span> <span class="nf">round</span>(t_cut, <span class="m">3</span>), z_cut <span class="o">=</span> <span class="nf">round</span>(z_cut, <span class="m">3</span>))</span>
+<span class="cl"><span class="c1">#&gt;   df t_cut z_cut</span></span>
+<span class="cl"><span class="c1">#&gt; 1  4 2.776  1.96</span></span>
+<span class="cl"><span class="c1">#&gt; 2  9 2.262  1.96</span></span>
+<span class="cl"><span class="c1">#&gt; 3 29 2.045  1.96</span></span>
+<span class="cl"><span class="c1">#&gt; 4 99 1.984  1.96</span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -937,120 +963,116 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Both intervals center at <code>40.0</code> hours (with <code>s = 2.14</code> and <code>se = 0.96</code>), yet the honest <code>t</code> interval spans <code>5.32</code> hours instead of <code>3.76</code> hours. That extra <code>1.56</code> hours of width is the exact price of estimating <code>sigma</code> from only five batteries.</p>
+<p>Look back at Monday's 5-bottle nozzle crate, which gave <code>t_score = -2.319</code>. If you used the normal cutoff (<code>-1.960</code>), it would look outside the middle 95% zone. Against the honest <code>df = 4</code> cutoff (<code>-2.776</code>), it sits comfortably inside.</p>
 </section>
 
 <section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
-<h2>What happens as sample size grows?</h2>
+<h2>What Changes With Small Samples?</h2>
 
-<p>Select every statement that is <strong>true</strong> when your sample grows from <code>n = 5</code> to <code>n = 100</code> battery packs.</p>
+<p>Select every true statement about replacing known <code>sigma</code> with <code>s</code> from a 5-bottle crate (<code>n = 5</code>).</p>
 <section class="exercise" data-exercise-id="The-Four-Distributions-Inference-Runs-On-step10" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Every extra observation adds 1 to df = n - 1, making the sample standard deviation less noisy.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Both the normal and t distributions are always symmetric around zero.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">The two-sided 95% t cutoff shrinks closer to 1.960.</span></button>
-<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">The t distribution becomes skewed to the right.</span></button>
-<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Estimating s becomes more reliable, so the tails thin out.</span></button>
-<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Degrees of freedom stay fixed at 4 because you still estimate one mean.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Correct: larger samples stabilize s, which increases df and pulls the symmetric t curve onto the standard normal.</div><div class="lesson-qfb lesson-qfb-no">Re-check which statements confuse sample size growth with skew or a fixed df.</div></div>
+<div class="lesson-multi" data-correct="1,2,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Check the df = 4 row in the R output: is 2.776 bigger or smaller than 1.960?</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Remember how many bottle gaps remain free once the crate mean is fixed.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">The ratio lands in the far tails more often than a standard normal curve predicts.</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">qt(0.975, df = 4) is larger than qnorm(0.975).</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">As df grows large, the t curve settles onto the standard normal curve.</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Using s makes the middle 95% cutoff narrower than 1.960.</span></button>
+<button type="button" class="lesson-mopt" data-i="5" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">A 5-bottle crate gives df = 5 degrees of freedom.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Right on all three: extra wobble in s thickens the tails, pushes qt(0.975, df = 4) above 1.960, and fades as df grows.</div><div class="lesson-qfb lesson-qfb-no">Re-check which statements match the widget and R table above (remember df = n - 1).</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="11" data-step-type="widget">
-<h2>Why t is not a cure-all</h2>
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>Known Spread vs Estimated Spread</h2>
 
-<p>The <code>t</code> cutoff fixes one problem: estimating <code>sigma</code> from a small sample drawn from a bell-shaped population. It cannot fix a strongly skewed population where rare, extreme values shape the true mean.</p>
+<p>Every olive oil check uses the same structure: gap from target divided by standard error. Only the spread source and reference curve change:</p>
 
-<p>Explore 60 repeated samples of <code>n = 5</code> from a strongly skewed population below. First inspect the <strong>z interval</strong> (50 of 60 hit the true value), then switch to <strong>t interval</strong> (53 of 60) and <strong>Bootstrap</strong> (48 of 60) on those exact same 60 samples.</p>
-<div class="lesson-widget" data-widget-type="ci-coverage" data-widget-config='{"method":"z","parent":"skew","n":5}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Next, switch the population to <strong>Bell-shaped</strong> at <code>n = 5</code>: the <code>t</code> interval reaches 55 of 60 (right in line with 95% across 60 draws), beating <code>z</code> (53 of 60). Finally, drag sample size up to <code>40</code> on the skewed population and watch all three methods climb to 56 of 60.</p>
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Situation</th>
+<th>Spread used</th>
+<th>Curve</th>
+<th>df</th>
+<th>Middle 95% cutoff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Established line (history known)</td>
+<td>Known <code>sigma</code></td>
+<td>Standard normal (<code>z</code>)</td>
+<td>None</td>
+<td><code>qnorm(0.975)</code> = <code>1.960</code></td>
+</tr>
+<tr>
+<td>New nozzle (5-bottle test crate)</td>
+<td>Estimated <code>s = sd(crate)</code></td>
+<td>Student's <code>t</code></td>
+<td><code>n - 1</code> = <code>4</code></td>
+<td><code>qt(0.975, df = 4)</code> = <code>2.776</code></td>
+</tr>
+<tr>
+<td>New nozzle (100-bottle test)</td>
+<td>Estimated <code>s = sd(crate)</code></td>
+<td>Student's <code>t</code></td>
+<td><code>n - 1</code> = <code>99</code></td>
+<td><code>qt(0.975, df = 99)</code> = <code>1.984</code></td>
+</tr>
+</tbody>
+</table>
 </section>
 
 <section class="lesson-step" data-step="12" data-step-type="quiz" data-gate="1">
-<h2>Complete the rule for choosing z vs t</h2>
+<h2>Match Each Piece to Its Role</h2>
 
-<p>Fill in the blanks using the word bank to lock in when each distribution belongs in your analysis.</p>
+<p>Connect each symbol from the olive oil crate checks to what it measures.</p>
 <section class="exercise" data-exercise-id="The-Four-Distributions-Inference-Runs-On-step12" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> One piece of information goes into estimating the sample mean, leaving one fewer degree of freedom than n.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Small samples struggle most when the population has a long tail on one side.</div></div></div><div class="lesson-fill-sent">When the true spread is known on a bell-shaped population, use the <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="normal">___</button> distribution; when you estimate spread from a sample, use the <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="t">___</button> distribution with <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="n - 1">___</button> degrees of freedom, and inspect the data first if the population looks strongly <button type="button" class="lesson-blank-slot" data-slot="3" data-answer="skewed">___</button>.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="normal">normal</button><button type="button" class="lesson-chip" data-chip="1" data-val="t">t</button><button type="button" class="lesson-chip" data-chip="2" data-val="n - 1">n - 1</button><button type="button" class="lesson-chip" data-chip="3" data-val="n + 1">n + 1</button><button type="button" class="lesson-chip" data-chip="4" data-val="skewed">skewed</button><button type="button" class="lesson-chip" data-chip="5" data-val="uniform">uniform</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on: estimate spread means use t with n - 1 degrees of freedom, and still check for skew when n is small.</div><div class="lesson-qfb lesson-qfb-no">Check the highlighted blanks: which curve assumes known spread, and what is df for one sample mean?</div></div>
+<div class="lesson-match"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Click a left item, then click its matching description on the right.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Separate quantities that measure spread (mL) from the dimensionless ratio (z) and the count (n - 1).</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>sigma / sqrt(n)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>z</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>s</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>n - 1</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Wobble of a crate average when population spread is known</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>How many standard errors a crate mean sits from target</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Spread estimated from the sample crate itself</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>Degrees of freedom that control tail heaviness</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Clean sweep: each piece of the z and t yardsticks is in place.</div><div class="lesson-qfb lesson-qfb-no">Look closely at which symbol measures spread vs. distance vs. tail shape.</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="13" data-step-type="quiz" data-gate="1">
-<h2>Order the steps for a small-sample t interval</h2>
+<section class="lesson-step" data-step="13" data-step-type="tryit" data-gate="1">
+<h2>Try It: Price a 10-Bottle Crate</h2>
 
-<p>Drag the steps (or use Up and Down) into the order you should follow when building a 95% confidence interval for one sample mean.</p>
+<p>A follow-up test of the new nozzle pours <strong>n = 10</strong> bottles, still with unknown <code>sigma</code>.</p>
+
+<p>Compute the upper middle-95% cutoff (2.5% in each tail) for this 10-bottle crate using <code>qt()</code>, store it in <code>t_cut</code>, and then print <code>t_cut</code> minus the matching <code>qnorm()</code> cutoff.</p>
 <section class="exercise" data-exercise-id="The-Four-Distributions-Inference-Runs-On-step13" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-reorder"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Arrange these four steps from first to last.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Before running any formula, verify the assumption behind the t interval.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> You need the cutoff and the standard error before you can combine them around the mean.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Check whether the sample looks roughly symmetric with no extreme outlier.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
-<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Compute the sample mean, sample standard deviation, and standard error.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
-<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Look up the two-sided cutoff with qt(0.975, df = n - 1).</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
-<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Add and subtract cutoff times standard error from the sample mean.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Clean workflow: check shape first, compute the center and standard error, pick the t cutoff for df = n - 1, then build the interval.</div><div class="lesson-qfb lesson-qfb-no">Check whether the data look roughly symmetric before calculating, and finish by multiplying the cutoff by the standard error.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="14" data-step-type="quiz" data-gate="1">
-<h2>Spot the hidden mistake</h2>
-
-<p>A technician tests <code>n = 6</code> prototype battery packs with no prior supplier logs and writes:</p>
-
-<p><code>ci &lt;- mean(x) + c(-1, 1) * 1.96 * sd(x) / sqrt(6)</code></p>
-
-<p>What is the main flaw in that line of R code?</p>
-<section class="exercise" data-exercise-id="The-Four-Distributions-Inference-Runs-On-step14" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Check whether the code accounts for estimating the standard deviation from just six readings.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Dividing by <code>sqrt(6)</code> shrinks the standard error too far and should be removed.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Using <code>1.96</code> ignores the uncertainty from estimating <code>sd(x)</code> on only 6 packs; it should use <code>qt(0.975, df = 5)</code>.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx"><code>mean(x)</code> cannot be used as the center of an interval whenever <code>n</code> is smaller than 30.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Exactly right: with unknown sigma and n = 6, df is 5 and the wider t cutoff prevents an overconfident interval.</div><div class="lesson-qfb lesson-qfb-no">The sample mean is still the center; what changes is the critical value multiplying the standard error.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="15" data-step-type="tryit" data-gate="1">
-<h2>Compute the 95% t interval for 8 packs</h2>
-
-<p>A second supplier sends eight battery packs for bench testing. Finish the code below to compute the honest 95% <code>t</code> confidence interval <code>ci</code> using <code>qt()</code>, then print <code>round(ci, 2)</code>.</p>
-<section class="exercise" data-exercise-id="The-Four-Distributions-Inference-Runs-On-step15" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-tryit" data-check-regex="qt\s*[(]\s*0\.975\s*,\s*(?:df\s*=\s*)?(?:n\s*-\s*1|length\s*[(]\s*packs\s*[)]\s*-\s*1|7(?![0-9.]))\s*[)][\s\S]*mean\s*[(]\s*packs\s*[)]"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Set <code>t_cut &lt;- qt(0.975, df = n - 1)</code> so R accounts for all 7 degrees of freedom.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Build <code>ci &lt;- mean(packs) + c(-1, 1) * t_cut * se</code> and keep <code>round(ci, 2)</code> as the last line.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute the 95% t confidence interval for eight battery packs
-packs &lt;- c(39.1, 41.5, 42.0, 38.6, 40.4, 39.8, 43.2, 40.2)
-n &lt;- length(packs)
-se &lt;- sd(packs) / sqrt(n)
-
-# Replace NA with qt(0.975, df = n - 1) and build ci
-t_cut &lt;- NA
-ci &lt;- NA
-round(ci, 2)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work: with df = 7, qt(0.975, df = 7) is 2.365, giving an honest 95% interval of 39.31 to 41.89 hours.</span><span class="lesson-tryit-fb lesson-tryit-no">Not quite. Make sure you use df = n - 1 (7, not 8) inside qt(0.975, df = n - 1), then multiply by se around mean(packs).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute the 95% t confidence interval for eight battery packs
-packs &lt;- c(39.1, 41.5, 42.0, 38.6, 40.4, 39.8, 43.2, 40.2)
-n &lt;- length(packs)
-se &lt;- sd(packs) / sqrt(n)
+<div class="lesson-tryit" data-check-regex="^(?=[\s\S]*t_cut\s*(?:&lt;-|=)\s*qt\s*[(]\s*0?\.975\s*,\s*(?:df\s*=\s*)?(?:9|(?:n|10)\s*-\s*1)\s*[)])(?=[\s\S]*qnorm\s*[(]\s*0?\.975\s*[)])"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Use 0.975 for the upper cutoff leaving 2.5% in each tail, and set df to n - 1 (which is 9).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Finish with t_cut - qnorm(0.975) so you can read the extra width directly.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Store the 10-bottle t cutoff in t_cut, then compare against qnorm()
+n &lt;- 10
+</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work! With 9 degrees of freedom, qt(0.975, df = 9) is 2.262, which is 0.302 wider than qnorm(0.975) = 1.960.</span><span class="lesson-tryit-fb lesson-tryit-no">Assign the qt() cutoff for 0.975 and df = n - 1 to t_cut, then subtract the matching qnorm() cutoff.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute the 10-bottle t cutoff and compare against the normal cutoff
+n &lt;- 10
 t_cut &lt;- qt(0.975, df = n - 1)
-ci &lt;- mean(packs) + c(-1, 1) * t_cut * se
-round(ci, 2)
-#&gt; [1] 39.31 41.89</code></pre></details></div>
+t_cut - qnorm(0.975)</code></pre></details></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="16" data-step-type="concept">
+<section class="lesson-step" data-step="14" data-step-type="concept">
 <h2>References</h2>
 
 <ul>
 
-<li>R Core Team: [The Normal Distribution (<code>dnorm</code>, <code>pnorm</code>, <code>qnorm</code>, <code>rnorm</code>)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Normal.html)</li>
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Normal.html">R Stats Package: The Normal Distribution</a> (<code>qnorm</code>) - official documentation for standard normal density, cumulative probability, and quantiles.</li>
 
-<li>R Core Team: [The Student t Distribution (<code>dt</code>, <code>pt</code>, <code>qt</code>, <code>rt</code>)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TDist.html)</li>
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TDist.html">R Stats Package: Student's t Distribution</a> (<code>qt</code>) - official documentation for <code>dt()</code>, <code>pt()</code>, <code>qt()</code>, and <code>rt()</code> with degrees of freedom <code>df</code>.</li>
 
-<li>NIST/SEMATECH: <a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3661.htm">e-Handbook of Statistical Methods, Section 1.3.6.6.1: Normal Distribution</a></li>
+<li><a href="https://www.openintro.org/book/os/">OpenIntro Statistics, 4th edition</a> - sampling variability, standard error, the normal model, and Student's t distribution.</li>
 
-<li>NIST/SEMATECH: <a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3664.htm">e-Handbook of Statistical Methods, Section 1.3.6.6.4: t Distribution</a></li>
-
-<li>Student (W. S. Gosset, 1908): <a href="https://doi.org/10.1093/biomet/6.1.1">The Probable Error of a Mean, Biometrika 6(1): 1-25</a></li>
+<li><a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3664.htm">NIST Engineering Statistics Handbook: t Distribution</a> - shape, tail behavior, and degrees of freedom reference for Student's t.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="17" data-step-type="complete">
-<h2>Lesson complete</h2>
+<section class="lesson-step" data-step="15" data-step-type="complete">
+<h2>You Can Choose Between z and t</h2>
 
-<p>You can now standardize raw measurements into z-scores with <code>pnorm()</code> and <code>qnorm()</code>, explain why estimating spread from a small sample creates the heavier-tailed <code>t</code> distribution with <code>df = n - 1</code>, and compute honest 95% confidence intervals with <code>qt()</code> in R. You also saw when small-sample skew breaks both <code>z</code> and <code>t</code> intervals, so you know to check data shape before trusting a single cutoff.</p>
-
-<p>Next in this course, you will meet the chi-squared and F distributions, which handle variances and ratios of variances.</p>
+<p>You now know why sample averages wobble by <code>sigma / sqrt(n)</code> instead of <code>sigma</code>, and how a <strong>z-score</strong> measures a sample mean's distance from target in standard errors. When spread must be estimated from a small sample with <code>s</code>, extra wobble in the denominator thickens the tails into <strong>Student's t distribution</strong> with <code>df = n - 1</code>, and you can measure the exact gap between <code>qt()</code> and <code>qnorm()</code> in R.</p>
 </section>
 
 
