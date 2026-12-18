@@ -26,7 +26,7 @@ Here is what those 16 bags weighed against the 200 gram label.
 
 ::widget chart-plotter {"data":[{"x":1,"y":204},{"x":2,"y":202.6},{"x":3,"y":208.7},{"x":4,"y":193.6},{"x":5,"y":211},{"x":6,"y":202.2},{"x":7,"y":192.1},{"x":8,"y":195.3},{"x":9,"y":200.3},{"x":10,"y":200},{"x":11,"y":188.6},{"x":12,"y":203.8},{"x":13,"y":197.3},{"x":14,"y":200.9},{"x":15,"y":202.8},{"x":16,"y":207.6}],"geoms":["bar"],"x":"bag","y":"weight","code":{"bar":"ggplot(machineA, aes(factor(bag), weight)) +\n  geom_col() +\n  geom_hline(yintercept = 200, linetype = \"dashed\")"}}
 
-Some bags ran over the label, some under. None of them read exactly 200.
+Some bags ran over the label, some under, and only one bag landed right on 200.
 
 Nearly every statistical test leans on four distributions built to answer questions about noisy data like this: the normal, the t, the chi-squared and the F. Each one describes how a specific summary number behaves from batch to batch: a sample mean, a sample mean scaled by an estimated spread, a measure of how scattered one batch is, or a comparison of scatter across two machines. You will build all four directly from Renu's 16 bags, one question at a time.
 
@@ -116,7 +116,7 @@ The normal distribution describes a sample mean scaled by a sigma you already kn
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - Because any sample of only 16 bags is too small for inference, no matter what you compute from it. ::no
 - Because sigma itself had to be estimated from the same small sample that produced the mean, and that estimate varies from sample to sample. ::ok Right. Sigma came from the same 16 bags that gave you the mean, and that estimate of sigma moves around every time you draw a new sample. The wider cutoff reflects exactly that extra uncertainty.
-- Because the t distribution is always wider than the normal distribution, at every number of degrees of freedom. ::no Not quite. Drag the widget's df slider up past 30 and the t cutoff settles right onto the normal's 1.960, so "always wider" is not right. The widening only shows up because sigma was estimated from a small sample; sample size alone, without ever having to estimate sigma, would not force it.
+- Because the t distribution stays noticeably wider than the normal even at huge sample sizes, no matter how large df gets. ::no Not quite. Drag the widget's df slider past 30 and climb higher: the t cutoff pulls down toward the normal's 1.960 and the two curves nearly merge. The widening matters because sigma was estimated from a small sample; as the sample grows, the estimated spread behaves more like a known one.
 
 === step === concept
 ## The chi-squared distribution: a sum of squared normals
@@ -155,7 +155,7 @@ These 500 draws come from the same chi-squared(15) sum of 15 squared standard no
 
 Switch to the boxplot to see the same right skew from another angle: the box sits in the lower part of the range, and the longer whisker reaches up rather than down.
 
-Renu's statistic of 22.426 sits past the middle of this pile, well short of the thin stretch past 30 where a genuinely unusual variance would show up. That lines up with the 95% band from before: nothing unusual about Machine A's spread.
+Renu's statistic of 22.426 sits past the middle of this pile, well short of the 27.488 upper cutoff where a genuinely unusual variance would begin. That lines up with the 95% band from before: nothing unusual about Machine A's spread.
 
 === step === concept
 ## The F distribution: a ratio of two variance estimates
@@ -216,7 +216,7 @@ F_C <- var_C / var(bagsA)
 round(F_C, 3)
 round(qf(0.95, df1 = n_C - 1, df2 = length(bagsA) - 1), 3)
 ```
-::check {"regex": "n_C\\s*<-\\s*12[\\s\\S]*var_C\\s*<-\\s*50", "gate": true, "difficulty": "advanced", "ok": "Right: the chi-squared statistic for Machine C is 22, which clears the upper cutoff of 21.920, so a sample variance this large would be unusual under a true sigma of 5. Its F ratio against Machine A is 1.338, well below 2.507, so comparing the two samples alone would not flag it.", "no": "Set n_C to 12 and var_C to 50, the values for Machine C, then run the code again."}
+::check {"regex": "n_C\\s*<-\\s*12(?![0-9.])[\\s\\S]*var_C\\s*<-\\s*50(?![0-9.])", "gate": true, "difficulty": "advanced", "ok": "Right: the chi-squared statistic for Machine C is 22, which clears the upper cutoff of 21.920, so a sample variance this large would be unusual under a true sigma of 5. Its F ratio against Machine A is 1.338, well below 2.507, so comparing the two samples alone would not flag it.", "no": "Set n_C to 12 and var_C to 50, the values for Machine C, then run the code again."}
 ::solution
 ```r
 # Machine C's chi-squared statistic and F ratio, with its real numbers filled in
