@@ -21,7 +21,7 @@ course_prev: "What-a-Random-Variable-Really-Is.html"
 === step === cover
 ## Normal and t Distributions
 
-<img src="www/lesson-scenes/The-Four-Distributions-Inference-Runs-On.webp" alt="Renu weighing a filled coffee bag on a digital scale at her sunlit roastery workbench" class="lesson-scene-img">
+<img src="www/lesson-scenes/The-Four-Distributions-Inference-Runs-On.webp" alt="Minimalist textbook vignette of a countertop balance scale holding a coffee bag flanked by five kraft coffee bags of varying heights and a coffee hopper" class="lesson-scene-img">
 
 Renu runs a small coffee roastery where Machine A packs beans into bags labelled 200 grams. After months on the line, she knows single bags bounce around 200 grams by roughly 5 grams either way.
 
