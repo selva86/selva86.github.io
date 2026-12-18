@@ -1,8 +1,8 @@
 ---
 title: "Estimation and the Bootstrap Lesson 3: The Method of Moments"
-description: "Match a sample's mean and variance to a distribution's own to estimate its parameters in closed form, and see where that disagrees with maximum likelihood."
-keywords: "method of moments, moment matching, maximum likelihood, Poisson distribution, exponential distribution, gamma distribution, parameter estimation, R"
-mathjax: true
+description: "Learn the Method of Moments in R: match theoretical mean and variance to sample summaries for Exponential, Poisson, and Gamma models, then compare against MLE."
+keywords: "method of moments R, MoM vs MLE, gamma method of moments, exponential rate estimate, poisson moment estimate, optimize dgamma"
+mathjax: false
 webr: true
 curriculum_id: "4.20.3"
 post_type: "LESSON"
@@ -15,383 +15,385 @@ course_next: "How-Much-Information-a-Sample-Carries.html"
 course_prev: "Maximum-Likelihood-from-the-Curve-Up.html"
 lesson_access: "pro"
 catalog_blurb: "Fit a distribution by matching its own mean to your sample's, no optimiser needed."
+target_minutes: "6"
 ---
 {% raw %}
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="6" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>The Method of Moments</h2>
 
-<p>You can estimate a distribution's parameters using summary numbers you already know how to compute, such as a sample mean or a sample variance. These summaries are called moments: you compute them from your data, set them equal to the distribution's formulas for the same moments, and solve for the unknown parameters.</p>
+<img src="www/lesson-scenes/Matching-Moments-to-Estimate-a-Parameter.svg" alt="Flat illustration of a taped kraft parcel box, a counter stopwatch, and a balanced fulcrum scale" class="lesson-scene-img">
 
-<p>Priya runs the helpdesk for a small software company and logs everything that moves through it. She has three sets of records: forty hourly counts of incoming tickets that average 4 an hour, forty gap times between consecutive tickets that average 15 minutes, and fifty handling times (from picking up a ticket to closing it) that average 8 minutes with a moment variance of 16.</p>
+<p>You run a neighborhood parcel counter. Today you timed gaps between walk-in drop-offs, plus how long each box takes to pack and weigh.</p>
 
-<p>Each log points to an unknown parameter Priya wants to estimate: how many tickets to expect in an hour, how long a gap between tickets typically runs, and how handling times are spread around their average. To estimate each one, you follow the same three steps.</p>
-<div class="lesson-widget" data-widget-type="process-flow" data-widget-config='{"steps":[{"title":"Compute the sample moments","sub":"the mean, plus the variance when a second parameter is unknown"},{"title":"Set them equal to the distribution moments","sub":"the formulas linking each parameter to the mean and variance"},{"title":"Solve for the parameters","sub":"plain algebra, no optimiser needed"}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>You will now apply these three steps to Priya's logs, one distribution at a time.</p>
-</section>
-
-<section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>The method of moments on one parameter: tickets per hour</h2>
-
-<p>Start with Priya's simplest log: how many tickets arrive in an hour. Over forty separate hours she counted the incoming tickets, and those forty counts average 4 per hour.</p>
-
-<p>A Poisson distribution is the standard model for counting events in a fixed window with no upper cap. It has one parameter, written \(\lambda\) (lambda), which equals the distribution's mean. Whatever value lambda takes is the average count the Poisson distribution produces.</p>
-
-<p>That makes the method of moments immediate. Compute the mean of Priya's forty counts, set it equal to the Poisson mean (lambda), and read off the estimate directly.</p>
-
-<p>Compute that sample mean in R.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Match the sample mean of 40 hourly ticket counts to the Poisson's own mean, lambda
-hourly_tickets &lt;- c(4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-                     3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
-                     5, 5, 5, 5, 5, 5, 5, 5, 5, 5)
-lambda_hat &lt;- mean(hourly_tickets)
-lambda_hat
-#&gt; [1] 4</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Because the forty counts average 4, the method-of-moments estimate lambda-hat is 4. You did not need to run a search or an optimiser: the moment equation simply equates lambda to the sample mean.</p>
-
-<p>Here is the full spread of those forty hourly counts.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":4},{"x":3},{"x":3},{"x":3},{"x":3},{"x":3},{"x":3},{"x":3},{"x":3},{"x":3},{"x":3},{"x":5},{"x":5},{"x":5},{"x":5},{"x":5},{"x":5},{"x":5},{"x":5},{"x":5},{"x":5}],"geoms":["histogram"],"x":"ticket_count"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Twenty of the forty hours had 4 tickets, ten had 3, and ten had 5. Individual hours bounce around, but the sample centres at 4. Because the Poisson mean is lambda itself, matching the two sets lambda-hat to 4.</p>
-</section>
-
-<section class="lesson-step" data-step="3" data-step-type="concept">
-<h2>The gaps between tickets: matching moments for the exponential</h2>
-
-<p>Next, instead of counting tickets per hour, look at the gap between one ticket and the next. Priya timed forty consecutive gaps in minutes, and their average is 15 minutes.</p>
-
-<p>Waiting times until the next event, in a process with no memory of how long you have already waited, are commonly modelled with an exponential distribution. It has one parameter, written \(\theta\) (theta), called the rate. Unlike the Poisson, the exponential's mean is 1 over theta rather than theta itself: a higher rate produces shorter average gaps, and a lower rate produces longer ones.</p>
-
-<p>You follow the same three steps as before, with one quick piece of algebra at the end. Compute the sample mean (15 minutes), set it equal to 1 over theta, and take the reciprocal to solve for theta.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Match the sample mean of 40 gap times to the exponential's own mean, 1 over the rate
-ticket_gaps &lt;- c(9.14, 79.71, 0.24, 47.91, 28.08, 9.72, 0.97, 14.62, 5.33, 1.68,
-                  9.15, 9.51, 13.09, 12.48, 31.73, 15.81, 14.66, 0.11, 11.44, 15.28,
-                  22.86, 7.13, 3.24, 9.13, 31.19, 8.17, 33.30, 10.50, 3.14, 51.58,
-                  0.07, 2.23, 9.65, 11.16, 19.24, 2.21, 16.69, 5.75, 20.28, 1.82)
-theta_hat &lt;- 1 / mean(ticket_gaps)
-round(theta_hat, 5)
-#&gt; [1] 0.06667</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Because the forty gaps average 15 minutes, theta-hat is 1 divided by 15, or about 0.0667 tickets per minute. Mean gap and rate express the same pace from two angles: waiting 15 minutes on average between tickets is the same as receiving roughly 1 ticket every 15 minutes.</p>
-
-<p>Try the interactive curve on a separate set of shorter waiting times to see what changes as the sample grows.</p>
-<div class="lesson-widget" data-widget-type="likelihood-curve" data-widget-config='{"model":"expo","n":40}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>These built-in waiting times average 2 minutes instead of Priya's 15, so the estimated rate sits at 0.5 rather than about 0.0667. Either way, the estimate comes from setting the sample mean equal to 1 over the rate.</p>
-
-<p>Drag the sample-size slider and watch the curve narrow around its peak as the sample gets larger. The peak stays fixed at 0.5 because the built-in data keeps its mean at 2 minutes at every sample size. If Priya kept logging more gaps with the same 15-minute average, the same thing would happen around her 0.0667 estimate: the estimate itself would stay put while your certainty about it tightened.</p>
-</section>
-
-<section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>Why these moment estimates are also maximum likelihood estimates</h2>
-
-<p>Maximum likelihood scores each candidate parameter value by how probable the observed data would be under that value, then picks the value with the highest score. That sounds completely different from matching a sample mean to a distribution mean, yet for the Poisson and the exponential both methods lead to the same equation.</p>
-
-<p>Take the Poisson first. For n ticket counts \(x_1\) through \(x_n\), the log-likelihood is</p>
-
-<p>\[\ell(\lambda) = \Big(\sum x_i\Big)\log\lambda - n\lambda - \sum\log(x_i!)\]</p>
-
-<p>At the peak of this curve the slope is zero, so differentiate with respect to lambda and set the derivative to zero:</p>
-
-<p>\[\frac{d\ell}{d\lambda} = \frac{\sum x_i}{\lambda} - n = 0 \quad\Rightarrow\quad \hat\lambda = \frac{\sum x_i}{n}\]</p>
-
-<p>That right-hand side is the sample mean, the exact equation you already solved by matching moments.</p>
-
-<p>The exponential works the same way. For n gaps, the log-likelihood is</p>
-
-<p>\[\ell(\theta) = n\log\theta - \theta\sum x_i\]</p>
-
-<p>Differentiate with respect to theta and set the derivative to zero:</p>
-
-<p>\[\frac{d\ell}{d\theta} = \frac{n}{\theta} - \sum x_i = 0 \quad\Rightarrow\quad \hat\theta = \frac{n}{\sum x_i} = \frac{1}{\bar{x}}\]</p>
-
-<p>Again, this is the moment equation: the rate that sets 1 over theta equal to the sample mean.</p>
-
-<p>For these two distributions, matching moments by algebra and maximising the log-likelihood by calculus reduce to the exact same equation.</p>
-
-<p>Check this numerically by passing both log-likelihoods to <code>optimise()</code> and comparing the peaks it finds against lambda-hat and theta-hat.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Confirm the moment estimates sit at the peak of each log-likelihood
-loglik_pois &lt;- function(lambda) sum(dpois(hourly_tickets, lambda, log = TRUE))
-lambda_opt &lt;- optimise(loglik_pois, c(0.1, 20), maximum = TRUE)$maximum
-
-loglik_expo &lt;- function(theta) sum(dexp(ticket_gaps, rate = theta, log = TRUE))
-theta_opt &lt;- optimise(loglik_expo, c(0.001, 1), maximum = TRUE)$maximum
-
-round(c(lambda_hat = lambda_hat, lambda_opt = lambda_opt), 6)
-#&gt; lambda_hat lambda_opt 
-#&gt;   4.000000   3.999999 
-round(c(theta_hat = theta_hat, theta_opt = theta_opt), 6)
-#&gt;  theta_hat  theta_opt 
-#&gt;   0.066667   0.066648 </div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p><code>optimise()</code> searches for each peak numerically without calculus and lands right next to lambda-hat and theta-hat. The tiny differences left over, 0.000001 for lambda and about 0.00002 for theta, come only from <code>optimise()</code> stopping once it is close enough instead of solving the algebra exactly.</p>
-</section>
-
-<section class="lesson-step" data-step="5" data-step-type="quiz" data-gate="1">
-<h2>Quick check: why do these two estimates agree with maximum likelihood?</h2>
-
-<p>Lambda-hat came out to 4 and theta-hat came out to 1 over 15. Both values are also the maximum likelihood estimates for their distributions, the values that make the observed data most probable. Why do the two methods produce the exact same estimates here?</p>
-<section class="exercise" data-exercise-id="Matching-Moments-to-Estimate-a-Parameter-step5" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Because for the Poisson and the exponential, setting the log-likelihood's slope to zero algebraically reduces to the exact same equation the moment-matching step already solved: the sample mean equals the distribution's own mean.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Because method of moments and maximum likelihood always land on the same estimate, for any distribution.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Because this particular sample of forty tickets and forty gaps happened to behave unusually well; a different sample would likely give the two methods two different numbers.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. Matching averages and setting a derivative to zero look like different procedures, but for the Poisson and the exponential they reduce to the same equation.</div><div class="lesson-qfb lesson-qfb-no">This agreement does not depend on Priya's particular sample. For the Poisson and the exponential, the moment equation is algebraically identical to the equation you get by setting the log-likelihood's derivative to zero. Any other sample of forty would still give the same answer from both methods, just at a different lambda or theta.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>Matching two moments at once: how long a ticket takes to resolve</h2>
-
-<p>The Poisson and exponential models each had one unknown parameter, so a single moment equation was enough to estimate it. Handling time, how long it takes to close a ticket once someone picks it up, calls for a two-parameter model.</p>
-
-<p>Priya logged fifty handling times in minutes. They average 8 minutes, with a moment variance of 16. Here, moment variance is the average squared distance of each handling time from that 8-minute mean, dividing by 50 instead of 49 the way R's <code>var()</code> does. The difference is small, but dividing by 50 gives the exact variance formula that the method of moments matches.</p>
-
-<p>A gamma distribution is the standard model for a positive, right-skewed measurement like handling time, where most tickets close fairly quickly and a few take much longer. It has two parameters, shape and rate, so one moment equation is not enough. Its mean is shape divided by rate, and its variance is shape divided by rate squared:</p>
-
-<p>\[\text{mean} = \frac{\text{shape}}{\text{rate}}, \qquad \text{variance} = \frac{\text{shape}}{\text{rate}^2}\]</p>
-
-<p>That gives two equations in two unknowns. Divide the variance equation by the mean equation so shape cancels and leaves rate on its own:</p>
-
-<p>\[\frac{\text{variance}}{\text{mean}} = \frac{1}{\text{rate}} \quad\Rightarrow\quad \hat{\text{rate}} = \frac{\text{mean}}{\text{variance}}\]</p>
-
-<p>Substitute that rate back into the mean equation to get shape:</p>
-
-<p>\[\hat{\text{shape}} = \hat{\text{rate}} \times \text{mean}\]</p>
-
-<p>You solve for both parameters by substitution, without an optimiser. Run this code to generate fifty handling times whose mean and moment variance equal the 8 and 16 Priya measured, then apply both formulas.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Match two moments at once: the gamma's mean and variance, to the 50 handling times
-set.seed(42)
-handling_times &lt;- rgamma(50, shape = 4, rate = 0.5)
-mv0 &lt;- mean((handling_times - mean(handling_times))^2)
-rescale &lt;- sqrt(16 / mv0)
-handling_times &lt;- 8 + rescale * (handling_times - mean(handling_times))
-
-m1 &lt;- mean(handling_times)
-m2 &lt;- mean((handling_times - m1)^2)
-rate_hat &lt;- m1 / m2
-shape_hat &lt;- m1 * rate_hat
-round(c(m1 = m1, m2 = m2, rate_hat = rate_hat, shape_hat = shape_hat), 4)
-#&gt;        m1        m2  rate_hat shape_hat 
-#&gt;       8.0      16.0       0.5       4.0 </div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Both estimates come straight from the mean and moment variance in closed form: rate-hat is 0.5 and shape-hat is 4. Next, plot a histogram of the fifty handling times and overlay the gamma density defined by shape-hat and rate-hat.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Plot the 50 handling times with the fitted gamma density drawn over them
-library(ggplot2)
-handling_df &lt;- data.frame(handling_time = handling_times)
-ggplot(handling_df, aes(handling_time)) +
-  geom_histogram(aes(y = after_stat(density)), bins = 10, fill = &quot;grey80&quot;, color = &quot;white&quot;) +
-  stat_function(fun = dgamma, args = list(shape = shape_hat, rate = rate_hat),
-                color = &quot;steelblue&quot;, linewidth = 1)</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>That blue curve is the gamma density with shape 4 and rate 0.5, plugged straight in from the moment equations. It follows the grey bars closely: a right-skewed hump peaking a little under 8 minutes, with a long thin tail reaching out to the handful of slower tickets.</p>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="concept">
-<h2>Fitting the same handling times by maximum likelihood</h2>
-
-<p>The moment equations gave shape and rate directly with no searching, but maximum likelihood cannot do that for a gamma distribution. Differentiating the gamma log-likelihood with respect to shape traps shape inside a function with no algebraic inverse, so you cannot isolate it by substitution. Instead, maximum likelihood has to search numerically over both unknowns at once, using <code>optim()</code> the way <code>optimise()</code> searched over one unknown earlier.</p>
-
-<p>Because <code>optim()</code> only minimises functions, you flip the sign of the log-likelihood and ask <code>optim()</code> to minimise that negative log-likelihood instead. Minimising the negative of a function finds the same peak as maximising the function itself.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Fit the gamma by maximum likelihood with optim(), starting from the moment estimates
-negloglik_gamma &lt;- function(par, x) -sum(dgamma(x, shape = par[1], rate = par[2], log = TRUE))
-fit &lt;- optim(c(shape_hat, rate_hat), negloglik_gamma, x = handling_times,
-             method = &quot;L-BFGS-B&quot;, lower = c(0.01, 0.01))
-round(c(shape_mle = fit$par[1], rate_mle = fit$par[2]), 4)
-#&gt; shape_mle  rate_mle 
-#&gt;    3.6621    0.4578 
-round(c(shape_hat = shape_hat, rate_hat = rate_hat), 4)
-#&gt; shape_hat  rate_hat 
-#&gt;       4.0       0.5 </div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>This time the two methods disagree. Maximum likelihood puts shape at 3.6621 and rate at 0.4578, while the moment equations gave 4 and 0.5. The estimates are close, not identical, because for the gamma distribution the moment equations and the likelihood equations are different equations underneath. Even starting directly at the moment estimates, <code>optim()</code> stepped away to a different peak.</p>
-</section>
-
-<section class="lesson-step" data-step="8" data-step-type="concept">
-<h2>Why a moment estimator breaks first when the model is slightly wrong</h2>
-
-<p>Everything so far used a clean sample of fifty handling times, and real logs rarely stay that clean. Suppose two tickets this month took far longer than usual to close, 70 minutes and 90 minutes, and join the same fifty.</p>
-
-<p>Recompute both the moment estimates and the maximum likelihood estimates on all fifty-two handling times, then compare each one to its value before those two long tickets arrived.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Add two unusually long handling times and recompute both estimators
-handling_times_contam &lt;- c(handling_times, 70, 90)
-
-m1c &lt;- mean(handling_times_contam)
-m2c &lt;- mean((handling_times_contam - m1c)^2)
-rate_hat_c &lt;- m1c / m2c
-shape_hat_c &lt;- m1c * rate_hat_c
-
-fit_c &lt;- optim(c(shape_hat, rate_hat), negloglik_gamma, x = handling_times_contam,
-               method = &quot;L-BFGS-B&quot;, lower = c(0.01, 0.01))
-
-tab &lt;- data.frame(
-  estimator = c(&quot;moment shape&quot;, &quot;MLE shape&quot;, &quot;moment rate&quot;, &quot;MLE rate&quot;),
-  before = round(c(shape_hat, fit$par[1], rate_hat, fit$par[2]), 4),
-  after = round(c(shape_hat_c, fit_c$par[1], rate_hat_c, fit_c$par[2]), 4)
-)
-tab$change &lt;- round(tab$after - tab$before, 4)
-tab$pct &lt;- round(100 * tab$change / tab$before, 1)
-print(tab, row.names = FALSE)
-#&gt;     estimator before  after  change   pct
-#&gt;  moment shape 4.0000 0.5498 -3.4502 -86.3
-#&gt;     MLE shape 3.6621 1.5905 -2.0716 -56.6
-#&gt;   moment rate 0.5000 0.0511 -0.4489 -89.8
-#&gt;      MLE rate 0.4578 0.1477 -0.3101 -67.7</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Look at the change column. The moment shape estimate fell from 4 to 0.5498, a drop of 86.3%. The maximum likelihood shape estimate also fell, from 3.6621 to 1.5905, a drop of 56.6% on the same two extra values. The rate estimates moved the same way: the moment rate dropped 89.8%, while the likelihood rate dropped 67.7%.</p>
-
-<p>That larger drop changes the whole shape of the fitted curve. A gamma distribution with shape below 1 has no hump at all: its density is highest right at zero and falls away from there. The moment estimate crossed that threshold, dropping from 4 (a clear hump near 8 minutes) to 0.5498, which describes handling times piled up near zero rather than fifty-two tickets that mostly run between 4 and 15 minutes. The likelihood estimate stayed at 1.5905, above that threshold, so the fitted curve keeps its hump.</p>
-
-<p>The reason the moment estimator moves so much further lies in how m2 is built. It averages squared deviations from the mean, so squaring the distance from 70 or 90 minutes to a mean near 8 produces an enormous term that dominates the whole variance. By contrast, the gamma likelihood equation that <code>optim()</code> solves works with the logarithms of the data rather than squared deviations, and a logarithm grows far more slowly than a square. The logarithm of ninety is only a little larger than the logarithm of eight, whereas squaring how far ninety sits from eight overwhelms the spread of the other fifty tickets.</p>
-
-<p>Speed is what the method of moments buys, and sensitivity to extreme values is what it pays whenever its equations rely on squared deviations. Because squaring magnifies a stray large value far more than taking a logarithm does, the moment estimator pulls away much faster than maximum likelihood when a few unusual values enter a gamma sample.</p>
-</section>
-
-<section class="lesson-step" data-step="9" data-step-type="quiz" data-gate="1">
-<h2>Quick check: method of moments and its limits</h2>
-
-<p>Another team logs sixty call-wait times and fits a two-parameter distribution by matching its first two moments, just as you did for the gamma. Partway through logging, a handful of unusually long waits join the sixty. What should the team expect?</p>
-<section class="exercise" data-exercise-id="Matching-Moments-to-Estimate-a-Parameter-step9" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The moment estimate and the maximum likelihood estimate will still land on the same number, the way lambda-hat and theta-hat did for the Poisson and the exponential.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The moment estimate will move more than a maximum likelihood estimate on the same contaminated data would, because the moment equations run on squared deviations, which a few large values dominate far more than a likelihood equation does.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Method of moments cannot be used here at all, since it only works when there is a single unknown parameter.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">The moment estimate will be biased by the same fixed amount no matter how many long waits get added, since bias is a property of the estimator, not of the data in front of it.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. The Poisson and exponential were special cases where both methods reduce to the same equation. For a model like the gamma, the two estimates already differ on clean data, and the moment estimate shifts further once a few unusually long waits arrive.</div><div class="lesson-qfb lesson-qfb-no">Method of moments and maximum likelihood agree exactly only for certain distributions such as the Poisson and the exponential; for the gamma, they already disagreed on clean data. Method of moments also handles two parameters directly, as you saw with Priya's handling times. Finally, the shift here is not a fixed bias: it comes from how sensitive squared deviations are to extreme values, which grows with how far out those values sit, just as shape-hat dropped from 4 to 0.5498 after two long handling times were added.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="10" data-step-type="tryit" data-gate="1">
-<h2>Your turn: match the moments for a new parameter</h2>
-
-<p>Priya also records a customer satisfaction score from 1 to 10 for each resolved ticket. Here are ten of those scores, and they look roughly normal. Match the normal distribution's first two moments to this sample the same way you matched the gamma's: set mu-hat equal to the sample mean, and sigma2-hat equal to the sample's moment variance, the average squared distance from that mean.</p>
-<section class="exercise" data-exercise-id="Matching-Moments-to-Estimate-a-Parameter-step10" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-tryit" data-check-regex="(?=[\s\S]*mu_hat\s*&lt;-\s*mean[(]x[)])(?=[\s\S]*sigma2_hat\s*&lt;-\s*mean[(][(]x\s*-\s*mean[(]x[)][)]\^2[)])"><textarea class="lesson-tryit-input" spellcheck="false"># Match the normal's two moments, mu and sigma^2, to these ten satisfaction scores
-x &lt;- c(6, 7, 8, 7, 9, 6, 8, 7, 9, 8)
-
-# Fill in the two lines: the sample mean, and the sample's moment variance
-
-</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: mu-hat is 7.5 and sigma2-hat is 1.05. A normal distribution has its mean and variance as its two parameters, so computing the sample mean and moment variance gives both estimates directly.</span><span class="lesson-tryit-fb lesson-tryit-no">Compute both moments in two lines: mu_hat <- mean(x), then sigma2_hat <- mean((x - mean(x))^2).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Match the normal's two moments to the ten satisfaction scores
-x &lt;- c(6, 7, 8, 7, 9, 6, 8, 7, 9, 8)
-mu_hat &lt;- mean(x)
-sigma2_hat &lt;- mean((x - mean(x))^2)
-round(c(mu_hat = mu_hat, sigma2_hat = sigma2_hat), 2)
-#&gt;     mu_hat sigma2_hat 
-#&gt;       7.50       1.05 </code></pre></details></div>
-</section>
-<p>For a normal distribution, its two parameters are simply its mean and its variance. Once you compute the sample mean and moment variance, you already have both estimates with no extra algebra.</p>
-</section>
-
-<section class="lesson-step" data-step="11" data-step-type="concept">
-<h2>References</h2>
+<p>You want a curve that describes those waits so you can plan staffing. What if your sample average alone gave you the curve's parameter without running an optimizer?</p>
 
 <ul>
 
-<li>Pearson, K. (1894). "Contributions to the Mathematical Theory of Evolution." <em>Philosophical Transactions of the Royal Society A</em>, 185, 71-110. The paper that introduced the method of moments.</li>
+<li>Turn sample summaries directly into parameter estimates.</li>
 
-<li>Fisher, R. A. (1922). "On the Mathematical Foundations of Theoretical Statistics." <em>Philosophical Transactions of the Royal Society A</em>, 222, 309-368. The paper that introduced maximum likelihood, for contrast.</li>
+<li>Check when that shortcut hits the maximum likelihood peak.</li>
 
-<li><a href="https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036">Casella, G. and Berger, R. L., <em>Statistical Inference</em> (2nd ed., Duxbury/Chapman and Hall)</a>, the chapter comparing method-of-moments and maximum likelihood estimators.</li>
-
-<li>Huber, P. J. (1981). <em>Robust Statistics</em>. Wiley. On why variance-based estimators are more sensitive to extreme values than likelihood-based ones.</li>
-
-<li><a href="https://en.wikipedia.org/wiki/Method_of_moments_(statistics">Wikipedia, "Method of moments (statistics)"</a>), the general definition and its use across distributions.</li>
-
-<li>[R documentation for <code>MASS::fitdistr</code>](https://stat.ethz.ch/R-manual/R-devel/library/MASS/html/fitdistr.html), for fitting a distribution by maximum likelihood in R.</li>
+<li>See when searching the curve still wins.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="12" data-step-type="complete">
-<h2>What the method of moments gives, and what it costs</h2>
+<section class="lesson-step" data-step="2" data-step-type="concept">
+<h2>Matching a Single Summary</h2>
 
-<p>Across all three distributions, you used the same recipe: compute the sample moments, set them equal to the distribution's moment formulas, and solve. For the Poisson and the exponential, that took one line of algebra and gave the exact same answer maximum likelihood finds by searching. For the gamma, matching two moments at once still gave closed-form estimates with no optimiser, though they differed slightly from maximum likelihood on clean data and pulled much further away once two unusually long handling times entered the sample.</p>
+<p>Four gaps between walk-in parcel drop-offs were <code>1.2</code>, <code>3.0</code>, <code>1.4</code>, and <code>2.4</code> minutes. Their sample average is <code>2</code> minutes per gap.</p>
 
-<p>That tradeoff is the price of the method's speed. You get quick closed-form arithmetic instead of a numerical search, exact for some distributions and close for others. When a second moment is required, however, relying on squared deviations costs robustness, because squaring magnifies stray large values far more than a logarithm-based likelihood like the gamma's does.</p>
+<p>If a customer arrives every <code>2</code> minutes on average, the arrival rate is <code>1 / 2 = 0.5</code> per minute. You got that answer with one division, not a search.</p>
 
-<p>None of these estimates from forty counts, forty gaps, or fifty handling times equals the true parameter; each reflects only one sample. Draw a different forty hours or a different fifty tickets, and you would get a slightly different lambda-hat, theta-hat, shape-hat, and rate-hat every time.</p>
+<p>That shortcut matches the model's theoretical summary to the sample's observed summary. Statisticians call it the <strong>Method of Moments (MoM)</strong>, using summaries called <strong>moments</strong>:</p>
+
+<ul>
+
+<li><strong>First moment (mean):</strong> the balance point, estimated from data with <code>mean(x)</code>.</li>
+
+<li><strong>Second central moment (variance):</strong> the spread around that mean, estimated with <code>var(x)</code>.</li>
+
+</ul>
+
+<p>Run the block below to turn those four drop-off gaps into a closed-form <strong>Exponential</strong> rate estimate, where the theoretical mean is <code>1 / rate</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Four gaps between walk-in parcel drop-offs (minutes)
+gaps &lt;- c(1.2, 3.0, 1.4, 2.4)
+avg_gap &lt;- mean(gaps)
+rate_mom &lt;- 1 / avg_gap
+print(c(avg_gap = avg_gap, rate_mom = rate_mom))
+#&gt;  avg_gap rate_mom 
+#&gt;      2.0      0.5 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The output reads <code>avg_gap = 2.0</code> minutes between drop-offs and <code>rate_mom = 0.5</code> arrivals per minute. That works out to one walk-in customer every two minutes, found with a single division.</p>
+</section>
+
+<section class="lesson-step" data-step="3" data-step-type="quiz" data-gate="1">
+<h2>Predict Before Searching</h2>
+
+<p>Now feed the same four gaps (<code>1.2, 3.0, 1.4, 2.4</code>) into <code>optimize()</code> to maximize the Exponential log-likelihood curve (its maximum likelihood estimate, or <strong>MLE</strong>). Before looking at the curve, predict where the peak lands relative to <code>rate_mom = 0.5</code>.</p>
+<section class="exercise" data-exercise-id="Matching-Moments-to-Estimate-a-Parameter-step3" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Check how <code>dexp(x, rate = r, log = TRUE)</code> combines observations: it adds <code>log(r) - r * x</code>, so individual gaps collapse into <code>sum(gaps)</code>.</div></div></div><pre class="lesson-predict-code"><code>gaps &lt;- c(1.2, 3.0, 1.4, 2.4)
+optimize(function(r) sum(dexp(gaps, rate = r, log = TRUE)), c(0.05, 5), maximum = TRUE)$maximum</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Smaller than 0.5, because two gaps are below 2 minutes</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Exactly 0.5 (within rounding), matching 1 / mean(gaps)</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Larger than 0.5, because the 3.0-minute gap pulls it upward</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Exact match. Because the Exponential log-likelihood depends on the data only through their total (and therefore their mean), its peak always sits at 1 / mean(gaps) = 0.5.</div><div class="lesson-qfb lesson-qfb-no">Look at which summary of gaps actually enters the Exponential log-likelihood: it uses the sum of the gaps, not individual extremes.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="4" data-step-type="widget">
+<h2>One Formula Hits the Peak</h2>
+
+<p>For our four drop-off gaps (<code>1.2, 3.0, 1.4, 2.4</code>), matching the sample mean puts <code>rate_mom = 0.500</code>. That value sits directly on the peak of the Exponential log-likelihood curve.</p>
+
+<p>The chart below plots that log-likelihood across candidate rates from <code>0.10</code> to <code>1.20</code> in steps of <code>0.05</code>. Click <strong>Run this chart</strong> to render the labeled curve and see the dashed line at <code>0.500</code> hit the exact peak (<code>-6.773</code>).</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":0.1,"y":-10.01},{"x":0.15,"y":-8.788},{"x":0.2,"y":-8.038},{"x":0.25,"y":-7.545},{"x":0.3,"y":-7.216},{"x":0.35,"y":-6.999},{"x":0.4,"y":-6.865},{"x":0.45,"y":-6.794},{"x":0.5,"y":-6.773},{"x":0.55,"y":-6.791},{"x":0.6,"y":-6.843},{"x":0.65,"y":-6.923},{"x":0.7,"y":-7.027},{"x":0.75,"y":-7.151},{"x":0.8,"y":-7.293},{"x":0.85,"y":-7.45},{"x":0.9,"y":-7.621},{"x":0.95,"y":-7.805},{"x":1.0,"y":-8.0},{"x":1.05,"y":-8.205},{"x":1.1,"y":-8.419},{"x":1.15,"y":-8.641},{"x":1.2,"y":-8.871}],"geoms":["line"],"x":"rate","y":"log_lik","code":{"line":"ggplot(df, aes(rate, log_lik)) +\n  geom_line(linewidth = 1) +\n  geom_point(size = 2) +\n  geom_vline(xintercept = 0.5, linetype = \"dashed\") +\n  labs(x = \"Candidate rate\", y = \"Log-likelihood\")"}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>When MoM and MLE Agree</h2>
+
+<p>Count models can agree just as cleanly. Suppose six 10-minute windows saw <code>3, 5, 2, 4, 6, 4</code> parcel drop-offs, averaging <code>4</code> parcels per window.</p>
+
+<p>Under a <strong>Poisson</strong> model, the theoretical mean equals <code>lambda</code>, so the Method of Moments estimate is <code>mean(counts)</code>. Searching <code>dpois(..., log = TRUE)</code> lands on that same value.</p>
+
+<ul>
+
+<li><strong>Exponential:</strong> <code>rate = 1 / mean(x)</code> equals the MLE.</li>
+
+<li><strong>Poisson:</strong> <code>lambda = mean(x)</code> equals the MLE.</li>
+
+</ul>
+
+<p>Run this check to verify both one-parameter shortcuts against <code>optimize()</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compare Method of Moments against optimize() on Exponential and Poisson
+gaps &lt;- c(1.2, 3.0, 1.4, 2.4)
+exp_mle &lt;- optimize(function(r) sum(dexp(gaps, rate = r, log = TRUE)),
+                    interval = c(0.05, 5), maximum = TRUE)$maximum
+
+counts &lt;- c(3, 5, 2, 4, 6, 4)
+pois_mle &lt;- optimize(function(lam) sum(dpois(counts, lambda = lam, log = TRUE)),
+                     interval = c(0.1, 20), maximum = TRUE)$maximum
+
+print(round(c(exp_mom = 1 / mean(gaps), exp_mle = exp_mle,
+              pois_mom = mean(counts), pois_mle = pois_mle), 4))
+#&gt;  exp_mom  exp_mle pois_mom pois_mle 
+#&gt;      0.5      0.5      4.0      4.0 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Both shortcuts hit the optimizer exactly: <code>exp_mom = 0.5</code> matches <code>exp_mle = 0.5</code> arrivals per minute, and <code>pois_mom = 4.0</code> matches <code>pois_mle = 4.0</code> parcels per 10-minute window.</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="concept">
+<h2>Two Parameters Need Two Moments</h2>
+
+<p>Arrivals took one clock. Now switch to a second task at the counter: packing, taping, weighing, and labeling each box.</p>
+
+<p>Packing times are strictly positive and right-skewed. A <strong>Gamma</strong> distribution captures that shape with two parameters: <code>shape</code> and <code>rate</code>.</p>
+
+<img src="www/lesson-diagrams/Matching-Moments-to-Estimate-a-Parameter/gamma-moment-matching.svg" alt="Gamma density curve fitted to 12 parcel packing times showing the fulcrum at mean 4.00, spread bracket SD 2.79 (var 7.81), and 12 observed parcel dots" class="lesson-diagram">
+
+<p>In the diagram, the 12 black dots mark the observed parcels, the green fulcrum balances them at <code>mean = 4.00</code>, and the bracket spans <code>SD = 2.79</code> (<code>var = 7.81</code>).</p>
+
+<p>For a Gamma model, the theoretical mean is <code>shape / rate</code> and the variance is <code>shape / rate^2</code>. Match them to <code>m &lt;- mean(x)</code> and <code>v &lt;- var(x)</code>:</p>
+
+<ul>
+
+<li>Divide mean by variance to cancel <code>shape</code>: **<code>rate = m / v</code>**.</li>
+
+<li>Multiply that rate by <code>m</code> (since <code>shape = m * rate</code>): **<code>shape = m^2 / v</code>**.</li>
+
+</ul>
+
+<p>Plugging in <code>m = 4.00</code> and <code>v = 7.81</code> gives <code>rate = 4.00 / 7.81 = 0.51</code> and <code>shape = 16 / 7.81 = 2.05</code>.</p>
+
+<p>R's <code>var()</code> divides by <code>n - 1</code>, the standard sample-variance plug-in, which approaches dividing by <code>n</code> as samples grow.</p>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="quiz" data-gate="1">
+<h2>Sort the Gamma Recipe</h2>
+
+<p>Put the four steps for fitting a two-parameter Gamma model by the Method of Moments in the correct order.</p>
+<section class="exercise" data-exercise-id="Matching-Moments-to-Estimate-a-Parameter-step7" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Arrange these steps from raw packing times to final Gamma estimates.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> You need both observed summaries and both theoretical equations before isolating <code>rate</code> and <code>shape</code>.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Compute the sample mean m and sample variance v from the data.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Set shape / rate = m and shape / rate^2 = v.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Divide m by v to solve for rate = m / v.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Compute shape = m^2 / v (or m * rate) to finish both estimates.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Clean sequence. Sample moments come first, then the two equations, then dividing m by v eliminates shape so both parameters fall out in closed form.</div><div class="lesson-qfb lesson-qfb-no">Start with the sample summaries from your data before setting up or solving the moment equations.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>Packing Times in R</h2>
+
+<p>Here are <code>12</code> morning packing times at the counter, matching the dots in the earlier diagram. First we plug <code>m</code> and <code>v</code> straight into the closed-form Gamma formulas.</p>
+
+<p>Next we compare against MLE using <code>dgamma(..., log = TRUE)</code>. With <code>shape = a</code> fixed, the Gamma likelihood peaks where the fitted mean <code>a / rate</code> equals the sample mean <code>m</code>, so <code>rate = a / m</code>.</p>
+
+<p>Plugging <code>rate = a / m</code> into <code>dgamma()</code> yields the <strong>profile log-likelihood</strong> (<code>profile_ll</code>). That <strong>profile MLE</strong> collapses a 2-parameter search into a clean 1-parameter search, so <code>optimize()</code> runs inside a bracket built around <code>shape_mom</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Fit Gamma packing times (minutes) by MoM and profile MLE
+pack_min &lt;- c(0.4, 0.9, 1.6, 2.1, 2.7, 3.4, 4.0, 4.5, 5.2, 6.0, 7.2, 10.0)
+m &lt;- mean(pack_min)
+v &lt;- var(pack_min)
+shape_mom &lt;- m^2 / v
+rate_mom &lt;- m / v
+
+profile_ll &lt;- function(a) sum(dgamma(pack_min, shape = a, rate = a / m, log = TRUE))
+shape_mle &lt;- optimize(profile_ll,
+                      interval = c(0.2 * shape_mom, 5 * shape_mom),
+                      maximum = TRUE)$maximum
+rate_mle &lt;- shape_mle / m
+
+print(round(c(mean = m, var = v), 3))
+#&gt;  mean   var 
+#&gt; 4.000 7.811 
+print(round(rbind(MoM = c(shape = shape_mom, rate = rate_mom),
+                  MLE = c(shape = shape_mle, rate = rate_mle)), 3))
+#&gt;     shape  rate
+#&gt; MoM 2.048 0.512
+#&gt; MLE 1.806 0.451</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Notice the two pairs sit close (<code>2.048</code> vs <code>1.806</code> for <code>shape</code>, and <code>0.512</code> vs <code>0.451</code> for <code>rate</code>), yet no longer match exactly.</p>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="quiz" data-gate="1">
+<h2>Match Each Parameter to Its Formula</h2>
+
+<p>Connect each distribution parameter to its closed-form Method of Moments formula in R.</p>
+<section class="exercise" data-exercise-id="Matching-Moments-to-Estimate-a-Parameter-step9" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Match every parameter on the left with its sample-moment formula on the right.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> For data in minutes, <code>rate</code> has units <code>1 / minutes</code> (<code>m / v</code>), while <code>shape</code> is unitless (<code>m^2 / v</code>).</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>Exponential rate</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>Poisson lambda</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>Gamma shape</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>Gamma rate</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>1 / mean(x)</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>mean(x)</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>mean(x)^2 / var(x)</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>mean(x) / var(x)</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">All four matched. Check the units: rate is measured per unit of x, while shape has no units because squared mean cancels variance.</div><div class="lesson-qfb lesson-qfb-no">Compare the units of each target: for times in minutes, mean is in minutes and variance is in minutes squared.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
+<h2>Quick Mental Check</h2>
+
+<p>A fresh batch of afternoon packing times has sample <code>mean = 6</code> minutes and sample <code>var = 9</code> minutes squared.</p>
+
+<p>Slide to the Method of Moments estimate for the Gamma **<code>shape</code>** parameter (not <code>rate</code>).</p>
+<section class="exercise" data-exercise-id="Matching-Moments-to-Estimate-a-Parameter-step10" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-slider" data-min="0" data-max="8" data-step="0.1" data-answer="4.0" data-tol="0.2" data-unit=""><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Estimated Gamma shape</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">2.0</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Use <code>shape = m^2 / v</code>: plug in <code>m = 6</code> and <code>v = 9</code>.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0" max="8" step="0.1" value="2.0"><div class="lesson-slider-ticks"><span>0</span><span>8</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on: shape = m^2 / v = 6^2 / 9 = 36 / 9 = 4.0. (Meanwhile rate = m / v = 6 / 9 = 0.67.)</div><div class="lesson-qfb lesson-qfb-no">Square the mean before dividing by the variance. Plain m / v gives rate, not shape.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>Why MLE Beats MoM on Gamma</h2>
+
+<p>When MoM and MLE disagree on Gamma (<code>2.048</code> vs <code>1.806</code> on our 12 packing times), which one stays closer to the truth across many fresh samples?</p>
+
+<p>MoM reads only <code>mean(x)</code> and <code>var(x)</code>, missing the <code>(shape - 1) * log(x)</code> term inside <code>dgamma(..., log = TRUE)</code>. Near zero, <code>0.1</code> vs <code>1.0</code> changes <code>x</code> by <code>0.9</code>, while <code>log(0.1) = -2.30</code> vs <code>log(1.0) = 0</code> jumps by <code>2.30</code>.</p>
+
+<p>To compare sampling spread across repeated samples of <code>n = 25</code>, draw <code>2,000</code> datasets from <code>Gamma(shape = 1.5, rate = 0.5)</code>. Here <code>t(replicate(...))</code> stacks each draw as a row, and <code>apply(..., 2, sd)</code> computes each column's spread.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Simulate 2,000 Gamma(1.5, 0.5) samples of n = 25 (MoM vs profile MLE)
+set.seed(42)
+fit_one &lt;- function(x) {
+  mx &lt;- mean(x); vx &lt;- var(x); sm &lt;- mx^2 / vx
+  ml &lt;- optimize(function(a) sum(dgamma(x, a, a / mx, log = TRUE)),
+                 c(0.1 * sm, 5 * sm), maximum = TRUE)$maximum
+  c(mom_sh = sm, mle_sh = ml, mom_rt = mx / vx, mle_rt = ml / mx)
+}
+res &lt;- t(replicate(2000, fit_one(rgamma(25, shape = 1.5, rate = 0.5))))
+print(round(rbind(mean = colMeans(res), sd = apply(res, 2, sd), var = apply(res, 2, var)), 3))
+print(round(100 * c(shape_drop_pct = 1 - var(res[, &quot;mle_sh&quot;]) / var(res[, &quot;mom_sh&quot;]),
+                    rate_drop_pct  = 1 - var(res[, &quot;mle_rt&quot;]) / var(res[, &quot;mom_rt&quot;])), 1))
+#&gt;      mom_sh mle_sh mom_rt mle_rt
+#&gt; mean  1.691  1.658  0.577  0.566
+#&gt; sd    0.588  0.495  0.228  0.200
+#&gt; var   0.346  0.245  0.052  0.040
+#&gt; shape_drop_pct  rate_drop_pct 
+#&gt;           29.0           23.2 </div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Both methods average slightly above the true <code>1.5</code> (<code>1.691</code> vs <code>1.658</code>) and <code>0.5</code> (<code>0.577</code> vs <code>0.566</code>). MLE also cuts variance by <strong>29.0%</strong> on <code>shape</code> (<code>0.245</code> vs <code>0.346</code>) and <strong>23.2%</strong> on <code>rate</code> (<code>0.040</code> vs <code>0.052</code>).</p>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>Seeing the Variance Gap</h2>
+
+<p>Across <code>2,000</code> simulated samples of <code>n = 25</code> from <code>Gamma(shape = 1.5, rate = 0.5)</code>, the curves below compare how tightly each method estimates <code>shape</code>.</p>
+
+<img src="www/lesson-diagrams/Matching-Moments-to-Estimate-a-Parameter/mom-vs-mle-spread.svg" alt="Sampling densities of 2000 Gamma shape estimates showing MLE is narrower with 29 percent lower variance than Method of Moments" class="lesson-diagram">
+
+<p>The taller green MLE curve clusters closer to <code>true shape = 1.5</code> (<code>SD = 0.495</code>, <code>var = 0.245</code>), while the dashed amber MoM curve spreads wider (<code>SD = 0.588</code>, <code>var = 0.346</code>).</p>
+
+<p>That gap means MLE cuts variance by <strong>29.0%</strong> on <code>shape</code> and <strong>23.2%</strong> on <code>rate</code>. Both average slightly above the truth at <code>n = 25</code>, while MoM stays valuable as an instant starting guess.</p>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="quiz" data-gate="1">
+<h2>When Should You Reach for MoM?</h2>
+
+<p>Select every statement that accurately reflects when the Method of Moments shines compared to MLE.</p>
+<section class="exercise" data-exercise-id="Matching-Moments-to-Estimate-a-Parameter-step13" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Separate one-parameter models where MoM equals MLE from the two-parameter Gamma simulation you just ran.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">You want a fast, closed-form parameter guess to pass into optimize().</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">You want the lowest-variance estimate of Gamma shape and rate from a skewed sample.</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Your model is Exponential or Poisson, where matching the mean already hits the MLE peak.</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Matching mean(x) and var(x) always uses the exact same information as dgamma(..., log = TRUE).</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Right. MoM gives exact MLE answers for Exponential and Poisson, and instant starting guesses on Gamma, while MLE achieves tighter variance on skewed Gamma samples.</div><div class="lesson-qfb lesson-qfb-no">Re-check both sides: MLE achieved lower variance on Gamma because the log-likelihood uses extra information beyond mean and variance.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="tryit" data-gate="1">
+<h2>Practice: Fit Afternoon Packing Times</h2>
+
+<p>Now fit a fresh sample of <code>10</code> afternoon parcel packing times (<code>aft_min</code>) using both methods.</p>
+
+<p>Replace the four <code>NA</code> placeholders:</p>
+
+<ul>
+
+<li>Compute <code>shape_mom</code> and <code>rate_mom</code> from <code>m</code> and <code>v</code>.</li>
+
+<li>Use <code>optimize()</code> with <code>dgamma(..., log = TRUE)</code> and <code>rate = a / m</code> inside a bracket built from <code>shape_mom</code> to store <code>shape_mle</code>, then compute <code>rate_mle</code>.</li>
+
+</ul>
+<section class="exercise" data-exercise-id="Matching-Moments-to-Estimate-a-Parameter-step14" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="(?=[\s\S]*\bshape_mom\s*(?:&lt;-|=)\s*(?:[(]?m\s*(?:\^|\*\*)\s*2[)]?\s*/\s*v|m\s*\*\s*m\s*/\s*v|[(]?mean\s*[(]\s*aft_min\s*[)]\s*(?:\^|\*\*)\s*2[)]?\s*/\s*var\s*[(]\s*aft_min\s*[)]|m\s*\*\s*rate_mom|rate_mom\s*\*\s*m)(?![\w./]))(?=[\s\S]*\brate_mom\s*(?:&lt;-|=)\s*(?:m\s*/\s*v|mean\s*[(]\s*aft_min\s*[)]\s*/\s*var\s*[(]\s*aft_min\s*[)]|shape_mom\s*/\s*m)(?![\w./]))(?=[\s\S]*\bdgamma\s*[(](?:[(](?:[(][^()]*[)]|[^()])*[)]|[^)])*\blog\s*=\s*(?:TRUE|T)\b)(?=[\s\S]*\boptimi[sz]e\s*[(])(?=[\s\S]*\bshape_mle\s*(?:&lt;-|=)\s*(?!NA\b)[^\n]+)(?=[\s\S]*\brate_mle\s*(?:&lt;-|=)\s*(?:shape_mle|[A-Za-z.][\w.]*\$maximum)\s*/\s*(?:m|mean\s*[(]\s*aft_min\s*[)])(?![\w./]))"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Start with the closed-form pair: <code>shape_mom &lt;- m^2 / v</code> and <code>rate_mom &lt;- m / v</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Define <code>profile_ll &lt;- function(a) sum(dgamma(aft_min, shape = a, rate = a / m, log = TRUE))</code>, then call <code>optimize(profile_ll, interval = c(0.2 * shape_mom, 5 * shape_mom), maximum = TRUE)$maximum</code> and divide by <code>m</code> for <code>rate_mle</code>.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Afternoon packing times (minutes)
+aft_min &lt;- c(0.6, 1.2, 1.9, 2.5, 3.1, 3.9, 4.8, 5.9, 7.6, 10.5)
+m &lt;- mean(aft_min)
+v &lt;- var(aft_min)
+# Replace the NA placeholders below:
+shape_mom &lt;- NA
+rate_mom  &lt;- NA
+shape_mle &lt;- NA
+rate_mle  &lt;- NA</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work! MoM gives shape = 1.847 and rate = 0.440 instantaneously, and optimize() refines them to MLE shape = 1.870 and rate = 0.445.</span><span class="lesson-tryit-fb lesson-tryit-no">Check all four assignments: shape_mom = m^2 / v, rate_mom = m / v, optimize() over dgamma(..., log = TRUE) for shape_mle, and rate_mle = shape_mle / m.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Afternoon packing times (minutes): MoM followed by profile MLE
+aft_min &lt;- c(0.6, 1.2, 1.9, 2.5, 3.1, 3.9, 4.8, 5.9, 7.6, 10.5)
+m &lt;- mean(aft_min)
+v &lt;- var(aft_min)
+shape_mom &lt;- m^2 / v
+rate_mom  &lt;- m / v
+
+profile_ll &lt;- function(a) sum(dgamma(aft_min, shape = a, rate = a / m, log = TRUE))
+shape_mle &lt;- optimize(profile_ll,
+                      interval = c(0.2 * shape_mom, 5 * shape_mom),
+                      maximum = TRUE)$maximum
+rate_mle &lt;- shape_mle / m
+
+print(round(rbind(MoM = c(shape = shape_mom, rate = rate_mom),
+                  MLE = c(shape = shape_mle, rate = rate_mle)), 3))
+#&gt;     shape  rate
+#&gt; MoM 1.847 0.440
+#&gt; MLE 1.870 0.445</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="15" data-step-type="concept">
+<h2>References</h2>
+
+<ul>
+
+<li>[R Documentation: The Gamma Distribution (<code>dgamma</code>)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/GammaDist.html) - Parameterization using <code>shape</code> and <code>rate</code>, plus log-density evaluation.</li>
+
+<li>[R Documentation: One-Dimensional Optimization (<code>optimize</code>)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/optimize.html) - Bracketed search syntax used for profile log-likelihood maximization.</li>
+
+<li><a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3651.htm">NIST Engineering Statistics Handbook: Method of Moments</a> - Concise reference comparing moment equations across common distributions.</li>
+
+<li><a href="https://link.springer.com/book/10.1007/978-0-387-21736-9">Wasserman, <em>All of Statistics</em> (Chapter 9)</a> - Parametric inference covering Method of Moments alongside Maximum Likelihood.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="16" data-step-type="complete">
+<h2>Lesson Complete</h2>
+
+<p>You can now turn a model's theoretical mean and variance directly into closed-form estimates using <code>mean()</code> and <code>var()</code> in R.</p>
+
+<p>That shortcut hits the exact maximum likelihood peak for <strong>Exponential</strong> and <strong>Poisson</strong>. On <strong>Gamma</strong>, MLE squeezes out tighter variance, making Method of Moments an ideal starting guess for <code>optimize()</code>.</p>
+
+<p>Up next: how tight <em>can</em> any unbiased estimate possibly get? Lesson 4 measures that speed limit with Fisher Information and the Cramer-Rao bound.</p>
 </section>
 
 {% endraw %}

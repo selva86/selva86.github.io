@@ -3,8 +3,8 @@
   <head>
     <title>Estimation and the Bootstrap Lesson 2: Maximum Likelihood Estimation</title>
     <meta charset="utf-8">
-    <meta name="Description" content="See how maximum likelihood scores every candidate value of a parameter against real data, then find its peak by eye, by grid search, and by optimise().">
-    <meta name="Keywords" content="maximum likelihood, likelihood function, log-likelihood, maximum likelihood estimation, MLE, optimise, grid search, dbinom, R">
+    <meta name="Description" content="Flip probability into likelihood, turn fragile products into log-likelihood sums, and find maximum likelihood estimates in R from a curve, a grid search, and optimize().">
+    <meta name="Keywords" content="maximum likelihood estimation, MLE in R, log-likelihood, optimize R, dbinom, dpois, grid search, probability vs likelihood">
     <meta name="Distribution" content="Global">
     <meta name="Author" content="Selva Prabhakaran">
     <meta name="Robots" content="index, follow">
@@ -663,14 +663,14 @@
     </style>
     <!-- Open Graph -->
     <meta property="og:title" content="Estimation and the Bootstrap Lesson 2: Maximum Likelihood Estimation">
-    <meta property="og:description" content="See how maximum likelihood scores every candidate value of a parameter against real data, then find its peak by eye, by grid search, and by optimise().">
+    <meta property="og:description" content="Flip probability into likelihood, turn fragile products into log-likelihood sums, and find maximum likelihood estimates in R from a curve, a grid search, and optimize().">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://r-statistics.co/Maximum-Likelihood-from-the-Curve-Up.html">
     <meta property="og:site_name" content="r-statistics.co">
     <meta property="og:image" content="https://r-statistics.co/screenshots/og/Maximum-Likelihood-from-the-Curve-Up.png">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Estimation and the Bootstrap Lesson 2: Maximum Likelihood Estimation">
-    <meta name="twitter:description" content="See how maximum likelihood scores every candidate value of a parameter against real data, then find its peak by eye, by grid search, and by optimise().">
+    <meta name="twitter:description" content="Flip probability into likelihood, turn fragile products into log-likelihood sums, and find maximum likelihood estimates in R from a curve, a grid search, and optimize().">
     <meta name="twitter:image" content="https://r-statistics.co/screenshots/og/Maximum-Likelihood-from-the-Curve-Up.png">
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
@@ -678,12 +678,12 @@
       "@context": "https://schema.org",
       "@type": ["TechArticle", "LearningResource"],
       "headline": "Estimation and the Bootstrap Lesson 2: Maximum Likelihood Estimation",
-      "description": "See how maximum likelihood scores every candidate value of a parameter against real data, then find its peak by eye, by grid search, and by optimise().",
+      "description": "Flip probability into likelihood, turn fragile products into log-likelihood sums, and find maximum likelihood estimates in R from a curve, a grid search, and optimize().",
       "author": {"@type": "Person", "name": "Selva Prabhakaran", "url": "https://r-statistics.co/about/", "jobTitle": "Data Scientist"},
       "publisher": {"@type": "Organization", "name": "r-statistics.co", "url": "https://r-statistics.co/", "logo": {"@type": "ImageObject", "url": "https://r-statistics.co/icon-512.png"}},
       "url": "https://r-statistics.co/Maximum-Likelihood-from-the-Curve-Up.html",
-      "datePublished": "2026-12-18",
-      "dateModified": "2026-12-18",
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
       "inLanguage": "en",
       "educationalLevel": "Intermediate",
       "programmingLanguage": "R",
@@ -783,239 +783,340 @@
           <nav class="breadcrumb-nav" aria-label="Breadcrumb"><a href="/">Home</a> <span class="breadcrumb-sep">&rsaquo;</span> <span class="breadcrumb-current">Estimation and the Bootstrap Lesson 2: Maximum Likelihood Estimation</span></nav>
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="6" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Maximum Likelihood Estimation</h2>
 
-<p>When you have data from a process with an unknown setting, maximum likelihood gives you a direct way to estimate that setting: pick the value that makes your observed data most probable.</p>
+<img src="www/lesson-scenes/Maximum-Likelihood-from-the-Curve-Up.svg" alt="Flat vector illustration of a kraft seed packet, an ochre watering can, and a 10-cell seed tray holding 3 emerald sprouts" class="lesson-scene-img">
 
-<p>Mia has a coin she suspects is weighted, and she wants to estimate how heavily. She flips it 40 times and gets 12 heads. That is 30% heads and 70% tails.</p>
+<p>You plant 10 tomato seeds from a new packet, and 3 sprout. What true sprout rate <code>p</code> best explains that tray?</p>
 
-<p>The coin has one unknown number behind those flips, the true probability that it lands heads, which statisticians call a parameter. Call it p. Mia cannot inspect p directly; all she has are these 40 flips and the 12 heads they produced.</p>
-
-<p>Given 12 heads in 40 flips, which value of p best explains what Mia saw? You can work that out in three steps.</p>
-<div class="lesson-widget" data-widget-type="process-flow" data-widget-config='{"steps":[{"title":"40 flips, 12 heads","sub":"the observed data Mia has in hand"},{"title":"Score every candidate value of p","sub":"how probable these flips are under each value"},{"title":"Keep the best-scoring value","sub":"that value is the maximum likelihood estimate"}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Start by putting numbers on that second step for a few candidate values of p on Mia's coin.</p>
+<p>Guessing 0.5, 0.3, or 0.7 by gut gives you no way to compare candidates fairly. <strong>Maximum likelihood</strong> scores every possible <code>p</code> against the tray you saw, then picks the tallest score.</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>Scoring one candidate value against the data</h2>
+<h2>Flip what stays fixed</h2>
 
-<p>Pick a candidate value for p and ask: if that value were true, how probable would Mia's actual data, 12 heads out of 40 flips, be?</p>
-
-<p>R has a built-in function for this calculation. <code>dbinom(k, n, p)</code> returns the probability of getting exactly k successes in n independent trials, each with success probability p. For Mia's coin, k = 12 heads out of n = 40 flips.</p>
-
-<p>Score three candidate values of p: 0.1, 0.3 and 0.6.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Score three candidate values of p against Mia&#39;s data: 12 heads in 40 flips</span></span>
-<span class="cl">k <span class="o">&lt;-</span> <span class="m">12</span></span>
-<span class="cl">n <span class="o">&lt;-</span> <span class="m">40</span></span>
-<span class="cl">candidates <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">0.1</span>, <span class="m">0.3</span>, <span class="m">0.6</span>)</span>
-<span class="cl">scores <span class="o">&lt;-</span> <span class="nf">dbinom</span>(k, n, candidates)</span>
-<span class="cl"><span class="nf">names</span>(scores) <span class="o">&lt;-</span> candidates</span>
-<span class="cl"><span class="nf">round</span>(scores, <span class="m">6</span>)</span>
-<span class="cl"><span class="c1">#&gt;      0.1      0.3      0.6 </span></span>
-<span class="cl"><span class="c1">#&gt; 0.000292 0.136574 0.000088 </span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>If p were 0.1, getting 12 heads would have a probability of only 0.000292. If p were 0.6, that probability drops even further to 0.000088. At p = 0.3, the exact same outcome has probability 0.136574, hundreds of times higher than at 0.1 and well over a thousand times higher than at 0.6.</p>
-
-<p>So 0.3 explains Mia's 40 flips far better than 0.1 or 0.6 does. When you hold the observed data fixed and evaluate <code>dbinom(12, 40, p)</code> at a candidate value of p, that score is called the <strong>likelihood</strong> of p. Likelihood measures how probable the observed data would be if that candidate were true, not how probable the candidate itself is. A score of 0.136574 at p = 0.3 tells you the chance of observing 12 heads if p were 0.3; it does not mean there is a 0.136574 probability that p equals 0.3.</p>
-</section>
-
-<section class="lesson-step" data-step="3" data-step-type="widget">
-<h2>Plotting the score across every value of p</h2>
-
-<p>Comparing three candidates showed that 0.3 beats 0.1 and 0.6 by a wide margin, and you do not have to stop at three. You can score candidate values of p across a whole range and inspect the full curve.</p>
-
-<p>Away from the peak, <code>dbinom()</code> returns tiny probabilities that are hard to compare on a single axis, as you saw at p = 0.1 and p = 0.6. Taking the logarithm of the likelihood turns those tiny values into ordinary numbers that plot cleanly. Because a larger positive number always has a larger logarithm, taking the log preserves the exact ranking of all candidates and never changes which value of p scores highest. That transformed score is the <strong>log-likelihood</strong>.</p>
-
-<p>This plot shows the log-likelihood across p from 0.02 to 0.60, shifted upward by a constant so the highest point sits at zero. Try switching between the point view and the line view; both trace the same curve.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":0.02,"y":-23.075},{"x":0.0332,"y":-17.379},{"x":0.0464,"y":-13.75},{"x":0.0595,"y":-11.137},{"x":0.0727,"y":-9.132},{"x":0.0859,"y":-7.534},{"x":0.0991,"y":-6.228},{"x":0.1123,"y":-5.142},{"x":0.1255,"y":-4.229},{"x":0.1386,"y":-3.455},{"x":0.1518,"y":-2.797},{"x":0.165,"y":-2.236},{"x":0.1782,"y":-1.759},{"x":0.1914,"y":-1.356},{"x":0.2045,"y":-1.017},{"x":0.2177,"y":-0.735},{"x":0.2309,"y":-0.505},{"x":0.2441,"y":-0.323},{"x":0.2573,"y":-0.185},{"x":0.2705,"y":-0.087},{"x":0.2836,"y":-0.026},{"x":0.2968,"y":-0.001},{"x":0.31,"y":-0.009},{"x":0.3232,"y":-0.05},{"x":0.3364,"y":-0.121},{"x":0.3495,"y":-0.221},{"x":0.3627,"y":-0.35},{"x":0.3759,"y":-0.507},{"x":0.3891,"y":-0.691},{"x":0.4023,"y":-0.902},{"x":0.4155,"y":-1.14},{"x":0.4286,"y":-1.404},{"x":0.4418,"y":-1.694},{"x":0.455,"y":-2.01},{"x":0.4682,"y":-2.353},{"x":0.4814,"y":-2.722},{"x":0.4945,"y":-3.119},{"x":0.5077,"y":-3.543},{"x":0.5209,"y":-3.996},{"x":0.5341,"y":-4.477},{"x":0.5473,"y":-4.988},{"x":0.5605,"y":-5.53},{"x":0.5736,"y":-6.103},{"x":0.5868,"y":-6.71},{"x":0.6,"y":-7.351}],"geoms":["point","line"],"x":"p","y":"log_likelihood"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>The curve climbs from the left, reaches a single peak near p = 0.3, and drops off again on the right. Every candidate away from that peak, including 0.1 and 0.6, receives a lower log-likelihood than the values right around 0.3.</p>
-</section>
-
-<section class="lesson-step" data-step="4" data-step-type="quiz" data-gate="1">
-<h2>Quick check: what a likelihood score means</h2>
-
-<p><code>dbinom(12, 40, 0.3)</code> gave a score of 0.136574.</p>
-<section class="exercise" data-exercise-id="Maximum-Likelihood-from-the-Curve-Up-step4" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">It is the probability that 0.3 is the true heads-probability of Mia's coin.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">It is the probability of seeing the data Mia actually has, 12 heads in 40 flips, worked out as if p were 0.3.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">It is one of several numbers that must add up to 1 as p ranges over every candidate value.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">It is how many more heads Mia's coin would show at p = 0.3 than at p = 0.1 or p = 0.6.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. A likelihood score tells you how probable the observed data would be under a given candidate parameter value, not how probable that parameter value is.</div><div class="lesson-qfb lesson-qfb-no">A likelihood score is the probability of the observed data assuming a candidate value of p. It does not give the probability of p itself, and likelihoods across different values of p do not have to sum to 1: the three candidates you tested summed to just over 0.13.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="5" data-step-type="concept">
-<h2>Finding the peak exactly: grid search and optimise()</h2>
-
-<p>Reading a peak off a chart gets you close, but eyeballing "close to 0.3" does not pin down the number. In R, you can locate the peak numerically in two ways.</p>
-
-<p>First, use a grid search: evaluate the log-likelihood at every value of p from 0.01 to 0.99 in steps of 0.0005 (nearly 2,000 candidates) and keep the one with the highest score.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Find the value of p that maximizes the log-likelihood: grid search, then optimise()</span></span>
-<span class="cl">loglik <span class="o">&lt;-</span> <span class="kr">function</span>(p) k <span class="o">*</span> <span class="nf">log</span>(p) <span class="o">+</span> (n <span class="o">-</span> k) <span class="o">*</span> <span class="nf">log</span>(<span class="m">1</span> <span class="o">-</span> p)</span>
-<span class="cl"></span>
-<span class="cl">p_grid <span class="o">&lt;-</span> <span class="nf">seq</span>(<span class="m">0.01</span>, <span class="m">0.99</span>, by <span class="o">=</span> <span class="m">0.0005</span>)</span>
-<span class="cl">p_hat_grid <span class="o">&lt;-</span> p_grid[<span class="nf">which.max</span>(<span class="nf">loglik</span>(p_grid))]</span>
-<span class="cl">p_hat_grid</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.3</span></span>
-<span class="cl"></span>
-<span class="cl">p_hat_opt <span class="o">&lt;-</span> <span class="nf">optimise</span>(loglik, <span class="nf">c</span>(<span class="m">0.001</span>, <span class="m">0.999</span>), maximum <span class="o">=</span> <span class="kc">TRUE</span>)<span class="o">$</span>maximum</span>
-<span class="cl">p_hat_opt</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.2999945</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p><code>loglik(p)</code> keeps the part of the log-likelihood that depends on p, leaving out the constant term that does not change with p and never shifts the peak. <code>which.max()</code> returns the index of the largest score in the grid, and <code>p_grid[...]</code> pulls out the value of p at that index. Because 0.3 falls on this grid, the grid search lands on 0.3.</p>
-
-<p>The second method skips building a grid. <code>optimise()</code> searches continuously for the value of p that maximizes <code>loglik()</code>, evaluating candidates as it homes in on the top of the curve and stopping once its search interval is narrow enough. That is why it returns 0.2999945, within 0.0000055 of 0.3: a tiny numerical stopping gap, not a different peak.</p>
-
-<p>The curve, the grid search, and optimise() all point to 0.3. The parameter value that maximizes the likelihood of the observed data is called the <strong>maximum likelihood estimate</strong>, or MLE.</p>
-</section>
-
-<section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>Why the maximum likelihood estimate works out to k over n</h2>
-
-<p>Grid search and optimise() both converged on 0.3 by testing candidate values and keeping the best one. For this coin problem, you can skip searching altogether: write the log-likelihood as a function of p, use calculus to find where the curve stops climbing and starts falling, and solve for p directly.</p>
-
-<p>Written for a general k heads in n flips instead of Mia's specific counts, the log-likelihood (without the constant term) is:</p>
-
-<p>$$\ell(p) = k \log(p) + (n - k)\log(1 - p)$$</p>
-
-<p>At the top of this smooth curve, the slope flattens out to zero. Differentiate with respect to p and set the derivative to zero:</p>
-
-<p>$$\frac{d\ell}{dp} = \frac{k}{p} - \frac{n-k}{1-p} = 0$$</p>
-
-<p>Multiply both sides by p(1 - p) to clear the fractions, and the kp terms cancel out:</p>
-
-<p>$$k(1-p) = p(n-k) \quad\Rightarrow\quad k - kp = pn - pk \quad\Rightarrow\quad k = pn \quad\Rightarrow\quad \hat{p} = \frac{k}{n}$$</p>
-
-<p>The maximum likelihood estimate of the heads-probability is simply the proportion of flips that landed heads. For Mia's coin, that is 12 divided by 40. An equation you can plug data into directly, without running a numerical search, is called a <strong>closed form</strong>.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Check the closed-form shortcut against the slower optimise() result from before</span></span>
-<span class="cl">p_hat_formula <span class="o">&lt;-</span> k <span class="o">/</span> n</span>
-<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(formula <span class="o">=</span> p_hat_formula, optimise <span class="o">=</span> p_hat_opt), <span class="m">4</span>)</span>
-<span class="cl"><span class="c1">#&gt; formula optimise </span></span>
-<span class="cl"><span class="c1">#&gt;     0.3      0.3 </span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Both round to 0.3 because they target the same peak on the same curve. The closed form simply finds that peak analytically instead of searching for it numerically.</p>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="widget">
-<h2>Watching the curve as the sample grows</h2>
-
-<p>Every calculation so far used one sample: 40 flips and 12 heads. What happens to the log-likelihood curve if Mia flips more or fewer times while landing on the same 30% heads rate?</p>
-
-<p>Use the slider to change the sample size while keeping the observed heads rate fixed at 30%. At 40 flips, the curve matches Mia's 12 heads in 40 flips; other settings show smaller or larger samples with that same proportion.</p>
-<div class="lesson-widget" data-widget-type="likelihood-curve" data-widget-config='{"model":"bern","n":40}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Drag the slider from 10 flips up to 320 and compare the peak's location with the curve's width.</p>
-
-<p>The peak stays fixed at 0.3 across every sample size, because the observed ratio of heads to flips is held at 30%, and the MLE equals that ratio.</p>
-
-<p>The width of the curve changes sharply. At 10 flips, the curve is wide and flat: many nearby values of p score almost as well as 0.3 because 10 flips leave plenty of room for other rates. At 320 flips, the curve is steep and narrow: values even slightly away from 0.3 score much worse because 320 flips rule them out. You can read that tighter precision in the standard error of the estimate, which measures how much the estimate would typically vary across repeated samples of that size: it drops from about 0.1449 at 10 flips to about 0.0256 at 320 flips.</p>
-
-<p>Holding the proportion at 0.3 leaves the estimate unchanged, while adding more flips narrows the curve to a tighter range of plausible values around 0.3.</p>
-</section>
-
-<section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
-<h2>Quick check: does the estimate move, or just the curve?</h2>
-
-<p>A different coin is flipped 80 times and lands heads 24 times, the same 30% rate as Mia's 40-flip coin.</p>
-<section class="exercise" data-exercise-id="Maximum-Likelihood-from-the-Curve-Up-step8" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Its maximum likelihood estimate is higher than 0.3, because 24 heads is a bigger number than Mia's 12.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Its maximum likelihood estimate is still 0.3, and its log-likelihood curve is sharper than Mia's, because 80 flips pin the rate down more tightly than 40 flips do.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Its maximum likelihood estimate is still 0.3, but its log-likelihood curve is flatter than Mia's, because more flips means more different ways the 24 heads could have come up.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Its maximum likelihood estimate is lower than 0.3, because more flips give the coin more chances to miss the rate by accident.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. The ratio sets the estimate: 24 over 80 is 0.3, the same as 12 over 40. At the same observed rate, a larger sample size does not move the peak, but it does make the curve sharper.</div><div class="lesson-qfb lesson-qfb-no">The estimate depends only on the ratio of heads to flips, 24 over 80 here, which is 0.3. For the peak's location, raw counts like 24 and 12, or 80 and 40, matter only through that ratio; for the curve's width, more flips at the same rate make the peak sharper and rule out nearby values more strongly.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="9" data-step-type="tryit" data-gate="1">
-<h2>Your turn: a new coin, a new estimate</h2>
-
-<p>A second coin is flipped 50 times and lands heads 9 times. Compute its maximum likelihood estimate using the closed-form formula, then compare it with optimise() on the same data.</p>
-<section class="exercise" data-exercise-id="Maximum-Likelihood-from-the-Curve-Up-step9" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="p_hat2_formula\s*&lt;-\s*k2\s*/\s*n2"><textarea class="lesson-tryit-input" spellcheck="false"># A second coin: 9 heads in 50 flips
-k2 &lt;- 9
-n2 &lt;- 50
-loglik2 &lt;- function(p) k2 * log(p) + (n2 - k2) * log(1 - p)
-
-# Fill in the one-line closed-form estimate: heads divided by flips
-
-
-# optimise() is already here, to check your answer against
-p_hat2_opt &lt;- optimise(loglik2, c(0.001, 0.999), maximum = TRUE)$maximum
-p_hat2_opt
-#&gt; [1] 0.1800051</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: dividing heads by flips gives 0.18 directly, matching the numerical search from optimise() on the same data.</span><span class="lesson-tryit-fb lesson-tryit-no">Use the closed-form formula for a heads-probability, heads divided by flips. Write p_hat2_formula <- k2 / n2.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Fill in the closed form, then check it against optimise()
-p_hat2_formula &lt;- k2 / n2
-p_hat2_opt &lt;- optimise(loglik2, c(0.001, 0.999), maximum = TRUE)$maximum
-round(c(formula = p_hat2_formula, optimise = p_hat2_opt), 4)
-#&gt; formula optimise 
-#&gt;    0.18    0.18 </code></pre></details></div>
-</section>
-<p>Both methods give 0.18. The closed form finds the peak in a single division, and optimise() lands on the same peak numerically.</p>
-</section>
-
-<section class="lesson-step" data-step="10" data-step-type="concept">
-<h2>References</h2>
+<p>You already know <code>dbinom(k, size = 10, prob = p)</code>. One small shift flips that formula into a tool for estimating <code>p</code>:</p>
 
 <ul>
 
-<li>Fisher, R. A. (1922). "On the Mathematical Foundations of Theoretical Statistics." <em>Philosophical Transactions of the Royal Society A</em>, 222, 309-368. The original paper naming and developing the method of maximum likelihood.</li>
+<li><strong>Probability</strong> holds the parameter <code>p</code> fixed (say <code>p = 0.5</code>) and lets the sprout count <code>k</code> vary from 0 to 10. All bars sum to 1.</li>
 
-<li>Casella, G. and Berger, R. L. <em>Statistical Inference</em> (2nd ed., Duxbury/Cengage). The chapter on point estimation, covering the likelihood function and its maximum.</li>
+<li><strong>Likelihood</strong> holds your observed data fixed (<code>k = 3</code> sprouts) and lets the candidate parameter <code>p</code> vary from 0 to 1. The curve does not need to sum to 1.</li>
 
-<li><a href="https://doi.org/10.1007/978-0-387-21736-9">Wasserman, L., <em>All of Statistics</em> (Springer, 2004), the chapter on point estimation and the maximum likelihood estimator</a></li>
+</ul>
 
-<li>Pawitan, Y. (2001). <em>In All Likelihood: Statistical Modelling and Inference Using Likelihood</em>. Oxford University Press. Treats the likelihood function itself as the primary object of statistical inference.</li>
+<img src="www/lesson-diagrams/Maximum-Likelihood-from-the-Curve-Up/prob-vs-likelihood.svg" alt="Two panels comparing Probability (p = 0.5 fixed, bars over k = 0 to 10 summing to 1) with Likelihood (k = 3 fixed, smooth curve over p peaking at 0.30)" class="lesson-diagram">
 
-<li><a href="https://en.wikipedia.org/wiki/Likelihood_function">Wikipedia, "Likelihood function"</a>, the general definition of the likelihood and its role in maximum likelihood estimation.</li>
+<p>The curve simply asks: *if the true rate were <code>p</code>, how plausible would 3 sprouts in 10 seeds be?* The rate sitting at the peak is the <strong>maximum likelihood estimate (MLE)</strong>.</p>
+</section>
 
-<li>[R Core Team, documentation for <code>optimise()</code> (stats package)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/optimize.html), the one-dimensional optimiser used to find the maximum without a grid.</li>
+<section class="lesson-step" data-step="3" data-step-type="quiz" data-gate="1">
+<h2>Probability or likelihood?</h2>
+<section class="exercise" data-exercise-id="Maximum-Likelihood-from-the-Curve-Up-step3" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Probability asks what outcomes k you might see if you already know p.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Likelihood freezes k = 3 sprouts and sweeps across candidate values of p.</div></div></div><div class="lesson-fill-sent">When computing <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="probability">___</button>, the parameter is fixed and the data vary; when computing <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="likelihood">___</button>, the observed data are fixed and the parameter varies.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="likelihood">likelihood</button><button type="button" class="lesson-chip" data-chip="1" data-val="the sample size">the sample size</button><button type="button" class="lesson-chip" data-chip="2" data-val="probability">probability</button><button type="button" class="lesson-chip" data-chip="3" data-val="the sprout count">the sprout count</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exact match. Probability predicts varying outcomes from a known p, while likelihood scores varying candidate p values against fixed data.</div><div class="lesson-qfb lesson-qfb-no">Look back at which quantity stays frozen: a known p produces a bar chart of outcomes, while observed data score candidate values of p.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="4" data-step-type="concept">
+<h2>Score three candidates in R</h2>
+
+<p>Test <code>p = 0.2</code>, <code>0.3</code>, and <code>0.7</code> on the 3-out-of-10 seed tray. Because <code>dbinom()</code> accepts a vector of <code>prob</code> values, one call scores all three candidates together.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Score three candidate germination rates on 3 sprouts out of 10 seeds</span></span>
+<span class="cl">k <span class="o">&lt;-</span> <span class="m">3</span></span>
+<span class="cl">n <span class="o">&lt;-</span> <span class="m">10</span></span>
+<span class="cl">rates <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">0.2</span>, <span class="m">0.3</span>, <span class="m">0.7</span>)</span>
+<span class="cl">lik <span class="o">&lt;-</span> <span class="nf">dbinom</span>(k, size <span class="o">=</span> n, prob <span class="o">=</span> rates)</span>
+<span class="cl"><span class="nf">round</span>(lik, <span class="m">3</span>)</span>
+<span class="cl"><span class="c1">#&gt; [1] 0.201 0.267 0.009</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>A rate of <code>0.3</code> gives <code>0.267</code>, beating <code>0.2</code> (<code>0.201</code>) and far ahead of <code>0.7</code> (<code>0.009</code>). Those three heights sit directly on the likelihood curve you just saw.</p>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="quiz" data-gate="1">
+<h2>Scale up to 1,500 seeds</h2>
+
+<p>Scoring 10 seeds was easy, so what happens on a commercial batch of 1,500 seeds?</p>
+
+<p>Suppose that batch produces 450 sprouts and 1,050 un-sprouted seeds. Testing candidate rate <code>p = 0.3</code> (so <code>1 - p = 0.7</code> for each un-sprouted seed), multiplying 450 copies of <code>0.3</code> and 1,050 copies of <code>0.7</code> scores that exact sequence.</p>
+
+<p>That product drops the constant <code>choose(1500, 450)</code> multiplier inside <code>dbinom()</code>, which does not depend on <code>p</code> and never moves the peak.</p>
+<section class="exercise" data-exercise-id="Maximum-Likelihood-from-the-Curve-Up-step5" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Multiplying numbers smaller than 1 over and over shrinks the result exponentially.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Computer decimals hit zero around 10^-308.</div></div></div><pre class="lesson-predict-code"><code>0.3^450 * 0.7^1050</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">About 0.267</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Exactly 0 (it underflows)</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">A negative number</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Exactly right. Standard double-precision numbers cannot store a value near 10^-398, so R rounds the raw product straight to 0 (underflow).</div><div class="lesson-qfb lesson-qfb-no">Try estimating how small 0.3 multiplied by itself 450 times becomes before multiplying by 0.7 another 1,050 times.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="concept">
+<h2>Why Log-Likelihood Saves You From Underflow</h2>
+
+<p>A raw product collapsing to <code>0</code> wipes out the likelihood curve <code>L(p)</code> (the score at candidate rate <code>p</code>). Taking <code>log()</code> fixes that in two ways:</p>
+
+<ul>
+
+<li><strong>Products become sums:</strong> multiplying 1,500 seed probabilities turns into adding 1,500 manageable negative numbers.</li>
+
+<li><strong>The peak never moves:</strong> <code>log()</code> always rises as its input rises, so the highest score stays at the same <code>p</code>.</li>
+
+</ul>
+
+<img src="www/lesson-diagrams/Maximum-Likelihood-from-the-Curve-Up/lik-vs-loglik.svg" alt="Raw likelihood L(p) peaking at p = 0.30 (0.267) beside log-likelihood log L(p) peaking at the exact same p = 0.30 (-1.321) for 3 sprouts in 10 seeds" class="lesson-diagram">
+
+<p>That sum is the <strong>log-likelihood</strong>. The diagram shows <code>log()</code> keeping the 10-seed peak at the exact same <code>p = 0.30</code> (<code>-1.321</code>).</p>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="concept">
+<h2>Watch Log-Likelihood Rescue 1,500 Seeds</h2>
+
+<p>Now return to the 1,500-seed batch (<code>450</code> sprouts at <code>p = 0.3</code> and <code>1,050</code> un-sprouted seeds at <code>0.7</code>). Below, <code>rep()</code> repeats each probability and <code>prod()</code> multiplies them all together:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare raw multiplication (underflow) with the log-likelihood sum</span></span>
+<span class="cl">seeds <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="nf">rep</span>(<span class="m">0.3</span>, <span class="m">450</span>), <span class="nf">rep</span>(<span class="m">0.7</span>, <span class="m">1050</span>))</span>
+<span class="cl">raw_product <span class="o">&lt;-</span> <span class="nf">prod</span>(seeds)</span>
+<span class="cl">log_sum <span class="o">&lt;-</span> <span class="nf">sum</span>(<span class="nf">log</span>(seeds))</span>
+<span class="cl"><span class="nf">c</span>(raw_product <span class="o">=</span> raw_product, log_sum <span class="o">=</span> <span class="nf">round</span>(log_sum, <span class="m">2</span>))</span>
+<span class="cl"><span class="c1">#&gt; raw_product     log_sum</span></span>
+<span class="cl"><span class="c1">#&gt;         0.0      -916.3</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Here <code>raw_product = 0.0</code> shows underflow wiping out the score, while <code>log_sum = -916.3</code> gives the clean finite sum of 1,500 negative logs.</p>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>Using log = TRUE in R</h2>
+
+<p>For the 10-seed tray (<code>3</code> sprouts in <code>10</code> seeds), R saves you a step. Pass <code>log = TRUE</code> to compute the log-likelihood directly in log space:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare log(dbinom(...)) with dbinom(..., log = TRUE) at p = 0.3</span></span>
+<span class="cl">log_after <span class="o">&lt;-</span> <span class="nf">log</span>(<span class="nf">dbinom</span>(<span class="m">3</span>, size <span class="o">=</span> <span class="m">10</span>, prob <span class="o">=</span> <span class="m">0.3</span>))</span>
+<span class="cl">log_inside <span class="o">&lt;-</span> <span class="nf">dbinom</span>(<span class="m">3</span>, size <span class="o">=</span> <span class="m">10</span>, prob <span class="o">=</span> <span class="m">0.3</span>, log <span class="o">=</span> <span class="kc">TRUE</span>)</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(log_after <span class="o">=</span> log_after, log_inside <span class="o">=</span> log_inside), <span class="m">3</span>)</span>
+<span class="cl"><span class="c1">#&gt;  log_after log_inside</span></span>
+<span class="cl"><span class="c1">#&gt;     -1.321     -1.321</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Both return <code>-1.321</code>, skipping fragile raw multiplication. Log-likelihoods are negative because probabilities sit between 0 and 1, so the <strong>least negative</strong> value (<code>-1.321</code>) is the tallest peak.</p>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="widget">
+<h2>Read the peak from the curve</h2>
+
+<p>Your first way to find an MLE is reading the peak off the curve. Below are 19 candidate rates from <code>p = 0.05</code> to <code>0.95</code> for <code>3</code> sprouts in <code>10</code> seeds.</p>
+
+<p>Click <strong>Run this chart</strong> to draw the curve with a dashed line at the peak. Notice the highest point sits at <code>p = 0.30</code> (<code>-1.32</code>), while <code>p = 0.95</code> drops to <code>-16.34</code>.</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":0.05,"y":-4.56},{"x":0.1,"y":-2.86},{"x":0.15,"y":-2.04},{"x":0.2,"y":-1.6},{"x":0.25,"y":-1.39},{"x":0.3,"y":-1.32},{"x":0.35,"y":-1.38},{"x":0.4,"y":-1.54},{"x":0.45,"y":-1.79},{"x":0.5,"y":-2.14},{"x":0.55,"y":-2.6},{"x":0.6,"y":-3.16},{"x":0.65,"y":-3.85},{"x":0.7,"y":-4.71},{"x":0.75,"y":-5.78},{"x":0.8,"y":-7.15},{"x":0.85,"y":-8.98},{"x":0.9,"y":-11.65},{"x":0.95,"y":-16.34}],"geoms":["line"],"x":"p","y":"log_lik","code":{"line":"ggplot(df, aes(p, log_lik)) +\n  geom_line() +\n  geom_point() +\n  geom_vline(xintercept = 0.3, linetype = \"dashed\") +\n  labs(x = \"Candidate sprout rate (p)\", y = \"Log-likelihood\")"}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
+<h2>Lock in the peak</h2>
+
+<p>A different tomato variety sprouts <code>12</code> times in <code>20</code> seeds (<code>size = 20</code>). Before running R, slide to the candidate sprout rate <code>p</code> that maximizes <code>dbinom(12, 20, p, log = TRUE)</code>.</p>
+<section class="exercise" data-exercise-id="Maximum-Likelihood-from-the-Curve-Up-step10" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-slider" data-min="0.1" data-max="0.9" data-step="0.05" data-answer="0.6" data-tol="0.05" data-unit=""><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">MLE sprout rate p for 12 sprouts in 20 seeds:</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">0.3</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> What fraction of the 20 planted seeds actually sprouted?</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Divide 12 sprouts by 20 total seeds to locate the peak candidate rate p.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0.1" max="0.9" step="0.05" value="0.3"><div class="lesson-slider-ticks"><span>0.1</span><span>0.9</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on. Just as 3 sprouts in 10 seeds peaked at p = 0.30, 12 sprouts in 20 seeds puts the peak at p = 0.60.</div><div class="lesson-qfb lesson-qfb-no">Compare the observed sprout fraction (12 divided by 20) to the 10-seed tray, where 3 out of 10 peaked at 0.30.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>Find the peak by grid search</h2>
+
+<p>Reading a chart gives a visual answer. Your second way to find an MLE in R is <strong>grid search</strong>: evaluate the log-likelihood across a dense list of candidate rates and pick the winner with <code>which.max()</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Grid search for the MLE germination rate of 3 sprouts in 10 seeds</span></span>
+<span class="cl">ll_binom <span class="o">&lt;-</span> <span class="kr">function</span>(p) <span class="nf">dbinom</span>(<span class="m">3</span>, size <span class="o">=</span> <span class="m">10</span>, prob <span class="o">=</span> p, log <span class="o">=</span> <span class="kc">TRUE</span>)</span>
+<span class="cl">p_grid <span class="o">&lt;-</span> <span class="nf">seq</span>(<span class="m">0.01</span>, <span class="m">0.99</span>, by <span class="o">=</span> <span class="m">0.01</span>)</span>
+<span class="cl">scores <span class="o">&lt;-</span> <span class="nf">ll_binom</span>(p_grid)</span>
+<span class="cl">best_idx <span class="o">&lt;-</span> <span class="nf">which.max</span>(scores)</span>
+<span class="cl"><span class="nf">c</span>(mle_p <span class="o">=</span> p_grid[best_idx], max_ll <span class="o">=</span> <span class="nf">round</span>(scores[best_idx], <span class="m">3</span>))</span>
+<span class="cl"><span class="c1">#&gt;  mle_p max_ll</span></span>
+<span class="cl"><span class="c1">#&gt;  0.300 -1.321</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Remember: <code>which.max(scores)</code> returns the <em>position</em> of the tallest score inside <code>scores</code>, not the rate itself. Indexing <code>p_grid[best_idx]</code> pulls out <code>0.300</code>, with peak log-likelihood <code>-1.321</code>.</p>
+
+<p>A grid only inspects points you typed in <code>seq(...)</code>. To reach four decimal places you would need 10,000 guesses, which is why numeric search helps next.</p>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>Find the peak with optimize()</h2>
+
+<p>Your third way skips the manual grid altogether. Base R provides <code>optimize()</code> to search a one-parameter curve smoothly until it pins down the peak.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Find the exact peak on (0.001, 0.999) without building a grid</span></span>
+<span class="cl">ll_binom <span class="o">&lt;-</span> <span class="kr">function</span>(p) <span class="nf">dbinom</span>(<span class="m">3</span>, size <span class="o">=</span> <span class="m">10</span>, prob <span class="o">=</span> p, log <span class="o">=</span> <span class="kc">TRUE</span>)</span>
+<span class="cl">fit <span class="o">&lt;-</span> <span class="nf">optimize</span>(ll_binom, interval <span class="o">=</span> <span class="nf">c</span>(<span class="m">0.001</span>, <span class="m">0.999</span>), maximum <span class="o">=</span> <span class="kc">TRUE</span>)</span>
+<span class="cl"><span class="nf">c</span>(mle_p <span class="o">=</span> <span class="nf">round</span>(fit<span class="o">$</span>maximum, <span class="m">4</span>), max_ll <span class="o">=</span> <span class="nf">round</span>(fit<span class="o">$</span>objective, <span class="m">3</span>))</span>
+<span class="cl"><span class="c1">#&gt;  mle_p max_ll</span></span>
+<span class="cl"><span class="c1">#&gt;  0.300 -1.321</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The output prints <code>0.300</code> (the winning sprout-rate MLE) and <code>-1.321</code> (its peak log-likelihood, matching grid search). Three arguments matter every time:</p>
+
+<ul>
+
+<li><code>interval = c(0.001, 0.999)</code> keeps <code>p</code> strictly inside <code>(0, 1)</code> so <code>dbinom(..., log = TRUE)</code> stays finite instead of hitting <code>-Inf</code> at <code>p = 0</code> or <code>p = 1</code>.</li>
+
+<li><code>maximum = TRUE</code> flips the search upward because <code>optimize()</code> looks for a <strong>minimum</strong> by default.</li>
+
+<li><code>fit$maximum</code> returns the winning parameter (the MLE), and <code>fit$objective</code> returns the peak log-likelihood height.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="11" data-step-type="complete">
-<h2>What you can do with any likelihood curve now</h2>
+<section class="lesson-step" data-step="13" data-step-type="quiz" data-gate="1">
+<h2>Put the optimization workflow in order</h2>
+<section class="exercise" data-exercise-id="Maximum-Likelihood-from-the-Curve-Up-step13" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Arrange these four actions from first to last to find a one-parameter MLE with optimize():</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> You cannot call optimize() before writing the function it will climb.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Reading $maximum only makes sense after optimize() finishes.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Keep the observed data fixed inside a log-likelihood function</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Choose a safe search interval where the log-likelihood stays finite</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Call optimize(..., maximum = TRUE) to climb to the peak</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Extract the winning parameter from the $maximum field</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Clean workflow. Freeze the data in a log-likelihood function, bound the search safely, maximize upward, and pull out $maximum.</div><div class="lesson-qfb lesson-qfb-no">Think about what optimize() needs before it can run, and which field holds the estimate after it finishes.</div></div>
+</section>
+</section>
 
-<p>Mia's coin gave an estimate of 0.3, and the second coin, with 9 heads in 50 flips, gave 0.18. Both came from the same principle: score candidate parameter values by how probable they make the observed data, and pick the value with the highest score.</p>
+<section class="lesson-step" data-step="14" data-step-type="concept">
+<h2>Same recipe for Poisson counts</h2>
 
-<p>Reading the log-likelihood curve by eye got you close to that peak, and three methods pinned it down. A grid search scored candidates along a fine grid and kept the best one. optimise() searched for the same peak directly without building a grid. For a heads-probability, calculus gave a closed-form shortcut, k divided by n, that lands on the same peak without running any search at all.</p>
+<p>The exact same three-line workflow handles count data too. At the weekend greenhouse stand, you log herb-pot orders across 5 independent hours: <code>2, 4, 3, 5, 1</code>.</p>
 
-<p>Next, you will estimate a parameter a different way, by matching the sample's mean to a distribution's mean instead of maximizing a likelihood, and compare what that shortcut gets right with what maximum likelihood still does better.</p>
+<p>Because the 5 hours are independent, the total log-likelihood is the <code>sum()</code> of each hour's <code>dpois(..., log = TRUE)</code>. Here the candidate rate <code>lambda</code> must stay positive, so the search starts at <code>0.01</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Find the Poisson rate MLE for 5 hourly herb-pot order counts</span></span>
+<span class="cl">orders <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">2</span>, <span class="m">4</span>, <span class="m">3</span>, <span class="m">5</span>, <span class="m">1</span>)</span>
+<span class="cl">ll_pois <span class="o">&lt;-</span> <span class="kr">function</span>(rate) <span class="nf">sum</span>(<span class="nf">dpois</span>(orders, lambda <span class="o">=</span> rate, log <span class="o">=</span> <span class="kc">TRUE</span>))</span>
+<span class="cl">pois_fit <span class="o">&lt;-</span> <span class="nf">optimize</span>(ll_pois, interval <span class="o">=</span> <span class="nf">c</span>(<span class="m">0.01</span>, <span class="m">20</span>), maximum <span class="o">=</span> <span class="kc">TRUE</span>)</span>
+<span class="cl"><span class="nf">c</span>(mle_rate <span class="o">=</span> <span class="nf">round</span>(pois_fit<span class="o">$</span>maximum, <span class="m">4</span>), sample_mean <span class="o">=</span> <span class="nf">mean</span>(orders))</span>
+<span class="cl"><span class="c1">#&gt;    mle_rate sample_mean</span></span>
+<span class="cl"><span class="c1">#&gt;           3           3</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The log-likelihood peaks right at <code>3</code> orders per hour, matching the sample mean <code>mean(orders)</code>. One curve-climbing recipe found the MLE for both Binomial proportions and Poisson rates.</p>
+</section>
+
+<section class="lesson-step" data-step="15" data-step-type="quiz" data-gate="1">
+<h2>Spot the default trap</h2>
+
+<p>A teammate runs <code>optimize(ll_pois, interval = c(0.01, 20))</code> on <code>orders &lt;- c(2, 4, 3, 5, 1)</code> and gets <code>19.9999</code> (the upper edge) instead of <code>3</code>. What went wrong?</p>
+<section class="exercise" data-exercise-id="Maximum-Likelihood-from-the-Curve-Up-step15" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Check the default direction of optimize() when you omit maximum = TRUE.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Remember that the peak at 3 is the highest point, not the lowest.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx"><code>dpois()</code> returns probabilities, so it cannot score candidate rates.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx"><code>optimize()</code> minimizes by default when <code>maximum = TRUE</code> is left out.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx"><code>sum()</code> should be replaced by <code>prod()</code> inside <code>ll_pois()</code>.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. Without <code>maximum = TRUE</code>, <code>optimize()</code> walks downhill away from the peak at 3 until it slams into the edge at <code>19.9999</code>.</div><div class="lesson-qfb lesson-qfb-no">Log-likelihoods add with <code>sum()</code>. Only raw likelihoods multiply with <code>prod()</code>.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="16" data-step-type="tryit" data-gate="1">
+<h2>Your turn: estimate Saturday's order rate</h2>
+
+<p>On a busy Saturday, the greenhouse stand records 5 new hourly seed-packet orders: <code>counts &lt;- c(4, 6, 5, 3, 7)</code>.</p>
+
+<p>Build the Poisson log-likelihood function using <code>sum()</code> and <code>dpois(..., log = TRUE)</code> on <code>counts</code>. Then call <code>optimize(..., interval = c(0.1, 15), maximum = TRUE)</code> and inspect <code>$maximum</code>.</p>
+<section class="exercise" data-exercise-id="Maximum-Likelihood-from-the-Curve-Up-step16" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?=[\s\S]*\bsum\s*[(])(?=[\s\S]*\bdpois\s*[(]\s*(?:(?:x\s*=\s*)?counts\b|lambda\s*=\s*[^,)]+,\s*x\s*=\s*counts\b))(?=[\s\S]*(?:\blog\s*=\s*(?:TRUE|T)\b|\blog\s*[(]\s*dpois\b))(?=[\s\S]*\boptimi[zs]e\s*[(])(?=[\s\S]*\bmaximum\s*=\s*(?:TRUE|T)\b)"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Wrap sum(dpois(counts, lambda = ..., log = TRUE)) inside function(rate) and save it to a variable.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Pass that function name to optimize(..., interval = c(0.1, 15), maximum = TRUE) and read $maximum.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Estimate the Poisson order rate MLE for Saturday's 5 hourly counts
+counts &lt;- c(4, 6, 5, 3, 7)
+# Add your log-likelihood function and optimizer call below
+</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work. You built the Poisson log-likelihood sum on counts and climbed to the MLE peak (5 orders per hour) with optimize().</span><span class="lesson-tryit-fb lesson-tryit-no">Make sure your code calls sum() around dpois(counts, ..., log = TRUE) and uses optimize(..., maximum = TRUE).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Estimate the Poisson order rate MLE for Saturday's 5 hourly counts
+counts &lt;- c(4, 6, 5, 3, 7)
+ll_sat &lt;- function(rate) sum(dpois(counts, lambda = rate, log = TRUE))
+sat_fit &lt;- optimize(ll_sat, interval = c(0.1, 15), maximum = TRUE)
+c(mle_rate = round(sat_fit$maximum, 4), sample_mean = mean(counts))
+#&gt;    mle_rate sample_mean
+#&gt;           5           5</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="17" data-step-type="concept">
+<h2>References</h2>
+
+<ul>
+
+<li>[R Documentation: One-Dimensional Optimization (<code>optimize</code>)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/optimize.html)</li>
+
+<li>[R Documentation: The Binomial Distribution (<code>dbinom</code>)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Binomial.html)</li>
+
+<li>[R Documentation: The Poisson Distribution (<code>dpois</code>)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Poisson.html)</li>
+
+<li><a href="https://online.stat.psu.edu/stat415/lesson/1/1.2">Penn State STAT 415: Maximum Likelihood Estimation</a></li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="18" data-step-type="complete">
+<h2>You can read and find an MLE</h2>
+
+<p>You now know how likelihood flips probability around: hold the observed data fixed, score every candidate parameter, and sum log-likelihoods so large datasets never collapse to zero.</p>
+
+<p>And you can find the peak three ways in R: read it straight off the log-likelihood curve, sweep candidates with <code>which.max()</code>, or climb straight to it with <code>optimize(..., maximum = TRUE)</code>.</p>
 </section>
 
 
@@ -1109,23 +1210,6 @@ round(c(formula = p_hat2_formula, optimise = p_hat2_opt), 4)
   <script src="www/toc.min.js?h=fd37f6da"></script>
   <!-- MathJax Script -->
   
-  <script type="text/x-mathjax-config">
-    MathJax.Hub.Config({
-      tex2jax: {
-        inlineMath: [['$','$'], ['\\(','\\)']],
-        displayMath: [['$$','$$'], ['\\[','\\]']],
-        processEscapes: true,
-        // Never treat R code as math. MathJax v2 skips <pre>/<code> but NOT the
-        // <div class="webr-editor"> code boxes, so `df$col ... fit$index` was being
-        // read as an inline `$...$` math span and mangled. Ignore all WebR code.
-        ignoreClass: "tex2jax_ignore|webr-container|webr-editor|webr-output"
-      }
-    });
-  </script>
-  <script type="text/javascript" async
-    src="https://cdn.jsdelivr.net/npm/mathjax@2/MathJax.js?config=TeX-AMS-MML_HTMLorMML">
-  </script>
-
   <!-- WebR Interactive Code -->
     <script src="www/editor-bundle.min.js?h=d779de1e"></script>
   <script src="www/webr-init.min.js?h=ed8c84a9"></script>

@@ -1,7 +1,7 @@
 ---
 title: "Estimation and the Bootstrap Lesson 1: Estimator Bias, Variance, and MSE"
-description: "Score two competing estimators of a process variance by bias, variance and mean squared error, then sweep the divisor to find the one that minimizes error."
-keywords: "bias, variance, mean squared error, MSE, estimator, maximum likelihood estimator, divisor, degrees of freedom, R"
+description: "Compare variance estimators with divisors n - 1, n, and n + 1 by simulating bias, variance, and MSE in R, and see why n + 1 beats unbiased n - 1 on normal data."
+keywords: "estimator bias, estimator variance, mean squared error, MSE, bias-variance tradeoff, sample variance divisor, n+1 variance estimator, R simulation"
 mathjax: false
 webr: true
 curriculum_id: "4.20.1"
@@ -15,65 +15,62 @@ course_next: "Maximum-Likelihood-from-the-Curve-Up.html"
 course_prev: ""
 lesson_access: "free"
 catalog_blurb: "Why a biased estimator can beat an unbiased one on mean squared error."
+target_minutes: "6"
 ---
 {% raw %}
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="6" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Estimator Bias, Variance, and MSE</h2>
 
-<p>Today let's understand what makes one estimation formula better than another, by scoring both against a true value that we know.</p>
+<img src="www/lesson-scenes/Bias-Variance-and-the-Cost-of-an-Estimator.svg" alt="Bench scale weighing a honey jar beside two smaller sample jars with different fill levels" class="lesson-scene-img">
 
-<p>A quality engineer on a bolt-manufacturing line pulls n = 6 bolts off the line every shift and measures their diameters, in millimeters. When the line is correctly calibrated, those diameters come from a process with a true mean of 10 mm and a true variance of 0.04 square millimeters, a standard deviation of 0.2 mm.</p>
+<p>You bottle small-batch honey targeting 250 grams per jar. Even if the average hits 250 grams, wide spread ruins the batch when jars run too light or too full.</p>
 
-<p>She wants to estimate that variance from one shift's six bolts, using a formula she can trust. She has two formulas to choose from. The first divides the sum of squared deviations from the sample mean by n minus 1, which is 5. This is what R's <code>var()</code> function returns. The second divides the same sum by n, which is 6. This is the maximum likelihood estimator.</p>
-<div class="lesson-widget" data-widget-type="bias-variance-target" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>The widget above shows one way a set of repeated estimates can go wrong: a cluster of shots sitting off to one side of the bullseye, but packed in close together.</p>
+<p>Every hour you weigh just 5 jars to estimate the true batch <strong>variance</strong>. Two questions decide which formula you should trust:</p>
+
+<ul>
+
+<li>How far does the formula miss on average?</li>
+
+<li>How wildly does it jump from sample to sample?</li>
+
+</ul>
+
+<p>You will simulate three competing variance divisors in R and discover which one actually gets closest to the truth.</p>
 </section>
 
-<section class="lesson-step" data-step="2" data-step-type="widget">
-<h2>Picturing bias and variance on a target</h2>
+<section class="lesson-step" data-step="2" data-step-type="concept">
+<h2>One Five-Jar Sample, Three Divisors</h2>
 
-<p>Picture firing an estimator at a true value over and over, one shot for every sample you hand it. Bias is how far the average of all those shots sits from the true value. Variance is how spread out the individual shots are around that average, regardless of where the average lands.</p>
-<div class="lesson-widget" data-widget-type="bias-variance-target" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Drag the bias slider down to 0 and push the variance slider up past 0.7. The shots spread out widely now, but their average still centers on the bullseye: zero bias, but a lot of variance.</p>
+<p>Suppose one hourly check pulls five jars: <code>244</code>, <code>248</code>, <code>250</code>, <code>252</code>, and <code>256</code> grams. Their sample mean is <code>250</code>, so the deviations are <code>-6, -2, 0, 2, 6</code>.</p>
 
-<p>Now push bias back up past 1, and bring variance back down below 0.7. The shots pull back into a tight little cluster, but the cluster sits away from the bullseye again: bias is back, and variance has dropped.</p>
+<p>Square those deviations and add them up: <code>36 + 4 + 0 + 4 + 36 = 80</code>. Every estimator below divides that same sum of squares (<code>sse</code>) by a different number <code>d</code>:</p>
 
-<p>Bias and variance are two separate properties of how an estimator behaves across repeats. An estimator can have either one without the other, or some of both, and knowing one tells you nothing about the value of the other. The dartboard does not use the bolt line's numbers. It lets you see what bias and variance each mean, apart from any particular estimator.</p>
-</section>
+<ul>
 
-<section class="lesson-step" data-step="3" data-step-type="concept">
-<h2>Bias and variance for two competing formulas</h2>
+<li><code>d = n - 1</code> (<code>4</code>): R's <code>var()</code> divisor, unbiased for the true variance.</li>
 
-<p>One shift of six bolts gives you only one estimate from each formula, and one estimate cannot tell you which formula is better. To find out, repeat the shift many times, apply both formulas every time, and see how the estimates behave across all those repeats.</p>
+<li><code>d = n</code> (<code>5</code>): the plug-in divisor, matching the population variance formula.</li>
 
-<p>So simulate 50000 shifts of six bolts each, all drawn from the true process with mean 10 mm and variance 0.04 square millimeters, and score both formulas against that true variance. A real quality engineer never sees the true variance directly. The simulation does, and that is why it can settle the question.</p>
+<li><code>d = n + 1</code> (<code>6</code>): divides by one more than the sample size.</li>
+
+</ul>
+
+<p>Run all three formulas on this single batch in interactive R:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Simulate 50000 shifts of n = 6 bolt diameters from a process with true variance 0.04
-set.seed(42)
-n &lt;- 6
-nsim &lt;- 50000
-true_var &lt;- 0.04
-samples &lt;- matrix(rnorm(nsim * n, mean = 10, sd = 0.2), nrow = nsim, ncol = n)
-
-# Each sample's sum of squared deviations from its own mean
-sample_means &lt;- rowMeans(samples)
-ss &lt;- rowSums((samples - sample_means)^2)
-
-# Two competing estimators of the true variance, built from the same ss
-s2_unbiased &lt;- ss / (n - 1)
-s2_mle &lt;- ss / n
-
-round(c(mean = mean(s2_unbiased), bias = mean(s2_unbiased) - true_var, variance = var(s2_unbiased)), 6)
-#&gt;     mean     bias variance 
-#&gt; 0.040111 0.000111 0.000649 
-round(c(mean = mean(s2_mle), bias = mean(s2_mle) - true_var, variance = var(s2_mle)), 6)
-#&gt;      mean      bias  variance 
-#&gt;  0.033426 -0.006574  0.000451 </div>
+    <div class="webr-editor" data-language="r"># Compare three variance divisors on one five-jar honey batch
+jars &lt;- c(244, 248, 250, 252, 256)
+n &lt;- length(jars)
+sse &lt;- sum((jars - mean(jars))^2)
+c(mean = mean(jars), sse = sse, d4 = sse / (n - 1), d5 = sse / n, d6 = sse / (n + 1))
+#&gt;      mean       sse        d4        d5        d6
+#&gt; 250.00000  80.00000  20.00000  16.00000  13.33333</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -83,52 +80,100 @@ round(c(mean = mean(s2_mle), bias = mean(s2_mle) - true_var, variance = var(s2_m
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Across the 50000 simulated shifts, the first formula, divide by 5, averages 0.040111. That average sits just 0.000111 above the true variance of 0.04. The bias is close enough to zero that you can call this formula unbiased. Its variance across those 50000 estimates is 0.000649, which measures how far any one shift's estimate wanders from the average.</p>
+<p>From the exact same five jars, <code>d = 4</code> estimates variance as <code>20</code>, <code>d = 5</code> gives <code>16</code>, and <code>d = 6</code> gives <code>13.33</code>.</p>
 
-<p>The second formula, divide by 6, averages 0.033426, which is 0.006574 below the true variance. That gap is a real, measurable bias, not simulation noise. But this formula's variance is only 0.000451, tighter than the first formula's 0.000649.</p>
+<p>One sample cannot pick a winner. A lucky draw can flatter any divisor, so we repeat the five-jar draw 10,000 times.</p>
+</section>
 
-<p>When you call <code>var()</code> on a single sample in R, you are using the first formula: the sum of squared deviations divided by n minus 1. That is why R's default variance estimator is unbiased.</p>
+<section class="lesson-step" data-step="3" data-step-type="widget">
+<h2>Scoring an Estimator with MSE</h2>
+
+<p>Before running the honey-jar simulation, picture how repeated estimates miss any fixed target (using unitless target 0 here):</p>
+
+<ul>
+
+<li><strong>Bias</strong>: the average estimate minus the true value.</li>
+
+<li><strong>Variance</strong>: how widely estimates scatter around their own average (of the estimates themselves, not the jar weights).</li>
+
+<li><strong>Mean squared error (MSE)</strong>: <code>bias^2 + variance</code>, the average squared miss from the truth.</li>
+
+</ul>
+
+<p>Each red dot below is one estimate; the dashed line is <strong>bias</strong>, and the dot spread is <strong>variance</strong>.</p>
+<div class="lesson-widget" data-widget-type="bias-variance-target" data-widget-config='{"bias":0,"variance":0.64}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Try three slider settings (the readout measures the 12 plotted dots directly, so its numbers sit close to, not exactly on, your sliders):</p>
+
+<ul>
+
+<li>Start at <code>bias = 0.00, variance = 0.64</code>: <code>bias^2 0.00 + variance 0.54 = MSE 0.54</code>.</li>
+
+<li>Slide to <code>bias = 0.40, variance = 0.30</code>: <code>bias^2 0.18 + variance 0.25 = MSE 0.43</code>.</li>
+
+<li>Slide to <code>bias = 0.80, variance = 0.10</code>: <code>bias^2 0.67 + variance 0.08 = MSE 0.75</code>.</li>
+
+</ul>
+
+<p>A little bias lowered MSE from <code>0.54</code> to <code>0.43</code> because variance dropped faster than <code>bias^2</code> grew. Past that point, squared bias took over.</p>
 </section>
 
 <section class="lesson-step" data-step="4" data-step-type="quiz" data-gate="1">
-<h2>Quick check: reading bias and variance apart</h2>
+<h2>Predict the Winner at n = 5</h2>
 
-<p>You just computed both of the bolt line's formulas. Divide by 5 averaged 0.040111 (bias 0.000111, variance 0.000649) and divide by 6 averaged 0.033426 (bias -0.006574, variance 0.000451). Which estimator sits almost exactly on the true variance, and which one gives estimates that cluster more tightly around an average that is slightly wrong?</p>
+<p>Suppose true jar weights follow a normal curve with mean <code>250</code> and variance <code>16</code> (<code>sd = 4</code>). You draw 10,000 five-jar batches and divide <code>sse</code> by <code>4</code>, <code>5</code>, or <code>6</code>.</p>
 <section class="exercise" data-exercise-id="Bias-Variance-and-the-Cost-of-an-Estimator-step4" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Divide by 5 sits almost exactly on the true variance, since its bias is only 0.000111. Divide by 6 clusters more tightly around its own average, since its variance, 0.000451, is the smaller of the two, even though that average sits below the truth.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Divide by 6 sits almost exactly on the true variance, and divide by 5 clusters more tightly around its own average.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Divide by 6, since its variance, 0.000451, is smaller than divide by 5's, 0.000649, meaning divide by 6 must also be the one with less bias.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. A small bias means the average is close to the truth. A small variance means the estimates cluster tightly. These are two different properties, and the two formulas split them: divide by 5 wins on bias, and divide by 6 wins on variance.</div><div class="lesson-qfb lesson-qfb-no">A smaller variance does not mean a smaller bias. Divide by 6 does have the smaller variance, 0.000451 against 0.000649, but its bias, -0.006574, is far larger in size than divide by 5's 0.000111. Variance measures the spread of the estimates around their average. Bias measures how far that average sits from the truth. The two can move in opposite directions, as they do here.</div></div>
+<div class="lesson-predict" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Zero bias makes bias^2 equal to 0, yet it does not control the estimator's variance.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Remember how MSE slid from 0.54 down to 0.43 when spread shrank faster than bias squared grew.</div></div></div><pre class="lesson-predict-code"><code>sse &lt;- replicate(10000, { x &lt;- rnorm(5, 250, 4); sum((x - mean(x))^2) })
+# Compare MSE of sse/4, sse/5, and sse/6 against true_var = 16</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">d = 4 (n - 1), because it has zero bias</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">d = 5 (n), because it divides by the sample size</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">d = 6 (n + 1), because it trades bias for lower variance</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Yes! Bias adds a modest squared term while the larger divisor cuts variance sharply, letting d = 6 win on MSE.</div><div class="lesson-qfb lesson-qfb-no">Think about the target you just moved: can a small downward bias shrink spread enough to beat zero bias on MSE?</div></div>
 </section>
 </section>
 
 <section class="lesson-step" data-step="5" data-step-type="concept">
-<h2>Mean squared error: combining bias and variance into one number</h2>
+<h2>Running 10,000 Five-Jar Batches</h2>
 
-<p>Divide by 5 wins on bias and divide by 6 wins on variance, so neither formula is a clean winner yet. Bias and variance are two separate scores, and to compare the formulas you need to combine them into one number. That number is mean squared error, MSE, and it is just bias squared plus variance.</p>
+<p>Let's simulate 10,000 five-jar batches (<code>n = 5</code>, <code>true_var = 16</code>). We use <code>mean((est - mean(est))^2)</code> instead of <code>var(est)</code> (dividing by <code>10,000</code>, not <code>9,999</code>) so <code>bias^2 + var</code> matches <code>mse</code> identically (up to rounding).</p>
 
-<p>You can also define MSE more directly: take the squared gap between each estimate and the true variance, then average it across all 50000 simulated estimates. Both definitions measure the same thing, so they should agree. The code below checks that they do.</p>
+<ul>
+
+<li><code>set.seed(101)</code>: reproducible randomness so your numbers match below.</li>
+
+<li><code>sapply(c(4, 5, 6), function(d) ...)</code>: repeats the calculation for each divisor <code>d</code>.</li>
+
+<li><code>colnames()</code>: labels columns.</li>
+
+<li><code>round(..., 2)</code>: keeps 2 decimals.</li>
+
+</ul>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Two routes to mean squared error for both estimators: the decomposition and the direct average
-bias_unbiased &lt;- mean(s2_unbiased) - true_var
-variance_unbiased &lt;- var(s2_unbiased)
-mse_unbiased_decomposition &lt;- bias_unbiased^2 + variance_unbiased
-mse_unbiased_direct &lt;- mean((s2_unbiased - true_var)^2)
+    <div class="webr-editor" data-language="r"># Simulate 10,000 five-jar batches and score d = 4, 5, and 6
+set.seed(101)
+n &lt;- 5
+true_var &lt;- 16
+sse &lt;- replicate(10000, {
+  x &lt;- rnorm(n, mean = 250, sd = sqrt(true_var))
+  sum((x - mean(x))^2)
+})
 
-bias_mle &lt;- mean(s2_mle) - true_var
-variance_mle &lt;- var(s2_mle)
-mse_mle_decomposition &lt;- bias_mle^2 + variance_mle
-mse_mle_direct &lt;- mean((s2_mle - true_var)^2)
-
-round(c(decomposition = mse_unbiased_decomposition, direct = mse_unbiased_direct), 7)
-#&gt; decomposition        direct 
-#&gt;     0.0006489     0.0006489 
-round(c(decomposition = mse_mle_decomposition, direct = mse_mle_direct), 7)
-#&gt; decomposition        direct 
-#&gt;     0.0004938     0.0004938 </div>
+scores &lt;- sapply(c(4, 5, 6), function(d) {
+  est &lt;- sse / d
+  bias &lt;- mean(est) - true_var
+  var_est &lt;- mean((est - mean(est))^2)
+  c(avg = mean(est), bias = bias, bias2 = bias^2, var = var_est, mse = mean((est - true_var)^2))
+})
+colnames(scores) &lt;- c(&quot;d=4 (n-1)&quot;, &quot;d=5 (n)&quot;, &quot;d=6 (n+1)&quot;)
+round(scores, 2)
+#&gt;       d=4 (n-1) d=5 (n) d=6 (n+1)
+#&gt; avg       15.93   12.75     10.62
+#&gt; bias      -0.07   -3.25     -5.38
+#&gt; bias2      0.00   10.59     28.93
+#&gt; var      124.86   79.91     55.50
+#&gt; mse      124.87   90.50     84.42</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -138,77 +183,69 @@ round(c(decomposition = mse_mle_decomposition, direct = mse_mle_direct), 7)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Both routes give the same two numbers. Whether you add bias squared to variance or average the squared gap directly, MSE is 0.0006489 for divide by 5 and 0.0004938 for divide by 6.</p>
+<p>Unbiased <code>d = 4</code> averages <code>15.93</code>, right beside <code>16</code>, yet carries an MSE of <code>124.87</code>. Plug-in <code>d = 5</code> averages <code>12.75</code> and cuts MSE to <code>90.50</code>.</p>
 
-<p>Divide by 6 carries a real bias, yet its MSE is about 24% lower than divide by 5's. The formula most statistics courses teach you to prefer does not score best here.</p>
+<p>Dividing by <code>d = 6</code> undershoots by <code>-5.38</code> on average (<code>avg 10.62</code>, <code>bias^2 = 28.93</code>). Even so, its variance plunges from <code>124.86</code> to <code>55.50</code>, dropping MSE to <code>84.42</code>.</p>
 </section>
 
 <section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>Why a biased estimator can have lower MSE: the arithmetic</h2>
+<h2>Why Unbiased Estimates Miss So Far</h2>
 
-<p>Line up the four numbers for each formula, and you can see that the trade is plain arithmetic, not a trick.</p>
+<p>Why does <code>d = 4</code> lose so badly on MSE when its average lands right on <code>16</code>? Look at the exact sampling densities for both estimators:</p>
 
-<table class="table table-striped">
-<thead>
-<tr>
-<th>Formula</th>
-<th>Bias</th>
-<th>Bias squared</th>
-<th>Variance</th>
-<th>MSE</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Divide by 5</td>
-<td>0.000111</td>
-<td>effectively zero</td>
-<td>0.000649</td>
-<td>0.000649</td>
-</tr>
-<tr>
-<td>Divide by 6</td>
-<td>-0.006574</td>
-<td>0.0000432</td>
-<td>0.000451</td>
-<td>0.000494</td>
-</tr>
-</tbody>
-</table>
+<img src="www/lesson-diagrams/Bias-Variance-and-the-Cost-of-an-Estimator/sampling-distributions-d4-d6.svg" alt="Exact sampling densities comparing d=4 and d=6 variance estimators for n=5 normal data with true variance 16" class="lesson-diagram">
 
-<p>Dividing by 6 instead of 5 cuts variance from 0.000649 to 0.000451, a drop of 0.000198, about 31% less. The same change of divisor pulls the average estimate further from the truth, so bias grows in size from 0.000111 to 0.006574. But MSE uses the bias squared, and squaring shrinks that number enormously: 0.006574 squared is only 0.0000432. That cost is a little over a fifth of the 0.000198 drop in variance that the bias bought.</p>
+<p>Variance cannot drop below <code>0</code>, yet extreme jars push estimates past <code>32</code>. Because MSE squares every miss, an estimate of <code>46</code> (<code>30</code> above <code>16</code>) hurts nine times more than an estimate of <code>6</code> (<code>10</code> below <code>16</code>).</p>
 
-<p>MSE adds bias squared to variance the same way whether an estimator is biased or not. When a small bias buys a much bigger cut in variance, as it does here, the biased estimator ends up with the lower MSE. An unbiased estimator has no protection against losing this trade. MSE counts what each estimator costs, and here the unbiased one costs more.</p>
+<p>Dividing by <code>6</code> scales every guess down by <code>4/6</code> (two-thirds). That lowers the average to <code>10.7</code>, while cutting estimates above <code>32</code> from <code>9.2%</code> of batches down to just <code>1.7%</code>.</p>
 </section>
 
-<section class="lesson-step" data-step="7" data-step-type="widget">
-<h2>Sliding the divisor: the full bias-variance curve</h2>
+<section class="lesson-step" data-step="7" data-step-type="quiz" data-gate="1">
+<h2>Match Each Divisor to Its Tradeoff</h2>
 
-<p>You are not limited to dividing by 5 or 6. You can divide the same sum of squared deviations by any other number. So sweep the divisor from 4 to 10 and score bias, variance and MSE at each one, using the same 50000 simulated shifts.</p>
+<p>Link each divisor to its simulated behavior across the 10,000 five-jar batches (true variance <code>16</code>).</p>
+<section class="exercise" data-exercise-id="Bias-Variance-and-the-Cost-of-an-Estimator-step7" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each divisor to its result at n = 5:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Check which divisor averages right next to 16 and which gives the smallest MSE row.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>d = n - 1 (4)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>d = n (5)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>d = n + 1 (6)</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Zero bias, highest variance (MSE 124.87)</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Plug-in divisor, modest bias (MSE 90.50)</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Largest downward bias, lowest MSE (84.42)</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Exact match! Each step up from 4 to 6 adds downward bias while shrinking variance enough to lower MSE.</div><div class="lesson-qfb lesson-qfb-no">Compare the simulation rows again: d = 4 centers on 16, d = 5 sits in the middle, and d = 6 wins on MSE.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>Sweeping the Divisor from 3 to 9</h2>
+
+<p>Bigger divisors do not keep winning forever. Let's sweep <code>d</code> from <code>3</code> to <code>9</code> on the same 10,000 five-jar batches; <code>t()</code> flips rows and columns so each divisor gets its own row:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Sweep the divisor from 4 to 10 and score bias, variance and MSE at each one
-divisors &lt;- 4:10
-sweep_results &lt;- data.frame(
-  divisor = divisors,
-  bias = sapply(divisors, function(d) mean(ss / d) - true_var),
-  variance = sapply(divisors, function(d) var(ss / d)),
-  mse = sapply(divisors, function(d) (mean(ss / d) - true_var)^2 + var(ss / d))
-)
-sweep_results$bias &lt;- round(sweep_results$bias, 6)
-sweep_results$variance &lt;- round(sweep_results$variance, 6)
-sweep_results$mse &lt;- round(sweep_results$mse, 6)
-print(sweep_results, row.names = FALSE)
-#&gt;  divisor      bias variance      mse
-#&gt;        4  0.010139 0.001014 0.001117
-#&gt;        5  0.000111 0.000649 0.000649
-#&gt;        6 -0.006574 0.000451 0.000494
-#&gt;        7 -0.011349 0.000331 0.000460
-#&gt;        8 -0.014931 0.000253 0.000476
-#&gt;        9 -0.017716 0.000200 0.000514
-#&gt;       10 -0.019944 0.000162 0.000560</div>
+    <div class="webr-editor" data-language="r"># Sweep divisor d from 3 to 9 on the same 10,000 simulated batches
+set.seed(101)
+n &lt;- 5
+true_var &lt;- 16
+sse &lt;- replicate(10000, {
+  x &lt;- rnorm(n, mean = 250, sd = sqrt(true_var))
+  sum((x - mean(x))^2)
+})
+
+ds &lt;- 3:9
+sweep &lt;- t(sapply(ds, function(d) {
+  est &lt;- sse / d
+  b &lt;- mean(est) - true_var
+  v &lt;- mean((est - mean(est))^2)
+  c(d = d, bias2 = b^2, var = v, mse = mean((est - true_var)^2))
+}))
+round(sweep, 2)
+#&gt;      d bias2    var    mse
+#&gt; [1,] 3 27.49 221.98 249.47
+#&gt; [2,] 4  0.00 124.86 124.87
+#&gt; [3,] 5 10.59  79.91  90.50
+#&gt; [4,] 6 28.93  55.50  84.42
+#&gt; [5,] 7 47.55  40.77  88.33
+#&gt; [6,] 8 64.54  31.22  95.76
+#&gt; [7,] 9 79.55  24.66 104.21</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -218,74 +255,156 @@ print(sweep_results, row.names = FALSE)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Read down the bias column and it only gets more negative: a bigger divisor always pulls the estimate down further below the truth. Read down the variance column and it only gets smaller: a bigger divisor always shrinks the spread. Those two columns move in opposite directions the whole way down.</p>
+<p>Stacking <code>bias^2</code> (ochre) beneath <code>var</code> (slate) makes the U-shape unmistakable:</p>
 
-<p>MSE, the last column, does neither. It falls from 0.001117 at divisor 4 to a low of 0.000460 at divisor 7, then climbs back up to 0.000560 at divisor 10. Divisor 7 is n plus 1, one more than even the maximum likelihood estimator's divisor of 6. The MSE at divisor 7 beats both of the named formulas from earlier, even though the bias there, -0.011349, is larger in size than either named formula's bias.</p>
+<img src="www/lesson-diagrams/Bias-Variance-and-the-Cost-of-an-Estimator/divisor-tradeoff-n5.svg" alt="Stacked bar chart showing Bias squared plus Variance equals MSE across divisors 3 to 9 for n equal to 5, highlighting d=6 as lowest at 84.4" class="lesson-diagram">
 
-<p>You get the same U shape whenever an error trades off two pieces that move in opposite directions. The widget below does not use the bolt line's numbers. It plots a different, more familiar version of the same trade: a model's error on data it has not seen, as you let the model get more flexible.</p>
-<div class="lesson-widget" data-widget-type="bias-variance" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Step the slider across and watch the two errors. The error on data the model has already seen keeps falling as the model fits that data better and better. The error on unseen data falls for a while, then climbs back up. The slider's numbers belong to that other example, not to the bolt line, but its shape matches the MSE column you just traced from divisor 4 through 10 for the bolt line's variance.</p>
+<p>From <code>d = 4</code> to <code>d = 6</code>, variance falls by <code>69.36</code> while <code>bias^2</code> climbs by only <code>28.93</code>. At <code>d = 7</code>, squared bias grows faster than variance shrinks, so MSE rises to <code>88.33</code>.</p>
+
+<p>At <code>n = 5</code>, switching from <code>d = 4</code> to <code>d = 6</code> lowers MSE by <code>32.4%</code>.</p>
 </section>
 
-<section class="lesson-step" data-step="8" data-step-type="tryit" data-gate="1">
-<h2>Your turn: score the divisor with the lowest MSE</h2>
+<section class="lesson-step" data-step="9" data-step-type="tryit" data-gate="1">
+<h2>Try It: Compare Divisors at n = 10</h2>
 
-<p><code>ss</code> still holds every simulated shift's sum of squared deviations. Divide <code>ss</code> by 7 instead of 5 or 6, as the sweep above did. Then score the bias, variance and MSE of this estimator exactly the way you scored divide by 5 and divide by 6 earlier.</p>
-<section class="exercise" data-exercise-id="Bias-Variance-and-the-Cost-of-an-Estimator-step8" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="ss\s*/\s*7\b"><textarea class="lesson-tryit-input" spellcheck="false"># ss already holds each simulated shift's sum of squared deviations.
-# Divide it by 7 to build a third estimator, s2_d7, then compute:
-#   bias_d7 &lt;- mean(s2_d7) - true_var
-#   variance_d7 &lt;- var(s2_d7)
-#   mse_d7 &lt;- bias_d7^2 + variance_d7
-# Four lines. Press Check when you have them.</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: bias -0.011349, variance 0.000331, MSE 0.000460. That matches the low point of the divisor sweep above. Divisor 7 beats both divide by 5 and divide by 6 on MSE, even though its bias is the largest of the three.</span><span class="lesson-tryit-fb lesson-tryit-no">Build a third estimator the same way divide by 5 and divide by 6 were built two steps back, dividing ss by 7 this time: s2_d7 <- ss / 7. Then score it with the same three lines used for the other two estimators.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Divide each sample's sum of squared deviations by 7 and score the result the same way
-s2_d7 &lt;- ss / 7
-bias_d7 &lt;- mean(s2_d7) - true_var
-variance_d7 &lt;- var(s2_d7)
-mse_d7 &lt;- bias_d7^2 + variance_d7
-round(c(bias = bias_d7, variance = variance_d7, mse = mse_d7), 6)
-#&gt;      bias  variance       mse 
-#&gt; -0.011349  0.000331  0.000460 </code></pre></details></div>
+<p>At <code>n = 5</code>, <code>d = 6</code> beat <code>d = 4</code> by <code>32.4%</code> on MSE. Now simulate 10,000 ten-jar batches (<code>n = 10</code>, <code>true_var = 16</code>).</p>
+
+<p>Compute the <strong>MSE</strong> for <code>d = 9</code>, <code>10</code>, and <code>11</code> using <code>sapply()</code> and <code>mean()</code> (or three separate <code>mean()</code> lines), and check which divisor wins.</p>
+<section class="exercise" data-exercise-id="Bias-Variance-and-the-Cost-of-an-Estimator-step9" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="(?:\b(?:sapply|vapply|lapply|for|map_dbl)\s*[(](?=[\s\S]*\bsse\s*/\s*[A-Za-z.][\w.]*)(?=[\s\S]*(?:\bmean\s*[(]\s*[(]|\bmean\s*[(]\s*[A-Za-z.][\w.]*\s*(?:\^|\*\*)\s*2))(?=[\s\S]*(?:-\s*(?:true_var|16\b)|(?:\btrue_var\b|\b16\b)\s*-))(?=[\s\S]*(?:\^|\*\*)\s*2)|(?=[\s\S]*\bmean\s*[(]\s*[(]\s*(?:sse\s*/\s*9\b\s*-\s*(?:true_var|16\b)|(?:true_var|16\b)\s*-\s*sse\s*/\s*9\b)\s*[)]\s*(?:\^|\*\*)\s*2)(?=[\s\S]*\bmean\s*[(]\s*[(]\s*(?:sse\s*/\s*10\b\s*-\s*(?:true_var|16\b)|(?:true_var|16\b)\s*-\s*sse\s*/\s*10\b)\s*[)]\s*(?:\^|\*\*)\s*2)(?=[\s\S]*\bmean\s*[(]\s*[(]\s*(?:sse\s*/\s*11\b\s*-\s*(?:true_var|16\b)|(?:true_var|16\b)\s*-\s*sse\s*/\s*11\b)\s*[)]\s*(?:\^|\*\*)\s*2))"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Inside sapply(ds, function(d) ...), each estimate vector is sse / d.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Subtract true_var from sse / d, square the result, and wrap it in mean().</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compare MSE for d = 9, 10, and 11 on 10,000 ten-jar batches
+set.seed(101)
+n &lt;- 10
+true_var &lt;- 16
+sse &lt;- replicate(10000, {
+  x &lt;- rnorm(n, mean = 250, sd = 4)
+  sum((x - mean(x))^2)
+})
+ds &lt;- c(9, 10, 11)
+# Compute the MSE for each divisor in ds below</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work! At n = 10, d = 11 (n + 1) wins again: MSE drops from 55.16 at d = 9 to 46.06 at d = 11.</span><span class="lesson-tryit-fb lesson-tryit-no">Divide sse by each divisor in ds, subtract true_var, square the errors, and take the mean() across all 10,000 batches.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compare variance divisors d = 9, 10, and 11 at n = 10
+set.seed(101)
+n &lt;- 10
+true_var &lt;- 16
+sse &lt;- replicate(10000, {
+  x &lt;- rnorm(n, mean = 250, sd = 4)
+  sum((x - mean(x))^2)
+})
+ds &lt;- c(9, 10, 11)
+mses &lt;- sapply(ds, function(d) mean((sse / d - true_var)^2))
+names(mses) &lt;- c(&quot;d=9&quot;, &quot;d=10&quot;, &quot;d=11&quot;)
+round(mses, 2)
+#&gt;   d=9  d=10  d=11
+#&gt; 55.16 47.65 46.06</code></pre></details></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="9" data-step-type="quiz" data-gate="1">
-<h2>Quick check: what MSE actually measures</h2>
+<section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
+<h2>Estimate the Gain at n = 25</h2>
 
-<p>Here is an unrelated estimation problem. Estimator P is unbiased: bias 0, variance 0.12. Estimator Q is biased: bias 0.25, variance 0.05. Which one has the lower mean squared error?</p>
-<section class="exercise" data-exercise-id="Bias-Variance-and-the-Cost-of-an-Estimator-step9" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Estimator Q. Its bias squared, 0.0625, plus its variance, 0.05, comes to 0.1125, below estimator P's MSE of 0.12, even though Q carries a real bias and P does not.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Estimator P, because an unbiased estimator is always the safer choice, whatever its variance turns out to be.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Estimator Q, because an estimator with the smaller variance always has the lower MSE, no matter what its bias is.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. 0.25 squared is 0.0625, and 0.0625 plus 0.05 is 0.1125, below P's 0.12. Zero bias does not make P the automatic winner. MSE adds up both costs, and here Q's small bias cost less than the variance it saved.</div><div class="lesson-qfb lesson-qfb-no">Q does have the lower MSE here, 0.1125 against 0.12, but not because smaller variance always wins. MSE is bias squared plus variance, and a large enough bias can still outweigh the advantage of a small variance. Q's bias does not do that here, since 0.25 squared is only 0.0625. Check both numbers every time, because neither one decides the result alone.</div></div>
+<p>At <code>n = 5</code>, <code>d = n + 1</code> trimmed MSE by <code>32.4%</code>, and at <code>n = 10</code>, by <code>16.5%</code>. Now suppose you weigh <code>25</code> jars per batch instead.</p>
+<section class="exercise" data-exercise-id="Bias-Variance-and-the-Cost-of-an-Estimator-step10" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-slider" data-min="0" data-max="40" data-step="1" data-answer="7" data-tol="4" data-unit="%"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Roughly what percent lower is MSE at d = 26 than at d = 24?</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">25%</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> At n = 5, 4 and 6 sit far apart proportionally. At n = 25, 24 and 26 differ by less than 10%.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> The exact normal-data MSE reduction from n - 1 to n + 1 is 2 / (n + 1).</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0" max="40" step="1" value="25"><div class="lesson-slider-ticks"><span>0%</span><span>40%</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on! At n = 25, the theoretical gap shrinks to 2 / (n + 1) = 7.7%, and our simulation lands near 6.6%.</div><div class="lesson-qfb lesson-qfb-no">Look at how close 24 and 26 are relative to 4 and 6: the MSE advantage shrinks sharply as n grows.</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="10" data-step-type="concept">
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>Check the Gap at n = 25</h2>
+
+<p>Run the same 10,000-batch simulation at <code>n = 25</code> (<code>names()</code> labels each MSE) to verify that MSE drop in R:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compare d = 24, 25, and 26 when each batch has 25 honey jars
+set.seed(101)
+n &lt;- 25
+true_var &lt;- 16
+sse25 &lt;- replicate(10000, {
+  x &lt;- rnorm(n, mean = 250, sd = sqrt(true_var))
+  sum((x - mean(x))^2)
+})
+
+ds25 &lt;- c(24, 25, 26)
+mse25 &lt;- sapply(ds25, function(d) mean((sse25 / d - true_var)^2))
+pct_drop &lt;- round(100 * (mse25[1] - mse25[3]) / mse25[1], 1)
+names(mse25) &lt;- c(&quot;d=24&quot;, &quot;d=25&quot;, &quot;d=26&quot;)
+round(mse25, 2)
+#&gt;  d=24  d=25  d=26
+#&gt; 20.77 19.65 19.39
+pct_drop
+#&gt; [1] 6.6</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>At <code>n = 25</code>, MSE drops from <code>20.77</code> at <code>d = 24</code> to <code>19.65</code> at <code>d = 25</code> and <code>19.39</code> at <code>d = 26</code>, a <code>6.6%</code> reduction.</p>
+
+<p>For normal data, <code>d = n + 1</code> always beats <code>d = n - 1</code> on MSE, shrinking it by exactly <code>2 / (n + 1)</code> in theory.</p>
+
+<ul>
+
+<li>At <code>n = 5</code>, <code>2 / 6</code> is <code>33.3%</code> (simulation: <code>32.4%</code>).</li>
+
+<li>At <code>n = 10</code>, <code>2 / 11</code> is <code>18.2%</code> (simulation: <code>16.5%</code>).</li>
+
+<li>At <code>n = 25</code>, <code>2 / 26</code> is <code>7.7%</code> (simulation: <code>6.6%</code>).</li>
+
+</ul>
+
+<p>As samples grow large, the three divisors nearly agree. When samples are tiny, the divisor choice shifts error substantially.</p>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="quiz" data-gate="1">
+<h2>Lock In the Bias-Variance Rule</h2>
+
+<p>Fill the three blanks to capture the exact normal-data result.</p>
+<section class="exercise" data-exercise-id="Bias-Variance-and-the-Cost-of-an-Estimator-step12" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-fill"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Remember which divisor matches R's built-in var() function, and which has the shortest bar in the stacked bar chart.</div></div></div><div class="lesson-fill-sent">On normal data, dividing by <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="n - 1">___</button> gives zero bias, while dividing by <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="n + 1">___</button> minimizes MSE because it cuts <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="variance">___</button> faster than squared bias grows.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="n - 1">n - 1</button><button type="button" class="lesson-chip" data-chip="1" data-val="n + 1">n + 1</button><button type="button" class="lesson-chip" data-chip="2" data-val="variance">variance</button><button type="button" class="lesson-chip" data-chip="3" data-val="n">n</button><button type="button" class="lesson-chip" data-chip="4" data-val="sample size">sample size</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Locked in! Zero bias comes from n - 1, while n + 1 shrinks variance enough to achieve the lowest MSE.</div><div class="lesson-qfb lesson-qfb-no">Check the sweep table: n - 1 zeros out bias, and n + 1 minimizes MSE by trimming variance.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="quiz" data-gate="1">
+<h2>Check Your Reasoning</h2>
+
+<p>A teammate rejects <code>d = n + 1</code>, saying: "It underestimates variance on average, so it must be worse than <code>var()</code>." Which reply holds up?</p>
+<section class="exercise" data-exercise-id="Bias-Variance-and-the-Cost-of-an-Estimator-step13" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Remember our n = 5 and n = 10 results: did the gain from n + 1 get bigger or smaller when n grew?</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">d = n + 1 is worse because zero bias guarantees the lowest MSE.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">d = n + 1 trims extreme high estimates enough that average squared error drops below var().</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">d = n + 1 only beats var() once the sample size exceeds 25.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right! Lower variance outweighs the downward bias, so d = n + 1 beats var() on MSE for normal data at every sample size.</div><div class="lesson-qfb lesson-qfb-no">Look back at the sampling density and MSE bars: unbiasedness fixes only the average, not the size of extreme squared misses.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="concept">
 <h2>References</h2>
 
 <ul>
 
-<li><a href="https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036">Casella, G. and Berger, R. L., <em>Statistical Inference</em> (2nd ed., Duxbury/Chapman and Hall), bias, variance and mean squared error for competing estimators of a normal variance</a></li>
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/cor.html">R stats::var() documentation</a> - How R computes sample variance with divisor <code>n - 1</code>.</li>
 
-<li>Rice, J. A. (2007). <em>Mathematical Statistics and Data Analysis</em> (3rd ed.). Duxbury. The worked comparison of variance estimators by mean squared error.</li>
+<li><a href="https://online.stat.psu.edu/stat415/">Penn State STAT 415: Introduction to Mathematical Statistics</a> - Point estimator bias, variance, and the MSE decomposition.</li>
 
-<li><a href="https://doi.org/10.1007/978-0-387-21736-9">Wasserman, L., <em>All of Statistics</em> (Springer, 2004), the chapter on point estimation and the bias-variance-MSE framework used throughout this lesson</a></li>
+<li><a href="https://en.wikipedia.org/wiki/Mean_squared_error">Mean squared error (Wikipedia)</a> - Derivation showing why divisor <code>n + 1</code> minimizes variance MSE for normal data.</li>
 
-<li><a href="https://en.wikipedia.org/wiki/Bias_of_an_estimator">Wikipedia, "Bias of an estimator"</a>, the minimum-MSE divisor result for estimating a normal variance.</li>
-
-<li><a href="https://en.wikipedia.org/wiki/Mean_squared_error">Wikipedia, "Mean squared error"</a>, the bias-variance decomposition of MSE.</li>
+<li><a href="https://en.wikipedia.org/wiki/Bessel%27s_correction">Bessel's correction (Wikipedia)</a> - Why dividing by <code>n - 1</code> makes sample variance unbiased.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="11" data-step-type="complete">
-<h2>What this trade-off means for every estimator you build next</h2>
+<section class="lesson-step" data-step="15" data-step-type="complete">
+<h2>You Can Weigh Bias Against Variance</h2>
 
-<p>Most people are taught to divide by n minus 1 by default, but that formula did not have the lowest MSE on the bolt line's variance. Divide by 6 beat it, and divide by 7 beat them both, trading a bigger bias for an even bigger cut in variance.</p>
+<p>You simulated competing variance estimators (<code>d = n - 1</code>, <code>n</code>, and <code>n + 1</code>) across thousands of honey-jar batches and decomposed their error into <code>bias^2 + variance</code>.</p>
 
-<p>Picture the dartboard once more. A tight cluster of shots off the bullseye is bias without much variance. A wide scatter centered on the bullseye is variance without much bias. Divide by 5's error on the bolt line was almost entirely variance: 0.000649, against a bias squared too small to matter. Divide by 6's error was 0.0000432 of bias squared plus 0.000451 of variance. That dart looks worse but scores better.</p>
+<p>You saw why unbiased <code>n - 1</code> can lose sharply on small normal samples, why <code>n + 1</code> minimizes MSE, and why that relative MSE reduction equals <code>2 / (n + 1)</code>, shrinking toward zero as <code>n</code> grows.</p>
 
-<p>Being unbiased is not the same as being good. Mean squared error is the number that settles which estimator wins, and it counts bias and variance on exactly equal terms.</p>
+<p>Next up in this course, you will derive where classic plug-in estimators come from by climbing a likelihood curve.</p>
 </section>
 
 {% endraw %}
