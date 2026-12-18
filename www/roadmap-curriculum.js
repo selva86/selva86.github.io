@@ -160,7 +160,7 @@
     ],
     researcher: [
       S(1, true, 'Probability, Distributions, and Sampling', 'Reason about uncertainty from first principles.',
-        ['Random Variables, Expectation, and Variance','Normal, t, Chi-Squared, and F Distributions','Binomial and Poisson Distributions','The Central Limit Theorem','Sampling Distributions of Statistics','Point Estimates and Standard Errors','Bootstrap Confidence Intervals'],
+        ['Random Variables, Expectation, and Variance','Normal and t Distributions','Chi-Squared and F Distributions','Binomial and Poisson Distributions','The Central Limit Theorem','Sampling Distributions of Statistics','Point Estimates and Standard Errors','Bootstrap Confidence Intervals'],
         'Probability exercises', 'distribution playground'),
       S(2, false, 'Point Estimation and Resampling', 'Estimate parameters and quantify their uncertainty.',
         ['Estimator Bias, Variance, and MSE','Maximum Likelihood Estimation','The Method of Moments','Fisher Information and the Cramer-Rao Bound','Percentile vs. BCa Bootstrap Intervals','The Jackknife and Leave-One-Out Error','The Delta Method for Transformed Estimates'],

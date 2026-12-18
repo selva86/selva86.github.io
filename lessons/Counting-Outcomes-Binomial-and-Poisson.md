@@ -1,5 +1,5 @@
 ---
-title: "Probability and Estimation Lesson 3: Binomial and Poisson Distributions"
+title: "Probability and Estimation Lesson 4: Binomial and Poisson Distributions"
 catalog_blurb: "Tell a fixed-count problem from an open-ended one, and compute either exactly."
 description: "A binomial counts fixed trials, a Poisson counts open-ended events. Learn dbinom, dpois, their mean and variance, and when real counts break equidispersion."
 keywords: "binomial distribution, Poisson distribution, dbinom, dpois, probability mass function, equidispersion, overdispersion, R"
@@ -10,11 +10,11 @@ mathjax: false
 lesson_access: "pro"
 course_id: "res-probability"
 course_title: "Probability and Estimation, from the ground up"
-course_lesson: "3"
-course_total: "7"
+course_lesson: "4"
+course_total: "8"
 course_landing: "Probability-and-Estimation-Course.html"
 course_next: "Why-Averages-Go-Normal.html"
-course_prev: "The-Four-Distributions-Inference-Runs-On.html"
+course_prev: "Chi-Squared-and-F-Distributions.html"
 ---
 
 === step === cover
