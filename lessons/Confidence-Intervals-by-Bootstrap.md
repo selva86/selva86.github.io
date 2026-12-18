@@ -1,5 +1,5 @@
 ---
-title: "Probability and Estimation Lesson 7: Bootstrap Confidence Intervals"
+title: "Probability and Estimation Lesson 8: Bootstrap Confidence Intervals"
 catalog_blurb: "A 95% interval built by resampling alone, and what that 95% really means."
 description: "Build a 95% bootstrap confidence interval for a median with no formula, resampling with replacement, and learn what that 95% promises, and where it fails."
 keywords: "bootstrap, resampling, percentile interval, standard error, confidence interval, coverage, R"
@@ -10,8 +10,8 @@ mathjax: false
 lesson_access: "pro"
 course_id: "res-probability"
 course_title: "Probability and Estimation, from the ground up"
-course_lesson: "7"
-course_total: "7"
+course_lesson: "8"
+course_total: "8"
 course_landing: "Probability-and-Estimation-Course.html"
 course_next: ""
 course_prev: "Point-Estimates-and-the-Standard-Error.html"

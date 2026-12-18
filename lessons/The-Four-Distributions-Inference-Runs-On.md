@@ -1,260 +1,318 @@
 ---
-title: "Probability and Estimation Lesson 2: Normal, t, Chi-Squared, and F Distributions"
-catalog_blurb: "Why your t interval is wider than normal, and when a variance is unusual."
-description: "Normal, t, chi-squared and F are not four shapes to memorise. Each is the distribution of one real quantity you compute: a mean, a variance, or a ratio of two."
-keywords: "normal distribution, t distribution, chi-squared distribution, F distribution, degrees of freedom, standard error, sample variance, confidence interval, R"
+title: "Probability and Estimation Lesson 2: Normal and t Distributions"
 post_type: "LESSON"
 curriculum_id: "4.10.2"
 webr: true
 mathjax: false
 lesson_access: "free"
+target_minutes: "6"
 course_id: "res-probability"
 course_title: "Probability and Estimation, from the ground up"
 course_lesson: "2"
-course_total: "7"
+course_total: "8"
 course_landing: "Probability-and-Estimation-Course.html"
-course_next: "Counting-Outcomes-Binomial-and-Poisson.html"
+course_next: "Chi-Squared-and-F-Distributions.html"
 course_prev: "What-a-Random-Variable-Really-Is.html"
+catalog_blurb: "Measure how sample averages wobble and adjust cutoffs when spread is estimated."
+description: "Learn why sample averages wobble less than single observations, how z-scores map onto the standard normal curve, and why estimating spread shifts you to Student's t distribution in R."
+keywords: "normal distribution, t distribution, standard error, z-score, degrees of freedom, qnorm, qt, R"
 ---
 
 === step === cover
-## Normal, t, Chi-Squared, and F Distributions
 
-Renu runs a small coffee roastery. One of her machines, Machine A, fills bags labelled 200 grams, and it has run long enough that she trusts its long-run bag-to-bag standard deviation: 5 grams. One morning she pulls 16 bags off the line and weighs each one.
+## Normal and t Distributions
 
-Here is what those 16 bags weighed against the 200 gram label.
+<img src="www/lesson-scenes/The-Four-Distributions-Inference-Runs-On.svg" alt="Minimalist flat illustration of a kraft crate holding four emerald olive oil bottles, a single bottle resting on a slate balance scale, and a small glass cylinder filled with ochre oil" class="lesson-scene-img">
 
-::widget chart-plotter {"data":[{"x":1,"y":204},{"x":2,"y":202.6},{"x":3,"y":208.7},{"x":4,"y":193.6},{"x":5,"y":211},{"x":6,"y":202.2},{"x":7,"y":192.1},{"x":8,"y":195.3},{"x":9,"y":200.3},{"x":10,"y":200},{"x":11,"y":188.6},{"x":12,"y":203.8},{"x":13,"y":197.3},{"x":14,"y":200.9},{"x":15,"y":202.8},{"x":16,"y":207.6}],"geoms":["bar"],"x":"bag","y":"weight","code":{"bar":"ggplot(machineA, aes(factor(bag), weight)) +\n  geom_col() +\n  geom_hline(yintercept = 200, linetype = \"dashed\")"}}
+A bottling line fills olive oil bottles to a target of `500` mL. Individual bottles never hit `500` mL on the nose: one reads `496` mL, another reads `505` mL.
 
-Some bags ran over the label, some under, and only one bag landed right on 200.
+This morning, a 4-bottle tasting crate averages `502` mL. That raises two practical questions:
 
-Nearly every statistical test leans on four distributions built to answer questions about noisy data like this: the normal, the t, the chi-squared and the F. Each one describes how a specific summary number behaves from batch to batch: a sample mean, a sample mean scaled by an estimated spread, a measure of how scattered one batch is, or a comparison of scatter across two machines. You will build all four directly from Renu's 16 bags, one question at a time.
-
-=== step === concept
-## The normal: the distribution of the sample mean
-
-Start with the first question: does the average of these 16 bags look consistent with a machine that targets 200 grams and has a 5 gram standard deviation?
-
-The 16 readings average to 200.675 grams. On its own, that number does not settle anything. Even on a machine calibrated right on 200, the average of 16 bags will almost never land on 200 on the nose. You need to judge whether 200.675 is an ordinary wobble or a surprising miss.
-
-To judge that, check how much a 16-bag mean typically varies from batch to batch. Individual bags bounce around by about 5 grams, but when you average 16 of them, heavy bags and light bags tend to offset each other, so the average stays much closer to 200. Its spread is 5 divided by the square root of 16, or 1.25 grams. That spread of a sample mean is its **standard error**.
-
-Now you can measure how far 200.675 sits from 200 in units of that standard error: take the sample mean, subtract the target, and divide by the standard error. That scaled distance is called a **z statistic**.
-
-```r
-# Recreate Renu's 16 sampled bags, then see where many simulated 16-bag means land if sigma really is 5
-set.seed(21)
-bagsA <- round(rnorm(16, 200, 5), 1)
-
-sigma_known <- 5
-se_known <- sigma_known / sqrt(16)
-z <- (mean(bagsA) - 200) / se_known
-round(se_known, 2)
-#> [1] 1.25
-round(z, 2)
-#> [1] 0.54
-
-set.seed(42)
-means_sim <- replicate(2000, mean(rnorm(16, 200, 5)))
-round(mean(means_sim), 3)
-#> [1] 200.008
-round(sd(means_sim), 3)
-#> [1] 1.266
-
-library(ggplot2)
-ggplot(data.frame(mean_weight = means_sim), aes(mean_weight)) +
-  geom_histogram(bins = 30) +
-  geom_vline(xintercept = mean(bagsA), linetype = "dashed")
-```
-
-Here z comes out to 0.54, meaning Renu's batch mean sits just over half a standard error above 200. That is well within ordinary batch-to-batch noise.
-
-The histogram shows why. Each bar counts how many of the 2,000 simulated 16-bag means fell in that weight range, all drawn from the same 200 gram, 5 gram setup. Those means pile up into the bell curve described by the **normal distribution**, centred near 200 with a spread close to the 1.25 from the formula. The dashed line is Renu's batch mean, right in the thick of the pile.
-
-Notice the catch behind that bell curve: the z calculation only works when you already know the machine's true sigma. Most of the time you do not have a trusted long-run sigma handed to you, so your only estimate of spread comes from the same 16 bags you just weighed.
-
-=== step === widget
-## The t distribution: estimating sigma from the sample
-
-Suppose Renu did not have a trusted long-run sigma to lean on, and had to estimate the machine's spread from this single batch of 16 bags alone.
-
-```r
-# Estimate sigma from the sample's own standard deviation, and compute Renu's t statistic
-s <- sd(bagsA)
-se_est <- s / sqrt(16)
-t_stat <- (mean(bagsA) - 200) / se_est
-df_A <- length(bagsA) - 1
-
-round(s, 3)
-#> [1] 6.114
-round(se_est, 3)
-#> [1] 1.528
-round(t_stat, 3)
-#> [1] 0.442
-df_A
-#> [1] 15
-```
-
-The sample standard deviation, s, comes out to 6.114, a bit above the 5 grams assumed earlier. Dividing by the square root of 16 gives an estimated standard error of 1.528 instead of 1.25. Running the same calculation as before, sample mean minus target divided by standard error, gives 0.442 instead of 0.54.
-
-That ratio, a sample mean measured against an estimated standard error, is a **t statistic**, and it follows the **t distribution**. Every t distribution is indexed by its **degrees of freedom**, written df. Here df is 16 minus 1, or 15, because computing s uses the sample mean from these same 16 bags; once that average is fixed, only 15 of the bags can vary freely before the last weight is forced.
-
-You cannot just reuse the normal distribution for this ratio because s itself changes from batch to batch. On another morning, 16 bags from the same machine would give a different s. In batches where s happens to come out small by chance, dividing by a smaller standard error stretches the ratio far out from zero, which makes the distribution noisier and gives it heavier tails than a z statistic built from a known sigma.
-
-::widget dist-shapes {"dist": "t", "df": 15}
-
-At df = 15, Renu's degrees of freedom, the solid t curve sits slightly lower in the centre and fuller in the tails than the dashed standard normal behind it. Check the cutoff reported for a 95% interval: it is wider than the normal's 1.960. That extra width accounts for the uncertainty added when sigma is estimated from the same small batch as the mean.
-
-Drag the df slider upward. As df passes 30 and keeps climbing, the solid t curve pulls in toward the dashed normal and the cutoff moves closer to 1.960. With a larger sample, s varies much less from batch to batch and behaves close to a known sigma, so the gap between t and normal mainly matters when your sample is small.
-
-[KEY INSIGHT]
-The normal distribution describes a sample mean scaled by a sigma you already know. The t distribution describes the same sample mean scaled by a sigma estimated from the same data, and that extra uncertainty is why a t interval is wider than a normal one.
+- Is that `2` mL bump ordinary bounce, or a clue that the filler drifted high?
+- What changes when a brand-new nozzle has no historical spread record to lean on?
 
 === step === quiz
-## Quick check: why is the t cutoff wider than the normal's
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Because any sample of only 16 bags is too small for inference, no matter what you compute from it. ::no
-- Because sigma itself had to be estimated from the same small sample that produced the mean, and that estimate varies from sample to sample. ::ok Right. Sigma came from the same 16 bags that gave you the mean, and that estimate of sigma moves around every time you draw a new sample. The wider cutoff reflects exactly that extra uncertainty.
-- Because the t distribution stays noticeably wider than the normal even at huge sample sizes, no matter how large df gets. ::no Not quite. Drag the widget's df slider past 30 and climb higher: the t cutoff pulls down toward the normal's 1.960 and the two curves nearly merge. The widening matters because sigma was estimated from a small sample; as the sample grows, the estimated spread behaves more like a known one.
+## Quick Gut Check
 
-=== step === concept
-## The chi-squared distribution: a sum of squared normals
+On the main line, individual bottles bounce around `500` mL with a known standard deviation of `4` mL. Suppose instead of weighing single bottles, you weigh 4-bottle crates and record each crate's **average**.
 
-Now ask a different question about Renu's 16 bags: is their spread ordinary for a machine with sigma = 5, or is the machine running unusually loose or unusually tight today?
+Compared with single bottles, how much should those 4-bottle averages spread out around `500` mL?
 
-A sample variance starts by squaring each bag's distance from the batch mean and adding those squares together. When you divide that sum of squares by the true variance (5 squared, or 25), the result behaves like adding up 15 squared independent standard normal values, 15 instead of 16 because the batch mean uses up 1 degree of freedom. Repeat that sum of 15 squared standard normals many times, and the values follow the **chi-squared distribution** with 15 degrees of freedom.
-
-```r
-# Build chi-squared(15) directly as a sum of squared standard normals, then place Renu's own variance statistic inside it
-set.seed(1)
-chisq_proof <- replicate(20000, sum(rnorm(15)^2))
-round(quantile(chisq_proof, c(0.05, 0.5, 0.95)), 2)
-#>    5%   50%   95%
-#>  7.29 14.36 24.97
-round(qchisq(c(0.05, 0.5, 0.95), df = 15), 2)
-#> [1]  7.26 14.34 25.00
-
-renu_chisq <- (length(bagsA) - 1) * var(bagsA) / sigma_known^2
-round(renu_chisq, 3)
-#> [1] 22.426
-round(qchisq(c(0.025, 0.975), df = 15), 3)
-#> [1]  6.262 27.488
-```
-
-Across 20,000 simulated sums, the 5th, 50th and 95th percentiles are 7.29, 14.36 and 24.97, matching the theoretical values from `qchisq()`: 7.26, 14.34 and 25.00. The function `qchisq()` computes those same percentiles directly without running a simulation.
-
-Apply that scaling to Renu's 16 bags: multiply her sample variance by (16 minus 1) and divide by sigma squared (25). If Machine A's true sigma is 5, that number comes from a chi-squared distribution with 15 degrees of freedom. Her batch gives 22.426. The middle 95% band from `qchisq()` runs from 6.262 to 27.488, and 22.426 sits inside it, so Machine A's spread today does not look out of line.
-
-=== step === widget
-## The chi-squared shape, and where Renu's variance falls
-
-::widget chart-plotter {"data":[{"x":"chisq(15)","y":9.22},{"x":"chisq(15)","y":11.46},{"x":"chisq(15)","y":10.87},{"x":"chisq(15)","y":18.31},{"x":"chisq(15)","y":7.15},{"x":"chisq(15)","y":10.74},{"x":"chisq(15)","y":7.87},{"x":"chisq(15)","y":8.61},{"x":"chisq(15)","y":14.22},{"x":"chisq(15)","y":24.25},{"x":"chisq(15)","y":27.74},{"x":"chisq(15)","y":18.57},{"x":"chisq(15)","y":19.13},{"x":"chisq(15)","y":20.89},{"x":"chisq(15)","y":13.08},{"x":"chisq(15)","y":14.66},{"x":"chisq(15)","y":18.26},{"x":"chisq(15)","y":15.57},{"x":"chisq(15)","y":12.43},{"x":"chisq(15)","y":12.7},{"x":"chisq(15)","y":26.4},{"x":"chisq(15)","y":9.19},{"x":"chisq(15)","y":18.72},{"x":"chisq(15)","y":15.43},{"x":"chisq(15)","y":18.95},{"x":"chisq(15)","y":16.09},{"x":"chisq(15)","y":9.84},{"x":"chisq(15)","y":15.55},{"x":"chisq(15)","y":13.73},{"x":"chisq(15)","y":20.9},{"x":"chisq(15)","y":22.67},{"x":"chisq(15)","y":20.2},{"x":"chisq(15)","y":23.74},{"x":"chisq(15)","y":13.57},{"x":"chisq(15)","y":12.67},{"x":"chisq(15)","y":5.28},{"x":"chisq(15)","y":10.19},{"x":"chisq(15)","y":17.77},{"x":"chisq(15)","y":10.27},{"x":"chisq(15)","y":12.01},{"x":"chisq(15)","y":18.52},{"x":"chisq(15)","y":9.38},{"x":"chisq(15)","y":15.52},{"x":"chisq(15)","y":11.71},{"x":"chisq(15)","y":18.47},{"x":"chisq(15)","y":6.97},{"x":"chisq(15)","y":7.78},{"x":"chisq(15)","y":14.29},{"x":"chisq(15)","y":20.23},{"x":"chisq(15)","y":21.31},{"x":"chisq(15)","y":9.19},{"x":"chisq(15)","y":7.68},{"x":"chisq(15)","y":13.24},{"x":"chisq(15)","y":19.47},{"x":"chisq(15)","y":10.74},{"x":"chisq(15)","y":21.52},{"x":"chisq(15)","y":16.41},{"x":"chisq(15)","y":18.01},{"x":"chisq(15)","y":10.94},{"x":"chisq(15)","y":9.12},{"x":"chisq(15)","y":11.44},{"x":"chisq(15)","y":14.22},{"x":"chisq(15)","y":12.41},{"x":"chisq(15)","y":16.66},{"x":"chisq(15)","y":9.77},{"x":"chisq(15)","y":20.5},{"x":"chisq(15)","y":28.53},{"x":"chisq(15)","y":17.02},{"x":"chisq(15)","y":15.75},{"x":"chisq(15)","y":17.81},{"x":"chisq(15)","y":17.2},{"x":"chisq(15)","y":23.71},{"x":"chisq(15)","y":29.18},{"x":"chisq(15)","y":17.24},{"x":"chisq(15)","y":6.54},{"x":"chisq(15)","y":12.46},{"x":"chisq(15)","y":12.18},{"x":"chisq(15)","y":8.99},{"x":"chisq(15)","y":17.98},{"x":"chisq(15)","y":12.34},{"x":"chisq(15)","y":6.66},{"x":"chisq(15)","y":7.96},{"x":"chisq(15)","y":9.14},{"x":"chisq(15)","y":14.36},{"x":"chisq(15)","y":5.47},{"x":"chisq(15)","y":21.08},{"x":"chisq(15)","y":11.21},{"x":"chisq(15)","y":10.44},{"x":"chisq(15)","y":12.14},{"x":"chisq(15)","y":13.12},{"x":"chisq(15)","y":12.44},{"x":"chisq(15)","y":18.65},{"x":"chisq(15)","y":20.42},{"x":"chisq(15)","y":8.64},{"x":"chisq(15)","y":18.53},{"x":"chisq(15)","y":16.61},{"x":"chisq(15)","y":8.22},{"x":"chisq(15)","y":17.89},{"x":"chisq(15)","y":20.84},{"x":"chisq(15)","y":22.97},{"x":"chisq(15)","y":10.93},{"x":"chisq(15)","y":16.9},{"x":"chisq(15)","y":13.24},{"x":"chisq(15)","y":19.12},{"x":"chisq(15)","y":10.3},{"x":"chisq(15)","y":14},{"x":"chisq(15)","y":16.99},{"x":"chisq(15)","y":11.64},{"x":"chisq(15)","y":13.3},{"x":"chisq(15)","y":19.91},{"x":"chisq(15)","y":18.18},{"x":"chisq(15)","y":9.67},{"x":"chisq(15)","y":14.04},{"x":"chisq(15)","y":8.73},{"x":"chisq(15)","y":25.7},{"x":"chisq(15)","y":12.9},{"x":"chisq(15)","y":8.22},{"x":"chisq(15)","y":13.41},{"x":"chisq(15)","y":20.54},{"x":"chisq(15)","y":31.12},{"x":"chisq(15)","y":12.6},{"x":"chisq(15)","y":14.54},{"x":"chisq(15)","y":21.36},{"x":"chisq(15)","y":12.38},{"x":"chisq(15)","y":13.18},{"x":"chisq(15)","y":12.14},{"x":"chisq(15)","y":17.98},{"x":"chisq(15)","y":11.83},{"x":"chisq(15)","y":8.52},{"x":"chisq(15)","y":18.81},{"x":"chisq(15)","y":21.65},{"x":"chisq(15)","y":5.02},{"x":"chisq(15)","y":10.3},{"x":"chisq(15)","y":16.45},{"x":"chisq(15)","y":21.2},{"x":"chisq(15)","y":22.3},{"x":"chisq(15)","y":11.17},{"x":"chisq(15)","y":27.66},{"x":"chisq(15)","y":16.09},{"x":"chisq(15)","y":6.94},{"x":"chisq(15)","y":12.35},{"x":"chisq(15)","y":18.3},{"x":"chisq(15)","y":14.88},{"x":"chisq(15)","y":8.51},{"x":"chisq(15)","y":9.68},{"x":"chisq(15)","y":13.91},{"x":"chisq(15)","y":17.03},{"x":"chisq(15)","y":4.2},{"x":"chisq(15)","y":9.62},{"x":"chisq(15)","y":25.02},{"x":"chisq(15)","y":16.7},{"x":"chisq(15)","y":6.92},{"x":"chisq(15)","y":13.16},{"x":"chisq(15)","y":19.16},{"x":"chisq(15)","y":25.05},{"x":"chisq(15)","y":9.4},{"x":"chisq(15)","y":17.56},{"x":"chisq(15)","y":9.29},{"x":"chisq(15)","y":20.43},{"x":"chisq(15)","y":17.41},{"x":"chisq(15)","y":13.74},{"x":"chisq(15)","y":21.27},{"x":"chisq(15)","y":9.96},{"x":"chisq(15)","y":16.76},{"x":"chisq(15)","y":18.96},{"x":"chisq(15)","y":14.31},{"x":"chisq(15)","y":14.99},{"x":"chisq(15)","y":19.55},{"x":"chisq(15)","y":14.35},{"x":"chisq(15)","y":24.31},{"x":"chisq(15)","y":11.71},{"x":"chisq(15)","y":12.91},{"x":"chisq(15)","y":13.53},{"x":"chisq(15)","y":15.25},{"x":"chisq(15)","y":13.28},{"x":"chisq(15)","y":13.84},{"x":"chisq(15)","y":20.41},{"x":"chisq(15)","y":11.94},{"x":"chisq(15)","y":15.48},{"x":"chisq(15)","y":13.46},{"x":"chisq(15)","y":7.23},{"x":"chisq(15)","y":19.14},{"x":"chisq(15)","y":14.55},{"x":"chisq(15)","y":12.26},{"x":"chisq(15)","y":15.43},{"x":"chisq(15)","y":14.77},{"x":"chisq(15)","y":10.46},{"x":"chisq(15)","y":21.77},{"x":"chisq(15)","y":17.16},{"x":"chisq(15)","y":18.35},{"x":"chisq(15)","y":18.08},{"x":"chisq(15)","y":6.88},{"x":"chisq(15)","y":12.8},{"x":"chisq(15)","y":11.37},{"x":"chisq(15)","y":13.99},{"x":"chisq(15)","y":26.05},{"x":"chisq(15)","y":15.97},{"x":"chisq(15)","y":19.7},{"x":"chisq(15)","y":15.94},{"x":"chisq(15)","y":15.52},{"x":"chisq(15)","y":11.87},{"x":"chisq(15)","y":9.61},{"x":"chisq(15)","y":19.13},{"x":"chisq(15)","y":18.54},{"x":"chisq(15)","y":16.66},{"x":"chisq(15)","y":11.46},{"x":"chisq(15)","y":7.68},{"x":"chisq(15)","y":12.74},{"x":"chisq(15)","y":20.3},{"x":"chisq(15)","y":16.72},{"x":"chisq(15)","y":19.93},{"x":"chisq(15)","y":10.44},{"x":"chisq(15)","y":12.83},{"x":"chisq(15)","y":24.08},{"x":"chisq(15)","y":14.09},{"x":"chisq(15)","y":15.41},{"x":"chisq(15)","y":11.03},{"x":"chisq(15)","y":21.06},{"x":"chisq(15)","y":18.81},{"x":"chisq(15)","y":16.33},{"x":"chisq(15)","y":22.8},{"x":"chisq(15)","y":19.36},{"x":"chisq(15)","y":20.23},{"x":"chisq(15)","y":13.93},{"x":"chisq(15)","y":10.04},{"x":"chisq(15)","y":22.34},{"x":"chisq(15)","y":15.65},{"x":"chisq(15)","y":17.24},{"x":"chisq(15)","y":6.56},{"x":"chisq(15)","y":17.76},{"x":"chisq(15)","y":16.36},{"x":"chisq(15)","y":14.23},{"x":"chisq(15)","y":23.82},{"x":"chisq(15)","y":20.72},{"x":"chisq(15)","y":15.33},{"x":"chisq(15)","y":14.92},{"x":"chisq(15)","y":9.88},{"x":"chisq(15)","y":15.38},{"x":"chisq(15)","y":14.02},{"x":"chisq(15)","y":11.48},{"x":"chisq(15)","y":15.67},{"x":"chisq(15)","y":17.32},{"x":"chisq(15)","y":10.39},{"x":"chisq(15)","y":11.31},{"x":"chisq(15)","y":26.11},{"x":"chisq(15)","y":21.53},{"x":"chisq(15)","y":7.85},{"x":"chisq(15)","y":17.63},{"x":"chisq(15)","y":7.01},{"x":"chisq(15)","y":14.78},{"x":"chisq(15)","y":10.7},{"x":"chisq(15)","y":16.22},{"x":"chisq(15)","y":7.1},{"x":"chisq(15)","y":16.92},{"x":"chisq(15)","y":8.76},{"x":"chisq(15)","y":15.86},{"x":"chisq(15)","y":23.53},{"x":"chisq(15)","y":14.89},{"x":"chisq(15)","y":17.18},{"x":"chisq(15)","y":12.67},{"x":"chisq(15)","y":14.09},{"x":"chisq(15)","y":14.57},{"x":"chisq(15)","y":6.58},{"x":"chisq(15)","y":9.78},{"x":"chisq(15)","y":14.73},{"x":"chisq(15)","y":26.44},{"x":"chisq(15)","y":23.97},{"x":"chisq(15)","y":16.38},{"x":"chisq(15)","y":15.63},{"x":"chisq(15)","y":20.79},{"x":"chisq(15)","y":25.5},{"x":"chisq(15)","y":12.86},{"x":"chisq(15)","y":11.9},{"x":"chisq(15)","y":6.28},{"x":"chisq(15)","y":7.04},{"x":"chisq(15)","y":20.63},{"x":"chisq(15)","y":20.48},{"x":"chisq(15)","y":27.13},{"x":"chisq(15)","y":7.89},{"x":"chisq(15)","y":13.7},{"x":"chisq(15)","y":15.35},{"x":"chisq(15)","y":16.54},{"x":"chisq(15)","y":9.81},{"x":"chisq(15)","y":18.6},{"x":"chisq(15)","y":14.64},{"x":"chisq(15)","y":19.8},{"x":"chisq(15)","y":12.53},{"x":"chisq(15)","y":18.25},{"x":"chisq(15)","y":13.15},{"x":"chisq(15)","y":9.41},{"x":"chisq(15)","y":14.48},{"x":"chisq(15)","y":20.61},{"x":"chisq(15)","y":7.78},{"x":"chisq(15)","y":14.26},{"x":"chisq(15)","y":10.81},{"x":"chisq(15)","y":8.01},{"x":"chisq(15)","y":14.23},{"x":"chisq(15)","y":8.2},{"x":"chisq(15)","y":22.62},{"x":"chisq(15)","y":20.07},{"x":"chisq(15)","y":11.87},{"x":"chisq(15)","y":16.41},{"x":"chisq(15)","y":14.36},{"x":"chisq(15)","y":21.53},{"x":"chisq(15)","y":18.54},{"x":"chisq(15)","y":9.88},{"x":"chisq(15)","y":21.04},{"x":"chisq(15)","y":6.07},{"x":"chisq(15)","y":22.62},{"x":"chisq(15)","y":27.37},{"x":"chisq(15)","y":18.78},{"x":"chisq(15)","y":11.8},{"x":"chisq(15)","y":12.74},{"x":"chisq(15)","y":13.88},{"x":"chisq(15)","y":9.41},{"x":"chisq(15)","y":27.21},{"x":"chisq(15)","y":13.75},{"x":"chisq(15)","y":9.55},{"x":"chisq(15)","y":19.71},{"x":"chisq(15)","y":4.92},{"x":"chisq(15)","y":15.22},{"x":"chisq(15)","y":12.49},{"x":"chisq(15)","y":17.63},{"x":"chisq(15)","y":12.75},{"x":"chisq(15)","y":8.83},{"x":"chisq(15)","y":15.11},{"x":"chisq(15)","y":13.44},{"x":"chisq(15)","y":26.48},{"x":"chisq(15)","y":14.18},{"x":"chisq(15)","y":21.48},{"x":"chisq(15)","y":15.43},{"x":"chisq(15)","y":17.02},{"x":"chisq(15)","y":21.74},{"x":"chisq(15)","y":25.09},{"x":"chisq(15)","y":10.94},{"x":"chisq(15)","y":7.97},{"x":"chisq(15)","y":19},{"x":"chisq(15)","y":5.09},{"x":"chisq(15)","y":11.15},{"x":"chisq(15)","y":15.72},{"x":"chisq(15)","y":18.34},{"x":"chisq(15)","y":12.62},{"x":"chisq(15)","y":8.03},{"x":"chisq(15)","y":15.2},{"x":"chisq(15)","y":14.21},{"x":"chisq(15)","y":8.35},{"x":"chisq(15)","y":11.18},{"x":"chisq(15)","y":9.65},{"x":"chisq(15)","y":13.72},{"x":"chisq(15)","y":16.94},{"x":"chisq(15)","y":22.88},{"x":"chisq(15)","y":20.75},{"x":"chisq(15)","y":11.51},{"x":"chisq(15)","y":14.19},{"x":"chisq(15)","y":15.73},{"x":"chisq(15)","y":18.95},{"x":"chisq(15)","y":12.83},{"x":"chisq(15)","y":14.34},{"x":"chisq(15)","y":18.06},{"x":"chisq(15)","y":16.95},{"x":"chisq(15)","y":13.85},{"x":"chisq(15)","y":27.06},{"x":"chisq(15)","y":19.26},{"x":"chisq(15)","y":17.03},{"x":"chisq(15)","y":12.43},{"x":"chisq(15)","y":8.29},{"x":"chisq(15)","y":14.55},{"x":"chisq(15)","y":14.75},{"x":"chisq(15)","y":10.97},{"x":"chisq(15)","y":34.75},{"x":"chisq(15)","y":10.05},{"x":"chisq(15)","y":22.07},{"x":"chisq(15)","y":8.77},{"x":"chisq(15)","y":15.87},{"x":"chisq(15)","y":18.63},{"x":"chisq(15)","y":18.21},{"x":"chisq(15)","y":6.32},{"x":"chisq(15)","y":13.13},{"x":"chisq(15)","y":13.21},{"x":"chisq(15)","y":16.39},{"x":"chisq(15)","y":25.99},{"x":"chisq(15)","y":17.62},{"x":"chisq(15)","y":18.17},{"x":"chisq(15)","y":11.95},{"x":"chisq(15)","y":15.42},{"x":"chisq(15)","y":17.47},{"x":"chisq(15)","y":4.92},{"x":"chisq(15)","y":11.51},{"x":"chisq(15)","y":14.35},{"x":"chisq(15)","y":12.22},{"x":"chisq(15)","y":17.84},{"x":"chisq(15)","y":16.19},{"x":"chisq(15)","y":6.56},{"x":"chisq(15)","y":13.53},{"x":"chisq(15)","y":8.46},{"x":"chisq(15)","y":19.55},{"x":"chisq(15)","y":8.59},{"x":"chisq(15)","y":12.43},{"x":"chisq(15)","y":17.12},{"x":"chisq(15)","y":13.74},{"x":"chisq(15)","y":16.8},{"x":"chisq(15)","y":9.21},{"x":"chisq(15)","y":12.82},{"x":"chisq(15)","y":19.71},{"x":"chisq(15)","y":12.56},{"x":"chisq(15)","y":20.33},{"x":"chisq(15)","y":7.68},{"x":"chisq(15)","y":15.24},{"x":"chisq(15)","y":32.57},{"x":"chisq(15)","y":5.1},{"x":"chisq(15)","y":9.41},{"x":"chisq(15)","y":15.36},{"x":"chisq(15)","y":22.37},{"x":"chisq(15)","y":11.99},{"x":"chisq(15)","y":20.38},{"x":"chisq(15)","y":15.48},{"x":"chisq(15)","y":6.95},{"x":"chisq(15)","y":15.7},{"x":"chisq(15)","y":14.75},{"x":"chisq(15)","y":15.49},{"x":"chisq(15)","y":16.49},{"x":"chisq(15)","y":27.88},{"x":"chisq(15)","y":11.74},{"x":"chisq(15)","y":9.99},{"x":"chisq(15)","y":20.13},{"x":"chisq(15)","y":10.71},{"x":"chisq(15)","y":15.63},{"x":"chisq(15)","y":14.55},{"x":"chisq(15)","y":18.03},{"x":"chisq(15)","y":10.25},{"x":"chisq(15)","y":15.71},{"x":"chisq(15)","y":20.98},{"x":"chisq(15)","y":12.92},{"x":"chisq(15)","y":23.22},{"x":"chisq(15)","y":14.11},{"x":"chisq(15)","y":19.84},{"x":"chisq(15)","y":8.48},{"x":"chisq(15)","y":11},{"x":"chisq(15)","y":24.12},{"x":"chisq(15)","y":23.63},{"x":"chisq(15)","y":16.25},{"x":"chisq(15)","y":10.18},{"x":"chisq(15)","y":11.59},{"x":"chisq(15)","y":12.15},{"x":"chisq(15)","y":13.94},{"x":"chisq(15)","y":14.28},{"x":"chisq(15)","y":13.67},{"x":"chisq(15)","y":18.74},{"x":"chisq(15)","y":13.49},{"x":"chisq(15)","y":13.46},{"x":"chisq(15)","y":13.34},{"x":"chisq(15)","y":19.91},{"x":"chisq(15)","y":18},{"x":"chisq(15)","y":26.67},{"x":"chisq(15)","y":15.3},{"x":"chisq(15)","y":19.9},{"x":"chisq(15)","y":23.66},{"x":"chisq(15)","y":24.86},{"x":"chisq(15)","y":9.48},{"x":"chisq(15)","y":3.09},{"x":"chisq(15)","y":9.78},{"x":"chisq(15)","y":13.04},{"x":"chisq(15)","y":11.84},{"x":"chisq(15)","y":17.05},{"x":"chisq(15)","y":18.96},{"x":"chisq(15)","y":19.9},{"x":"chisq(15)","y":17.66},{"x":"chisq(15)","y":12.4},{"x":"chisq(15)","y":20.14},{"x":"chisq(15)","y":13.66},{"x":"chisq(15)","y":23.55},{"x":"chisq(15)","y":10.23},{"x":"chisq(15)","y":25.45},{"x":"chisq(15)","y":23.64},{"x":"chisq(15)","y":10.85},{"x":"chisq(15)","y":7.49},{"x":"chisq(15)","y":13.23},{"x":"chisq(15)","y":13.08},{"x":"chisq(15)","y":11.8},{"x":"chisq(15)","y":15.81},{"x":"chisq(15)","y":7.48},{"x":"chisq(15)","y":23.07},{"x":"chisq(15)","y":17.93},{"x":"chisq(15)","y":20.69},{"x":"chisq(15)","y":10.69},{"x":"chisq(15)","y":15.23},{"x":"chisq(15)","y":9.24},{"x":"chisq(15)","y":21.05},{"x":"chisq(15)","y":14.37},{"x":"chisq(15)","y":16.04},{"x":"chisq(15)","y":12.58},{"x":"chisq(15)","y":10.04},{"x":"chisq(15)","y":8.96},{"x":"chisq(15)","y":8.87},{"x":"chisq(15)","y":11.55},{"x":"chisq(15)","y":7.59},{"x":"chisq(15)","y":31.33},{"x":"chisq(15)","y":5.53},{"x":"chisq(15)","y":18.27},{"x":"chisq(15)","y":6.46}],"geoms":["histogram","boxplot"],"x":"distribution","y":"chisq_15","code":{"histogram":"ggplot(df, aes(chisq_15)) +\n  geom_histogram(bins = 30)"}}
-
-These 500 draws come from the same chi-squared(15) sum of 15 squared standard normals, run 500 times instead of 20,000. Unlike the symmetric bell curve of the normal, this histogram leans right: a sum of squares can never drop below zero, so the left side hits a hard floor while occasional large sums stretch out into a long right tail. Its mean sits near 15 (its degrees of freedom), and its standard deviation (the square root of 2 times 15) is close to 5.48.
-
-Switch to the boxplot to see the same right skew from another angle: the box sits in the lower part of the range, and the longer whisker reaches up rather than down.
-
-Renu's statistic of 22.426 sits past the middle of this pile, well short of the 27.488 upper cutoff where a genuinely unusual variance would begin. That lines up with the 95% band from before: nothing unusual about Machine A's spread.
+::quiz {"correct":1, "gate":true, "retry":true}
+- Less than 4 mL, because high and low bottles in the same crate partly cancel out ::ok Right. Averaging pulls random highs and lows toward the middle, so crate averages wobble less than single bottles.
+- The same 4 mL, because each bottle inside the crate still bounces by 4 mL ::no Individual bottles still vary by 4 mL, yet averaging four of them cancels part of the up-and-down noise.
+- More than 4 mL, because four bottles add four times as much chance to miss the target ::no Totals spread out more when you add bottles, but dividing by 4 shrinks the spread of the average.
+::hint Imagine drawing one bottle at 496 mL and three around 504 mL. What happens when you average them?
 
 === step === concept
-## The F distribution: a ratio of two variance estimates
 
-Renu also runs a newer machine, Machine B, and wants to know whether its bag weights vary more widely than Machine A's.
+## Averages Cancel Out Noise
 
-She weighs 10 bags from Machine B so she can compare its sample variance directly against Machine A's.
+Look at those four bottles from the morning crate: `496, 505, 503, 504` mL. One bottle landed `4` mL low, while the other three ran `3` to `5` mL high. Their average is `502` mL, smoother than the swings inside the crate.
+
+<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/sample-average-narrowing.svg" alt="Three stacked normal curves on the same 488 to 512 mL scale showing spread shrinking from 4.0 mL for single bottles to 2.0 mL for averages of 4 and 1.0 mL for averages of 16, with a 502 mL marker sitting 1 SE above 500 for n equals 4 and 2 SE above 500 for n equals 16" class="lesson-diagram">
+
+That typical wobble of a sample average has a name: the **standard error** (SE) of the mean. When single observations have a known standard deviation `sigma` and each sample holds `n` observations, it equals `sigma / sqrt(n)` because averaging divides variance by `n`, so its square root (the standard deviation) shrinks by `sqrt(n)`.
+
+Because `n` sits inside a square root, random noise shrinks steadily rather than all at once. You must quadruple the sample size to cut the wobble in half: `4` bottles drop `4` mL down to `2` mL, and `16` bottles drop it to `1` mL.
+
+=== step === concept
+
+## Turning Milliliters Into a z-Score
+
+Think back to that `502` mL average: a `2` mL bump above the `500` mL target means one thing for a 4-bottle crate (SE = `2` mL) and quite another for a 16-bottle case (SE = `1` mL).
+
+To compare any sample average on one common scale, subtract the target and divide by the standard error. That distance in standard-error units is the **z-score**: `(sample mean - target) / (sigma / sqrt(n))`.
+
+Here we run the calculation in R for both the 4-bottle crate and a 16-bottle case that also averages `502` mL, keeping the main line's known `sigma = 4` mL.
 
 ```r
-# Sample Machine B and form an F ratio from the two machines' variance estimates
-set.seed(22)
-bagsB <- round(rnorm(10, 200, 8), 1)
+# Compare z-scores when sigma = 4 mL is known
+bottles <- c(496, 505, 503, 504)
+avg <- mean(bottles)
+se_4 <- 4 / sqrt(4)
+z_4 <- (avg - 500) / se_4
 
-F_stat <- var(bagsB) / var(bagsA)
-round(var(bagsA), 3)
-#> [1] 37.377
-round(var(bagsB), 3)
-#> [1] 63.492
-round(F_stat, 3)
-#> [1] 1.699
-round(qf(0.95, df1 = length(bagsB) - 1, df2 = length(bagsA) - 1), 3)
-#> [1] 2.588
+se_16 <- 4 / sqrt(16)
+z_16 <- (502 - 500) / se_16
+
+c(mean = avg, se_4 = se_4, z_4 = z_4, se_16 = se_16, z_16 = z_16)
+#>  mean  se_4   z_4 se_16  z_16 
+#>   502     2     1     1     2 
 ```
 
-Machine A's sample variance is 37.377, while Machine B's is 63.492, nearly twice as large. Dividing Machine B's variance by Machine A's gives a ratio of 1.699. That ratio of one variance estimate to another is an **F statistic**, and it follows the **F distribution**.
-
-This builds straight on the chi-squared idea. A chi-squared sum divided by its degrees of freedom is called a mean square, and each sample variance is a mean square multiplied by the machine's true variance. When two machines share the same true variance, that shared value cancels out of the top and bottom of the ratio, leaving the ratio of two independent mean squares. Because two separate samples go into that ratio, an F distribution takes two degrees of freedom: 9 for the numerator from Machine B's 10 bags, and 15 for the denominator from Machine A's 16.
-
-If both machines are equally consistent, this ratio hovers near 1 and drifts only from batch-to-batch noise. From `qf()`, the 95% upper cutoff for an F with 9 and 15 degrees of freedom is 2.588. Renu's ratio of 1.699 falls well below it.
-
-Even though Machine B's observed variance is nearly double Machine A's, 10 bags is a small sample, so a ratio of 1.699 is still easy to get by chance. Weighing more bags from Machine B would sharpen that comparison and could still pull the ratio either way.
+Same `2` mL gap, two different readings: `z = 1` is one ordinary wobble for 4 bottles, while `z = 2` is two wobbles for a 16-bottle case.
 
 === step === quiz
-## Closing quiz: which distribution answers which question
 
-Renu brings in a third machine, Machine C, and wants to know whether it is more variable than Machine A. Which distribution answers that question directly?
+## Estimate the z-Score
 
-::quiz {"correct": 1, "gate": true, "difficulty": "advanced"}
-- The F distribution, because it is built as a ratio of two independent variance estimates, one from each machine. ::ok Right. The F distribution models the ratio of two variance estimates, so it compares one machine's spread directly against another's.
-- The chi-squared distribution, because it already described how one machine's own sample variance behaves. ::no
-- The t distribution, because it is the one built for comparing a number against a target. ::no Not this one. The t distribution tests a sample mean using an estimated standard error, not a difference in spread. Chi-squared gets closer because it describes a single sample variance against a known target, whereas comparing two sample variances against each other calls for the F distribution.
+A 64-bottle pallet from the same main line (`sigma = 4` mL, target `500` mL) averages `501.5` mL.
+
+Slide to its **z-score** (how many standard errors above `500` mL it sits).
+
+::slider-guess {"gate":true, "min":0, "max":5, "step":0.1, "start":1.5, "answer":3.0, "tol":0.2, "label":"z-score for n = 64 and mean = 501.5 mL", "unit":"SE", "ok":"Spot on. With 64 bottles, SE = 4 / sqrt(64) = 0.5 mL, so a 1.5 mL gap is 1.5 / 0.5 = 3.0 standard errors.", "no":"First find SE = 4 / sqrt(64), then divide the 1.5 mL gap (501.5 - 500) by that SE."}
+::hint Start with sqrt(64) = 8, so the standard error is 4 / 8 = 0.5 mL.
+::hint Now compute (501.5 - 500) / 0.5.
+
+=== step === concept
+
+## The Standard Normal Curve
+
+Whether you weighed `4` bottles, `16` bottles, or the `64`-bottle pallet (`z = 3.0`), turning each average into a `z`-score puts them all on the same ruler.
+
+When single observations follow a bell curve (or `n` is large enough for averages to settle into one) and `sigma` is known, those `z`-scores follow the **standard normal distribution**: a symmetric bell centered at `0` with standard deviation `1`.
+
+<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/standard-normal-cutoffs.svg" alt="Standard normal bell curve centered at 0 with middle 95 percent shaded emerald between minus 1.960 and plus 1.960, outer 2.5 percent tails shaded ochre, and markers at z equals plus 1.0 for 4 bottles and z equals plus 2.0 for 16 bottles" class="lesson-diagram">
+
+The middle `95%` of all `z`-scores fall between `-1.960` and `+1.960`, leaving `2.5%` in each outer tail. Look where our three samples land on that curve:
+
+- **4-bottle crate (`502` mL, `z = +1.0`):** squarely inside typical noise.
+- **16-bottle case (`502` mL, `z = +2.0`):** just past `+1.960` into the upper tail.
+- **64-bottle pallet (`501.5` mL, `z = +3.0`):** far out in the tail.
+
+=== step === concept
+
+## Finding the 95% Cutoff in R
+
+Where does `1.960` come from? In R, `qnorm()` stands for **quantile of the normal distribution**: you pass a probability measured from the far left of the bell curve up to a cutoff, and it returns that cutoff `z`-score.
+
+For the middle `95%`, the remaining `100% - 95% = 5%` sits outside the band, split evenly into `2.5%` in the left tail and `2.5%` in the right tail.
+
+Adding the left tail to the middle gives `2.5% + 95% = 97.5%` to the left of the upper cutoff. That is why we pass `0.975` instead of `0.95`.
+
+```r
+# Upper cutoff leaving 2.5% in the right tail (95% in the middle)
+qnorm(0.975)
+#> [1] 1.959964
+```
+
+Rounded to three decimals, that standard normal middle-95% cutoff is `1.960`.
+
+=== step === concept
+
+## When You Do Not Know Sigma
+
+Now switch to a brand-new nozzle just installed on the line. No historical log exists, so you do not know its true single-bottle spread `sigma`.
+
+All you have is a 4-bottle test draw: `c(501, 502, 502, 503)` mL. Its mean is `502` mL, the exact same `2` mL bump we saw earlier.
+
+Without `sigma`, your only substitute is the sample's own standard deviation, `s = sd(new_bottles)`. Below, `length(new_bottles)` counts the `4` bottles, and `round(..., 3)` rounds each result to three decimal places.
+
+```r
+# New nozzle: 4 bottles that happen to cluster tightly
+new_bottles <- c(501, 502, 502, 503)
+s <- sd(new_bottles)
+se_est <- s / sqrt(length(new_bottles))
+gap_in_se <- (mean(new_bottles) - 500) / se_est
+
+round(c(mean = mean(new_bottles), s = s, se_est = se_est, ratio = gap_in_se), 3)
+#>    mean       s  se_est   ratio 
+#> 502.000   0.816   0.408   4.899 
+```
+
+::prose-only concrete 4-bottle numeric example transitioning to the t distribution visual on the next slides
+
+Look at that surprise. By pure luck, these four bottles clustered tightly together, giving `s = 0.816` mL instead of a typical `4` mL.
+
+Even if this nozzle's true spread matched the main line's `4` mL, dividing the `2` mL gap by `se_est = 0.408` mL shoots the ratio to `4.899` instead of `1.0`.
+
+=== step === concept
+
+## Student's t and Heavier Tails
+
+In small samples, `s` bounces wildly from draw to draw. When it lands far below the true spread by chance, like our 4-bottle ratio jumping to `4.899`, the standard normal `±1.960` cutoff is too narrow and flags ordinary wobble too often.
+
+::prose-only introduces the t-statistic and heavier tails before the degrees-of-freedom example and dist-shapes widget
+
+When you replace known `sigma` with sample `s`, you form the **t-statistic**: `(sample mean - target) / (s / sqrt(n))`.
+
+For roughly bell-shaped measurements, that ratio follows **Student's t distribution**: a symmetric bell with **heavier tails** (taller, thicker outer ends than the standard normal) that leave extra room for extreme ratios when `s` lands small by chance.
+
+=== step === concept
+
+## Why Degrees of Freedom Are n - 1
+
+Take our 4-bottle draw: `501, 502, 502, 503` mL. Its mean is `502` mL, so the four deviations from the mean are `-1, 0, 0, +1`.
+
+Because deviations from a sample mean must always add up to `0`, once the first three (`-1, 0, 0`) are chosen, the fourth is locked to `+1` (`-1 + 0 + 0 + 1 = 0`). That leaves only `3` free choices out of `4`.
+
+::prose-only illustrates df = n - 1 concretely with the 4-bottle deviations right before the interactive dist-shapes widget
+
+That count of free choices is called the **degrees of freedom**, written `df = n - 1` (here `4 - 1 = 3`), and it is the single knob that sets how thick Student's `t` tails are.
+
+=== step === widget
+
+## See What Degrees of Freedom Buy
+
+The plot below opens on the solid **t** curve for our 4-bottle draw (`df = 3`), drawn directly over the dashed **standard normal** curve.
+
+Watch the extra height in both outer tails and read the middle-95% cutoff (`3.182` instead of `1.960`). Drag the `df` slider toward `30` to see how a steadier sample spread `s` pulls the `t` curve right onto the normal.
+
+::widget dist-shapes {"dist":"t","df":3}
+
+=== step === quiz
+
+## Fill in the Shift from z to t
+
+Complete the rule for switching from a `z`-score to a `t`-statistic.
+
+::fill-blank {"gate":true, "prompt":"Estimating spread from a small sample gives the t distribution ___ tails than the standard normal, with degrees of freedom equal to ___.", "blanks":["heavier", "n - 1"], "bank":["heavier", "n - 1", "lighter", "n + 1"], "ok":"Correct. Because s varies from sample to sample (sometimes landing very small), extreme ratios happen more often, giving heavier tails controlled by df = n - 1.", "no":"Think about what happened when our 4-bottle sample gave a tiny s: extreme ratios became more common, and one piece of freedom went into estimating the mean."}
+::hint Did the solid t curve sit above or below the dashed normal in the far outer tails?
+::hint For 4 bottles, df was 3. Which expression gives 3 when n = 4?
+
+=== step === concept
+
+## Comparing qnorm() and qt() in R
+
+In R, `qnorm(0.975)` needs no degrees of freedom because the standard normal curve never changes shape. For Student's `t`, `qt(0.975, df = n - 1)` takes `df` so it can widen the cutoff when `n` is small.
+
+Here is the middle-95% upper cutoff across four sample sizes from our bottling line, printed side by side with the standard normal cutoff.
+
+Passing the 4-value vector `n` computes all four `qt()` cutoffs at once; `data.frame()` lines them up into a table and repeats the single `qnorm(0.975)` value down every row.
+
+```r
+# Compare middle-95% cutoffs across sample sizes
+n <- c(4, 16, 31, 101)
+data.frame(
+  n = n,
+  df = n - 1,
+  t_cutoff = round(qt(0.975, df = n - 1), 3),
+  z_cutoff = round(qnorm(0.975), 3)
+)
+#>     n  df t_cutoff z_cutoff
+#> 1   4   3    3.182     1.96
+#> 2  16  15    2.131     1.96
+#> 3  31  30    2.042     1.96
+#> 4 101 100    1.984     1.96
+```
+
+::prose-only table output directly comparing qt and qnorm cutoffs already visualized in the widget
+
+At `n = 4` (`df = 3`), the cutoff leaps to `3.182`. Even at `n = 101` (`df = 100`), `qt()` (`1.984`) still sits slightly above `qnorm()` (`1.960`, printed as `1.96` because R drops trailing zeros), closing in steadily without ever dropping below it.
+
+=== step === quiz
+
+## Predict the 10-Bottle Cutoff
+
+Suppose you draw `n = 10` bottles from the new nozzle, giving `df = 9`. (Earlier, `df = 3` gave `3.182`, `df = 15` gave `2.131`, and the normal limit is `1.960`.) Without running R, predict what this command prints.
+
+::predict {"correct":2, "gate":true, "code":"round(qt(0.975, df = 9), 3)", "ok":"Yes. Since df = 9 sits between df = 3 (3.182) and df = 15 (2.131), its cutoff lands between them at 2.262.", "no":"Compare df = 9 against the table you just saw: df = 3 gave 3.182 and df = 15 gave 2.131."}
+- 1.960
+- 2.262
+- 3.182
+::hint Higher df pulls the cutoff closer to 1.960, while lower df pushes it farther out.
+::hint Where does df = 9 sit relative to df = 3 and df = 15?
+
+=== step === concept
+
+## Choosing Between z and t
+
+Before running R on the next test batch, keep the dividing line crystal clear: it hinges on whether you know `sigma` or estimate it with `s`.
+
+| What you know | Standard error | Ratio | Distribution | Middle-95% cutoff in R |
+|---|---|---|---|---|
+| Known `sigma` | `sigma / sqrt(n)` | `z`-score | Standard normal | `qnorm(0.975)` |
+| Estimated `s` | `s / sqrt(n)` | `t`-statistic | Student's `t` (`df = n - 1`) | `qt(0.975, df = n - 1)` |
 
 === step === tryit
-## Your turn: build and read a chi-squared and an F statistic
 
-Renu samples n = 12 bags from Machine C and gets a sample variance of 50. Fill in both numbers below, then run the code to compute Machine C's chi-squared statistic against Machine A's known sigma and its F ratio against Machine A's sample variance.
+## Measure a 5-Bottle Test Batch
+
+You pull `5` bottles from the new nozzle (`sigma` is unknown) and measure them against the `500` mL target.
+
+In the editor below, use `mean()`, `sd()`, `sqrt()`, `length()`, and `qt()` to compute:
+1. `t_stat`: how many estimated standard errors the sample mean sits from `500`.
+2. `t_cut`: the middle-95% upper cutoff for this 5-bottle sample (`df = n - 1`, where `n` is the 5-bottle sample size).
 
 ```r
-# Machine C: fill in its sample size and sample variance, then run both checks
-n_C <- ____
-var_C <- ____
+# Test batch of 5 bottles from the new nozzle (target = 500 mL)
+test_batch <- c(498, 500, 501, 503, 503)
 
-chisq_C <- (n_C - 1) * var_C / sigma_known^2
-round(chisq_C, 3)
-round(qchisq(c(0.025, 0.975), df = n_C - 1), 3)
+# 1. Compute t_stat using mean(), sd(), sqrt(), and length()
 
-F_C <- var_C / var(bagsA)
-round(F_C, 3)
-round(qf(0.95, df1 = n_C - 1, df2 = length(bagsA) - 1), 3)
+# 2. Compute t_cut for the middle 95% using qt() with df = n - 1
+
 ```
-::check {"regex": "n_C\\s*<-\\s*12(?![0-9.])[\\s\\S]*var_C\\s*<-\\s*50(?![0-9.])", "gate": true, "difficulty": "advanced", "ok": "Right: the chi-squared statistic for Machine C is 22, which clears the upper cutoff of 21.920, so a sample variance this large would be unusual under a true sigma of 5. Its F ratio against Machine A is 1.338, well below 2.507, so comparing the two samples alone would not flag it.", "no": "Set n_C to 12 and var_C to 50, the values for Machine C, then run the code again."}
+
+::check {"regex":"^(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)][ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*5\\b[ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)][ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)][ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:(?:mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\3\\b)[ \\t]*-[ \\t]*500\\b|[(][ \\t]*(?:mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\3\\b)[ \\t]*-[ \\t]*500\\b[ \\t]*[)])[ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)[ \\t]*/[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)]|[(][ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)[ \\t]*/[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*[)])[ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:(?:4\\b|(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*-[ \\t]*1\\b)|[(][ \\t]*(?:4\\b|(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*-[ \\t]*1\\b)[ \\t]*[)])[ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*t_stat[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:[(][ \\t]*(?:(?:[(][ \\t]*(?:mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\3\\b)[ \\t]*-[ \\t]*500\\b[ \\t]*[)]|(?=[A-Za-z.])\\5\\b)[ \\t]*(?:/[ \\t]*(?:(?:[(][ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)[ \\t]*/[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*[)]|(?=[A-Za-z.])\\6\\b)|(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)[ \\t]*\\*[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)])|\\*[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*/[ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b))|sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\3\\b)[ \\t]*-[ \\t]*500\\b[ \\t]*[)]|(?=[A-Za-z.])\\5\\b)[ \\t]*/[ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b))[ \\t]*[)]|(?:(?:[(][ \\t]*(?:mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\3\\b)[ \\t]*-[ \\t]*500\\b[ \\t]*[)]|(?=[A-Za-z.])\\5\\b)[ \\t]*(?:/[ \\t]*(?:(?:[(][ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)[ \\t]*/[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*[)]|(?=[A-Za-z.])\\6\\b)|(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)[ \\t]*\\*[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)])|\\*[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*/[ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b))|sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\3\\b)[ \\t]*-[ \\t]*500\\b[ \\t]*[)]|(?=[A-Za-z.])\\5\\b)[ \\t]*/[ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)))[ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*t_cut[ \\t]*(?:<-|=)(?![=])[ \\t]*qt[ \\t]*[(][ \\t]*(?:(?:p[ \\t]*=[ \\t]*)?0?\\.975\\b[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:(?:4\\b|(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*-[ \\t]*1\\b)|(?=[A-Za-z.])\\7\\b)|df[ \\t]*=[ \\t]*(?:(?:4\\b|(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*-[ \\t]*1\\b)|(?=[A-Za-z.])\\7\\b)[ \\t]*,[ \\t]*p[ \\t]*=[ \\t]*0?\\.975\\b)[ \\t]*[)][ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))[\\s\\S]*$", "gate":true, "ok":"Nice work. You get t_stat around 1.054 and t_cut around 2.776 for df = 4, noticeably wider than the 1.960 normal cutoff.", "no":"Store both t_stat and t_cut. For t_stat, divide (mean(test_batch) - 500) by (sd(test_batch) / sqrt(length(test_batch))). For t_cut, call qt(0.975, df = n - 1)."}
+::hint Define n <- length(test_batch) first so both sqrt(n) and df = n - 1 stay readable.
+::hint Wrap numerator and denominator in parentheses: (mean(test_batch) - 500) / (sd(test_batch) / sqrt(n)).
 ::solution
 ```r
-# Machine C's chi-squared statistic and F ratio, with its real numbers filled in
-n_C <- 12
-var_C <- 50
-
-chisq_C <- (n_C - 1) * var_C / sigma_known^2
-round(chisq_C, 3)
-#> [1] 22
-round(qchisq(c(0.025, 0.975), df = n_C - 1), 3)
-#> [1]  3.816 21.920
-
-F_C <- var_C / var(bagsA)
-round(F_C, 3)
-#> [1] 1.338
-round(qf(0.95, df1 = n_C - 1, df2 = length(bagsA) - 1), 3)
-#> [1] 2.507
+# Test batch of 5 bottles from the new nozzle (target = 500 mL)
+test_batch <- c(498, 500, 501, 503, 503)
+n <- length(test_batch)
+t_stat <- (mean(test_batch) - 500) / (sd(test_batch) / sqrt(n))
+t_cut <- qt(0.975, df = n - 1)
+round(c(t_stat = t_stat, t_cut = t_cut), 3)
+#> t_stat  t_cut 
+#>  1.054  2.776 
 ```
 
-The two checks reach opposite verdicts. Tested against Machine A's known sigma of 5, Machine C's chi-squared statistic of 22 edges past the upper cutoff of 21.920 and flags the variance as unusual. Tested as an F ratio, Machine C's variance of 50 divided by Machine A's observed 37.377 is only 1.338, far below the 2.507 cutoff.
+=== step === quiz
 
-Both answers can hold at once because they answer different questions. The chi-squared check compares 50 against a fixed, known sigma of 5. The F ratio compares 50 against Machine A's observed sample variance, which carries its own sampling noise, so you need a bigger gap before you can call one machine more variable than the other.
+## Match Each Piece to Its Job
+
+Connect each formula or R call to what it computes on the bottling line.
+
+::match {"gate":true, "prompt":"Match each expression on the left with its role on the right.", "pairs":[["sigma / sqrt(n)","Typical wobble of an average when sigma is known"],["s / sqrt(n)","Estimated wobble using the sample spread"],["qnorm(0.975)","Middle-95% cutoff on the standard normal (1.960)"],["qt(0.975, df = n - 1)","Wider middle-95% cutoff when spread is estimated"]], "ok":"Every piece is locked in place: known sigma goes with qnorm(), and sample spread s goes with qt() and df = n - 1.", "no":"Check whether each expression uses known sigma or estimated s, and remember which R function takes degrees of freedom."}
+::hint Pair the two standard error formulas first, then the two R cutoff functions.
 
 === step === concept
-::prose-only the sources are text, not a visual
+
 ## References
 
-A few places to go deeper on where these four distributions come from and how they connect:
+::prose-only the sources are text, not a visual
 
-- [Casella, G. and Berger, R., *Statistical Inference* (2nd ed., Chapman and Hall/CRC), Chapter 5, Properties of a Random Sample, including the derivations of the t, chi-squared and F distributions from the normal](https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036)
-- [Wasserman, L., *All of Statistics* (Springer), Chapter 5, The Normal and Related Distributions](https://doi.org/10.1007/978-0-387-21736-9)
-- [NIST/SEMATECH e-Handbook of Statistical Methods, section 1.3.6, Gallery of Distributions](https://www.itl.nist.gov/div898/handbook/eda/section3/eda36.htm) - the Gaussian, t, chi-square and F entries, free to read.
+- [R Documentation: The Normal Distribution (qnorm)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Normal.html)
+- [R Documentation: The Student t Distribution (qt)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TDist.html)
+- [OpenIntro Statistics: Foundations for Inference and the t-distribution](https://www.openintro.org/book/os/)
+- [NIST Engineering Statistics Handbook: Student's t-Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3664.htm)
 
 === step === complete
-## Four distributions, one shared machinery
 
-Every check started from Renu's 16 bags. A z of 0.54 weighed her sample mean against a known sigma, while a t of 0.442 weighed the same mean against an estimated sigma on 15 degrees of freedom. Her chi-squared of 22.426 checked whether the batch's variance fit that known sigma, and the F of 1.699 compared her variance against Machine B's.
+You can now explain why sample averages wobble less than individual observations (`sigma / sqrt(n)`), convert a gap into a `z`-score on the standard normal curve, and explain why estimating spread with `s` widens the tails into Student's `t` distribution with `df = n - 1`.
 
-Each of the last three builds directly on the normal: squaring and summing standard normals gives chi-squared, taking the ratio of two of those sums after dividing each by its degrees of freedom gives F, and scaling a sample mean by an estimated standard error gives t. Each curve simply tracks how one of those four computed quantities behaves from sample to sample.
-
-Next, you will move from measuring weights to counting outcomes with the binomial and Poisson distributions.
+In R, you can pull exact middle-95% cutoffs with `qnorm(0.975)` and `qt(0.975, df = n - 1)`, and compute a sample's `t`-statistic from scratch.

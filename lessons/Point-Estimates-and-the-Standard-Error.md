@@ -1,5 +1,5 @@
 ---
-title: "Probability and Estimation Lesson 6: Point Estimates and Standard Errors"
+title: "Probability and Estimation Lesson 7: Point Estimates and Standard Errors"
 catalog_blurb: "What makes an estimator good, and why precision grows slower than sample size."
 description: "Score two competing estimators of a rate by bias, variance and mean squared error, then see why a standard error shrinks more slowly as the sample grows."
 keywords: "point estimate, estimator, bias, variance, mean squared error, standard error, Laplace's rule of succession, R"
@@ -10,8 +10,8 @@ mathjax: false
 lesson_access: "pro"
 course_id: "res-probability"
 course_title: "Probability and Estimation, from the ground up"
-course_lesson: "6"
-course_total: "7"
+course_lesson: "7"
+course_total: "8"
 course_landing: "Probability-and-Estimation-Course.html"
 course_next: "Confidence-Intervals-by-Bootstrap.html"
 course_prev: "The-Sampling-Distribution-of-a-Statistic.html"

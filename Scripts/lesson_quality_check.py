@@ -66,6 +66,8 @@ def has_enrichment(md):
     """Anything beyond plain paragraphs/headings: the step is not 'bare prose'."""
     if has_visual(md):
         return True
+    if re.search(r'^\s*::(quiz|multi-select|reorder|fill-blank|predict|match|slider-guess)\b', md, flags=re.M):
+        return True
     if '```' in md:                                   # code block
         return True
     if '\\(' in md or '\\[' in md:                    # MathJax
@@ -229,31 +231,51 @@ def check_lesson(path):
         elif len(refs_links) > 5:
             warn('%d references (R9 suggests 3-5)' % len(refs_links))
 
-    # Quiz answer integrity: each quiz step's `correct` index must point to the option
-    # marked ::ok (the answer key the client grades against). Catches a mis-keyed answer.
+    # Quiz answer integrity: check every ::quiz and ::predict directive (on quiz steps
+    # or inline on concept/widget steps) plus JSON validity of all v2 check directives.
     import json as _qjson
+    _V2_CHECKS = ('::multi-select', '::reorder', '::fill-blank', '::predict', '::match', '::slider-guess')
     for n, (t, md) in enumerate(steps, 1):
-        if t != 'quiz':
-            continue
         qlines = md.split('\n')
-        qi = next((k for k, ln in enumerate(qlines) if ln.strip().startswith('::quiz')), -1)
-        if qi == -1:
-            fail('step %d: quiz step has no ::quiz directive' % n); continue
-        jm = re.search(r'\{.*\}', qlines[qi])
-        try:
-            qcfg = _qjson.loads(jm.group(0)) if jm else {}
-        except Exception as e:
-            fail('step %d: ::quiz JSON is invalid (%s)' % (n, e)); continue
-        opts = [ln.strip() for ln in qlines[qi + 1:] if ln.strip().startswith('- ')]
-        if len(opts) < 2:
-            fail('step %d: quiz needs at least 2 options' % n); continue
-        ok_idx = [i for i, o in enumerate(opts, 1) if re.search(r'::ok\b', o)]
-        if len(ok_idx) != 1:
-            fail('step %d: quiz needs exactly one ::ok option (found %d)' % (n, len(ok_idx))); continue
-        if qcfg.get('correct') != ok_idx[0]:
-            fail('step %d: ::quiz "correct"=%r but the ::ok option is #%d - they must match' % (n, qcfg.get('correct'), ok_idx[0]))
-        if not qcfg.get('gate'):
-            warn('step %d: quiz is not gated (add "gate": true so a correct answer is required)' % n)
+        if t == 'quiz':
+            has_any_check = any(ln.strip().startswith(('::quiz',) + _V2_CHECKS) for ln in qlines)
+            if not has_any_check:
+                fail('step %d: quiz step has no interactive check directive' % n); continue
+        for k, ln in enumerate(qlines):
+            s = ln.strip()
+            if s.startswith('::quiz'):
+                jm = re.search(r'\{.*\}', s)
+                try:
+                    qcfg = _qjson.loads(jm.group(0)) if jm else {}
+                except Exception as e:
+                    fail('step %d: ::quiz JSON is invalid (%s)' % (n, e)); continue
+                opts = []
+                for ol in qlines[k + 1:]:
+                    os_ = ol.strip()
+                    if os_.startswith('- '):
+                        opts.append(os_)
+                    elif os_.startswith('::hint') or not os_:
+                        continue
+                    else:
+                        break
+                if len(opts) < 2:
+                    fail('step %d: quiz needs at least 2 options' % n); continue
+                ok_idx = [i for i, o in enumerate(opts, 1) if re.search(r'::ok\b', o)]
+                if len(ok_idx) != 1 and not qcfg.get('ok'):
+                    fail('step %d: quiz needs exactly one ::ok option (found %d)' % (n, len(ok_idx))); continue
+                if len(ok_idx) == 1 and qcfg.get('correct') != ok_idx[0]:
+                    fail('step %d: ::quiz "correct"=%r but the ::ok option is #%d - they must match' % (n, qcfg.get('correct'), ok_idx[0]))
+                if not qcfg.get('gate'):
+                    warn('step %d: quiz is not gated (add "gate": true so a correct answer is required)' % n)
+            elif s.startswith(_V2_CHECKS):
+                dname = s.split()[0]
+                jm = re.search(r'\{.*\}', s)
+                if not jm:
+                    fail('step %d: %s missing JSON config' % (n, dname)); continue
+                try:
+                    _qjson.loads(jm.group(0))
+                except Exception as e:
+                    fail('step %d: %s JSON is invalid (%s)' % (n, dname, e))
 
     # Widget types must exist in the library.
     for n, (t, md) in enumerate(steps, 1):
@@ -285,13 +307,17 @@ def check_lesson(path):
     n_interactive = sum(1 for _t, _b in steps[1:]
                         for w in re.findall(r'^\s*::widget\s+([a-z0-9-]+)', _b, flags=re.M)
                         if w not in STATIC_WIDGETS)
+    n_v2_checks = len(re.findall(
+        r'^\s*::(multi-select|reorder|fill-blank|predict|match|slider-guess)\b',
+        body, flags=re.M))
+    min_widgets = 1 if n_v2_checks >= 3 else 2
     n_teach = sum(1 for t, _ in steps if t in ('concept', 'widget'))
     if not is_quiz and n_widgets == 0 and n_teach >= 3:
         fail('no ::widget used across %d teaching steps: select widgets from '
              '_build/lesson-visual-catalog.md (show, do not just tell - R6).' % n_teach)
-    elif not is_quiz and n_interactive < 2 and n_teach >= 3:
+    elif not is_quiz and n_interactive < min_widgets and n_teach >= 3:
         fail('%d interactive widget(s) outside the cover (static diagrams do not count): '
-             'a lesson carries at least two the learner moves (write-lesson Part 5, Two interactives).' % n_interactive)
+             'a lesson carries at least %d interactive widget(s) the learner moves.' % (n_interactive, min_widgets))
 
     # MathJax flag must be set when formulas are present.
     if ('\\(' in body or '\\[' in body) and str(fm.get('mathjax', '')).strip().lower() not in ('true', '1', 'yes'):
