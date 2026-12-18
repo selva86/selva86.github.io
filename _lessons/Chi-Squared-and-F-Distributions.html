@@ -27,9 +27,19 @@ target_minutes: "6"
 
 <img src="www/lesson-scenes/Chi-Squared-and-F-Distributions.svg" alt="Minimalist still-life of a blank kraft coffee bag, a flat bench scale with an emerald platform, two ochre calibration weights, and three coffee beans" class="lesson-scene-img">
 
-<p>A coffee roaster's packing line fills 250-gram bags. On Monday and Tuesday, the average bag weight hits 250 grams right on the nose. Yet Tuesday's buyers complain about noticeably light and overstuffed bags.</p>
+<p>A coffee roaster's packing line fills 250-gram bags. On Monday and Tuesday, the average bag weight hits 250 grams right on the nose.</p>
 
-<p>The average stayed steady, while the spread jumped. Even a healthy machine wobbles a little from bag to bag by luck, so two questions matter right away: how wide can one sample's spread get before you suspect the machine drifted, and when you compare two lines side by side, how big does the spread ratio have to get before one line is genuinely noisier than the other?</p>
+<p>Yet Tuesday's buyers complain about noticeably light and overstuffed bags. The average stayed steady, while the spread jumped.</p>
+
+<p>Even a healthy machine wobbles a little from bag to bag by luck. That raises two practical questions:</p>
+
+<ul>
+
+<li>How wide can one batch's spread get before you suspect the machine drifted?</li>
+
+<li>When you compare two lines side by side, how big must their spread ratio get before one line is genuinely noisier?</li>
+
+</ul>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
@@ -69,7 +79,9 @@ round(c(steady_var = var(steady), erratic_var = var(erratic)), 2)
 
 <p>To build that benchmark, start with the standardized building block behind variance: squaring each bag's <code>z</code>-score and adding them up.</p>
 
-<p>Suppose a healthy packing line keeps bags around 250 grams with a target standard deviation of 2 grams. Each bag's <code>z</code>-score is <code>(weight - 250) / 2</code>, so typical values sit near 0 (some negative, some positive). Notice what squaring single <code>z</code>-scores does: <code>z = -0.5, 1, 2.5</code> squares to <code>0.25, 1, 6.25</code>, erasing minus signs, crowding small values near 0, and letting rare large values spike right.</p>
+<p>Suppose a healthy packing line keeps bags around 250 grams with a target standard deviation of 2 grams. Each bag's <code>z</code>-score is <code>(weight - 250) / 2</code>, so typical values sit near 0 (some negative, some positive).</p>
+
+<p>Watch what squaring single <code>z</code>-scores does: <code>z = -0.5, 1, 2.5</code> squares to <code>0.25, 1, 6.25</code>. Squaring erases minus signs, crowds small values near 0, and lets rare large values spike right.</p>
 
 <p>If you take 9 independent bags, square each <code>z</code>-score, and add them together, what kind of number will <code>sum(z^2)</code> produce?</p>
 <section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step3" data-grade-mode="self-check" data-difficulty="beginner">
@@ -94,9 +106,21 @@ round(c(steady_var = var(steady), erratic_var = var(erratic)), 2)
 <section class="lesson-step" data-step="5" data-step-type="concept">
 <h2>Finding the 95% Cutoff with qchisq()</h2>
 
-<p>Simulating 10,000 draws shows that the curve's exact shape matches real squared <code>z</code>-scores. Here <code>set.seed(42)</code> locks the random draws so everyone gets the same numbers, <code>rnorm(9)^2</code> generates 9 standard normal <code>z</code>-scores and squares all 9 values before <code>sum()</code> adds them, and <code>replicate()</code> repeats that total 10,000 times.</p>
+<p>Simulating 10,000 draws shows that the curve's exact shape matches real squared <code>z</code>-scores. Three small R helpers do the work below:</p>
 
-<p>The <strong>95% cutoff</strong> is the mark only 5% of lucky draws climb past. Below, <code>quantile(chi_sim, 0.95)</code> finds the 95th percentile of the 10,000 simulated totals, while <code>qchisq(0.95, df = 9)</code> returns R's exact 95% cutoff directly (<code>q</code> stands for quantile, or cutoff) without simulating every time you weigh coffee bags.</p>
+<ul>
+
+<li><code>set.seed(42)</code> locks the random draws so everyone gets the same numbers.</li>
+
+<li><code>rnorm(9)^2</code> draws 9 standard normal <code>z</code>-scores and squares all 9 before <code>sum()</code> adds them.</li>
+
+<li><code>replicate()</code> repeats that total 10,000 times.</li>
+
+</ul>
+
+<p>The <strong>95% cutoff</strong> is the mark only 5% of lucky draws climb past.</p>
+
+<p>Below, <code>quantile(chi_sim, 0.95)</code> finds the 95th percentile of our 10,000 simulated totals. Then <code>qchisq(0.95, df = 9)</code> returns R's exact 95% cutoff directly (<code>q</code> stands for quantile, or cutoff) without needing a simulation every time.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -130,9 +154,13 @@ round(qchisq(0.95, df = 9), 2)
 
 <p>Now put real bag weights from the roastery's main packing line (<strong>Line A</strong>) on that scale. The spec sheet promises a target standard deviation of 2 grams, so the target variance is <code>target_var = 2^2 = 4</code>.</p>
 
-<p>In math shorthand, <code>s^2</code> means the sample variance <code>var()</code>. Picture three quick bags, <code>[248, 250, 252]</code>: their squared gaps from the mean of <code>250</code> are <code>[4, 0, 4]</code>, summing to <code>8</code>, so <code>var()</code> returns <code>8 / 2 = 4</code>. Multiplying <code>var()</code> by <code>n - 1 = 2</code> cancels the division inside <code>var()</code> to recover <code>8</code>, and dividing by <code>target_var = 4</code> gives <code>8 / 4 = 2</code>, the exact same total as turning the gaps <code>(-2, 0, 2)</code> into <code>z</code>-scores <code>(-1, 0, 1)</code> and squaring them: <code>1 + 0 + 1 = 2</code>.</p>
+<p>In math shorthand, <code>s^2</code> means the sample variance <code>var()</code>. Picture three quick bags, <code>[248, 250, 252]</code>: their squared gaps from the mean of <code>250</code> are <code>[4, 0, 4]</code>, summing to <code>8</code>, so <code>var()</code> returns <code>8 / 2 = 4</code>.</p>
 
-<p>For <code>n = 10</code> bags, estimating the sample mean uses up one piece of freedom, leaving <code>df = n - 1 = 9</code>. Multiplying <code>var(batch) / target_var</code> by <code>df</code> produces the <strong>scaled variance statistic</strong>, <code>(n - 1) * s^2 / target_var</code>, which follows a chi-squared curve with <code>df = 9</code> whenever Line A still meets its spec and weights are roughly bell-shaped.</p>
+<p>Multiplying <code>var()</code> by <code>n - 1 = 2</code> cancels the division inside <code>var()</code> to recover <code>8</code>. Dividing by <code>target_var = 4</code> then gives <code>8 / 4 = 2</code>, the exact same total as turning gaps <code>(-2, 0, 2)</code> into <code>z</code>-scores <code>(-1, 0, 1)</code> and squaring them: <code>1 + 0 + 1 = 2</code>.</p>
+
+<p>For <code>n = 10</code> bags, estimating the sample mean uses up one piece of freedom, leaving <code>df = n - 1 = 9</code>.</p>
+
+<p>Multiplying <code>var(batch) / target_var</code> by <code>df</code> produces the <strong>scaled variance statistic</strong>, <code>(n - 1) * s^2 / target_var</code>. Whenever Line A still meets its spec and weights are roughly bell-shaped, this statistic follows a chi-squared curve with <code>df = 9</code>.</p>
 </section>
 
 <section class="lesson-step" data-step="7" data-step-type="concept">
@@ -170,7 +198,15 @@ round(c(stat_1 = stat_1, stat_2 = stat_2, cutoff = qchisq(0.95, df = 9)), 2)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Both batches average right around 250 grams (<code>249.9</code> and <code>250.0</code>). Batch 1 (<code>10.22</code>) sits right inside ordinary luck, even though its sample variance (<code>4.54</code>) drifted slightly above <code>4</code>, while Batch 2 (<code>21.00</code>) lands deep in the upper 5% tail past <code>16.92</code>, flagging a real jump in spread.</p>
+<p>Both batches average right around 250 grams (<code>249.9</code> and <code>250.0</code>).</p>
+
+<ul>
+
+<li>**Batch 1 (<code>10.22</code>)** stays inside ordinary luck, even though its sample variance (<code>4.54</code>) drifted slightly above <code>4</code>.</li>
+
+<li>**Batch 2 (<code>21.00</code>)** lands deep in the upper 5% tail past <code>16.92</code>, flagging a real jump in spread.</li>
+
+</ul>
 </section>
 
 <section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
@@ -188,11 +224,15 @@ round(c(stat_1 = stat_1, stat_2 = stat_2, cutoff = qchisq(0.95, df = 9)), 2)
 
 <p>Checking one line with <code>qchisq()</code> works only when you have a known target variance. Next week, the roaster adds a second machine, <strong>Line B</strong>, with no spec sheet yet. Now you only want to know whether Line A is genuinely noisier than Line B.</p>
 
-<p>Instead of dividing by a target spread, divide the two sample variances directly: <code>s1^2 / s2^2</code>, where <code>s1^2</code> and <code>s2^2</code> are the two sample variances (<code>var()</code> of Line A and Line B) and <code>n1</code> and <code>n2</code> are their bag counts. Each line has its own degrees of freedom: <code>df1 = n1 - 1</code> on top and <code>df2 = n2 - 1</code> on the bottom.</p>
+<p>Instead of dividing by a target spread, divide the two sample variances directly: <code>s1^2 / s2^2</code>. Here <code>s1^2</code> and <code>s2^2</code> are the two sample variances (<code>var()</code> of Line A and Line B), with bag counts <code>n1</code> and <code>n2</code>.</p>
 
-<p>Recall how variance links to chi-squared: <code>df * s^2 / true_var = chi</code>. Solving for <code>s^2</code> gives <code>s^2 = true_var * chi / df</code>. Writing <code>chi1</code> and <code>chi2</code> for each line's chi-squared value, if both lines share the same true variance (say <code>4</code>), then <code>(4 * chi1/df1) / (4 * chi2/df2)</code> cancels the <code>4</code>s. Any shared unknown variance drops right out, and the ratio follows the <strong>F distribution</strong>.</p>
+<p>Each line has its own degrees of freedom: <code>df1 = n1 - 1</code> on top and <code>df2 = n2 - 1</code> on the bottom.</p>
 
-<p>Think of the ratio's scale: if Line A and Line B truly have the same spread, <code>s1^2 / s2^2</code> hovers near <code>1</code>. Variances are never negative, and the F curve leans right because half the spread gives <code>0.5</code>, while double gives <code>2</code> and triple gives <code>3</code>: ratios below <code>1</code> squeeze into <code>0</code> to <code>1</code> while larger ratios stretch right.</p>
+<p>Recall how variance links to chi-squared: <code>df * s^2 / true_var = chi</code>, so <code>s^2 = true_var * chi / df</code>. Writing <code>chi1</code> and <code>chi2</code> for the two lines, if both share the same true variance (say <code>4</code>), then <code>(4 * chi1/df1) / (4 * chi2/df2)</code> cancels the <code>4</code>s.</p>
+
+<p>Any shared unknown variance drops right out, and the ratio follows the <strong>F distribution</strong>.</p>
+
+<p>If Line A and Line B share the same spread, <code>s1^2 / s2^2</code> hovers near <code>1</code>. The curve leans right because ratios below <code>1</code> squeeze into <code>0</code> to <code>1</code> (half the spread is <code>0.5</code>), while larger ratios stretch freely right (double is <code>2</code>, triple is <code>3</code>).</p>
 </section>
 
 <section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
@@ -265,7 +305,15 @@ round(c(
 <section class="lesson-step" data-step="13" data-step-type="concept">
 <h2>Three Guardrails: Order, Sample Size, and Shape</h2>
 
-<p>Three quick habits keep these cutoffs honest in real work. First, <strong>order matters</strong>: <code>df1</code> always belongs to the top variance and <code>df2</code> to the bottom variance, so swapping them changes the cutoff. Second, <strong>larger samples shrink the cutoff toward 1</strong>, because big samples leave less room for lucky spikes.</p>
+<p>Three quick habits keep these cutoffs honest in real work:</p>
+
+<ul>
+
+<li><strong>Order matters:</strong> <code>df1</code> always belongs to the top variance and <code>df2</code> to the bottom variance, so swapping them changes the cutoff.</li>
+
+<li><strong>Larger samples shrink the cutoff toward 1:</strong> big samples leave far less room for lucky spikes.</li>
+
+</ul>
 
 <div class="webr-container">
   <div class="webr-code-block">
@@ -287,7 +335,13 @@ round(c(
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Swapping <code>df1 = 9</code> and <code>df2 = 12</code> to <code>df1 = 12</code> and <code>df2 = 9</code> raises the cutoff from <code>2.80</code> to <code>3.07</code>, so numerator and denominator order matters. With 50 bags per line (<code>df1 = 49</code>, <code>df2 = 49</code>), a ratio of just <code>1.61</code> clears the bar instead of <code>2.80</code>. Third, both <code>qchisq()</code> and <code>qf()</code> assume the underlying bag weights follow a roughly bell-shaped (normal) pattern, so inspect your measurements before trusting a sharp cutoff.</p>
+<p>Swapping <code>df1 = 9</code> and <code>df2 = 12</code> to <code>df1 = 12</code> and <code>df2 = 9</code> raises the cutoff from <code>2.80</code> to <code>3.07</code>, proving that order matters. With 50 bags per line (<code>df1 = 49</code>, <code>df2 = 49</code>), a ratio of just <code>1.61</code> clears the bar instead of <code>2.80</code>.</p>
+
+<ul>
+
+<li><strong>Shape matters too:</strong> both <code>qchisq()</code> and <code>qf()</code> assume the underlying bag weights are roughly bell-shaped (normal), so inspect your measurements before trusting a sharp cutoff.</li>
+
+</ul>
 </section>
 
 <section class="lesson-step" data-step="14" data-step-type="quiz" data-gate="1">
@@ -346,7 +400,9 @@ f_obs &gt; f_cut</code></pre></details></div>
 <section class="lesson-step" data-step="17" data-step-type="complete">
 <h2>You Can Now Judge Spread with Confidence</h2>
 
-<p>You now know how the chi-squared distribution tracks sums of squared <code>z</code>-scores and how to compare one sample's scaled variance against <code>qchisq(0.95, df)</code> when a target spread is known. You can also divide two sample variances with <code>var()</code> and compare the ratio against <code>qf(0.95, df1, df2)</code> to spot when one group is genuinely more variable than another, keeping <code>df1</code> on top and checking sample size.</p>
+<p>You now know how the chi-squared distribution tracks sums of squared <code>z</code>-scores and how to check one sample's scaled variance against <code>qchisq(0.95, df)</code> when a target spread is known.</p>
+
+<p>You can also divide two sample variances with <code>var()</code> and compare the ratio against <code>qf(0.95, df1, df2)</code> to spot when one group is genuinely more variable than another, keeping <code>df1</code> on top and checking sample size.</p>
 </section>
 
 {% endraw %}

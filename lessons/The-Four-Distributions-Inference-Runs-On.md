@@ -26,7 +26,10 @@ keywords: "normal distribution, t distribution, standard error, z-score, degrees
 
 A bottling line fills olive oil bottles to a target of `500` mL. Individual bottles never hit `500` mL on the nose: one reads `496` mL, another reads `505` mL.
 
-This morning, a 4-bottle tasting crate averages `502` mL. Is that `2` mL bump ordinary bounce, or a clue that the filler drifted high? And what changes when a brand-new nozzle has no historical spread record to lean on?
+This morning, a 4-bottle tasting crate averages `502` mL. That raises two practical questions:
+
+- Is that `2` mL bump ordinary bounce, or a clue that the filler drifted high?
+- What changes when a brand-new nozzle has no historical spread record to lean on?
 
 === step === quiz
 
@@ -97,11 +100,17 @@ Slide to its **z-score** (how many standard errors above `500` mL it sits).
 
 ## The Standard Normal Curve
 
-Whether you weighed `4` bottles, `16` bottles, or the `64`-bottle pallet (`z = 3.0`), turning each average into a `z`-score puts them all on the same ruler. When single observations follow a bell curve (or `n` is large enough for averages to settle into one) and `sigma` is known, those `z`-scores follow the **standard normal distribution**: a symmetric bell centered at `0` with standard deviation `1`.
+Whether you weighed `4` bottles, `16` bottles, or the `64`-bottle pallet (`z = 3.0`), turning each average into a `z`-score puts them all on the same ruler.
+
+When single observations follow a bell curve (or `n` is large enough for averages to settle into one) and `sigma` is known, those `z`-scores follow the **standard normal distribution**: a symmetric bell centered at `0` with standard deviation `1`.
 
 <img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/standard-normal-cutoffs.svg" alt="Standard normal bell curve centered at 0 with middle 95 percent shaded emerald between minus 1.960 and plus 1.960, outer 2.5 percent tails shaded ochre, and markers at z equals plus 1.0 for 4 bottles and z equals plus 2.0 for 16 bottles" class="lesson-diagram">
 
-The middle `95%` of all `z`-scores fall between `-1.960` and `+1.960`, leaving `2.5%` in each outer tail. Returning to our `502` mL cases, the 4-bottle crate (`z = +1.0`) sits squarely inside typical noise, the 16-bottle case (`z = +2.0`) steps just past the cutoff into the upper tail, and the `501.5` mL, 64-bottle pallet (`z = +3.0`) lands far out in that tail.
+The middle `95%` of all `z`-scores fall between `-1.960` and `+1.960`, leaving `2.5%` in each outer tail. Look where our three samples land on that curve:
+
+- **4-bottle crate (`502` mL, `z = +1.0`):** squarely inside typical noise.
+- **16-bottle case (`502` mL, `z = +2.0`):** just past `+1.960` into the upper tail.
+- **64-bottle pallet (`501.5` mL, `z = +3.0`):** far out in the tail.
 
 === step === concept
 
@@ -109,7 +118,9 @@ The middle `95%` of all `z`-scores fall between `-1.960` and `+1.960`, leaving `
 
 Where does `1.960` come from? In R, `qnorm()` stands for **quantile of the normal distribution**: you pass a probability measured from the far left of the bell curve up to a cutoff, and it returns that cutoff `z`-score.
 
-For the middle `95%`, the remaining `100% - 95% = 5%` sits outside the band, split evenly into `2.5%` in the left tail and `2.5%` in the right tail. Adding the left tail to the middle gives `2.5% + 95% = 97.5%` to the left of the upper cutoff, which is why we pass `0.975` instead of `0.95`.
+For the middle `95%`, the remaining `100% - 95% = 5%` sits outside the band, split evenly into `2.5%` in the left tail and `2.5%` in the right tail.
+
+Adding the left tail to the middle gives `2.5% + 95% = 97.5%` to the left of the upper cutoff. That is why we pass `0.975` instead of `0.95`.
 
 ```r
 # Upper cutoff leaving 2.5% in the right tail (95% in the middle)
@@ -125,7 +136,9 @@ Rounded to three decimals, that standard normal middle-95% cutoff is `1.960`.
 
 Now switch to a brand-new nozzle just installed on the line. No historical log exists, so you do not know its true single-bottle spread `sigma`.
 
-All you have is a 4-bottle test draw: `c(501, 502, 502, 503)` mL. Its mean is `502` mL, the exact same `2` mL bump we saw earlier. Without `sigma`, your only substitute is the sample's own standard deviation, `s = sd(new_bottles)`. Below, `length(new_bottles)` counts the `4` bottles, and `round(..., 3)` rounds each result to three decimal places.
+All you have is a 4-bottle test draw: `c(501, 502, 502, 503)` mL. Its mean is `502` mL, the exact same `2` mL bump we saw earlier.
+
+Without `sigma`, your only substitute is the sample's own standard deviation, `s = sd(new_bottles)`. Below, `length(new_bottles)` counts the `4` bottles, and `round(..., 3)` rounds each result to three decimal places.
 
 ```r
 # New nozzle: 4 bottles that happen to cluster tightly
@@ -141,7 +154,9 @@ round(c(mean = mean(new_bottles), s = s, se_est = se_est, ratio = gap_in_se), 3)
 
 ::prose-only concrete 4-bottle numeric example transitioning to the t distribution visual on the next slides
 
-Look at that surprise. By pure luck, these four bottles clustered tightly together, giving `s = 0.816` mL instead of a typical `4` mL. Even if this nozzle's true spread matched the main line's `4` mL, dividing the `2` mL gap by `se_est = 0.408` mL shoots the ratio to `4.899` instead of `1.0`.
+Look at that surprise. By pure luck, these four bottles clustered tightly together, giving `s = 0.816` mL instead of a typical `4` mL.
+
+Even if this nozzle's true spread matched the main line's `4` mL, dividing the `2` mL gap by `se_est = 0.408` mL shoots the ratio to `4.899` instead of `1.0`.
 
 === step === concept
 
@@ -151,13 +166,17 @@ In small samples, `s` bounces wildly from draw to draw. When it lands far below 
 
 ::prose-only introduces the t-statistic and heavier tails before the degrees-of-freedom example and dist-shapes widget
 
-When you replace known `sigma` with sample `s`, you form the **t-statistic**: `(sample mean - target) / (s / sqrt(n))`. For roughly bell-shaped measurements, that ratio follows **Student's t distribution**, a symmetric bell with **heavier tails**: taller, thicker outer ends than the standard normal that leave extra room for extreme ratios when `s` lands small by chance.
+When you replace known `sigma` with sample `s`, you form the **t-statistic**: `(sample mean - target) / (s / sqrt(n))`.
+
+For roughly bell-shaped measurements, that ratio follows **Student's t distribution**: a symmetric bell with **heavier tails** (taller, thicker outer ends than the standard normal) that leave extra room for extreme ratios when `s` lands small by chance.
 
 === step === concept
 
 ## Why Degrees of Freedom Are n - 1
 
-Take our 4-bottle draw: `501, 502, 502, 503` mL. Its mean is `502` mL, so the four deviations from the mean are `-1, 0, 0, +1`. Because deviations from a sample mean must always add up to `0`, once the first three (`-1, 0, 0`) are chosen, the fourth is locked to `+1` (`-1 + 0 + 0 + 1 = 0`), leaving only `3` free choices out of `4`.
+Take our 4-bottle draw: `501, 502, 502, 503` mL. Its mean is `502` mL, so the four deviations from the mean are `-1, 0, 0, +1`.
+
+Because deviations from a sample mean must always add up to `0`, once the first three (`-1, 0, 0`) are chosen, the fourth is locked to `+1` (`-1 + 0 + 0 + 1 = 0`). That leaves only `3` free choices out of `4`.
 
 ::prose-only illustrates df = n - 1 concretely with the 4-bottle deviations right before the interactive dist-shapes widget
 
@@ -294,4 +313,6 @@ Connect each formula or R call to what it computes on the bottling line.
 
 === step === complete
 
-You can now measure why sample averages wobble less than individual observations using `sigma / sqrt(n)`, convert a raw gap into a `z`-score on the standard normal curve, and explain why estimating spread with `s` widens the tails into Student's `t` distribution with `df = n - 1`. In R, you can pull exact middle-95% cutoffs with `qnorm(0.975)` and `qt(0.975, df = n - 1)` and compute a sample's `t`-statistic from scratch.
+You can now explain why sample averages wobble less than individual observations (`sigma / sqrt(n)`), convert a gap into a `z`-score on the standard normal curve, and explain why estimating spread with `s` widens the tails into Student's `t` distribution with `df = n - 1`.
+
+In R, you can pull exact middle-95% cutoffs with `qnorm(0.975)` and `qt(0.975, df = n - 1)`, and compute a sample's `t`-statistic from scratch.
