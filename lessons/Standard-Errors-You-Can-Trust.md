@@ -1,5 +1,5 @@
 ---
-title: "Confidence Intervals and P-Values Lesson 5: Standard errors you can trust"
+title: "Confidence Intervals and P-Values Lesson 5: Robust and Cluster-Robust Standard Errors"
 catalog_blurb: "When the default standard error is wrong, and what actually fixes it."
 description: "Heteroskedasticity and clustered data both break the ordinary standard error, but in different ways. Simulate both and measure which fix actually works."
 keywords: "standard error, heteroskedasticity, robust standard error, cluster-robust standard error, clustered data, intraclass correlation, design effect, White HC estimator, regression, R"
@@ -18,7 +18,7 @@ course_prev: "Checking-That-Your-Intervals-Actually-Cover.html"
 ---
 
 === step === cover
-## Standard errors you can trust
+## Robust and Cluster-Robust Standard Errors
 
 Today let's look at a standard error that can quietly fall far short of the truth, and learn when to trust it and when not to.
 

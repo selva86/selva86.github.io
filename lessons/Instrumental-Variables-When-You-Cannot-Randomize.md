@@ -1,5 +1,5 @@
 ---
-title: "Causal Inference from Data Lesson 6: Instrumental variables when you cannot randomize"
+title: "Causal Inference from Data Lesson 6: Instrumental Variables (2SLS)"
 catalog_blurb: "How a wholesale cost shock recovers price's real effect when demand confounds it."
 description: "A store's naive regression says higher prices sell more, the wrong sign. A wholesale cost shock, untouched by demand, recovers the real, negative effect."
 keywords: "instrumental variables, two-stage least squares, 2SLS, Wald estimator, weak instrument, first-stage F statistic, exclusion restriction, exogeneity, endogeneity, R"
@@ -18,7 +18,7 @@ course_prev: "Difference-in-Differences-and-Its-One-Assumption"
 ---
 
 === step === cover
-## Instrumental variables when you cannot randomize
+## Instrumental Variables (2SLS)
 
 Today let's look at what to do when you cannot randomize the thing whose effect you want to measure, and the usual regression hands you an answer that is clearly wrong.
 

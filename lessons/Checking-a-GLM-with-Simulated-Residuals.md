@@ -1,5 +1,5 @@
 ---
-title: "Generalized Linear Models Lesson 8: Checking a GLM with simulated residuals"
+title: "Generalized Linear Models Lesson 8: GLM Diagnostics with Simulated Residuals"
 catalog_blurb: "Build simulated residuals by hand, and use them to catch three real GLM faults."
 description: "A Poisson GLM's residual plot fans out even when the model is right. Build the simulated quantile residual by hand, and use it to catch three real faults."
 keywords: "simulated residuals in r, randomized quantile residuals, dharma package r, poisson glm diagnostics, overdispersion test, missing offset glm, zero inflated count model, posterior predictive check, glm residual plot, goodness of fit test"
@@ -18,7 +18,7 @@ course_prev: "Too-Many-Zeros-and-the-Two-Ways-to-Model-Them"
 ---
 
 === step === cover
-## Checking a GLM with simulated residuals
+## GLM Diagnostics with Simulated Residuals
 
 Today let's understand why a Poisson GLM's residual plot can look alarming even when the model is exactly right, and how to build a residual that means the same thing no matter which family fit the data.
 

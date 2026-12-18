@@ -1,5 +1,5 @@
 ---
-title: "ANOVA and Multiple Comparisons Lesson 7: When false discovery rate beats Bonferroni"
+title: "ANOVA and Multiple Comparisons Lesson 7: False Discovery Rate (Benjamini-Hochberg)"
 catalog_blurb: "Why a gene screen should flag more candidates than Bonferroni ever lets through."
 description: "A gene screen shows Bonferroni catching only 28% of 200 real effects while Benjamini-Hochberg catches 85.5%, and the honest cost that extra catch carries."
 keywords: "false discovery rate, Benjamini-Hochberg, Bonferroni correction, multiple testing, p.adjust, family-wise error rate, gene expression screen, multiplicity correction"
@@ -18,7 +18,7 @@ course_prev: "Controlling-the-Family-Wise-Error-Rate.html"
 ---
 
 === step === cover
-## When false discovery rate beats Bonferroni
+## False Discovery Rate (Benjamini-Hochberg)
 
 Today let's look at a correction built for a different kind of problem: not one confirmatory test, but a screen hunting for as many real effects as it can find among thousands of candidates.
 

@@ -1,5 +1,5 @@
 ---
-title: "Multivariate Measurement and Missing Data Lesson 7: Multiple imputation done properly"
+title: "Multivariate Measurement and Missing Data Lesson 7: Multiple Imputation"
 catalog_blurb: "See why one imputed dataset is not enough, and how Rubin's rules fix it."
 description: "See why filling in a missing value just once gives too narrow a confidence interval, then build multiple imputation by hand with Rubin's rules to fix it."
 keywords: "multiple imputation, Rubin's rules, missing data, imputation model, pooled estimate, within-imputation variance, between-imputation variance, degrees of freedom, fraction of missing information, MAR"
@@ -18,7 +18,7 @@ course_prev: "MCAR-MAR-and-MNAR-Told-Apart.html"
 ---
 
 === step === cover
-## Multiple imputation done properly
+## Multiple Imputation
 
 Today let's understand why filling in a missing value just once is not enough, and what filling it in several times actually buys you.
 

@@ -1,5 +1,5 @@
 ---
-title: "Probability and Estimation Lesson 3: Counting Outcomes: Binomial and Poisson"
+title: "Probability and Estimation Lesson 3: Binomial and Poisson Distributions"
 catalog_blurb: "Tell a fixed-count problem from an open-ended one, and compute either exactly."
 description: "A binomial counts fixed trials, a Poisson counts open-ended events. Learn dbinom, dpois, their mean and variance, and when real counts break equidispersion."
 keywords: "binomial distribution, Poisson distribution, dbinom, dpois, probability mass function, equidispersion, overdispersion, R"
@@ -18,7 +18,7 @@ course_prev: "The-Four-Distributions-Inference-Runs-On.html"
 ---
 
 === step === cover
-## Counting Outcomes: Binomial and Poisson
+## Binomial and Poisson Distributions
 
 Today let's understand two of the most common ways to count outcomes in data: the binomial and the Poisson.
 

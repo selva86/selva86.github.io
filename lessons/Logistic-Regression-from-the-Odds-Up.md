@@ -1,5 +1,5 @@
 ---
-title: "Generalized Linear Models Lesson 1: Logistic regression, from the odds up"
+title: "Generalized Linear Models Lesson 1: Logistic Regression: Odds and Probabilities"
 catalog_blurb: "Why a straight line can't model a yes-or-no outcome, and what actually does."
 description: "See why a straight line fails a yes/no outcome, then build logistic regression from odds to log odds to a fitted odds ratio you can read in plain words."
 keywords: "logistic regression, odds, log odds, odds ratio, glm, binomial regression, logit, probability, coefficient, R"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## Logistic regression, from the odds up
+## Logistic Regression: Odds and Probabilities
 
 Today let's understand logistic regression very clearly, built up one step at a time starting from a plain pass-or-fail outcome.
 

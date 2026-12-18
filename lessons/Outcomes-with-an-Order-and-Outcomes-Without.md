@@ -1,5 +1,5 @@
 ---
-title: "Generalized Linear Models Lesson 6: Outcomes with an order, and outcomes without"
+title: "Generalized Linear Models Lesson 6: Ordinal and Multinomial Logistic Regression"
 catalog_blurb: "Tell an ordered outcome from an unordered one, and fit the model each needs."
 description: "An ordinal relief scale and a nominal treatment choice need different models. Fit proportional odds and multinomial logistic regression, and compare their cost."
 keywords: "ordinal logistic regression, proportional odds model, multinomial logistic regression, polr function in r, multinom function in r, ordinal vs nominal outcome, cumulative logit model, likert scale regression, categorical outcome regression, generalized linear models"
@@ -18,7 +18,7 @@ course_prev: "Rates-Offsets-and-Unequal-Exposure"
 ---
 
 === step === cover
-## Outcomes with an order, and outcomes without
+## Ordinal and Multinomial Logistic Regression
 
 Today let's understand two kinds of categorical outcome that look alike on the surface but need completely different models underneath.
 

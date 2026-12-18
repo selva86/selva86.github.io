@@ -1,5 +1,5 @@
 ---
-title: "Survival and Event History Analysis Lesson 7: Competing risks and why Kaplan-Meier overstates"
+title: "Survival and Event History Analysis Lesson 7: Competing Risks and Frailty Models"
 catalog_blurb: "Why death without relapse is not ordinary censoring, and how to measure it correctly."
 description: "A 400-patient transplant cohort shows why death without relapse is not censoring, and how the cumulative incidence function fixes what Kaplan-Meier overstates."
 keywords: "competing risks, cumulative incidence function, Kaplan-Meier estimator, cause-specific hazard, subdistribution hazard, Fine-Gray model, survfit, survival analysis, R"
@@ -18,7 +18,7 @@ course_prev: "Parametric-Survival-Models-and-When-to-Prefer-Them"
 ---
 
 === step === cover
-## Competing risks and why Kaplan-Meier overstates
+## Competing Risks and Frailty Models
 
 Today let's understand competing risks: what happens when either of two events can stop a patient, and why counting both events the same way is a mistake.
 

@@ -39,7 +39,7 @@ const FOOT = '<footer class="foot"><span>&copy; 2016&ndash;2026 r-statistics.co<
 
 const SCRIPTS =
 '<script src="/www/roadmap-data.js?v=7"></script>'+
-'<script src="/www/roadmap-curriculum.js?v=12"></script>'+
+'<script src="/www/roadmap-curriculum.js?v=13"></script>'+
 '<script src="/www/account.js?v=7"></script>'+
 '<script defer src="/www/consent-banner.js?v=2"></script>'+
 '<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon=\'{"token": "edf7e3d50c3e4130a913e7f144643624"}\'></script>'+

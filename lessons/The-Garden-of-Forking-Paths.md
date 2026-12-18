@@ -1,5 +1,5 @@
 ---
-title: "Meta-Analysis and Defensible Reporting Lesson 6: The garden of forking paths"
+title: "Meta-Analysis and Defensible Reporting Lesson 6: P-Hacking and the Garden of Forking Paths"
 catalog_blurb: "See how three honest choices can turn a null effect into a false positive."
 description: "Build a dataset where the true effect is exactly zero, and watch three honest, defensible choices turn it into a result that clears p = 0.05 regardless."
 keywords: "garden of forking paths, researcher degrees of freedom, p-hacking, specification curve, multiplicity problem, multiple comparisons, false discovery, pre-registration, meta-analysis in R"
@@ -18,7 +18,7 @@ course_prev: "Detecting-What-Was-Never-Published.html"
 ---
 
 === step === cover
-## The garden of forking paths
+## P-Hacking and the Garden of Forking Paths
 
 Today let's look at a plain fact that trips up a lot of careful research: the exact same dataset can give you a result that looks real, or doesn't, depending on a few ordinary choices nobody would call dishonest.
 

@@ -1,5 +1,5 @@
 ---
-title: "Additive and Nonparametric Models Lesson 3: Choosing how wiggly is too wiggly"
+title: "Additive and Nonparametric Models Lesson 3: Smoothing Penalties and Overfitting in GAMs"
 catalog_blurb: "How a GCV or REML score picks the right amount of smoothing for you."
 description: "See how a GAM's penalty trades fit against roughness, and how GCV and REML scores pick its strength on their own, with worked R examples using mgcv."
 keywords: "GAM, smoothing parameter, penalized regression, generalized cross validation, GCV, REML, effective degrees of freedom, edf, basis dimension, mgcv, R"
@@ -18,7 +18,7 @@ course_prev: "Generalized-Additive-Models-One-Smooth-at-a-Time"
 ---
 
 === step === cover
-## Choosing how wiggly is too wiggly
+## Smoothing Penalties and Overfitting in GAMs
 
 Today let's understand how a rule, instead of your eye, decides how wiggly a fitted curve should be.
 

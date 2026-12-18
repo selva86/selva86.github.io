@@ -1,5 +1,5 @@
 ---
-title: "Linear Regression, Properly Lesson 4: Robust standard errors, and when they are not enough"
+title: "Linear Regression, Properly Lesson 4: Heteroskedasticity, Clustering, and Sandwich SEs"
 catalog_blurb: "Why your regression's standard error can be wrong even when the coefficient is right."
 description: "A retail chain's 50 stores show how heteroskedasticity and clustering break a regression's standard error, and the sandwich and cluster-robust fixes for each."
 keywords: "robust standard errors, heteroskedasticity, HC1 standard error, sandwich estimator, White's standard error, cluster-robust standard errors, clustered data, intraclass correlation, vcovHC, coeftest, confidence interval coverage, lm, R"
@@ -18,7 +18,7 @@ course_prev: "Diagnosing-Collinearity-Without-Panicking.html"
 ---
 
 === step === cover
-## Robust standard errors, and when they are not enough
+## Heteroskedasticity, Clustering, and Sandwich SEs
 
 Today let's understand robust standard errors clearly: when a regression's own standard error can be trusted, and when it cannot.
 

@@ -1,5 +1,5 @@
 ---
-title: "Causal Inference from Data Lesson 3: Propensity scores and inverse probability weights"
+title: "Causal Inference from Data Lesson 3: Propensity Scores and IPW"
 catalog_blurb: "Weighting by a propensity score to recover the effect a naive comparison overstates."
 description: "A gym offers a free trainer session to members who already visit more, so a raw comparison is unfair. See how weighting by a propensity score fixes it."
 keywords: "propensity score, inverse probability weighting, IPW, covariate balance, standardized mean difference, confounding, causal inference, R"
@@ -18,7 +18,7 @@ course_prev: "Drawing-the-Assumptions-You-Cannot-Test"
 ---
 
 === step === cover
-## Propensity scores and inverse probability weights
+## Propensity Scores and IPW
 
 Today let's look at what happens when a business hands out an offer unevenly, and work out how to still get a fair read on whether that offer worked.
 

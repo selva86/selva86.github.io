@@ -1,5 +1,5 @@
 ---
-title: "Linear Regression, Properly Lesson 5: Weighting observations that deserve less say"
+title: "Linear Regression, Properly Lesson 5: Weighted and Generalized Least Squares"
 catalog_blurb: "Why a precise average should outweigh a shaky one in your regression."
 description: "Twenty coffee shops with unequal sample sizes show how weighted least squares beats OLS, derived by hand and with lm(), and why a guessed weight is worse."
 keywords: "weighted least squares, WLS, generalized least squares, GLS, lm weights, variance of the mean, standard error, heteroskedasticity, robust regression, nlme gls, varFixed, regression weights, R"
@@ -18,7 +18,7 @@ course_prev: "Robust-Standard-Errors-and-When-They-Are-Not-Enough.html"
 ---
 
 === step === cover
-## Weighting observations that deserve less say
+## Weighted and Generalized Least Squares
 
 Today let's understand why some rows in a regression deserve less say than others, and how to give each one exactly the say it has earned.
 

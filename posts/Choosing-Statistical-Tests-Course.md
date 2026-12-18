@@ -25,41 +25,41 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Choosing the right test
+### Lesson 1: Choosing the Right Statistical Test
 
 A path from the question to a named test, driven by three things: what is being compared, what kind of outcome was measured, and how the data were collected, meaning paired, independent, or more than two groups. Walked end to end on four real questions, one of which has no standard test that fits, where the honest answer is that a model is wanted instead. The point is the reasoning, so that an unfamiliar question is still tractable.
 
-[Start Lesson 1: Choosing the right test](Choosing-the-Right-Test.html)
+[Start Lesson 1: Choosing the Right Statistical Test](Choosing-the-Right-Test.html)
 
-### Lesson 2: Checking assumptions and what breaks them
+### Lesson 2: Test Assumptions and Violations
 
 Every test assumes something, and the assumptions are nowhere near equally important. Normality, equal variance and independence are each violated on purpose by simulation, with the damage to the error rate measured, which shows a t-test shrugging off mild non-normality and being wrecked by dependence. Then why running a preliminary normality test is a poor way to decide anything, and what to look at instead.
 
-[Start Lesson 2: Checking assumptions and what breaks them](Checking-Assumptions-and-What-Breaks-Them.html)
+[Start Lesson 2: Test Assumptions and Violations](Checking-Assumptions-and-What-Breaks-Them.html)
 
-### Lesson 3: Testing on ranks with Wilcoxon and Kruskal-Wallis
+### Lesson 3: Wilcoxon and Kruskal-Wallis Rank Tests
 
 Testing on ranks when the measurements themselves cannot carry the weight. What the Wilcoxon rank-sum and the Kruskal-Wallis actually test, which is a shift in distribution and not a difference in means, worked through the ranks by hand on a small sample before any R function is called. What you gain on a skewed outcome, what you give up in interpretability, and the common error of reporting a mean next to a rank test.
 
-[Start Lesson 3: Testing on ranks with Wilcoxon and Kruskal-Wallis](Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis.html)
+[Start Lesson 3: Wilcoxon and Kruskal-Wallis Rank Tests](Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis.html)
 
-### Lesson 4: Permutation and randomization tests
+### Lesson 4: Permutation and Randomization Tests
 
 An exact p-value that comes from the design rather than from a distributional assumption. Enumerate every relabelling for a sample small enough to do it completely, see that the p-value is a counting fact, then sample the permutations once n is realistic. Where the test is genuinely exact, what exchangeability means in practice, and why a permutation test on clustered data is still the wrong answer.
 
-[Start Lesson 4: Permutation and randomization tests](Permutation-and-Randomization-Tests.html)
+[Start Lesson 4: Permutation and Randomization Tests](Permutation-and-Randomization-Tests.html)
 
-### Lesson 5: Reporting effect size, not just significance
+### Lesson 5: Effect Sizes Beyond P-Values
 
 The question a p-value cannot answer: how big is it. Cohen's d, a correlation and a risk ratio are all computed by hand from the same two groups a t-test was just run on, so significance and magnitude become two separate readings of one dataset rather than two names for one thing. Then the two simulations that settle it: a negligible difference reaching p below 0.05 at large n, and a large difference missing it at small n.
 
-[Start Lesson 5: Reporting effect size, not just significance](Reporting-Effect-Size-Not-Just-Significance.html)
+[Start Lesson 5: Effect Sizes Beyond P-Values](Reporting-Effect-Size-Not-Just-Significance.html)
 
-### Lesson 6: Equivalence testing with TOST
+### Lesson 6: Equivalence Testing (TOST)
 
 Showing that a difference is small enough to ignore, which no ordinary test can do. The equivalence bound is chosen on subject-matter grounds before the data are seen, two one-sided tests are run against it, and the pair can return four outcomes including an honest inconclusive. Why a non-significant t-test is not evidence of equivalence, and how the power calculation changes when the real question is sameness.
 
-[Start Lesson 6: Equivalence testing with TOST](Equivalence-Testing-with-TOST.html)
+[Start Lesson 6: Equivalence Testing (TOST)](Equivalence-Testing-with-TOST.html)
 
 ## Who this is for
 
@@ -78,4 +78,4 @@ It is also the right course if a reviewer has ever asked you to justify a test c
 - Compute Cohen's d, a correlation and a risk ratio from the same two groups, and read significance and magnitude separately
 - Set an equivalence bound in advance and run TOST, including reporting an inconclusive result honestly
 
-Ready? [Begin with Lesson 1: Choosing the right test](Choosing-the-Right-Test.html).
+Ready? [Begin with Lesson 1: Choosing the Right Statistical Test](Choosing-the-Right-Test.html).

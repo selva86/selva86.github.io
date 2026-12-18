@@ -1,5 +1,5 @@
 ---
-title: "Experimental Design and A/B Testing Lesson 8: Writing down the analysis before the data"
+title: "Experimental Design and A/B Testing Lesson 8: Pre-Registration and Analysis Plans"
 catalog_blurb: "Why testing several honest outcomes can turn a 5% test into an 18% one."
 description: "A 200-person reminder trial shows how four honest outcome choices on one dataset push a 5% false-positive rate to 18%, and what a pre-registration plan fixes."
 keywords: "pre-registration, garden of forking paths, researcher degrees of freedom, p-hacking, multiple comparisons, false positive rate, primary outcome, exploratory analysis, family-wise error rate, OSF preregistration"
@@ -18,7 +18,7 @@ course_prev: "Finding-the-Best-Settings-with-Fewer-Runs"
 ---
 
 === step === cover
-## Writing down the analysis before the data
+## Pre-Registration and Analysis Plans
 
 Today let's understand why writing down your analysis plan before you see the data is what keeps a result honest.
 

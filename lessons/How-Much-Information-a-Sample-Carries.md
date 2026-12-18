@@ -1,5 +1,5 @@
 ---
-title: "Estimation and the Bootstrap Lesson 4: How much information a sample carries"
+title: "Estimation and the Bootstrap Lesson 4: Fisher Information and the Cramer-Rao Bound"
 catalog_blurb: "Learn to read a likelihood curve's sharpness as Fisher information, and its floor."
 description: "Compute Fisher information for a Bernoulli rate two ways, a numeric second derivative and its closed form, then check the Cramer-Rao bound by simulation."
 keywords: "Fisher information, Cramer-Rao bound, log-likelihood, maximum likelihood estimation, standard error, unbiased estimator, R"
@@ -18,7 +18,7 @@ course_prev: "Matching-Moments-to-Estimate-a-Parameter.html"
 ---
 
 === step === cover
-## How much information a sample carries
+## Fisher Information and the Cramer-Rao Bound
 
 Today let's work out exactly how much one sample tells you about the number you are trying to estimate.
 

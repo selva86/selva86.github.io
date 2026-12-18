@@ -1,5 +1,5 @@
 ---
-title: "Meta-Analysis and Defensible Reporting Lesson 2: Fixed-effect and random-effects meta-analysis"
+title: "Meta-Analysis and Defensible Reporting Lesson 2: Fixed-Effect vs. Random-Effects Meta-Analysis"
 catalog_blurb: "Pool ten studies two ways, fixed effect and random effects, and compare the intervals."
 description: "Ten nurse-burnout trials get pooled two ways: a fixed-effect weighted mean, and a random-effects model that estimates how much the true effect varies by study."
 keywords: "fixed-effect model, random-effects model, meta-analysis, inverse-variance weighting, DerSimonian-Laird, tau-squared, between-study variance, pooled effect size, forest plot, Hedges g, confidence interval, heterogeneity, meta-analysis in R"
@@ -18,7 +18,7 @@ course_prev: "Effect-Sizes-on-a-Common-Scale.html"
 ---
 
 === step === cover
-## Fixed-effect and random-effects meta-analysis
+## Fixed-Effect vs. Random-Effects Meta-Analysis
 
 Today let's pool ten separate studies into one number in two ways, fixed effect and random effects, so you know when to use each one.
 

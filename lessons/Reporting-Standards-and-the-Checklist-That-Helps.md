@@ -1,5 +1,5 @@
 ---
-title: "Meta-Analysis and Defensible Reporting Lesson 9: Reporting standards and the checklist that helps"
+title: "Meta-Analysis and Defensible Reporting Lesson 9: Reporting Standards: CONSORT, STROBE, and PRISMA"
 catalog_blurb: "See which of CONSORT, STROBE or PRISMA your results section still needs."
 description: "Match CONSORT, STROBE and PRISMA to the study design each one governs, find the results-section items reviewers flag most, and rewrite one trial against them."
 keywords: "CONSORT, STROBE, PRISMA, reporting checklist, randomised controlled trial, observational study, systematic review, participant flow, primary outcome, effect size, standard error, confidence interval"
@@ -18,7 +18,7 @@ course_prev: "A-Manuscript-That-Rebuilds-Itself.html"
 ---
 
 === step === cover
-## Reporting standards and the checklist that helps
+## Reporting Standards: CONSORT, STROBE, and PRISMA
 
 Today let's look at a results section that was not good enough, and work out exactly why.
 

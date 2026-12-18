@@ -29,53 +29,53 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Designing a study that can answer the question
+### Lesson 1: Principles of Experimental Design
 
 A retailer's checkout test, simulated four ways, so you can watch a design succeed and three designs fail on identical data. Randomizing every visitor recovers the true effect. Randomizing the day instead introduces day-level noise the analysis cannot separate. Letting visitors opt in lets the keenest shoppers choose the treatment. Comparing before against after hands the comparison every trend and season that happened in between. The closing sweep across sample size is the lesson: three of these designs stay wrong no matter how much data you collect.
 
-[Start Lesson 1: Designing a study that can answer the question](Designing-a-Study-That-Can-Answer-the-Question.html)
+[Start Lesson 1: Principles of Experimental Design](Designing-a-Study-That-Can-Answer-the-Question.html)
 
-### Lesson 2: Randomize what you can, block what you cannot
+### Lesson 2: Randomization and Blocking
 
 Twenty-four shoppers whose cart values exist before the test starts, split two thousand different ways, so "randomization balances the groups" becomes a distribution you can look at rather than a reassurance. Most splits balance well, a few are badly unlucky, and the unlucky ones move the estimated effect by more than the effect itself. Blocking pairs shoppers before any coin is flipped and is run against the same two thousand splits to show the variance it removes. Stratified randomization does the same job for a categorical nuisance variable.
 
-[Start Lesson 2: Randomize what you can, block what you cannot](Randomize-What-You-Can-Block-What-You-Cannot.html)
+[Start Lesson 2: Randomization and Blocking](Randomize-What-You-Can-Block-What-You-Cannot.html)
 
-### Lesson 3: Factorial designs and the split-plot trap
+### Lesson 3: Factorial and Split-Plot Designs
 
 A bakery's sixteen-tray test crossing two factors, which answers more questions than two separate experiments using the same trays, and answers one that separate experiments cannot ask at all. The interaction is read directly from the cell means before any model is fitted. Then the trap: oven temperature is hard to change, so it is set once per batch rather than per tray, and the same data analyzed as a simple factorial gives a different answer for temperature than the split-plot analysis does. The intraclass correlation sets how far apart the two answers drift.
 
-[Start Lesson 3: Factorial designs and the split-plot trap](Factorial-Designs-and-the-Split-Plot-Trap.html)
+[Start Lesson 3: Factorial and Split-Plot Designs](Factorial-Designs-and-the-Split-Plot-Trap.html)
 
-### Lesson 4: Power analysis by simulation, not formula
+### Lesson 4: Simulation-Based Power Analysis
 
 A sleep app's bedtime reminder, with power built from the ground up: one simulated trial read against the null distribution, then thousands of them, and the proportion that reach significance is the power. The result is checked against `power.t.test` on the case where a formula exists, which is how you earn the right to trust the simulation. Then the planned analysis adds a baseline covariate, the formula runs out, and the simulation keeps going without changing shape.
 
-[Start Lesson 4: Power analysis by simulation, not formula](Power-Analysis-by-Simulation-Not-Formula.html)
+[Start Lesson 4: Simulation-Based Power Analysis](Power-Analysis-by-Simulation-Not-Formula.html)
 
-### Lesson 5: How big a sample do you actually need
+### Lesson 5: Sample-Size Planning
 
 The power simulation turned around: fix the power you need and solve for the sample size. Candidate sizes are swept until simulated power crosses 80%, and the flat right-hand end of the power curve explains why the last few percent cost so many participants. The same sweep is then run for a yes or no outcome and for a clustered design that no closed formula solves. Two honest cautions are built in: the effect size you power for is a judgment rather than a measurement, and a pilot study's estimate is systematically too flattering to plan on.
 
-[Start Lesson 5: How big a sample do you actually need](How-Big-a-Sample-Do-You-Actually-Need.html)
+[Start Lesson 5: Sample-Size Planning](How-Big-a-Sample-Do-You-Actually-Need.html)
 
-### Lesson 6: A/B tests and the cost of peeking
+### Lesson 6: A/B Testing and Sequential Designs
 
 Dana checks an A/B test every morning and stops at the first significant result, which is the most natural habit in online testing and also the one that breaks it. Simulation prices the habit exactly: one honest look costs what it should, and repeated looks inflate the false-alarm rate far past the 5% the test claims. Two fixes follow, and both are honest. Fix the sample size in advance and do not look, or spend your error budget deliberately across looks with an alpha-spending boundary. The lesson closes on how to choose between them.
 
-[Start Lesson 6: A/B tests and the cost of peeking](A-B-Tests-and-the-Cost-of-Peeking.html)
+[Start Lesson 6: A/B Testing and Sequential Designs](A-B-Tests-and-the-Cost-of-Peeking.html)
 
-### Lesson 7: Finding the best settings with fewer runs
+### Lesson 7: Response-Surface and Optimal Designs
 
 A coffee roaster looking for the best temperature and time, where a full grid of settings would cost more roasts than anyone will pay for. A screening design detects that curvature exists but cannot describe its shape, axial runs turn it into a central composite design, and the fitted surface's peak is located and then confirmed with a real roast rather than trusted. A sequential alternative chooses each run from what the previous runs showed, using expected improvement, and reaches the same region in far fewer runs. The closing comparison shows where each design actually spent its observations.
 
-[Start Lesson 7: Finding the best settings with fewer runs](Finding-the-Best-Settings-with-Fewer-Runs.html)
+[Start Lesson 7: Response-Surface and Optimal Designs](Finding-the-Best-Settings-with-Fewer-Runs.html)
 
-### Lesson 8: Writing down the analysis before the data
+### Lesson 8: Pre-Registration and Analysis Plans
 
 One 200-person reminder trial and four completely honest ways to analyze it, each defensible on its own, which together turn a 5% false-positive rate into 18% on data with no real effect in it. The number of honest choices is then allowed to grow, and the rate climbs with it. Pre-registration arrives as the specific repair: six things a plan has to fix, the document written out in full for this trial, and the deviation that honesty requires you to report rather than hide.
 
-[Start Lesson 8: Writing down the analysis before the data](Writing-Down-the-Analysis-Before-the-Data.html)
+[Start Lesson 8: Pre-Registration and Analysis Plans](Writing-Down-the-Analysis-Before-the-Data.html)
 
 ## Who this is for
 
@@ -96,4 +96,4 @@ It is also the right course if a stakeholder has ever asked how many users a tes
 - Plan a two-factor optimization with a central composite design or a sequential expected-improvement search
 - Write a pre-registration document that closes the specific loopholes that inflate false positives
 
-Ready? [Begin with Lesson 1: Designing a study that can answer the question](Designing-a-Study-That-Can-Answer-the-Question.html).
+Ready? [Begin with Lesson 1: Principles of Experimental Design](Designing-a-Study-That-Can-Answer-the-Question.html).

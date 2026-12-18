@@ -1,5 +1,5 @@
 ---
-title: "Regression Modeling Strategies Lesson 2: Fitting a curve without guessing its shape"
+title: "Regression Modeling Strategies Lesson 2: Nonlinearity with Restricted Cubic Splines"
 catalog_blurb: "A safer way to fit a bending relationship than a polynomial."
 description: "A regression line misses a bend in salary data, and a flexible polynomial fits it but collapses just past the range. A restricted cubic spline avoids both."
 keywords: "restricted cubic splines, natural splines, ns(), knot placement, polynomial regression, overfitting, AIC, nonlinear regression, R"
@@ -18,7 +18,7 @@ course_prev: "Why-Stepwise-Selection-Lies-to-You.html"
 ---
 
 === step === cover
-## Fitting a curve without guessing its shape
+## Nonlinearity with Restricted Cubic Splines
 
 Today let's understand how to fit a regression curve without guessing its shape ahead of time.
 

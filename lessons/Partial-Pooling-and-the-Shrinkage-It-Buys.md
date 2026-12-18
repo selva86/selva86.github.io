@@ -1,5 +1,5 @@
 ---
-title: "Bayesian Data Analysis Lesson 4: Partial pooling and the shrinkage it buys"
+title: "Bayesian Data Analysis Lesson 4: Bayesian Hierarchical Models and Partial Pooling"
 catalog_blurb: "Why blending a small group's mean with the overall mean beats trusting either alone."
 description: "Eight branches report wildly different averages. Blend each one with the overall mean, weighted by how much you can trust it, and beat trusting either alone."
 keywords: "partial pooling, shrinkage estimator, mixed-effects model, random effects, hierarchical model, lme4, REML, grand mean, standard error, precision-weighted average, R"
@@ -18,7 +18,7 @@ course_prev: "Your-First-Bayesian-Regression"
 ---
 
 === step === cover
-## Partial pooling and the shrinkage it buys
+## Bayesian Hierarchical Models and Partial Pooling
 
 Today let's understand partial pooling: a way to estimate several related groups from one shared dataset, so that every group borrows a little strength from all the others.
 

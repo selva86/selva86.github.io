@@ -1,5 +1,5 @@
 ---
-title: "Additive and Nonparametric Models Lesson 6: Regression that ignores the outlier"
+title: "Additive and Nonparametric Models Lesson 6: Robust Regression"
 catalog_blurb: "How Huber and bisquare loss stop one bad point from tilting a regression line."
 description: "One bad data point can pull a regression's slope far from the truth. See why squared-error loss does that, then fix it with Huber and bisquare loss in R."
 keywords: "robust regression, Huber loss, bisquare loss, Tukey biweight, iteratively reweighted least squares, IRLS, MASS::rlm, outliers, leverage, Cook's distance, R"
@@ -18,7 +18,7 @@ course_prev: "Modeling-the-Median-and-the-Tails"
 ---
 
 === step === cover
-## Regression that ignores the outlier
+## Robust Regression
 
 Today let's see why one bad data point can pull an ordinary regression line's slope away from the true relationship, and how to stop it, using one coffee chain's own weekly numbers.
 

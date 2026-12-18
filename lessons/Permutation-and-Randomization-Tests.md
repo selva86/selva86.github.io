@@ -1,5 +1,5 @@
 ---
-title: "Choosing Statistical Tests Lesson 4: Permutation and randomization tests"
+title: "Choosing Statistical Tests Lesson 4: Permutation and Randomization Tests"
 catalog_blurb: "Turn a gap between two groups into an exact p-value by counting, not assuming."
 description: "An onboarding email test shows how a permutation test turns a count of relabelings into an exact p-value, and why shuffling the wrong unit still fails."
 keywords: "permutation test, randomization test, exact p-value, Monte Carlo p-value, sign test, exchangeability, cluster-robust permutation, combn, sample function in R, R"
@@ -18,7 +18,7 @@ course_prev: "Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis.html"
 ---
 
 === step === cover
-## Permutation and randomization tests
+## Permutation and Randomization Tests
 
 Today let's understand permutation and randomization tests, a way to get a p-value by actually counting instead of looking one up in a table.
 

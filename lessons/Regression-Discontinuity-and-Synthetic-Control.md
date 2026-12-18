@@ -1,5 +1,5 @@
 ---
-title: "Causal Inference from Data Lesson 7: Regression discontinuity and synthetic control"
+title: "Causal Inference from Data Lesson 7: Regression Discontinuity and Synthetic Control"
 catalog_blurb: "How a cutoff's jump and a weighted donor blend both estimate effects without randomizing."
 description: "A $10 credit at $50 of spend and a store that switches to self-checkout: two designs that estimate a causal effect without ever randomizing treatment."
 keywords: "regression discontinuity, synthetic control, running variable, bandwidth, local linear regression, McCrary test, manipulation check, donor weights, counterfactual, causal inference, R"
@@ -18,7 +18,7 @@ course_prev: "Instrumental-Variables-When-You-Cannot-Randomize"
 ---
 
 === step === cover
-## Regression discontinuity and synthetic control
+## Regression Discontinuity and Synthetic Control
 
 Today let's understand two designs that estimate a causal effect without randomizing anyone into a treatment group.
 

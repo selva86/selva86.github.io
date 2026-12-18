@@ -1,5 +1,5 @@
 ---
-title: "Multivariate Measurement and Missing Data Lesson 1: Several outcomes at once"
+title: "Multivariate Measurement and Missing Data Lesson 1: MANOVA, Discriminant Analysis, and Canonical Correlation"
 catalog_blurb: "Why four separate t-tests waste the correlation between four outcomes."
 description: "Four correlated outcomes, tested one at a time, miss what MANOVA, discriminant analysis and canonical correlation catch when you test them jointly instead."
 keywords: "MANOVA in R, multivariate analysis of variance, Wilks lambda, discriminant analysis in R, MASS lda, canonical correlation in R, cancor, correlated outcomes, multiple t-tests, multiplicity, mean vector, between-group covariance, within-group covariance"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## Several outcomes at once
+## MANOVA, Discriminant Analysis, and Canonical Correlation
 
 Today let's understand what changes when a study measures several outcomes on the same subject instead of just one, using a clinic that tracked four of them on the same 48 patients.
 

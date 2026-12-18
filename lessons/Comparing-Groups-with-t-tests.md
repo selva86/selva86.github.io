@@ -19,7 +19,7 @@ lesson_access: "pro"
 
 === step === cover
 ::eyebrow Lesson 2 of 2 - comparing groups
-## Comparing groups with t-tests
+## One-Sample, Two-Sample, and Paired t-Tests
 In Lesson 1, Meena tested **one** machine against a fixed target of 1000 g, and you built the whole four-step loop: assume nothing is wrong, compute signal over noise, find the tail area, decide. Here is that loop again - your map for everything below.
 
 ::widget process-flow {"steps":[{"title":"Assume nothing is wrong","sub":"the null: the two groups really have the same average"},{"title":"Signal over noise","sub":"compute t = the gap between the averages, divided by its standard error"},{"title":"Find the tail area","sub":"the p-value: how often chance alone gives a gap this big"},{"title":"Decide","sub":"p below alpha rejects the null; otherwise fail to reject"}]}

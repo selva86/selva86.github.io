@@ -1,5 +1,5 @@
 ---
-title: "Experimental Design and A/B Testing Lesson 7: Finding the best settings with fewer runs"
+title: "Experimental Design and A/B Testing Lesson 7: Response-Surface and Optimal Designs"
 catalog_blurb: "How to find the best settings for two factors without testing every combination."
 description: "A coffee roaster hunts the best roast temperature and time with a central composite design, then a sequential search needing far fewer roasts than a grid."
 keywords: "response surface methodology, central composite design, factorial design, curvature check, confirmation run, Bayesian optimization, Expected Improvement, Gaussian process, sequential design, design of experiments"
@@ -18,7 +18,7 @@ course_prev: "A-B-Tests-and-the-Cost-of-Peeking"
 ---
 
 === step === cover
-## Finding the best settings with fewer runs
+## Response-Surface and Optimal Designs
 
 Today let's understand how to find the best settings for something you can tune, without testing every possible combination.
 

@@ -1,5 +1,5 @@
 ---
-title: "Meta-Analysis and Defensible Reporting Lesson 4: Reading a forest plot and a funnel plot"
+title: "Meta-Analysis and Defensible Reporting Lesson 4: Forest Plots and Funnel Plots"
 catalog_blurb: "See what a forest plot's boxes and a funnel plot's gap really show."
 description: "Read a forest plot's box sizes as study weights and its diamond as the pooled estimate, then read a funnel plot's gap for what it can and cannot prove."
 keywords: "forest plot, funnel plot, meta-analysis, inverse-variance weighting, pooled estimate, publication bias, study weight, confidence interval, forest plot in R, meta-analysis in R"
@@ -18,7 +18,7 @@ course_prev: "Heterogeneity-and-What-Explains-It.html"
 ---
 
 === step === cover
-## Reading a forest plot and a funnel plot
+## Forest Plots and Funnel Plots
 
 Today let's learn to read the two pictures every meta-analysis leans on: a forest plot and a funnel plot.
 

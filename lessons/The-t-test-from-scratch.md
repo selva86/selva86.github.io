@@ -19,7 +19,7 @@ lesson_access: "free"
 
 === step === cover
 ::eyebrow Lesson 1 of 2 - the one-sample test
-## The t-test from scratch
+## Hypothesis Testing and the t-Test
 Meet Meena. She runs a small business that packs dal (lentils) into 1 kg packets, and her machine is set to drop **1000 grams** into each one. Lately a few customers have grumbled that the packets feel light. So Meena does the sensible thing: she pulls **20 packets** off the line and weighs them on a kitchen scale. Their average comes to **978 grams** - 22 grams short of the target.
 
 Now here is her real problem. She did not weigh all ten thousand packets she makes in a week; she weighed only 20. So which is it?

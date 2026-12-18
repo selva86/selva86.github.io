@@ -1,5 +1,5 @@
 ---
-title: "Regression Modeling Strategies Lesson 7: Presenting a model so it survives review"
+title: "Regression Modeling Strategies Lesson 7: Reporting Regression Models and Nomograms"
 catalog_blurb: "What a reviewer expects beside a coefficient table, and how to write it honestly."
 description: "A fitted logistic regression presented four ways: a coefficient table, partial-effect plots, a nomogram, and a plain-language paragraph for a reviewer."
 keywords: "odds ratio, confidence interval, nomogram, partial-effect plot, calibration slope, cross-validated AUC, logistic regression, model reporting, TRIPOD, R"
@@ -18,7 +18,7 @@ webr: true
 ---
 
 === step === cover
-## Presenting a model so it survives review
+## Reporting Regression Models and Nomograms
 
 Today let's understand how to present a fitted model so that it survives a reviewer's questions, not just your own.
 

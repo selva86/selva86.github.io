@@ -1,5 +1,5 @@
 ---
-title: "Confidence Intervals and P-Values Lesson 3: Inference by simulation instead of formula"
+title: "Confidence Intervals and P-Values Lesson 3: Simulation-Based Inference"
 catalog_blurb: "Test any statistic for significance by shuffling group labels thousands of times."
 description: "A permutation test gives you a real p-value for any statistic, even one like the median with no formula, by shuffling group labels thousands of times."
 keywords: "permutation test, simulation-based inference, shuffle test, randomization test, null distribution, p-value, median, trimmed mean, resampling, group labels, t-test, R"
@@ -18,7 +18,7 @@ course_prev: "What-a-P-Value-Is-and-Is-Not.html"
 ---
 
 === step === cover
-## Inference by simulation instead of formula
+## Simulation-Based Inference
 
 Today let's look at a test where the usual formula already works, and then build a way to run that same test, and others like it, with no formula at all.
 

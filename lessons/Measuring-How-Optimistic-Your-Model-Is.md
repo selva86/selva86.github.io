@@ -1,5 +1,5 @@
 ---
-title: "Regression Modeling Strategies Lesson 5: Measuring how optimistic your model is"
+title: "Regression Modeling Strategies Lesson 5: Internal Validation and Bootstrap Optimism"
 catalog_blurb: "Why the R-squared you compute on the data you fit is always too good."
 description: "A model's R-squared on its own training data is always optimistic. Measure that optimism by hand with a bootstrap and check it against cross-validation."
 keywords: "R-squared, optimism bias, bootstrap optimism, cross-validation, overfitting, model validation, Harrell, regression modeling strategies, variable selection bias, R"
@@ -18,7 +18,7 @@ webr: true
 ---
 
 === step === cover
-## Measuring how optimistic your model is
+## Internal Validation and Bootstrap Optimism
 
 Today let's understand why the R-squared you compute on the same data you fitted your model on is almost always too good, and how to measure exactly how much too good it is.
 

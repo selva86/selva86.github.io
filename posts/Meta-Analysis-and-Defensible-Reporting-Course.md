@@ -31,65 +31,65 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Effect sizes on a common scale
+### Lesson 1: Standardizing Effect Sizes for Meta-Analysis
 
 The problem that makes meta-analysis possible: ten studies measuring the same thing on ten different instruments cannot be averaged until they are put on one scale. A standardized mean difference, a correlation and a log odds ratio are each computed from study summaries by hand, with their standard errors, because the standard error is what every later lesson weights by. Then the conversions between them, done and checked, and the warning that a conversion assumes something about the underlying distributions. Why the interval around an effect size belongs in every report.
 
-[Start Lesson 1: Effect sizes on a common scale](Effect-Sizes-on-a-Common-Scale.html)
+[Start Lesson 1: Standardizing Effect Sizes for Meta-Analysis](Effect-Sizes-on-a-Common-Scale.html)
 
-### Lesson 2: Fixed-effect and random-effects meta-analysis
+### Lesson 2: Fixed-Effect vs. Random-Effects Meta-Analysis
 
 The pooled estimate built as an inverse-variance weighted mean, computed by hand in three lines, which demystifies the whole procedure. The fixed-effect model's assumption is named, that every study estimates one common effect, and the random-effects model is introduced as what you do when they do not, estimating a between-study variance and widening the weights and the interval accordingly. Both run on the same ten studies, with the pooled estimate barely moving and the interval changing a lot, which is the comparison that teaches what the choice costs.
 
-[Start Lesson 2: Fixed-effect and random-effects meta-analysis](Fixed-or-Random-Effects-Meta-Analysis.html)
+[Start Lesson 2: Fixed-Effect vs. Random-Effects Meta-Analysis](Fixed-or-Random-Effects-Meta-Analysis.html)
 
-### Lesson 3: Heterogeneity and what explains it
+### Lesson 3: Heterogeneity (I-Squared) and Meta-Regression
 
 Between-study variation quantified rather than eyeballed: Q, tau-squared and I-squared each computed by hand and interpreted for what they measure, with the warning that I-squared is a proportion rather than an amount and can be large in a set of studies that all agree closely. Then meta-regression as the follow-up question, regressing the study effect on a study-level covariate such as dose or year, with the aggregation trap flagged, since a study-level relationship is not a patient-level one. Why few studies means a meta-regression that cannot support more than one covariate.
 
-[Start Lesson 3: Heterogeneity and what explains it](Heterogeneity-and-What-Explains-It.html)
+[Start Lesson 3: Heterogeneity (I-Squared) and Meta-Regression](Heterogeneity-and-What-Explains-It.html)
 
-### Lesson 4: Reading a forest plot and a funnel plot
+### Lesson 4: Forest Plots and Funnel Plots
 
 The two standard pictures, built rather than consumed. A forest plot is assembled from the components of lesson 1, one row per study with its estimate and an interval sized by precision, and the pooled diamond at the bottom, so you learn that the box sizes are weights. A funnel plot is built as effect against precision, with the symmetric cloud expected under no bias, and then the same plot after small null studies are removed, which produces the characteristic gap. Each visual is read for the three things it reveals and the two it cannot.
 
-[Start Lesson 4: Reading a forest plot and a funnel plot](Reading-a-Forest-Plot-and-a-Funnel-Plot.html)
+[Start Lesson 4: Forest Plots and Funnel Plots](Reading-a-Forest-Plot-and-a-Funnel-Plot.html)
 
-### Lesson 5: Detecting what was never published
+### Lesson 5: Publication Bias and Trim-and-Fill
 
 Publication bias treated as a missing data problem, which connects it straight to the missing data lesson of the previous section: the studies that are absent are absent for a reason related to their results, which is MNAR. It is simulated by generating a hundred studies of a known small effect and keeping only the significant ones, then meta-analysing the survivors, which overstates the effect by a factor the lesson reports. Egger's regression and trim-and-fill are both implemented and applied, with the honest verdict that they detect asymmetry rather than bias and can be fooled by real heterogeneity.
 
-[Start Lesson 5: Detecting what was never published](Detecting-What-Was-Never-Published.html)
+[Start Lesson 5: Publication Bias and Trim-and-Fill](Detecting-What-Was-Never-Published.html)
 
-### Lesson 6: The garden of forking paths
+### Lesson 6: P-Hacking and the Garden of Forking Paths
 
 Why a field of careful researchers, none of them cheating, produces a literature that does not replicate. The simulation that makes it undeniable: one dataset, a researcher making a handful of individually defensible choices about which outliers to exclude, which covariates to adjust for and which outcome is primary, and a false-positive rate far above five percent. Then the distinction that matters, between a hypothesis specified in advance and one that crystallized while looking, and why the second kind of p-value does not mean what it says. This is the diagnosis; lessons 7 to 10 are the treatments.
 
-[Start Lesson 6: The garden of forking paths](The-Garden-of-Forking-Paths.html)
+[Start Lesson 6: P-Hacking and the Garden of Forking Paths](The-Garden-of-Forking-Paths.html)
 
-### Lesson 7: Pre-registration and open science in practice
+### Lesson 7: Pre-Registration and Open Science
 
 The response to lesson 6, made concrete and unromantic. What a registration actually contains, written out as a template you can reuse, and what separates a registration that constrains the analysis from one too vague to constrain anything, with a weak and a strong example of the same study side by side. Registered reports, data and code sharing, and the exploratory against confirmatory split within a single paper, which is the practical way to keep discovery without laundering it as confirmation. What to do, and write, when you deviate from the plan.
 
-[Start Lesson 7: Pre-registration and open science in practice](Pre-Registration-and-Open-Science-in-Practice.html)
+[Start Lesson 7: Pre-Registration and Open Science](Pre-Registration-and-Open-Science-in-Practice.html)
 
-### Lesson 8: A manuscript that rebuilds itself
+### Lesson 8: Reproducible Manuscripts (Quarto, targets, renv)
 
 Reproducibility as a property you build in rather than an audit you survive. One analysis is assembled as a document that contains its own code, so every number and figure in the text is generated at render time and cannot drift from the data. Then the two problems that remain and the tools that address them: the order of operations, where a pipeline recomputes only what changed and makes the dependency graph explicit, and the package versions, where a lockfile records what the results were actually produced with. The failure this prevents is a result nobody can regenerate, including its author.
 
-[Start Lesson 8: A manuscript that rebuilds itself](A-Manuscript-That-Rebuilds-Itself.html)
+[Start Lesson 8: Reproducible Manuscripts (Quarto, targets, renv)](A-Manuscript-That-Rebuilds-Itself.html)
 
-### Lesson 9: Reporting standards and the checklist that helps
+### Lesson 9: Reporting Standards: CONSORT, STROBE, and PRISMA
 
 The reporting checklists treated as a reviewer's questions arriving early rather than as bureaucracy. What CONSORT asks of a trial, STROBE of an observational study and PRISMA of a review, with the most commonly missed items identified and each one traced back to the lesson in this track that produced the number it asks for. One short results section is written badly and then rewritten against the checklist, so the improvement is visible rather than described. Which numbers a careful reader needs in order to reuse your work in the meta-analysis of lesson 2.
 
-[Start Lesson 9: Reporting standards and the checklist that helps](Reporting-Standards-and-the-Checklist-That-Helps.html)
+[Start Lesson 9: Reporting Standards: CONSORT, STROBE, and PRISMA](Reporting-Standards-and-the-Checklist-That-Helps.html)
 
-### Lesson 10: Specification curve analysis
+### Lesson 10: Specification-Curve (Multiverse) Analysis
 
 The constructive answer to lesson 6: instead of defending one analysis, run all the defensible ones and report the distribution. A specification curve is built by enumerating the reasonable combinations of choices, estimating each, sorting them, and plotting them above a matrix showing which choices produced which estimate, so you can see whether the result depends on one fork. Then the inference layer, which tests whether the observed curve is more extreme than curves generated under the null. The honest limit: a multiverse over choices you thought of says nothing about the one you did not.
 
-[Start Lesson 10: Specification curve analysis](Specification-Curve-Analysis.html)
+[Start Lesson 10: Specification-Curve (Multiverse) Analysis](Specification-Curve-Analysis.html)
 
 ## Who this is for
 
@@ -116,4 +116,4 @@ It is also the right course if you have run a meta-analysis through a package wi
 - Audit a results section against CONSORT, STROBE or PRISMA and fix what is missing
 - Run a specification curve, test it against the null, and report what the result depends on
 
-Ready? [Begin with Lesson 1: Effect sizes on a common scale](Effect-Sizes-on-a-Common-Scale.html).
+Ready? [Begin with Lesson 1: Standardizing Effect Sizes for Meta-Analysis](Effect-Sizes-on-a-Common-Scale.html).

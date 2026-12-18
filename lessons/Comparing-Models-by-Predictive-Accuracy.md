@@ -1,5 +1,5 @@
 ---
-title: "Bayesian Data Analysis Lesson 6: Comparing models by predictive accuracy"
+title: "Bayesian Data Analysis Lesson 6: Bayesian Model Comparison (LOO and WAIC)"
 catalog_blurb: "See why predicting new data, not fitting old data, should decide between models."
 description: "Three Bayesian regressions compared not by training fit but by predictive accuracy, worked out by hand two ways and checked against WAIC and a standard error."
 keywords: "log pointwise predictive density, lppd, leave-one-out cross-validation, WAIC, importance sampling, Pareto smoothed importance sampling, elpd, standard error of elpd difference, Bayesian model comparison, R"
@@ -18,7 +18,7 @@ course_prev: "Checking-a-Bayesian-Model-Before-and-After"
 ---
 
 === step === cover
-## Comparing models by predictive accuracy
+## Bayesian Model Comparison (LOO and WAIC)
 
 Today let's understand how to compare models by how well each one predicts data it has not seen, not by how well it fits its training data.
 

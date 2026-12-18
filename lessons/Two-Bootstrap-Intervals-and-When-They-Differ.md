@@ -1,5 +1,5 @@
 ---
-title: "Estimation and the Bootstrap Lesson 5: Two bootstrap intervals, and when they differ"
+title: "Estimation and the Bootstrap Lesson 5: Percentile vs. BCa Bootstrap Intervals"
 catalog_blurb: "See a percentile interval and a BCa interval diverge, and which one to trust."
 description: "Build a percentile bootstrap interval and a bias-corrected BCa interval from the same resamples, then check how often each one really covers the truth."
 keywords: "bootstrap confidence interval, BCa, bias correction, acceleration, jackknife, percentile interval, coverage, R"
@@ -18,7 +18,7 @@ course_prev: "How-Much-Information-a-Sample-Carries.html"
 ---
 
 === step === cover
-## Two bootstrap intervals, and when they differ
+## Percentile vs. BCa Bootstrap Intervals
 
 You can take the exact same bootstrap distribution, cut it at two different places, and end up with two very different confidence intervals.
 

@@ -1,5 +1,5 @@
 ---
-title: "ANOVA and Multiple Comparisons Lesson 6: Controlling the family-wise error rate"
+title: "ANOVA and Multiple Comparisons Lesson 6: Family-Wise Error Rate: Bonferroni and Holm"
 catalog_blurb: "Why running many hypothesis tests inflates your false-positive rate, and the fix."
 description: "A 20-trait trial shows a 5% per-test rate climbing to 64% across 20 tests, then how Bonferroni and Holm correct it, and which one misses a real effect."
 keywords: "family-wise error rate, Bonferroni correction, Holm step-down, multiple comparisons, multiple testing, p.adjust, type I error inflation, confirmatory study, p-value correction"
@@ -18,7 +18,7 @@ course_prev: "Asking-a-Specific-Question-of-Your-Groups.html"
 ---
 
 === step === cover
-## Controlling the family-wise error rate
+## Family-Wise Error Rate: Bonferroni and Holm
 
 Today let's understand what happens to a familiar 5% risk once you stop running one test and start running twenty.
 

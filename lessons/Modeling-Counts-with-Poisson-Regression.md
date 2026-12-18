@@ -1,5 +1,5 @@
 ---
-title: "Generalized Linear Models Lesson 3: Modeling counts with Poisson regression"
+title: "Generalized Linear Models Lesson 3: Poisson Regression for Count Data"
 catalog_blurb: "Fit a count outcome correctly and read its coefficient as a rate ratio."
 description: "Fit a Poisson regression on real bike rental counts, convert the coefficient into a rate ratio, and check the Poisson's variance-equals-mean rule on the data."
 keywords: "Poisson regression, count data, log link, rate ratio, generalized linear model, glm, overdispersion, variance equals mean, R"
@@ -18,7 +18,7 @@ course_prev: "Three-Link-Functions-and-Why-the-Choice-Rarely-Matters"
 ---
 
 === step === cover
-## Modeling counts with Poisson regression
+## Poisson Regression for Count Data
 
 Today let's understand Poisson regression, the model built specifically for an outcome that counts how many times something happens.
 

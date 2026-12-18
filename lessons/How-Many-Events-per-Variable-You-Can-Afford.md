@@ -1,5 +1,5 @@
 ---
-title: "Regression Modeling Strategies Lesson 6: How many events per variable you can afford"
+title: "Regression Modeling Strategies Lesson 6: Events Per Variable and Model Calibration"
 catalog_blurb: "Why a model's probabilities can be wrong even when its coefficients look fine."
 description: "A simulated study with a known true model shows bias, coverage and calibration breaking down differently as events per variable falls, and which warns earliest."
 keywords: "events per variable, EPV, logistic regression, sample size, calibration slope, confidence interval coverage, Peduzzi rule, model calibration, overfitting, Wald interval, R"
@@ -18,7 +18,7 @@ webr: true
 ---
 
 === step === cover
-## How many events per variable you can afford
+## Events Per Variable and Model Calibration
 
 Today let's understand how many patients a logistic regression model actually needs, by building a study where the correct answer is already known and watching a model get it wrong anyway.
 

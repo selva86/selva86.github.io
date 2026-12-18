@@ -1,5 +1,5 @@
 ---
-title: "Linear Regression, Properly Lesson 8: From coefficients to predictions people understand"
+title: "Linear Regression, Properly Lesson 8: Marginal Effects and Prediction Intervals"
 catalog_blurb: "How to turn a fitted model into a prediction, an interval, and an effect."
 description: "A food delivery model becomes a predicted time with its interval, a marginal effect that shrinks with distance, and a curve held fixed on rush hour, in R."
 keywords: "predicted value, confidence interval, prediction interval, marginal effect, held-fixed prediction, partial dependence, predict.lm, linear regression, R"
@@ -18,7 +18,7 @@ course_prev: "Transformations-That-Earn-Their-Keep.html"
 ---
 
 === step === cover
-## From coefficients to predictions people understand
+## Marginal Effects and Prediction Intervals
 
 Today let's turn a fitted regression model into the three things people ask for: a predicted number, a range around that number, and a picture of how that number moves as one input changes.
 
