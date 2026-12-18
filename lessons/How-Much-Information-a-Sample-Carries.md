@@ -199,17 +199,17 @@ At every single sample size the two lines sit on top of each other, so this is m
 
 A second hospital runs the same kind of trial on a different drug, with 80 patients and a 25% response rate. Neither the Fisher information nor the Cramer-Rao bound for this trial has been computed yet.
 
-Use the same two formulas as before. Fisher information for a Bernoulli rate is n divided by p times (1 minus p). The Cramer-Rao bound it sets is 1 divided by that information.
+Use the same two formulas as before, storing the Fisher information in `info3` and the Cramer-Rao bound in `crlb3`. Fisher information for a Bernoulli rate is n divided by p times (1 minus p). The Cramer-Rao bound it sets is 1 divided by that information.
 
 ```r
 # A second trial: 80 patients, a 25% response rate
 n3 <- 80
 p3 <- 0.25
 
-# Compute the Fisher information, then the Cramer-Rao bound it sets
+# Store the Fisher information in info3, then the Cramer-Rao bound in crlb3
 # Two lines. Press Check when you have them.
 ```
-::check {"regex": "(?=[\\s\\S]*info3\\s*<-\\s*n3\\s*/\\s*[(]p3\\s*\\*\\s*[(]1\\s*-\\s*p3[)][)])(?=[\\s\\S]*crlb3\\s*<-\\s*1\\s*/\\s*info3)", "gate": true, "difficulty": "intermediate", "ok": "Right: info3 is 426.6667 and crlb3 is 0.00234375. The same two formulas that handled the 40 and 160-patient trials work for any Bernoulli rate and sample size, so you needed nothing new.", "no": "Use the same two formulas as before: info3 <- n3 / (p3 * (1 - p3)), then crlb3 <- 1 / info3."}
+::check {"regex": "(?=[\\s\\S]*(?:^|\\n)[^#\\n]*info3\\s*(?:<-|=)\\s*n3\\s*/\\s*[(]\\s*p3\\s*\\*\\s*[(]\\s*1\\s*-\\s*p3\\s*[)]\\s*[)](?:\\s*(?:#.*)?$|\\s*[;\\n]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*crlb3\\s*(?:<-|=)\\s*1\\s*/\\s*info3(?:\\s*(?:#.*)?$|\\s*[;\\n]))", "gate": true, "difficulty": "intermediate", "ok": "Right: info3 is 426.6667 and crlb3 is 0.00234375. The same two formulas that handled the 40 and 160-patient trials work for any Bernoulli rate and sample size, so you needed nothing new.", "no": "Use the same two formulas as before: info3 <- n3 / (p3 * (1 - p3)), then crlb3 <- 1 / info3."}
 ::solution
 ```r
 # Fisher information and the Cramer-Rao bound it sets, for the new trial
