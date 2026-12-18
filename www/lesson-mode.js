@@ -379,21 +379,25 @@
     /* ---- progressive hints ---- */
     app.querySelectorAll('.lesson-hints').forEach(function (box) {
       var btn = box.querySelector('.lesson-hint-btn');
+      var lbl = box.querySelector('.lesson-hint-lbl');
+      var list = box.querySelector('.lesson-hint-list');
       var items = Array.prototype.slice.call(box.querySelectorAll('.lesson-hint-item'));
       var shown = 0;
       if (!btn || !items.length) return;
       btn.addEventListener('click', function () {
         if (shown >= items.length) return;
+        if (list) list.hidden = false;
         items[shown].hidden = false;
         shown += 1;
         state.hints = (state.hints || 0) + 1;
         save();
-        if (shown >= items.length) {
-          btn.textContent = 'All hints shown (' + shown + '/' + items.length + ')';
-          btn.disabled = true;
-        } else {
-          btn.textContent = 'Show next hint (' + shown + '/' + items.length + ')';
-        }
+        btn.setAttribute('aria-expanded', 'true');
+        var nextText = shown >= items.length
+          ? 'Hints (' + shown + '/' + items.length + ')'
+          : 'Next hint (' + shown + '/' + items.length + ')';
+        if (lbl) lbl.textContent = nextText;
+        else btn.textContent = nextText;
+        if (shown >= items.length) btn.disabled = true;
       });
     });
 

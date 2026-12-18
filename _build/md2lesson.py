@@ -102,21 +102,47 @@ def _parse_directive_json(line, name):
         raise ValueError(f"::{name} has invalid JSON: {raw!r} ({e})")
 
 
-def _build_hints_html(hints):
-    """Render progressive ::hint disclosures for any interactive block."""
+_HINT_BULB_SVG = (
+    '<svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<path d="M9 18h6"/><path d="M10 22h4"/>'
+    '<path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>'
+)
+
+
+def _build_check_head(prompt_html='', hints=None, extra_right=''):
+    """Render the top header bar of an interactive block with an unobtrusive
+    top-right Hint toggle and progressive hint drawer directly beneath it.
+    """
+    hints = hints or []
     if not hints:
-        return ''
+        if not prompt_html and not extra_right:
+            return ''
+        if extra_right:
+            return (
+                f'<div class="lesson-check-top">'
+                f'<div class="lesson-check-prompt">{prompt_html}</div>'
+                f'<div class="lesson-check-top-r">{extra_right}</div></div>'
+            )
+        return f'<div class="lesson-check-prompt">{prompt_html}</div>'
+
     items = []
     for idx, text in enumerate(hints, start=1):
         items.append(
             f'<div class="lesson-hint-item" data-hint-i="{idx}" hidden>'
-            f'<strong>Hint {idx}:</strong> {md_inline(text)}</div>'
+            f'<span class="lesson-hint-n">Hint {idx}</span> {md_inline(text)}</div>'
         )
     total = len(hints)
+    btn = (
+        f'<button type="button" class="lesson-hint-btn" aria-expanded="false">'
+        f'{_HINT_BULB_SVG}<span class="lesson-hint-lbl">Hint</span></button>'
+    )
+    left = f'<div class="lesson-check-prompt">{prompt_html}</div>' if prompt_html else ''
+    top_cls = 'lesson-check-top' + ('' if prompt_html else ' lesson-check-top-right')
     return (
         f'<div class="lesson-hints" data-total="{total}">'
-        f'<button type="button" class="lesson-hint-btn">Need a hint? (0/{total})</button>'
-        f'<div class="lesson-hint-list">' + '\n'.join(items) + '</div></div>'
+        f'<div class="{top_cls}">{left}<div class="lesson-check-top-r">{extra_right}{btn}</div></div>'
+        f'<div class="lesson-hint-list" hidden>' + '\n'.join(items) + '</div></div>'
     )
 
 
@@ -250,9 +276,9 @@ def build_quiz(slug, n, quiz_line, option_lines, hints=None):
           f'<div class="lesson-qfb lesson-qfb-no">{md_inline(no_fb)}</div>')
     retry = bool(cfg.get('retry', bool(hints)))
     retry_attr = ' data-retry="1"' if retry else ''
-    hints_html = _build_hints_html(hints or [])
+    head_html = _build_check_head('', hints or [])
     inner = (f'<div class="lesson-quiz" data-correct="{correct}"{retry_attr}>'
-             + '\n'.join(btns) + '\n' + fb + hints_html + '</div>')
+             + head_html + '\n'.join(btns) + '\n' + fb + '</div>')
     return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate'))
 
 
@@ -278,17 +304,17 @@ def build_multi_select(slug, n, directive_line, option_lines, hints=None):
         )
     ok_fb = md_inline(str(cfg.get('ok', 'Correct.')))
     no_fb = md_inline(str(cfg.get('no', 'Not quite. Check which statements really hold and try again.')))
-    hints_html = _build_hints_html(hints or [])
+    head_html = _build_check_head('Select all that apply:', hints or [])
     inner = (
         f'<div class="lesson-multi" data-correct="{",".join(str(x) for x in sorted(set(correct)))}">'
-        f'<div class="lesson-check-prompt">Select all that apply:</div>'
+        + head_html
         + '\n'.join(btns) +
         f'<div class="lesson-check-actions">'
         f'<button type="button" class="lesson-check-btn">Check answer</button>'
         f'</div>'
         f'<div class="lesson-qfb lesson-qfb-ok">{ok_fb}</div>'
         f'<div class="lesson-qfb lesson-qfb-no">{no_fb}</div>'
-        + hints_html + '</div>'
+        '</div>'
     )
     return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate', True))
 
@@ -317,17 +343,17 @@ def build_reorder(slug, n, directive_line, option_lines, hints=None):
     ok_fb = md_inline(str(cfg.get('ok', 'Exact order.')))
     no_fb = md_inline(str(cfg.get('no', 'Not in order yet. Rearrange the cards and check again.')))
     prompt = md_inline(str(cfg.get('prompt', 'Arrange these steps from first to last:')))
-    hints_html = _build_hints_html(hints or [])
+    head_html = _build_check_head(prompt, hints or [])
     inner = (
         f'<div class="lesson-reorder">'
-        f'<div class="lesson-check-prompt">{prompt}</div>'
+        + head_html +
         f'<div class="lesson-ro-list">' + '\n'.join(rows) + '</div>'
         f'<div class="lesson-check-actions">'
         f'<button type="button" class="lesson-check-btn">Check order</button>'
         f'</div>'
         f'<div class="lesson-qfb lesson-qfb-ok">{ok_fb}</div>'
         f'<div class="lesson-qfb lesson-qfb-no">{no_fb}</div>'
-        + hints_html + '</div>'
+        '</div>'
     )
     return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate', True))
 
@@ -359,10 +385,10 @@ def build_fill_blank(slug, n, directive_line, hints=None):
         )
     ok_fb = md_inline(str(cfg.get('ok', 'Spot on.')))
     no_fb = md_inline(str(cfg.get('no', 'Check the highlighted blanks and try again.')))
-    hints_html = _build_hints_html(hints or [])
+    head_html = _build_check_head('Tap chips below to fill the blanks:', hints or [])
     inner = (
         f'<div class="lesson-fill">'
-        f'<div class="lesson-check-prompt">Tap chips below to fill the blanks:</div>'
+        + head_html +
         f'<div class="lesson-fill-sent">{"".join(sent_html)}</div>'
         f'<div class="lesson-chip-bank">' + ''.join(chips) + '</div>'
         f'<div class="lesson-check-actions">'
@@ -371,7 +397,7 @@ def build_fill_blank(slug, n, directive_line, hints=None):
         f'</div>'
         f'<div class="lesson-qfb lesson-qfb-ok">{ok_fb}</div>'
         f'<div class="lesson-qfb lesson-qfb-no">{no_fb}</div>'
-        + hints_html + '</div>'
+        '</div>'
     )
     return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate', True))
 
@@ -409,11 +435,10 @@ def build_predict(slug, n, directive_line, option_lines, hints=None):
     code_html = (f'<pre class="lesson-predict-code"><code>{escape_html(code)}</code></pre>' if code else '')
     fb = (f'<div class="lesson-qfb lesson-qfb-ok">{md_inline(ok_fb)}</div>'
           f'<div class="lesson-qfb lesson-qfb-no">{md_inline(no_fb)}</div>')
-    hints_html = _build_hints_html(hints or [])
+    head_html = _build_check_head('Predict the result before running:', hints or [])
     inner = (
         f'<div class="lesson-predict" data-correct="{correct}" data-retry="1">'
-        f'<div class="lesson-check-prompt">Predict the result before running:</div>'
-        + code_html + '\n'.join(btns) + '\n' + fb + hints_html + '</div>'
+        + head_html + code_html + '\n'.join(btns) + '\n' + fb + '</div>'
     )
     return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate', True))
 
@@ -437,10 +462,10 @@ def build_match(slug, n, directive_line, hints=None):
     ok_fb = md_inline(str(cfg.get('ok', 'All pairs matched.')))
     no_fb = md_inline(str(cfg.get('no', 'Some pairs do not match. Click any wrong pair to re-link and check again.')))
     prompt = md_inline(str(cfg.get('prompt', 'Match each item on the left with its partner on the right:')))
-    hints_html = _build_hints_html(hints or [])
+    head_html = _build_check_head(prompt, hints or [])
     inner = (
         f'<div class="lesson-match">'
-        f'<div class="lesson-check-prompt">{prompt}</div>'
+        + head_html +
         f'<div class="lesson-match-grid">'
         f'<div class="lesson-match-col lesson-match-left">' + '\n'.join(left_btns) + '</div>'
         f'<div class="lesson-match-col lesson-match-right">' + '\n'.join(right_btns) + '</div>'
@@ -451,7 +476,7 @@ def build_match(slug, n, directive_line, hints=None):
         f'</div>'
         f'<div class="lesson-qfb lesson-qfb-ok">{ok_fb}</div>'
         f'<div class="lesson-qfb lesson-qfb-no">{no_fb}</div>'
-        + hints_html + '</div>'
+        '</div>'
     )
     return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate', True))
 
@@ -471,12 +496,12 @@ def build_slider_guess(slug, n, directive_line, hints=None):
     label = md_inline(str(cfg.get('label', 'Slide to your best estimate:')))
     ok_fb = md_inline(str(cfg.get('ok', f'Right in the target zone (exact value: {answer}{unit}).')))
     no_fb = md_inline(str(cfg.get('no', 'Not quite close enough yet. Adjust the slider and lock in again.')))
-    hints_html = _build_hints_html(hints or [])
+    val_html = f'<strong class="lesson-slider-val">{start}{escape_html(unit)}</strong>'
+    head_html = _build_check_head(label, hints or [], extra_right=val_html)
     inner = (
         f'<div class="lesson-slider" data-min="{vmin}" data-max="{vmax}" data-step="{step}" '
         f'data-answer="{answer}" data-tol="{tol}" data-unit="{html.escape(unit, quote=True)}">'
-        f'<div class="lesson-slider-head"><span class="lesson-check-prompt">{label}</span>'
-        f'<strong class="lesson-slider-val">{start}{escape_html(unit)}</strong></div>'
+        + head_html +
         f'<div class="lesson-slider-wrap">'
         f'<input type="range" class="lesson-slider-input" min="{vmin}" max="{vmax}" step="{step}" value="{start}">'
         f'<div class="lesson-slider-ticks"><span>{vmin}{escape_html(unit)}</span><span>{vmax}{escape_html(unit)}</span></div>'
@@ -487,7 +512,7 @@ def build_slider_guess(slug, n, directive_line, hints=None):
         f'</div>'
         f'<div class="lesson-qfb lesson-qfb-ok">{ok_fb}</div>'
         f'<div class="lesson-qfb lesson-qfb-no">{no_fb}</div>'
-        + hints_html + '</div>'
+        '</div>'
     )
     return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate', True))
 
@@ -502,15 +527,16 @@ def build_tryit(slug, n, starter_code, check_line, solution_code, hints=None):
     if solution_code is not None:
         sol = ('<details class="lesson-tryit-sol"><summary>Show answer</summary>'
                f'<pre><code class="language-r">{escape_html(solution_code)}</code></pre></details>')
-    hints_html = _build_hints_html(hints or [])
+    head_html = _build_check_head('', hints or [])
     inner = (
         f'<div class="lesson-tryit" data-check-regex="{regex}">'
+        + head_html +
         f'<textarea class="lesson-tryit-input" spellcheck="false">{escape_html(starter_code)}</textarea>'
         f'<div class="lesson-tryit-actions">'
         f'<button type="button" class="lesson-tryit-check">Check</button>'
         f'<span class="lesson-tryit-fb lesson-tryit-ok">{ok}</span>'
         f'<span class="lesson-tryit-fb lesson-tryit-no">{no}</span>'
-        f'</div>{hints_html}{sol}</div>'
+        f'</div>{sol}</div>'
     )
     return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate'))
 
