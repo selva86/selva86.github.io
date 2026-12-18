@@ -139,7 +139,7 @@ round(sd(medians30), 2)
 
 The **density** of a distribution at a point measures how tightly values cluster there, and `dexp()` reads that height straight off the exponential curve. When density is high around the median, many observations fall near the middle, so sample medians stay close together from sample to sample. When density is low and flat there, sample medians wander much further.
 
-The exact formula for the median's standard error is 1 divided by twice the population's density at the median, times the square root of n.
+The large-sample formula for the median's standard error is 1 divided by twice the population's density at the median, times the square root of n.
 
 ```r
 # The median's standard error formula: 1 over twice the population's density at the median, times sqrt(n)
@@ -167,7 +167,7 @@ Metro Books, a nearby online bookstore, also models daily orders as exponential,
 ::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
 - It is smaller, because the higher density sits in the denominator of the formula: 1 over twice 0.025 times the square root of 30 comes out to 3.65, well under Kiran's 6.39. ::ok Right. A taller density at the median packs more orders near the middle, so the sample median varies less from sample to sample. Metro Books' smaller orders create that taller peak.
 - It is larger, because more orders are competing to be the median when the density there is higher, which spreads the median's sampling distribution out further. ::no
-- It stays at 6.39, because a statistic's standard error only depends on the sample size and the population's own standard deviation, the same way it does for the mean. ::no That formula applies to the mean. The median's standard error depends on the population's density at the median rather than sigma over the square root of n. Metro Books' higher density of 0.025 shrinks that standard error even with n fixed at 30.
+- It stays at 6.39, because a statistic's standard error only depends on the sample size n, which stayed fixed at 30. ::no Sample size is only half the story. The median's standard error also depends on the population's density at the median, so Metro Books' higher density of 0.025 shrinks that standard error from 6.39 down to 3.65 even with n fixed at 30.
 
 === step === concept
 ## The variance's sampling distribution does not look like the others
@@ -230,7 +230,7 @@ round((1 - pnorm(2)) * 100, 1)
 
 For the variance, the lower cutoff of -60 is impossible because a variance cannot be negative, so 0.0% of the 2000 simulated values fall below it. Above the upper cutoff of 2549, 4.0% of values land in the right tail, nearly double what normal theory predicts for that side.
 
-The proportion does better: 1.7% below its lower cutoff and 4.2% above its upper one, both reasonably close to the 2.3% normal theory predicts on each side, nowhere near as far off as the variance's one sided failure.
+The proportion behaves much better on the lower side: 1.7% fall below its lower cutoff (which sits cleanly above zero at 0.081) and 4.2% fall above its upper cutoff. Because p = 0.24 sits below 0.5 and n = 30 is modest, the discrete proportion still shows mild right skew, yet both tails exist and sit near the normal benchmark rather than collapsing to 0.0% at an impossible negative cutoff like the variance did.
 
 Comparing a statistic's simulated tails against the normal curve's 2.3% benchmark works as a general test. If both simulated tails land close to 2.3%, the normal approximation holds up well enough to use. If either side misses badly, as the variance did, it does not.
 
@@ -238,9 +238,9 @@ Comparing a statistic's simulated tails against the normal curve's 2.3% benchmar
 ## What makes a statistic's sampling distribution go normal, and what does not
 
 [KEY INSIGHT]
-A statistic built as a plain average, like the mean or a proportion, inherits the central limit theorem automatically: its sampling distribution approaches normal as n grows, with no separate check required. A statistic built another way, like a median or a variance, does not get that guarantee for free. The median still has a density-based formula and turned out close to normal here. The variance has no such formula handed to it at n = 30, and its simulated tails showed how far it sits from normal: 4.0% in the upper tail against normal theory's 2.3%, and a lower cutoff below zero where a variance can never go.
+A statistic built as a plain average, like the mean or a proportion, inherits the central limit theorem automatically as long as the population has finite variance: its sampling distribution approaches normal as n grows. A statistic built another way, like a median or a variance, does not get that guarantee for free. The median still has a density-based formula and turned out close to normal here. The variance has no such formula handed to it at n = 30, and its simulated tails showed how far it sits from normal: 4.0% in the upper tail against normal theory's 2.3%, and a lower cutoff below zero where a variance can never go.
 
-Before relying on a normal approximation for a statistic, ask whether it is a plain average. If it is, the guarantee is automatic. If it is not, simulate its sampling distribution and compare both tails to normal theory, just as you did for the variance.
+Before relying on a normal approximation for a statistic, ask whether it is a plain average from a finite-variance population. If it is, the guarantee applies as n grows. If it is not, simulate its sampling distribution and compare both tails to normal theory, just as you did for the variance.
 
 === step === quiz
 ## Practice: does the standard deviation inherit the theorem automatically like the mean
@@ -263,7 +263,7 @@ Try one more statistic: the smallest of the day's 30 orders. Build its sampling 
 # using rexp(30, rate = 1/35), then compare mean() and sd() to 35 / 30.
 # Two or three lines. Press Check when you have them.
 ```
-::check {"regex": "(?=[\\s\\S]*replicate[(])(?=[\\s\\S]*min[(])(?=[\\s\\S]*rexp[(]30)", "gate": true, "difficulty": "intermediate", "ok": "Right: the simulated mean and standard deviation both land near 1.167, matching 35 divided by 30 closely. The minimum keeps an exponential shape, with a rate 30 times the original.", "no": "Follow the same pattern you used for props30, medians30, and vars30: run replicate(2000, min(rexp(30, rate = 1/35))), then compute mean() and sd() and compare both to 35 / 30."}
+::check {"regex": "(?=[\\s\\S]*replicate\\s*[(]\\s*2000(?![0-9.]))(?=[\\s\\S]*min\\s*[(])(?=[\\s\\S]*rexp\\s*[(]\\s*30(?![0-9.]))(?=[\\s\\S]*rate\\s*=\\s*1\\s*/\\s*35(?![0-9.]))(?=[\\s\\S]*mean\\s*[(])(?=[\\s\\S]*sd\\s*[(])", "gate": true, "difficulty": "intermediate", "ok": "Right: the simulated mean and standard deviation both land near 1.167, matching 35 divided by 30 closely. The minimum keeps an exponential shape, with a rate 30 times the original.", "no": "Follow the same pattern you used for props30, medians30, and vars30: run replicate(2000, min(rexp(30, rate = 1/35))), then compute mean() and sd() and compare both to 35 / 30."}
 ::solution
 ```r
 # Build the sampling distribution of the minimum order, replicated 2000 times
@@ -288,12 +288,12 @@ Both the simulated mean (1.169) and standard deviation (1.141) land close to the
 - [Casella, G. and Berger, R., *Statistical Inference* (2nd ed., Chapman and Hall/CRC), Chapter 5.3, the sampling distribution of the sample variance](https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036)
 - [Wasserman, L., *All of Statistics* (Springer), Chapter 9, the standard error of an estimator and asymptotic normality beyond the mean](https://doi.org/10.1007/978-0-387-21736-9)
 - [David, H.A. and Nagaraja, H.N., *Order Statistics* (3rd ed., Wiley), the asymptotic distribution of a sample quantile](https://onlinelibrary.wiley.com/doi/book/10.1002/0471722162)
-- [R documentation for replicate(), median() and var()](https://search.r-project.org/R/refmans/base/html/replicate.html)
+- [R documentation for replicate()](https://search.r-project.org/R/refmans/base/html/replicate.html)
 
 === step === complete
 ## What today's simulations showed
 
-Four statistics, all built from the same 30 daily orders, behaved in three different ways:
+Five statistics, all built from the same 30 daily orders, behaved in four different ways:
 
 - The mean and the proportion are both plain averages (a proportion is a mean of 0s and 1s), so both inherited the central limit theorem automatically. Their standard errors matched simple formulas (35 over the square root of 30 for the mean, and the square root of p times 1 minus p over 30 for the proportion), and both looked roughly bell-shaped at n = 30.
 - The median is not an average, yet it has a formula based on the population's density at the median rather than sigma. That formula predicted 6.39, close to the simulated 6.34, and its distribution also looked roughly bell-shaped.
