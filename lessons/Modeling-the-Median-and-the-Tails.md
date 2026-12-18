@@ -1,5 +1,5 @@
 ---
-title: "Additive and Nonparametric Models Lesson 5: Modeling the median and the tails"
+title: "Additive and Nonparametric Models Lesson 5: Quantile Regression"
 catalog_blurb: "How quantile regression models the 10th, median and 90th percentiles separately."
 description: "Fit three regression lines for the 10th, median and 90th percentiles of a delivery time, and see why the mean alone understates how much it actually varies."
 keywords: "quantile regression, conditional quantiles, check function, pinball loss, heteroskedasticity, quantreg, rq(), percentile regression, service level agreement, R"
@@ -18,7 +18,7 @@ course_prev: "Estimating-a-Density-Without-Assuming-One"
 ---
 
 === step === cover
-## Modeling the median and the tails
+## Quantile Regression
 
 Today let's understand quantile regression, using a courier company's own delivery log.
 

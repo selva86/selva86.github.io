@@ -1,5 +1,5 @@
 ---
-title: "Confidence Intervals and P-Values Lesson 2: What a p-value is and is not"
+title: "Confidence Intervals and P-Values Lesson 2: What P-Values Mean (and Do Not Mean)"
 catalog_blurb: "What a p-value actually tells you, and the three ways people usually misread it."
 description: "A p-value is a tail probability under the null hypothesis, not the chance the null is true, not effect size, and not more convincing the smaller it gets."
 keywords: "p-value, null hypothesis, hypothesis testing, statistical significance, effect size, type I error, false positive rate, binomial distribution, simulation, base rate, R"
@@ -18,7 +18,7 @@ course_prev: "What-a-Confidence-Interval-Promises.html"
 ---
 
 === step === cover
-## What a p-value is and is not
+## What P-Values Mean (and Do Not Mean)
 
 Today let's understand what a p-value actually says, and what it does not, using a trading record that looks impressive on its own.
 

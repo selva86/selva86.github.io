@@ -1,5 +1,5 @@
 ---
-title: "Choosing Statistical Tests Lesson 3: Testing on ranks with Wilcoxon and Kruskal-Wallis"
+title: "Choosing Statistical Tests Lesson 3: Wilcoxon and Kruskal-Wallis Rank Tests"
 catalog_blurb: "Why one outlier changes the mean but not a rank-based test's answer."
 description: "A checkout-time study with one 150-second outlier shows why the Wilcoxon and Kruskal-Wallis tests work on ranks instead of means, and what that trade costs you."
 keywords: "Wilcoxon rank-sum test, Mann-Whitney U, Kruskal-Wallis test, nonparametric test, rank-based test, wilcox.test, kruskal.test, median vs mean, outlier-resistant test, chi-squared distribution, R"
@@ -18,7 +18,7 @@ course_prev: "Checking-Assumptions-and-What-Breaks-Them.html"
 ---
 
 === step === cover
-## Testing on ranks with Wilcoxon and Kruskal-Wallis
+## Wilcoxon and Kruskal-Wallis Rank Tests
 
 Today let's understand two tests that work on the rank of a value instead of the value itself: the Wilcoxon rank-sum test and the Kruskal-Wallis test.
 

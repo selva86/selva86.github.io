@@ -1,5 +1,5 @@
 ---
-title: "Probability and Estimation Lesson 1: What a random variable really is"
+title: "Probability and Estimation Lesson 1: Random Variables, Expectation, and Variance"
 catalog_blurb: "What a random variable is, and why its expectation never depends on your sample."
 description: "A random variable is a rule, not a wiggling number. Learn to tell discrete from continuous, and why its expectation never depends on your sample size."
 keywords: "random variable, discrete random variable, continuous random variable, expectation, variance, binomial distribution, sampling distribution, R"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## What a random variable really is
+## Random Variables, Expectation, and Variance
 
 Kavya runs a small sourdough stall. Every morning she bakes 20 loaves, and by closing time some number of them have sold. Across the last 20 mornings in her logbook, the count moves around: 16 one morning, 12 another, 18 on a busy day.
 

@@ -1,5 +1,5 @@
 ---
-title: "Confidence Intervals and P-Values Lesson 1: What a confidence interval promises"
+title: "Confidence Intervals and P-Values Lesson 1: Interpreting Confidence Intervals"
 catalog_blurb: "What the 95% on a confidence interval actually promises, and what it does not."
 description: "A 95% confidence interval is not a 95% chance the truth is inside it. See what the 95% really promises, and check it with a coverage simulation you run."
 keywords: "confidence interval, coverage, coverage probability, interval estimation, standard error, sampling distribution, z interval, t interval, bootstrap, confidence band, prediction band, R"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## What a confidence interval promises
+## Interpreting Confidence Intervals
 
 Today let's understand what a 95% confidence interval actually promises, using an example where, for once, you get to know the real answer and check the promise against it.
 

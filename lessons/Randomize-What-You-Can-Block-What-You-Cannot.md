@@ -1,5 +1,5 @@
 ---
-title: "Experimental Design and A/B Testing Lesson 2: Randomize what you can, block what you cannot"
+title: "Experimental Design and A/B Testing Lesson 2: Randomization and Blocking"
 catalog_blurb: "Why randomization balances groups only on average, and how blocking fixes it."
 description: "Twenty-four shoppers show why random assignment balances treatment groups only on average, and how blocking and stratified randomization fix known imbalances."
 keywords: "randomization, blocking, stratified randomization, nuisance variable, experimental design, A/B testing, variance reduction, R"
@@ -18,7 +18,7 @@ course_prev: "Designing-a-Study-That-Can-Answer-the-Question"
 ---
 
 === step === cover
-## Randomize what you can, block what you cannot
+## Randomization and Blocking
 
 Today let's look at what actually keeps a treatment group and a control group comparable, and what can quietly throw that off even when nothing was done wrong.
 

@@ -1,5 +1,5 @@
 ---
-title: "Linear Regression, Properly Lesson 2: The five assumptions, ranked by what they cost"
+title: "Linear Regression, Properly Lesson 2: Linear Regression Assumptions and Diagnostics"
 catalog_blurb: "Which of five broken assumptions costs the most, measured in coverage not R-squared."
 description: "Break each of the five OLS assumptions on purpose in one 60-gym regression, and watch which ones wreck your interval's coverage and which barely touch it."
 keywords: "OLS assumptions, confidence interval coverage, heteroskedasticity, intraclass correlation, dependence, nonlinearity, non-normal residuals, leverage and influence, Cook's distance, residual plot, R-squared versus coverage, lm, R"
@@ -18,7 +18,7 @@ course_prev: "What-Holding-Other-Variables-Constant-Really-Means.html"
 ---
 
 === step === cover
-## The five assumptions, ranked by what they cost
+## Linear Regression Assumptions and Diagnostics
 
 Today let's find out, with real numbers instead of a rule of thumb, which of the five assumptions behind an ordinary regression costs you the most when it breaks.
 

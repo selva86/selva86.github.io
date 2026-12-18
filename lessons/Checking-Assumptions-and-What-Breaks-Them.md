@@ -1,5 +1,5 @@
 ---
-title: "Choosing Statistical Tests Lesson 2: Checking assumptions and what breaks them"
+title: "Choosing Statistical Tests Lesson 2: Test Assumptions and Violations"
 catalog_blurb: "Which assumptions actually damage your interval, and which barely matter at all."
 description: "A tutoring study, simulated 2,000 times per severity, shows unequal variance and dependent students wreck an interval while normal errors barely touch it."
 keywords: "hypothesis test assumptions, normality assumption, equal variance, heteroskedasticity, independence assumption, intraclass correlation, design effect, Shapiro-Wilk test, residual plot, confidence interval coverage, R"
@@ -18,7 +18,7 @@ course_prev: "Choosing-the-Right-Test.html"
 ---
 
 === step === cover
-## Checking assumptions and what breaks them
+## Test Assumptions and Violations
 
 Today let's understand why a statistical test's assumptions are not all equally risky to break.
 

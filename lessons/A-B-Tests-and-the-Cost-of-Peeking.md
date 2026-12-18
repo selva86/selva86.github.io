@@ -1,5 +1,5 @@
 ---
-title: "Experimental Design and A/B Testing Lesson 6: A/B tests and the cost of peeking"
+title: "Experimental Design and A/B Testing Lesson 6: A/B Testing and Sequential Designs"
 catalog_blurb: "Why checking an A/B test every day inflates your false-alarm rate, and the fix."
 description: "Dana checks Larkspur's A/B test every morning and stops at the first win. Simulation shows how much that habit inflates the false-alarm rate, and two fixes."
 keywords: "A/B testing, peeking, repeated significance testing, false-positive rate, alpha-spending boundary, group sequential design, O'Brien-Fleming boundary, sample size, sequential monitoring, two-proportion z-test"
@@ -18,7 +18,7 @@ course_prev: "How-Big-a-Sample-Do-You-Actually-Need"
 ---
 
 === step === cover
-## A/B tests and the cost of peeking
+## A/B Testing and Sequential Designs
 
 Today let's find out what happens when you check an A/B test every day instead of waiting for it to finish.
 

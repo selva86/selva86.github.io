@@ -1,5 +1,5 @@
 ---
-title: "Meta-Analysis and Defensible Reporting Lesson 8: A manuscript that rebuilds itself"
+title: "Meta-Analysis and Defensible Reporting Lesson 8: Reproducible Manuscripts (Quarto, targets, renv)"
 catalog_blurb: "Turn a script that only ran once into one you can rerun and trust."
 description: "See why a script that runs once with no error still is not reproducible, and the three tools, a literate document, a pipeline and a lockfile, that fix it."
 keywords: "reproducibility, R Markdown, Quarto, literate programming, dependency aware pipeline, targets package, renv, environment lockfile, package versioning, set seed, hidden state, reproducible research"
@@ -18,7 +18,7 @@ course_prev: "Pre-Registration-and-Open-Science-in-Practice.html"
 ---
 
 === step === cover
-## A manuscript that rebuilds itself
+## Reproducible Manuscripts (Quarto, targets, renv)
 
 Today let's understand how to make an analysis reproducible, starting with a script that worked once, on one laptop, and never again.
 

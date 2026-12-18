@@ -1,5 +1,5 @@
 ---
-title: "Survival and Event History Analysis Lesson 6: Parametric survival models and when to prefer them"
+title: "Survival and Event History Analysis Lesson 6: Parametric Survival Models"
 catalog_blurb: "How to fit exponential, Weibull and log-normal models and know which one to trust."
 description: "Pulse's 200 annual subscribers are tracked for just 15 months, but exponential, Weibull and log-normal fits, made with survreg(), predict survival at month 24."
 keywords: "parametric survival model, exponential distribution, Weibull distribution, log-normal distribution, survreg, hazard function, AIC, Kaplan-Meier, survival analysis, R"
@@ -18,7 +18,7 @@ course_prev: "Covariates-That-Change-During-Follow-Up"
 ---
 
 === step === cover
-## Parametric survival models and when to prefer them
+## Parametric Survival Models
 
 Today let's understand three models that can do something a Cox model cannot: put an actual number on how many subscribers will still be around months after your own data runs out.
 

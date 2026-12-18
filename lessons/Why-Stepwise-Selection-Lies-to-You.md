@@ -1,5 +1,5 @@
 ---
-title: "Regression Modeling Strategies Lesson 1: Why stepwise selection lies to you"
+title: "Regression Modeling Strategies Lesson 1: Why Stepwise Selection Fails"
 catalog_blurb: "Why a model built by automatic search looks significant when nothing is really there."
 description: "A backward search on 40 noise predictors returns a model that looks real. See why its p-values and coefficients cannot be read at face value, and what to do instead."
 keywords: "stepwise regression, backward elimination, AIC, variable selection bias, p-hacking, multiple testing, Bonferroni correction, lasso and ridge regression, R"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## Why stepwise selection lies to you
+## Why Stepwise Selection Fails
 
 Today let's understand why a model chosen by an automatic search can look real even when there is nothing real in the data behind it.
 

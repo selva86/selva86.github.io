@@ -1,5 +1,5 @@
 ---
-title: "Additive and Nonparametric Models Lesson 2: Generalized additive models, one smooth at a time"
+title: "Additive and Nonparametric Models Lesson 2: Generalized Additive Models (GAMs)"
 catalog_blurb: "See how a GAM lets one predictor curve while the rest stays linear."
 description: "Fit a GAM with mgcv on real attendance data, read each smooth term's effective degrees of freedom, and see what the automatic penalty buys over a fixed spline."
 keywords: "GAM, generalized additive model, mgcv, smooth term, spline basis, effective degrees of freedom, partial effect, penalized regression, R"
@@ -18,7 +18,7 @@ course_prev: "Smoothing-Without-Smoothing-Away-the-Signal"
 ---
 
 === step === cover
-## Generalized additive models, one smooth at a time
+## Generalized Additive Models (GAMs)
 
 Today let's understand how a generalized additive model lets one predictor bend into a curve while every other predictor in the same model stays a straight line.
 

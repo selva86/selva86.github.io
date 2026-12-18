@@ -1,5 +1,5 @@
 ---
-title: "Estimation and the Bootstrap Lesson 3: Matching moments to estimate a parameter"
+title: "Estimation and the Bootstrap Lesson 3: The Method of Moments"
 catalog_blurb: "Fit a distribution by matching its own mean to your sample's, no optimiser needed."
 description: "Match a sample's mean and variance to a distribution's own to estimate its parameters in closed form, and see where that disagrees with maximum likelihood."
 keywords: "method of moments, moment matching, maximum likelihood, Poisson distribution, exponential distribution, gamma distribution, parameter estimation, R"
@@ -18,7 +18,7 @@ course_prev: "Maximum-Likelihood-from-the-Curve-Up.html"
 ---
 
 === step === cover
-## Matching moments to estimate a parameter
+## The Method of Moments
 
 You can estimate a distribution's parameters using summary numbers you already know how to compute, such as a sample mean or a sample variance. These summaries are called moments: you compute them from your data, set them equal to the distribution's formulas for the same moments, and solve for the unknown parameters.
 

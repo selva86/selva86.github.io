@@ -1,5 +1,5 @@
 ---
-title: "Probability and Estimation Lesson 7: Confidence intervals by bootstrap"
+title: "Probability and Estimation Lesson 7: Bootstrap Confidence Intervals"
 catalog_blurb: "A 95% interval built by resampling alone, and what that 95% really means."
 description: "Build a 95% bootstrap confidence interval for a median with no formula, resampling with replacement, and learn what that 95% promises, and where it fails."
 keywords: "bootstrap, resampling, percentile interval, standard error, confidence interval, coverage, R"
@@ -18,7 +18,7 @@ course_prev: "Point-Estimates-and-the-Standard-Error.html"
 ---
 
 === step === cover
-## Confidence intervals by bootstrap
+## Bootstrap Confidence Intervals
 
 Today let's understand how to put a confidence interval on a median, a typical number that has no simple formula for its uncertainty.
 

@@ -1,5 +1,5 @@
 ---
-title: "ANOVA and Multiple Comparisons Lesson 2: Two factors and their combined effect"
+title: "ANOVA and Multiple Comparisons Lesson 2: Two-Way ANOVA and Blocking"
 catalog_blurb: "Why adding a real second factor can make your first factor's test more sensitive."
 description: "A two-way ANOVA on checkout button designs and traffic sources, built by hand: main effects, the sums-of-squares table, and why Type I and Type II disagree."
 keywords: "two-way ANOVA, main effect, marginal means, grand mean, sums of squares, degrees of freedom, blocking factor, Type I sums of squares, Type II sums of squares, car::Anova, R"
@@ -18,7 +18,7 @@ course_prev: "Comparing-Several-Groups-at-Once.html"
 ---
 
 === step === cover
-## Two factors and their combined effect
+## Two-Way ANOVA and Blocking
 
 Today let's understand what happens when two things are changing at once in the same experiment, and how to tell which one is actually responsible for a result.
 

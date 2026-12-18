@@ -1,5 +1,5 @@
 ---
-title: "Mixed Effects and Longitudinal Models Lesson 7: What to do when your mixed model will not converge"
+title: "Mixed Effects and Longitudinal Models Lesson 7: Troubleshooting Mixed-Model Convergence"
 slug: "What-to-Do-When-Your-Mixed-Model-Will-Not-Converge"
 description: "Four real lme4 warnings, each traced to its own cause: a true zero variance, too complex a structure, mismatched predictor scales, or near-perfect separation."
 keywords: "convergence warning, boundary singular fit, isSingular, glmer, lme4, random effects structure, rescaling predictors, near-perfect separation, large eigenvalue ratio, degenerate Hessian, mixed model, logistic regression, GLMM troubleshooting"
@@ -19,7 +19,7 @@ catalog_blurb: "Diagnose and fix the four real reasons a mixed model's fit will 
 ---
 
 === step === cover
-## What to do when your mixed model will not converge
+## Troubleshooting Mixed-Model Convergence
 
 Today let's work out what an lme4 convergence warning is actually telling you, and the fix that matches each one.
 

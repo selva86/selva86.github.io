@@ -23,47 +23,47 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: What a random variable really is
+### Lesson 1: Random Variables, Expectation, and Variance
 
 A random variable is a rule that attaches a number to an uncertain outcome, not a number that wiggles. See the discrete and continuous cases on concrete examples, compute an expectation as a long-run average by hand before meeting the closed form, and understand why `E[X]` is a property of the rule and never of the sample you happened to draw.
 
-[Start Lesson 1: What a random variable really is](What-a-Random-Variable-Really-Is.html)
+[Start Lesson 1: Random Variables, Expectation, and Variance](What-a-Random-Variable-Really-Is.html)
 
-### Lesson 2: The four distributions inference runs on
+### Lesson 2: Normal, t, Chi-Squared, and F Distributions
 
 Normal, t, chi-squared and F, introduced as the distributions *of things you compute* rather than shapes to memorise. Assemble each one from standard normals in R so none of them is a new assumption, watch degrees of freedom control tail weight, and set `qt()` against `qnorm()` to price exactly what estimating sigma costs you.
 
-[Start Lesson 2: The four distributions inference runs on](The-Four-Distributions-Inference-Runs-On.html)
+[Start Lesson 2: Normal, t, Chi-Squared, and F Distributions](The-Four-Distributions-Inference-Runs-On.html)
 
-### Lesson 3: Counting Outcomes: Binomial and Poisson
+### Lesson 3: Binomial and Poisson Distributions
 
 The two discrete distributions research data actually arrives in: binomial for a fixed number of yes-or-no trials, Poisson for counts in a window with no ceiling. Read `dbinom()` and `dpois()` as probabilities rather than incantations, see the Poisson emerge numerically as a binomial limit, and meet the variance-equals-mean property that real count data usually breaks.
 
-[Start Lesson 3: Counting Outcomes: Binomial and Poisson](Counting-Outcomes-Binomial-and-Poisson.html)
+[Start Lesson 3: Binomial and Poisson Distributions](Counting-Outcomes-Binomial-and-Poisson.html)
 
-### Lesson 4: Why averages go normal
+### Lesson 4: The Central Limit Theorem
 
 The central limit theorem as a claim you can check instead of accept. Averages from a flat, a skewed and a two-humped population all turn bell shaped as n grows, while their spread tracks sigma over the square root of n. Then the honest limit: a heavy-tailed population with no finite variance, where averaging buys you nothing at all.
 
-[Start Lesson 4: Why averages go normal](Why-Averages-Go-Normal.html)
+[Start Lesson 4: The Central Limit Theorem](Why-Averages-Go-Normal.html)
 
-### Lesson 5: The sampling distribution of a statistic
+### Lesson 5: Sampling Distributions of Statistics
 
 The same idea past the mean. Simulate the sampling distribution of a median, a variance and a proportion, see why a standard error is the spread of *that* distribution and not of your data, and learn to decide by simulation whether the normal approximation you want to lean on is actually close enough.
 
-[Start Lesson 5: The sampling distribution of a statistic](The-Sampling-Distribution-of-a-Statistic.html)
+[Start Lesson 5: Sampling Distributions of Statistics](The-Sampling-Distribution-of-a-Statistic.html)
 
-### Lesson 6: Point estimates and the standard error
+### Lesson 6: Point Estimates and Standard Errors
 
 What makes an estimator good: bias, variance, and the mean squared error that trades them off, computed for two rival estimators of the same quantity. Where the square root of n in the formula comes from, why a bigger sample buys precision at a decelerating rate, and the three things beginners merge: an estimate, an estimator, and the parameter.
 
-[Start Lesson 6: Point estimates and the standard error](Point-Estimates-and-the-Standard-Error.html)
+[Start Lesson 6: Point Estimates and Standard Errors](Point-Estimates-and-the-Standard-Error.html)
 
-### Lesson 7: Confidence intervals by bootstrap
+### Lesson 7: Bootstrap Confidence Intervals
 
 Resample your sample with replacement, recompute the statistic, read the interval off the resulting distribution. Build the percentile interval by hand in base R, see why it works with no formula for the standard error, learn what 95% actually promises, and meet the cases where the bootstrap quietly fails.
 
-[Start Lesson 7: Confidence intervals by bootstrap](Confidence-Intervals-by-Bootstrap.html)
+[Start Lesson 7: Bootstrap Confidence Intervals](Confidence-Intervals-by-Bootstrap.html)
 
 ## Who this is for
 
@@ -81,4 +81,4 @@ It is also the right starting point if you have used statistical tests for years
 - Separate an estimate from an estimator from the parameter, and score two estimators against each other
 - Put a bootstrap confidence interval around a statistic that has no standard error formula
 
-Ready? [Begin with Lesson 1: What a random variable really is](What-a-Random-Variable-Really-Is.html).
+Ready? [Begin with Lesson 1: Random Variables, Expectation, and Variance](What-a-Random-Variable-Really-Is.html).

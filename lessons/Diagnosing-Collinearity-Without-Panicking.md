@@ -1,5 +1,5 @@
 ---
-title: "Linear Regression, Properly Lesson 3: Diagnosing collinearity without panicking"
+title: "Linear Regression, Properly Lesson 3: Multicollinearity and Variance Inflation Factors (VIF)"
 catalog_blurb: "Why a correlated predictor can widen your coefficient's interval without breaking the model."
 description: "A real estate team's 24 home sales: VIF built from its own definition, and a coefficient's interval widening while the fit and predictions hold steady."
 keywords: "variance inflation factor, VIF, multicollinearity, collinearity, correlated predictors, regression coefficient, confidence interval width, auxiliary regression, car::vif, standard error, lm, R"
@@ -18,7 +18,7 @@ course_prev: "The-Five-Assumptions-Ranked-by-What-They-Cost.html"
 ---
 
 === step === cover
-## Diagnosing collinearity without panicking
+## Multicollinearity and Variance Inflation Factors (VIF)
 
 Today let's understand what collinearity does to your regression coefficients, and what it does not do, using a real regression.
 

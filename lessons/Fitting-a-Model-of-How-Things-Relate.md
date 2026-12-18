@@ -1,5 +1,5 @@
 ---
-title: "Multivariate Measurement and Missing Data Lesson 4: Fitting a model of how things relate"
+title: "Multivariate Measurement and Missing Data Lesson 4: Structural Equation Modeling (SEM)"
 catalog_blurb: "Fit a structural equation model, then see why its fit cannot prove causal direction."
 description: "Draw a path diagram, write it as lavaan syntax, and fit it, then see why a fully reversed causal chain fits the data exactly as well as the forward one."
 keywords: "structural equation modeling in R, lavaan, path diagram, measurement model, structural model, mediator, SEM fit indices, CFI, RMSEA, standardized path coefficient, equivalent models, causal direction"
@@ -18,7 +18,7 @@ course_prev: "Does-Your-Scale-Measure-Anything.html"
 ---
 
 === step === cover
-## Fitting a model of how things relate
+## Structural Equation Modeling (SEM)
 
 Today let's understand how to fit a model that joins a chain of relationships together, instead of fitting each link in the chain on its own.
 

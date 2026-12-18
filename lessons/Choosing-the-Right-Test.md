@@ -1,5 +1,5 @@
 ---
-title: "Choosing Statistical Tests Lesson 1: Choosing the right test"
+title: "Choosing Statistical Tests Lesson 1: Choosing the Right Statistical Test"
 catalog_blurb: "Three questions that tell you which statistical test actually fits your data."
 description: "Four real questions about a training program, and the three questions that tell you whether each one needs a t-test, chi-squared test, or a regression model."
 keywords: "choosing a statistical test, independent samples t-test, paired t-test, chi-squared test of independence, test selection, hypothesis testing, interaction term, regression model, R"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## Choosing the right test
+## Choosing the Right Statistical Test
 
 Today let's understand how to pick the right statistical test, using a company that is testing a new way to train its new hires.
 

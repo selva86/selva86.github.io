@@ -1,5 +1,5 @@
 ---
-title: "Additive and Nonparametric Models Lesson 1: Smoothing without smoothing away the signal"
+title: "Additive and Nonparametric Models Lesson 1: Nonparametric Smoothing and Splines"
 catalog_blurb: "See four smoothing methods trade bias for variance on one noisy climb."
 description: "Fit four smoothers to one noisy climb, sweep each one's tuning parameter from too stiff to too wiggly, and pick the setting with the lowest held-out error."
 keywords: "smoothing, moving average, loess, regression spline, smoothing spline, bias-variance tradeoff, held-out error, bandwidth, overfitting, underfitting, R"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## Smoothing without smoothing away the signal
+## Nonparametric Smoothing and Splines
 
 Today let's understand how a smoother decides how much of a noisy reading to trust and how much of it to treat as noise.
 

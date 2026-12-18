@@ -27,53 +27,53 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: What holding other variables constant really means
+### Lesson 1: Multiple Linear Regression and Partial Effects
 
 The phrase every multiple regression is explained with, made literal. A coefficient recovered two ways on the same data: once from the full fit, and once by regressing the outcome on the residuals of one predictor after the others, which is what "holding constant" is doing arithmetically. Then the consequence people miss: the coefficient on a variable changes when you add a correlated one, and neither value is wrong, because they answer different questions. Simpson's paradox on a small dataset as the version that changes sign.
 
-[Start Lesson 1: What holding other variables constant really means](What-Holding-Other-Variables-Constant-Really-Means.html)
+[Start Lesson 1: Multiple Linear Regression and Partial Effects](What-Holding-Other-Variables-Constant-Really-Means.html)
 
-### Lesson 2: The five assumptions, ranked by what they cost
+### Lesson 2: Linear Regression Assumptions and Diagnostics
 
 Linearity, independence, equal variance, normal residuals and no influential outliers, each violated on purpose by simulation with the damage measured in interval coverage rather than described. The ranking is the lesson: dependence is catastrophic, non-constant variance is serious for intervals and harmless for the fit, non-normal residuals are nearly free at moderate sample sizes, and the whole exercise is what makes a diagnostic plot worth reading. Why a significance test for an assumption is a poor decision rule, since it answers a question about sample size as much as about the assumption.
 
-[Start Lesson 2: The five assumptions, ranked by what they cost](The-Five-Assumptions-Ranked-by-What-They-Cost.html)
+[Start Lesson 2: Linear Regression Assumptions and Diagnostics](The-Five-Assumptions-Ranked-by-What-They-Cost.html)
 
-### Lesson 3: Diagnosing collinearity without panicking
+### Lesson 3: Multicollinearity and Variance Inflation Factors (VIF)
 
 The variance inflation factor built from its definition, by regressing each predictor on the others, so VIF becomes a quantity rather than a threshold. Two correlated predictors introduced gradually, with the coefficient estimates jumping around while the fitted values and the predictions stay stable, which is exactly what collinearity does: it makes individual coefficients imprecise without making the model wrong. Why the interval already told you this, why dropping a variable to fix VIF usually changes the question, and the cases that genuinely need action.
 
-[Start Lesson 3: Diagnosing collinearity without panicking](Diagnosing-Collinearity-Without-Panicking.html)
+[Start Lesson 3: Multicollinearity and Variance Inflation Factors (VIF)](Diagnosing-Collinearity-Without-Panicking.html)
 
-### Lesson 4: Robust standard errors, and when they are not enough
+### Lesson 4: Heteroskedasticity, Clustering, and Sandwich SEs
 
 Heteroskedasticity simulated so the damage is a coverage count rather than a worry: the fit stays unbiased, the default standard error does not. Sandwich estimators built from the formula and checked against `sandwich`, with coverage restored. Then the case that matters more and is treated as the same problem far too often: clustered data, where heteroskedasticity-robust standard errors do not help and cluster-robust ones do, followed by the small-number-of-clusters case where even those are optimistic. The decision rule at the end is earned by the three simulations above it.
 
-[Start Lesson 4: Robust standard errors, and when they are not enough](Robust-Standard-Errors-and-When-They-Are-Not-Enough.html)
+[Start Lesson 4: Heteroskedasticity, Clustering, and Sandwich SEs](Robust-Standard-Errors-and-When-They-Are-Not-Enough.html)
 
-### Lesson 5: Weighting observations that deserve less say
+### Lesson 5: Weighted and Generalized Least Squares
 
 Weighted least squares as the answer when you know the variance structure instead of merely suspecting it, worked on data where each row is a group mean of known size, so the correct weights are available and the improvement over ordinary least squares is measurable. The estimator derived as minimising a weighted sum of squares, implemented by hand, then by `lm(weights=)`. Generalised least squares introduced as the same move for correlated errors, and the honest warning: made-up weights are worse than no weights, because they shift the estimate as well as the standard error.
 
-[Start Lesson 5: Weighting observations that deserve less say](Weighting-Observations-That-Deserve-Less-Say.html)
+[Start Lesson 5: Weighted and Generalized Least Squares](Weighting-Observations-That-Deserve-Less-Say.html)
 
-### Lesson 6: The one point carrying your regression
+### Lesson 6: Leverage, Outliers, and Cook's Distance
 
 Leverage, residual and influence told apart, which most treatments blur. A point far out in x has leverage and may be harmless; a point with a big residual may have no influence; influence is the product, and Cook's distance is how you measure it. Built by refitting the model once per row with that row dropped and plotting how much the coefficient moves, so you see that leave-one-out influence is literally what the statistic approximates. What to do about an influential point, which is almost never to delete it silently.
 
-[Start Lesson 6: The one point carrying your regression](The-One-Point-Carrying-Your-Regression.html)
+[Start Lesson 6: Leverage, Outliers, and Cook's Distance](The-One-Point-Carrying-Your-Regression.html)
 
-### Lesson 7: Transformations that earn their keep
+### Lesson 7: Variable Transformations and Back-Transformation
 
 A log, a square root and a reciprocal applied to the same skewed outcome, with the diagnostic improvement and the interpretability cost both shown, because a transformation that fixes a residual plot and makes the coefficient unexplainable is rarely a good trade. The log-log model's coefficient read as an elasticity and the log-linear model's as a percentage change, both derived rather than asserted. Then the trap: the mean of a log is not the log of the mean, so back-transforming a prediction understates it, and the correction is shown.
 
-[Start Lesson 7: Transformations that earn their keep](Transformations-That-Earn-Their-Keep.html)
+[Start Lesson 7: Variable Transformations and Back-Transformation](Transformations-That-Earn-Their-Keep.html)
 
-### Lesson 8: From coefficients to predictions people understand
+### Lesson 8: Marginal Effects and Prediction Intervals
 
 The last mile of a regression. A fitted model turned into the three things a reader actually wants: a predicted value with an interval, a marginal effect at a meaningful covariate setting, and a plot of the predicted outcome across the range of one predictor with the rest held fixed. The confidence interval for a mean set against the prediction interval for a new observation, with the reason the second is much wider derived from the variance it includes.
 
-[Start Lesson 8: From coefficients to predictions people understand](From-Coefficients-to-Predictions-People-Understand.html)
+[Start Lesson 8: Marginal Effects and Prediction Intervals](From-Coefficients-to-Predictions-People-Understand.html)
 
 ## Who this is for
 
@@ -93,4 +93,4 @@ It is also the right course if a reviewer has ever questioned a standard error, 
 - Choose a transformation that improves the fit without destroying the interpretation, and back-transform a prediction correctly
 - Report a prediction with the right interval, and explain why a prediction interval is wider than a confidence interval
 
-Ready? [Begin with Lesson 1: What holding other variables constant really means](What-Holding-Other-Variables-Constant-Really-Means.html).
+Ready? [Begin with Lesson 1: Multiple Linear Regression and Partial Effects](What-Holding-Other-Variables-Constant-Really-Means.html).

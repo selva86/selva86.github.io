@@ -1,5 +1,5 @@
 ---
-title: "ANOVA and Multiple Comparisons Lesson 5: Asking a specific question of your groups"
+title: "ANOVA and Multiple Comparisons Lesson 5: Planned Contrasts and Post-Hoc Tests"
 catalog_blurb: "Why a planned contrast answers one question more cheaply than testing every possible pair."
 description: "A field trial on corn yield shows how to write contrast weights for a specific question, then compares their cost in power against Tukey's all-pairs test."
 keywords: "planned contrasts, contrast weights, orthogonal contrasts, linear trend contrast, Tukey HSD, one-way ANOVA, multiple comparisons, t-test by hand, family-wise error rate, post hoc test"
@@ -18,7 +18,7 @@ course_prev: "Fixed-or-Random-Which-Factor-Is-Which.html"
 ---
 
 === step === cover
-## Asking a specific question of your groups
+## Planned Contrasts and Post-Hoc Tests
 
 Today let's learn how to ask a fertilizer trial one specific question, sharper than the blunt question an ANOVA answers.
 

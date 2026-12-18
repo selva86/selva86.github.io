@@ -1,5 +1,5 @@
 ---
-title: "Bayesian Data Analysis Lesson 7: Priors that regularize without dictating"
+title: "Bayesian Data Analysis Lesson 7: Weakly Informative and Regularizing Priors"
 catalog_blurb: "Why a flat prior is not neutral, and how to pick one that is."
 description: "See why a prior that looks neutral on the log-odds scale secretly favors huge effects, and how a weakly informative prior fixes a near-separated logistic fit."
 keywords: "flat prior, weakly informative prior, logistic regression, quasi-complete separation, odds ratio, penalized likelihood, maximum a posteriori, ridge regression, L2 penalty, lasso, L1 penalty, Laplace prior, Bayesian prior, R"
@@ -18,7 +18,7 @@ course_prev: "Comparing-Models-by-Predictive-Accuracy"
 ---
 
 === step === cover
-## Priors that regularize without dictating
+## Weakly Informative and Regularizing Priors
 
 Today let's understand how to pick a prior that keeps a fit honest without quietly deciding the answer for it.
 

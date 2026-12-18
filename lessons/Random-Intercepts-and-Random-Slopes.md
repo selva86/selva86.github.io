@@ -1,5 +1,5 @@
 ---
-title: "Mixed Effects and Longitudinal Models Lesson 2: Random intercepts and random slopes"
+title: "Mixed Effects and Longitudinal Models Lesson 2: Random Intercepts and Random Slopes"
 catalog_blurb: "Why letting dose effects vary by clinic gives a more honest confidence interval."
 description: "Write a random-intercept model, add a random slope, fit both with lmer(), and see why ignoring slope variation makes a drug's effect look falsely certain."
 keywords: "random intercept, random slope, mixed model, lmer, lme4, variance components, partial pooling, confidence interval, multilevel model, R"
@@ -18,7 +18,7 @@ course_prev: "Why-Grouped-Data-Breaks-Ordinary-Regression"
 ---
 
 === step === cover
-## Random intercepts and random slopes
+## Random Intercepts and Random Slopes
 
 Today let's understand how a mixed model lets every group in your data keep its own starting point, and sometimes its own rate of change too.
 

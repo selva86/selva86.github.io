@@ -1,5 +1,5 @@
 ---
-title: "Linear Regression, Properly Lesson 7: Transformations that earn their keep"
+title: "Linear Regression, Properly Lesson 7: Variable Transformations and Back-Transformation"
 catalog_blurb: "How to choose a transformation and read what its coefficient actually means."
 description: "Thirty-six stores show why a log transform beats square root and reciprocal, how to read a log coefficient as a percentage, and how to fix a biased prediction."
 keywords: "transformations, log transformation, square root transformation, reciprocal transformation, skewness, log-linear model, log-log model, elasticity, percentage change, retransformation bias, smearing estimator, R"
@@ -18,7 +18,7 @@ course_prev: "The-One-Point-Carrying-Your-Regression.html"
 ---
 
 === step === cover
-## Transformations that earn their keep
+## Variable Transformations and Back-Transformation
 
 Today let's find out which transformation of a skewed outcome is actually worth using, and which one only looks like it helps.
 

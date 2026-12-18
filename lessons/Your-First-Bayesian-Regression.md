@@ -1,5 +1,5 @@
 ---
-title: "Bayesian Data Analysis Lesson 3: Your first Bayesian regression"
+title: "Bayesian Data Analysis Lesson 3: Bayesian Linear Regression in R"
 catalog_blurb: "Refit a least-squares regression as Bayesian and read what its posterior adds."
 description: "Refit a least-squares regression as Bayesian under a weak prior. Coefficients barely move, but the posterior adds a probability no confidence interval gives."
 keywords: "Bayesian regression, Gibbs sampler, posterior distribution, credible interval, weak prior, posterior probability, brms, rstanarm, conjugate prior, Markov chain Monte Carlo, R"
@@ -18,7 +18,7 @@ course_prev: "Why-Sampling-Works-When-Algebra-Does-Not"
 ---
 
 === step === cover
-## Your first Bayesian regression
+## Bayesian Linear Regression in R
 
 Today let's take a regression you already know how to fit the usual way, and fit it again the Bayesian way, so you can see exactly what stays the same and what is genuinely different.
 

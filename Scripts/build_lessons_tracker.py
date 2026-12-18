@@ -67,22 +67,22 @@ COURSE_ROADMAP = {
     # www/roadmap-curriculum.js and `sectionLabel` is copied from it verbatim,
     # or the player's breadcrumb and Back button point at the wrong section.
     'res-estimation': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 2,
-                       'sectionLabel': 'Estimation and the bootstrap'},
+                       'sectionLabel': 'Point Estimation and Resampling'},
     'res-inference': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 3,
-                      'sectionLabel': 'Confidence intervals and p-values'},
+                      'sectionLabel': 'Confidence Intervals and P-Values'},
     # Researcher section 1. `section` must equal the S(n, ...) number in
     # www/roadmap-curriculum.js or the player's Back button deep-links to the
     # wrong section, and sectionLabel is what the breadcrumb shows, so it is
     # copied from the roadmap verbatim.
     'res-probability': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 1,
-                        'sectionLabel': 'Probability, distributions and estimation'},
+                        'sectionLabel': 'Probability, Distributions, and Sampling'},
     't-test': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 4,
-               'sectionLabel': 'Hypothesis testing and test selection'},
+               'sectionLabel': 'Hypothesis Testing and Test Selection'},
     # Researcher section 4 holds eight roadmap items. `t-test` above covers three
     # of them and stays as it is; this course covers the other five, so both rows
     # carry the same section number and the same label.
     'res-test-selection': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 4,
-                           'sectionLabel': 'Hypothesis testing and test selection'},
+                           'sectionLabel': 'Hypothesis Testing and Test Selection'},
     # Researcher sections 5 and 6. Absence from this dict is NOT harmless: a
     # course with no row gets `roadmap: {}`, and that has two consequences, one
     # cosmetic and one that costs money.
@@ -102,9 +102,9 @@ COURSE_ROADMAP = {
     # 'ANOVA, contrasts and multiple comparisons', not 'ANOVA and Multiple
     # Comparisons'. Add the row BEFORE the course's first lesson publishes.
     'res-anova': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 5,
-                  'sectionLabel': 'ANOVA, contrasts and multiple comparisons'},
+                  'sectionLabel': 'ANOVA, Contrasts, and Multiple Comparisons'},
     'res-linear-models': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 6,
-                          'sectionLabel': 'Linear regression, properly'},
+                          'sectionLabel': 'Linear Regression and Diagnostics'},
     # Researcher sections 7-16, added 2026-11-19 BEFORE any of their lessons
     # exist, so the 'any' leak described above cannot happen again on this
     # track. An unused row costs nothing: this dict is only ever read as
@@ -114,25 +114,25 @@ COURSE_ROADMAP = {
     # www/roadmap-curriculum.js. Take them from the RESEARCHER array only: other
     # tracks have their own S(7) and S(8) with different labels.
     'res-model-strategy': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 7,
-                           'sectionLabel': 'Regression modeling strategies'},
+                           'sectionLabel': 'Regression Modeling Strategies'},
     'res-glm': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 8,
-                'sectionLabel': 'Generalized linear models'},
+                'sectionLabel': 'Generalized Linear Models'},
     'res-mixed': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 9,
-                  'sectionLabel': 'Mixed-effects and longitudinal models'},
+                  'sectionLabel': 'Mixed-Effects and Longitudinal Models'},
     'res-additive': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 10,
-                     'sectionLabel': 'Additive and nonparametric models'},
+                     'sectionLabel': 'Additive and Nonparametric Regression'},
     'res-bayes': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 11,
-                  'sectionLabel': 'Bayesian data analysis'},
+                  'sectionLabel': 'Bayesian Data Analysis'},
     'res-design': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 12,
-                   'sectionLabel': 'Experimental design and A/B testing'},
+                   'sectionLabel': 'Experimental Design and A/B Testing'},
     'res-causal': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 13,
-                   'sectionLabel': 'Causal inference from data'},
+                   'sectionLabel': 'Causal Inference'},
     'res-survival': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 14,
-                     'sectionLabel': 'Survival and event-history analysis'},
+                     'sectionLabel': 'Survival and Event-History Analysis'},
     'res-multivariate': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 15,
-                         'sectionLabel': 'Multivariate, measurement and missing data'},
+                         'sectionLabel': 'Multivariate Analysis, Measurement, and Missing Data'},
     'res-reporting': {'track': 'researcher', 'trackLabel': 'Applied Statistician', 'section': 16,
-                      'sectionLabel': 'Meta-analysis, reproducibility and defensible reporting'},
+                      'sectionLabel': 'Meta-Analysis and Reproducible Research'},
 
     # ---- Product Data Scientist (split out of Researcher 2026-11-26) ----
     # `section` MUST equal the S(n, ...) number in www/roadmap-curriculum.js
@@ -212,8 +212,8 @@ COURSE_ROADMAP = {
 LESSON_CATALOG_TITLE = {
     'Missing-Value-Treatment': 'Missing Value Treatment',
     'LLM-Agents-in-R': 'Build an LLM agent from scratch',
-    'The-t-test-from-scratch': 'The t-test from scratch',
-    'Comparing-Groups-with-t-tests': 'Comparing groups with t-tests',
+    'The-t-test-from-scratch': 'Hypothesis Testing and the t-Test',
+    'Comparing-Groups-with-t-tests': 'One-Sample, Two-Sample, and Paired t-Tests',
     # Windowed nurture lessons: build() skips them, but lesson_quality_check.py
     # reads this map for its cover-H2 check, and their titles carry a colon.
     'Inference-Mini-3': 'Confidence intervals: what they really mean',

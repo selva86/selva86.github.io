@@ -1,5 +1,5 @@
 ---
-title: "Experimental Design and A/B Testing Lesson 5: How big a sample do you actually need"
+title: "Experimental Design and A/B Testing Lesson 5: Sample-Size Planning"
 catalog_blurb: "How to simulate your way to the smallest sample size that reaches 80% power."
 description: "A sleep study sweeps candidate sample sizes until simulated power hits 80%, then the same sweep sizes a clustered trial that no closed formula solves."
 keywords: "sample size, power analysis, power.t.test, power.prop.test, effect size, pilot study bias, intraclass correlation, clustered design, simulation-based power, statistical power"
@@ -18,7 +18,7 @@ course_prev: "Power-Analysis-by-Simulation-Not-Formula"
 ---
 
 === step === cover
-## How big a sample do you actually need
+## Sample-Size Planning
 
 Today let's work out how many people a study needs, before it collects a single row of data.
 

@@ -1,5 +1,5 @@
 ---
-title: "Confidence Intervals and P-Values Lesson 6: Reporting uncertainty without overclaiming"
+title: "Confidence Intervals and P-Values Lesson 6: Reporting Estimates and Uncertainty"
 catalog_blurb: "Turn one analysis into an honest report, without hiding results or overstating certainty."
 description: "One result, written up four ways. Which numbers a report needs, how to phrase a confidence interval correctly, and what to say about a non-significant result."
 keywords: "confidence interval, p-value, effect size, Cohen's d, minimum clinically important difference, reporting results, statistical significance, clinical significance, overclaiming, scientific writing, R"
@@ -18,7 +18,7 @@ course_prev: "Standard-Errors-You-Can-Trust.html"
 ---
 
 === step === cover
-## Reporting uncertainty without overclaiming
+## Reporting Estimates and Uncertainty
 
 Today let's learn how to report an uncertain result honestly: without hiding information, and without claiming more certainty than the data actually gives you.
 

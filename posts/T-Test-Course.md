@@ -25,7 +25,7 @@ It is a guided, interactive experience: you drive live simulations in the browse
 
 You start with the catch that makes the whole problem interesting: take two samples from the very same population and their means still differ, purely by chance. From there the lesson builds the machinery piece by piece, the standard error that measures that wobble, the t-statistic as signal over noise, and the p-value as the test's verdict, then puts it to work on real data.
 
-[Start the lesson: The t-test from scratch](The-t-test-from-scratch.html)
+[Start the lesson: Hypothesis Testing and the t-Test](The-t-test-from-scratch.html)
 
 ## Who this is for
 

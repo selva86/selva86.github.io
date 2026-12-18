@@ -25,47 +25,47 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Bias, variance, and the cost of an estimator
+### Lesson 1: Estimator Bias, Variance, and MSE
 
 What makes one estimator better than another, made concrete by putting two competing estimators of the same quantity side by side and scoring both. Bias as the gap between an estimator's long-run average and the truth, variance as how much it moves from sample to sample, and mean squared error as the sum that trades them against each other. Then the uncomfortable result, shown rather than asserted: a biased estimator can beat an unbiased one, and that is not a paradox.
 
-[Start Lesson 1: Bias, variance, and the cost of an estimator](Bias-Variance-and-the-Cost-of-an-Estimator.html)
+[Start Lesson 1: Estimator Bias, Variance, and MSE](Bias-Variance-and-the-Cost-of-an-Estimator.html)
 
-### Lesson 2: Maximum likelihood, from the curve up
+### Lesson 2: Maximum Likelihood Estimation
 
 Maximum likelihood as a picture instead of a formula handed down. Every candidate value of the parameter is scored by how well it explains the data in hand, those scores form a curve, and the estimate is its peak. You find that peak three ways that agree: by eye, by grid search, and with `optimise()`. The closed form falls out at the end as a shortcut for a thing you have already done the slow way, which is the only order that makes it memorable.
 
-[Start Lesson 2: Maximum likelihood, from the curve up](Maximum-Likelihood-from-the-Curve-Up.html)
+[Start Lesson 2: Maximum Likelihood Estimation](Maximum-Likelihood-from-the-Curve-Up.html)
 
-### Lesson 3: Matching moments to estimate a parameter
+### Lesson 3: The Method of Moments
 
 The method of moments: set the sample mean equal to the distribution's own mean, solve, done. Worked for a Poisson, an exponential and a gamma, where it is quick and needs no optimiser at all. Then the comparison that matters. On the same data, see exactly where the method of moments and maximum likelihood agree, where they part company, and why the moment estimator is the one that falls apart first when the model is slightly wrong.
 
-[Start Lesson 3: Matching moments to estimate a parameter](Matching-Moments-to-Estimate-a-Parameter.html)
+[Start Lesson 3: The Method of Moments](Matching-Moments-to-Estimate-a-Parameter.html)
 
-### Lesson 4: How much information a sample carries
+### Lesson 4: Fisher Information and the Cramer-Rao Bound
 
 Fisher information as a reading of the same likelihood curve from Lesson 2: how sharply it falls away from its peak. A sharp peak means nearby values are firmly ruled out and the standard error is small; a flat one means the data barely tell them apart. You compute the information by differentiating twice, numerically and then in closed form, and meet the Cramer-Rao bound as what it actually is, a floor no unbiased estimator can get under, checked by simulation against one that reaches it.
 
-[Start Lesson 4: How much information a sample carries](How-Much-Information-a-Sample-Carries.html)
+[Start Lesson 4: Fisher Information and the Cramer-Rao Bound](How-Much-Information-a-Sample-Carries.html)
 
-### Lesson 5: Two bootstrap intervals, and when they differ
+### Lesson 5: Percentile vs. BCa Bootstrap Intervals
 
 The percentile bootstrap and the BCa interval computed on the same resamples, so the difference is visible rather than described. Why the percentile interval is biased when the statistic's sampling distribution is skewed, what the bias correction and acceleration terms are correcting, and the honest finding that at very small samples neither interval is close to its nominal coverage. The coverage check that proves it is included, rather than a reassurance that it is fine.
 
-[Start Lesson 5: Two bootstrap intervals, and when they differ](Two-Bootstrap-Intervals-and-When-They-Differ.html)
+[Start Lesson 5: Percentile vs. BCa Bootstrap Intervals](Two-Bootstrap-Intervals-and-When-They-Differ.html)
 
-### Lesson 6: Estimating error by leaving one out
+### Lesson 6: The Jackknife and Leave-One-Out Error
 
 The jackknife: recompute the statistic n times, each time with one observation removed, and read the spread of those values as a standard error. Built by hand in base R, set against the bootstrap on the same data, and then used for the thing it is still genuinely best at, which is spotting the single observation carrying an estimate. Where it fails, on medians and other non-smooth statistics, is shown rather than listed.
 
-[Start Lesson 6: Estimating error by leaving one out](Estimating-Error-by-Leaving-One-Out.html)
+[Start Lesson 6: The Jackknife and Leave-One-Out Error](Estimating-Error-by-Leaving-One-Out.html)
 
-### Lesson 7: Standard errors for transformed estimates
+### Lesson 7: The Delta Method for Transformed Estimates
 
 The delta method: once you have a standard error for an estimate, how to get one for a function of that estimate without starting over. The rule is that the standard error gets multiplied by the absolute slope of the transformation, derived here from a one-term Taylor expansion and then checked against a bootstrap on the same data. The worked cases are the ones researchers actually hit, turning a rate into a mean and an odds into a probability, where the interval has to be transformed rather than its endpoints recomputed.
 
-[Start Lesson 7: Standard errors for transformed estimates](Standard-Errors-for-Transformed-Estimates.html)
+[Start Lesson 7: The Delta Method for Transformed Estimates](Standard-Errors-for-Transformed-Estimates.html)
 
 ## Who this is for
 
@@ -84,4 +84,4 @@ It is also the right course if you have been reporting estimates with standard e
 - Use the jackknife to find the observation that is carrying an estimate
 - Transform a standard error through a function with the delta method, and verify it against a bootstrap
 
-Ready? [Begin with Lesson 1: Bias, variance, and the cost of an estimator](Bias-Variance-and-the-Cost-of-an-Estimator.html).
+Ready? [Begin with Lesson 1: Estimator Bias, Variance, and MSE](Bias-Variance-and-the-Cost-of-an-Estimator.html).

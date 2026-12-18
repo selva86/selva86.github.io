@@ -1,5 +1,5 @@
 ---
-title: "Mixed Effects and Longitudinal Models Lesson 5: GEE or mixed model, two different questions"
+title: "Mixed Effects and Longitudinal Models Lesson 5: GEE vs. Mixed-Effects Models"
 slug: "GEE-or-Mixed-Model-Two-Different-Questions"
 description: "A mixed model and GEE fit the same clustered binary data and report different coefficients. See why both are right, and what each one actually measures."
 keywords: "GEE, generalized estimating equations, subject-specific effect, population-averaged effect, mixed model in R, geeglm, cluster-robust standard error, sandwich estimator, working correlation, logistic mixed model"
@@ -19,7 +19,7 @@ catalog_blurb: "Why a mixed model and GEE answer different questions on the same
 ---
 
 === step === cover
-## GEE or mixed model, two different questions
+## GEE vs. Mixed-Effects Models
 
 Today let's understand why a mixed model and GEE can fit the same data, both be correct, and still report two different numbers for the same treatment effect.
 

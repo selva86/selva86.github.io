@@ -1,5 +1,5 @@
 ---
-title: "Meta-Analysis and Defensible Reporting Lesson 10: Specification curve analysis"
+title: "Meta-Analysis and Defensible Reporting Lesson 10: Specification-Curve (Multiverse) Analysis"
 catalog_blurb: "See whether your result survives every defensible way of running the analysis."
 description: "Build all eight defensible versions of one analysis, sort them into a specification curve, and test whether the real pattern survives against pure chance."
 keywords: "specification curve analysis, researcher degrees of freedom, multiverse analysis, garden of forking paths, permutation test, multiple comparisons, false positive rate, robustness check, p-hacking, meta-analysis"
@@ -18,7 +18,7 @@ course_prev: "Reporting-Standards-and-the-Checklist-That-Helps.html"
 ---
 
 === step === cover
-## Specification curve analysis
+## Specification-Curve (Multiverse) Analysis
 
 Today let's understand specification curve analysis, the honest way to report a result when the data can reasonably be analysed in more than one way.
 

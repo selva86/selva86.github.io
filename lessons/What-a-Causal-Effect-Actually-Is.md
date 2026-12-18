@@ -1,5 +1,5 @@
 ---
-title: "Causal Inference from Data Lesson 1: What a causal effect actually is"
+title: "Causal Inference from Data Lesson 1: Potential Outcomes and Causal Effects"
 catalog_blurb: "The two numbers behind every causal effect, and why only one is ever seen."
 description: "A coupon test at a fictional store reveals the two numbers behind every causal effect, why real data only shows one of them, and how randomization fixes that."
 keywords: "causal inference, potential outcomes, treatment effect, confounding, randomization, average treatment effect, ATE, ATT, R"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## What a causal effect actually is
+## Potential Outcomes and Causal Effects
 
 Today let's understand what a causal effect actually is, the idea underneath every claim that one thing caused another.
 

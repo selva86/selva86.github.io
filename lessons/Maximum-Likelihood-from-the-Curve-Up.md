@@ -1,5 +1,5 @@
 ---
-title: "Estimation and the Bootstrap Lesson 2: Maximum likelihood, from the curve up"
+title: "Estimation and the Bootstrap Lesson 2: Maximum Likelihood Estimation"
 catalog_blurb: "See where a maximum likelihood estimate comes from, not just the formula for it."
 description: "See how maximum likelihood scores every candidate value of a parameter against real data, then find its peak by eye, by grid search, and by optimise()."
 keywords: "maximum likelihood, likelihood function, log-likelihood, maximum likelihood estimation, MLE, optimise, grid search, dbinom, R"
@@ -18,7 +18,7 @@ course_prev: "Bias-Variance-and-the-Cost-of-an-Estimator.html"
 ---
 
 === step === cover
-## Maximum likelihood, from the curve up
+## Maximum Likelihood Estimation
 
 When you have data from a process with an unknown setting, maximum likelihood gives you a direct way to estimate that setting: pick the value that makes your observed data most probable.
 

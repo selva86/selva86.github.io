@@ -1,5 +1,5 @@
 ---
-title: "Estimation and the Bootstrap Lesson 7: Standard errors for transformed estimates"
+title: "Estimation and the Bootstrap Lesson 7: The Delta Method for Transformed Estimates"
 catalog_blurb: "Multiply a standard error by a slope to get one for a transformed quantity."
 description: "Learn the delta method, which turns a standard error you already have into one for a transformed quantity, by multiplying it by the transform's slope."
 keywords: "delta method, standard error, Taylor expansion, variance of a transformed estimate, bootstrap, log-odds to probability, logistic regression, R statistics"
@@ -18,7 +18,7 @@ course_prev: "Estimating-Error-by-Leaving-One-Out.html"
 ---
 
 === step === cover
-## Standard errors for transformed estimates
+## The Delta Method for Transformed Estimates
 
 Often you already have a standard error for one estimate, when what you actually need is the standard error for a function of that estimate. The delta method gets you there without refitting a model.
 

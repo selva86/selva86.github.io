@@ -1,5 +1,5 @@
 ---
-title: "Estimation and the Bootstrap Lesson 1: Bias, variance, and the cost of an estimator"
+title: "Estimation and the Bootstrap Lesson 1: Estimator Bias, Variance, and MSE"
 catalog_blurb: "Why a biased estimator can beat an unbiased one on mean squared error."
 description: "Score two competing estimators of a process variance by bias, variance and mean squared error, then sweep the divisor to find the one that minimizes error."
 keywords: "bias, variance, mean squared error, MSE, estimator, maximum likelihood estimator, divisor, degrees of freedom, R"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## Bias, variance, and the cost of an estimator
+## Estimator Bias, Variance, and MSE
 
 Today let's understand what makes one estimation formula better than another, by scoring both against a true value that we know.
 

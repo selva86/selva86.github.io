@@ -1,5 +1,5 @@
 ---
-title: "Probability and Estimation Lesson 2: The four distributions inference runs on"
+title: "Probability and Estimation Lesson 2: Normal, t, Chi-Squared, and F Distributions"
 catalog_blurb: "Why your t interval is wider than normal, and when a variance is unusual."
 description: "Normal, t, chi-squared and F are not four shapes to memorise. Each is the distribution of one real quantity you compute: a mean, a variance, or a ratio of two."
 keywords: "normal distribution, t distribution, chi-squared distribution, F distribution, degrees of freedom, standard error, sample variance, confidence interval, R"
@@ -18,7 +18,7 @@ course_prev: "What-a-Random-Variable-Really-Is.html"
 ---
 
 === step === cover
-## The four distributions inference runs on
+## Normal, t, Chi-Squared, and F Distributions
 
 Nearly every statistical test leans on four distributions: the normal, the t, the chi-squared and the F.
 

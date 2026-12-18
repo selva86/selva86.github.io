@@ -1,5 +1,5 @@
 ---
-title: "Linear Regression, Properly Lesson 6: The one point carrying your regression"
+title: "Linear Regression, Properly Lesson 6: Leverage, Outliers, and Cook's Distance"
 catalog_blurb: "Why one point can swing your fitted line more than all the others."
 description: "Eighteen home sales show why a far-out point and a big residual each fail alone to make a point influential, and how Cook's distance finds the one that does."
 keywords: "leverage, hat values, Cook's distance, influential points, regression diagnostics, standardized residuals, leave-one-out, outliers in regression, lm, hatvalues, R"
@@ -18,7 +18,7 @@ course_prev: "Weighting-Observations-That-Deserve-Less-Say.html"
 ---
 
 === step === cover
-## The one point carrying your regression
+## Leverage, Outliers, and Cook's Distance
 
 Today let's find out why a single point in your data can do more to shape a fitted regression line than all the other points put together.
 
