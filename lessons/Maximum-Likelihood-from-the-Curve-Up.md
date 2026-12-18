@@ -82,7 +82,7 @@ The curve climbs from the left, reaches a single peak near p = 0.3, and drops of
 - It is how many more heads Mia's coin would show at p = 0.3 than at p = 0.1 or p = 0.6. ::no A likelihood score is the probability of the observed data assuming a candidate value of p. It does not give the probability of p itself, and likelihoods across different values of p do not have to sum to 1: the three candidates you tested summed to just over 0.13.
 
 === step === concept
-## Finding the peak exactly: grid search and optimise()
+## Finding the peak numerically: grid search and optimise()
 
 Reading a peak off a chart gets you close, but eyeballing "close to 0.3" does not pin down the number. In R, you can locate the peak numerically in two ways.
 
@@ -168,7 +168,7 @@ A different coin is flipped 80 times and lands heads 24 times, the same 30% rate
 === step === tryit
 ## Your turn: a new coin, a new estimate
 
-A second coin is flipped 50 times and lands heads 9 times. Compute its maximum likelihood estimate using the closed-form formula, then compare it with optimise() on the same data.
+A second coin is flipped 50 times and lands heads 9 times. Compute its maximum likelihood estimate in `p_hat2_formula` using the closed-form formula, then compare it with optimise() on the same data.
 
 ```r
 # A second coin: 9 heads in 50 flips
@@ -176,7 +176,7 @@ k2 <- 9
 n2 <- 50
 loglik2 <- function(p) k2 * log(p) + (n2 - k2) * log(1 - p)
 
-# Fill in the one-line closed-form estimate: heads divided by flips
+# Store the one-line closed-form estimate in p_hat2_formula (heads divided by flips)
 
 
 # optimise() is already here, to check your answer against
@@ -184,7 +184,7 @@ p_hat2_opt <- optimise(loglik2, c(0.001, 0.999), maximum = TRUE)$maximum
 p_hat2_opt
 #> [1] 0.1800051
 ```
-::check {"regex": "p_hat2_formula\\s*<-\\s*k2\\s*/\\s*n2", "gate": true, "difficulty": "intermediate", "ok": "Right: dividing heads by flips gives 0.18 directly, matching the numerical search from optimise() on the same data.", "no": "Use the closed-form formula for a heads-probability, heads divided by flips. Write p_hat2_formula <- k2 / n2."}
+::check {"regex": "(?:^|\\n)[^#\\n]*p_hat2_formula\\s*<-\\s*k2\\s*/\\s*n2(?:\\s*(?:#.*)?$|(?:\\s*[,;\\n]))", "gate": true, "difficulty": "intermediate", "ok": "Right: dividing heads by flips gives 0.18 directly, matching the numerical search from optimise() on the same data.", "no": "Use the closed-form formula for a heads-probability, heads divided by flips. Write p_hat2_formula <- k2 / n2."}
 ::solution
 ```r
 # Fill in the closed form, then check it against optimise()
