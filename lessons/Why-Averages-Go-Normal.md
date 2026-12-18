@@ -20,9 +20,9 @@ course_prev: "Counting-Outcomes-Binomial-and-Poisson.html"
 === step === cover
 ## The Central Limit Theorem
 
-Priya runs the front desk at a walk-in clinic. When a patient checks in, she notes the time, and when the doctor calls them in, she logs how many minutes they waited. Look at the wait times for 20 patients she logged one morning, plotted patient by patient.
+Priya runs the front desk at a walk-in clinic. When a patient checks in, she notes the time, and when the doctor calls them in, she logs how many minutes they waited. Look at the wait times for 20 patients she logged one morning: switch between `bar` (patient by patient) and `histogram` (grouped by wait length) to see the shape directly.
 
-::widget chart-plotter {"data":[{"x":1,"y":2.4},{"x":2,"y":7.9},{"x":3,"y":3.4},{"x":4,"y":0.5},{"x":5,"y":5.7},{"x":6,"y":17.6},{"x":7,"y":3.8},{"x":8,"y":4.9},{"x":9,"y":14.3},{"x":10,"y":8.6},{"x":11,"y":16.1},{"x":12,"y":28.9},{"x":13,"y":1.2},{"x":14,"y":0.7},{"x":15,"y":15},{"x":16,"y":3.7},{"x":17,"y":5.7},{"x":18,"y":7.5},{"x":19,"y":14.9},{"x":20,"y":4.4}],"geoms":["bar"],"x":"patient","y":"wait_minutes","code":{"bar":"ggplot(clinic, aes(factor(patient), wait_minutes)) +\n  geom_col()"}}
+::widget chart-plotter {"data":[{"x":"P1","y":2.4},{"x":"P2","y":7.9},{"x":"P3","y":3.4},{"x":"P4","y":0.5},{"x":"P5","y":5.7},{"x":"P6","y":17.6},{"x":"P7","y":3.8},{"x":"P8","y":4.9},{"x":"P9","y":14.3},{"x":"P10","y":8.6},{"x":"P11","y":16.1},{"x":"P12","y":28.9},{"x":"P13","y":1.2},{"x":"P14","y":0.7},{"x":"P15","y":15},{"x":"P16","y":3.7},{"x":"P17","y":5.7},{"x":"P18","y":7.5},{"x":"P19","y":14.9},{"x":"P20","y":4.4}],"geoms":["bar","histogram"],"x":"patient","y":"wait_minutes","code":{"bar":"ggplot(clinic, aes(factor(patient), wait_minutes)) +\n  geom_col()","histogram":"ggplot(clinic, aes(wait_minutes)) +\n  geom_histogram(bins = 8)"}}
 
 Individual wait times swing widely: most patients wait only a few minutes, while a handful wait much longer, including one past 28 minutes. If you line those wait times up from shortest to longest, most pile up at the low end and a long tail stretches out toward the high end. Statisticians call that shape right skewed, and it shows up in wait times, incomes, and the gaps between calls at a support desk.
 
@@ -118,9 +118,10 @@ set.seed(6)
 means64 <- replicate(2000, mean(rexp(64, rate = 1/12)))
 
 par(mfrow = c(1, 3))
-hist(means4,  breaks = 30, main = "n = 4",  xlab = "minutes")
-hist(means16, breaks = 30, main = "n = 16", xlab = "minutes")
-hist(means64, breaks = 30, main = "n = 64", xlab = "minutes")
+lims <- range(means4)
+hist(means4,  breaks = 30, xlim = lims, main = "n = 4",  xlab = "minutes")
+hist(means16, breaks = 30, xlim = lims, main = "n = 16", xlab = "minutes")
+hist(means64, breaks = 30, xlim = lims, main = "n = 64", xlab = "minutes")
 par(mfrow = c(1, 1))
 ```
 
@@ -187,7 +188,7 @@ The simulator also includes a heavy-tailed population, a shape seen in some fina
 
 In this Cauchy-like heavy-tailed population, extreme values happen so often and reach so far from the centre that even one huge draw in a large sample can pull the average far away from the middle. Because the tails stay thick out to the extremes, the usual calculation for spread never settles on a fixed number: the population has no finite variance, and not even a finite mean.
 
-With no finite standard deviation to report, the readout under the chart shows the interquartile range instead: the width of the middle half of the 1,200 simulated means, which is 2.075 at n = 100. Meanwhile, 117 of those 1,200 means landed outside the plotted window. Drag the slider down to n = 1 and almost the same count, 121 out of 1,200, fall outside that window. Averaging 100 values at a time instead of 1 did not narrow the spread at all.
+With no finite standard deviation to report, the readout under the chart shows the interquartile range (labeled middle half) instead: 2.07 at n = 100. Meanwhile, 117 of those 1,200 means landed outside the plotted window. Drag the slider down to n = 1 and almost the same count, 121 out of 1,200, fall outside that window. Averaging 100 values at a time instead of 1 did not narrow the spread at all.
 
 That failure exposes the condition the central limit theorem depends on: the population being averaged must have a finite variance. Wait times and most quantities you measure in practice have one, whereas an extreme heavy-tailed population like this one breaks the condition, so averaging fails to pull its sample means into a tighter bell curve.
 
@@ -195,6 +196,8 @@ That failure exposes the condition the central limit theorem depends on: the pop
 ## What the central limit theorem actually says, and why it matters
 
 Across those three simulations, the sample mean settled into a bell curve for the skewed population and the two-humped population, and failed only when the population had no finite variance. Together, those three cases give you the full theorem.
+
+::widget process-flow {"steps":[{"title":"Any finite-variance population","sub":"skewed, two-humped, or flat, with mean mu and spread sigma"},{"title":"Average n independent draws","sub":"repeat across many samples of size n"},{"title":"Normal bell curve emerges","sub":"centred at mu with standard error sigma divided by sqrt(n)"}]}
 
 [KEY INSIGHT]
 The central limit theorem states that for any population with a finite variance, a mean mu, and a standard deviation sigma, the distribution of the sample mean approaches a normal bell curve as the sample size n grows. That bell curve is centred at mu and has a standard deviation of sigma divided by the square root of n, regardless of the shape of the original population.
@@ -226,7 +229,7 @@ Simulate the sampling distribution of its mean at n = 25 patients, repeated 2,00
 # then compare its spread to 20 divided by the square root of 25.
 # Two lines. Press Check when you have them.
 ```
-::check {"regex": "(?=[\\s\\S]*replicate\\s*[(]\\s*2000)(?=[\\s\\S]*mean\\s*[(])(?=[\\s\\S]*rexp\\s*[(]\\s*25(?![0-9.]))(?=[\\s\\S]*rate\\s*=\\s*1\\s*/\\s*20(?![0-9.]))(?=[\\s\\S]*sd\\s*[(])", "gate": true, "difficulty": "intermediate", "ok": "Right: a spread of 4.05, against 20 divided by the square root of 25, which is exactly 4. The formula holds on this slower clinic too.", "no": "Build the sampling distribution the same way means4, means16 and means64 were built: replicate(2000, mean(rexp(25, rate = 1/20))), then take its sd() and compare to 20 / sqrt(25)."}
+::check {"regex": "(?=[\\s\\S]*(?:^|\\n)[^#\\n]*replicate\\s*[(]\\s*2000(?![0-9.]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*mean\\s*[(])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*rexp\\s*[(]\\s*25(?![0-9.]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*rate\\s*=\\s*1\\s*/\\s*20(?![0-9.]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*sd\\s*[(])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*sqrt\\s*[(])", "gate": true, "difficulty": "intermediate", "ok": "Right: your simulated spread lands right around 4, matching 20 divided by the square root of 25 (4.05 with set.seed(7)). The formula holds on this slower clinic too.", "no": "Build the sampling distribution the same way means4, means16 and means64 were built: replicate(2000, mean(rexp(25, rate = 1/20))), then take its sd() and compare to 20 / sqrt(25)."}
 ::solution
 ```r
 # Build the second clinic's sampling distribution of the mean and check its spread
