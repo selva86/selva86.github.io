@@ -102,6 +102,32 @@ def _parse_directive_json(line, name):
         raise ValueError(f"::{name} has invalid JSON: {raw!r} ({e})")
 
 
+def _build_hints_html(hints):
+    """Render progressive ::hint disclosures for any interactive block."""
+    if not hints:
+        return ''
+    items = []
+    for idx, text in enumerate(hints, start=1):
+        items.append(
+            f'<div class="lesson-hint-item" data-hint-i="{idx}" hidden>'
+            f'<strong>Hint {idx}:</strong> {md_inline(text)}</div>'
+        )
+    total = len(hints)
+    return (
+        f'<div class="lesson-hints" data-total="{total}">'
+        f'<button type="button" class="lesson-hint-btn">Need a hint? (0/{total})</button>'
+        f'<div class="lesson-hint-list">' + '\n'.join(items) + '</div></div>'
+    )
+
+
+def _json_attr(obj, name):
+    """Serialize JSON for a single-quoted HTML attribute (forbidding single quotes)."""
+    s = json.dumps(obj, separators=(',', ':'))
+    if "'" in s:
+        raise ValueError(f"::{name} config contains a single quote; not allowed (attribute is single-quoted)")
+    return s
+
+
 # ---------------------------------------------------------------------------
 # Interactive block builders
 # ---------------------------------------------------------------------------
@@ -193,11 +219,11 @@ def build_widget(line):
         f'</div>'
     )
 
-def build_quiz(slug, n, quiz_line, option_lines):
+def build_quiz(slug, n, quiz_line, option_lines, hints=None):
     cfg = _parse_directive_json(quiz_line, 'quiz')
     correct = int(cfg.get('correct', 1))
     diff = _difficulty(cfg)
-    opts, ok_fb, no_fb = [], '', ''
+    opts, ok_fb, no_fb = [], str(cfg.get('ok', '')), str(cfg.get('no', ''))
     for ln in option_lines:
         mo = re.match(r'^-\s+(.*)$', ln.strip())
         if not mo:
@@ -222,11 +248,251 @@ def build_quiz(slug, n, quiz_line, option_lines):
         )
     fb = (f'<div class="lesson-qfb lesson-qfb-ok">{md_inline(ok_fb)}</div>'
           f'<div class="lesson-qfb lesson-qfb-no">{md_inline(no_fb)}</div>')
-    inner = (f'<div class="lesson-quiz" data-correct="{correct}">'
-             + '\n'.join(btns) + '\n' + fb + '</div>')
+    retry = bool(cfg.get('retry', bool(hints)))
+    retry_attr = ' data-retry="1"' if retry else ''
+    hints_html = _build_hints_html(hints or [])
+    inner = (f'<div class="lesson-quiz" data-correct="{correct}"{retry_attr}>'
+             + '\n'.join(btns) + '\n' + fb + hints_html + '</div>')
     return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate'))
 
-def build_tryit(slug, n, starter_code, check_line, solution_code):
+
+def build_multi_select(slug, n, directive_line, option_lines, hints=None):
+    cfg = _parse_directive_json(directive_line, 'multi-select')
+    diff = _difficulty(cfg)
+    correct = [int(x) for x in cfg.get('correct', [])]
+    if not correct:
+        raise ValueError("::multi-select requires a non-empty 'correct' list of 1-based indices")
+    opts = []
+    for ln in option_lines:
+        mo = re.match(r'^-\s+(.*)$', ln.strip())
+        if mo:
+            opts.append(mo.group(1).strip())
+    if len(opts) < 2:
+        raise ValueError("::multi-select needs at least 2 options")
+    btns = []
+    for i, text in enumerate(opts, start=1):
+        btns.append(
+            f'<button type="button" class="lesson-mopt" data-i="{i}" aria-pressed="false">'
+            f'<span class="lesson-mopt-box" aria-hidden="true"></span>'
+            f'<span class="lesson-opt-tx">{md_inline(text)}</span></button>'
+        )
+    ok_fb = md_inline(str(cfg.get('ok', 'Correct.')))
+    no_fb = md_inline(str(cfg.get('no', 'Not quite. Check which statements really hold and try again.')))
+    hints_html = _build_hints_html(hints or [])
+    inner = (
+        f'<div class="lesson-multi" data-correct="{",".join(str(x) for x in sorted(set(correct)))}">'
+        f'<div class="lesson-check-prompt">Select all that apply:</div>'
+        + '\n'.join(btns) +
+        f'<div class="lesson-check-actions">'
+        f'<button type="button" class="lesson-check-btn">Check answer</button>'
+        f'</div>'
+        f'<div class="lesson-qfb lesson-qfb-ok">{ok_fb}</div>'
+        f'<div class="lesson-qfb lesson-qfb-no">{no_fb}</div>'
+        + hints_html + '</div>'
+    )
+    return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate', True))
+
+
+def build_reorder(slug, n, directive_line, option_lines, hints=None):
+    cfg = _parse_directive_json(directive_line, 'reorder')
+    diff = _difficulty(cfg)
+    items = []
+    for ln in option_lines:
+        mo = re.match(r'^-\s+(.*)$', ln.strip())
+        if mo:
+            items.append(mo.group(1).strip())
+    if len(items) < 2:
+        raise ValueError("::reorder needs at least 2 items")
+    rows = []
+    for i, text in enumerate(items, start=1):
+        rows.append(
+            f'<div class="lesson-ro-item" data-order="{i}" draggable="true">'
+            f'<span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span>'
+            f'<span class="lesson-ro-tx">{md_inline(text)}</span>'
+            f'<span class="lesson-ro-ctrls">'
+            f'<button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button>'
+            f'<button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button>'
+            f'</span></div>'
+        )
+    ok_fb = md_inline(str(cfg.get('ok', 'Exact order.')))
+    no_fb = md_inline(str(cfg.get('no', 'Not in order yet. Rearrange the cards and check again.')))
+    prompt = md_inline(str(cfg.get('prompt', 'Arrange these steps from first to last:')))
+    hints_html = _build_hints_html(hints or [])
+    inner = (
+        f'<div class="lesson-reorder">'
+        f'<div class="lesson-check-prompt">{prompt}</div>'
+        f'<div class="lesson-ro-list">' + '\n'.join(rows) + '</div>'
+        f'<div class="lesson-check-actions">'
+        f'<button type="button" class="lesson-check-btn">Check order</button>'
+        f'</div>'
+        f'<div class="lesson-qfb lesson-qfb-ok">{ok_fb}</div>'
+        f'<div class="lesson-qfb lesson-qfb-no">{no_fb}</div>'
+        + hints_html + '</div>'
+    )
+    return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate', True))
+
+
+def build_fill_blank(slug, n, directive_line, hints=None):
+    cfg = _parse_directive_json(directive_line, 'fill-blank')
+    diff = _difficulty(cfg)
+    prompt_raw = str(cfg.get('prompt', ''))
+    blanks = [str(b) for b in cfg.get('blanks', [])]
+    bank = [str(b) for b in cfg.get('bank', blanks)]
+    if not blanks or '___' not in prompt_raw:
+        raise ValueError("::fill-blank requires 'prompt' containing '___' and non-empty 'blanks'")
+    parts = prompt_raw.split('___')
+    if len(parts) - 1 != len(blanks):
+        raise ValueError(f"::fill-blank has {len(parts) - 1} '___' slots but {len(blanks)} answers in 'blanks'")
+    sent_html = []
+    for idx, piece in enumerate(parts):
+        sent_html.append(md_inline(piece))
+        if idx < len(blanks):
+            ans = html.escape(blanks[idx], quote=True)
+            sent_html.append(
+                f'<button type="button" class="lesson-blank-slot" data-slot="{idx}" data-answer="{ans}">___</button>'
+            )
+    chips = []
+    for idx, word in enumerate(bank):
+        chips.append(
+            f'<button type="button" class="lesson-chip" data-chip="{idx}" data-val="{html.escape(word, quote=True)}">'
+            f'{escape_html(word)}</button>'
+        )
+    ok_fb = md_inline(str(cfg.get('ok', 'Spot on.')))
+    no_fb = md_inline(str(cfg.get('no', 'Check the highlighted blanks and try again.')))
+    hints_html = _build_hints_html(hints or [])
+    inner = (
+        f'<div class="lesson-fill">'
+        f'<div class="lesson-check-prompt">Tap chips below to fill the blanks:</div>'
+        f'<div class="lesson-fill-sent">{"".join(sent_html)}</div>'
+        f'<div class="lesson-chip-bank">' + ''.join(chips) + '</div>'
+        f'<div class="lesson-check-actions">'
+        f'<button type="button" class="lesson-check-btn">Check answer</button>'
+        f'<button type="button" class="lesson-reset-btn">Clear</button>'
+        f'</div>'
+        f'<div class="lesson-qfb lesson-qfb-ok">{ok_fb}</div>'
+        f'<div class="lesson-qfb lesson-qfb-no">{no_fb}</div>'
+        + hints_html + '</div>'
+    )
+    return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate', True))
+
+
+def build_predict(slug, n, directive_line, option_lines, hints=None):
+    cfg = _parse_directive_json(directive_line, 'predict')
+    diff = _difficulty(cfg)
+    correct = int(cfg.get('correct', 1))
+    code = str(cfg.get('code', ''))
+    opts, ok_fb, no_fb = [], str(cfg.get('ok', 'Right prediction.')), str(cfg.get('no', 'Not quite. Trace the expression once more and try again.'))
+    for ln in option_lines:
+        mo = re.match(r'^-\s+(.*)$', ln.strip())
+        if not mo:
+            continue
+        text = mo.group(1)
+        m2 = re.search(r'\s::(ok|no)\b\s*(.*)$', text)
+        if m2:
+            kind, fb = m2.group(1), m2.group(2).strip()
+            text = text[:m2.start()].strip()
+            if kind == 'ok':
+                ok_fb = fb
+            else:
+                no_fb = fb
+        opts.append(text)
+    if len(opts) < 2:
+        raise ValueError("::predict needs at least 2 options")
+    btns = []
+    for i, text in enumerate(opts, start=1):
+        letter = chr(64 + i)
+        btns.append(
+            f'<button type="button" class="lesson-opt" data-i="{i}">'
+            f'<span class="lesson-opt-mk">{letter}</span>'
+            f'<span class="lesson-opt-tx">{md_inline(text)}</span></button>'
+        )
+    code_html = (f'<pre class="lesson-predict-code"><code>{escape_html(code)}</code></pre>' if code else '')
+    fb = (f'<div class="lesson-qfb lesson-qfb-ok">{md_inline(ok_fb)}</div>'
+          f'<div class="lesson-qfb lesson-qfb-no">{md_inline(no_fb)}</div>')
+    hints_html = _build_hints_html(hints or [])
+    inner = (
+        f'<div class="lesson-predict" data-correct="{correct}" data-retry="1">'
+        f'<div class="lesson-check-prompt">Predict the result before running:</div>'
+        + code_html + '\n'.join(btns) + '\n' + fb + hints_html + '</div>'
+    )
+    return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate', True))
+
+
+def build_match(slug, n, directive_line, hints=None):
+    cfg = _parse_directive_json(directive_line, 'match')
+    diff = _difficulty(cfg)
+    pairs = cfg.get('pairs', [])
+    if len(pairs) < 2:
+        raise ValueError("::match requires at least 2 [left, right] pairs")
+    left_btns, right_btns = [], []
+    for idx, pair in enumerate(pairs, start=1):
+        left_btns.append(
+            f'<button type="button" class="lesson-match-item lesson-match-l" data-pair="{idx}">'
+            f'<span class="lesson-match-tag"></span><span>{md_inline(str(pair[0]))}</span></button>'
+        )
+        right_btns.append(
+            f'<button type="button" class="lesson-match-item lesson-match-r" data-pair="{idx}">'
+            f'<span class="lesson-match-tag"></span><span>{md_inline(str(pair[1]))}</span></button>'
+        )
+    ok_fb = md_inline(str(cfg.get('ok', 'All pairs matched.')))
+    no_fb = md_inline(str(cfg.get('no', 'Some pairs do not match. Click any wrong pair to re-link and check again.')))
+    prompt = md_inline(str(cfg.get('prompt', 'Match each item on the left with its partner on the right:')))
+    hints_html = _build_hints_html(hints or [])
+    inner = (
+        f'<div class="lesson-match">'
+        f'<div class="lesson-check-prompt">{prompt}</div>'
+        f'<div class="lesson-match-grid">'
+        f'<div class="lesson-match-col lesson-match-left">' + '\n'.join(left_btns) + '</div>'
+        f'<div class="lesson-match-col lesson-match-right">' + '\n'.join(right_btns) + '</div>'
+        f'</div>'
+        f'<div class="lesson-check-actions">'
+        f'<button type="button" class="lesson-check-btn">Check matches</button>'
+        f'<button type="button" class="lesson-reset-btn">Reset</button>'
+        f'</div>'
+        f'<div class="lesson-qfb lesson-qfb-ok">{ok_fb}</div>'
+        f'<div class="lesson-qfb lesson-qfb-no">{no_fb}</div>'
+        + hints_html + '</div>'
+    )
+    return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate', True))
+
+
+def build_slider_guess(slug, n, directive_line, hints=None):
+    cfg = _parse_directive_json(directive_line, 'slider-guess')
+    diff = _difficulty(cfg)
+    vmin = cfg.get('min', 0)
+    vmax = cfg.get('max', 10)
+    step = cfg.get('step', 0.1)
+    start = cfg.get('start', round((float(vmin) + float(vmax)) / 2, 4))
+    answer = cfg.get('answer')
+    if answer is None:
+        raise ValueError("::slider-guess requires 'answer'")
+    tol = cfg.get('tol', abs(float(vmax) - float(vmin)) * 0.1)
+    unit = str(cfg.get('unit', ''))
+    label = md_inline(str(cfg.get('label', 'Slide to your best estimate:')))
+    ok_fb = md_inline(str(cfg.get('ok', f'Right in the target zone (exact value: {answer}{unit}).')))
+    no_fb = md_inline(str(cfg.get('no', 'Not quite close enough yet. Adjust the slider and lock in again.')))
+    hints_html = _build_hints_html(hints or [])
+    inner = (
+        f'<div class="lesson-slider" data-min="{vmin}" data-max="{vmax}" data-step="{step}" '
+        f'data-answer="{answer}" data-tol="{tol}" data-unit="{html.escape(unit, quote=True)}">'
+        f'<div class="lesson-slider-head"><span class="lesson-check-prompt">{label}</span>'
+        f'<strong class="lesson-slider-val">{start}{escape_html(unit)}</strong></div>'
+        f'<div class="lesson-slider-wrap">'
+        f'<input type="range" class="lesson-slider-input" min="{vmin}" max="{vmax}" step="{step}" value="{start}">'
+        f'<div class="lesson-slider-ticks"><span>{vmin}{escape_html(unit)}</span><span>{vmax}{escape_html(unit)}</span></div>'
+        f'<div class="lesson-slider-reveal" hidden></div>'
+        f'</div>'
+        f'<div class="lesson-check-actions">'
+        f'<button type="button" class="lesson-check-btn">Lock in estimate</button>'
+        f'</div>'
+        f'<div class="lesson-qfb lesson-qfb-ok">{ok_fb}</div>'
+        f'<div class="lesson-qfb lesson-qfb-no">{no_fb}</div>'
+        + hints_html + '</div>'
+    )
+    return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate', True))
+
+
+def build_tryit(slug, n, starter_code, check_line, solution_code, hints=None):
     cfg = _parse_directive_json(check_line, 'check')
     diff = _difficulty(cfg)
     regex = html.escape(str(cfg.get('regex', '')), quote=True)
@@ -236,6 +502,7 @@ def build_tryit(slug, n, starter_code, check_line, solution_code):
     if solution_code is not None:
         sol = ('<details class="lesson-tryit-sol"><summary>Show answer</summary>'
                f'<pre><code class="language-r">{escape_html(solution_code)}</code></pre></details>')
+    hints_html = _build_hints_html(hints or [])
     inner = (
         f'<div class="lesson-tryit" data-check-regex="{regex}">'
         f'<textarea class="lesson-tryit-input" spellcheck="false">{escape_html(starter_code)}</textarea>'
@@ -243,9 +510,95 @@ def build_tryit(slug, n, starter_code, check_line, solution_code):
         f'<button type="button" class="lesson-tryit-check">Check</button>'
         f'<span class="lesson-tryit-fb lesson-tryit-ok">{ok}</span>'
         f'<span class="lesson-tryit-fb lesson-tryit-no">{no}</span>'
-        f'</div>{sol}</div>'
+        f'</div>{hints_html}{sol}</div>'
     )
     return _exercise_open(slug, n, diff) + '\n' + inner + '\n</section>', bool(cfg.get('gate'))
+
+
+_INLINE_CHECK_PREFIXES = (
+    '::quiz', '::multi-select', '::reorder', '::fill-blank',
+    '::predict', '::match', '::slider-guess',
+)
+
+
+def _consume_inline_check(lines, k, slug, n):
+    """Parse one interactive check directive starting at lines[k].
+    Returns (html_str, is_gated, next_k).
+    """
+    head = lines[k].strip()
+    opt_lines, hints = [], []
+    j = k + 1
+    needs_opts = head.startswith(('::quiz', '::multi-select', '::reorder', '::predict'))
+    while j < len(lines):
+        s = lines[j].strip()
+        if not s:
+            # Allow a single blank line between options and ::hint, stop if prose follows
+            if j + 1 < len(lines) and (lines[j + 1].strip().startswith('::hint') or (needs_opts and lines[j + 1].strip().startswith('- '))):
+                j += 1
+                continue
+            break
+        if needs_opts and s.startswith('- '):
+            opt_lines.append(lines[j])
+            j += 1
+            continue
+        if s.startswith('::hint'):
+            hints.append(s[len('::hint'):].strip())
+            j += 1
+            continue
+        break
+    if head.startswith('::quiz'):
+        h, g = build_quiz(slug, n, head, opt_lines, hints)
+    elif head.startswith('::multi-select'):
+        h, g = build_multi_select(slug, n, head, opt_lines, hints)
+    elif head.startswith('::reorder'):
+        h, g = build_reorder(slug, n, head, opt_lines, hints)
+    elif head.startswith('::fill-blank'):
+        h, g = build_fill_blank(slug, n, head, hints)
+    elif head.startswith('::predict'):
+        h, g = build_predict(slug, n, head, opt_lines, hints)
+    elif head.startswith('::match'):
+        h, g = build_match(slug, n, head, hints)
+    elif head.startswith('::slider-guess'):
+        h, g = build_slider_guess(slug, n, head, hints)
+    else:
+        raise ValueError(f"Unknown inline check directive: {head}")
+    return h, g, j
+
+
+def _parse_mixed_lines(lines, slug, n):
+    """Render prose with ::widget and inline interactive checks IN PLACE."""
+    parts, buf = [], []
+    any_gated = False
+    in_fence = False
+    k = 0
+    while k < len(lines):
+        ln = lines[k]
+        s = ln.strip()
+        if s.startswith('```'):
+            in_fence = not in_fence
+            buf.append(ln)
+            k += 1
+            continue
+        if not in_fence and s.startswith('::widget'):
+            if buf:
+                parts.append(('prose', '\n'.join(buf)))
+                buf = []
+            parts.append(('widget', build_widget(ln)))
+            k += 1
+            continue
+        if not in_fence and s.startswith(_INLINE_CHECK_PREFIXES):
+            if buf:
+                parts.append(('prose', '\n'.join(buf)))
+                buf = []
+            h, g, k = _consume_inline_check(lines, k, slug, n)
+            any_gated = any_gated or g
+            parts.append(('interactive', h))
+            continue
+        buf.append(ln)
+        k += 1
+    if buf:
+        parts.append(('prose', '\n'.join(buf)))
+    return parts, any_gated
 
 
 # ---------------------------------------------------------------------------
@@ -259,13 +612,8 @@ def parse_step(stype, smd, slug, n):
     interactive, gated = '', False
 
     if stype == 'quiz':
-        qi = next((k for k, ln in enumerate(lines) if ln.strip().startswith('::quiz')), -1)
-        if qi == -1:
-            prose_md = '\n'.join(lines)
-        else:
-            prose_md = '\n'.join(lines[:qi])
-            opt_lines = [ln for ln in lines[qi + 1:] if ln.strip().startswith('- ')]
-            interactive, gated = build_quiz(slug, n, lines[qi], opt_lines)
+        parts, gated = _parse_mixed_lines(lines, slug, n)
+        prose_md = None
 
     elif stype == 'tryit':
         # The textarea starter is the LAST code block before ::check / ::solution; an earlier block
@@ -289,19 +637,20 @@ def parse_step(stype, smd, slug, n):
         else:
             prose_md = '\n'.join(lines)
         check_line = next((ln for ln in after if ln.strip().startswith('::check')), '::check {}')
+        tryit_hints = [ln.strip()[len('::hint'):].strip() for ln in after if ln.strip().startswith('::hint')]
         sol_code = None
         si = next((k for k, ln in enumerate(after) if ln.strip().startswith('::solution')), -1)
         if si != -1:
             sci = _first_code_index(after[si + 1:])
             if sci != -1:
                 sol_code, _l, _e = _extract_code_block(after[si + 1:], sci)
-        interactive, gated = build_tryit(slug, n, starter, check_line, sol_code)
+        interactive, gated = build_tryit(slug, n, starter, check_line, sol_code, tryit_hints)
         # Prose the author wrote AFTER the try-it (a hint, a "what to notice")
         # used to be silently dropped. Keep it, rendered after the try-it box.
         trailing, k = [], 0
         while k < len(after):
             ln = after[k]
-            if ln.strip().startswith('::check'):
+            if ln.strip().startswith(('::check', '::hint')):
                 k += 1
                 continue
             if ln.strip().startswith('::solution'):
@@ -317,23 +666,8 @@ def parse_step(stype, smd, slug, n):
         if any(t.strip() for t in trailing):
             interactive = interactive + '\n' + render_prose('\n'.join(trailing), slug)
 
-    else:  # cover | concept | widget | complete: prose with ::widget lines IN PLACE
-        # A widget renders exactly where the author put it, between the prose
-        # that leads into it and the prose that discusses it. (Until 2026-08-18
-        # the widget was appended AFTER all the step's prose, so "have a look at
-        # the chart below" pointed at a chart that sat at the very bottom.)
-        # Several ::widget lines in one step are all honored, in order.
-        parts, buf = [], []
-        for ln in lines:
-            if ln.strip().startswith('::widget'):
-                if buf:
-                    parts.append(('prose', '\n'.join(buf)))
-                    buf = []
-                parts.append(('widget', build_widget(ln)))
-            else:
-                buf.append(ln)
-        if buf:
-            parts.append(('prose', '\n'.join(buf)))
+    else:  # cover | concept | widget | complete: prose with ::widget and inline checks IN PLACE
+        parts, gated = _parse_mixed_lines(lines, slug, n)
         prose_md = None  # assembled from parts below
 
     eyebrow_html = (f'<div class="lesson-step-eyebrow">{md_inline(eyebrow)}</div>'
@@ -356,7 +690,7 @@ def parse_step(stype, smd, slug, n):
 _FM_KEYS = ['title', 'description', 'keywords', 'mathjax', 'webr', 'curriculum_id',
             'post_type', 'course_id', 'course_title', 'course_lesson', 'course_total',
             'course_landing', 'course_next', 'course_prev', 'lesson_access',
-            'catalog_blurb', 'lesson_kind']
+            'catalog_blurb', 'lesson_kind', 'target_minutes']
 
 def convert_lesson(md_text, slug):
     fm, body = parse_frontmatter(md_text)
@@ -364,6 +698,10 @@ def convert_lesson(md_text, slug):
     if not steps:
         raise ValueError("No steps found. A lesson body needs at least one '=== step === <type>' fence.")
     blocks = [parse_step(st, sm, slug, i) for i, (st, sm) in enumerate(steps, start=1)]
+    meta_html = ''
+    if fm.get('target_minutes'):
+        tm = html.escape(str(fm.get('target_minutes')).strip(), quote=True)
+        meta_html = f'<div class="lm-meta" data-target-minutes="{tm}" hidden></div>\n\n'
 
     fm_out = ['---']
     for key in _FM_KEYS:
@@ -377,7 +715,7 @@ def convert_lesson(md_text, slug):
     fm_out.append('{% raw %}')
     fm_out.append('<!-- md2lesson:generated -->')
 
-    rendered = '\n'.join(fm_out) + '\n\n' + '\n\n'.join(blocks) + '\n\n{% endraw %}'
+    rendered = '\n'.join(fm_out) + '\n\n' + meta_html + '\n\n'.join(blocks) + '\n\n{% endraw %}'
     return _sanitize_dashes(rendered)
 
 

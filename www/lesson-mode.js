@@ -70,16 +70,30 @@
     var railWired = false;        // the delegated rail click handler is attached once
 
     /* ---- resume state ---- */
-    var state = { furthest: 0, passed: {} };
+    var metaEl = content.querySelector('.lm-meta');
+    var targetMinutes = parseFloat((metaEl && metaEl.getAttribute('data-target-minutes')) || '7') || 7;
+    var targetSeconds = Math.round(targetMinutes * 60);
+    var state = { furthest: 0, passed: {}, solvedBlocks: {}, elapsed_s: 0, wrong: 0, hints: 0, stars: 0, feedback: null };
     try {
       var saved = JSON.parse(localStorage.getItem(RESUME_KEY));
       if (saved && typeof saved === 'object') {
         state.furthest = saved.furthest || 0;
         state.passed = saved.passed || {};
+        if (saved.solvedBlocks && typeof saved.solvedBlocks === 'object') state.solvedBlocks = saved.solvedBlocks;
+        if (typeof saved.elapsed_s === 'number' && saved.elapsed_s >= 0) state.elapsed_s = saved.elapsed_s;
+        if (typeof saved.wrong === 'number' && saved.wrong >= 0) state.wrong = saved.wrong;
+        if (typeof saved.hints === 'number' && saved.hints >= 0) state.hints = saved.hints;
+        if (typeof saved.stars === 'number' && saved.stars >= 0) state.stars = saved.stars;
+        if (saved.feedback && typeof saved.feedback === 'object') state.feedback = saved.feedback;
         if (saved.code && typeof saved.code === 'object') state.code = saved.code;   // passing try-it answers
       }
     } catch (e) {}
     function save() { try { localStorage.setItem(RESUME_KEY, JSON.stringify(state)); } catch (e) {} }
+    function fmtTime(sec) {
+      sec = Math.max(0, Math.floor(sec || 0));
+      var m = Math.floor(sec / 60), s = sec % 60;
+      return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    }
 
     /* ---- build overlay chrome ---- */
     var app = document.createElement('div');
@@ -102,6 +116,7 @@
           (showCounter ? ' <span>&middot; Lesson ' + esc(ds.courseLesson) + ' of ' + esc(ds.courseTotal) + '</span>' : '') +
         '</span>' +
         '<div class="lm-top-right">' +
+          '<span class="lm-timer" aria-label="Lesson time">' + fmtTime(state.elapsed_s) + '</span>' +
           '<span class="lm-stepn"><span class="lm-stepw">Step </span><b class="lm-cur">1</b> / ' + total + '</span>' +
           '<button class="lm-fs" type="button" aria-label="Toggle fullscreen">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>' +
@@ -115,7 +130,7 @@
             var st = s.getAttribute('data-step-type') || '';
             var h2 = s.querySelector('h2');
             var tip = h2 ? h2.textContent.replace(/\s+/g, ' ').trim() : '';
-            return '<i' + ((st === 'quiz' || st === 'tryit') ? ' data-practice=""' : '') +
+            return '<i' + ((st === 'quiz' || st === 'tryit' || s.hasAttribute('data-gate')) ? ' data-practice=""' : '') +
                    (tip ? ' data-tip="' + esc(tip) + '"' : '') + '></i>';
           }).join('') + '</div>' +
           (windowed ? '<div class="lm-win" hidden></div>' : '') +
@@ -191,10 +206,13 @@
       }
     });
     var lastStepTracked = -1;
+    var timerEl = app.querySelector('.lm-timer');
     var curEl = app.querySelector('.lm-cur');
     var midEl = app.querySelector('.lm-mid');
     var backBtn = app.querySelector('.lm-back');
     var contBtn = app.querySelector('.lm-cont');
+    var celebrated = false;
+    var timerTicks = 0;
 
     /* ---- Pro gating ---- */
     // stripped = the server removed locked step content for this (non-Pro)
@@ -319,32 +337,458 @@
       });
     }
 
-    /* ---- quiz wiring ---- */
-    app.querySelectorAll('.lesson-quiz').forEach(function (quiz) {
+    /* ---- interactive block helpers + progressive hints ---- */
+    var INTERACTIVE_SEL = '.lesson-quiz, .lesson-multi, .lesson-reorder, .lesson-fill, .lesson-predict, .lesson-match, .lesson-slider, .lesson-tryit';
+    function blockKey(step, el) {
+      var idx = steps.indexOf(step);
+      var all = Array.prototype.slice.call(step.querySelectorAll(INTERACTIVE_SEL));
+      return idx + ':' + all.indexOf(el);
+    }
+    function markBlockSolved(step, el, solved) {
+      var idx = steps.indexOf(step);
+      el.classList.add('lm-solved');
+      state.solvedBlocks[blockKey(step, el)] = true;
+      var all = Array.prototype.slice.call(step.querySelectorAll(INTERACTIVE_SEL));
+      var allDone = all.every(function (b) { return b.classList.contains('lm-solved'); });
+      if (allDone) {
+        step.classList.add('passed');
+        markPassed(idx, solved !== false);
+      } else {
+        save();
+      }
+      render();
+    }
+    function recordMiss() {
+      state.wrong = (state.wrong || 0) + 1;
+      save();
+    }
+    function detShuffle(arr, seed) {
+      var out = arr.slice();
+      var s = Math.abs(seed || 17) + 13;
+      for (var k = out.length - 1; k > 0; k--) {
+        s = (s * 1664525 + 1013904223) % 4294967296;
+        var j = s % (k + 1);
+        var tmp = out[k]; out[k] = out[j]; out[j] = tmp;
+      }
+      // Ensure non-trivial permutation when length > 1
+      var same = out.length > 1 && out.every(function (item, idx) { return item === arr[idx]; });
+      if (same) { var t = out[0]; out[0] = out[out.length - 1]; out[out.length - 1] = t; }
+      return out;
+    }
+
+    /* ---- progressive hints ---- */
+    app.querySelectorAll('.lesson-hints').forEach(function (box) {
+      var btn = box.querySelector('.lesson-hint-btn');
+      var items = Array.prototype.slice.call(box.querySelectorAll('.lesson-hint-item'));
+      var shown = 0;
+      if (!btn || !items.length) return;
+      btn.addEventListener('click', function () {
+        if (shown >= items.length) return;
+        items[shown].hidden = false;
+        shown += 1;
+        state.hints = (state.hints || 0) + 1;
+        save();
+        if (shown >= items.length) {
+          btn.textContent = 'All hints shown (' + shown + '/' + items.length + ')';
+          btn.disabled = true;
+        } else {
+          btn.textContent = 'Show next hint (' + shown + '/' + items.length + ')';
+        }
+      });
+    });
+
+    /* ---- quiz & predict wiring ---- */
+    app.querySelectorAll('.lesson-quiz, .lesson-predict').forEach(function (quiz) {
       var step = quiz.closest('.lesson-step');
       var idx = steps.indexOf(step);
       var correct = parseInt(quiz.getAttribute('data-correct'), 10);
+      var retry = quiz.getAttribute('data-retry') === '1';
       var opts = Array.prototype.slice.call(quiz.querySelectorAll('.lesson-opt'));
-      if (state.passed[idx]) step.classList.add('passed');
+      var okFb = quiz.querySelector('.lesson-qfb-ok');
+      var noFb = quiz.querySelector('.lesson-qfb-no');
+      if (state.passed[idx] || state.solvedBlocks[blockKey(step, quiz)]) {
+        quiz.classList.add('lm-solved');
+        if (state.passed[idx]) step.classList.add('passed');
+      }
       opts.forEach(function (opt) {
         opt.addEventListener('click', function () {
           if (quiz.classList.contains('answered')) return;
-          quiz.classList.add('answered');
           var chosen = parseInt(opt.getAttribute('data-i'), 10);
           var right = chosen === correct;
+          if (!right && retry) {
+            if (opt.classList.contains('wrong')) return;
+            opt.classList.add('wrong');
+            recordMiss();
+            if (noFb) noFb.classList.add('show');
+            if (okFb) okFb.classList.remove('show');
+            return;
+          }
+          quiz.classList.add('answered');
           opts.forEach(function (o, j) {
             o.classList.add('dim');
             if ((j + 1) === correct) o.classList.remove('dim');
           });
           opt.classList.remove('dim');
           opt.classList.add(right ? 'correct' : 'wrong');
-          if (!right) opts[correct - 1].classList.add('correct');
-          var fb = quiz.querySelector('.lesson-qfb-' + (right ? 'ok' : 'no'));
-          if (fb) fb.classList.add('show');
-          step.classList.add('passed');     // either answer reveals the lesson; the gate opens
-          markPassed(idx, right);           // ...but only a correct answer reports a solve / earns XP
-          render();
+          if (!right) {
+            recordMiss();
+            if (opts[correct - 1]) opts[correct - 1].classList.add('correct');
+          }
+          if (noFb) noFb.classList.toggle('show', !right);
+          if (okFb) okFb.classList.toggle('show', right);
+          markBlockSolved(step, quiz, right);
         });
+      });
+    });
+
+    /* ---- multi-select wiring ---- */
+    app.querySelectorAll('.lesson-multi').forEach(function (box) {
+      var step = box.closest('.lesson-step');
+      var idx = steps.indexOf(step);
+      var expected = (box.getAttribute('data-correct') || '').split(',').filter(Boolean).map(Number).sort(function (a, b) { return a - b; });
+      var opts = Array.prototype.slice.call(box.querySelectorAll('.lesson-mopt'));
+      var btn = box.querySelector('.lesson-check-btn');
+      var okFb = box.querySelector('.lesson-qfb-ok');
+      var noFb = box.querySelector('.lesson-qfb-no');
+      if (state.passed[idx] || state.solvedBlocks[blockKey(step, box)]) {
+        box.classList.add('lm-solved');
+        if (state.passed[idx]) step.classList.add('passed');
+      }
+      opts.forEach(function (opt) {
+        opt.addEventListener('click', function () {
+          if (box.classList.contains('lm-solved')) return;
+          var on = !opt.classList.contains('selected');
+          opt.classList.toggle('selected', on);
+          opt.classList.remove('wrong');
+          opt.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+      });
+      if (btn) btn.addEventListener('click', function () {
+        if (box.classList.contains('lm-solved')) return;
+        var picked = opts.filter(function (o) { return o.classList.contains('selected'); })
+          .map(function (o) { return parseInt(o.getAttribute('data-i'), 10); })
+          .sort(function (a, b) { return a - b; });
+        var pass = picked.length === expected.length && picked.every(function (v, k) { return v === expected[k]; });
+        if (pass) {
+          opts.forEach(function (o) {
+            var k = parseInt(o.getAttribute('data-i'), 10);
+            o.classList.remove('wrong');
+            if (expected.indexOf(k) !== -1) o.classList.add('correct');
+            else o.classList.add('dim');
+          });
+          if (okFb) okFb.classList.add('show');
+          if (noFb) noFb.classList.remove('show');
+          btn.disabled = true;
+          markBlockSolved(step, box, true);
+        } else {
+          recordMiss();
+          opts.forEach(function (o) {
+            var k = parseInt(o.getAttribute('data-i'), 10);
+            var sel = o.classList.contains('selected');
+            o.classList.toggle('wrong', sel && expected.indexOf(k) === -1);
+          });
+          if (noFb) noFb.classList.add('show');
+          if (okFb) okFb.classList.remove('show');
+        }
+      });
+    });
+
+    /* ---- reorder wiring (buttons + drag-and-drop) ---- */
+    app.querySelectorAll('.lesson-reorder').forEach(function (box, bIdx) {
+      var step = box.closest('.lesson-step');
+      var idx = steps.indexOf(step);
+      var list = box.querySelector('.lesson-ro-list');
+      var items = Array.prototype.slice.call(list.querySelectorAll('.lesson-ro-item'));
+      var btn = box.querySelector('.lesson-check-btn');
+      var okFb = box.querySelector('.lesson-qfb-ok');
+      var noFb = box.querySelector('.lesson-qfb-no');
+      var solved = !!(state.passed[idx] || state.solvedBlocks[blockKey(step, box)]);
+      if (solved) {
+        box.classList.add('lm-solved');
+        if (state.passed[idx]) step.classList.add('passed');
+      } else {
+        detShuffle(items, (idx + 1) * 31 + bIdx * 7).forEach(function (it) { list.appendChild(it); });
+      }
+      var dragged = null;
+      list.addEventListener('dragstart', function (e) {
+        if (box.classList.contains('lm-solved')) { e.preventDefault(); return; }
+        dragged = e.target.closest('.lesson-ro-item');
+        if (dragged) dragged.classList.add('dragging');
+      });
+      list.addEventListener('dragend', function () {
+        if (dragged) dragged.classList.remove('dragging');
+        dragged = null;
+      });
+      list.addEventListener('dragover', function (e) {
+        if (!dragged) return;
+        e.preventDefault();
+        var target = e.target.closest('.lesson-ro-item');
+        if (!target || target === dragged) return;
+        var rect = target.getBoundingClientRect();
+        if (e.clientY < rect.top + rect.height / 2) list.insertBefore(dragged, target);
+        else list.insertBefore(dragged, target.nextSibling);
+      });
+      list.addEventListener('click', function (e) {
+        if (box.classList.contains('lm-solved')) return;
+        var up = e.target.closest('.lesson-ro-up');
+        var dn = e.target.closest('.lesson-ro-dn');
+        var item = e.target.closest('.lesson-ro-item');
+        if (!item) return;
+        if (up && item.previousElementSibling) list.insertBefore(item, item.previousElementSibling);
+        else if (dn && item.nextElementSibling) list.insertBefore(item.nextElementSibling, item);
+      });
+      if (btn) btn.addEventListener('click', function () {
+        if (box.classList.contains('lm-solved')) return;
+        var cur = Array.prototype.slice.call(list.querySelectorAll('.lesson-ro-item'));
+        var pass = cur.every(function (el, k) { return parseInt(el.getAttribute('data-order'), 10) === (k + 1); });
+        if (pass) {
+          cur.forEach(function (el) { el.classList.remove('wrong'); el.classList.add('correct'); el.draggable = false; });
+          if (okFb) okFb.classList.add('show');
+          if (noFb) noFb.classList.remove('show');
+          btn.disabled = true;
+          markBlockSolved(step, box, true);
+        } else {
+          recordMiss();
+          cur.forEach(function (el, k) {
+            var rightPos = parseInt(el.getAttribute('data-order'), 10) === (k + 1);
+            el.classList.toggle('correct', rightPos);
+            el.classList.toggle('wrong', !rightPos);
+          });
+          if (noFb) noFb.classList.add('show');
+          if (okFb) okFb.classList.remove('show');
+        }
+      });
+    });
+
+    /* ---- fill-in-the-blank wiring ---- */
+    app.querySelectorAll('.lesson-fill').forEach(function (box, bIdx) {
+      var step = box.closest('.lesson-step');
+      var idx = steps.indexOf(step);
+      var slots = Array.prototype.slice.call(box.querySelectorAll('.lesson-blank-slot'));
+      var bank = box.querySelector('.lesson-chip-bank');
+      var chips = Array.prototype.slice.call(bank.querySelectorAll('.lesson-chip'));
+      var checkBtn = box.querySelector('.lesson-check-btn');
+      var resetBtn = box.querySelector('.lesson-reset-btn');
+      var okFb = box.querySelector('.lesson-qfb-ok');
+      var noFb = box.querySelector('.lesson-qfb-no');
+      detShuffle(chips, (idx + 3) * 19 + bIdx * 11).forEach(function (c) { bank.appendChild(c); });
+      if (state.passed[idx] || state.solvedBlocks[blockKey(step, box)]) {
+        box.classList.add('lm-solved');
+        slots.forEach(function (s) { s.textContent = s.getAttribute('data-answer'); s.classList.add('filled', 'correct'); });
+        if (state.passed[idx]) step.classList.add('passed');
+      }
+      function clearSlot(slot) {
+        var cid = slot.getAttribute('data-chip-id');
+        if (cid != null && cid !== '') {
+          var c = bank.querySelector('.lesson-chip[data-chip="' + cid + '"]');
+          if (c) { c.classList.remove('used'); c.disabled = false; }
+        }
+        slot.removeAttribute('data-chip-id');
+        slot.removeAttribute('data-val');
+        slot.textContent = '___';
+        slot.classList.remove('filled', 'wrong', 'correct');
+      }
+      chips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          if (box.classList.contains('lm-solved') || chip.classList.contains('used')) return;
+          var empty = slots.filter(function (s) { return !s.classList.contains('filled'); })[0];
+          if (!empty) return;
+          empty.textContent = chip.getAttribute('data-val');
+          empty.setAttribute('data-val', chip.getAttribute('data-val'));
+          empty.setAttribute('data-chip-id', chip.getAttribute('data-chip'));
+          empty.classList.add('filled');
+          empty.classList.remove('wrong');
+          chip.classList.add('used');
+          chip.disabled = true;
+        });
+      });
+      slots.forEach(function (slot) {
+        slot.addEventListener('click', function () {
+          if (box.classList.contains('lm-solved') || !slot.classList.contains('filled')) return;
+          clearSlot(slot);
+        });
+      });
+      if (resetBtn) resetBtn.addEventListener('click', function () {
+        if (box.classList.contains('lm-solved')) return;
+        slots.forEach(clearSlot);
+        if (noFb) noFb.classList.remove('show');
+      });
+      if (checkBtn) checkBtn.addEventListener('click', function () {
+        if (box.classList.contains('lm-solved')) return;
+        var allRight = true;
+        slots.forEach(function (s) {
+          var got = (s.getAttribute('data-val') || '').trim().toLowerCase();
+          var want = (s.getAttribute('data-answer') || '').trim().toLowerCase();
+          var ok = got !== '' && got === want;
+          if (!ok) allRight = false;
+          s.classList.toggle('correct', ok);
+          s.classList.toggle('wrong', !ok);
+        });
+        if (allRight) {
+          if (okFb) okFb.classList.add('show');
+          if (noFb) noFb.classList.remove('show');
+          checkBtn.disabled = true;
+          if (resetBtn) resetBtn.disabled = true;
+          markBlockSolved(step, box, true);
+        } else {
+          recordMiss();
+          if (noFb) noFb.classList.add('show');
+          if (okFb) okFb.classList.remove('show');
+        }
+      });
+    });
+
+    /* ---- match-pairs wiring ---- */
+    app.querySelectorAll('.lesson-match').forEach(function (box, bIdx) {
+      var step = box.closest('.lesson-step');
+      var idx = steps.indexOf(step);
+      var lefts = Array.prototype.slice.call(box.querySelectorAll('.lesson-match-l'));
+      var rightCol = box.querySelector('.lesson-match-right');
+      var rights = Array.prototype.slice.call(rightCol.querySelectorAll('.lesson-match-r'));
+      var checkBtn = box.querySelector('.lesson-check-btn');
+      var resetBtn = box.querySelector('.lesson-reset-btn');
+      var okFb = box.querySelector('.lesson-qfb-ok');
+      var noFb = box.querySelector('.lesson-qfb-no');
+      detShuffle(rights, (idx + 5) * 29 + bIdx * 13).forEach(function (r) { rightCol.appendChild(r); });
+      var pairs = {};   // leftIdx -> rightEl
+      var activeLeft = null;
+      if (state.passed[idx] || state.solvedBlocks[blockKey(step, box)]) {
+        box.classList.add('lm-solved');
+        if (state.passed[idx]) step.classList.add('passed');
+      }
+      function paintPairs() {
+        lefts.forEach(function (l, k) {
+          var tag = l.querySelector('.lesson-match-tag');
+          l.classList.toggle('active', l === activeLeft);
+          l.classList.remove('wrong');
+          var r = pairs[k];
+          if (r) {
+            l.classList.add('paired');
+            l.setAttribute('data-color', String((k % 5) + 1));
+            if (tag) tag.textContent = String(k + 1);
+          } else {
+            l.classList.remove('paired');
+            l.removeAttribute('data-color');
+            if (tag) tag.textContent = '';
+          }
+        });
+        rights.forEach(function (r) {
+          var tag = r.querySelector('.lesson-match-tag');
+          r.classList.remove('paired', 'wrong');
+          r.removeAttribute('data-color');
+          if (tag) tag.textContent = '';
+        });
+        Object.keys(pairs).forEach(function (k) {
+          var r = pairs[k];
+          if (!r) return;
+          var n = Number(k);
+          r.classList.add('paired');
+          r.setAttribute('data-color', String((n % 5) + 1));
+          var tag = r.querySelector('.lesson-match-tag');
+          if (tag) tag.textContent = String(n + 1);
+        });
+      }
+      lefts.forEach(function (l, k) {
+        l.addEventListener('click', function () {
+          if (box.classList.contains('lm-solved')) return;
+          if (pairs[k]) { delete pairs[k]; activeLeft = l; paintPairs(); return; }
+          activeLeft = (activeLeft === l) ? null : l;
+          paintPairs();
+        });
+      });
+      rights.forEach(function (r) {
+        r.addEventListener('click', function () {
+          if (box.classList.contains('lm-solved')) return;
+          // Remove any existing link pointing to this right card
+          Object.keys(pairs).forEach(function (k) { if (pairs[k] === r) delete pairs[k]; });
+          if (activeLeft) {
+            var lk = lefts.indexOf(activeLeft);
+            pairs[lk] = r;
+            activeLeft = null;
+          }
+          paintPairs();
+        });
+      });
+      if (resetBtn) resetBtn.addEventListener('click', function () {
+        if (box.classList.contains('lm-solved')) return;
+        pairs = {}; activeLeft = null; paintPairs();
+        if (noFb) noFb.classList.remove('show');
+      });
+      if (checkBtn) checkBtn.addEventListener('click', function () {
+        if (box.classList.contains('lm-solved')) return;
+        var allRight = lefts.every(function (l, k) {
+          var r = pairs[k];
+          return r && r.getAttribute('data-pair') === l.getAttribute('data-pair');
+        });
+        if (allRight) {
+          lefts.forEach(function (l) { l.classList.add('correct'); });
+          rights.forEach(function (r) { r.classList.add('correct'); });
+          if (okFb) okFb.classList.add('show');
+          if (noFb) noFb.classList.remove('show');
+          checkBtn.disabled = true;
+          if (resetBtn) resetBtn.disabled = true;
+          markBlockSolved(step, box, true);
+        } else {
+          recordMiss();
+          lefts.forEach(function (l, k) {
+            var r = pairs[k];
+            var ok = !!(r && r.getAttribute('data-pair') === l.getAttribute('data-pair'));
+            l.classList.toggle('wrong', !ok);
+            if (r) r.classList.toggle('wrong', !ok);
+          });
+          if (noFb) noFb.classList.add('show');
+          if (okFb) okFb.classList.remove('show');
+        }
+      });
+    });
+
+    /* ---- slider-guess wiring ---- */
+    app.querySelectorAll('.lesson-slider').forEach(function (box) {
+      var step = box.closest('.lesson-step');
+      var idx = steps.indexOf(step);
+      var input = box.querySelector('.lesson-slider-input');
+      var valEl = box.querySelector('.lesson-slider-val');
+      var reveal = box.querySelector('.lesson-slider-reveal');
+      var btn = box.querySelector('.lesson-check-btn');
+      var okFb = box.querySelector('.lesson-qfb-ok');
+      var noFb = box.querySelector('.lesson-qfb-no');
+      var ans = parseFloat(box.getAttribute('data-answer'));
+      var tol = parseFloat(box.getAttribute('data-tol'));
+      var unit = box.getAttribute('data-unit') || '';
+      if (state.passed[idx] || state.solvedBlocks[blockKey(step, box)]) {
+        box.classList.add('lm-solved');
+        if (state.passed[idx]) step.classList.add('passed');
+      }
+      if (input && valEl) {
+        input.addEventListener('input', function () {
+          valEl.textContent = input.value + unit;
+        });
+      }
+      if (btn && input) btn.addEventListener('click', function () {
+        if (box.classList.contains('lm-solved')) return;
+        var guess = parseFloat(input.value);
+        var diff = Math.abs(guess - ans);
+        var pass = diff <= tol + 1e-9;
+        if (pass) {
+          if (reveal) {
+            reveal.hidden = false;
+            reveal.textContent = 'Your estimate: ' + guess + unit + ' | Exact value: ' + ans + unit;
+          }
+          if (okFb) okFb.classList.add('show');
+          if (noFb) noFb.classList.remove('show');
+          input.disabled = true;
+          btn.disabled = true;
+          markBlockSolved(step, box, true);
+        } else {
+          recordMiss();
+          var dir = guess < ans ? 'Too low' : 'Too high';
+          if (reveal) {
+            reveal.hidden = false;
+            reveal.textContent = dir + ' (' + guess + unit + '). Try nudging the slider ' + (guess < ans ? 'right.' : 'left.');
+          }
+          if (noFb) noFb.classList.add('show');
+          if (okFb) okFb.classList.remove('show');
+        }
       });
     });
 
@@ -459,7 +903,10 @@
     app.querySelectorAll('.lesson-tryit').forEach(function (tryit) {
       var step = tryit.closest('.lesson-step');
       var idx = steps.indexOf(step);
-      if (state.passed[idx]) step.classList.add('passed');
+      if (state.passed[idx] || state.solvedBlocks[blockKey(step, tryit)]) {
+        tryit.classList.add('lm-solved');
+        if (state.passed[idx]) step.classList.add('passed');
+      }
       var input = tryit.querySelector('.lesson-tryit-input');
       var checkBtn = tryit.querySelector('.lesson-tryit-check');
       var ok = tryit.querySelector('.lesson-tryit-ok');
@@ -474,8 +921,10 @@
           // keep the passing answer: after a reload the catch-up runs it again for the later steps
           state.code = state.code || {};
           state.code[idx] = input.value;
-          step.classList.add('passed'); markPassed(idx, true); save(); render();
+          markBlockSolved(step, tryit, true);
           runTryit(tryit, input.value);
+        } else {
+          recordMiss();
         }
       });
     });
@@ -1612,11 +2061,95 @@
       ov.querySelector('.lm-whypro-skip').addEventListener('click', function () { ov.remove(); });
     }
 
+    function computeStars() {
+      var t = state.elapsed_s || 0;
+      var w = state.wrong || 0;
+      var h = state.hints || 0;
+      if (t <= targetSeconds && w <= 1 && h <= 1) return 3;
+      if ((w + h) <= 3 || (w <= 1 && h <= 1)) return 2;
+      return 1;
+    }
+
+    function launchCelebration() {
+      if (celebrated) return;
+      celebrated = true;
+      try {
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      } catch (e) {}
+      var cv = document.createElement('canvas');
+      cv.className = 'lm-confetti';
+      cv.width = window.innerWidth;
+      cv.height = window.innerHeight;
+      document.body.appendChild(cv);
+      var ctx = cv.getContext('2d');
+      if (!ctx) { cv.remove(); return; }
+      var colors = ['#1f7a55', '#f59e0b', '#2563eb', '#ec4899', '#10b981', '#8b5cf6', '#ef4444'];
+      var parts = [];
+      function burst(ox, oy, dir) {
+        for (var k = 0; k < 55; k++) {
+          var ang = (dir > 0 ? -Math.PI * 0.34 : -Math.PI * 0.66) + (Math.random() - 0.5) * 0.95;
+          var spd = 7 + Math.random() * 11;
+          parts.push({
+            x: ox, y: oy,
+            vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 3,
+            w: 6 + Math.random() * 6, h: 4 + Math.random() * 4,
+            rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 0.25,
+            col: colors[k % colors.length], life: 1
+          });
+        }
+      }
+      burst(cv.width * 0.12, cv.height * 0.90, 1);
+      burst(cv.width * 0.88, cv.height * 0.90, -1);
+      var start = Date.now();
+      function frame() {
+        var elapsed = Date.now() - start;
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        var alive = false;
+        for (var k = 0; k < parts.length; k++) {
+          var p = parts[k];
+          p.vy += 0.24;
+          p.vx *= 0.985;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vr;
+          if (elapsed > 2100) p.life = Math.max(0, 1 - (elapsed - 2100) / 1000);
+          if (p.life > 0 && p.y < cv.height + 40) {
+            alive = true;
+            ctx.save();
+            ctx.globalAlpha = p.life;
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.fillStyle = p.col;
+            ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+            ctx.restore();
+          }
+        }
+        if (alive && elapsed < 3200) requestAnimationFrame(frame);
+        else cv.remove();
+      }
+      requestAnimationFrame(frame);
+    }
+
     /* ---- completion-actions card (content-adjacent, not stranded at the bottom) ---- */
     function showCompleteActions() {
       var step = steps[total - 1];
       if (!step || step.querySelector('.lm-complete-actions')) return;
       nurtureCeremony(step);
+      var stars = computeStars();
+      state.stars = Math.max(state.stars || 0, stars);
+      save();
+      launchCelebration();
+
+      var starSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4l2.9 6.1 6.7.9-4.9 4.7 1.2 6.6L12 17.6 6.1 20.7l1.2-6.6-4.9-4.7 6.7-.9z"/></svg>';
+      var starRow = [1, 2, 3].map(function (n) {
+        return '<span class="lm-star' + (n <= stars ? ' lit' : '') + '" style="--d:' + (n * 140) + 'ms">' + starSvg + '</span>';
+      }).join('');
+      var headline = stars === 3 ? '3 / 3 Stars - Crisp Mastery!'
+        : (stars === 2 ? '2 / 3 Stars - Solid Run!' : '1 / 3 Stars - Lesson Complete!');
+      var sub = stars === 3
+        ? 'Finished within ' + targetMinutes + ' min with sharp accuracy.'
+        : 'Finish within ' + targetMinutes + ' min with at most 1 miss and 1 hint for all 3 stars.';
+
       var prog = '';
       if (railCourse && railCourse.lessons) {
         var st = courseState(), done = st.completed || {};
@@ -1628,14 +2161,86 @@
       var primary = nextHref
         ? '<a class="lm-ca-next" href="' + esc(nextHref) + '">Next lesson &rarr;</a>'
         : '<a class="lm-ca-next" href="' + esc(exitTarget()) + '">Finish &check;</a>';
+
+      var faces = [
+        { v: 1, icon: '&#128543;', label: 'Confusing' },
+        { v: 2, icon: '&#128533;', label: 'Tricky' },
+        { v: 3, icon: '&#128528;', label: 'Okay' },
+        { v: 4, icon: '&#128578;', label: 'Clear' },
+        { v: 5, icon: '&#129321;', label: 'Loved it' }
+      ];
+      var savedFb = state.feedback || null;
+      var facesHtml = faces.map(function (f) {
+        var on = savedFb && savedFb.rating === f.v ? ' on' : '';
+        return '<button type="button" class="lm-fb-face' + on + '" data-rating="' + f.v + '" aria-label="' + f.label + '">' +
+          '<span class="lm-fb-em">' + f.icon + '</span><span class="lm-fb-lbl">' + f.label + '</span></button>';
+      }).join('');
+
       var card = document.createElement('div');
       card.className = 'lm-complete-actions';
-      card.innerHTML = prog + '<div class="lm-ca-btns">' + primary +
-        '<button type="button" class="lm-ca-review">Review this lesson</button>' +
-        '<a class="lm-ca-back" href="' + esc(exitTarget()) + '">&larr; ' + esc(exitLabel()) + '</a></div>';
+      card.innerHTML =
+        '<div class="lm-stars-card">' +
+          '<div class="lm-stars-row" aria-label="' + stars + ' out of 3 stars">' + starRow + '</div>' +
+          '<div class="lm-stars-head">' + esc(headline) + '</div>' +
+          '<div class="lm-stars-sub">' + esc(sub) + '</div>' +
+          '<div class="lm-stars-stats">' +
+            '<span class="lm-stat"><b>' + fmtTime(state.elapsed_s) + '</b>Time</span>' +
+            '<span class="lm-stat"><b>' + (state.wrong || 0) + '</b>Misses</span>' +
+            '<span class="lm-stat"><b>' + (state.hints || 0) + '</b>Hints</span>' +
+          '</div>' +
+        '</div>' +
+        prog +
+        '<div class="lm-ca-btns">' + primary +
+          '<button type="button" class="lm-ca-replay">Replay for 3 stars</button>' +
+          '<button type="button" class="lm-ca-review">Review steps</button>' +
+          '<a class="lm-ca-back" href="' + esc(exitTarget()) + '">&larr; ' + esc(exitLabel()) + '</a>' +
+        '</div>' +
+        '<div class="lm-fb-card">' +
+          '<div class="lm-fb-title">How clear was this lesson?</div>' +
+          '<div class="lm-fb-row">' + facesHtml + '</div>' +
+          '<div class="lm-fb-note-wrap"' + (savedFb ? '' : ' hidden') + '>' +
+            '<input type="text" class="lm-fb-note" maxlength="160" placeholder="Optional 1-line note (what clicked or felt unclear?)" value="' + esc((savedFb && savedFb.note) || '') + '">' +
+            '<button type="button" class="lm-fb-send">' + (savedFb && savedFb.sent ? 'Saved' : 'Send feedback') + '</button>' +
+          '</div>' +
+          '<div class="lm-fb-thanks"' + (savedFb && savedFb.sent ? '' : ' hidden') + '>Thank you! Your feedback helps sharpen every lesson.</div>' +
+        '</div>';
       step.appendChild(card);
+
       var rv = card.querySelector('.lm-ca-review');
       if (rv) rv.addEventListener('click', function () { i = 0; render(); });
+      var rp = card.querySelector('.lm-ca-replay');
+      if (rp) rp.addEventListener('click', function () {
+        try { localStorage.removeItem(RESUME_KEY); } catch (e) {}
+        location.reload();
+      });
+
+      var pickedRating = savedFb ? savedFb.rating : 0;
+      var faceBtns = Array.prototype.slice.call(card.querySelectorAll('.lm-fb-face'));
+      var noteWrap = card.querySelector('.lm-fb-note-wrap');
+      var noteInp = card.querySelector('.lm-fb-note');
+      var sendBtn = card.querySelector('.lm-fb-send');
+      var thanks = card.querySelector('.lm-fb-thanks');
+      faceBtns.forEach(function (fbBtn) {
+        fbBtn.addEventListener('click', function () {
+          pickedRating = parseInt(fbBtn.getAttribute('data-rating'), 10);
+          faceBtns.forEach(function (b) { b.classList.toggle('on', b === fbBtn); });
+          if (noteWrap) noteWrap.hidden = false;
+          state.feedback = { rating: pickedRating, note: (noteInp && noteInp.value) || '', sent: false };
+          save();
+          if (sendBtn) sendBtn.textContent = 'Send feedback';
+        });
+      });
+      if (sendBtn) sendBtn.addEventListener('click', function () {
+        if (!pickedRating) return;
+        var note = (noteInp && noteInp.value || '').trim();
+        state.feedback = { rating: pickedRating, note: note, sent: true };
+        save();
+        try { rsSignal('lesson_feedback', curSlug + ':' + pickedRating + (note ? ':' + note.slice(0, 80) : '')); } catch (e) {}
+        try { if (typeof gtag === 'function') gtag('event', 'lesson_feedback', { lesson: curSlug, rating: pickedRating, stars: stars }); } catch (e) {}
+        sendBtn.textContent = 'Saved';
+        if (thanks) thanks.hidden = false;
+      });
+
       completionOffer(card);
       certClaimPrompt(card);
     }
@@ -1746,6 +2351,15 @@
       document.addEventListener('auth-hydrated', function () { if (winShelf) winRender(); });
       setTimeout(function () { if (winShelf) winRender(); }, 1200);
     }
+
+    // Live timer: ticks once per second while lesson is active and tab is visible.
+    setInterval(function () {
+      if (document.hidden || locked || accountLocked || i >= total - 1) return;
+      state.elapsed_s = (state.elapsed_s || 0) + 1;
+      if (timerEl) timerEl.textContent = fmtTime(state.elapsed_s);
+      timerTicks += 1;
+      if (timerTicks % 5 === 0) save();
+    }, 1000);
 
     // If resuming into a locked region, clamp to the preview.
     if (locked && i >= PREVIEW_STEPS) i = PREVIEW_STEPS - 1;
