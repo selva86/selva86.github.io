@@ -20,19 +20,17 @@ course_prev: "The-Four-Distributions-Inference-Runs-On.html"
 === step === cover
 ## Binomial and Poisson Distributions
 
-Today let's understand two of the most common ways to count outcomes in data: the binomial and the Poisson.
+Suppose you run Lindero, a small online store, and you track two counts every hour. At checkout, 20 customers reach the payment page, and some of them buy. In the support inbox, emails arrive through the day with no cap on how many can land in an hour.
 
-Let's say you run Lindero, a small online store. Two things happen there every hour that you might want to count. At checkout, 20 customers reach the payment page, and some of them buy. In the support inbox, emails arrive through the day, with no cap on how many can land in an hour.
+Both are counts, yet they behave differently enough that using the wrong model gives the wrong probabilities.
 
-Both are counts, but they behave differently. If you mix them up, you use the wrong formula and get the wrong answer.
-
-The chart below shows what a count distribution generally looks like. The bars are what happened, and the line is what a model expects.
+A count distribution puts observed data next to a model: grey bars show how often each count actually occurred, and the line shows what a probability model predicts.
 
 ::widget count-dist {}
 
-Checkout has a fixed number of chances to buy every hour, 20 of them. The inbox has no such limit, so zero emails and fifty are both possible. The checkout count is called binomial. The inbox count is called Poisson.
+Checkout gives you a fixed number of chances to buy, 20 every hour. The inbox has no ceiling at all, so zero emails and fifty emails are both possible. A count out of a fixed number of trials is called a binomial. An open-ended count with no upper cap is called a Poisson.
 
-Compare the two distributions for Lindero side by side.
+Run the code below to put Lindero's two counters side by side.
 
 ```r
 # A first look at Lindero's two counters: checkout and the support inbox
@@ -44,25 +42,25 @@ barplot(dpois(0:12, lambda), names.arg = 0:12, col = "darkorange",
         main = "Inbox: emails per hour", xlab = "emails", ylab = "probability")
 ```
 
-Press Run and look at the two charts. The left one stops dead at 20, because checkout cannot produce more buyers than it had visitors. The right one is cut off at 12, but the inbox count can go higher, because nothing in the inbox says it has to stop there. Checkout has a hard stop and the inbox has none, and that is why they need two different distributions.
+Look at the right edge of each chart. The checkout chart ends at 20 because checkout cannot produce more buyers than it had visitors. The inbox chart is drawn out to 12, but the possible email counts keep going past 12 because nothing caps how many messages can arrive. That boundary, a hard cap versus no cap at all, is why checkout and the inbox need different distributions.
 
 === step === concept
 ## A trial with a fixed count: the binomial setup
 
-Start with checkout, the fixed count side of Lindero's business.
+Start with checkout, where the number of chances to buy is fixed ahead of time.
 
-Every hour, exactly 20 customers reach the checkout page. That number is fixed before the hour starts, so it does not depend on how many of them end up buying. Each of those 20 customers either buys or does not: two outcomes and nothing in between. Lindero's historical conversion rate puts each customer's probability of buying at 0.3, independent of what the customer before them did.
+Every hour, exactly 20 customers reach Lindero's checkout page. That total is set before the hour begins and does not change based on how many people buy. Each of those 20 visitors has only two possible results: buy or leave without buying. From past data, each visitor buys with probability 0.3, and one visitor's choice has no effect on the next visitor.
 
-Put those three facts together and you get the four conditions a binomial distribution needs:
+Those details give you all four conditions for a binomial distribution:
 
 - A fixed number of trials, n. Here n = 20.
-- Each trial has exactly two outcomes: buy, or do not buy.
-- Each trial carries the same probability of success, p. Here p = 0.3.
-- The trials are independent, so one customer's decision does not change the next customer's odds.
+- Exactly two outcomes on each trial: buy, or do not buy.
+- The same probability of success, p, on every trial. Here p = 0.3.
+- Independent trials, so one customer's decision does not change the next customer's probability of buying.
 
-Call the count of successes X. When all four conditions hold, X follows a binomial distribution, written `X ~ Binomial(20, 0.3)`.
+When all four conditions hold, the count of successes, X, follows a binomial distribution. In shorthand, you write `X ~ Binomial(20, 0.3)`, listing the trial count first and the success probability second.
 
-Plot every possible value of X at once and you get the full shape of that distribution.
+Plot the probability of every possible count of buyers to see the full distribution.
 
 ```r
 # Plot every possible count of buyers out of 20 checkouts, each with its probability
@@ -75,16 +73,16 @@ barplot(prob_buyers, names.arg = buyers, col = "steelblue",
         main = "Binomial(20, 0.3): buyers per hour at Lindero's checkout")
 ```
 
-That chart is the binomial distribution for Lindero's checkout. It peaks around 6 buyers, tapers off on both sides, and never goes past 20, because 20 is as many buyers as that hour can produce.
+The bars peak around 6 buyers, taper off on both sides, and stop at 20, the most buyers that 20 visitors can produce.
 
 === step === concept
 ## dbinom(): the exact probability of one count
 
-The chart you just built holds 21 separate numbers: one probability for each possible count of buyers, from 0 to 20.
+That chart displays 21 separate probabilities, one for each possible buyer count from 0 to 20.
 
-R gives you each of those numbers directly. `dbinom(x, n, p)` returns the probability of getting exactly x successes out of n trials, each with probability p.
+In R, `dbinom(x, n, p)` computes any one of those probabilities directly: the chance of getting exactly x successes in n trials when each trial succeeds with probability p.
 
-Ask `dbinom()` for the chance that exactly 6 of Lindero's 20 customers buy, and see where that bar sits on the same chart.
+Ask R for the probability that exactly 6 of Lindero's 20 customers buy and highlight that bar on the chart.
 
 ```r
 # Highlight the exactly-6-buyers bar on the same chart, and read its probability
@@ -103,7 +101,9 @@ p_exactly_6
 
 So there is about a 19.2% chance that exactly 6 of the 20 customers buy in a given hour. Not the single most likely count, but close to it, which is why that bar sits right near the peak.
 
-X can only take 21 values, 0 through 20, and one of those 21 outcomes is guaranteed to happen every hour. So add up all 21 probabilities and confirm they total exactly 1.
+Because X can only take 21 values, 0 through 20, one of those 21 outcomes has to occur every hour.
+
+Add all 21 probabilities to check that they sum to 1.
 
 ```r
 # Add up every possible count's probability and confirm it totals 1
@@ -112,24 +112,24 @@ total_prob
 #> [1] 1
 ```
 
-They do. Run this check whenever you build a probability distribution: the probabilities of all the values it can take have to add up to 1.
+That gives you a useful check for any probability distribution: the probabilities of all possible outcomes have to add up to 1.
 
 You can also see the 0.1916 figure build up empirically instead of from the formula.
 
-Simulate 20 independent checkout visits many times, each buying with probability 0.3, and watch how often 6 or more of them buy.
+Simulate 20 independent checkout visits many times, each with a 0.3 chance of buying, and watch how often 6 or more customers buy.
 
 ::widget luck-simulator {"trials": 20, "p": 0.3, "observed": 6, "unit": "buyers"}
 
-Run it a few thousand times and the share reaching 6 or more buyers should settle in close to 58.4%, the same number you get by adding up `dbinom(6:20, n, p)`, every probability from 6 buyers up to 20.
+After a few thousand runs, the share of hours with 6 or more buyers settles near 58.4%, matching the sum of `dbinom(6:20, n, p)` from 6 buyers up to 20.
 
 === step === concept
 ## The mean and variance of a binomial
 
-On the chart, the bars pile up highest somewhere around 6 buyers. Is 6 exactly right, or just close?
+On the checkout chart, the bars pile up around 6 buyers. You can check whether 6 is the exact long-run average or only close to it.
 
-For a binomial distribution, the expected number of successes is the number of trials times the probability of success, n times p.
+For a binomial distribution, the expected number of successes is the number of trials times the probability of success, n times p, because each trial contributes a probability p to the total.
 
-Compute n times p for Lindero's checkout.
+Compute that average for Lindero's checkout.
 
 ```r
 # Compute the expected number of buyers two ways
@@ -141,7 +141,7 @@ mean_formula
 #> [1] 6
 ```
 
-Exactly 6. You can also reach that number the long way: weight every possible count by its probability and add up the results, just as you would to compute the mean of any distribution.
+The shortcut gives 6. You can also compute the same expected value the long way, by multiplying every possible count by its probability and summing the results, just as you would for any distribution.
 
 ```r
 # Compute the same expected count by weighting every value by its own probability
@@ -150,9 +150,9 @@ mean_weighted
 #> [1] 6
 ```
 
-Both routes give 6, because n times p is a shortcut for that weighted sum.
+Both methods give 6 because n times p is an exact shortcut for that probability-weighted sum.
 
-The variance measures the spread around that mean, and it has a formula too: n times p times (1 minus p).
+The spread around that average has a short formula too. The variance multiplies the expected count, n times p, by the chance of not buying, (1 minus p).
 
 ```r
 # Compute the variance of the number of buyers out of 20
@@ -161,29 +161,29 @@ variance
 #> [1] 4.2
 ```
 
-So Lindero's checkout averages 6 buyers an hour, with a variance of 4.2. Those two numbers, `n * p` and `n * p * (1 - p)`, are everything you need to describe a binomial's centre and spread. The Poisson needs something simpler still.
+Lindero's checkout averages 6 buyers an hour with a variance of 4.2. Those two formulas, `n * p` and `n * p * (1 - p)`, describe a binomial's centre and spread, and they produce two separate numbers.
 
 === step === quiz
 ## Quick check: binomial or not?
 
-Before you move on to the Poisson count in the inbox, test yourself on the four binomial conditions. Which of these describes a binomial setup?
+Test the four binomial conditions on four scenarios from Lindero. Which one is a genuine binomial setup?
 
 ::quiz {"correct": 1, "gate": true, "difficulty": "beginner"}
-- Lindero's checkout, the way it runs every hour: 20 customers reach the checkout page, and each one independently buys with the same 0.3 probability, whatever the customers before them did. ::ok Right. All four conditions hold: n = 20 is fixed before the hour starts, every visit ends in a purchase or no purchase, each customer buys with the same 0.3 probability, and no customer changes what another one does. That makes the count Binomial(20, 0.3).
+- Lindero's checkout, the way it runs every hour: 20 customers reach the checkout page, and each one independently buys with the same 0.3 probability, whatever the customers before them did. ::ok Right. All four conditions hold: n = 20 is fixed before the hour starts, every visit ends in buy or does not buy, each one carries the same 0.3 probability, and one customer's decision never changes another's. That is exactly Binomial(20, 0.3).
 - Lindero's support inbox over a full day, where the number of emails that arrive has no upper limit, anywhere from zero to fifty or more. ::no
 - Pulling 5 customer reviews without replacement from a folder of 20 reviews, 6 of which are five-star, and counting how many five-star reviews come out. ::no
-- Asking the 8 people on Lindero's support team, sitting together in one meeting, whether they back a new response-time target, right after the team lead says which way they are leaning. ::no Only the checkout setup at Lindero meets all four conditions. The inbox count has no fixed n, while checkout always has one. Pulling reviews without replacement changes the odds of a five-star review on every draw, because the folder shrinks and its mix changes, unlike the constant 0.3 at checkout. Asking a team that just heard the opinion of the team lead breaks independence, because one answer can shift another, which never happens with customers at checkout. A binomial needs all four conditions at once: a fixed n, two outcomes per trial, one constant probability, and trials that do not influence each other.
+- Asking the 8 people on Lindero's support team, sitting together in one meeting, whether they back a new response-time target, right after the team lead says which way they are leaning. ::no Each of the other three options breaks one of the four binomial conditions. The inbox count has no fixed n. Pulling reviews without replacement changes the probability of a five-star review after every draw because the remaining folder shrinks and its mix shifts, unlike checkout's constant 0.3. Asking a team right after the lead speaks breaks independence because one person's answer can sway the rest. Only Lindero's checkout keeps all four conditions at once: a fixed n, two outcomes per trial, one constant probability, and independent trials.
 
 === step === concept
 ## A count with no fixed ceiling: the Poisson setup
 
-Now turn to Lindero's support inbox.
+Now look at Lindero's support inbox.
 
-The inbox has no n. No fixed number of emails was ever going to arrive this hour. You could get zero emails or fifty, because the inbox has no built-in ceiling, unlike checkout, where 20 visitors capped the buyer count.
+Unlike checkout, there is no fixed n here. Nobody sets a cap on how many emails can arrive in an hour. Zero emails can land, and so can fifty; there is no built-in ceiling the way 20 checkout visitors capped the buyer count.
 
-Lindero does know the average rate from history: 4 emails land in the inbox per hour. This kind of count needs only that one number, called lambda. A count follows a Poisson distribution when it has no fixed ceiling, its arrivals come at a steady average rate, and each arrival does not depend on the others. For the inbox, you write `Y ~ Poisson(4)`, where Y is the number of emails in an hour and lambda = 4 is the average rate.
+What Lindero does know from past logs is the average rate: 4 emails per hour. That single rate, called lambda, is the only parameter this distribution needs. When events have no fixed upper limit, occur at a steady average rate, and arrive independently of one another, their count follows a Poisson distribution, written `Y ~ Poisson(4)`. Here Y is the number of emails in an hour and lambda = 4 is the average hourly rate.
 
-Plot every possible value of Y and you get its shape too.
+Plot the first batch of probabilities to see the shape of that distribution.
 
 ```r
 # Plot every possible count of emails in an hour, each with its probability
@@ -195,14 +195,14 @@ barplot(prob_emails, names.arg = emails, col = "darkorange",
         main = "Poisson(4): emails per hour at Lindero's support inbox")
 ```
 
-The chart shows the Poisson distribution for Lindero's inbox. It peaks around 4 emails, which makes sense since that is the average rate, and it tapers off from there. The binomial chart stopped at 20, but this distribution does not stop anywhere. The chart ends at 12 only because the bars past that point get too small to see, not because 13 emails is impossible.
+The bars peak around 4 emails, matching the average rate, and taper off to the right. Unlike the binomial chart that ended at 20, this distribution has no hard stop. The plot stops at 12 only because the bars past that point are too short to see, not because 13 emails is impossible.
 
 === step === concept
 ## dpois(): the exact probability of one count, with no ceiling
 
-Just like `dbinom()` gave you one exact probability out of a binomial, `dpois(x, lambda)` gives you one exact probability out of a Poisson.
+Just as `dbinom()` returns the probability of one exact binomial count, `dpois(x, lambda)` returns the probability of seeing exactly x events from a Poisson distribution with average rate lambda.
 
-Ask `dpois()` for the chance of exactly 4 emails, right at the average.
+Compute the probability of getting exactly 4 emails, right at the hourly average.
 
 ```r
 # Highlight the exactly-4 and exactly-0 bars, and read their probabilities
@@ -218,9 +218,9 @@ p_exactly_4
 #> [1] 0.1954
 ```
 
-About 19.5%. Even though 4 is the average, it is still just one of many possible counts, so its probability is nowhere near certain.
+That comes to about 19.5%. Even though 4 is the average, the probability is spread across many possible counts, so hitting the average on the nose is still far from certain.
 
-Now ask for the other end: a quiet hour with zero emails.
+Now check the quiet end: an hour with zero emails.
 
 ```r
 # Compute the chance of a totally quiet hour, zero emails
@@ -229,20 +229,20 @@ p_zero
 #> [1] 0.0183
 ```
 
-About 1.8%. An hour with zero emails is rare but not impossible: it happens roughly once every 55 hours.
+That probability is about 1.8%, rare enough to happen roughly once every 55 hours.
 
-`dbinom(x, 20, 0.3)` could never be asked about x = 21, because there is no 21st customer to buy. `dpois()` has no such wall: `dpois(50, 4)` and `dpois(100, 4)` both hand back a tiny but real probability. The possible counts for a Poisson run 0, 1, 2, 3, and onward forever, even as the probability keeps shrinking toward 0 the further out you go.
+Notice how `dpois()` differs from `dbinom()` at large counts. For `dbinom(x, 20, 0.3)`, asking about x = 21 returns zero because there is no 21st customer to buy. By contrast, `dpois()` has no upper wall: `dpois(50, 4)` and `dpois(100, 4)` both return a tiny positive probability. A Poisson count can take 0, 1, 2, 3, and every whole number upward, with the probabilities shrinking toward 0 as the count grows.
 
 === step === concept
 ## The mean and variance of a Poisson
 
-Earlier you worked out the binomial's mean and variance with two separate formulas, `n * p` for the centre and `n * p * (1 - p)` for the spread. The Poisson works differently.
+For a binomial, you needed two separate formulas: `n * p` for the centre and `n * p * (1 - p)` for the spread. A Poisson needs only one number.
 
-The mean of a Poisson is just lambda. For Lindero's inbox, that is 4 emails an hour, and you have nothing to compute because lambda already is the average.
+Its mean is lambda. For Lindero's inbox, that is 4 emails an hour, because lambda already is the average rate.
 
-The variance is the part that is easy to miss: it is also lambda, the same number, 4.
+Its variance is also lambda, so the same number, 4, sets both the centre and the spread.
 
-Check both the way you checked the binomial's mean, by weighting every possible count by its probability.
+Verify both values the way you checked the binomial mean, by weighting counts by their probabilities and summing.
 
 ```r
 # Compute the Poisson's mean and variance by weighting every count by its probability
@@ -256,20 +256,20 @@ var_pois
 #> [1] 4
 ```
 
-Both come out to 4. One number, lambda, sets the centre and the spread of the whole distribution. A variance that always equals the mean is called equidispersion, meaning equal dispersion. Equidispersion is a specific claim about the Poisson that you can check, not a coincidence in Lindero's inbox.
+Both sums come out to 4. Having the variance equal the mean is called equidispersion (literally, equal dispersion). That rule holds for every Poisson distribution, which means comparing a dataset's variance to its mean gives you a direct check on whether a Poisson model fits.
 
 === step === concept
 ## Why the Poisson is the binomial's large-n, small-p limit
 
-The binomial needs a fixed n and the Poisson does not, so how can the two be related?
+A binomial needs a fixed n and a Poisson does not, so how are the two connected?
 
-They are related, and one trick shows how. Take Lindero's inbox, averaging 4 emails an hour, and carve that hour into 3600 one-second slots. In any given second, at most one email can plausibly land, so call each second a trial: an email arrives, or it does not.
+Slice Lindero's hour, which averages 4 emails, into 3600 one-second slots. In any single second, at most one email plausibly arrives, so treat each second as a trial with two outcomes: an email arrives, or none does.
 
-That gives you a fixed n of 3600 trials. With 4 emails an hour on average, spread evenly across 3600 seconds, the chance of an email in any one second is tiny: `p = 4 / 3600`.
+Now you have a fixed n of 3600 trials. With 4 emails arriving per hour on average across 3600 seconds, the probability of an email in any single second is tiny: `p = 4 / 3600`.
 
-You now have a binomial, Binomial(3600, 4/3600), built from the same inbox.
+That turns the same inbox into a binomial distribution, Binomial(3600, 4/3600).
 
-Compare the binomial probabilities to the Poisson(4) you already built, count by count.
+Compare its probabilities to Poisson(4), count by count.
 
 ```r
 # Compare the fine-grained binomial to the Poisson across k = 0 to 8
@@ -304,16 +304,16 @@ print(comparison, row.names = FALSE)
 #>  8  0.02974 0.02977
 ```
 
-In the k = 4 row, the fine-grained binomial gives 0.19548 and the Poisson gives 0.19537, a gap of only about 0.0001. Every row from 0 to 8 lines up the same way, with each pair agreeing to within roughly 0.0002, and the two curves on the chart sit almost on top of each other.
+Look at the k = 4 row: 0.19548 for the fine-grained binomial versus 0.19537 for the Poisson, a difference of about 0.0001. Every row from 0 to 8 matches within roughly 0.0002, and the two curves on the plot nearly overlap.
 
-That match is not a coincidence, and it is not specific to 3600 seconds. Let n grow and p shrink together while their product `n * p` stays pinned at lambda. The binomial's variance, `n * p * (1 - p)`, then keeps getting closer to its mean, `n * p`. Once p is small enough, (1 - p) sits so close to 1 that `n * p * (1 - p)` is practically the same number as `n * p`. A variance equal to the mean is equidispersion, the property you checked for the Poisson.
+The algebra behind the variance shows why this happens for any fine split, whether you choose 3600 seconds or even smaller slices. As n grows and p shrinks while keeping their product `n * p` fixed at lambda, the factor (1 - p) in the binomial variance `n * p * (1 - p)` approaches 1. Once p is tiny, `n * p * (1 - p)` is virtually indistinguishable from the mean `n * p`, which reproduces the Poisson's equidispersion from the previous step.
 
-So the Poisson is not a separate idea bolted onto the binomial. A binomial turns into a Poisson once n grows large enough and p shrinks small enough that counting individual trials stops being the point, and only the average rate is left.
+In short, a Poisson is what a binomial becomes when n grows huge and p shrinks so small that individual trials fade into the background, leaving only the average rate.
 
 === step === widget
 ## When variance stops matching the mean: overdispersion
 
-Equidispersion, variance equal to mean, sounded like a clean rule two steps back. Real data is not always so polite.
+Equidispersion, variance equal to mean, holds cleanly for a theoretical Poisson. Real count data often breaks it.
 
 Here are 24 real hourly counts logged from Lindero's support inbox.
 
@@ -329,9 +329,9 @@ sample_var
 #> [1] 6.983696
 ```
 
-The mean, 4.875 emails an hour, is close enough to the lambda = 4 you have used for Lindero's inbox. But the variance, 6.98, is nowhere close to the mean. If these counts truly were Poisson, their variance would have to equal 4.875, the same number as their mean, just as you checked for the Poisson.
+The mean, 4.875 emails an hour, sits reasonably close to the lambda = 4 rate used earlier. The variance, 6.98, does not match the mean at all. For counts drawn from a true Poisson, you would expect the variance to sit close to the mean of 4.875, matching the equidispersion rule from two steps back.
 
-Divide the variance by the mean to see how large that gap is.
+Compute the ratio of variance to mean to measure the gap.
 
 ```r
 # Express the variance as a multiple of the mean
@@ -340,34 +340,34 @@ dispersion_ratio
 #> [1] 1.43
 ```
 
-The variance is 1.43 times the mean. This extra spread, more than a Poisson allows, is called overdispersion. Lindero's actual hourly counts are noisier than the clean lambda = 4 picture suggested. Emails probably do not trickle in at one steady rate every hour: some hours are quiet mornings, and others catch a burst of complaints all at once.
+The variance runs 1.43 times the mean. When a dataset's variance exceeds its mean like this, it is called overdispersion: more spread than a Poisson model allows. Lindero's actual hourly counts vary more than a steady lambda = 4 process would predict, likely because quiet mornings alternate with bursts of complaints instead of emails arriving at one constant rate all day.
 
-Treat equidispersion as a claim to check, not a formula to assume. Test it against your data before you trust a Poisson model at all.
+Equidispersion is therefore a diagnostic check: before trusting a Poisson model on real counts, compare the sample variance to the sample mean.
 
-The widget below runs the same check on a different, simulated support inbox.
+Try the same check on a different, simulated support inbox.
 
 ::widget count-dist {}
 
-On the Poisson tab, the orange line is what a Poisson model expects at each count, and the grey bars are what that inbox actually produced. The bars run taller at zero and longer in the tail than the orange line predicts. That is the same overdispersion pattern you saw in Lindero's real 24 hours, here in a different inbox.
+On the Poisson tab, the orange line shows what a Poisson model expects at each count, and the grey bars show what this simulated inbox produced. The bars rise higher at zero and stretch further into the right tail than the orange line predicts, another example of overdispersion where real counts spread wider than a Poisson allows, just like Lindero's 24 hours.
 
 === step === quiz
 ## Practice: pick the distribution, then its variance
 
-Test everything so far on one more scenario.
+One more scenario to test everything so far at once.
 
-Lindero opens a 30-minute daily live-chat window. Each day, roughly 40 chats come through that window, and each chat escalates to a manager independently with probability 0.05. Lindero logs how many chats get escalated. Which distribution does that daily escalation count follow, and does its variance have to equal its mean?
+Lindero opens a 30-minute daily live-chat window. Each day, roughly 40 chats come through that window, and Lindero logs how many get escalated to a manager, each escalating independently with probability 0.05. Which distribution does that daily escalation count follow, and does its variance have to equal its mean?
 
 ::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
 - This is a binomial: 40 is fixed before the window opens, and each of those 40 chats escalates independently with the same 0.05 probability. Its mean is `40 * 0.05` = 2 and its variance is `40 * 0.05 * 0.95` = 1.9, and those two do not have to match. ::ok Right. n = 40 is fixed, p = 0.05 is constant, and each chat's escalation is independent of the others, so this is Binomial(40, 0.05). Its mean is `40 * 0.05` = 2 and its variance is `40 * 0.05 * 0.95` = 1.9. The two do not match, and for a binomial they are not supposed to.
 - This is a Poisson, because an escalation is rare: with only a 0.05 chance per chat, most days will see very few, which is exactly the shape a Poisson produces. ::no
-- Whichever distribution this is, its variance has to equal its mean of 2, the way the Poisson's equidispersion worked out earlier. ::no This count is still a binomial with a fixed n = 40 and a constant p = 0.05, and its variance, `40 * 0.05 * 0.95` = 1.9, does not equal its mean, `40 * 0.05` = 2. A low probability per trial does not by itself make a count Poisson. The Poisson limit needs n to grow large and p to shrink toward 0 together, with n times p held fixed, and 40 trials is nowhere near that limit. Equidispersion, variance equal to mean, is a property of the Poisson, not a rule every count obeys.
+- Whichever distribution this is, its variance has to equal its mean of 2, the way the Poisson's equidispersion worked out earlier. ::no Neither of those is right. A low probability per trial does not by itself make a count Poisson: the Poisson limit shown earlier needed n growing large and p shrinking toward 0 together, with n times p held fixed, and 40 trials is nowhere near that limit. This is still a fixed n = 40, constant p = 0.05 binomial, and its variance, `40 * 0.05 * 0.95` = 1.9, does not equal its mean, `40 * 0.05` = 2. Equidispersion, variance equal to mean, is a property of the Poisson, not a rule every count obeys.
 
 === step === tryit
 ## Your turn: the chance of at least one email
 
-Lindero's inbox still runs at lambda = 4 emails an hour. What is the chance that at least one email arrives in a given hour? You already computed the piece you need: `dpois(0, lambda)`, the chance of a quiet hour with zero emails.
+Lindero's inbox still averages lambda = 4 emails an hour. What is the probability that at least one email arrives in an hour? You already computed the missing piece earlier: `dpois(0, lambda)`, the probability of a quiet hour with zero emails.
 
-"At least one" is everything except a quiet hour, so subtract that quiet-hour chance from 1.
+Because every outcome other than zero counts as at least one email, subtract that quiet-hour probability from 1.
 
 ```r
 # lambda is still 4, Lindero's inbox average emails per hour.
@@ -375,7 +375,7 @@ Lindero's inbox still runs at lambda = 4 emails an hour. What is the chance that
 # zero emails, using dpois(0, lambda).
 # One line. Press Check when you have it.
 ```
-::check {"regex": "1\\s*-\\s*dpois[(]\\s*0\\s*,\\s*(lambda|4)\\s*[)]", "gate": true, "difficulty": "beginner", "ok": "Right: about 0.9817. At an average of 4 emails an hour, an hour with zero emails is rare, so at least one email is close to a sure thing.", "no": "Subtract the quiet-hour probability from 1: `1 - dpois(0, lambda)`."}
+::check {"regex": "1\\s*-\\s*dpois[(]\\s*0\\s*,\\s*(lambda|4)\\s*[)]", "gate": true, "difficulty": "beginner", "ok": "Right: about 0.9817. In an inbox averaging 4 emails an hour, a totally quiet hour is rare, so at least one email is close to a sure thing.", "no": "Write the quiet-hour probability from a few steps back, subtracted from 1: `1 - dpois(0, lambda)`."}
 ::solution
 ```r
 # At least one email arrives whenever "zero emails" does not happen
@@ -384,7 +384,7 @@ p_at_least_one
 #> [1] 0.9817
 ```
 
-So about 98.2% of hours see at least one email. Hours with zero emails are the rare exception, matching the `dpois(0, lambda)` = 0.0183 chance you found earlier.
+About 98.2% of hours see at least one email, the complement of the `dpois(0, lambda)` = 0.0183 probability of a quiet hour.
 
 === step === concept
 ::prose-only the sources are text, not a visual
@@ -399,12 +399,8 @@ So about 98.2% of hours see at least one email. Hours with zero emails are the r
 === step === complete
 ## Reading a count before you model it
 
-Checkout gave you a binomial, with a fixed n and a constant p. It has two separate formulas, `n * p` for the mean and `n * p * (1 - p)` for the variance, and the two never have to agree with each other.
+Lindero's two counters capture the split between binomial and Poisson counts. Checkout gave you a binomial: a fixed n, a constant p, and separate formulas for the mean (`n * p`) and variance (`n * p * (1 - p)`). The support inbox gave you a Poisson: no fixed ceiling and one rate, lambda, setting both the mean and the variance through equidispersion. Splitting that inbox into 3600 one-second slots showed how the two connect: a Poisson is what a binomial approaches when n grows large and p shrinks small while `n * p` stays at a steady rate.
 
-The support inbox gave you a Poisson, with no fixed ceiling and one number, lambda, covering both the mean and the variance. That property is called equidispersion.
+Two practical checks guide your choice on new data. First, ask whether you are counting successes out of a fixed n with constant p, or open-ended events arriving at a steady rate. Second, whenever you consider a Poisson model, compare the sample variance to the sample mean instead of assuming equidispersion, just as Lindero's 24 hourly counts revealed overdispersion with a variance of 6.98 and a mean of 4.875.
 
-You also split that same inbox into 3600 one-second slots, which showed that the Poisson is not a separate idea. A binomial becomes a Poisson once n grows large and p shrinks small enough that `n * p` settles on a steady rate.
-
-Use two tests from now on. First, ask whether the count has a fixed n and a constant p, which points to a binomial, or is open-ended at one steady rate, which points to a Poisson. Second, when you suspect a Poisson, check its equidispersion against real data instead of assuming it. Lindero's real 24 hours came back overdispersed, with a variance of 6.98 against a mean of 4.875.
-
-Both `dbinom()` and `dpois()` give you the exact probability of one count in one line, with no table in the back of a book. Keep one habit: before you reach for either formula, ask what kind of count you are looking at.
+In R, `dbinom()` and `dpois()` each compute the exact probability of a single count in one line, once you know which kind of count you have.
