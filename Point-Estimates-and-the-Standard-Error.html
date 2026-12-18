@@ -3,8 +3,8 @@
   <head>
     <title>Probability and Estimation Lesson 7: Point Estimates and Standard Errors</title>
     <meta charset="utf-8">
-    <meta name="Description" content="Score two competing estimators of a rate by bias, variance and mean squared error, then see why a standard error shrinks more slowly as the sample grows.">
-    <meta name="Keywords" content="point estimate, estimator, bias, variance, mean squared error, standard error, Laplace's rule of succession, R">
+    <meta name="Description" content="Score competing point estimators by bias, variance, standard error, and MSE in R, and compute why halving your standard error takes four times as much data.">
+    <meta name="Keywords" content="point estimate, standard error, bias, variance, mean squared error, MSE, Laplace smoothing, sample size, R">
     <meta name="Distribution" content="Global">
     <meta name="Author" content="Selva Prabhakaran">
     <meta name="Robots" content="index, follow">
@@ -663,14 +663,14 @@
     </style>
     <!-- Open Graph -->
     <meta property="og:title" content="Probability and Estimation Lesson 7: Point Estimates and Standard Errors">
-    <meta property="og:description" content="Score two competing estimators of a rate by bias, variance and mean squared error, then see why a standard error shrinks more slowly as the sample grows.">
+    <meta property="og:description" content="Score competing point estimators by bias, variance, standard error, and MSE in R, and compute why halving your standard error takes four times as much data.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://r-statistics.co/Point-Estimates-and-the-Standard-Error.html">
     <meta property="og:site_name" content="r-statistics.co">
     <meta property="og:image" content="https://r-statistics.co/screenshots/og/Point-Estimates-and-the-Standard-Error.png">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Probability and Estimation Lesson 7: Point Estimates and Standard Errors">
-    <meta name="twitter:description" content="Score two competing estimators of a rate by bias, variance and mean squared error, then see why a standard error shrinks more slowly as the sample grows.">
+    <meta name="twitter:description" content="Score competing point estimators by bias, variance, standard error, and MSE in R, and compute why halving your standard error takes four times as much data.">
     <meta name="twitter:image" content="https://r-statistics.co/screenshots/og/Point-Estimates-and-the-Standard-Error.png">
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
@@ -678,7 +678,7 @@
       "@context": "https://schema.org",
       "@type": ["TechArticle", "LearningResource"],
       "headline": "Probability and Estimation Lesson 7: Point Estimates and Standard Errors",
-      "description": "Score two competing estimators of a rate by bias, variance and mean squared error, then see why a standard error shrinks more slowly as the sample grows.",
+      "description": "Score competing point estimators by bias, variance, standard error, and MSE in R, and compute why halving your standard error takes four times as much data.",
       "author": {"@type": "Person", "name": "Selva Prabhakaran", "url": "https://r-statistics.co/about/", "jobTitle": "Data Scientist"},
       "publisher": {"@type": "Organization", "name": "r-statistics.co", "url": "https://r-statistics.co/", "logo": {"@type": "ImageObject", "url": "https://r-statistics.co/icon-512.png"}},
       "url": "https://r-statistics.co/Point-Estimates-and-the-Standard-Error.html",
@@ -783,94 +783,133 @@
           <nav class="breadcrumb-nav" aria-label="Breadcrumb"><a href="/">Home</a> <span class="breadcrumb-sep">&rsaquo;</span> <span class="breadcrumb-current">Probability and Estimation Lesson 7: Point Estimates and Standard Errors</span></nav>
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="6" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Point Estimates and Standard Errors</h2>
 
-<p>A sample hands you a single number. You will compare two ways of turning sample data into an estimate, and measure how much you can trust that single number.</p>
+<img src="www/lesson-scenes/Point-Estimates-and-the-Standard-Error.svg" alt="Kraft heirloom seed packet, white tray with five green shoots, and wooden plant tag" class="lesson-scene-img">
 
-<p>Devi runs a small bakery testing a new sourdough loaf. She leaves free samples by the register and tracks who comes back to buy a loaf. Each bar below shows one of today's 20 tasters: 1 means the taster bought a loaf, and 0 means they only tried the sample.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":1,"y":0},{"x":2,"y":0},{"x":3,"y":0},{"x":4,"y":0},{"x":5,"y":0},{"x":6,"y":1},{"x":7,"y":0},{"x":8,"y":0},{"x":9,"y":1},{"x":10,"y":0},{"x":11,"y":0},{"x":12,"y":0},{"x":13,"y":1},{"x":14,"y":1},{"x":15,"y":1},{"x":16,"y":0},{"x":17,"y":0},{"x":18,"y":0},{"x":19,"y":0},{"x":20,"y":0}],"geoms":["bar"],"x":"taster","y":"bought","code":{"bar":"ggplot(tasters, aes(factor(taster), bought)) +\n  geom_col()"}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>5 of the 20 tasters bought a loaf today, a rate of 0.25. Can Devi count on that figure, or would a different group of 20 tasters tomorrow give a very different rate?</p>
+<p>A grower tests 5 heirloom tomato seeds on a damp tray to estimate the whole batch's sprouting rate. All 5 sprout.</p>
+
+<p>Should you print "100% germination" on the packet, or nudge that single number down?</p>
+
+<ul>
+
+<li>Compare two simple guessing rules: how far off they lean, how wildly they bounce, and their total miss.</li>
+
+<li>Find out how many more seeds it takes to cut your typical miss in half.</li>
+
+</ul>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>An estimate, an estimator, and the parameter they all describe</h2>
+<h2>Two Rules for Estimating a Rate</h2>
 
-<p>Devi's 0.25 from today's tasters illustrates three distinct ideas: a parameter, an estimator, and an estimate.</p>
+<p>A single number meant to estimate an unknown value is a <strong>point estimate</strong>. Suppose behind the scenes the batch's true sprout rate is <code>p = 0.80</code> (unknown to the grower) so we can compare both rules.</p>
 
-<p>The parameter is the fixed target you want to know: Devi's true buy rate, the share of tasters who would buy a loaf if she could offer samples to every customer she will ever see. In a real bakery, nobody observes that number directly. Because you will simulate her tasters in R to test competing rules, we fix that true rate at 0.30.</p>
+<p>The formula that turns your sample into that guess is an <strong>estimator</strong>. For <code>k</code> sprouts out of <code>n = 5</code> seeds, compare two rules:</p>
 
-<p>Keep that true rate in mind: you will score each rule by how close its answers get to it and how much they move from sample to sample.</p>
+<ul>
 
-<p>The estimator is the rule itself: count how many sampled tasters bought a loaf, then divide by the sample size. Written as x over n and called phat, pronounced "p hat", the same rule works on any sample Devi could draw, not just today's 20.</p>
+<li><strong>Raw rate</strong> (<code>raw</code>): <code>k / n</code>, the plain share that sprouted.</li>
 
-<p>The estimate is the single number the rule returns once you plug in one sample's data. Applying phat to today's 20 tasters gives 5 over 20, or 0.25. Draw a different sample tomorrow and the estimate can change, while the estimator and the parameter stay the same.</p>
+<li><strong>Add-1 smoothing</strong> (<code>add1</code>): <code>(k + 1) / (n + 2)</code>, also called Laplace smoothing. Pretend you saw one extra sprout and one extra failure before dividing.</li>
+
+</ul>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Sprouts (<code>k</code> of 5)</th>
+<th><code>raw = k / 5</code></th>
+<th><code>add1 = (k + 1) / 7</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2</td>
+<td>0.40</td>
+<td>0.43</td>
+</tr>
+<tr>
+<td>3</td>
+<td>0.60</td>
+<td>0.57</td>
+</tr>
+<tr>
+<td>4</td>
+<td>0.80</td>
+<td>0.71</td>
+</tr>
+<tr>
+<td>5</td>
+<td>1.00</td>
+<td>0.86</td>
+</tr>
+</tbody>
+</table>
+
+<p>Notice how <code>add1</code> softens the jump to <code>1.00</code> when all 5 seeds happen to sprout.</p>
 </section>
 
-<section class="lesson-step" data-step="3" data-step-type="concept">
-<h2>A second way to estimate the same rate</h2>
+<section class="lesson-step" data-step="3" data-step-type="quiz" data-gate="1">
+<h2>Predict Which Rule Misses Less</h2>
 
-<p>phat is not the only rule you can apply to the same sample. A second option, Laplace's rule of succession, adds one buyer and one non-buyer to the count before dividing, giving x plus 1 over n plus 2. Treating every sample as if you already saw an even split of one buyer and one non-buyer pulls the estimate slightly toward 0.5, and that pull shrinks as the sample grows.</p>
+<p>Suppose the true sprout rate is <code>p = 0.80</code>. We simulate 10,000 tiny tests of <code>n = 5</code> seeds, comparing <code>raw = k / 5</code> against <code>add1 = (k + 1) / 7</code>.</p>
 
-<p>Compute both estimates on Devi's 20 tasters.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Draw today&#39;s 20 tasters and compute both estimators of the true buy rate</span></span>
-<span class="cl"><span class="nf">set.seed</span>(<span class="m">11</span>)</span>
-<span class="cl">bought_today <span class="o">&lt;-</span> <span class="nf">rbinom</span>(<span class="m">20</span>, <span class="m">1</span>, <span class="m">0.30</span>)</span>
-<span class="cl">x <span class="o">&lt;-</span> <span class="nf">sum</span>(bought_today)</span>
-<span class="cl">n <span class="o">&lt;-</span> <span class="nf">length</span>(bought_today)</span>
-<span class="cl">phat <span class="o">&lt;-</span> x <span class="o">/</span> n</span>
-<span class="cl">laplace_today <span class="o">&lt;-</span> (x <span class="o">+</span> <span class="m">1</span>) <span class="o">/</span> (n <span class="o">+</span> <span class="m">2</span>)</span>
-<span class="cl">x</span>
-<span class="cl"><span class="c1">#&gt; [1] 5</span></span>
-<span class="cl">phat</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.25</span></span>
-<span class="cl"><span class="nf">round</span>(laplace_today, <span class="m">4</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.2727</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p><code>rbinom(20, 1, 0.30)</code> generates 20 independent 0s and 1s, each equal to 1 with probability 0.30, to represent Devi's 20 tasters at her true buy rate. <code>x</code> counts the buyers, 5, so <code>phat</code> comes out to 5 over 20, or 0.25. On the same sample, <code>laplace_today</code> gives 0.2727.</p>
-
-<p>Both estimates came from the same 20 tasters, and neither rule is wrong. Telling which rule performs better takes more than one day's sample, because either rule can land closer by luck on a single batch.</p>
+<p>Which rule gets the smaller average squared miss from <code>0.80</code>?</p>
+<section class="exercise" data-exercise-id="Point-Estimates-and-the-Standard-Error-step3" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> When p = 0.80, getting k = 5 gives raw = 1.00 (a miss of 0.20), while add1 gives 0.86 (a miss of only 0.06).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Squaring penalizes large misses heavily, so reining in extreme guesses can help even when you nudge k = 4 away from 0.80.</div></div></div><pre class="lesson-predict-code"><code>c(raw = mean((raw - 0.80)^2), add1 = mean((add1 - 0.80)^2))</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">raw has the smaller average squared miss</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">add1 has the smaller average squared miss</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Both rules tie closely over 10,000 batches</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Yes! Pulling 5-of-5 guesses from 1.00 down to 0.86 cuts big errors more than the slight inward nudge costs.</div><div class="lesson-qfb lesson-qfb-no">Look at how often k = 5 happens at p = 0.80 (almost 1 in 3 trays). Squaring magnifies big misses like 1.00 - 0.80 = 0.20.</div></div>
+</section>
 </section>
 
 <section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>Scoring both estimators by simulating 2000 days</h2>
+<h2>Three Ways to Judge an Estimator</h2>
 
-<p>One day of 20 tasters cannot tell you how good a rule is, because either estimator can get lucky or unlucky on a single batch. To score a rule, repeat Devi's 20-taster day many times, apply the rule on every repeat, and look at how the estimates behave across the whole run.</p>
+<p>Three metrics capture how each rule behaves across many repeated samples:</p>
 
-<p>Three numbers summarize that behavior. Bias is how far the rule's average estimate sits from the true parameter, 0.30; zero bias means the rule hits the target on average even when any single day misses. Variance measures how much the rule's estimate bounces from day to day, so a low-variance rule gives steady answers even if they sit slightly off target. Mean squared error, MSE, combines both into one score for total error: it is the average squared distance from the true rate, which equals bias squared plus variance.</p>
+<ul>
 
-<p>Repeat Devi's 20-taster day 2000 times, apply both rules to every day, and compute bias, variance, and MSE for each.</p>
+<li><strong>Bias:</strong> <code>mean(est) - truth</code>. A rule is <strong>unbiased</strong> when its bias is zero (centered on the true rate).</li>
+
+<li><strong>Variance and standard error (SE):</strong> <code>var(est)</code> tracks squared scatter around the rule's own average. Its square root, <strong>SE</strong> (<code>sd(est)</code>), returns spread to rate units.</li>
+
+<li><strong>Mean squared error (MSE):</strong> <code>mean((est - truth)^2)</code>, the average squared miss from the truth. Over large simulations, it splits into <code>bias^2 + var(est)</code>.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>Run the 10,000-Tray Simulation</h2>
+
+<p>Let's simulate 10,000 trays of <code>n = 5</code> seeds at <code>p = 0.80</code>. Here <code>set.seed(42)</code> makes random <code>rbinom()</code> draws repeatable, <code>data.frame()</code> builds a table, and <code>round(..., 4)</code> keeps four decimals:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Repeat today&#39;s 20-taster day 2000 times and score both estimators against the true rate of 0.30</span></span>
-<span class="cl"><span class="nf">set.seed</span>(<span class="m">2026</span>)</span>
-<span class="cl">sims2000 <span class="o">&lt;-</span> <span class="nf">replicate</span>(<span class="m">2000</span>, <span class="nf">rbinom</span>(<span class="m">20</span>, <span class="m">1</span>, <span class="m">0.30</span>))</span>
-<span class="cl">x_sims <span class="o">&lt;-</span> <span class="nf">colSums</span>(sims2000)</span>
-<span class="cl">phat_sims <span class="o">&lt;-</span> x_sims <span class="o">/</span> <span class="m">20</span></span>
-<span class="cl">laplace_sims <span class="o">&lt;-</span> (x_sims <span class="o">+</span> <span class="m">1</span>) <span class="o">/</span> (<span class="m">20</span> <span class="o">+</span> <span class="m">2</span>)</span>
-<span class="cl">true_p <span class="o">&lt;-</span> <span class="m">0.30</span></span>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare raw (k / n) vs add-1 ((k + 1) / (n + 2)) over 10,000 batches</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
+<span class="cl">p_true <span class="o">&lt;-</span> <span class="m">0.80</span></span>
+<span class="cl">n <span class="o">&lt;-</span> <span class="m">5</span></span>
+<span class="cl">k <span class="o">&lt;-</span> <span class="nf">rbinom</span>(<span class="m">10000</span>, size <span class="o">=</span> n, prob <span class="o">=</span> p_true)</span>
+<span class="cl">raw <span class="o">&lt;-</span> k <span class="o">/</span> n</span>
+<span class="cl">add1 <span class="o">&lt;-</span> (k <span class="o">+</span> <span class="m">1</span>) <span class="o">/</span> (n <span class="o">+</span> <span class="m">2</span>)</span>
 <span class="cl"></span>
-<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(bias <span class="o">=</span> <span class="nf">mean</span>(phat_sims) <span class="o">-</span> true_p, variance <span class="o">=</span> <span class="nf">var</span>(phat_sims), mse <span class="o">=</span> <span class="nf">mean</span>((phat_sims <span class="o">-</span> true_p)<span class="o">^</span><span class="m">2</span>)), <span class="m">4</span>)</span>
-<span class="cl"><span class="c1">#&gt;     bias variance      mse</span></span>
-<span class="cl"><span class="c1">#&gt;   0.0026   0.0100   0.0100</span></span>
-<span class="cl"></span>
-<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(bias <span class="o">=</span> <span class="nf">mean</span>(laplace_sims) <span class="o">-</span> true_p, variance <span class="o">=</span> <span class="nf">var</span>(laplace_sims), mse <span class="o">=</span> <span class="nf">mean</span>((laplace_sims <span class="o">-</span> true_p)<span class="o">^</span><span class="m">2</span>)), <span class="m">4</span>)</span>
-<span class="cl"><span class="c1">#&gt;     bias variance      mse</span></span>
-<span class="cl"><span class="c1">#&gt;   0.0205   0.0083   0.0087</span></span></div>
+<span class="cl"><span class="nf">data.frame</span>(</span>
+<span class="cl">  rule <span class="o">=</span> <span class="nf">c</span>(<span class="s">&quot;raw&quot;</span>, <span class="s">&quot;add1&quot;</span>),</span>
+<span class="cl">  bias <span class="o">=</span> <span class="nf">round</span>(<span class="nf">c</span>(<span class="nf">mean</span>(raw) <span class="o">-</span> p_true, <span class="nf">mean</span>(add1) <span class="o">-</span> p_true), <span class="m">4</span>),</span>
+<span class="cl">  var  <span class="o">=</span> <span class="nf">round</span>(<span class="nf">c</span>(<span class="nf">var</span>(raw), <span class="nf">var</span>(add1)), <span class="m">4</span>),</span>
+<span class="cl">  se   <span class="o">=</span> <span class="nf">round</span>(<span class="nf">c</span>(<span class="nf">sd</span>(raw), <span class="nf">sd</span>(add1)), <span class="m">4</span>),</span>
+<span class="cl">  mse  <span class="o">=</span> <span class="nf">round</span>(<span class="nf">c</span>(<span class="nf">mean</span>((raw <span class="o">-</span> p_true)<span class="o">^</span><span class="m">2</span>), <span class="nf">mean</span>((add1 <span class="o">-</span> p_true)<span class="o">^</span><span class="m">2</span>)), <span class="m">4</span>)</span>
+<span class="cl">)</span>
+<span class="cl"><span class="c1">#&gt;   rule    bias    var     se    mse</span></span>
+<span class="cl"><span class="c1">#&gt; 1  raw  0.0004 0.0320 0.1790 0.0320</span></span>
+<span class="cl"><span class="c1">#&gt; 2 add1 -0.0854 0.0163 0.1279 0.0236</span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -880,97 +919,117 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p><code>sims2000</code> holds 2000 simulated days of 20 tasters each, all drawn from the true rate of 0.30. <code>x_sims</code> counts the buyers on each day, so <code>phat_sims</code> and <code>laplace_sims</code> store 2000 estimates apiece, one pair per simulated day, from the same two rules you ran on a single day.</p>
+<p><code>raw</code> is essentially unbiased (<code>bias = 0.0004</code>, just simulation noise around <code>0</code>), with <code>var = 0.0320</code>, <code>se = 0.1790</code>, and <code>mse = 0.0320</code>.</p>
 
-<p>Across those days, phat is nearly unbiased: its average estimate lands just 0.0026 above 0.30, with a variance of 0.0100. The Laplace rule carries a noticeable bias of 0.0205, because nudging every estimate toward 0.5 pushes the average upward when the true rate sits below 0.5. Its variance drops to 0.0083, however, because that same pull reins in extreme days toward the middle.</p>
+<p><code>add1</code> leans low (<code>bias = -0.0854</code>), yet cuts <strong>variance</strong> roughly in half (<code>0.0163</code>), trims <code>se</code> by 29% (<code>0.1279</code>), and lowers <code>mse</code> to <code>0.0236</code> (26% lower).</p>
 
-<p>Combining bias squared and variance gives an MSE of 0.0100 for phat and 0.0087 for the Laplace rule. On total error, the biased rule wins: its small bias squared adds far less to MSE than its lower variance saves.</p>
+<p>Check the split for <code>add1</code>: <code>(-0.0854)^2 + 0.0163 = 0.0073 + 0.0163 = 0.0236</code>.</p>
 </section>
 
-<section class="lesson-step" data-step="5" data-step-type="widget">
-<h2>The bias-variance trade-off, as a dartboard</h2>
+<section class="lesson-step" data-step="6" data-step-type="concept">
+<h2>Why a Biased Rule Can Win</h2>
 
-<p>Picture that trade-off on a dartboard. Each dart is one simulated day's estimate: bias is how far the cluster sits from the bullseye on average, and variance is how widely the darts scatter around their own center.</p>
+<p>The diagram plots every possible estimate from <code>n = 5</code> seeds at <code>p = 0.80</code>. It uses exact theory, so values differ slightly from our simulation.</p>
 
-<p>The dartboard starts at the Laplace rule's numbers: bias 0.0205 and variance 0.0083.</p>
-<div class="lesson-widget" data-widget-type="bias-variance-target" data-widget-config='{"bias":0.0205,"variance":0.0083}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Drag either slider to see bias squared, variance, and MSE update together. Push bias down to 0 and the darts center on the bullseye, yet MSE can still climb if the spread grows. A tight cluster slightly off center can beat a centered cluster that scatters widely, which is the trade-off between phat and the Laplace rule.</p>
+<img src="www/lesson-diagrams/Point-Estimates-and-the-Standard-Error/raw-vs-add1.svg" alt="Dot plot comparing all possible raw and add-1 estimates from 5 seeds against the true rate 0.80" class="lesson-diagram">
+
+<p><code>add1</code> shrinks the whole row toward <code>0.50</code>, pulling <code>1.00</code> down to <code>0.86</code> and <code>0.00</code> up to <code>0.14</code>.</p>
+
+<p>In our simulation, that squeeze cuts variance roughly in half (<code>0.0320</code> to <code>0.0163</code>) while adding only <code>(-0.0854)^2 = 0.0073</code> squared bias: <code>0.0073 + 0.0163 = 0.0236</code> (matching the diagram's exact <code>0.0237</code> within rounding).</p>
+
+<p>One boundary matters: because <code>add1</code> pulls toward <code>0.50</code>, it can lose when <code>p</code> sits near <code>0</code> or <code>1</code> (such as <code>0.95</code>). You will test that in R shortly.</p>
 </section>
 
-<section class="lesson-step" data-step="6" data-step-type="quiz" data-gate="1">
-<h2>Quick check: what happens when an estimator shrinks too much</h2>
+<section class="lesson-step" data-step="7" data-step-type="widget">
+<h2>See Error Split on a Target</h2>
 
-<p>Consider a third rule: ignore the 20 tasters completely and always report 0.5. Because the output never changes, its variance is zero, while its bias is fixed at 0.5 minus 0.30, or 0.2. Squaring that bias gives 0.04, which is its entire MSE. Compare that score to phat's 0.0100 and the Laplace rule's 0.0087 from the simulation.</p>
+<p>To feel that tradeoff directly, picture each estimate from a fresh sample as a dart aimed at the bullseye.</p>
 
-<p>Compared with phat and the Laplace rule, how does ignoring the sample and always reporting that fixed number affect MSE?</p>
-<section class="exercise" data-exercise-id="Point-Estimates-and-the-Standard-Error-step6" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Worse: MSE climbs to 0.04, well above phat's 0.0100 and the Laplace rule's 0.0087, because giving up all the variance cost more than it saved.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Better, because an estimator with zero variance always beats one that carries any variance at all.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">About the same, since all three rules are still estimating the same true rate from the same kind of sample.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. Always reporting 0.5 drops variance to 0, but a bias of 0.2 squares to 0.04, leaving its MSE far worse than either real rule. Shrinking an estimator too far adds more squared bias than the variance it removes.</div><div class="lesson-qfb lesson-qfb-no">Zero variance alone does not make a good estimator. MSE is bias squared plus variance, and here a bias of 0.2 squares to a much higher MSE than either phat or the Laplace rule. Two rules can target the same parameter and still have very different total error.</div></div>
-</section>
+<p>Drag <strong>bias</strong> to push the cluster off center and <strong>variance</strong> to spread shots apart. The dartboard uses generic units and computes both <code>bias^2</code> and <code>variance</code> directly from the 12 simulated darts shown, so both readouts vary slightly from your slider settings.</p>
+<div class="lesson-widget" data-widget-type="bias-variance-target" data-widget-config='{"bias":0.0,"variance":0.5}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Set <strong>bias = 0.50</strong> and <strong>variance = 0.14</strong> (<code>bias^2 0.27 + variance 0.12 = MSE 0.39</code>). Now compare <strong>bias = 0.00</strong> and <strong>variance = 0.70</strong> (<code>bias^2 0.00 + variance 0.59 = MSE 0.59</code>).</p>
+
+<p>The tight, slightly shifted cluster wins (<code>0.39</code> vs <code>0.59</code>) even though the wider one is centered.</p>
 </section>
 
-<section class="lesson-step" data-step="7" data-step-type="concept">
-<h2>The standard error is an estimator's own estimated spread</h2>
+<section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
+<h2>Compare Two Estimators on MSE</h2>
 
-<p>In real life, Devi only sees today's single sample, not 2000 simulated days, so she cannot measure phat's bias or variance directly. What she can compute from her one sample is an estimate of how much phat would bounce around across repeated days: its estimated standard error.</p>
+<p>Now test the same tradeoff with plain numbers for two rules estimating the same true value:</p>
 
-<p>The true standard error of an estimator is the standard deviation of its sampling distribution, the spread you would see across repeated samples. Because Devi does not know the true rate, she estimates that spread from her single sample by plugging phat into the formula: the square root of phat times 1 minus phat, divided by n.</p>
+<ul>
 
-<p>Plug in today's phat of 0.25 and n of 20, then compare the result with the true standard error built from the true rate.</p>
+<li><strong>Rule A:</strong> <code>bias = 0.20</code>, <code>variance = 0.01</code></li>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare the estimated standard error (built from phat) against the true standard error (built from the true rate)</span></span>
-<span class="cl">se_estimated <span class="o">&lt;-</span> <span class="nf">sqrt</span>(phat <span class="o">*</span> (<span class="m">1</span> <span class="o">-</span> phat) <span class="o">/</span> <span class="m">20</span>)</span>
-<span class="cl">se_true <span class="o">&lt;-</span> <span class="nf">sqrt</span>(true_p <span class="o">*</span> (<span class="m">1</span> <span class="o">-</span> true_p) <span class="o">/</span> <span class="m">20</span>)</span>
-<span class="cl"><span class="nf">round</span>(se_estimated, <span class="m">4</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.0968</span></span>
-<span class="cl"><span class="nf">round</span>(se_true, <span class="m">4</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.1025</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+<li><strong>Rule B:</strong> <code>bias = 0.00</code>, <code>variance = 0.09</code></li>
 
-<p><code>se_estimated</code>, 0.0968, is the value Devi can compute from today's sample because it uses only phat and n. <code>se_true</code>, 0.1025, is the true standard error, which requires the true rate of 0.30 that Devi never sees. The two sit close without matching exactly, because <code>se_estimated</code> substitutes phat for the unknown true rate.</p>
+</ul>
 
-<p>In practice, when you report a standard error from one sample, you are reporting that plug-in estimate in place of the true spread you cannot compute directly.</p>
+<p>Which rule has the lower mean squared error (MSE)?</p>
+<section class="exercise" data-exercise-id="Point-Estimates-and-the-Standard-Error-step8" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="1" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Use MSE = bias^2 + variance for each rule separately.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Remember to square bias first: 0.20 * 0.20 = 0.04.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Rule A, because 0.20^2 + 0.01 = 0.05 beats 0.09</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Rule B, because zero bias guarantees the lowest MSE</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">A tighter rule always wins, because lower variance always cancels out any amount of bias</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Exact. Squaring 0.20 gives only 0.04, so Rule A posts MSE = 0.05 while Rule B posts 0.09.</div><div class="lesson-qfb lesson-qfb-no">Lower variance cannot cancel arbitrarily large bias. Rule A wins here only because 0.20^2 = 0.04 is small enough that 0.04 + 0.01 = 0.05 beats 0.09.</div></div>
 </section>
-
-<section class="lesson-step" data-step="8" data-step-type="concept">
-<h2>Where the square root of n comes from</h2>
-
-<p>Each taster is an independent 0-or-1 draw, and phat is the mean of n such draws. A single 0-or-1 draw with buy probability p has variance p times 1 minus p. At Devi's true rate of 0.30, each taster's variance is 0.30 times 0.70, or 0.21.</p>
-
-<p>When you add independent draws, their variances add, so the total count of buyers has variance n times 0.21. To form phat, you divide that sum by n. Dividing a random quantity by n divides its variance by n squared, because variance scales with the square of whatever constant you multiply the data by. Dividing the sum's variance, n times 0.21, by n squared leaves 0.21 over n. Taking the square root turns that variance into a standard deviation, which gives the true standard error.</p>
-
-<p>Check that formula against the 2000 simulated days. At n equals 20, 0.21 divided by 20 gives 0.0105. The simulated variance for phat was 0.0100, matching the theoretical variance closely.</p>
 </section>
 
 <section class="lesson-step" data-step="9" data-step-type="concept">
-<h2>Why a bigger sample narrows the standard error at a decelerating rate</h2>
+<h2>Why Precision Grows Slowly</h2>
 
-<p>To see how fast the standard error shrinks as Devi collects more tasters, plug four sample sizes into the 0.21 over n formula, each four times the last.</p>
+<p>Picking a smarter rule helps, yet 5 seeds still leave wide error (<code>raw</code> had <code>SE = 0.1790</code>). Testing more seeds shrinks that spread, just not quickly.</p>
+
+<p>Code one seed as <code>1</code> (sprout, prob <code>0.80</code>) or <code>0</code> (fail, prob <code>0.20</code>). Its variance is <code>0.80 * (1 - 0.80)^2 + 0.20 * (0 - 0.80)^2 = 0.16</code>, which simplifies in general to <code>p * (1 - p)</code>, with SD <code>sqrt(0.16) = 0.40</code>.</p>
+
+<p>Dividing one seed's SD by <code>sqrt(n)</code> gives <code>SE = 0.18</code> at <code>n = 5</code> (matching our <code>0.1790</code> simulation), <code>0.10</code> at <code>n = 16</code>, and <code>0.05</code> at <code>n = 64</code>.</p>
+
+<p>In general, the exact standard error for a proportion from <code>n</code> seeds is:</p>
+
+<p><code>SE = sqrt(p * (1 - p) / n)</code></p>
+
+<img src="www/lesson-diagrams/Point-Estimates-and-the-Standard-Error/se-sqrt-n.svg" alt="Standard error curve SE = 0.40 divided by square root of n showing fourfold sample size increases at n = 16, 64, 256, and 1024" class="lesson-diagram">
+
+<p>Because <code>n</code> sits under a square root, SE shrinks as <code>1 / sqrt(n)</code>. Moving from <code>n = 256</code> to <code>n = 1024</code> adds 768 seeds just to trim SE from <code>0.025</code> to <code>0.0125</code>.</p>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
+<h2>Halving the Standard Error</h2>
+
+<p>Apply the <code>1 / sqrt(n)</code> scaling rule to a new tray size: suppose testing <code>n = 25</code> seeds gives <code>SE = 0.08</code>.</p>
+
+<p>How many total seeds <code>n</code> do you need to cut that standard error in half, down to <code>0.04</code>?</p>
+<section class="exercise" data-exercise-id="Point-Estimates-and-the-Standard-Error-step10" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-slider" data-min="25" data-max="150" data-step="5" data-answer="100" data-tol="5" data-unit=" seeds"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Sample size n for SE = 0.04</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">50 seeds</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> To make 1 / sqrt(n) half as large, sqrt(n) must double.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Multiply 25 by 4 to double its square root.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="25" max="150" step="5" value="50"><div class="lesson-slider-ticks"><span>25 seeds</span><span>150 seeds</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on! Because sqrt(4) = 2, cutting SE in half requires 4 times as many seeds: 4 * 25 = 100.</div><div class="lesson-qfb lesson-qfb-no">Doubling n to 50 only divides SE by sqrt(2) (about 1.41). To divide by 2, you must multiply n by 2^2 = 4.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>Verify the SE Curve in R</h2>
+
+<p>Let's verify that <code>4x</code> curve in R by simulating 5,000 trays at each sample size (<code>16</code>, <code>64</code>, <code>256</code>, <code>1024</code>) with <code>p = 0.80</code>:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Standard error at four sample sizes, each four times the last</span></span>
-<span class="cl">sigma2 <span class="o">&lt;-</span> true_p <span class="o">*</span> (<span class="m">1</span> <span class="o">-</span> true_p)</span>
-<span class="cl">ns <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">20</span>, <span class="m">80</span>, <span class="m">320</span>, <span class="m">1280</span>)</span>
-<span class="cl">se_n <span class="o">&lt;-</span> <span class="nf">sqrt</span>(sigma2 <span class="o">/</span> ns)</span>
-<span class="cl"><span class="nf">round</span>(se_n, <span class="m">4</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.1025 0.0512 0.0256 0.0128</span></span>
-<span class="cl"></span>
-<span class="cl"><span class="nf">round</span>(se_n[<span class="o">-</span><span class="nf">length</span>(se_n)] <span class="o">/</span> se_n[<span class="m">-1</span>], <span class="m">2</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 2 2 2</span></span></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Check how SE shrinks as sample size n quadruples (p = 0.80)</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">7</span>)</span>
+<span class="cl">p_true <span class="o">&lt;-</span> <span class="m">0.80</span></span>
+<span class="cl">ns <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">16</span>, <span class="m">64</span>, <span class="m">256</span>, <span class="m">1024</span>)</span>
+<span class="cl">sim_se <span class="o">&lt;-</span> <span class="nf">c</span>(</span>
+<span class="cl">  <span class="nf">sd</span>(<span class="nf">rbinom</span>(<span class="m">5000</span>, <span class="m">16</span>, p_true) <span class="o">/</span> <span class="m">16</span>),</span>
+<span class="cl">  <span class="nf">sd</span>(<span class="nf">rbinom</span>(<span class="m">5000</span>, <span class="m">64</span>, p_true) <span class="o">/</span> <span class="m">64</span>),</span>
+<span class="cl">  <span class="nf">sd</span>(<span class="nf">rbinom</span>(<span class="m">5000</span>, <span class="m">256</span>, p_true) <span class="o">/</span> <span class="m">256</span>),</span>
+<span class="cl">  <span class="nf">sd</span>(<span class="nf">rbinom</span>(<span class="m">5000</span>, <span class="m">1024</span>, p_true) <span class="o">/</span> <span class="m">1024</span>)</span>
+<span class="cl">)</span>
+<span class="cl">theory_se <span class="o">&lt;-</span> <span class="nf">sqrt</span>(p_true <span class="o">*</span> (<span class="m">1</span> <span class="o">-</span> p_true) <span class="o">/</span> ns)</span>
+<span class="cl"><span class="nf">data.frame</span>(n <span class="o">=</span> ns, sim_se <span class="o">=</span> <span class="nf">round</span>(sim_se, <span class="m">4</span>), theory_se <span class="o">=</span> <span class="nf">round</span>(theory_se, <span class="m">4</span>))</span>
+<span class="cl"><span class="c1">#&gt;      n sim_se theory_se</span></span>
+<span class="cl"><span class="c1">#&gt; 1   16 0.1008    0.1000</span></span>
+<span class="cl"><span class="c1">#&gt; 2   64 0.0499    0.0500</span></span>
+<span class="cl"><span class="c1">#&gt; 3  256 0.0253    0.0250</span></span>
+<span class="cl"><span class="c1">#&gt; 4 1024 0.0126    0.0125</span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -980,82 +1039,120 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Each time n quadruples, from 20 to 80 to 320 to 1280, the standard error drops by half: 0.1025, 0.0512, 0.0256, and 0.0128, with an exact ratio of 2 at every step. Quadrupling n divides the variance 0.21 over n by 4, and taking the square root cuts the standard error in half rather than to a quarter.</p>
+<p>Every simulated SE tracks the formula tightly: <code>0.1008</code> vs <code>0.1000</code> at <code>n = 16</code>, <code>0.0499</code> vs <code>0.0500</code> at <code>n = 64</code>, <code>0.0253</code> vs <code>0.0250</code> at <code>n = 256</code>, and <code>0.0126</code> vs <code>0.0125</code> at <code>n = 1024</code>.</p>
 
-<p>Cutting Devi's standard error in half always takes four times as many tasters, not twice as many. Larger samples keep tightening precision, but each new halving demands a much bigger jump in sample size than the last.</p>
+<p>Quadrupling <code>n</code> genuinely halves SE at every step.</p>
 </section>
 
-<section class="lesson-step" data-step="10" data-step-type="widget">
-<h2>Watching precision tighten as n grows</h2>
+<section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>Planning Your Sample Size</h2>
 
-<p>The same square-root-of-n pace applies far beyond Devi's buy rate. It also governs the standard error of a regression line's fitted mean at a given x value.</p>
+<p>Before testing, you can flip <code>SE = sqrt(p * (1 - p) / n)</code> around to plan your tray size: <code>n = p * (1 - p) / SE^2</code>.</p>
 
-<p>The interactive plot below uses built-in regression data instead of Devi's bakery so you can watch the same rule work on a different kind of estimate. Slide n up and down and watch two bands at once: the confidence band for the fitted mean, and the prediction band for a single new point.</p>
-<div class="lesson-widget" data-widget-type="regression-intervals" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>As n grows, the confidence band around the fitted mean narrows at the same square-root-of-n pace you saw for Devi's proportion. The prediction band for a single new observation barely moves. More data pins down where the average line sits, while the natural scatter of individual points around that line stays the same no matter how large n gets.</p>
+<p>Check one seed's variance across guesses: <code>0.50 * 0.50 = 0.25</code>, <code>0.80 * 0.20 = 0.16</code>, and <code>0.95 * 0.05 = 0.0475</code>. Setting <code>p = 0.50</code> maximizes spread for a safe upper bound.</p>
+
+<p>Here <code>ceiling()</code> rounds up to a whole seed so you hit <code>target_se = 0.03</code>:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Seeds needed to reach SE = 0.03 at p = 0.80 vs worst-case p = 0.50</span></span>
+<span class="cl">target_se <span class="o">&lt;-</span> <span class="m">0.03</span></span>
+<span class="cl">raw_n <span class="o">&lt;-</span> <span class="nf">c</span>(p_80 <span class="o">=</span> <span class="m">0.80</span> <span class="o">*</span> <span class="m">0.20</span> <span class="o">/</span> target_se<span class="o">^</span><span class="m">2</span>, p_50 <span class="o">=</span> <span class="m">0.50</span> <span class="o">*</span> <span class="m">0.50</span> <span class="o">/</span> target_se<span class="o">^</span><span class="m">2</span>)</span>
+<span class="cl"><span class="nf">round</span>(raw_n, <span class="m">1</span>)</span>
+<span class="cl"><span class="c1">#&gt;  p_80  p_50 </span></span>
+<span class="cl"><span class="c1">#&gt; 177.8 277.8 </span></span>
+<span class="cl"><span class="nf">ceiling</span>(raw_n)</span>
+<span class="cl"><span class="c1">#&gt; p_80 p_50 </span></span>
+<span class="cl"><span class="c1">#&gt;  178  278 </span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>At <code>p = 0.80</code>, <code>177.8</code> rounds up to <code>178</code> seeds. For worst-case <code>p = 0.50</code>, <code>277.8</code> rounds up to <code>278</code> seeds.</p>
 </section>
 
-<section class="lesson-step" data-step="11" data-step-type="quiz" data-gate="1">
-<h2>Practice: naming the estimate, the estimator and the parameter</h2>
+<section class="lesson-step" data-step="13" data-step-type="tryit" data-gate="1">
+<h2>Test When Smoothing Loses</h2>
 
-<p>Today's 20 tasters gave two different numbers: 0.25 from phat and 0.2727 from the Laplace rule. Which statement correctly names what those two numbers are?</p>
-<section class="exercise" data-exercise-id="Point-Estimates-and-the-Standard-Error-step11" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Both are estimates. Each came from applying a different rule, a different estimator, to the exact same sample, so they differ because the rules differ, not because the parameter changed.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">0.2727 must be the parameter, since it sits closer to the true rate Devi fixed for this simulation.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Only one of them can be valid, since Devi's buy rate is a single quantity and a quantity can only have one estimate.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. The parameter is Devi's true rate of 0.30, which never changed. phat and the Laplace rule are two different estimators, so they produce two different estimates from the same 20 tasters.</div><div class="lesson-qfb lesson-qfb-no">Neither of those holds. The parameter is Devi's single true rate, and a number calculated from a sample never becomes the parameter, no matter how close it lands. A single parameter can also have more than one valid estimate: phat and the Laplace rule are both valid estimators, so getting two different numbers from the same sample is completely normal.</div></div>
+<p>Earlier, <code>add1</code> beat <code>raw</code> at <code>p = 0.80</code>. Now test a nearly perfect batch where <code>p_true = 0.95</code> and <code>n = 5</code>.</p>
+
+<p>Edit the code to compute bias and MSE for <code>add1</code> using <code>mean()</code> (and <code>var()</code> if you use the split formula), and print them beside <code>raw</code>. Run it to see which rule wins!</p>
+<section class="exercise" data-exercise-id="Point-Estimates-and-the-Standard-Error-step13" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="(?=[\s\S]*(?:^|\n)[^#\n]*(?:mean\s*[(]\s*add1\s*[)]\s*-\s*(?:p_true\b|0?\.95\b)|mean\s*[(]\s*add1\s*-\s*(?:p_true\b|0?\.95\b)\s*[)]))(?=[\s\S]*(?:^|\n)[^#\n]*(?:mean\s*[(]\s*[(]\s*add1\s*-\s*(?:p_true\b|0?\.95\b)\s*[)]\s*\^\s*2\s*[)]|mean\s*[(]\s*[(]\s*(?:p_true\b|0?\.95\b)\s*-\s*add1\s*[)]\s*\^\s*2\s*[)]|(?:[(]\s*mean\s*[(]\s*add1\s*[)]\s*-\s*(?:p_true\b|0?\.95\b)\s*[)]|mean\s*[(]\s*add1\s*-\s*(?:p_true\b|0?\.95\b)\s*[)]|[(]\s*(?:p_true\b|0?\.95\b)\s*-\s*mean\s*[(]\s*add1\s*[)]\s*[)]|mean\s*[(]\s*(?:p_true\b|0?\.95\b)\s*-\s*add1\s*[)])\s*\^\s*2\s*\+\s*var\s*[(]\s*add1\s*[)]|var\s*[(]\s*add1\s*[)]\s*\+\s*(?:[(]\s*mean\s*[(]\s*add1\s*[)]\s*-\s*(?:p_true\b|0?\.95\b)\s*[)]|mean\s*[(]\s*add1\s*-\s*(?:p_true\b|0?\.95\b)\s*[)]|[(]\s*(?:p_true\b|0?\.95\b)\s*-\s*mean\s*[(]\s*add1\s*[)]\s*[)]|mean\s*[(]\s*(?:p_true\b|0?\.95\b)\s*-\s*add1\s*[)])\s*\^\s*2|\b(?!bias_raw\b|b_raw\b|raw_bias\b|raw_b\b|p_true\b|raw\b)[a-zA-Z_.][a-zA-Z0-9_.]*\s*\^\s*2\s*\+\s*var\s*[(]\s*add1\s*[)]|var\s*[(]\s*add1\s*[)]\s*\+\s*(?!bias_raw\b|b_raw\b|raw_bias\b|raw_b\b|p_true\b|raw\b)[a-zA-Z_.][a-zA-Z0-9_.]*\s*\^\s*2))[\s\S]*"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Mirror the two calculations already written for raw, swapping raw for add1.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Store bias and MSE for add1 in new variables, then include both names inside round(c(...), 4).</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compare raw and add-1 when true germination is 0.95 (n = 5)
+set.seed(99)
+p_true &lt;- 0.95
+k &lt;- rbinom(10000, size = 5, prob = p_true)
+raw &lt;- k / 5
+add1 &lt;- (k + 1) / 7
+
+# Add bias and MSE for add1 below
+bias_raw &lt;- mean(raw) - p_true
+mse_raw &lt;- mean((raw - p_true)^2)
+round(c(bias_raw = bias_raw, mse_raw = mse_raw), 4)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work! At p = 0.95, add1 carries heavy bias (-0.1292), pushing its MSE to 0.0217, more than double the raw error (0.0098).</span><span class="lesson-tryit-fb lesson-tryit-no">Compute both bias and MSE for add1 on non-comment lines using mean() (and var() if you use the bias^2 + variance split).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compare raw and add-1 when true germination is 0.95 (n = 5)
+set.seed(99)
+p_true &lt;- 0.95
+k &lt;- rbinom(10000, size = 5, prob = p_true)
+raw &lt;- k / 5
+add1 &lt;- (k + 1) / 7
+
+bias_raw &lt;- mean(raw) - p_true
+mse_raw &lt;- mean((raw - p_true)^2)
+bias_add1 &lt;- mean(add1) - p_true
+mse_add1 &lt;- mean((add1 - p_true)^2)
+round(c(bias_raw = bias_raw, mse_raw = mse_raw,
+        bias_add1 = bias_add1, mse_add1 = mse_add1), 4)
+#&gt;  bias_raw   mse_raw bias_add1  mse_add1 
+#&gt;   -0.0009    0.0098   -0.1292    0.0217 </code></pre></details></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="12" data-step-type="tryit" data-gate="1">
-<h2>Your turn: how far a bigger sample shrinks the standard error</h2>
+<section class="lesson-step" data-step="14" data-step-type="quiz" data-gate="1">
+<h2>Match Each Concept to Its Role</h2>
 
-<p>Devi expects about 80 tasters next week, four times today's 20. Because she still does not know her true buy rate, she plugs today's phat of 0.25 into the formula in place of p.</p>
-
-<p>Compute her estimated standard error at n = 80 using the square root of phat times 1 minus phat, divided by n.</p>
-<section class="exercise" data-exercise-id="Point-Estimates-and-the-Standard-Error-step12" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="sqrt[(]\s*phat\s*[*]\s*[(]1\s*-\s*phat[)]\s*/\s*80\s*[)]"><textarea class="lesson-tryit-input" spellcheck="false"># phat = 0.25 is today's estimate, the best guess available for the unknown true rate.
-# Compute the estimated standard error at n = 80 instead of 20:
-# sqrt(phat * (1 - phat) / 80)
-# One line. Press Check when you have it.</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: 0.0484, half of 0.0968. Quadrupling the sample cuts the standard error in half, matching the square-root-of-n pace from the regression plot.</span><span class="lesson-tryit-fb lesson-tryit-no">Reuse the standard error formula with 80 as the sample size: sqrt(phat * (1 - phat) / 80).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Estimated standard error at n = 80, plugging in phat for the unknown true rate
-se_80 &lt;- sqrt(phat * (1 - phat) / 80)
-round(se_80, 4)
-#&gt; [1] 0.0484</code></pre></details></div>
+<p>Pair each estimation term with its matching formula or scaling rule.</p>
+<section class="exercise" data-exercise-id="Point-Estimates-and-the-Standard-Error-step14" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each term on the left to its exact meaning on the right.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Standard error puts spread back in the estimate units by taking sd().</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> MSE combines squared offset and variance; halving 1 / sqrt(n) requires multiplying n by 2^2.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>Bias</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>Standard error</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>MSE</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>Halving SE</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>mean(est) - true</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>sd(est)</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>bias^2 + var(est)</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>4x as much data</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">All four matched cleanly. Those pieces let you judge any estimator and plan sample sizes.</div><div class="lesson-qfb lesson-qfb-no">Check the units: SE is the square root of variance (sd), MSE squares bias before adding variance, and n sits under a square root.</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="13" data-step-type="concept">
+<section class="lesson-step" data-step="15" data-step-type="concept">
 <h2>References</h2>
 
 <ul>
 
-<li><a href="https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036">Casella, G. and Berger, R., <em>Statistical Inference</em> (2nd ed., Chapman and Hall/CRC), Chapter 7.3, bias, variance and mean squared error of a point estimator</a></li>
+<li><a href="https://www.openintro.org/book/os/">OpenIntro Statistics</a>: free introductory textbook covering point estimates, sample proportions, and standard error formulas.</li>
 
-<li><a href="https://doi.org/10.1007/978-0-387-21736-9">Wasserman, L., <em>All of Statistics</em> (Springer), Chapter 9, the standard error of an estimator and how it is estimated from data</a></li>
+<li><a href="https://seeing-theory.brown.edu/frequentist-inference/index.html">Seeing Theory: Frequentist Inference</a>: interactive visual guide to sampling variability and estimation.</li>
 
-<li>Agresti, A. (2013). <em>Categorical Data Analysis</em> (3rd ed.). Wiley. Shrinkage and add-constant estimators of a binomial proportion, including Laplace's rule of succession.</li>
+<li><a href="https://en.wikipedia.org/wiki/Mean_squared_error">Mean squared error (Wikipedia)</a>: derivation of the <code>MSE = bias^2 + variance</code> decomposition.</li>
 
-<li><a href="https://search.r-project.org/R/refmans/base/html/replicate.html">R documentation for replicate(), rbinom() and var()</a></li>
+<li><a href="https://en.wikipedia.org/wiki/Rule_of_succession">Laplace rule of succession (Wikipedia)</a>: background on the add-1 smoothing rule <code>(k + 1) / (n + 2)</code>.</li>
+
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Binomial.html">R stats::Binomial manual</a>: official reference for <code>rbinom()</code> and related functions.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="14" data-step-type="complete">
-<h2>What today's two estimators showed</h2>
+<section class="lesson-step" data-step="16" data-step-type="complete">
+<h2>You Can Score Estimators and Price Precision</h2>
 
-<p>Comparing Devi's rules across repeated 20-taster days leaves four main points:</p>
+<p>You now know how to evaluate competing point estimators in R using <strong>bias</strong>, <strong>variance</strong>, <strong>standard error</strong>, and <strong>MSE</strong>, including when a slightly biased rule beats an unbiased one, and when it does not.</p>
 
-<ul>
-
-<li>phat is unbiased across repeated samples, averaging right around the true rate of 0.30, at the cost of higher day-to-day variance.</li>
-
-<li>The Laplace rule trades a small bias toward 0.5 for lower variance. That bias squared adds less to MSE than the lower variance saves, so it wins on total error.</li>
-
-<li>Always reporting 0.5 pushes shrinkage too far. Its zero variance cannot make up for a bias so large that squaring it alone makes its MSE far worse than either real rule.</li>
-
-<li>A standard error measures an estimator's spread across repeated samples, estimated in practice by plugging your single sample into the formula. It shrinks as sigma over the square root of n, so quadrupling the sample size cuts it in half.</li>
-
-</ul>
+<p>You can also apply the <code>1 / sqrt(n)</code> rule and solve <code>n = p * (1 - p) / SE^2</code> to see how quickly sample-size costs grow as you demand tighter estimates.</p>
 </section>
 
 

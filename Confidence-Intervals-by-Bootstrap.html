@@ -3,8 +3,8 @@
   <head>
     <title>Probability and Estimation Lesson 8: Bootstrap Confidence Intervals</title>
     <meta charset="utf-8">
-    <meta name="Description" content="Build a 95% bootstrap confidence interval for a median with no formula, resampling with replacement, and learn what that 95% promises, and where it fails.">
-    <meta name="Keywords" content="bootstrap, resampling, percentile interval, standard error, confidence interval, coverage, R">
+    <meta name="Description" content="Build a 95% percentile bootstrap confidence interval for a median in R, explain what 95% coverage promises, and spot when resampling fails.">
+    <meta name="Keywords" content="bootstrap confidence interval R, percentile bootstrap, sample with replacement, replicate, coverage, median confidence interval">
     <meta name="Distribution" content="Global">
     <meta name="Author" content="Selva Prabhakaran">
     <meta name="Robots" content="index, follow">
@@ -663,14 +663,14 @@
     </style>
     <!-- Open Graph -->
     <meta property="og:title" content="Probability and Estimation Lesson 8: Bootstrap Confidence Intervals">
-    <meta property="og:description" content="Build a 95% bootstrap confidence interval for a median with no formula, resampling with replacement, and learn what that 95% promises, and where it fails.">
+    <meta property="og:description" content="Build a 95% percentile bootstrap confidence interval for a median in R, explain what 95% coverage promises, and spot when resampling fails.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://r-statistics.co/Confidence-Intervals-by-Bootstrap.html">
     <meta property="og:site_name" content="r-statistics.co">
     <meta property="og:image" content="https://r-statistics.co/screenshots/og/Confidence-Intervals-by-Bootstrap.png">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Probability and Estimation Lesson 8: Bootstrap Confidence Intervals">
-    <meta name="twitter:description" content="Build a 95% bootstrap confidence interval for a median with no formula, resampling with replacement, and learn what that 95% promises, and where it fails.">
+    <meta name="twitter:description" content="Build a 95% percentile bootstrap confidence interval for a median in R, explain what 95% coverage promises, and spot when resampling fails.">
     <meta name="twitter:image" content="https://r-statistics.co/screenshots/og/Confidence-Intervals-by-Bootstrap.png">
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
@@ -678,7 +678,7 @@
       "@context": "https://schema.org",
       "@type": ["TechArticle", "LearningResource"],
       "headline": "Probability and Estimation Lesson 8: Bootstrap Confidence Intervals",
-      "description": "Build a 95% bootstrap confidence interval for a median with no formula, resampling with replacement, and learn what that 95% promises, and where it fails.",
+      "description": "Build a 95% percentile bootstrap confidence interval for a median in R, explain what 95% coverage promises, and spot when resampling fails.",
       "author": {"@type": "Person", "name": "Selva Prabhakaran", "url": "https://r-statistics.co/about/", "jobTitle": "Data Scientist"},
       "publisher": {"@type": "Organization", "name": "r-statistics.co", "url": "https://r-statistics.co/", "logo": {"@type": "ImageObject", "url": "https://r-statistics.co/icon-512.png"}},
       "url": "https://r-statistics.co/Confidence-Intervals-by-Bootstrap.html",
@@ -783,273 +783,92 @@
           <nav class="breadcrumb-nav" aria-label="Breadcrumb"><a href="/">Home</a> <span class="breadcrumb-sep">&rsaquo;</span> <span class="breadcrumb-current">Probability and Estimation Lesson 8: Bootstrap Confidence Intervals</span></nav>
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="6" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Bootstrap Confidence Intervals</h2>
 
-<p>Today let's understand how to put a confidence interval on a median, a typical number that has no simple formula for its uncertainty.</p>
+<img src="www/lesson-scenes/Confidence-Intervals-by-Bootstrap.svg" alt="Flat vector illustration of a bicycle wheel, a stopwatch, hanging kraft repair tags, and an emerald-handled wrench" class="lesson-scene-img">
 
-<p>Mo runs a small coffee cart. One Saturday morning she timed how long each of 16 customers waited in line, in minutes: 4, 5, 5, 6, 6, 7, 7, 7, 8, 8, 9, 10, 11, 13, 19, 27. Two of those waits, 19 and 27 minutes, happened because the register jammed partway through the morning.</p>
+<p>A neighborhood bike shop tracks how long each quick repair takes. Most finish fast, while a rusted bolt or snapped chain occasionally drags one past an hour.</p>
 
-<p>The typical wait, the median, works out to 7.5 minutes. But that number came from only 16 customers on one Saturday. Mo wants to know how far off 7.5 could be.</p>
-<div class="lesson-widget" data-widget-type="null-distribution" data-widget-config='{"tails":2,"label":"the median wait"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Drag the marker above and watch the two shaded slices shrink or grow as the marker moves. Each point you pick cuts off a certain amount of the spread at either end. You will use that idea to build an interval for Mo's 7.5 minutes: cut a slice off each end and see what is left in the middle.</p>
+<p>Because rare slow jobs distort the average, you want the typical wait (the <strong>median</strong>) rather than the mean.</p>
+
+<p>You only have one week of 20 repair tickets. How wide a range should you report around that single median?</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>A statistic with no formula for its spread</h2>
+<h2>No Easy Formula for the Median</h2>
 
-<p>A mean has a direct formula for how much it would wobble from one sample to the next: the standard deviation of the data, divided by the square root of the sample size. That number is the standard error, and it tells you roughly how far off the mean could be.</p>
+<p>Look at four repair tickets in minutes: <code>18, 22, 24, 65</code>. One jammed bolt pulls the mean to <code>32.25</code>, while the median stays at <code>23</code>.</p>
 
-<p>Mo's median has no such shortcut. Compute all three numbers on her 16 wait times and see for yourself.</p>
+<img src="www/lesson-diagrams/Confidence-Intervals-by-Bootstrap/median-vs-mean.svg" alt="Number line of four bike-shop repair tickets at 18, 22, 24, and 65 minutes showing median 23 minutes versus mean 32.25 minutes pulled right by the 65-minute outlier" class="lesson-diagram">
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute the mean, median and spread of Mo&#39;s 16 wait times, then the mean&#39;s formula-based standard error</span></span>
-<span class="cl">wait_times <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">4</span>, <span class="m">5</span>, <span class="m">5</span>, <span class="m">6</span>, <span class="m">6</span>, <span class="m">7</span>, <span class="m">7</span>, <span class="m">7</span>, <span class="m">8</span>, <span class="m">8</span>, <span class="m">9</span>, <span class="m">10</span>, <span class="m">11</span>, <span class="m">13</span>, <span class="m">19</span>, <span class="m">27</span>)</span>
-<span class="cl"><span class="nf">mean</span>(wait_times)</span>
-<span class="cl"><span class="c1">#&gt; [1] 9.5</span></span>
-<span class="cl"><span class="nf">median</span>(wait_times)</span>
-<span class="cl"><span class="c1">#&gt; [1] 7.5</span></span>
-<span class="cl"><span class="nf">round</span>(<span class="nf">sd</span>(wait_times), <span class="m">2</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 5.94</span></span>
-<span class="cl">se_mean <span class="o">&lt;-</span> <span class="nf">sd</span>(wait_times) <span class="o">/</span> <span class="nf">sqrt</span>(<span class="m">16</span>)</span>
-<span class="cl"><span class="nf">round</span>(se_mean, <span class="m">2</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 1.49</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+<ul>
 
-<p>The mean, 9.5 minutes, sits well above the median, 7.5, because the two long waits from the register jam pull the mean up without moving the median. <code>sd(wait_times)</code> gives 5.94, the spread of the 16 individual wait times. Divide 5.94 by the square root of 16 and you get 1.49 minutes. That is the mean's standard error: how much the mean would typically wobble across fresh batches of 16 customers.</p>
+<li>For a sample <strong>mean</strong>, you already know a tidy standard error: <code>sd(x) / sqrt(n)</code>.</li>
 
-<p>Now try asking the same question about the median. Is there a line of algebra that turns Mo's 16 numbers into the median's standard error, the way <code>sd(wait_times) / sqrt(16)</code> just did for the mean?</p>
+<li>For a sample <strong>median</strong>, there is no simple plug-in formula like that, and you only got <strong>one</strong> sample.</li>
 
-<p>There is no clean one. The median looks only at the two numbers that sit in the middle once the data are sorted. No simple formula describes how much that middle pair would move from one batch of 16 customers to the next. Every number in the sample pulls on the mean, so the mean gets a tidy formula. The median depends only on ranking, and ranking does not reduce to a formula nearly as easily.</p>
+</ul>
 
-<p>So without a formula, how do you measure how uncertain the median is? That is what the bootstrap is for.</p>
+<p>What if you could mimic collecting many fresh 20-ticket samples using only the 20 tickets on your desk?</p>
 </section>
 
-<section class="lesson-step" data-step="3" data-step-type="widget">
-<h2>What one bootstrap resample looks like</h2>
+<section class="lesson-step" data-step="3" data-step-type="quiz" data-gate="1">
+<h2>Imagine Reusing Your 20 Tickets</h2>
 
-<p>Pretend Mo's 16 wait times are the whole population of customers, and draw a new sample of 16 from them, with replacement. "With replacement" means that you put each wait time back as soon as you draw it, so you can pick the same value again.</p>
-
-<p>Try it once in R.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Draw one resample of 16 wait times, with replacement, from Mo&#39;s original 16</span></span>
-<span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
-<span class="cl">one_resample <span class="o">&lt;-</span> <span class="nf">sample</span>(wait_times, <span class="m">16</span>, replace <span class="o">=</span> <span class="kc">TRUE</span>)</span>
-<span class="cl">one_resample</span>
-<span class="cl"><span class="c1">#&gt;  [1]  4  6  4  8  8  6  5  8  4 27 19  7  7  6  8  6</span></span>
-<span class="cl"><span class="nf">median</span>(one_resample)</span>
-<span class="cl"><span class="c1">#&gt; [1] 6.5</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p><code>sample(wait_times, 16, replace = TRUE)</code> draws 16 values from <code>wait_times</code>, putting each one back before the next draw. Look at the result: 4 shows up three times, 8 shows up three times, and several of the original waits, like 9, 10, 11 and 13, do not show up. That is what "with replacement" buys you: some values repeat, some are left out, but the resample stays the same size as the original, 16.</p>
-
-<p>The median of that one resample is 6.5 minutes, close to Mo's real 7.5 but not the same. Draw again and you would get a different mix of repeats and gaps, and a different median along with it.</p>
-
-<p>The widget below repeats that draw at the press of a button.</p>
-<div class="lesson-widget" data-widget-type="bootstrap-sample" data-widget-config='{"n":16,"tail":"The 16 wait times, resampled with repeats and gaps, the same way as above."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Press "Draw again" a few times. Each press builds a fresh resample of 16 with different repeats and gaps, drawn the same way as the resample above.</p>
+<p>Suppose you want to draw a fake fresh batch of 20 tickets from your 20 observed tickets. What happens if you pick each ticket <strong>without</strong> putting it back?</p>
+<section class="exercise" data-exercise-id="Confidence-Intervals-by-Bootstrap-step3" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Think about the exact set of numbers you hold after picking 20 items from 20 without putting any back.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">You get different medians each time, revealing uncertainty.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">You just reorder the exact same 20 tickets, so the median never changes.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Half the tickets disappear on every draw.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Putting tickets in a new order changes nothing about the middle value.</div><div class="lesson-qfb lesson-qfb-no">Drawing all 20 without replacement leaves zero tickets behind.</div></div>
+</section>
 </section>
 
-<section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>Doing it two thousand times: the bootstrap distribution</h2>
+<section class="lesson-step" data-step="4" data-step-type="widget">
+<h2>Resample With Replacement</h2>
 
-<p>One resample gave one median, 6.5. One median cannot tell you how much the median wobbles. So draw a resample and compute its median 2000 times, and look at what comes back.</p>
+<p>To create fresh variation, treat your sample as a stand-in for the whole shop. A <strong>bootstrap sample</strong> draws <code>n</code> tickets <strong>with replacement</strong>: pick one, record it, put it back, and repeat <code>n</code> times.</p>
+<div class="lesson-widget" data-widget-type="bootstrap-sample" data-widget-config='{"n":10,"seed":3,"tail":"Each draw keeps duplicates and leaves some original tickets out."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>This simulator draws from <code>10</code> sample tickets (shown as rows). Gray **<code>OOB</code>** ("out-of-bag") tiles mark skipped tickets: roughly <code>35%</code> drop out on average at <code>n = 10</code> (<code>37%</code> for large <code>n</code>), and this starting draw leaves out <code>4</code> of <code>10</code> (<code>40%</code>).</p>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Resample with replacement and recompute the median, 2000 times</span></span>
-<span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
-<span class="cl">boot_medians <span class="o">&lt;-</span> <span class="nf">replicate</span>(<span class="m">2000</span>, <span class="nf">median</span>(<span class="nf">sample</span>(wait_times, <span class="m">16</span>, replace <span class="o">=</span> <span class="kc">TRUE</span>)))</span>
-<span class="cl"><span class="nf">summary</span>(boot_medians)</span>
-<span class="cl"><span class="c1">#&gt;    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. </span></span>
-<span class="cl"><span class="c1">#&gt;   5.000   7.000   7.500   7.667   8.000  13.000 </span></span>
-<span class="cl"><span class="nf">length</span>(<span class="nf">unique</span>(boot_medians))</span>
-<span class="cl"><span class="c1">#&gt; [1] 16</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p><code>replicate(2000, ...)</code> runs the same resample-and-median routine 2000 times and stores every result. Those 2000 medians are called the bootstrap distribution of the median. They run from 5 minutes up to 13 and average 7.667.</p>
-
-<p>Now look at <code>length(unique(boot_medians))</code>, which returns only 16. Even across 2000 resamples, the median lands on just 16 distinct values. Mo has only 16 wait times to draw from, so a resample of 16 can produce only so many different middle pairs. A bigger original sample would spread the bootstrap medians across more distinct values.</p>
-
-<p>The bootstrap distribution matters because it stands in for what you want to know: how the median would vary if Mo could run her Saturday morning over and over with fresh customers. She cannot do that. The bootstrap distribution is the closest thing you can build from the one Saturday she has.</p>
+<p>Click <strong>Draw again</strong> five times and watch how the blue duplicate counts (<code>x2</code>, <code>x3</code>) and gray <code>OOB</code> count shift on every draw.</p>
 </section>
 
-<section class="lesson-step" data-step="5" data-step-type="concept" data-gate="1">
-<h2>The percentile interval, built by hand</h2>
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>Repeat 1,000 Times</h2>
 
-<p>Those 2000 bootstrap medians give you a 95% confidence interval without any formula. Cut off the bottom 2.5% and the top 2.5% of the 2000 values. What is left in the middle is the interval.</p>
+<p>One resample gives one bootstrap median. Repeat that draw 1,000 times to build a sampling distribution and a <strong>95% percentile bootstrap confidence interval (CI)</strong> straight from your data.</p>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Read the 95% percentile interval straight off the 2000 bootstrap medians</span></span>
-<span class="cl"><span class="nf">quantile</span>(boot_medians, <span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>))</span>
-<span class="cl"><span class="c1">#&gt;  2.5% 97.5% </span></span>
-<span class="cl"><span class="c1">#&gt;     6    10 </span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+<p>This diagram previews the <code>20</code>-ticket bike-shop numbers (<code>25.5</code>, <code>21.5</code>, and <code>35.0</code> minutes) you will compute in R on the next step.</p>
 
-<p><code>quantile(boot_medians, c(0.025, 0.975))</code> finds those two cut points: 6 and 10 minutes. That is Mo's 95% percentile bootstrap confidence interval for the median wait.</p>
+<img src="www/lesson-diagrams/Confidence-Intervals-by-Bootstrap/bootstrap-pipeline.svg" alt="Three-step percentile bootstrap diagram on 20 bike-shop repair tickets showing 1,000 resampled medians with 2.5% cutoff at 21.5 minutes, observed median 25.5 minutes, and 97.5% cutoff at 35.0 minutes" class="lesson-diagram">
 
-<p>You used no formula like <code>sd(wait_times) / sqrt(16)</code> in that calculation. The two ends of the interval are two percentiles of the 2000 resampled medians you just built. You can bootstrap any statistic you can compute the same way: resample, recompute, read off the percentiles.</p>
-
-<p>Every one of those 2000 resamples behind <code>boot_medians</code> is built like the single resample you drew earlier. Which of these best describes such a resample?</p>
-<section class="exercise" data-exercise-id="Confidence-Intervals-by-Bootstrap-step5" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">16 wait times drawn with replacement from Mo's original 16, so some repeat and some are left out, every time the same size as the original sample.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The original 16 wait times, just shuffled into a different order, with no repeats and nothing left out.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">A smaller sample, say 8 wait times, drawn with replacement from the original 16.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. Every one of the 2000 resamples behind boot_medians is built exactly like the single resample from earlier: 16 draws, with replacement, from the same 16 original wait times.</div><div class="lesson-qfb lesson-qfb-no">Every resample behind boot_medians is the same size as Mo's original sample, 16, and it is drawn WITH replacement, so some wait times repeat and some get left out. The bootstrap does not shuffle without replacement, and it does not draw a smaller sample.</div></div>
-</section>
+<p>To find the interval, cut off the lowest <code>2.5%</code> and highest <code>2.5%</code> of those 1,000 medians. The middle <code>95%</code> spans from the <code>2.5%</code> quantile to the <code>97.5%</code> quantile.</p>
 </section>
 
 <section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>Why cutting two tails gives 95%</h2>
+<h2>Building the Interval in R</h2>
 
-<p>Plot all 2000 bootstrap medians and mark where the interval's two ends sit.</p>
+<p>Let us run those three steps on <code>20</code> bike-shop repair tickets (in minutes). Here <code>set.seed(42)</code> locks the random draws so everyone sees the same numbers.</p>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Plot the 2000 bootstrap medians and mark the percentile interval&#39;s two ends</span></span>
-<span class="cl"><span class="nf">hist</span>(boot_medians, col <span class="o">=</span> <span class="s">&quot;grey85&quot;</span>, border <span class="o">=</span> <span class="s">&quot;white&quot;</span>,</span>
-<span class="cl">     main <span class="o">=</span> <span class="s">&quot;2000 bootstrap medians&quot;</span>, xlab <span class="o">=</span> <span class="s">&quot;Bootstrap median wait (minutes)&quot;</span>)</span>
-<span class="cl"><span class="nf">abline</span>(v <span class="o">=</span> <span class="nf">c</span>(<span class="m">6</span>, <span class="m">10</span>), col <span class="o">=</span> <span class="s">&quot;firebrick&quot;</span>, lwd <span class="o">=</span> <span class="m">2</span>, lty <span class="o">=</span> <span class="m">2</span>)</span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The two dashed lines sit at 6 and 10, the numbers <code>quantile()</code> returned. By definition, <code>quantile(boot_medians, 0.025)</code> leaves close to 2.5% of the 2000 medians at or below it, and <code>quantile(boot_medians, 0.975)</code> leaves close to 2.5% at or above it. So whatever sits between those two lines is, by construction, close to the middle 95%.</p>
-
-<p>That is the entire trick behind a 95% bootstrap interval. You never build the interval from how far the median typically moves. You read it straight off the 2000 resampled medians, where their 2.5% and 97.5% marks fall.</p>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="concept">
-<h2>Reading a standard error off the same numbers</h2>
-
-<p>The same 2000 bootstrap medians also give you a standard error without a formula. A standard error is the standard deviation of a statistic's distribution across samples. The bootstrap hands you that distribution directly, so you do not have to derive it.</p>
+<p>Then <code>replicate()</code> repeats our resample-and-median draw <code>1,000</code> times, and <code>quantile()</code> reads the two cutoffs.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># The median&#39;s bootstrap standard error: the spread of the 2000 resampled medians themselves</span></span>
-<span class="cl"><span class="nf">round</span>(<span class="nf">sd</span>(boot_medians), <span class="m">2</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.93</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The median's bootstrap standard error is 0.93 minutes. Compare that with the mean's formula-based standard error from earlier, 1.49 minutes. Both numbers measure how much a statistic would wobble from one batch of 16 customers to the next, one for the median and one for the mean. The mean's standard error came from an algebra formula. The median's came from measuring how much the 2000 resampled medians spread out.</p>
-</section>
-
-<section class="lesson-step" data-step="8" data-step-type="concept">
-<h2>What 95% confidence actually means</h2>
-
-<p>When you call 6 to 10 minutes "the 95% interval," what does that 95% describe?</p>
-
-<p>You might read it as "there is a 95% chance the shop's real median wait is somewhere between 6 and 10." That reading is not quite right. Mo's real median wait, across every customer she will ever see, is some fixed number. The number does not move around, so you cannot give it some probability of being inside 6 to 10 and some probability of being outside. Either it is in that range, or it is not.</p>
-
-<p>The 95% describes the procedure: resample, recompute, cut off the two tails. Run that procedure on sample after sample, and about 95% of the intervals it produces will contain the true value. So 95% is a property of running the recipe again and again, not a probability about the one interval in front of you.</p>
-
-<p>You can check that claim directly. Build a population of customers whose true median wait is known, 7.16 minutes. Draw 200 separate Saturdays of 16 customers from it, build a percentile bootstrap interval for each Saturday, and count how many of those 200 intervals contain 7.16.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Simulate 200 Saturdays from a population with a known true median, and count how many</span></span>
-<span class="cl"><span class="c1"># bootstrap intervals contain it</span></span>
-<span class="cl"><span class="nf">set.seed</span>(<span class="m">123</span>)</span>
-<span class="cl">true_median <span class="o">&lt;-</span> <span class="m">3</span> <span class="o">+</span> <span class="nf">log</span>(<span class="m">2</span>) <span class="o">*</span> <span class="m">6</span></span>
-<span class="cl">hits <span class="o">&lt;-</span> <span class="m">0</span></span>
-<span class="cl"><span class="kr">for</span> (i <span class="kr">in</span> <span class="m">1</span><span class="o">:</span><span class="m">200</span>) {</span>
-<span class="cl">  sample_k <span class="o">&lt;-</span> <span class="m">3</span> <span class="o">+</span> <span class="nf">rexp</span>(<span class="m">16</span>, rate <span class="o">=</span> <span class="m">1</span> <span class="o">/</span> <span class="m">6</span>)</span>
-<span class="cl">  boot_k <span class="o">&lt;-</span> <span class="nf">replicate</span>(<span class="m">999</span>, <span class="nf">median</span>(<span class="nf">sample</span>(sample_k, <span class="m">16</span>, replace <span class="o">=</span> <span class="kc">TRUE</span>)))</span>
-<span class="cl">  ci_k <span class="o">&lt;-</span> <span class="nf">quantile</span>(boot_k, <span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>))</span>
-<span class="cl">  <span class="kr">if</span> (true_median <span class="o">&gt;=</span> ci_k[<span class="m">1</span>] <span class="o">&amp;&amp;</span> true_median <span class="o">&lt;=</span> ci_k[<span class="m">2</span>]) {</span>
-<span class="cl">    hits <span class="o">&lt;-</span> hits <span class="o">+</span> <span class="m">1</span></span>
-<span class="cl">  }</span>
-<span class="cl">}</span>
-<span class="cl"><span class="nf">round</span>(true_median, <span class="m">2</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 7.16</span></span>
-<span class="cl">hits</span>
-<span class="cl"><span class="c1">#&gt; [1] 187</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The code fixes <code>true_median</code> at 7.16 minutes on purpose, so you can check every one of the 200 simulated Saturdays against the same known answer. Each pass through the loop draws a fresh sample of 16 customers from that population, bootstraps 999 resamples from it, and builds a percentile interval the same way you built one for Mo's real data.</p>
-
-<p>187 of the 200 intervals contain 7.16, which is 93.5%. That is close to 95% but not exactly on it, because 93.5% comes from only 200 trials, and a rate from 200 trials wobbles around whatever the true long-run rate is. Run a different 200 Saturdays and you would get a different count, maybe 184, maybe 191, scattered around the same neighborhood.</p>
-
-<p>That is the whole meaning of 95%. It says what happens when you resample, recompute and cut the tails over and over, on sample after sample, and says nothing special about Mo's one Saturday. For any single sample, including Mo's real Saturday, the interval either caught the true median or it did not, and the data alone cannot tell you which.</p>
-</section>
-
-<section class="lesson-step" data-step="9" data-step-type="widget">
-<h2>Where the bootstrap undercovers</h2>
-
-<p>The bootstrap is not magic. It can badly undercover, meaning fewer than 95% of its intervals contain the truth. You can see this most easily with a small sample and the wrong kind of statistic.</p>
-
-<p>On a slower Tuesday, the same cart only saw 5 customers, with wait times of 2, 3, 4, 5 and 20 minutes. This time, bootstrap the maximum instead of the median.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Resample Tuesday&#39;s 5 wait times with replacement, and bootstrap the maximum 2000 times</span></span>
-<span class="cl">small_sample <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">2</span>, <span class="m">3</span>, <span class="m">4</span>, <span class="m">5</span>, <span class="m">20</span>)</span>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute a 95% percentile bootstrap CI for the median repair time</span></span>
+<span class="cl">tickets <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">14</span>, <span class="m">17</span>, <span class="m">18</span>, <span class="m">19</span>, <span class="m">20</span>, <span class="m">21</span>, <span class="m">22</span>, <span class="m">23</span>, <span class="m">24</span>, <span class="m">25</span>,</span>
+<span class="cl">             <span class="m">26</span>, <span class="m">28</span>, <span class="m">30</span>, <span class="m">32</span>, <span class="m">35</span>, <span class="m">40</span>, <span class="m">46</span>, <span class="m">54</span>, <span class="m">65</span>, <span class="m">78</span>)</span>
 <span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
-<span class="cl">boot_max <span class="o">&lt;-</span> <span class="nf">replicate</span>(<span class="m">2000</span>, <span class="nf">max</span>(<span class="nf">sample</span>(small_sample, <span class="m">5</span>, replace <span class="o">=</span> <span class="kc">TRUE</span>)))</span>
-<span class="cl"><span class="nf">quantile</span>(boot_max, <span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>))</span>
-<span class="cl"><span class="c1">#&gt;  2.5% 97.5% </span></span>
-<span class="cl"><span class="c1">#&gt;     4    20 </span></span>
-<span class="cl"><span class="nf">sum</span>(boot_max <span class="o">==</span> <span class="m">20</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 1306</span></span></div>
+<span class="cl">boot_meds <span class="o">&lt;-</span> <span class="nf">replicate</span>(<span class="m">1000</span>, <span class="nf">median</span>(<span class="nf">sample</span>(tickets, <span class="nf">length</span>(tickets), replace <span class="o">=</span> <span class="kc">TRUE</span>)))</span>
+<span class="cl"><span class="nf">median</span>(tickets)</span>
+<span class="cl"><span class="c1">#&gt; [1] 25.5</span></span>
+<span class="cl"><span class="nf">quantile</span>(boot_meds, <span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>))</span>
+<span class="cl"><span class="c1">#&gt;  2.5% 97.5%</span></span>
+<span class="cl"><span class="c1">#&gt;  21.5  35.0</span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -1059,83 +878,150 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>The percentile interval comes out as 4 to 20 minutes. Look closely at that upper end: it is capped at exactly 20, the largest wait time Tuesday had. Resampling with replacement from only 5 numbers can never produce a value bigger than the biggest one already in hand. And 20 shows up in 1306 of the 2000 resamples, 65.3% of them.</p>
+<p>Our observed median is <code>25.5</code> minutes, and the 95% percentile bootstrap interval runs from <code>21.5</code> to <code>35.0</code> minutes.</p>
 
-<p>Suppose the shop's real longest wait, on an ordinary Tuesday with more customers, is higher than 20, say 30 minutes. This interval could never catch it. Bad luck is not the reason. The maximum of a resample can never exceed the maximum of the original sample, and no amount of bootstrapping fixes that.</p>
-<div class="lesson-widget" data-widget-type="bootstrap-sample" data-widget-config='{"n":5,"tail":"Only five distinct waits to draw from. Twenty comes back in most resamples; nothing goes higher."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Press "Draw again" a few times here. With only 5 original waits to choose from, 20 keeps reappearing, and no resample can ever beat it. The same limit caps the interval above. When you bootstrap a statistic like the maximum from a small sample, the interval badly undercovers, because the original sample boxes in every resample.</p>
+<p>Notice the asymmetry: <code>4.0</code> minutes below <code>25.5</code> and <code>9.5</code> minutes above. Resampling captures the right skew of repair times automatically.</p>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="quiz" data-gate="1">
+<h2>Put the Bootstrap Steps in Order</h2>
+
+<p>Arrange the four steps of building a 95% percentile bootstrap interval for a sample median.</p>
+<section class="exercise" data-exercise-id="Confidence-Intervals-by-Bootstrap-step7" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Drag the steps from first to last.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Quantiles only make sense once you have the full vector of 1,000 bootstrap medians.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Compute the median of your original sample of size n.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Draw n values from the original sample with replacement and compute their median.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Repeat that resample-and-median draw 1,000 times.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Take the 2.5% and 97.5% quantiles of the 1,000 bootstrap medians.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Right! Collect all 1,000 resampled medians first, then read off the 2.5% and 97.5% quantiles.</div><div class="lesson-qfb lesson-qfb-no">Check the order: resampling and computing the median must happen repeatedly before taking quantiles.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="tryit" data-gate="1">
+<h2>Build a 95% Interval for Delivery Delays</h2>
+
+<p>A local courier logs 16 drop-off delays (in minutes). Replace the last line so you build a <strong>95% percentile bootstrap confidence interval</strong> for the <strong>median</strong> delay using <code>replicate()</code>, <code>sample()</code> with <code>replace = TRUE</code>, and <code>quantile()</code>.</p>
+
+<p>Keep <code>set.seed(7)</code> (it locks repeatable random draws) and run <code>1000</code> resamples so your interval matches the check.</p>
+<section class="exercise" data-exercise-id="Confidence-Intervals-by-Bootstrap-step8" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="(?=[\s\S]*(?:^|\n)[^#\n]*\breplicate\s*[(]\s*(?:n\s*=\s*)?(?:[1-9][0-9]{3,}|[1-9][eE]\+?0*[3-9]|[a-zA-Z.][\w.]*)\s*,\s*(?:expr\s*=\s*)?(?:#[^\n]*\n\s*)*(?:(?:stats::)?median\s*[(]|\{(?:[^#}]|#[^\n]*\n)*?\b(?:stats::)?median\s*[(]|\bsample\s*[(](?:[^#();]|[(][^()#;]*[)]|#[^\n]*\n)*[)]\s*\|&gt;\s*(?:stats::)?median\s*[(]))(?=[\s\S]*(?:^|\n)[^#\n]*\bsample\s*[(](?:(?:[^#();]|[(][^()#;]*[)]|#[^\n]*\n)*\bdelays\b(?:[^#();]|[(][^()#;]*[)]|#[^\n]*\n)*\breplace\s*=\s*(?:TRUE|T)\b|(?:[^#();]|[(][^()#;]*[)]|#[^\n]*\n)*\breplace\s*=\s*(?:TRUE|T)\b(?:[^#();]|[(][^()#;]*[)]|#[^\n]*\n)*\bdelays\b))(?=[\s\S]*(?:^|\n)[^#\n]*\bquantile\s*[(](?:[^#;]|#[^\n]*\n)*?(?&lt;![0-9.])0?\.025(?![0-9]))(?=[\s\S]*(?:^|\n)[^#\n]*\bquantile\s*[(](?:[^#;]|#[^\n]*\n)*?(?&lt;![0-9.])0?\.975(?![0-9]))"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Inside replicate(1000, ...), call median() on sample(delays, length(delays), replace = TRUE).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Save the 1,000 medians to a vector, then call quantile(vector, c(0.025, 0.975)).</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># 16 courier drop-off delays in minutes
+delays &lt;- c(11, 12, 14, 15, 16, 17, 18, 19, 21, 22, 24, 28, 34, 41, 52, 68)
+set.seed(7)
+
+# Replace the line below with a 1,000-resample percentile bootstrap CI for the median
+median(delays)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work! You resampled delays with replacement 1,000 times and took the 2.5% and 97.5% quantiles (16 to 28 minutes).</span><span class="lesson-tryit-fb lesson-tryit-no">Use replicate(1000, ...) around median(sample(delays, length(delays), replace = TRUE)), then pass the result to quantile(..., c(0.025, 0.975)).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># 16 courier drop-off delays in minutes
+delays &lt;- c(11, 12, 14, 15, 16, 17, 18, 19, 21, 22, 24, 28, 34, 41, 52, 68)
+set.seed(7)
+
+boot_delays &lt;- replicate(1000, median(sample(delays, length(delays), replace = TRUE)))
+quantile(boot_delays, c(0.025, 0.975))</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="concept">
+<h2>What 95% Confidence Really Promises</h2>
+
+<p>Now step back from those courier delays to the bike shop's <code>20</code>-ticket median interval <code>[21.5, 35.0]</code>. Does that mean a <code>95%</code> chance the true median jumped inside those numbers?</p>
+
+<p><strong>No.</strong> The fixed true value (<strong>parameter</strong>) never moves, so one finished interval either contains it or misses it.</p>
+
+<p>It also does <strong>not</strong> mean <code>95%</code> of individual repair tickets fall inside <code>[21.5, 35.0]</code>.</p>
+
+<p>Instead, <strong>95% confidence</strong> promises long-run <strong>coverage</strong>: repeat the procedure on many fresh samples, and roughly <code>95%</code> of intervals catch that fixed true median.</p>
+
+<img src="www/lesson-diagrams/Confidence-Intervals-by-Bootstrap/bootstrap-coverage.svg" alt="Coverage diagram showing 20 fresh 20-ticket samples from a skewed bike-shop population with true median 25.5 minutes, where 19 of 20 (95%) percentile bootstrap intervals hit the fixed vertical dashed line and sample 12 misses it at 27.5 to 37.0 minutes" class="lesson-diagram">
+
+<p>Suppose the shop's true population median happens to be <code>25.5</code> minutes, and we draw <code>20</code> fresh <code>20</code>-ticket samples from that shop. The dashed line stays fixed at <code>25.5</code> while each interval jumps: <code>19 of 20</code> (<code>95%</code>) hit it, and <code>#12</code> misses (<code>[27.5, 37.0]</code>).</p>
 </section>
 
 <section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
-<h2>Quick check: the interval's meaning against the coverage number</h2>
+<h2>Check the Meaning of 95% Confidence</h2>
 
-<p>187 of 200 simulated intervals caught the true median, 93.5%. Tuesday's bootstrap interval for the maximum came up capped at 20, short of whatever the shop's real longest wait might be. What do those two results show?</p>
-<section class="exercise" data-exercise-id="Confidence-Intervals-by-Bootstrap-step10" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">95% describes how often the procedure catches the truth across many samples, not the chance that one particular interval is right, and the bootstrap can badly undercover for a statistic like a maximum drawn from a small sample.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">There was a 95% chance that each of the 200 intervals contained the true median, and the maximum's interval only came up short because of bad luck in that one Tuesday sample.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Both results describe the same thing: a percentile interval always reaches close to 95% coverage, no matter which statistic or sample size built it.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. 95% promises a long-run catch rate, and 93.5% is how often resample, recompute and cut-the-tails caught the truth across 200 tries. The maximum on Tuesday's 5 wait times shows where that promise can fail: a small sample boxes the resampled statistic in.</div><div class="lesson-qfb lesson-qfb-no">Neither reading holds up. 95% is a rate measured across many intervals, never a probability attached to one interval you have already built. And the maximum's interval on Tuesday fell short because a resample drawn from only 5 numbers can never beat the largest one already there. That cap comes from principle, not chance.</div></div>
+<p>Which statements accurately describe a 95% bootstrap confidence interval? Select all that apply.</p>
+<section class="exercise" data-exercise-id="Confidence-Intervals-by-Bootstrap-step10" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-multi" data-correct="1,4"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The fixed truth does not move after you collect a sample.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Think about whether the 95% applies to repeated intervals or to individual tickets.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Across many fresh samples, about 95% of intervals built this way contain the fixed true parameter.</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">There is a 95% chance the true parameter moved inside your one computed interval.</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">About 95% of individual bike-shop repair tickets fall inside the interval.</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Once one interval is computed, it either contains the true parameter or misses it.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on! Coverage belongs to the repeated procedure, not to a single finished interval or individual data points.</div><div class="lesson-qfb lesson-qfb-no">Remember: the true parameter is fixed, and the interval targets that parameter rather than 95% of raw tickets.</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="11" data-step-type="tryit" data-gate="1">
-<h2>Your turn: build a percentile interval for a new sample</h2>
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>Two Cases Where Percentile Bootstrap Fails</h2>
 
-<p>A different coffee cart down the street shares its wait times, in minutes: 3, 4, 4, 5, 6, 6, 7, 9, 10, 15. The code below resamples and recomputes the median the same way as before. Add the one line that reads the 95% percentile interval off the result.</p>
-<section class="exercise" data-exercise-id="Confidence-Intervals-by-Bootstrap-step11" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="quantile[(]\s*boot_new\s*,\s*c[(]\s*0.025\s*,\s*0.975\s*[)]\s*[)]"><textarea class="lesson-tryit-input" spellcheck="false"># A different coffee cart's wait times, in minutes
-new_waits &lt;- c(3, 4, 4, 5, 6, 6, 7, 9, 10, 15)
+<p>Resampling only works when your sample reflects the population and the statistic is not pinned at an extreme edge. Two common traps break that promise:</p>
 
-# Resample with replacement and recompute the median, 2000 times
-set.seed(7)
-boot_new &lt;- replicate(2000, median(sample(new_waits, length(new_waits), replace = TRUE)))
+<ul>
 
-# Write the line that reads the 95% percentile interval off boot_new:
-</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: 4 to 9 minutes. The quantile() line from earlier, pointed at the bootstrap medians for the new cart, reads the 95% percentile interval for that cart straight off.</span><span class="lesson-tryit-fb lesson-tryit-no">Reuse the earlier quantile line and point it at boot_new: quantile(boot_new, c(0.025, 0.975))</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># The 95% percentile interval for the new cart's median wait
-quantile(boot_new, c(0.025, 0.975))
-#&gt;  2.5% 97.5% 
-#&gt;     4     9 </code></pre></details></div>
+<li><strong>Tiny skewed samples:</strong> Five skewed tickets rarely catch the long right tail. Even for a sample <strong>mean</strong>, simulations of skewed distributions show that at <code>n = 5</code> coverage can fall to roughly <code>78%</code> instead of <code>95%</code>.</li>
+
+<li>**Boundary statistics like <code>max()</code>:** Resampling can only pick values you already saw, so it can never exceed your sample maximum.</li>
+
+</ul>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Demonstrate why percentile bootstrap fails for max()</span></span>
+<span class="cl">tickets <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">14</span>, <span class="m">17</span>, <span class="m">18</span>, <span class="m">19</span>, <span class="m">20</span>, <span class="m">21</span>, <span class="m">22</span>, <span class="m">23</span>, <span class="m">24</span>, <span class="m">25</span>,</span>
+<span class="cl">             <span class="m">26</span>, <span class="m">28</span>, <span class="m">30</span>, <span class="m">32</span>, <span class="m">35</span>, <span class="m">40</span>, <span class="m">46</span>, <span class="m">54</span>, <span class="m">65</span>, <span class="m">78</span>)</span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
+<span class="cl">boot_max <span class="o">&lt;-</span> <span class="nf">replicate</span>(<span class="m">1000</span>, <span class="nf">max</span>(<span class="nf">sample</span>(tickets, <span class="nf">length</span>(tickets), replace <span class="o">=</span> <span class="kc">TRUE</span>)))</span>
+<span class="cl"><span class="nf">quantile</span>(boot_max, <span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>))</span>
+<span class="cl"><span class="c1">#&gt;  2.5% 97.5%</span></span>
+<span class="cl"><span class="c1">#&gt;    46    78</span></span>
+<span class="cl"><span class="nf">sum</span>(boot_max <span class="o">&gt;</span> <span class="nf">max</span>(tickets))</span>
+<span class="cl"><span class="c1">#&gt; [1] 0</span></span>
+<span class="cl"><span class="nf">sum</span>(boot_max <span class="o">==</span> <span class="nf">max</span>(tickets))</span>
+<span class="cl"><span class="c1">#&gt; [1] 645</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>R turns <code>TRUE</code>/<code>FALSE</code> comparisons inside <code>sum()</code> into <code>1</code>/<code>0</code>, so those two calls count how many resamples beat or equal <code>78</code>.</p>
+
+<p>The printed interval <code>[46, 78]</code> pins its upper end right at <code>78</code> minutes, leaving zero room above our longest observed ticket. Over <code>64%</code> (<code>645</code> of <code>1,000</code>) pile straight onto <code>78</code>, while <code>0</code> rise above it.</p>
+
+<p>Fixing tiny-sample skewness needs corrected bootstrap methods taught in a later course.</p>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="quiz" data-gate="1">
+<h2>Put the Pieces Together</h2>
+
+<p>Fill in the three blanks to lock in the percentile bootstrap recipe and its limit.</p>
+<section class="exercise" data-exercise-id="Confidence-Intervals-by-Bootstrap-step12" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Subtract 2.5% from 100% for the upper quantile cutoff.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> A statistic that cannot exceed your largest observed value fails when resampled.</div></div></div><div class="lesson-fill-sent">A 95% percentile bootstrap interval resamples with <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="replacement">___</button>, keeps the middle 95% between the 2.5% and <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="97.5%">___</button> quantiles, and fails for boundary statistics like <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="max()">___</button>.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="replacement">replacement</button><button type="button" class="lesson-chip" data-chip="1" data-val="97.5%">97.5%</button><button type="button" class="lesson-chip" data-chip="2" data-val="max()">max()</button><button type="button" class="lesson-chip" data-chip="3" data-val="95%">95%</button><button type="button" class="lesson-chip" data-chip="4" data-val="median()">median()</button><button type="button" class="lesson-chip" data-chip="5" data-val="averaging">averaging</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right! You resample with replacement, take the 2.5% and 97.5% quantiles, and watch out for boundary statistics like max().</div><div class="lesson-qfb lesson-qfb-no">Check each slot: draw tickets back into the pool, trim 2.5% off the top of 100%, and recall which statistic gets stuck at the largest observed ticket.</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="12" data-step-type="concept">
+<section class="lesson-step" data-step="13" data-step-type="concept">
 <h2>References</h2>
 
 <ul>
 
-<li><a href="https://doi.org/10.1214/aos/1176344552">Efron, B. (1979). Bootstrap methods: another look at the jackknife</a>. <em>Annals of Statistics</em>, 7(1), 1-26.</li>
+<li>Tim C. Hesterberg (2015), <a href="https://arxiv.org/abs/1411.5279">What Teachers Should Know About the Bootstrap</a> (<em>The American Statistician</em>, 69(4), 371-386).</li>
 
-<li><a href="https://www.routledge.com/product/isbn/9780412042317">Efron, B. and Tibshirani, R. (1993). An Introduction to the Bootstrap</a>. Chapman and Hall/CRC.</li>
+<li>OpenIntro, <a href="https://openintro-ims.netlify.app/foundations-bootstrapping.html">Introduction to Modern Statistics (2e): Confidence intervals with bootstrapping</a>.</li>
 
-<li><a href="https://www.cambridge.org/core/books/bootstrap-methods-and-their-application/ED2FD043579F27952363566DC09CBD6A">Davison, A.C. and Hinkley, D.V. (1997). Bootstrap Methods and Their Application</a>. Cambridge University Press.</li>
+<li>R Documentation, <a href="https://stat.ethz.ch/R-manual/R-devel/library/base/html/sample.html">sample(): Random Samples and Permutations</a>.</li>
 
-<li><a href="https://search.r-project.org/R/refmans/base/html/sample.html">R documentation for sample(), replicate() and quantile()</a></li>
-
-<li><a href="https://cran.r-project.org/package=boot">Canty, A. and Ripley, B. boot: Bootstrap R (S-Plus) Functions</a></li>
+<li>R Documentation, <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/quantile.html">quantile(): Sample Quantiles</a>.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="13" data-step-type="complete">
-<h2>The bootstrap in three lines</h2>
+<section class="lesson-step" data-step="14" data-step-type="complete">
+<h2>You Finished Probability and Estimation</h2>
 
-<p>With Mo's 16 wait times, you built a recipe that works on almost any statistic:</p>
+<p>You can now build a 95% percentile bootstrap confidence interval in R by resampling with replacement and taking the <code>2.5%</code> and <code>97.5%</code> quantiles, even without a standard-error formula.</p>
 
-<ul>
-
-<li>Resample the original data with replacement, same size as the original.</li>
-
-<li>Recompute the statistic on that resample, and repeat both steps 2000 times or more.</li>
-
-<li>Read the interval straight off the percentiles of those recomputed values, no formula required.</li>
-
-</ul>
-
-<p>That recipe gave Mo both a 95% interval for her median, 6 to 10 minutes, and a standard error, 0.93 minutes, with no algebra anywhere.</p>
-
-<p>But 95% describes the recipe run over and over, not any one interval it produces, and the recipe can fail. When you bootstrap a statistic like a maximum from a small sample, whatever happened to be in that one sample boxes the statistic in, and no number of resamples fixes that.</p>
-
-<p>The percentile interval you built here is also not the only version of a bootstrap interval. Other versions correct for a resampled distribution that is skewed rather than symmetric. Whichever version you reach for, check its actual coverage rather than assuming the label on it is right.</p>
+<p>You also know what 95% confidence promises across repeated fresh samples and when tiny skewed samples or boundary statistics like <code>max()</code> break the plain percentile recipe.</p>
 </section>
 
 
