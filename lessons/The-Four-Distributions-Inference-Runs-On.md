@@ -21,11 +21,15 @@ course_prev: "What-a-Random-Variable-Really-Is.html"
 === step === cover
 ## Normal and t Distributions
 
-Renu runs a small coffee roastery where Machine A packs beans into bags labelled 200 grams. After months on the line, she knows single bags bounce around 200 grams by roughly 5 grams either way. One morning she pulls 16 bags off the belt and weighs each one below.
+<img src="www/lesson-scenes/The-Four-Distributions-Inference-Runs-On.webp" alt="Renu weighing a filled coffee bag on a digital scale at her sunlit roastery workbench" class="lesson-scene-img">
+
+Renu runs a small coffee roastery where Machine A packs beans into bags labelled 200 grams. After months on the line, she knows single bags bounce around 200 grams by roughly 5 grams either way.
+
+One morning she pulls 16 bags off the belt and weighs each one. Individual bags landed anywhere from 188.6 grams up to 211 grams, yet putting all 16 together gives an average of 200.675 grams, barely 0.675 grams above the label.
+
+Is a 0.675 gram miss just ordinary morning luck, or is Machine A drifting high, and how does your check change when you have to estimate that 5 gram scatter straight from those 16 bags? Explore her 16 bag weights below to start.
 
 ::widget chart-plotter {"data":[{"x":1,"y":204},{"x":2,"y":202.6},{"x":3,"y":208.7},{"x":4,"y":193.6},{"x":5,"y":211},{"x":6,"y":202.2},{"x":7,"y":192.1},{"x":8,"y":195.3},{"x":9,"y":200.3},{"x":10,"y":200},{"x":11,"y":188.6},{"x":12,"y":203.8},{"x":13,"y":197.3},{"x":14,"y":200.9},{"x":15,"y":202.8},{"x":16,"y":207.6}],"geoms":["bar"],"x":"bag","y":"weight","code":{"bar":"ggplot(machineA, aes(factor(bag), weight)) +\n  geom_col() +\n  geom_hline(yintercept = 200, linetype = \"dashed\")"}}
-
-Individual bags landed anywhere from 188.6 grams up to 211 grams, yet putting all 16 together gives an average of 200.675 grams, barely 0.675 grams above the label. Is a 0.675 gram miss just ordinary morning luck, or is Machine A drifting high, and how does your check change when you have to estimate that 5 gram scatter straight from those 16 bags?
 
 === step === concept
 ## Why batch averages wobble less than single bags

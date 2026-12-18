@@ -21,11 +21,13 @@ course_prev: "The-Four-Distributions-Inference-Runs-On.html"
 === step === cover
 ## Chi-Squared and F Distributions
 
+<img src="www/lesson-scenes/Chi-Squared-and-F-Distributions.webp" alt="Renu holding a clipboard between two coffee bag-packing machines, comparing uniform bags on the left against uneven bags on the right" class="lesson-scene-img">
+
 Renu weighs 16 coffee bags from Machine A and finds a batch average of 200.675 grams, right next to the 200 gram label. Still, hitting 200 on average does not prove the machine is running steadily: a machine can average 200 grams while wild swings leave half its bags noticeably light and the other half overfilled.
 
-<img src="www/lesson-diagrams/Chi-Squared-and-F-Distributions/four-distributions-family.svg" alt="How the four inference distributions grow from the Standard Normal" class="lesson-diagram">
+Today Renu needs answers to two practical consistency questions: first, are Machine A's 16 bag weights more erratic than its usual 5 gram wobble, and second, does a second roaster, Machine B, scatter its bag weights wider than Machine A? The map below shows how two spread curves sit alongside the mean curves to turn bag-to-bag scatter into exact checks.
 
-Today Renu needs answers to two practical consistency questions: first, are Machine A's 16 bag weights more erratic than its usual 5 gram wobble, and second, does a second roaster, Machine B, scatter its bag weights wider than Machine A? The map above shows how two spread curves sit alongside the mean curves to turn bag-to-bag scatter into exact checks.
+<img src="www/lesson-diagrams/Chi-Squared-and-F-Distributions/four-distributions-family.svg" alt="How the four inference distributions grow from the Standard Normal" class="lesson-diagram">
 
 === step === concept
 ## Building one scatter score from bag weights
