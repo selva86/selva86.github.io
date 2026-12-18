@@ -14,254 +14,299 @@ course_landing: "Probability-and-Estimation-Course.html"
 course_next: "The-Sampling-Distribution-of-a-Statistic.html"
 course_prev: "Counting-Outcomes-Binomial-and-Poisson.html"
 catalog_blurb: "See why sample averages turn bell shaped as n grows, and when they fail."
-description: "See through R simulation why sample averages from skewed populations become normal with standard error sigma/sqrt(n), how skew sets sample size, and why Cauchy breaks the Central Limit Theorem."
-keywords: "central limit theorem, R simulation, standard error, sample mean, skewed distribution, Cauchy distribution, finite variance"
+description: "Learn why sample averages turn bell shaped as sample size grows, how standard error shrinks as sigma divided by sqrt(n), and when heavy tails break the rule."
+keywords: "central limit theorem, sampling distribution of the mean, standard error, skewed distribution, cauchy distribution, r simulation"
 ---
 
 === step === cover
 ## The Central Limit Theorem
 
-<img src="www/lesson-scenes/Why-Averages-Go-Normal.svg" alt="Flat vector still life of a ceramic espresso cup, a mechanical stopwatch, and stacked kraft order slips" class="lesson-scene-img">
+<img src="www/lesson-scenes/Why-Averages-Go-Normal.svg" alt="A kraft bakery bag with a round loaf, a brass service bell, and a plain stopwatch illustrating checkout wait times" class="lesson-scene-img">
 
-At a busy espresso counter, most single orders finish in 1 or 2 minutes, while a few big trays drag past 12 minutes. Single wait times are lopsided, nowhere near a bell curve.
+Picture a corner bakery counter during the morning rush. Most shoppers pay and leave in under a minute.
 
-Yet when you average batches of 16 orders at a time, those batch averages settle into a clean, symmetric bell.
+Every so often, a huge gift-box order stalls the line for four or five minutes. Single waits are wildly uneven.
 
-- See why averaging erases skew and shrinks spread by a predictable rule.
-- Check how large a sample you need when starting data are lopsided.
-- Meet one concrete heavy-tailed case where averaging never settles.
+- What happens to that lopsided pattern when you average batches of shoppers instead?
+- And is there any case where averaging stops helping altogether?
 
 === step === concept
-## One Order Is Skewed, Not Bell Shaped
+## Single waits are lopsided
+::prose-only introduces the four-wait example and right-skewed shape before simulating in R
 
-Picture four real wait times timed at the counter: `1.2`, `1.8`, `2.5`, and `10.5` minutes. Most drinks come out fast, while one slow tray stretches the right tail far out.
+Start with four real checkout waits in minutes: `0.2`, `0.5`, `0.6`, and `2.7`. Their average is `1.0` minute, yet three of the four waits sit well below `1.0`.
 
-In R, `rexp(n, rate = 1/4)` generates right-skewed waits like these, with a true population mean of `4` minutes and a population standard deviation of `4` minutes.
+Most values crowd near zero, while a few slow orders stretch far to the right. Statisticians call that shape **right-skewed**.
 
-Below, we simulate 1,000 single orders and use `quantile(waits, 0.95)` to find the 95th percentile, the wait time that 95% of orders finish below.
+Because rare long delays pull the average up, a right-skewed shape has a **mean** noticeably above its **median** (middle value).
+
+Statisticians often model wait times like these with an **exponential distribution**. Here the true population mean (`mu`) is `1` minute and the true standard deviation (`sigma`) is `1` minute.
+
+=== step === concept
+## Simulate 1,000 single waits in R
+::prose-only the next step asks the learner to predict the averaged shape before revealing the curves
+
+In R, `rexp(1000, rate = 1)` draws 1,000 random waits from that exponential model, where `rate = 1` means 1 shopper per minute on average (`mu = 1 / rate = 1`, `sigma = 1`). Here `set.seed(42)` locks the random draws so everyone gets the same numbers.
+
+Below, `c()` bundles named summaries, `round(..., 2)` keeps two decimals, and `waits > 3` turns each wait into `TRUE` or `FALSE` so `sum()` counts every wait past three minutes.
 
 ```r
-# Draw 1,000 single coffee wait times (mean = 4 min, sd = 4 min)
-set.seed(101)
-waits <- rexp(1000, rate = 1/4)
+# Simulate 1,000 single bakery checkout waits (mean 1 min)
+set.seed(42)
+waits <- rexp(1000, rate = 1)
 round(c(
   mean = mean(waits),
   sd = sd(waits),
   median = median(waits),
-  p95 = quantile(waits, 0.95, names = FALSE)
+  over_3 = sum(waits > 3),
+  max = max(waits)
 ), 2)
-#>   mean     sd median    p95 
-#>   3.87   3.75   2.78  11.60
+#>   mean     sd median over_3    max 
+#>   1.08   1.08   0.76  63.00   8.46 
 ```
 
-Half of single orders finish in under `2.78` minutes (`median`), yet rare slow trays pull the `mean` up to `3.87` minutes and push the slowest 5% past `11.60` minutes (`p95`).
+The mean (`1.08`) sits well above the median (`0.76`), showing clear right skew. The sample spread (`sd = 1.08`) matches the model, `63` shoppers waited past three minutes, and the longest hit `8.46` minutes.
 
 === step === quiz
-## Predict What Averaging Does
+## Predict the shape of batch averages
 
-Single espresso waits are strongly right-skewed (mean `4` minutes, SD `4` minutes). Now suppose you group orders into batches of `n = 16`, take each batch average, and repeat 1,000 times.
+Now stop tracking one shopper at a time. Instead, group shoppers into batches of `5` and record each batch's average wait.
 
-Before running a single line of code, what shape will those 1,000 batch averages take?
+Before you run the simulation, predict what the shape of 1,000 five-wait averages will look like.
 
-::quiz {"correct":2, "gate":true, "retry":true}
-- Still hard right-skewed, with the same 4-minute spread as single orders ::no One slow 12-minute order inside a batch of 16 gets pulled down toward 4 minutes by the 15 shorter orders around it.
-- Roughly symmetric and bell-shaped, clustered tightly around 4 minutes ::ok Extreme waits almost never happen 16 times in a row, so batch averages pile up symmetrically around the true mean of 4 minutes.
-- Completely flat between 1 and 12 minutes ::no Averages cluster near the center rather than spreading evenly, because most batches mix fast and slow orders.
-::hint Think about what happens to a batch average when one slow 12-minute order lands alongside fifteen 2-minute orders.
-
-=== step === concept
-## Why Averages Cancel Out Skew
-
-<img src="www/lesson-diagrams/Why-Averages-Go-Normal/skew-to-bell.svg" alt="Four stacked distributions of coffee wait averages on a shared 0 to 14 minute axis showing single orders skewed right at n=1, softening at n=4, nearly bell-shaped at n=16, and tightly peaked around 4 minutes at n=64" class="lesson-diagram">
-
-To see one 12-minute wait, you only need a single unlucky order. To see a 12-minute *average* across 16 orders, you would need 16 slow orders back to back.
-
-High and low waits inside each batch offset each other, shrinking the spread of batch averages, called the **standard error (`SE`)**, while keeping the center at the population mean (`mu = 4` minutes).
-
-By `n = 16` and `n = 64`, the shaded curve hugs the overlaid **dashed normal curve**. This pull toward symmetry is the **Central Limit Theorem (CLT)**, even when single observations are skewed.
+::predict {"correct":2, "gate":true, "code":"replicate(1000, mean(rexp(5, rate = 1)))", "ok":"Yes! Inside a batch of five, one slow order gets diluted by four typical quick orders, so the pile shifts into a rounder mound near 1.", "no":"Think about how rare it is for all five shoppers in one batch to hit a long delay at the same time."}
+- The same sharp spike at zero with a long tail past 8 minutes
+- A much rounder mound centered near 1 minute with far fewer extremes
+- A flat bar where every average between 0 and 4 is equally likely
+::hint Ask how likely it is to draw five slow 4-minute orders in a row.
+::hint Inside a batch of five, high waits cancel out against typical short waits.
 
 === step === concept
-## How Fast the Spread Shrinks
+## Averaging pulls extremes toward the center
 
-Start with single coffee waits whose spread is `4.0` minutes (`n = 1`). Quadruple the batch size to `4`, `16`, and `64` orders, and the standard error cuts in half each step: `2.0`, `1.0`, and `0.5` minutes.
+Remember our four waits: `0.2`, `0.5`, `0.6`, and `2.7`. The `2.7`-minute outlier looked huge alone, yet averaged with three quick orders it dropped to `1.0`.
 
-That halving pattern gives the **standard error formula**: `SE = sigma / sqrt(n)`, where `sigma` is the single-order standard deviation (`4` minutes) and `n` is the batch size.
+To pull a whole batch average far above `1.0`, nearly every shopper in that batch must be slow. As batch size `n` (waits per average) grows, the pile turns symmetric and bell-shaped.
 
-Verify that shrinkage in R across 2,000 simulated batches per size and collect the results into a table with `data.frame()`.
+That reliable shift is **the Central Limit Theorem (CLT)**: averages of **independent** draws with **finite variance** approach a normal (bell) curve centered at `mu`.
+
+Here **independent** means one shopper's wait does not affect the next. **Finite variance** means spread squared (`sd^2`) stays bounded instead of blowing up to infinity.
+
+<img src="www/lesson-diagrams/Why-Averages-Go-Normal/clt-averaging-stages.svg" alt="Three side-by-side curves on a pinned 0 to 4 minute axis showing Exp(1) waits turning from sharply right-skewed at n=1 to a tight symmetric bell matching a dashed normal curve at n=30" class="lesson-diagram">
+
+The x-axis stays pinned from `0` to `4` minutes across all three panels. By `n = 30`, the exact curve hugs the **dashed orange normal curve**, while SD shrinks from `1.00` to `0.45` to `0.18`.
+
+=== step === concept
+## Check the diagram with simulated batches
+::prose-only verifying the simulated averages and spreads from the diagram directly in R
+
+Let us compare simulated batches against those theoretical numbers in R. We will simulate 2,000 batches at `n = 1`, `n = 5`, and `n = 30`.
+
+`replicate(2000, ...)` repeats the same batch average 2,000 times, and `c()` bundles labeled results into one neat row.
 
 ```r
-# Compare observed spread of 2,000 batch averages against 4 / sqrt(n)
-set.seed(202)
-avg_4  <- replicate(2000, mean(rexp(4,  rate = 1/4)))
-avg_16 <- replicate(2000, mean(rexp(16, rate = 1/4)))
-avg_64 <- replicate(2000, mean(rexp(64, rate = 1/4)))
-
-data.frame(
-  n = c(4, 16, 64),
-  mean = round(c(mean(avg_4), mean(avg_16), mean(avg_64)), 2),
-  observed_sd = round(c(sd(avg_4), sd(avg_16), sd(avg_64)), 2),
-  formula_se = c(4 / sqrt(4), 4 / sqrt(16), 4 / sqrt(64))
-)
-#>    n mean observed_sd formula_se
-#> 1  4 4.01        1.98        2.0
-#> 2 16 4.01        1.03        1.0
-#> 3 64 4.01        0.49        0.5
+# Compare batch averages of 1, 5, and 30 bakery waits
+set.seed(42)
+m1  <- replicate(2000, mean(rexp(1, rate = 1)))
+m5  <- replicate(2000, mean(rexp(5, rate = 1)))
+m30 <- replicate(2000, mean(rexp(30, rate = 1)))
+round(c(mean_1 = mean(m1), mean_5 = mean(m5), mean_30 = mean(m30)), 2)
+round(c(sd_1 = sd(m1), sd_5 = sd(m5), sd_30 = sd(m30)), 2)
+#>  mean_1  mean_5 mean_30 
+#>    1.04    1.00    0.99 
+#>  sd_1  sd_5 sd_30 
+#>  1.02  0.45  0.18
 ```
 
-The simulated spreads (`1.98`, `1.03`, and `0.49` minutes) match the formula predictions (`2.0`, `1.0`, and `0.5`) almost to the hundredth, proving `sigma / sqrt(n)` governs how fast batch averages tighten around `4.01` minutes.
+The simulated means stay near `1.00` (`1.04`, `1.00`, and `0.99` minutes). The spreads drop from `1.02` at `n = 1` to `0.45` at `n = 5` and `0.18` at `n = 30`, closely matching the diagram.
+
+=== step === concept
+## How fast the spread shrinks
+
+Look back at those three spreads: `1.02`, `0.45`, and `0.18`. Going from `n = 1` to `n = 30` did not shrink the spread by a factor of `30`.
+
+Instead, the spread of sample averages shrinks with the **square root of n**. We call that spread the **standard error**, written `SE = sigma / sqrt(n)`, where `sigma` is the population standard deviation.
+
+For our bakery waits (`sigma = 1` minute), three batch sizes make the rule easy to feel:
+
+- At `n = 4`, `SE = 1 / sqrt(4) = 0.50` minutes.
+- At `n = 16`, `SE = 1 / sqrt(16) = 0.25` minutes.
+- At `n = 100`, `SE = 1 / sqrt(100) = 0.10` minutes.
+
+<img src="www/lesson-diagrams/Why-Averages-Go-Normal/se-sqrt-curve.svg" alt="Curve plotting standard error 1 divided by sqrt(n) from n=1 to 100 with labeled points at n=1, 4, 16, 25, and 100 and a dashed callout showing 4x batch size halves SE from 0.50 to 0.25" class="lesson-diagram">
+
+That square-root curve carries a practical price tag: to cut the standard error in half, you must collect **4 times** as many waits per batch.
 
 === step === quiz
-## Estimate the Standard Error
+## Estimate the standard error
 
-Our espresso counter has single-order standard deviation `sigma = 4` minutes. Suppose the cafe manager averages larger batches of `n = 100` orders.
+Now picture a busier lunch rush where single waits have `sigma = 2` minutes. You average batches of `n = 16` shoppers.
 
-Slide to the standard error predicted by `SE = sigma / sqrt(n)`.
+Slide to the standard error (`SE = sigma / sqrt(n)`) when `sigma = 2` minutes and `n = 16`.
 
-::slider-guess {"gate":true, "min":0.1, "max":2.0, "step":0.1, "start":1.2, "answer":0.4, "tol":0.1, "label":"Standard error at n = 100 (minutes)", "unit":" min", "ok":"Spot on: 4 / sqrt(100) = 4 / 10 = 0.4 minutes. Averaging 100 orders squeezes batch spread down to one-tenth of a single order.", "no":"Divide sigma = 4 by sqrt(100). Remember that sqrt(100) is 10."}
-::hint Plug sigma = 4 and n = 100 into SE = sigma / sqrt(n).
-::hint Since sqrt(100) = 10, divide 4 by 10.
+::slider-guess {"gate":true, "min":0.1, "max":2.0, "step":0.05, "start":1.0, "answer":0.5, "tol":0.05, "label":"Standard error (min) for sigma = 2, n = 16:", "unit":" min", "ok":"Spot on! 2 divided by sqrt(16) is 2 / 4 = 0.50 minutes.", "no":"Divide sigma = 2 by the square root of 16 (which is 4), not by 16 itself."}
+::hint Use the formula SE = sigma / sqrt(n) with sigma = 2 and n = 16.
+::hint The square root of 16 is 4, so compute 2 divided by 4.
 
 === step === widget
-## Test Four Starting Shapes
+## Explore four populations live
 
-Does averaging only tame skewed coffee waits, or other non-normal shapes too?
+So far you tested one right-skewed shape. Does averaging also turn a flat bar or a two-hump mixture into a bell?
 
-The left panel shows a starting population. The right panel shows 1,200 sample averages on the same horizontal axis, with the green bell predicted by `sigma / sqrt(n)`.
+Use the switches below to test all four shapes while keeping the x-axis fixed across both panels:
 
-- Start on **Skewed** and drag `n` from `1` up to `30` and `100` to watch the lopsided bars settle neatly inside the green bell.
-- Switch to **Flat** and **Two humps**: notice how quickly both symmetric shapes turn bell-shaped, even by `n = 5` or `10`.
-- Finish on **Heavy tail** and push `n` all the way to `100` to see what breaks.
+- **Flat**: every value equally likely.
+- **Skewed**: our bakery waits (`mu = 1`, `sigma = 1`).
+- **Two humps**: a split mixture with two peaks.
+- **Heavy tail**: extreme outliers (peek here last; we unpack why it breaks shortly).
 
-::widget clt-sampler {"parent":"skew", "n":1}
+Drag **sample size n** from `1` up to `30` and `100` on the first three shapes (**Flat**, **Skewed**, and **Two humps**). Watch the green normal curve snap onto the bars, and see the spread match `sigma / sqrt(n)`.
+
+::widget clt-sampler {"parent":"skew","n":1}
+
+The button inside the widget also runs a quick R preview comparing skewed waits to that extreme heavy tail.
 
 === step === quiz
-## Lock In the Core Rule
+## Complete the core promise
 
-Fill in the two blanks to summarize what you just verified in R and saw across the first three shapes (Flat, Skewed, and Two humps).
+Fill in the three blanks to lock in what the Central Limit Theorem promises whenever a population has finite variance.
 
-::fill-blank {"gate":true, "prompt":"As sample size n increases, sample averages stay centered on the population ___ and their standard error shrinks like sigma divided by ___.", "blanks":["mean","sqrt(n)"], "bank":["mean","sqrt(n)","n","maximum"], "ok":"Right: sample averages stay centered at the population mean mu, while their spread shrinks by 1 / sqrt(n).", "no":"Check both slots: averages keep the population center, and quadrupling n cuts the spread in half because of the square root."}
-::hint Averaging moves the spread, not the center of the distribution.
-::hint Quadrupling n halves the standard error, which points to sqrt(n) rather than n.
+::fill-blank {"gate":true, "prompt":"As batch size n grows, sample averages from a population with finite variance settle into a ___ shape centered at the population ___, with standard error equal to sigma divided by ___.", "blanks":["normal","mean","sqrt(n)"], "bank":["normal","mean","sqrt(n)","skewed","median","n"], "ok":"Exactly right: bell-shaped (normal), centered at the population mean, with spread sigma / sqrt(n).", "no":"Check all three pieces: the shape of the curve, its center, and the square-root denominator for standard error."}
+::hint Averaging smooths out skew and aims at the average of the population, not the middle value.
+::hint Remember that quadrupling n only cuts the spread in half.
+
+=== step === concept
+## When the theorem needs a bigger n
+::prose-only contrasts two right-skewed simulations numerically with mean, median, and max
+
+In the explorer, **Flat** turned bell-shaped almost right away, while **Skewed** still leaned right at `n = 5`. That reveals a key trap: `n = 30` is **not** a magic switch.
+
+Squaring each wait (`rexp(30, rate = 1)^2`) barely moves short waits (`0.5^2 = 0.25`) but explodes long ones (`4^2 = 16`), pulling the true mean up from `1.00` to `2.00`.
+
+Compare 30-wait averages for ordinary versus squared waits, then try `n = 100`.
+
+```r
+# Compare moderate (n = 30) vs stronger right skew (n = 30, 100)
+set.seed(7)
+mod30 <- replicate(2000, mean(rexp(30, rate = 1)))
+sq30  <- replicate(2000, mean(rexp(30, rate = 1)^2))
+sq100 <- replicate(2000, mean(rexp(100, rate = 1)^2))
+round(c(mod_mean = mean(mod30), mod_med = median(mod30), mod_max = max(mod30)), 2)
+round(c(sq_mean = mean(sq30), sq_med = median(sq30), sq_max = max(sq30)), 2)
+round(c(sq100_mean = mean(sq100), sq100_med = median(sq100), sq100_max = max(sq100)), 2)
+#> mod_mean  mod_med  mod_max 
+#>     1.00     1.00     1.75 
+#> sq_mean  sq_med  sq_max 
+#>    1.99    1.84    8.18 
+#> sq100_mean  sq100_med  sq100_max 
+#>       2.01       1.96       3.93
+```
+
+At `n = 30`, ordinary waits are balanced (`mod_mean = 1.00`, `mod_med = 1.00`, `mod_max = 1.75`). Squared waits still lean right: `sq_mean` (`1.99`) sits above `sq_med` (`1.84`) because rare long delays pull the mean up, with `sq_max` spiking to `8.18`.
+
+At `n = 100`, squared waits rebalance (`sq100_mean = 2.01`, `sq100_med = 1.96`), cutting the max spike from `8.18` down to `3.93` (`sq100_max`).
+
+That contrast explains how big `n` needs to be:
+
+- **Symmetric or flat shapes** often look bell-shaped by `n = 5` to `10`.
+- **Moderately skewed waits** (like `rexp(n, rate = 1)`) look fairly bell-shaped around `n = 30`.
+- **Strongly skewed waits** can still trail out at `n = 30` and need `n = 100` or more.
 
 === step === tryit
-## Simulate Your Own Skewed Averages
+## Simulate batch averages yourself
 
-Your turn to verify the rule for a new batch size: `n = 25` coffee orders. With `sigma = 4`, the formula predicts a standard error of `4 / sqrt(25) = 0.8` minutes.
+Before we look at the one case where averaging breaks completely, put your simulation skills to work on ordinary bakery waits to verify the standard error rule.
 
-Replace `NULL` using `replicate()`, `mean()`, and `rexp()` to simulate `2000` batch averages of size `n = 25` with `rate = 1/4`, then print both `mean(batch_means)` and `sd(batch_means)`.
+Here each wait still uses `rate = 1` (`sigma = 1` minute), so the target standard error for `n = 25` is `1 / sqrt(25) = 0.20`.
+
+1. Use `replicate()`, `mean()`, and `rexp()` to simulate `1000` sample averages of `25` waits each.
+2. Print the standard deviation (`sd()`) of those `1000` averages to check it against `1 / sqrt(25) = 0.20`.
+
+You can name your vector anything you like. Adding `set.seed(42)` keeps your run repeatable, though it is optional.
 
 ```r
-# Simulate 2,000 averages of 25 skewed wait times
-set.seed(42)
-n <- 25
-# Build batch_means and check its average and spread below
-batch_means <- NULL
+# Simulate 1,000 averages of 25 bakery waits (rate = 1) and check sd()
+
 ```
 
-::check {"regex":"^(?![\\s\\S]*(?:^|\\n)[^#\\n]*<-\\s*NULL)(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\breplicate\\s*[(])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\brexp\\s*[(])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:1\\s*/\\s*4|0?\\.25))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bmean\\s*[(]\\s*batch_means\\b)(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bsd\\s*[(]\\s*batch_means\\b)[\\s\\S]+$", "gate":true, "ok":"Clean simulation: mean(batch_means) lands near 4.0 and sd(batch_means) matches 4 / sqrt(25) = 0.80.", "no":"Make sure you replace NULL with replicate(..., mean(rexp(n, rate = 1/4))) and compute both mean(batch_means) and sd(batch_means)."}
-::hint Wrap mean(rexp(n, rate = 1/4)) inside replicate(2000, ...) to collect 2,000 batch averages.
-::hint After creating batch_means, compute mean(batch_means) and sd(batch_means) to check the center and standard error.
+::check {"regex":"^(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\breplicate\\s*[(]\\s*(?:(?:n\\s*=\\s*)?(?:1000|1[eE]\\+?0*3)(?![0-9.eE])\\s*,|expr\\s*=\\s*(?:[^()#]|[(](?:[^()#]|[(][^()#]*[)])*[)])*,\\s*n\\s*=\\s*(?:1000|1[eE]\\+?0*3)(?![0-9.eE])\\s*[,)]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\brexp\\s*[(]\\s*(?:(?:n\\s*=\\s*)?25(?![0-9.eE])\\s*(?:,\\s*(?:rate\\s*=\\s*)?1(?:\\.0+)?(?![0-9.eE])\\s*)?[)]|rate\\s*=\\s*1(?:\\.0+)?(?![0-9.eE])\\s*,\\s*(?:n\\s*=\\s*)?25(?![0-9.eE])\\s*[)]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bmean\\s*[(])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bsd\\s*[(])", "gate":true, "ok":"Nice work! Your simulated spread should sit right around 0.20 minutes, matching 1 / sqrt(25).", "no":"Make sure your code calls replicate(1000, ...), averages rexp(25, rate = 1) with mean(), and measures the spread with sd()."}
+::hint Build the simulation with replicate(1000, mean(rexp(25, rate = 1))) and save it to a vector.
+::hint Pass that vector into sd() (and mean() if you want to check the center too).
 ::solution
 ```r
-# Simulate 2,000 averages of 25 skewed wait times
+# Simulate 1,000 averages of 25 bakery waits
 set.seed(42)
-n <- 25
-batch_means <- replicate(2000, mean(rexp(n, rate = 1/4)))
-c(mean = round(mean(batch_means), 2),
-  sd = round(sd(batch_means), 2),
-  formula = 4 / sqrt(n))
-#>    mean      sd formula 
-#>    3.99    0.80    0.80
+batch_means <- replicate(1000, mean(rexp(25, rate = 1)))
+round(mean(batch_means), 3)
+round(sd(batch_means), 3)
+#> [1] 1.01
+#> [1] 0.198
 ```
 
 === step === concept
-## How Large Must n Be?
+## When averaging never settles: Cauchy
+::prose-only the heavy tail counterexample was visualized in the interactive widget earlier
 
-In the interactive sampler, **Flat** and **Two humps** looked bell-shaped by `n = 5` or `10`, while **Skewed** still leaned right until roughly `n = 30`. Starting shape controls how fast the theorem kicks in.
+Remember the **Heavy tail** tab in the explorer? Every rule has a boundary, and for the Central Limit Theorem that boundary is **finite variance**.
 
-- **Symmetric shapes** have balanced tails that cancel quickly, so small `n` (often `5` to `15`) is enough.
-- **Strong right skew** needs larger batches (`n = 30` or more, and `100+` for extreme skew) before the normal curve matches the upper tail.
+Consider four draws: `0.2`, `0.5`, `-0.3`, and `1000`. One monster value sends their average straight to `250.1`. Adding more ordinary values never reliably dilutes shocks thousands of times bigger.
 
-Watch that difference in R by comparing the simulated 95th percentile (`quantile()`) against the normal bell curve prediction (`qnorm()`) at `n = 4` versus `n = 40`.
+In R, `rcauchy(n)` draws from the **Cauchy** distribution, centered symmetrically around `0` with infinite variance. Since Cauchy has no real `sd()`, we track the middle 50% width using `IQR()` (the **interquartile range**).
+
+Below, `abs()` takes distance from zero regardless of sign, so `max(abs(...))` catches the largest swing in either direction.
 
 ```r
-# Compare simulated 95th percentile of averages to the normal prediction
-set.seed(303)
-avg_4  <- replicate(4000, mean(rexp(4,  rate = 1/4)))
-avg_40 <- replicate(4000, mean(rexp(40, rate = 1/4)))
-
-sim_95 <- c(
-  quantile(avg_4, 0.95, names = FALSE),
-  quantile(avg_40, 0.95, names = FALSE)
-)
-norm_95 <- c(
-  qnorm(0.95, mean = 4, sd = 4 / sqrt(4)),
-  qnorm(0.95, mean = 4, sd = 4 / sqrt(40))
-)
-data.frame(
-  n = c(4, 40),
-  sim_95th = round(sim_95, 2),
-  normal_95th = round(norm_95, 2),
-  gap = round(sim_95 - norm_95, 2)
-)
-#>    n sim_95th normal_95th  gap
-#> 1  4     7.73        7.29 0.44
-#> 2 40     5.06        5.04 0.02
+# Compare middle-50% spread (IQR) and largest swing for Cauchy averages
+set.seed(42)
+c1   <- replicate(2000, mean(rcauchy(1)))
+c10  <- replicate(2000, mean(rcauchy(10)))
+c100 <- replicate(2000, mean(rcauchy(100)))
+round(c(iqr_1 = IQR(c1), iqr_10 = IQR(c10), iqr_100 = IQR(c100)), 2)
+round(c(max_1 = max(abs(c1)), max_10 = max(abs(c10)), max_100 = max(abs(c100))), 1)
+#>   iqr_1  iqr_10 iqr_100 
+#>    1.88    1.95    2.06 
+#>   max_1  max_10 max_100 
+#> 12685.5   482.5  4864.9
 ```
 
-At `n = 4`, the normal curve underpredicts the slowest 5% of batch averages by `0.44` minutes (`7.73` vs `7.29`). By `n = 40`, that gap drops to `0.02` minutes (`5.06` vs `5.04`), close enough for real counter planning.
+The middle-50% width (`IQR()`) refuses to shrink: `1.88` at `n = 1`, `1.95` at `n = 10`, and `2.06` at `n = 100`.
 
-=== step === concept
-## When the Theorem Fails: Infinite Variance
-
-Does a larger `n` always rescue the bell curve? Think back to the **Heavy tail** tab that refused to settle even at `n = 100`.
-
-<img src="www/lesson-diagrams/Why-Averages-Go-Normal/finite-vs-cauchy.svg" alt="Side-by-side running averages from n=1 to 500: left panel shows skewed coffee waits settling onto 4 minutes inside a shrinking band, right panel shows Cauchy averages jolting sharply downward at n=426 without stabilizing" class="lesson-diagram">
-
-Each panel tracks a **running average**, recomputing the mean after each new draw from `n = 1` to `500`. Coffee waits (`rexp()`) settle onto `4` minutes, whereas heavy-tailed **Cauchy** draws (`rcauchy()`) suffer a sharp downward plunge at `n = 426`.
-
-That plunge reveals the theorem's one non-negotiable condition: the population must have a **finite variance** (a finite `sigma`). Cauchy tails are so heavy that `sigma` does not exist, so one giant draw can always hijack the average.
-
-Because `sd()` lurches wildly for Cauchy, `IQR()` (the middle-50% spread, 75th minus 25th percentile) tells the honest truth: averaging gives zero shrinkage.
+The largest distance from zero swings wildly: `12,685.5` at `n = 1`, `482.5` at `n = 10`, and `4,864.9` units from zero at `n = 100`.
 
 === step === quiz
-## Predict the Cauchy Average
+## Match each population to its average
 
-Suppose you simulate 2,000 averages of `n = 10` draws from `rcauchy()`, then 2,000 averages of `n = 1000` draws, and measure each middle-50% spread with `IQR()`.
+Match each starting population on the left with how its batch averages behave as `n` grows.
 
-::predict {"correct":2, "gate":true, "code":"c(n10 = IQR(replicate(2000, mean(rcauchy(10)))), n1000 = IQR(replicate(2000, mean(rcauchy(1000)))))", "ok":"Exactly right: both land right around 2. Because Cauchy has infinite variance, averaging 1,000 draws leaves the distribution just as wide as averaging 10 draws.", "no":"Cauchy has infinite variance, so giant new draws keep resetting the average. Raising n from 10 to 1,000 leaves the middle-50% spread (IQR) near 2 instead of shrinking it."}
-- n1000 is 10 times smaller than n10, shrinking like 1 / sqrt(n)
-- Both stay roughly around 2, because averaging never shrinks a Cauchy distribution
-- n1000 drops close to 0 as extreme outliers cancel each other out
-::hint For a standard Cauchy distribution, one new giant draw can outweigh the previous 999 draws combined.
-::hint Remember the finite-variance condition: without a finite sigma, the sigma / sqrt(n) formula does not apply.
+::match {"gate":true, "prompt":"Pair each population shape with the behavior of its sample mean.", "pairs":[["Flat (every value equally likely)","Turns bell-shaped fast, often by n = 5 to 10"],["Right-skewed bakery waits","Looks bell-shaped around n = 30"],["Heavy-tailed Cauchy draws","Never settles, spread stays wide at any n"]], "ok":"Clean sweep! Symmetry speeds up the bell, skew slows it down, and infinite variance breaks it completely.", "no":"Compare the three shapes: flat is already symmetric, bakery waits are skewed but finite, and Cauchy has infinite variance."}
+::hint Which population is symmetric from the start?
+::hint Only one of these three has no finite variance.
 
 === step === quiz
-## Check When the Theorem Holds
+## Spot why the theorem fails
 
-Select every statement that is true about the Central Limit Theorem.
+A teammate takes `n = 500` draws from `rcauchy()` (centered symmetrically at `0`) and assumes `mean()` must now sit tightly near `0` with a tiny standard error. What actually goes wrong?
 
-::multi-select {"correct":[1,2], "gate":true, "ok":"Well reasoned: finite-variance skewed populations do turn normal at larger n, symmetric shapes converge faster, Cauchy never stabilizes, and halving SE requires quadrupling n.", "no":"Check each rule carefully: recall the finite-variance condition, the effect of skew on n, and the square root inside sigma / sqrt(n)."}
-- A strongly skewed population with finite variance still yields bell-shaped sample averages once n is large enough.
-- Symmetric populations like a flat distribution turn bell-shaped at smaller n than hard-skewed populations.
-- Any population, including Cauchy (rcauchy()), becomes bell-shaped once n reaches 1,000.
-- Doubling the sample size n cuts the standard error of the sample mean in half.
-::hint Two statements are true and two break a rule you tested earlier.
-::hint Check the square root in SE = sigma / sqrt(n): does doubling n halve the denominator, or does quadrupling n?
+::quiz {"correct":1, "gate":true, "retry":true}
+- Cauchy has infinite variance, so rare extreme draws keep hijacking the average even at n = 500. ::ok Right! Without finite variance, averaging 500 draws never shrinks the spread.
+- A sample size of 500 is slightly too small; pushing n to 1,000 makes the spread shrink like 1 / sqrt(n). ::no Even n = 1,000 or 1,000,000 will not stabilize Cauchy averages because the variance does not exist.
+- Cauchy is right-skewed like bakery waits, so its averages drift steadily above zero. ::no Cauchy is symmetric around zero; the failure comes from extreme heavy tails and infinite variance, not right skew.
+::hint Recall whether Cauchy satisfies the finite-variance condition behind the CLT.
+::hint Ask what happened to IQR() when n jumped from 1 to 100 in the simulation.
 
 === step === concept
 ## References
-
 ::prose-only the sources are text, not a visual
 
-- [R Core Team - The Exponential Distribution (`rexp`)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Exponential.html)
-- [R Core Team - The Cauchy Distribution (`rcauchy`)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Cauchy.html)
-- [OpenIntro Statistics - Foundations for Inference and the Central Limit Theorem](https://www.openintro.org/book/os/)
-- [NIST/SEMATECH e-Handbook of Statistical Methods - Central Limit Theorem](https://www.itl.nist.gov/div898/handbook/pmc/section1/pmc14.htm)
+- [R Documentation: The Exponential Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Exponential.html) - reference for `rexp()` and the rate parameter.
+- [R Documentation: The Cauchy Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Cauchy.html) - reference for `rcauchy()`.
+- [Seeing Theory: Probability Distributions](https://seeing-theory.brown.edu/probability-distributions/index.html) - interactive visual introduction to probability distributions and averages.
+- [Wikipedia: Central Limit Theorem](https://en.wikipedia.org/wiki/Central_limit_theorem) - statement, conditions, and finite-variance requirement.
+- [Wikipedia: Cauchy Distribution](https://en.wikipedia.org/wiki/Cauchy_distribution) - why the mean and variance are undefined.
 
 === step === complete
-## Averages Explained
+## You can now spot when averages go normal
 
-You can now show by simulation why averages from a skewed, finite-variance population settle into a bell curve centered at the population mean with standard error `sigma / sqrt(n)`.
+You simulated right-skewed bakery waits and saw batch averages settle into a symmetric bell centered at the population mean, with spread shrinking as `sigma / sqrt(n)`.
 
-You also know how strong skew raises the sample size `n` needed for that bell to appear, and why infinite-variance heavy tails like `rcauchy()` break averaging completely.
+You also learned why strong skew asks for a larger `n` than `30`, and why infinite-variance heavy tails like `rcauchy()` break averaging altogether. Next up in Lesson 6, you will generalize this idea to other statistics like medians, maxima, and proportions.
