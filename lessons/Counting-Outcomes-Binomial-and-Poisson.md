@@ -1,13 +1,11 @@
 ---
 title: "Probability and Estimation Lesson 4: Binomial and Poisson Distributions"
-catalog_blurb: "Tell a fixed-count problem from an open-ended one, and compute either exactly."
-description: "A binomial counts fixed trials, a Poisson counts open-ended events. Learn dbinom, dpois, their mean and variance, and when real counts break equidispersion."
-keywords: "binomial distribution, Poisson distribution, dbinom, dpois, probability mass function, equidispersion, overdispersion, R"
 post_type: "LESSON"
 curriculum_id: "4.10.3"
 webr: true
 mathjax: false
 lesson_access: "pro"
+target_minutes: "6"
 course_id: "res-probability"
 course_title: "Probability and Estimation, from the ground up"
 course_lesson: "4"
@@ -15,376 +13,294 @@ course_total: "8"
 course_landing: "Probability-and-Estimation-Course.html"
 course_next: "Why-Averages-Go-Normal.html"
 course_prev: "Chi-Squared-and-F-Distributions.html"
+catalog_blurb: "Tell a fixed-count problem from an open-ended one, and compute either exactly."
+description: "Tell fixed-trial Binomial counts from open-ended Poisson counts, compute exact and tail probabilities in R, and spot overdispersion when variance exceeds the mean."
+keywords: "binomial distribution R, poisson distribution R, dbinom, pbinom, dpois, ppois, equidispersion, overdispersion"
 ---
 
 === step === cover
 ## Binomial and Poisson Distributions
+<img src="www/lesson-scenes/Counting-Outcomes-Binomial-and-Poisson.svg" alt="Flat textbook illustration of a bicycle wheel, a green valve patch-kit tin, a hanging kraft inspection tag, and an ochre wrench" class="lesson-scene-img">
 
-Suppose you run Lindero, a small online store, and every hour you track two counts. At checkout, 20 customers reach the payment page, and some of them buy. In the support inbox, emails arrive throughout the day with no cap on how many can land in a single hour.
+Saturday starts with two counting jobs at a neighborhood bike shop.
 
-Both produce whole-number counts, yet they behave differently because one has a hard ceiling and the other does not. Below is one full day of Lindero's support-inbox email counts, hour by hour, showing how an uncapped count rises and falls across the day.
+First, you inspect a box of **10 inner tubes** to count how many valves leak. Second, you stand by the door and count how many **walk-in riders** roll up during one hour.
 
-::widget chart-plotter {"data":[{"x":1,"y":2},{"x":2,"y":3},{"x":3,"y":4},{"x":4,"y":3},{"x":5,"y":5},{"x":6,"y":4},{"x":7,"y":3},{"x":8,"y":9},{"x":9,"y":10},{"x":10,"y":8},{"x":11,"y":6},{"x":12,"y":4},{"x":13,"y":3},{"x":14,"y":2},{"x":15,"y":3},{"x":16,"y":4},{"x":17,"y":5},{"x":18,"y":9},{"x":19,"y":10},{"x":20,"y":8},{"x":21,"y":4},{"x":22,"y":3},{"x":23,"y":2},{"x":24,"y":3}],"geoms":["bar"],"x":"hour","y":"emails","code":{"bar":"ggplot(df, aes(factor(hour), emails)) +\n  geom_col()"}}
+Both jobs produce whole numbers: 0, 1, 2, 3. Yet they follow two different probability rules because one count has a hard ceiling and the other does not.
 
-At checkout, you always start with 20 visitors, so the buyer count can never exceed 20. In the inbox, you can get zero emails or fifty. A count from a fixed number of tries is called binomial; an open-ended count with no fixed ceiling is called Poisson.
-
-Run the code below to see both probability charts side by side for Lindero. Do not worry about `dbinom()`, `dpois()`, or `lambda` yet; just notice where each chart ends.
-
-```r
-# A first look at Lindero's two counters: checkout and the support inbox
-n <- 20; p <- 0.3; lambda <- 4
-par(mfrow = c(1, 2))
-barplot(dbinom(0:n, n, p), names.arg = 0:n, col = "steelblue",
-        main = "Checkout: buyers per hour", xlab = "buyers out of 20", ylab = "probability")
-barplot(dpois(0:12, lambda), names.arg = 0:12, col = "darkorange",
-        main = "Inbox: emails per hour", xlab = "emails", ylab = "probability")
-```
-
-The left chart stops at 20 because checkout cannot produce more buyers than its 20 visitors. The right chart only displays counts up to 12, even though higher email counts remain possible. Because one count has a hard ceiling and the other has none, they require two different probability distributions.
+- Tell fixed-trial counts from open-ended counts and compute either one in R.
+- Check whether real count data is too clumpy for a plain Poisson model.
 
 === step === concept
-## A trial with a fixed count: the binomial setup
+## Two Ways Counts Happen
 
-Start with checkout, where the count has a fixed ceiling.
+Picture the two bike-shop counts side by side before reaching for any formula.
 
-Every hour, exactly 20 customers reach Lindero's payment page, a count set before anyone clicks buy. Each of those 20 customers either buys or does not, with no middle outcome. From past orders, each customer buys with probability 0.3, and one customer's choice does not influence the next customer.
+<img src="www/lesson-diagrams/Counting-Outcomes-Binomial-and-Poisson/binomial-vs-poisson.svg" alt="Side-by-side comparison showing 10 fixed tube slots for Binomial on the left and a 60-minute arrival timeline with uncapped counts for Poisson on the right" class="lesson-diagram">
 
-Those facts match the four conditions a binomial distribution requires:
+In the tube box, you check a fixed pile of `n = 10` tubes drawn from mixed stock. Each tube independently leaks with probability `p = 0.2`, so one leak does not cause the next.
 
-- A fixed number of trials, n. Here n = 20.
-- Each trial has exactly two outcomes: buy, or do not buy.
-- Each trial carries the same probability of success, p. Here p = 0.3.
-- The trials are independent, so one customer's decision does not change the next customer's chance of buying.
+That fixed-trial yes-or-no count follows a **Binomial** distribution. You can never count 11 leaks in a box of 10 tubes.
 
-When all four conditions hold, the count of successes X follows a binomial distribution, written `X ~ Binomial(20, 0.3)`.
+At the shop door, walk-in riders arrive independently at an average rate of `lambda = 3` riders per hour. Nothing stops 7 or 12 riders from showing up in a busy hour.
 
-The code below plots the probability for every possible buyer count. You will unpack `dbinom()` next; for now, watch where the bars peak and where they stop.
+That open-ended arrival count over a fixed window follows a **Poisson** distribution. To choose the right model, ask two questions:
 
-```r
-# Plot every possible count of buyers out of 20 checkouts, each with its probability
-n <- 20
-p <- 0.3
-buyers <- 0:n
-prob_buyers <- dbinom(buyers, n, p)
-barplot(prob_buyers, names.arg = buyers, col = "steelblue",
-        xlab = "number of buyers out of 20", ylab = "probability",
-        main = "Binomial(20, 0.3): buyers per hour at Lindero's checkout")
-```
-
-This bar chart shows the full `Binomial(20, 0.3)` distribution for Lindero's checkout. The bars peak around 6 buyers, taper off on both sides, and stop at 20, the maximum number of buyers 20 visitors can produce.
-
-=== step === concept
-## dbinom(): the exact probability of one count
-
-That chart displays 21 separate probabilities, one for each possible buyer count from 0 to 20.
-
-R calculates any single bar for you with `dbinom(x, n, p)`, which returns the probability of getting exactly x successes in n trials when each trial has probability p. Run the code below to highlight the bar for 6 buyers in red and print its exact probability.
-
-```r
-# Highlight the exactly-6-buyers bar on the same chart, and read its probability
-n <- 20
-p <- 0.3
-buyers <- 0:n
-prob_buyers <- dbinom(buyers, n, p)
-bar_colors <- ifelse(buyers == 6, "firebrick", "steelblue")
-barplot(prob_buyers, names.arg = buyers, col = bar_colors,
-        xlab = "number of buyers out of 20", ylab = "probability")
-
-p_exactly_6 <- round(dbinom(6, n, p), 4)
-p_exactly_6
-#> [1] 0.1916
-```
-
-In a given hour, there is about a 19.2% chance that exactly 6 of the 20 customers buy, making 6 the single most likely outcome.
-
-Because one of those 21 outcomes from 0 to 20 must happen every hour, adding all 21 probabilities together must give 1. Check that sum in R.
-
-```r
-# Add up every possible count's probability and confirm it totals 1
-total_prob <- sum(dbinom(0:n, n, p))
-total_prob
-#> [1] 1
-```
-
-Whenever you verify a probability distribution, summing every possible outcome's probability to 1 confirms you have accounted for all cases.
-
-Instead of asking about one exact count like 6, you often want the probability of a range of counts, such as 6 or more buyers. Rather than adding bars with a formula, you can watch that share emerge by simulating 20 independent checkout visits over and over, each buying with probability 0.3.
-
-::widget luck-simulator {"trials": 20, "p": 0.3, "observed": 6, "unit": "buyers"}
-
-After a few thousand simulated hours, the share with 6 or more buyers settles near 58.4%, which matches adding up `dbinom(6:20, n, p)` from 6 buyers through 20.
-
-=== step === concept
-## The mean and variance of a binomial
-
-The bars in the checkout chart pile up around 6 buyers. You can check whether 6 is the exact average by multiplying the number of trials by the success probability, `n * p`.
-
-```r
-# Compute the expected number of buyers two ways
-n <- 20
-p <- 0.3
-buyers <- 0:n
-mean_formula <- n * p
-mean_formula
-#> [1] 6
-```
-
-That gives 6 buyers on average. You get the same number the long way by multiplying each possible buyer count by its probability and summing the products, the general way to find the mean of a probability distribution.
-
-```r
-# Compute the same expected count by weighting every value by its own probability
-mean_weighted <- sum(buyers * dbinom(buyers, n, p))
-mean_weighted
-#> [1] 6
-```
-
-Both routes return 6 because `n * p` is an algebraic shortcut for that weighted sum.
-
-To measure how far hourly counts typically spread around 6, use the binomial variance formula: n times p times (1 minus p). When p is near zero or one, almost every customer makes the same choice so the count varies little; when p sits between them, outcomes vary more, and multiplying across n independent trials gives the total spread.
-
-```r
-# Compute the variance of the number of buyers out of 20
-variance <- n * p * (1 - p)
-variance
-#> [1] 4.2
-```
-
-Lindero's checkout averages 6 buyers an hour with a variance of 4.2. Together, `n * p` and `n * p * (1 - p)` summarize the centre and spread of any binomial count.
+- Is there a fixed number of independent yes-or-no tries `n`? Choose **Binomial**.
+- Are independent events arriving across a stretch of time or space with no hard cap? Choose **Poisson**.
 
 === step === quiz
-## Quick check: binomial or not?
+## Match Each Count to Its Model
 
-Before looking at Lindero's support inbox, check which scenario meets all four binomial conditions.
+Before seeing any R functions, sort four bike-shop counts by the rule that generated them.
 
-::quiz {"correct": 1, "gate": true, "difficulty": "beginner"}
-- Lindero's checkout, the way it runs every hour: 20 customers reach the checkout page, and each one independently buys with the same 0.3 probability, whatever the customers before them did. ::ok Right. All four conditions hold: n = 20 is fixed before the hour starts, every visit ends in buy or does not buy, each one carries the same 0.3 probability, and one customer's decision never changes another's. That is exactly Binomial(20, 0.3).
-- Lindero's support inbox over a full day, where the number of emails that arrive has no upper limit, anywhere from zero to fifty or more. ::no
-- Pulling 5 customer reviews without replacement from a folder of 20 reviews, 6 of which are five-star, and counting how many five-star reviews come out. ::no
-- Asking the 8 people on Lindero's support team, sitting together in one meeting, whether they back a new response-time target, right after the team lead says which way they are leaning. ::no None of the other options fits a binomial. The support inbox has no fixed number of trials n. Pulling reviews without replacement changes the probability of a five-star review on every draw as the remaining mix in the folder shifts. And polling a team after the lead states a preference breaks independence because teammates may sway one another. Only Lindero's checkout keeps a fixed n, two outcomes per trial, a constant probability p, and independent trials.
+::match {"gate":true, "prompt":"Pair each counting job with its matching model and parameter.", "pairs":[["Leaking valves in a box of 10 tubes","Binomial: n = 10"],["Helmets passing check out of 12","Binomial: n = 12"],["Walk-in repairs in 1 hour (avg 3)","Poisson: lambda = 3"],["Phone calls in 2 hours (avg 8)","Poisson: lambda = 8"]], "ok":"Spot on. Fixed batches of yes-or-no items are Binomial, and open-ended arrivals in a window are Poisson.", "no":"Check whether each count stops at a fixed number of items or happens across an open stretch of time."}
+::hint Ask: could the count exceed the batch size? If not, it is Binomial.
+::hint A count of arrivals during 1 hour or 2 hours has no hard ceiling, so it is Poisson.
 
 === step === concept
-## A count with no fixed ceiling: the Poisson setup
+## Exact Binomial Probabilities in R
 
-Now look at Lindero's support inbox.
+Start with the box of `n = 10` inner tubes where each tube leaks with probability `p = 0.2`. Suppose you want the chance of finding **exactly 2** leaking tubes.
 
-Unlike checkout, there is no fixed number of trials n. Nobody decides ahead of time how many emails might arrive this hour. You could get zero emails or fifty, with no built-in ceiling like checkout's 20 visitors.
-
-What Lindero knows from past records is the average arrival rate: 4 emails per hour. When a count has no upper limit, events arrive at a steady average rate, and each arrival is independent of the others, the count follows a Poisson distribution. You write `Y ~ Poisson(4)`, where Y is the hourly email count and lambda = 4 is that average rate.
-
-Run the code below to plot the probabilities for counts up to 12 emails. You will look closely at `dpois()` next; for now, notice where the bars peak and how they tail off.
+In R, `dbinom(x, size, prob)` computes the exact probability of getting `x` hits out of `size` trials at per-trial chance `prob`. The leading `d` stands for the probability at one specific count.
 
 ```r
-# Plot every possible count of emails in an hour, each with its probability
-lambda <- 4
-emails <- 0:12
-prob_emails <- dpois(emails, lambda)
-barplot(prob_emails, names.arg = emails, col = "darkorange",
-        xlab = "number of emails in an hour", ylab = "probability",
-        main = "Poisson(4): emails per hour at Lindero's support inbox")
+# Compute exact Binomial probabilities for n = 10 tubes and p = 0.2
+exact_two <- dbinom(2, size = 10, prob = 0.2)
+print(round(exact_two, 4))
+print(round(dbinom(0:5, size = 10, prob = 0.2), 3))
+```
+```
+#> [1] 0.302
+#> [1] 0.107 0.268 0.302 0.201 0.088 0.026
 ```
 
-The chart peaks near the average rate of 4 emails and tapers off to the right. It only shows counts up to 12 because bars beyond that point are too small to see, not because 13 or more emails are impossible.
+The first line says about **30.2%** of boxes have exactly 2 leaking tubes.
 
-=== step === concept
-## dpois(): the exact probability of one count, with no ceiling
+The second line passes `0:5` (counts 0 through 5) to show probabilities rising up to 2 leaks and tapering off.
 
-Just as `dbinom()` returns the exact probability of one binomial count, `dpois(x, lambda)` returns the exact probability of getting x events from a Poisson distribution with average rate lambda.
-
-The code below plots the hourly email probabilities, highlights 4 emails in red and 0 emails in green, and prints the exact probability of getting 4 emails.
-
-```r
-# Highlight the exactly-4 and exactly-0 bars, and read their probabilities
-lambda <- 4
-emails <- 0:12
-prob_emails <- dpois(emails, lambda)
-bar_colors <- ifelse(emails == 4, "firebrick", ifelse(emails == 0, "forestgreen", "darkorange"))
-barplot(prob_emails, names.arg = emails, col = bar_colors,
-        xlab = "number of emails in an hour", ylab = "probability")
-
-p_exactly_4 <- round(dpois(4, lambda), 4)
-p_exactly_4
-#> [1] 0.1954
-```
-
-Even though 4 is the hourly average, there is only about a 19.5% chance of seeing exactly 4 emails in a given hour because the probability is spread across many possible counts.
-
-Next, check the green bar: the chance of a quiet hour with zero emails.
-
-```r
-# Compute the chance of a totally quiet hour, zero emails
-p_zero <- round(dpois(0, lambda), 4)
-p_zero
-#> [1] 0.0183
-```
-
-At about 1.8%, a zero-email hour is rare, happening roughly once every 55 hours.
-
-That reveals the key difference from `dbinom()`. With 20 visitors at checkout, a 21st buyer cannot happen, so `dbinom(x, 20, 0.3)` assigns zero probability to x = 21. With `dpois()`, there is no upper wall: `dpois(50, 4)` and `dpois(100, 4)` still return tiny, nonzero probabilities because a Poisson count can take any value 0, 1, 2, 3, and upward without limit.
-
-=== step === concept
-## The mean and variance of a Poisson
-
-For a binomial count, you needed two separate formulas: `n * p` for the centre and `n * p * (1 - p)` for the spread. A Poisson distribution ties both to one number.
-
-Its mean is lambda, which is 4 emails per hour for Lindero's inbox because lambda is defined as the average rate. Its variance is also lambda, so 4 sets both the centre and the spread at once.
-
-Verify both numbers the same way you checked the binomial mean earlier, by weighting the counts in the code below by their Poisson probabilities.
-
-```r
-# Compute the Poisson's mean and variance by weighting every count by its probability
-lambda <- 4
-mean_pois <- sum(0:30 * dpois(0:30, lambda))
-mean_pois
-#> [1] 4
-
-var_pois <- sum((0:30 - lambda)^2 * dpois(0:30, lambda))
-var_pois
-#> [1] 4
-```
-
-Both calculations return 4. When a distribution's variance equals its mean, that property is called equidispersion. Because a Poisson distribution locks its variance to its mean, real count data with far more spread than its mean signals that a simple Poisson model misses something.
-
-=== step === concept
-## Why the Poisson is the binomial's large-n, small-p limit
-
-If the binomial needs a fixed n and the Poisson does not, how are the two related?
-
-You can connect them by slicing time into tiny slots. Take Lindero's inbox, averaging 4 emails an hour, and split that hour into 3600 one-second intervals. If at most one email arrives in any single second, each second is a trial with two outcomes: an email arrives, or it does not.
-
-That gives a fixed n = 3600 trials. Spreading an average of 4 emails evenly across 3600 seconds gives each second a tiny arrival probability of `p = 4 / 3600`, forming Binomial(3600, 4/3600) out of the same inbox.
-
-Run the code below to plot `Binomial(3600, 4/3600)` against `Poisson(4)` and print their probabilities side by side for counts 0 through 8.
-
-```r
-# Compare the fine-grained binomial to the Poisson across k = 0 to 8
-lambda <- 4
-n_big <- 3600
-p_small <- lambda / n_big
-k <- 0:8
-binom_probs <- dbinom(k, n_big, p_small)
-pois_probs <- dpois(k, lambda)
-
-plot(k, pois_probs, type = "b", pch = 16, col = "darkorange", lwd = 2,
-     xlab = "k", ylab = "probability", main = "Binomial(3600, 4/3600) vs Poisson(4)")
-lines(k, binom_probs, type = "b", pch = 1, col = "steelblue", lwd = 2, lty = 2)
-legend("topright", legend = c("Poisson(4)", "Binomial(3600, 4/3600)"),
-       col = c("darkorange", "steelblue"), pch = c(16, 1), lty = c(1, 2))
-
-comparison <- data.frame(
-  k = k,
-  binomial = round(binom_probs, 5),
-  poisson  = round(pois_probs, 5)
-)
-print(comparison, row.names = FALSE)
-#>  k binomial poisson
-#>  0  0.01827 0.01832
-#>  1  0.07318 0.07326
-#>  2  0.14648 0.14653
-#>  3  0.19542 0.19537
-#>  4  0.19548 0.19537
-#>  5  0.15638 0.15629
-#>  6  0.10422 0.10420
-#>  7  0.05952 0.05954
-#>  8  0.02974 0.02977
-```
-
-In the k = 4 row, the binomial gives 0.19548 and the Poisson gives 0.19537, a difference of about 0.0001. Every count from 0 to 8 agrees to within roughly 0.0002, and the two curves nearly overlap.
-
-You can see why in the variance formula. As n grows and p shrinks while keeping `n * p` fixed at lambda, the factor (1 - p) moves closer and closer to 1. That pulls the binomial variance `n * p * (1 - p)` toward `n * p`, giving the Poisson's equidispersion where variance equals mean.
-
-In short, the Poisson is the large-n, small-p limit of the binomial, appearing when individual trials are too numerous and rare to track separately and only their average rate `n * p` matters.
+It stops at 5 just for space. The full set of counts runs from 0 through 10 and sums to 1.
 
 === step === widget
-## When variance stops matching the mean: overdispersion
+## Watch 4 or More Leaks Happen by Chance
 
-Equidispersion works neatly in theory, where a Poisson model's variance equals its mean. Real count data often breaks that rule.
+Knowing the exact chance of 2 leaks is useful, but shop mechanics usually worry about a range: how often does a box hold **4 or more** leaking tubes just by chance?
 
-Compute the sample mean and sample variance for the 24 hourly email counts logged from Lindero's support inbox.
+Press **Run 1,000** below to simulate 1,000 boxes of 10 tubes with a 20% leak rate. Counts of **4 or more leaking tubes** light up in amber.
 
-```r
-# Check whether Lindero's real hourly counts still look Poisson
-lindero_hours <- c(2,3,4,3,5,4,3,9,10,8,6,4,3,2,3,4,5,9,10,8,4,3,2,3)
-sample_mean <- mean(lindero_hours)
-sample_mean
-#> [1] 4.875
+::widget luck-simulator {"trials":10,"p":0.2,"observed":4,"unit":"leaking tubes","seed":42}
 
-sample_var <- var(lindero_hours)
-sample_var
-#> [1] 6.983696
-```
-
-The sample mean of 4.875 emails per hour sits near the lambda = 4 rate used earlier, yet the sample variance is 6.98. Under a steady Poisson rate, the variance matches the mean, so you would expect the sample variance to sit near 4.875 rather than climbing well above it.
-
-Divide the variance by the mean to measure how much wider the spread is.
-
-```r
-# Express the variance as a multiple of the mean
-dispersion_ratio <- round(sample_var / sample_mean, 2)
-dispersion_ratio
-#> [1] 1.43
-```
-
-The variance is 1.43 times the mean. When observed counts show more spread than their mean, that pattern is called overdispersion. In Lindero's 24-hour log, quiet mornings mix with busy bursts of complaints, so the arrival rate is not constant across the day.
-
-Use equidispersion as a diagnostic check: always compare the sample variance to the sample mean before relying on a Poisson model.
-
-Explore the same pattern on a simulated support inbox below.
-
-::widget count-dist {}
-
-On the Poisson tab, the grey bars show the simulated inbox counts and the orange line shows what a Poisson model with the same mean predicts. Because the data is overdispersed, the bars sit higher at zero and stretch farther into the right tail than the orange Poisson curve expects.
-
-=== step === quiz
-## Practice: pick the distribution, then its variance
-
-Lindero opens a 30-minute daily live-chat window. Each day, exactly 40 chats come through that window, and Lindero logs how many get escalated to a manager, each escalating independently with probability 0.05. Which distribution does that daily escalation count follow, and does its variance have to equal its mean?
-
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- This is a binomial: 40 is fixed before the window opens, and each of those 40 chats escalates independently with the same 0.05 probability. Its mean is `40 * 0.05` = 2 and its variance is `40 * 0.05 * 0.95` = 1.9, and those two do not have to match. ::ok Right. Because n = 40 is fixed, p = 0.05 is constant, and each chat escalates independently, the count follows Binomial(40, 0.05). Its mean is `40 * 0.05` = 2 and its variance is `40 * 0.05 * 0.95` = 1.9, which do not have to match.
-- This is a Poisson, because an escalation is rare: with only a 0.05 chance per chat, most days will see very few, which is exactly the shape a Poisson produces. ::no
-- Whichever distribution this is, its variance has to equal its mean of 2, the way the Poisson's equidispersion worked out earlier. ::no Neither of those fits. A small probability per chat does not turn a fixed-n count into a Poisson: with n = 40 fixed before the window opens and constant p = 0.05, the exact distribution is Binomial(40, 0.05), even though Poisson(2) approximates it closely. Its exact variance is `40 * 0.05 * 0.95` = 1.9, not its mean `40 * 0.05` = 2. Equidispersion applies to the Poisson, not to every count distribution.
-
-=== step === tryit
-## Your turn: the chance of at least one email
-
-Lindero's inbox still averages lambda = 4 emails an hour. What is the probability that at least one email arrives in a given hour?
-
-Every hour either receives zero emails or receives at least one, so those two possibilities add up to 1. Subtract the zero-email probability `dpois(0, lambda)` from 1 to get the answer.
-
-```r
-# lambda is still 4, Lindero's inbox average emails per hour.
-# Write the chance of at least one email: 1 minus the chance of
-# zero emails, using dpois(0, lambda).
-# One line. Press Check when you have it.
-```
-::check {"regex": "(?:^|[^0-9.])1\\s*-\\s*dpois[(]\\s*0\\s*,\\s*(lambda|4)\\s*[)](?:\\s*[,)\\n#]|\\s*$)", "gate": true, "difficulty": "beginner", "ok": "Right: about 0.9817. With an average of 4 emails per hour, a zero-email hour is rare, so getting at least one email is almost certain.", "no": "Subtract the zero-email probability from 1: `1 - dpois(0, lambda)`."}
-::solution
-```r
-# At least one email arrives whenever "zero emails" does not happen
-p_at_least_one <- round(1 - dpois(0, lambda), 4)
-p_at_least_one
-#> [1] 0.9817
-```
-
-About 98.2% of hours bring at least one email, matching the 0.0183 chance of a zero-email hour.
+Watch the amber share settle right around **12%** of boxes. Even with a normal 20% valve defect rate, roughly 1 in 8 boxes will show 4 or more leaks.
 
 === step === concept
-::prose-only the sources are text, not a visual
-## References
+## Cumulative Binomial Tails with pbinom()
 
-- [Casella, G. and Berger, R., *Statistical Inference* (2nd ed., Chapman and Hall/CRC), Chapter 3, Common Families of Distributions, covering the binomial and Poisson](https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036)
-- [Ross, S., *A First Course in Probability* (10th ed., Pearson)](https://www.pearson.com/en-us/subject-catalog/p/first-course-in-probability-a/P200000006334) - the Poisson distribution derived as a limit of the binomial.
-- [Wasserman, L., *All of Statistics* (Springer), Chapter 2, Random Variables](https://doi.org/10.1007/978-0-387-21736-9) - the standard discrete distributions and their moments.
-- [R documentation for the binomial family](https://search.r-project.org/CRAN/refmans/stats/html/Binomial.html) - R Core Team, the `dbinom()` reference page, which links onward to the matching `dpois()` page for the Poisson family.
-- [Cameron, A.C. and Trivedi, P.K., *Regression Analysis of Count Data* (2nd ed., Cambridge University Press), Chapter 2](https://www.cambridge.org/core/books/regression-analysis-of-count-data/2AB83B406C5798030F7C91ECC99B1BE4) - overdispersion and the variance-to-mean ratio in real count data.
+Simulation gave you about 12%. To compute that tail probability **exactly** without simulating, R offers `pbinom(q, size, prob)`.
+
+The leading `p` stands for a cumulative probability: `pbinom(q, ...)` adds up every count from `0` through `q` ("at most `q`").
+
+To find **4 or more** leaks, subtract "at most 3" from 1. Use `3`, not `4`, because `4` belongs inside "4 or more."
+
+```r
+# Compute P(X <= 3) and P(X >= 4) for Binomial(n = 10, p = 0.2)
+at_most_three <- pbinom(3, size = 10, prob = 0.2)
+four_or_more <- 1 - at_most_three
+print(round(c(at_most_3 = at_most_three, four_or_more = four_or_more), 4))
+print(round(pbinom(3, size = 10, prob = 0.2, lower.tail = FALSE), 4))
+```
+```
+#>    at_most_3 four_or_more 
+#>       0.8791       0.1209 
+#> [1] 0.1209
+```
+
+Both `1 - pbinom(3, ...)` and `pbinom(3, ..., lower.tail = FALSE)` give **0.1209** (12.1%), matching the live simulation closely. Setting `lower.tail = FALSE` directly asks for counts strictly above `q`.
+
+=== step === quiz
+## Predict What This Call Computes
+
+Check the boundary rule before moving on to walk-in riders. What probability does the R expression below compute for a box of 10 tubes?
+
+::predict {"correct":2, "gate":true, "code":"1 - pbinom(4, size = 10, prob = 0.2)", "ok":"Correct. pbinom(4, ...) covers 0 through 4, so subtracting it from 1 leaves 5 through 10.", "no":"Look closely at which counts pbinom(4, ...) includes: it adds 0, 1, 2, 3, and 4."}
+- The chance of at least 4 leaking tubes (4 through 10)
+- The chance of at least 5 leaking tubes (5 through 10)
+- The chance of exactly 4 leaking tubes
+::hint `pbinom(4, ...)` sums every count less than or equal to 4.
+::hint Subtracting `0, 1, 2, 3, 4` from 1 leaves only counts strictly greater than 4.
+
+=== step === concept
+## Exact and Tail Poisson Probabilities in R
+
+Now step away from the tube box and stand by the shop door. Walk-in riders arrive independently at an average rate of `lambda = 3` per hour, with no upper cap.
+
+R keeps the exact same `d` and `p` naming pattern for Poisson counts:
+
+- `dpois(x, lambda)` returns the exact probability of `x` arrivals in one window.
+- `ppois(q, lambda)` returns the cumulative probability of `0` through `q` arrivals ("at most `q`").
+
+Let us compute three shop-door questions: a completely quiet hour (`0`), an exact-average hour (`3`), and a rush hour (`6 or more`).
+
+```r
+# Compute exact and upper-tail probabilities for Poisson(lambda = 3)
+zero_riders <- dpois(0, lambda = 3)
+three_riders <- dpois(3, lambda = 3)
+six_or_more <- 1 - ppois(5, lambda = 3)
+print(round(c(zero = zero_riders, three = three_riders, six_plus = six_or_more), 4))
+```
+```
+#>     zero    three six_plus 
+#>   0.0498   0.2240   0.0839 
+```
+
+Even with an average of 3 riders per hour, about **5.0%** of hours see zero riders, **22.4%** see exactly 3, and **8.4%** see 6 or more.
+
+Notice `1 - ppois(5, ...)` uses `5` for the same boundary reason: subtracting 0 through 5 leaves 6 and up.
+
+=== step === quiz
+## Pick the Right Poisson Function
+
+Complete both shop-door R calls using the `d` versus `p` rule.
+
+::fill-blank {"gate":true, "prompt":"To find the exact probability of 4 walk-in riders when lambda = 3, call ___(4, lambda = 3). To find the chance of 4 or fewer, call ___(4, lambda = 3).", "blanks":["dpois","ppois"], "bank":["dpois","ppois","dbinom","pbinom"], "ok":"Exactly right. Walk-in riders are Poisson counts, with dpois for one exact count and ppois for cumulative counts up to q.", "no":"First match the distribution (open-ended riders are Poisson), then match d for exact and p for cumulative."}
+::hint Open-ended arrivals over an hour use the `pois` suffix, not `binom`.
+::hint Use `d` for one exact count and `p` for "at most q."
+
+=== step === concept
+## Mean and Variance: Built-In Rules
+
+Probabilities tell you how likely one count is. Mean and variance tell you the center and spread across many boxes or many hours.
+
+Compare our two bike-shop models directly on the same horizontal and vertical scales below.
+
+<img src="www/lesson-diagrams/Counting-Outcomes-Binomial-and-Poisson/mean-vs-variance.svg" alt="Exact probability bar charts comparing Binomial(10, 0.2) with mean 2.0 and variance 1.6 against Poisson(3) with mean 3.0 and variance 3.0" class="lesson-diagram">
+
+Each model locks its variance to its mean in a different way:
+
+- **Binomial:** mean is `n * p`, and variance is `n * p * (1 - p)`. Whenever `p` is above 0, `(1 - p)` is less than 1, so the variance is always smaller than the mean.
+- **Poisson:** mean is `lambda`, and variance is also `lambda`. That exact match between center and spread is called **equidispersion**.
+
+Check both rules from exact probabilities in R, using Lesson 1's formulas `E[X] = sum(k * probs)` and `Var[X] = sum((k - mean)^2 * probs)`. Counts past 30 add almost no Poisson probability.
+
+```r
+# Verify mean and variance for Binomial(10, 0.2) and Poisson(3)
+kb <- 0:10
+bprobs <- dbinom(kb, size = 10, prob = 0.2)
+bin_mean <- sum(kb * bprobs)
+bin_var <- sum((kb - bin_mean)^2 * bprobs)
+k <- 0:30
+probs <- dpois(k, lambda = 3)
+pois_mean <- sum(k * probs)
+pois_var <- sum((k - pois_mean)^2 * probs)
+print(c(bin_mean = bin_mean, bin_var = bin_var, pois_mean = pois_mean, pois_var = pois_var))
+```
+```
+#>  bin_mean   bin_var pois_mean  pois_var 
+#>       2.0       1.6       3.0       3.0 
+```
+
+The probability sums confirm Binomial mean `2.0` and variance `1.6` (matching `n * p` and `n * p * (1 - p)`), and Poisson mean and variance `3.0` (matching `lambda`).
+
+=== step === quiz
+## Estimate the Binomial Variance
+
+Suppose a larger crate holds `n = 20` tubes, and each tube leaks independently with `p = 0.5`. Its mean count of leaking tubes is `20 * 0.5 = 10`.
+
+Slide to the exact **variance** of that Binomial count.
+
+::slider-guess {"gate":true, "min":0, "max":20, "step":0.5, "start":10, "answer":5, "tol":0.5, "label":"Variance for Binomial(n = 20, p = 0.5)", "unit":"", "ok":"Nice work. Variance is n times p times (1 - p) = 20 times 0.5 times 0.5 = 5, half as large as the mean.", "no":"Do not leave the slider on the mean of 10. Multiply the mean by (1 - p) for a Binomial count."}
+::hint Poisson sets variance equal to the mean, but Binomial shrinks it by `(1 - p)`.
+::hint Compute `10 * (1 - 0.5)`.
+
+=== step === concept
+## When Real Counts Break Poisson: Overdispersion
+
+Equidispersion gives you a fast sanity check on real count logs. Compare two 12-hour bike-shop logs below that share the **exact same mean** of 3.0 riders per hour.
+
+<img src="www/lesson-diagrams/Counting-Outcomes-Binomial-and-Poisson/steady-vs-clumpy.svg" alt="Bar charts of two 12-hour rider logs sharing a mean of 3.0: steady weekday hours with variance 2.73 versus clumpy storm and club hours with variance 14.55" class="lesson-diagram">
+
+The steady weekday hours bounce gently around the dashed mean line. The clumpy hours mix passing storms (mostly zeros) with a Saturday bike-club rush (8, 9, and 10 riders in a row).
+
+Let us compute `mean()` and `var()` for both logs in R.
+
+```r
+# Compare sample mean and variance for two 12-hour rider logs
+steady_hours <- c(1, 3, 5, 2, 4, 0, 6, 3, 2, 4, 3, 3)
+clumpy_hours <- c(0, 0, 1, 0, 1, 2, 0, 9, 10, 8, 4, 1)
+print(round(c(steady_mean = mean(steady_hours), steady_var = var(steady_hours)), 2))
+print(round(c(clumpy_mean = mean(clumpy_hours), clumpy_var = var(clumpy_hours)), 2))
+```
+```
+#> steady_mean  steady_var 
+#>        3.00        2.73 
+#> clumpy_mean  clumpy_var 
+#>        3.00       14.55 
+```
+
+The steady log has `var = 2.73`, sitting close to its mean of `3.00`, just as a plain Poisson model expects.
+
+The clumpy log has `var = 14.55` - nearly five times its mean. When real counts have **variance clearly larger than the mean**, that warning sign is called **overdispersion**.
+
+A plain Poisson model assumes `var = mean`, so on clumpy counts it underestimates both the dead zero-rider hours and the biggest rushes.
+
+=== step === quiz
+## Check Every True Statement
+
+Select every true statement about Binomial and Poisson counts and overdispersion.
+
+::multi-select {"correct":[1,2,4], "gate":true, "ok":"Right on all three. Binomial variance stays below its mean when p is above 0, Poisson enforces equidispersion, and var = 14 versus mean = 4 signals overdispersion.", "no":"Re-check which statement claims a plain Poisson fits tightly when variance is more than three times the mean."}
+- A Binomial count always has variance smaller than its mean when p is above 0.
+- A plain Poisson model assumes variance equals the mean (equidispersion).
+- If hourly repair counts have mean = 4 and var = 14, a plain Poisson fits them tightly.
+- If hourly repair counts have mean = 4 and var = 14, the data shows overdispersion.
+::hint Remember Binomial variance multiplies the mean by `(1 - p)`, which is under 1 whenever `p > 0`.
+::hint When `var` (14) sits far above `mean` (4), counts are too clumpy for a plain Poisson model.
+
+=== step === tryit
+## Check a Busy Sunday Log in R
+
+On a busy Sunday, walk-in riders averaged `lambda = 4` per hour, and you logged 8 hourly counts in `sunday_counts`.
+
+In the editor below, use `ppois()` (with `lambda = 4`), `mean()`, and `var()` to compute:
+
+- The plain Poisson probability of **7 or more** riders in one hour.
+- The sample mean and variance of `sunday_counts` to check for overdispersion.
+
+```r
+# Compute P(X >= 7) for Poisson(lambda = 4), plus mean and variance of sunday_counts
+sunday_counts <- c(1, 0, 2, 11, 12, 0, 5, 1)
+
+# 1. Probability of 7 or more riders under Poisson(lambda = 4)
+
+
+# 2. Sample mean and variance of sunday_counts
+
+```
+
+::check {"regex":"^(?=[\\s\\S]*(?:(?:^|\\n)[^#\\n]*(?:^|[^\\d.])1\\s*-\\s*ppois\\s*[(]\\s*(?:(?:q\\s*=\\s*)?6(?:\\.0+)?\\s*,\\s*(?:lambda\\s*=\\s*)?4(?:\\.0+)?|(?:lambda\\s*=\\s*)?4(?:\\.0+)?\\s*,\\s*q\\s*=\\s*6(?:\\.0+)?)(?:\\s*,\\s*(?:lower(?:\\.tail)?\\s*=\\s*)?(?:TRUE|T))?\\s*[)]|(?:^|\\n)(?:[^#\\n-]|\\x3c-|-(?!\\s*ppois))*\\bppois\\s*[(]\\s*(?:(?:q\\s*=\\s*)?6(?:\\.0+)?\\s*,\\s*(?:lambda\\s*=\\s*)?4(?:\\.0+)?|lambda\\s*=\\s*4(?:\\.0+)?\\s*,\\s*q\\s*=\\s*6(?:\\.0+)?)\\s*,\\s*(?:lower(?:\\.tail)?\\s*=\\s*)?(?:FALSE|F)\\s*[)]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bmean\\s*[(]\\s*(?:x\\s*=\\s*)?sunday_counts\\s*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bvar\\s*[(]\\s*(?:x\\s*=\\s*)?sunday_counts\\s*[)])", "gate":true, "ok":"Great work. Plain Poisson gives about 0.1107 for 7 or more riders, while sunday_counts has mean 4 and variance 24 - strong overdispersion.", "no":"Use 1 - ppois(6, lambda = 4) (or lower.tail = FALSE) for 7 or more riders, then call mean(sunday_counts) and var(sunday_counts)."}
+::hint For "7 or more," subtract counts 0 through 6 from 1: `1 - ppois(6, lambda = 4)`.
+::hint Check both `mean(sunday_counts)` and `var(sunday_counts)` on their own lines (not commented out).
+::solution
+```r
+# Compute P(X >= 7) for Poisson(lambda = 4), plus mean and variance of sunday_counts
+sunday_counts <- c(1, 0, 2, 11, 12, 0, 5, 1)
+rush_prob <- 1 - ppois(6, lambda = 4)
+print(round(rush_prob, 4))
+print(c(mean = mean(sunday_counts), var = var(sunday_counts)))
+```
+
+=== step === concept
+## References
+::prose-only the sources are text, not a visual
+
+- [R Documentation: The Binomial Distribution (dbinom and pbinom)](https://stat.ethz.ch/R-manual/R-patched/library/stats/html/Binomial.html)
+- [R Documentation: The Poisson Distribution (dpois and ppois)](https://stat.ethz.ch/R-manual/R-patched/library/stats/html/Poisson.html)
+- [NIST/SEMATECH e-Handbook: Binomial Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda366i.htm)
+- [NIST/SEMATECH e-Handbook: Poisson Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda366j.htm)
 
 === step === complete
-## Reading a count before you model it
+## Lesson Complete
 
-Look back at Lindero's two counters.
+You can now separate fixed-trial **Binomial** counts from open-ended **Poisson** counts and compute exact or tail probabilities for either one using `dbinom()`, `pbinom()`, `dpois()`, and `ppois()`.
 
-Checkout gave you a binomial count: a fixed n, a constant p, and two separate formulas, `n * p` for the mean and `n * p * (1 - p)` for the variance, which do not have to match. The support inbox gave you a Poisson count: no fixed ceiling, with one parameter lambda serving as both the mean and the variance, a property called equidispersion. Splitting an hour into 3600 one-second slots showed that the Poisson is the large-n, small-p limit of the binomial as `n * p` settles on a steady rate.
-
-Use two checks before you model any count. First, ask whether the process has a fixed number of trials n with constant p (binomial) or an open-ended count arriving at a steady rate (Poisson). Second, when you suspect a Poisson count, compare the sample variance to the sample mean instead of assuming equidispersion, just as Lindero's 24-hour log showed overdispersion with a variance of 6.98 against a mean of 4.875.
-
-Once you know which count you have, `dbinom()` or `dpois()` gives you the exact probability for any single value in one line of R.
+You also know how each distribution links its mean and variance, and how to spot **overdispersion** whenever `var()` jumps well above `mean()` on real count data.

@@ -1,13 +1,11 @@
 ---
 title: "Probability and Estimation Lesson 1: Random Variables, Expectation, and Variance"
-catalog_blurb: "What a random variable is, and why its expectation never depends on your sample."
-description: "A random variable is a rule, not a wiggling number. Learn to tell discrete from continuous, and why its expectation never depends on your sample size."
-keywords: "random variable, discrete random variable, continuous random variable, expectation, variance, binomial distribution, sampling distribution, R"
 post_type: "LESSON"
 curriculum_id: "4.10.1"
 webr: true
 mathjax: false
 lesson_access: "free"
+target_minutes: "6"
 course_id: "res-probability"
 course_title: "Probability and Estimation, from the ground up"
 course_lesson: "1"
@@ -15,214 +13,280 @@ course_total: "8"
 course_landing: "Probability-and-Estimation-Course.html"
 course_next: "The-Four-Distributions-Inference-Runs-On.html"
 course_prev: ""
+catalog_blurb: "What a random variable is, and why its expectation never depends on your sample."
+description: "Learn what a random variable is, tell discrete from continuous variables apart, and compute expected value, variance, and standard deviation in R."
+keywords: "random variable, discrete random variable, continuous random variable, expected value, variance, standard deviation, R"
 ---
 
 === step === cover
 ## Random Variables, Expectation, and Variance
 
-Kavya runs a small sourdough stall. Every morning she bakes 20 loaves, and by closing time some number of them have sold. Across the last 20 mornings in her logbook, the count moves around: 16 one morning, 12 another, 18 on a busy day.
+<img src="www/lesson-scenes/What-a-Random-Variable-Really-Is.svg" alt="A wooden ring-toss peg stand with three pegs, three toss rings, and a flat stopwatch" class="lesson-scene-img">
 
-Here are all 20 of those mornings, one bar per day.
+At a weekend street fair, a ring-toss booth gives you 3 tosses per game. Before you step up, you want to know two things:
 
-::widget chart-plotter {"data":[{"x":1,"y":16},{"x":2,"y":16},{"x":3,"y":15},{"x":4,"y":12},{"x":5,"y":17},{"x":6,"y":12},{"x":7,"y":12},{"x":8,"y":14},{"x":9,"y":14},{"x":10,"y":18},{"x":11,"y":17},{"x":12,"y":17},{"x":13,"y":14},{"x":14,"y":16},{"x":15,"y":14},{"x":16,"y":15},{"x":17,"y":14},{"x":18,"y":10},{"x":19,"y":16},{"x":20,"y":14}],"geoms":["bar"],"x":"day","y":"sold","code":{"bar":"ggplot(kavya_days, aes(factor(day), sold)) +\n  geom_col()"}}
+- What score do players usually get?
+- How wildly do scores jump from game to game?
 
-Twenty mornings, and the tally keeps landing in a different place. Before doing any math with counts like these, you need a clean answer to one question: what kind of thing is "loaves sold"?
-
-=== step === concept
-::prose-only grounded in the cover's bar chart of Kavya's 20 logged days
-## A random variable is a rule, not a number
-
-Each bar in that chart is a single day's count: 16, 12, or 18. What you actually want to study is the process that produces a count like that, morning after morning.
-
-Call it X, the number of loaves Kavya sells on a given day. X is not 16, and it is not 12. X is the rule itself: take the 20 loaves baked that morning and count how many find a buyer by closing time. The rule stays fixed from day to day. What changes is the outcome of the day, so applying the same rule on different mornings hands you different numbers.
-
-[KEY INSIGHT]
-A random variable is a rule that turns an uncertain outcome into a number, not a number that wiggles on its own. The randomness lives in what happens on a given morning, not in the counting rule. Because the rule stays fixed, you can study how X behaves before tomorrow's stall even opens.
+Turn random toss outcomes into numbers, then compute the game's exact center and spread in R.
 
 === step === concept
-::prose-only the possible-values list 0 through 20
-## Discrete random variables: counting the loaves sold
+## A Random Variable Is a Rule, Not One Score
 
-However busy or quiet the morning, X can only land on one of 21 possible values: 0, 1, 2, 3, and so on, up to 20. It cannot be 14.5, because Kavya sells whole loaves, not halves, and it cannot be 23, because she only baked 20.
+Suppose one player lands the first toss, misses the second, and lands the third: `(Hit, Miss, Hit)`. You can summarize that whole game by counting the hits, giving `2`.
 
-Write down every value X could take and you get a countable list: 0, 1, 2, 3, up to 20. Nothing sits between 14 and 15; the count jumps straight from 14 to 15.
+A **random variable** (usually written capital `X`) is the fixed rule that maps every possible random outcome to a number. The single score `2` from one turn is just one **observed value** (lowercase `x`), not the variable itself.
 
-When a random variable's possible values can be listed one by one, even if the list is long, it is a discrete random variable. Loaves sold is discrete, which means every possible outcome on that list has its own distinct step rather than blending into its neighbours.
+Each toss hits with a 30% chance (`0.3`) and misses with a 70% chance (`0.7`), independently (one toss does not affect the next, so you multiply their chances, e.g. `0.7 * 0.7 * 0.7 = 0.343`).
+
+The diagram below maps every sequence to its score `x` and lists the probabilities (written `p`).
+
+<img src="www/lesson-diagrams/What-a-Random-Variable-Really-Is/outcome-to-number.svg" alt="Diagram mapping all eight outcomes of three ring tosses through the rule count the hits to values 0, 1, 2, and 3 with probabilities 0.343, 0.441, 0.189, and 0.027" class="lesson-diagram">
+
+Because 3 sequences give 1 hit and 3 give 2 hits, the four probabilities are `0.343`, `0.441`, `0.189`, and `0.027`.
 
 === step === concept
-::prose-only the three weighings beside step 3's discrete list
-## Continuous random variables: the weight of a loaf
+## Discrete vs. Continuous Random Variables
 
-Now look at a different measurement from the same stall: the weight of one loaf. Kavya's loaves weigh close to 900 grams each, and three weighings from her kitchen scale came back 897.4 grams, 900.1 grams and 902.6 grams.
+Compare two numbers you could record at that same booth:
 
-Unlike loaves sold, loaf weight does not live on a countable list. Between 900.1 grams and 902.6 grams sits 901 grams. Slice closer and 900.5 sits between 900.1 and 901, then 900.3 sits between 900.1 and 900.5, and you can keep subdividing without end. No matter how close two weights are, another valid weight always fits between them.
+- Number of ringers in a game: only `0`, `1`, `2`, or `3` (you can count them, and you can never score `1.5`).
+- Wait time in the booth line: `2.4` minutes, `2.41` minutes, or `2.418` minutes (you measure it on a smooth scale).
 
-A random variable like this, whose possible values fill an unbroken range instead of a countable list, is a continuous random variable. Loaf weight is continuous; loaves sold is discrete. In practice, that changes how you ask probability questions: for loaves sold you can ask about an exact count, while for loaf weight you ask about a range.
+<img src="www/lesson-diagrams/What-a-Random-Variable-Really-Is/discrete-vs-continuous.svg" alt="Two stacked number lines comparing discrete ringers at 0, 1, 2, and 3 with gaps between them against continuous wait time from 0 to 10 minutes with a zoom showing 2.4, 2.41, and 2.418" class="lesson-diagram">
 
-[NOTE]
-Two things do not decide whether a variable is discrete or continuous: how many decimal places a scale prints, and whether the variable has a minimum or maximum. Loaves sold stops at 20 and is discrete; loaf weight also has an upper limit set by the size of the oven, yet it is still continuous, because between any two possible weights another weight always fits.
+A **discrete** random variable takes countable values with gaps between them. A **continuous** random variable is measured along a continuum, so another possible value sits between any two readings.
+
+Discrete rules come first because their exact center and spread are simple sums of each value times its probability.
 
 === step === quiz
-## Quick check: discrete or continuous
+## Check: Rule, Value, or Type?
 
-Kavya starts logging one more thing: how many minutes her oven stays on each morning. Three mornings read 42.0, 42.3 and 42.31.
+Match each description from the ring-toss booth to the right term.
 
-Is "minutes the oven stays on" discrete or continuous?
-
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- Discrete, because the oven's timer only displays a couple of decimal places ::no
-- Continuous, because between any two readings, like 42.3 and 42.31, infinitely many more readings could in principle sit in between ::ok Right. What the timer happens to display is a limit of the timer, not of the minutes themselves. Between any two real readings there is always a finer one, which is exactly the test for continuous.
-- Discrete, because the oven cannot stay on forever, so there has to be some maximum number of minutes it runs ::no Neither of those is the real test. A display that rounds, or a value that has to stop somewhere, does not make a number discrete. Loaves sold is discrete because its values form a countable list with nothing in between; oven minutes fail that test, because between any two readings there is always another one squeezed in.
-
-=== step === concept
-::prose-only 14.65 set directly against 15
-## A population figure versus a sample statistic
-
-Kavya has run this stall for about three years, around 900 mornings, and over the long run 75% of the loaves she bakes sell by closing time. Treat that 75% as the stall's underlying sell-through rate: a fixed property of the process itself, not a quirk of last Tuesday or any single week. Numbers that describe the underlying process are called population figures. Here, a 75% sell-through rate on a batch of 20 loaves fixes the population average at 20 times 0.75, which is 15 loaves a morning.
-
-Her logbook of 20 real mornings is a sample, a small slice drawn from that process. The sample average across those 20 days comes out to 14.65 loaves, close to 15 without matching it. Nothing is broken: a sample of 20 mornings drawn from a 75% process naturally wanders around 15. The population average is fixed at 15, while the sample average, 14.65, is simply what those particular 20 mornings produced.
-
-Keeping the fixed properties of the process separate from the noisy numbers of one sample is the whole reason statistics defines expectation and variance.
+::match {"gate":true, "prompt":"Match each item on the left to its exact meaning on the right.", "pairs":[["Count the hits in 3 tosses","Random variable (the rule X)"],["You landed 2 ringers on your first turn","Observed value (one result x)"],["Ringers in a game (0, 1, 2, or 3)","Discrete random variable"],["Wait time in line (2.418 minutes)","Continuous random variable"]], "ok":"Spot on. The rule X exists before you play, one turn yields an observed value x, counts are discrete, and measured times are continuous.", "no":"Look for the action verb (a rule), a single completed turn (one observed value), countable outcomes with gaps (discrete), and measured time (continuous)."}
+::hint Ask which item describes a rule you apply to any game, and which item describes just one game that already happened.
+::hint Countable outcomes with gaps are discrete; measurements that allow finer decimals are continuous.
 
 === step === widget
-## Expectation as a long-run average
+## Watch the Rule Play Out
 
-Given a fixed 75% sell-through rate, what should you expect for X, the count of loaves sold on a typical morning?
+A random variable never promises one fixed score. Instead, its probabilities tell you how often each score appears across many games.
 
-You can check by simulating. `rbinom()` draws from a binomial distribution: give it a count of independent chances (here 20 loaves, each either selling or not) and a probability for each one (here 0.75), and it returns how many sold. One call to `rbinom(1, 20, 0.75)` simulates a single morning. Repeat that 2,000 times with `replicate()`, and you get 2,000 simulated mornings of loaves sold.
+Each game gives 3 independent tosses with a 30% chance to land each ring. Suppose 2 or more ringers earn a bonus sticker.
 
-```r
-# Simulate 2,000 bakery mornings at a 75% sell-through rate and average them
-set.seed(42)
-sim_days <- replicate(2000, rbinom(1, 20, 0.75))
-mean(sim_days)
-#> [1] 15.058
-```
+::widget luck-simulator {"trials":3, "p":0.3, "observed":2, "unit":"ringers", "seed":42}
 
-Across those 2,000 simulated mornings, the average comes out to 15.058, much closer to 15 than the 14.65 from Kavya's 20 real mornings. Simulate even more mornings and that average settles closer still to one fixed limit.
+Click **Run 1 game**, then **Run 100**, then **Run 1,000**. Watch `1` ringer become the tallest bar (`0` close behind at roughly four-fifths as tall, `2` under half as tall, and `3` tiny).
 
-That limit is the expectation of X, written E[X]: the average X would converge to if the rule ran forever, rather than the average of any single batch of days. When a count comes from n independent chances each succeeding with probability p, like 20 loaves each selling with probability 0.75, you do not need a simulation to find E[X].
-
-```r
-# The shortcut for a count built from n independent chances at probability p
-20 * 0.75
-#> [1] 15
-```
-
-Multiplying n by p, 20 times 0.75, gives 15 exactly. The formula computes the long-run target directly; the 2,000-morning simulation approximates that same number by averaging many draws.
-
-Press the buttons below to watch simulated mornings pile up at Kavya's usual 75% rate.
-
-::widget luck-simulator {"trials": 20, "p": 0.75, "observed": 18, "unit": "loaves sold out of 20"}
-
-Each bar shows how many simulated mornings landed on that count of loaves sold out of 20. Click "Run 100" or "Run 1,000" a few times and watch the centre of the bars settle around 15, matching the formula. The orange bars mark mornings with 18 or more loaves sold, a strong day for Kavya's stall. Keep running more mornings and you will see how much less often those days appear compared with the main cluster around 15.
-
-[KEY INSIGHT]
-E[X] = 15 belongs to the rule itself: 20 loaves and a 75% sell-through rate. It does not depend on which 20 mornings sit in Kavya's logbook or how many mornings you simulate. Her 20 real days averaged 14.65, and the 2,000 simulated days averaged 15.058, but neither sample average is E[X]. E[X] stays 15 every time because it is a property of the rule, not of any sample drawn from it.
-
-=== step === widget
-## Seeing the spread: variance in the simulated days
-
-E[X] = 15 tells you where loaves sold is centred, not how far a typical morning strays from that centre. Variance measures that spread.
-
-`sim_days` still holds the 2,000 mornings you just simulated. Tabulate them to see where all 2,000 days landed.
-
-```r
-# Tabulate how many of the 2,000 simulated mornings landed on each count
-table(sim_days)
-#> sim_days
-#>   8   9  10  11  12  13  14  15  16  17  18  19  20 
-#>   4   6  16  43 147 211 325 385 376 286 143  47  11 
-```
-
-Here is that same tally, bar by bar.
-
-::widget chart-plotter {"data":[{"x":8,"y":4},{"x":9,"y":6},{"x":10,"y":16},{"x":11,"y":43},{"x":12,"y":147},{"x":13,"y":211},{"x":14,"y":325},{"x":15,"y":385},{"x":16,"y":376},{"x":17,"y":286},{"x":18,"y":143},{"x":19,"y":47},{"x":20,"y":11}],"geoms":["bar"],"x":"sold","y":"count","code":{"bar":"ggplot(sim_tally, aes(factor(sold), count)) +\n  geom_col()"}}
-
-Most of the 2,000 mornings cluster around 14, 15 and 16, with far fewer out at 9 or 20. Tall in the middle and thin at the edges, that is what 2,000 mornings at a 75% rate look like. Kavya's 20 real mornings, averaging 14.65, are a small, noisier slice from the same distribution.
-
-Variance measures the spread of that pile as the average squared distance of every value from the centre, 15. Squaring keeps misses on both sides from cancelling out: a morning 3 loaves below 15 and a morning 3 loaves above 15 both turn into the same positive number, so they count equally as spread.
-
-```r
-# Measure how far each simulated morning landed from 15, squared, then average
-sq_dist_from_15 <- (sim_days - 15)^2
-mean(sq_dist_from_15)
-#> [1] 3.913
-```
-
-Across the 2,000 simulated mornings, that average squared distance from 15 comes out to 3.913. Just as with expectation, a formula gives the exact variance with no simulation needed: for a count built from n independent chances at probability p each, multiply n by p by (1 minus p).
-
-```r
-# The shortcut for variance: n times p times (1 minus p)
-20 * 0.75 * (1 - 0.75)
-#> [1] 3.75
-```
-
-The exact value is 3.75, close to the simulated 3.913. The small gap comes from stopping at 2,000 mornings instead of running forever. Because variance is in squared loaves, taking the square root of 3.75 puts the spread back into ordinary loaves: a typical swing of about 1.94 loaves around 15, which is much easier to picture.
-
-```r
-# The typical swing, in loaves, instead of loaves squared
-sqrt(20 * 0.75 * (1 - 0.75))
-#> [1] 1.936492
-```
-
-A morning anywhere from 13 to 17 loaves is therefore ordinary, sitting right around one typical swing from 15. Written Var(X), this spread is the second fixed number the rule carries: Var(X) = 3.75 alongside E[X] = 15.
+Also watch the orange bonus-sticker bars (`2 or more ringers`, labeled 'Luck reached' in the readout) settle near `21.6%` (`18.9% + 2.7%`).
 
 === step === quiz
-## Closing quiz: the rule's number versus one sample's number
+## Intuition Check: Where Is the Center?
 
-Three numbers have shown up for how many loaves Kavya sells: 14.65, the average of her own 20 real mornings; 15.058, the average of the 2,000 simulated mornings; and 15, which is 20 times 0.75. Which one is E[X], fixed by the rule itself, no matter which days or how many mornings get sampled?
+The four scores are `0`, `1`, `2`, and `3` ringers, with probabilities `0.343`, `0.441`, `0.189`, and `0.027`.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- 14.65, because it came from Kavya's own real logbook, not a simulation ::no
-- 15, because it comes from the rule itself, 20 loaves at a 75% sell-through rate, and does not depend on which days or how many mornings get sampled ::ok Right. 15 comes straight from n times p, 20 times 0.75, and that never changes no matter which 20 real days Kavya happens to log or how many mornings get simulated.
-- 15.058, because running more simulated mornings makes it the more accurate answer ::no Both of the other numbers are real, but neither is E[X]. 14.65 is just what Kavya's own 20 real mornings happened to show, and 15.058 is just what one particular run of 2,000 simulated mornings happened to show. Rerun the simulation with a different seed and you would get a slightly different average, maybe 14.97 or 15.11. E[X] itself never moves, because it belongs to the rule, n = 20 and p = 0.75, not to any sample drawn from it.
+Before seeing the formula, drag the slider to estimate the long-run average ringers per game.
+
+::slider-guess {"gate":true, "min":0, "max":3, "step":0.1, "start":1.5, "answer":0.9, "tol":0.25, "label":"Estimated long-run average ringers per game", "unit":" ringers", "ok":"Nice intuition. The exact long-run average is 0.90 ringers per game, pulled well below 1.5 because 0 and 1 dominate.", "no":"Notice that 1.5 treats rare 3-ringer games as just as common as 0 and 1. Pull the slider toward the scores that happen most often."}
+::hint Add the chances for 0 and 1 ringer: 0.343 + 0.441 is almost 0.80 (8 in 10 games).
+::hint Only 2.7% of games hit 3 ringers, so the balance point sits just below 1.
+
+=== step === concept
+## Expected Value Weights Each Outcome by Probability
+
+The naive average `(0 + 1 + 2 + 3) / 4 = 1.5` ignores that `1` happens over 16 times as often as `3`.
+
+Multiply each score by its probability first: `0 * 0.343 + 1 * 0.441 + 2 * 0.189 + 3 * 0.027 = 0.90`.
+
+In general, multiply every value `x` by its probability `p`, then add the products.
+
+That weighted average is the **expected value**, written `E[X]`. It is the balance point of the rule, even when it is not a possible single-game score (you can never land `0.9` ringers on one turn).
+
+```r
+# Compute the naive average vs the expected value E[X]
+x <- c(0, 1, 2, 3)
+p <- c(0.343, 0.441, 0.189, 0.027)
+
+sum(p)
+#> [1] 1
+mean(x)
+#> [1] 1.5
+ev <- sum(x * p)
+ev
+#> [1] 0.9
+```
+
+Checking `sum(p)` confirms the probabilities add to `1`, meaning no outcomes are missing. Then `sum(x * p)` weights each score by how often it occurs, giving `E[X] = 0.9`.
+
+::prose-only this step verifies the weighted-sum formula directly in R
+
+=== step === quiz
+## Check: Does Sample Size Change Expected Value?
+
+Suppose Maya plays `10` games at this booth, and Devon plays `5,000` games at the exact same booth.
+
+Which statement about `E[X] = 0.9` is true?
+
+::quiz {"correct":2, "gate":true, "retry":true}
+- It drops closer to 0 for Devon because misses pile up faster. ::no Missed tosses happen in the same 70% share either way, so the rule itself does not tilt lower.
+- It stays fixed at 0.9 for both Maya and Devon. ::ok Exactly. E[X] depends only on the rule values x and probabilities p, never on the sample size n.
+- It grows larger for Devon because Devon scores more total ringers. ::no Total ringers grow with more games, but E[X] is the per-game average of the rule, not a total.
+- It cannot be known until both players finish playing. ::no We just computed E[X] = 0.9 straight from the booth rule before playing a single game.
+::hint Look at the formula you just ran: sum(x * p). Does the number of games appear anywhere inside it?
+
+=== step === concept
+## Fixed Rule vs. Sample Average
+
+When you actually play the game, your **sample average** bounces around from run to run. As you play more games, that moving sample average settles closer to the fixed `E[X] = 0.9`.
+
+The code below simulates `10`, `500`, and `50,000` games using `sample()`. Here `set.seed(101)` locks the random draws, and `round(..., 3)` trims the printed output to 3 decimals.
+
+Inside `sample()`, `replace = TRUE` lets every game reuse `0` to `3`, while `prob = p` draws each score with its probability from `p`.
+
+```r
+# Compare the fixed E[X] against simulated sample averages
+set.seed(101)
+x <- c(0, 1, 2, 3)
+p <- c(0.343, 0.441, 0.189, 0.027)
+
+g10 <- sample(x, size = 10, replace = TRUE, prob = p)
+g500 <- sample(x, size = 500, replace = TRUE, prob = p)
+g50000 <- sample(x, size = 50000, replace = TRUE, prob = p)
+
+round(c(exact = sum(x * p), n_10 = mean(g10), n_500 = mean(g500), n_50000 = mean(g50000)), 3)
+#>   exact    n_10   n_500 n_50000 
+#>   0.900   0.500   0.884   0.907
+```
+
+With only `10` games, the average lands far off at `0.500`. At `500` games (`n_500`), it closes in at `0.884`, and by `50,000` games it sits at `0.907`, right next to the fixed `0.900` that never moved.
+
+::prose-only this step compares simulated sample means directly against the fixed theoretical value in R
+
+=== step === quiz
+## Quick Recap: Rule, Type, and Expectation
+
+Complete both blanks using the exact terms you just learned.
+
+::fill-blank {"gate":true, "prompt":"A ___ random variable can only take countable values with gaps between them, while its ___ stays fixed no matter how many games you sample.", "blanks":["discrete","expected value"], "bank":["discrete","expected value","continuous","sample average"], "ok":"Exactly right. Discrete rules take countable values, and expected value is fixed by the rule rather than by sample size.", "no":"Think about which type has gaps between values, and which center stays locked regardless of how many games you play."}
+::hint Ringers (0, 1, 2, 3) are countable with no 1.5 in between.
+::hint A sample average changes every time you play; its theoretical target does not.
+
+=== step === concept
+## Why the Average Misses Half the Story
+
+Imagine a second game next door, Booth B. It gives `0` points 90% of the time and `9` points 10% of the time, so its expected value is also `0 * 0.9 + 9 * 0.1 = 0.9`.
+
+Both booths average `0.9`, yet Booth B feels completely different: mostly nothing, with rare big jumps. To measure that spread, you might try averaging the gaps `(x - ev)` weighted by `p`:
+
+```r
+# Unsquared weighted gaps cancel out to zero
+x <- c(0, 1, 2, 3)
+p <- c(0.343, 0.441, 0.189, 0.027)
+ev <- sum(x * p)
+
+gaps <- x - ev
+gaps
+#> [1] -0.9  0.1  1.1  2.1
+round(sum(gaps * p), 10)
+#> [1] 0
+```
+
+Negative gaps below `0.9` cancel positive gaps above `0.9`, always leaving `0` (we round to 10 decimals to clean up tiny computer rounding dust). Squaring every gap first stops the cancellation.
+
+::prose-only this step shows with a four-line R check why unsquared deviations always cancel to zero
+
+=== step === concept
+## Variance and Standard Deviation Measure Spread
+
+Squaring each gap from `E[X]` and taking its probability-weighted sum gives the **variance**: `Var[X] = sum((x - ev)^2 * p)`. Because the gaps are squared, variance uses squared units (squared ringers for Booth A, squared points for Booth B).
+
+Taking the square root gives the **standard deviation**, `SD = sqrt(Var[X])`, which brings the spread back into the original units.
+
+```r
+# Compare spread at Booth A (0..3) vs Booth B (0 or 9)
+x_a <- c(0, 1, 2, 3)
+p_a <- c(0.343, 0.441, 0.189, 0.027)
+ev_a <- sum(x_a * p_a)
+var_a <- sum((x_a - ev_a)^2 * p_a)
+
+x_b <- c(0, 9)
+p_b <- c(0.9, 0.1)
+ev_b <- sum(x_b * p_b)
+var_b <- sum((x_b - ev_b)^2 * p_b)
+
+round(c(ev_a = ev_a, var_a = var_a, sd_a = sqrt(var_a)), 2)
+#>  ev_a var_a  sd_a 
+#>  0.90  0.63  0.79
+round(c(ev_b = ev_b, var_b = var_b, sd_b = sqrt(var_b)), 2)
+#>  ev_b var_b  sd_b 
+#>  0.90  7.29  2.70
+```
+
+Both booths share `E[X] = 0.90`, yet Booth B's variance (`7.29` squared points) far exceeds Booth A's (`0.63` squared ringers). Booth B's SD (`2.70` points) is over three times Booth A's (`0.79` ringers).
+
+::prose-only this step computes variance and standard deviation side by side in R for two rules with the same mean
+
+=== step === quiz
+## Predict the Output
+
+Read this 3-line R rule for a new mini-game with values `0` and `4`. What number does the last line print (rounded to two decimals)?
+
+::predict {"correct":3, "gate":true, "code":"x <- c(0, 4); p <- c(0.75, 0.25)\nev <- sum(x * p)\nsqrt(sum((x - ev)^2 * p))", "ok":"Right! First ev = 1, then variance = (-1)^2 times 0.75 + 3^2 times 0.25 = 0.75 + 2.25 = 3, and sqrt(3) is about 1.73.", "no":"Trace one line at a time: find ev first, compute the weighted sum of squared gaps for variance, and remember the final sqrt()."}
+- 0.00
+- 1.00
+- 1.73
+- 3.00
+::hint First compute `ev = 0 * 0.75 + 4 * 0.25`.
+::hint After getting variance = 3, do not forget the outer `sqrt()`.
 
 === step === tryit
-## Your turn: expectation and variance for a new rate
+## Your Turn: Score the Prize Payout Rule
 
-Kavya is testing a slower weekend recipe. On weekends, only 60% of the 20 loaves she bakes sell by closing time, down from her usual 75%.
+Suppose the ring-toss booth turns the same four outcomes (`0, 1, 2, 3` ringers) into dollar prizes: `0`, `2`, `5`, and `12` dollars. The probabilities `p` do not change.
 
-Check this weekend rate the same way: simulate 2,000 weekend mornings, then compute their mean and their average squared distance from the centre the rule predicts.
+Complete the three lines below to compute the expected payout, variance, and standard deviation using `sum()` and `sqrt()`.
 
 ```r
-# sim_days above was simulated at Kavya's usual 75% sell-through rate.
-# Do the same for the weekend: 2,000 mornings where only 60% of the 20
-# loaves sell. Store the simulated counts, print their mean, then print
-# the average squared distance of each count from the centre the rule
-# predicts, 20 times 0.6.
-# Four lines. Press Check when you have them.
+# Compute expected value, variance, and standard deviation for payout
+payout <- c(0, 2, 5, 12)
+p <- c(0.343, 0.441, 0.189, 0.027)
+
+# Fill in ev_pay, var_pay, and sd_pay using sum() and sqrt(), then print them
+
 ```
-::check {"regex": "^(?=[\\s\\S]*(replicate\\s*[(][^)]*2000|rbinom\\s*[(][^)]*2000))(?=[\\s\\S]*0?\\.6)(?=[\\s\\S]*mean\\s*[(][\\s\\S]*mean\\s*[(])(?=[\\s\\S]*(\\^|\\*\\*)\\s*2)", "gate": true, "difficulty": "intermediate", "ok": "Right: a mean near 12 (20 times 0.6) and an average squared distance near 4.8 (20 times 0.6 times 0.4). Same rule, same two moves, just a different rate.", "no": "Three moves. Simulate 2,000 weekend mornings at the 60% rate the same way the 75% ones were simulated, take mean() of the counts, then take mean() of the squared distance of each count from 20 times 0.6. Reveal the solution if you want to compare."}
+
+::check {"regex":"(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:\\bsum\\s*[(]\\s*(?:payout\\s*\\*\\s*p|p\\s*\\*\\s*payout)\\s*[)]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:\\bsum\\s*[(]\\s*(?:[(]\\s*(?:[(]{1,2}\\s*payout\\s*-\\s*(?:(?!p\\b)[A-Za-z.][\\w.]*|sum\\s*[(]\\s*(?:payout\\s*\\*\\s*p|p\\s*\\*\\s*payout)\\s*[)])\\s*[)]{1,2}\\s*(?:\\^|\\*\\*)\\s*2)\\s*[)]\\s*\\*\\s*p|(?:[(]{1,2}\\s*payout\\s*-\\s*(?:(?!p\\b)[A-Za-z.][\\w.]*|sum\\s*[(]\\s*(?:payout\\s*\\*\\s*p|p\\s*\\*\\s*payout)\\s*[)])\\s*[)]{1,2}\\s*(?:\\^|\\*\\*)\\s*2)\\s*\\*\\s*p|p\\s*\\*\\s*[(]\\s*(?:[(]{1,2}\\s*payout\\s*-\\s*(?:(?!p\\b)[A-Za-z.][\\w.]*|sum\\s*[(]\\s*(?:payout\\s*\\*\\s*p|p\\s*\\*\\s*payout)\\s*[)])\\s*[)]{1,2}\\s*(?:\\^|\\*\\*)\\s*2)\\s*[)]|p\\s*\\*\\s*(?:[(]{1,2}\\s*payout\\s*-\\s*(?:(?!p\\b)[A-Za-z.][\\w.]*|sum\\s*[(]\\s*(?:payout\\s*\\*\\s*p|p\\s*\\*\\s*payout)\\s*[)])\\s*[)]{1,2}\\s*(?:\\^|\\*\\*)\\s*2))\\s*[)]|\\b([A-Za-z.][\\w.]*)\\s*(?:<-|=)\\s*[(]*\\s*payout\\s*-\\s*(?:(?!p\\b)[A-Za-z.][\\w.]*|sum\\s*[(]\\s*(?:payout\\s*\\*\\s*p|p\\s*\\*\\s*payout)\\s*[)])\\s*[)]*(?:[\\s\\S]*\\n)?[^#\\n]*\\bsum\\s*[(]\\s*(?:[(]\\s*[(]?\\s*\\1\\s*[)]?\\s*(?:\\^|\\*\\*)\\s*2\\s*[)]\\s*\\*\\s*p|[(]?\\s*\\1\\s*[)]?\\s*(?:\\^|\\*\\*)\\s*2\\s*\\*\\s*p|p\\s*\\*\\s*[(]\\s*[(]?\\s*\\1\\s*[)]?\\s*(?:\\^|\\*\\*)\\s*2\\s*[)]|p\\s*\\*\\s*[(]?\\s*\\1\\s*[)]?\\s*(?:\\^|\\*\\*)\\s*2)\\s*[)]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:\\bsqrt\\s*[(]\\s*(?!\\s*\\)|(?:payout|p)\\s*\\)|0\\s*\\))|(?:sum\\s*[(][^#\\n]+[)]|(?!\\bpayout\\b|\\bp\\b)[A-Za-z.][\\w.]*|\\))\\s*(?:\\^|\\*\\*)\\s*(?:0?\\.5|[(]\\s*1\\s*/\\s*2\\s*[)])))", "gate":true, "ok":"Great work! The rule averages 2.15 dollars per game (so a 3-dollar ticket keeps 0.85 on average), with variance 5.75 squared dollars and SD 2.40 dollars.", "no":"Check all three pieces: weighted sum for expected payout, weighted sum of squared gaps from expected payout for variance, and sqrt() for standard deviation."}
+::hint For expected payout, multiply each value in payout by its matching probability in p, then add them up with sum().
+::hint For variance, subtract expected payout from payout, square those gaps with ^2, multiply by p, and wrap in sum(). Then take the square root of variance with sqrt().
 ::solution
 ```r
-# Simulate 2,000 weekend mornings at a 60% sell-through rate
-set.seed(7)
-weekend_days <- replicate(2000, rbinom(1, 20, 0.6))
-mean(weekend_days)
-#> [1] 11.9845
-mean((weekend_days - 12)^2)
-#> [1] 4.7125
+# Compute expected value, variance, and standard deviation for payout
+payout <- c(0, 2, 5, 12)
+p <- c(0.343, 0.441, 0.189, 0.027)
+
+ev_pay <- sum(payout * p)
+var_pay <- sum((payout - ev_pay)^2 * p)
+sd_pay <- sqrt(var_pay)
+
+round(c(expected = ev_pay, variance = var_pay, sd = sd_pay), 2)
+#> expected variance       sd 
+#>     2.15     5.75     2.40
 ```
 
-The simulated mean, 11.9845, lands close to 12 (20 times 0.6), and the average squared distance, 4.7125, lands close to 4.8 (20 times 0.6 times 0.4). Change the rate and the simulation still lines up with both shortcuts.
-
 === step === concept
-::prose-only the sources are text, not a visual
 ## References
 
-Where to read further:
+- [OpenStax Introductory Statistics 2e, Section 4.1: Probability Distribution Function for a Discrete Random Variable](https://openstax.org/books/introductory-statistics-2e/pages/4-1-probability-distribution-function-pdf-for-a-discrete-random-variable)
+- [OpenStax Introductory Statistics 2e, Section 4.2: Mean or Expected Value and Standard Deviation](https://openstax.org/books/introductory-statistics-2e/pages/4-2-mean-or-expected-value-and-standard-deviation)
+- [R Documentation: sample()](https://stat.ethz.ch/R-manual/R-devel/library/base/html/sample.html)
+- [R Documentation: sum()](https://stat.ethz.ch/R-manual/R-devel/library/base/html/sum.html)
 
-- [Wasserman, L., *All of Statistics* (Springer), Chapter 2, Random Variables](https://doi.org/10.1007/978-0-387-21736-9) - a compact, rigorous first pass at these definitions.
-- [Casella, G. and Berger, R., *Statistical Inference* (2nd ed., Chapman and Hall/CRC), Chapter 2, Transformations and Expectations](https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036) - the fuller treatment of expectation and variance, including why the shortcuts work.
-- [NIST/SEMATECH e-Handbook of Statistical Methods, section 1.3.6.1, What is a Probability Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda361.htm) - a free reference page on discrete and continuous probability functions.
-- Khan Academy, Random Variables (Statistics and Probability library) - short videos and practice problems on the same discrete versus continuous split.
+::prose-only the sources are text, not a visual
 
 === step === complete
-## Why E[X] describes the rule, not the dataset
+## You Built the Foundation of Probability
 
-For Kavya's weekday stall, two numbers stayed fixed: the batch size of 20 loaves, and the 75% sell-through rate. Because neither moved, E[X] = 15 and Var(X) = 3.75 never moved either. What changed every time was the sample in front of you: 14.65 across Kavya's 20 real mornings, 15.058 across the 2,000 simulated mornings, and another close number if you rerun the simulation with a new seed.
+You can now explain why a random variable is a fixed rule rather than one observed score, and tell discrete counts apart from continuous measurements.
 
-Neither 14.65 nor 15.058 is wrong. Both are samples drawn from a rule whose true centre and spread stay put, which is why E[X] and Var(X) belong to the rule itself rather than to any single dataset, including Kavya's logbook.
-
-Next, you will meet four distributions, the normal, the t, the chi-squared and the F, each built on a rule with a fixed centre and spread, and see what quantity each one models.
+In R, you can compute `E[X] = sum(x * p)`, `Var[X] = sum((x - ev)^2 * p)`, and `SD = sqrt(var)` for any discrete rule. You also saw why `E[X]` stays fixed while sample averages approach it.
