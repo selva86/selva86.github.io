@@ -1,13 +1,11 @@
 ---
 title: "Estimation and the Bootstrap Lesson 4: Fisher Information and the Cramer-Rao Bound"
-catalog_blurb: "Learn to read a likelihood curve's sharpness as Fisher information, and its floor."
-description: "Compute Fisher information for a Bernoulli rate two ways, a numeric second derivative and its closed form, then check the Cramer-Rao bound by simulation."
-keywords: "Fisher information, Cramer-Rao bound, log-likelihood, maximum likelihood estimation, standard error, unbiased estimator, R"
 post_type: "LESSON"
 curriculum_id: "4.20.4"
 webr: true
 mathjax: false
 lesson_access: "pro"
+target_minutes: "6"
 course_id: "res-estimation"
 course_title: "Estimation and the Bootstrap"
 course_lesson: "4"
@@ -15,238 +13,326 @@ course_total: "7"
 course_landing: "Estimation-and-the-Bootstrap-Course.html"
 course_next: "Two-Bootstrap-Intervals-and-When-They-Differ.html"
 course_prev: "Matching-Moments-to-Estimate-a-Parameter.html"
+catalog_blurb: "Learn to read a likelihood curve's sharpness as Fisher information, and its floor."
+description: "Measure log-likelihood curvature as Fisher information in R and verify the Cramer-Rao lower bound for unbiased estimators by simulation."
+keywords: "fisher information, cramer-rao lower bound, log-likelihood curvature, second derivative, finite difference, binomial variance floor, r simulation"
 ---
 
 === step === cover
 ## Fisher Information and the Cramer-Rao Bound
 
-Today let's work out exactly how much one sample tells you about the number you are trying to estimate.
+<img src="www/lesson-scenes/How-Much-Information-a-Sample-Carries.svg" alt="Flat vector illustration of a terracotta nursery seed tray with ten soil cells, three green sprouts, a wooden plant marker, and four loose seeds" class="lesson-scene-img">
 
-A hospital tries a new treatment on patients who either respond to it or do not. Forty patients take it, and 12 of them respond, an observed rate of 0.3. Call the treatment's true response rate p, the number you do not know and are trying to pin down.
+A nursery tests heirloom tomato seeds in trays. In a small tray, 3 of 10 seeds sprout.
 
-Some candidate values of p explain that sample better than others. Give each one a score for how well it explains the 12 responses you actually saw, called its likelihood, and plot that score for every p from near 0 to near 1. The curve below is that plot. It peaks right at 0.3, because 0.3 is the value that explains the data best.
+In a larger tray, 12 of 40 seeds sprout. Both trays give the exact same estimate: a 30% germination rate (`p = 0.30`).
 
-::widget likelihood-curve {"model": "bern", "n": 40}
+Yet nobody trusts 10 seeds as much as 40. How do you put a single number on how tightly a sample pins down `p`, and what is the smallest error bar any unbiased estimator can ever reach?
 
-The picture uses a coin instead of patients, held at the same 30% rate. Its label talks about flips rather than responses, but the curve has exactly the shape the trial would give, since both have the same ratio. Look at how fast the curve drops as you move left or right of the peak. That drop can be sharp or shallow, and you can put a number on how sharp it is.
-
-=== step === widget
-## A bigger sample sharpens the curve and shrinks the standard error
-
-Here is the same widget again, and this time the sample-size slider is yours to move. It still runs on a coin held at exactly 30%, the same rate as the hospital's trial. So at 40 flips you are looking at the trial's own 12-of-40 shape, only with a coin label instead of a patient one.
-
-::widget likelihood-curve {"model": "bern", "n": 40}
-
-Move the slider from 40 up to 160 and watch both the peak and the curve around it.
-
-The peak stays put. It sits at 0.3 at every sample size, because the rate behind the data never changes. All that changes is how much data you have.
-
-The curve around it does change. At 40, the readout below the picture puts the standard error, which is how much the estimate would typically wobble if you reran the trial, at 0.0725. Slide up to 160 and that readout drops to 0.0362, less than half. The curve narrows to match, so at 160 even values a little away from 0.3 score far worse than they did at 40.
-
-So here the bigger sample leaves the estimate where it was, since the rate was always 0.3. What it gives you is a sharper curve, and the smaller standard error that comes with it.
+- Read a log-likelihood curve's sharpness as **Fisher information**, computed two ways in R.
+- Verify the **Cramer-Rao lower bound** by testing three unbiased estimators in simulation.
 
 === step === concept
-## Fisher information: the curve's own curvature, numeric and closed form
+## Same Estimate, Different Evidence
 
-The sharpness you just watched change is called Fisher information. To measure it, take the log of the likelihood score, which gives you the log-likelihood. Taking a log never moves where a curve peaks, but it turns a product of many small probabilities into a sum, and a sum is far easier to differentiate. Fisher information is defined as the negative of the log-likelihood's second derivative, measured right at the peak. A sharp peak falls away fast, so its second derivative is a large negative number, and the information, being the negative of that, is a large positive one. A flat peak falls away slowly, so the information stays small.
+Suppose a nursery runs three seed trials, all landing on a 30% sprout rate:
 
-Compute it directly, starting with the hospital's own sample of 40 patients and 12 responses.
+- Small tray: `n = 10` seeds, `k = 3` sprouts.
+- Medium tray: `n = 40` seeds, `k = 12` sprouts.
+- Bench trial: `n = 160` seeds, `k = 48` sprouts.
+
+Plot all three log-likelihood curves on one shared scale, each shifted so its peak sits at zero. Every peak marks `p = 0.30`, yet the curves bend away at wildly different speeds.
+
+<img src="www/lesson-diagrams/How-Much-Information-a-Sample-Carries/peak-curvature.svg" alt="Three binomial log-likelihood curves centered at p = 0.30 on a shared axis, showing much steeper drops at p = 0.40 as n increases from 10 to 40 to 160" class="lesson-diagram">
+
+Test a competing guess, `p = 0.40`, in R using `dbinom(..., log = TRUE)`. The bigger the sample, the harder the curve rejects `0.40`.
 
 ```r
-# The clinical trial: 12 of 40 patients responded, an observed rate of 0.3
+# Log-likelihood drop when shifting from 0.30 to 0.40 across three tray sizes
+ll_drop <- function(n, k, p_alt = 0.40) {
+  dbinom(k, n, p_alt, log = TRUE) - dbinom(k, n, k / n, log = TRUE)
+}
+drops <- c(n10 = ll_drop(10, 3), n40 = ll_drop(40, 12), n160 = ll_drop(160, 48))
+round(drops, 2)
+#>   n10   n40  n160
+#> -0.22 -0.86 -3.46
+```
+
+At `p = 0.40`, the drop grows from `-0.22` (`n = 10`) to `-0.86` (`n = 40`) to `-3.46` (`n = 160`). Before rounding, each 4x increase in seed count produces a 4x deeper log-likelihood penalty.
+
+=== step === quiz
+## Predict the Drop at 320 Seeds
+
+A fourth bench trial plants `n = 320` seeds and sees `k = 96` sprouts (still 30%). Remember the drops you just saw: `-0.22` at `n = 10`, `-0.86` at `n = 40`, and `-3.46` at `n = 160`.
+
+::predict {"correct":2, "gate":true, "code":"ll_drop(320, 96, p_alt = 0.40)", "ok":"Right. Doubling n from 160 to 320 doubles the log-likelihood drop, from -3.46 to -6.91 (exact doubling before rounding). Information adds linearly with every extra seed.", "no":"Look at the jump from n = 40 (-0.86) to n = 160 (-3.46). Multiplying n by 4 multiplied the drop by 4."}
+- About -4.89 (1.41 times deeper, scaling with the square root of n)
+- About -6.91 (2 times deeper, scaling linearly with n)
+- About -13.82 (4 times deeper, scaling with n squared)
+- About -3.46 (unchanged because the rate is still 0.30)
+::hint Compare `-0.86` at `n = 40` with `-3.46` at `n = 160`: `4 * -0.86` is `-3.44`.
+::hint Now double `n` once more, from 160 to 320.
+
+=== step === concept
+## Curvature Measures Sharpness
+
+Checking `p = 0.40` worked, yet `0.40` was arbitrary. Instead, measure bending right at the peak.
+
+At the peak, the slope (first derivative) is zero for every tray size. Because the curve bends downward, its second derivative is negative; flipping the sign gives **Fisher information**, written `I(p)`.
+
+Let `p_hat = k / n` be the sample estimate (`0.30`) and `ll(p)` be the binomial log-likelihood at `p`. Stepping left and right by a tiny nudge `h = 1e-4` gives:
+
+- Right slope: `(ll(p_hat + h) - ll(p_hat)) / h`.
+- Left slope: `(ll(p_hat) - ll(p_hat - h)) / h`.
+- Negative slope-change rate: `-(ll(p_hat + h) - 2 * ll(p_hat) + ll(p_hat - h)) / h^2`.
+
+The code checks `slope` with the symmetric two-sided difference `(ll(p_hat + h) - ll(p_hat - h)) / (2 * h)`, plus `info_num`, at `p_hat = 0.30` (`n = 40`, `k = 12`).
+
+```r
+# Numeric slope and negative curvature at the peak for n = 40, k = 12
 n <- 40
 k <- 12
 p_hat <- k / n
-p_hat
-#> [1] 0.3
-
-# The log-likelihood for a Bernoulli rate p, given this exact data
-loglik <- function(p) k * log(p) + (n - k) * log(1 - p)
-```
-
-A second derivative is the rate at which a slope changes, and that is what makes a peak sharp or flat. You can approximate it with a finite difference: nudge p_hat a tiny step in each direction and see how fast the slope of the log-likelihood is changing there.
-
-```r
-# Approximate the second derivative at the peak with a finite difference
 h <- 1e-4
-d2_num <- (loglik(p_hat + h) - 2 * loglik(p_hat) + loglik(p_hat - h)) / h^2
-info_numeric <- -d2_num
-info_numeric
-#> [1] 190.4762
+ll <- function(p) dbinom(k, n, p, log = TRUE)
+slope <- (ll(p_hat + h) - ll(p_hat - h)) / (2 * h)
+info_num <- -(ll(p_hat + h) - 2 * ll(p_hat) + ll(p_hat - h)) / h^2
+round(c(slope = slope, info_num = info_num), 2)
+#>    slope info_num
+#>     0.00   190.48
 ```
 
-A finite difference only gives an approximation. R can also differentiate the log-likelihood exactly, by doing it symbolically with `D()`. You give `D()` an unevaluated expression and a variable name, and it returns the derivative with respect to that variable as another expression, which you can then evaluate at any point.
+Here `slope = 0.00` confirms the peak is flat, and `info_num = 190.48` is the 40-seed tray's sharpness score.
+
+=== step === concept
+## The Exact Binomial Formula
+::prose-only derives the exact closed-form binomial Fisher information right before comparing three rates in R
+
+You do not always need finite differences. Start with the binomial log-likelihood:
+
+`ll(p) = log(choose(n, k)) + k * log(p) + (n - k) * log(1 - p)`
+
+Here `log(choose(n, k))` is a constant counting factor that drops out when differentiating with respect to `p`. Taking the negative second derivative gives:
+
+`-ll''(p) = k / p^2 + (n - k) / (1 - p)^2`
+
+That formula leads to two closely linked versions of **Fisher information**:
+
+- **Observed information** plugs `k = n * p_hat` into `-ll''(p)` at your sample estimate `p_hat`.
+- **Expected Fisher information** replaces `k` with the expected sprout count `E[k] = n * p` at the true `p`.
+
+Both simplify to `I(p) = n / (p * (1 - p))`. Plug in our 40-seed tray at `p = 0.30`: `40 / (0.30 * 0.70) = 190.5`, matching `190.48` from finite differences.
+
+=== step === concept
+## Why the Rate p Changes Information
+::prose-only compares Fisher information across three true rates directly in R
+
+Why does `p * (1 - p)` sit in the denominator? Compare three true rates across 40 seeds below, where `paste0()` joins `"p="` onto each value for clean labels.
 
 ```r
-# Differentiate the same log-likelihood symbolically, twice, with D()
-ll_expr <- quote(k * log(p) + (n - k) * log(1 - p))
-d1 <- D(ll_expr, "p")
-d1
-#> k * (1/p) - (n - k) * (1/(1 - p))
-
-d2 <- D(d1, "p")
-d2
-#> -(k * (1/p^2) + (n - k) * (1/(1 - p)^2))
-
-info_closed_form <- -eval(d2, list(p = p_hat, n = n, k = k))
-info_closed_form
-#> [1] 190.4762
+# Exact binomial Fisher information across three true rates at n = 40
+n <- 40
+p_vals <- c(0.1, 0.3, 0.5)
+info_exact <- n / (p_vals * (1 - p_vals))
+names(info_exact) <- paste0("p=", p_vals)
+round(info_exact, 1)
+#> p=0.1 p=0.3 p=0.5
+#> 444.4 190.5 160.0
 ```
 
-The finite difference and the exact symbolic derivative give the identical number, 190.4762. For a Bernoulli rate, that second derivative always simplifies to one plain formula: n divided by p times (1 minus p).
-
-```r
-# The same number falls out of a plain closed-form formula
-info40 <- n / (p_hat * (1 - p_hat))
-info40
-#> [1] 190.4762
-```
-
-So the finite difference, the symbolic derivative and the closed-form formula all land on 190.4762, the Fisher information in the hospital's 40-patient sample. Now run the same closed form on a 160-patient version of the same trial, where 48 of 160 patients respond, still 30%.
-
-```r
-# The same closed form at 160 patients: 48 of 160 responded, still 30%
-n2 <- 160
-k2 <- 48
-p_hat2 <- k2 / n2
-info160 <- n2 / (p_hat2 * (1 - p_hat2))
-info160
-#> [1] 761.9048
-
-info160 / info40
-#> [1] 4
-```
-
-Four times the patients gave exactly four times the Fisher information, 761.9048 against 190.4762. That is the algebra behind the much sharper curve you saw at 160 on the slider: the formula says sample size and information scale together, one for one.
+At `p = 0.50`, outcomes are hardest to predict (`p * (1 - p) = 0.25`), giving the lowest information (`160.0`). Our tray at `p = 0.30` scores `190.5`, while rare sprouts at `p = 0.10` jump to `444.4`.
 
 === step === quiz
-## Quick check: what made the curve sharper
+## Match Each Idea to Its Meaning
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- The 160-patient curve is sharper because 160 patients happens to carry a different, more favorable true response rate than the 40-patient trial. ::no
-- The 160-patient curve is sharper because its Fisher information is larger: n divided by p times (1 minus p) gives 761.9048 at 160 patients against 190.4762 at 40, with the rate held fixed at 0.3 throughout. ::ok Right. Only n changed while the rate stayed put, and the formula has information scaling directly with n, so four times the patients gave exactly four times the information.
-- The two curves carry about the same information, since the finite-difference second derivative and the closed-form formula only ever agree approximately, never exactly. ::no
-- The 40-patient curve is actually sharper, because fewer patients leaves fewer candidate values of p to rule out, which the formula reads as more information. ::no The finite difference, the exact symbolic derivative and the closed-form formula did not merely come close to one another. They landed on the identical number at each sample size, 190.4762 at 40 patients and 761.9048 at 160. The rate stayed at 0.3 in both samples, so only the sample size changed. For a Bernoulli rate, Fisher information is n divided by p times (1 minus p), so at the same p a larger n always means more information, never less.
+Connect each piece from the binomial log-likelihood curve to what it tells you.
+
+::match {"gate":true, "prompt":"Match each term on the left to its meaning on the right:", "pairs":[["Slope at the peak","Zero for every sample size"],["Negative second derivative","Positive sharpness, called Fisher information"],["p = 0.50 at fixed n","Lowest information per observation"],["p = 0.10 at fixed n","Highest information of the three (at fixed n)"]], "ok":"Every pair matches. A flat slope finds the peak, negative curvature scores its sharpness, and rates near 0 or 1 carry more information per trial than 0.50.", "no":"Check the signs and the denominator p * (1 - p): it is largest at p = 0.50, making I(p) smallest there."}
+::hint The first derivative flattens out at the very top of every smooth peak.
+::hint Dividing `n` by a smaller `p * (1 - p)` makes `I(p)` larger.
+
+=== step === widget
+## Explore Curvature as Sample Size Grows
+
+The interactive curve below plots coin flips with the same 3-in-10 rate (`p = 0.30`) as our seed trays. Every number matches the binomial formulas you just ran.
+
+Drag sample size `n` from 10 to 320 and read **observed information** and **standard error** (`1 / sqrt(I)`, previewing the floor formalized two slides ahead).
+
+The horizontal axis auto-zooms to frame up to ~4 standard errors on each side of `0.30`, clipped above `0` on the left for small `n`.
+
+Watch the **x-axis tick labels pull closer together**, information double when `n` doubles, and the dashed parabola (a symmetric quadratic curve matching the peak's sharpness) merge onto the solid curve.
+
+::widget likelihood-curve {"model":"bern","n":40}
+
+=== step === quiz
+## Complete the Information Rule
+
+Lock in the three rules connecting the curve, sample size, and standard error.
+
+::fill-blank {"gate":true, "prompt":"At the peak of a log-likelihood curve, the slope is ___. Doubling n ___ Fisher information, and taking one over the square root of I(p) gives the ___.", "blanks":["zero","doubles","standard error"], "bank":["zero","doubles","standard error","negative","quadruples","bias"], "ok":"Exact match. Zero slope marks the peak, information grows linearly with n, and 1 / sqrt(I(p)) translates curvature into standard error.", "no":"Check each slot: the curve is flat at its peak, each extra seed adds equal curvature, and SE shrinks with 1 / sqrt(I)."}
+::hint What happens to the observed information readout when you slide `n` from 40 to 80?
+::hint Notice how the widget computes `standard error` directly from `observed information`.
 
 === step === concept
-## The Cramer-Rao bound: a floor no unbiased estimator can get under
+## The Variance Floor: Cramer-Rao Lower Bound
 
-Fisher information also sets a limit on how precisely you can ever hope to estimate p from a sample of that size, whichever unbiased method you use. The limit is called the Cramer-Rao bound, and it says that no unbiased estimator of p can have a variance smaller than 1 divided by the Fisher information.
+Now ask the natural payoff question: if Fisher information measures how sharply data pin down `p`, what is the tightest variance **any unbiased estimator** can achieve?
 
-Try it on the two sample sizes you already have.
+For smooth models whose possible outcomes do not shift with `p`, the **Cramer-Rao lower bound (CRLB)** sets an unbeatable floor:
+
+- Variance floor: `Var(T) >= 1 / I(p)`
+- Standard error floor: `SE(T) >= 1 / sqrt(I(p))`
+
+Here `T` is any unbiased estimator of `p`, meaning its long-run average equals `p`.
+
+Plugging in `I(p) = n / (p * (1 - p))` flips the fraction into the classic proportion variance formula: `p * (1 - p) / n`.
+
+Verify the numbers for `n = 40` and `p = 0.30`. They match the `0.0725` standard error shown in the interactive curve.
 
 ```r
-# The Cramer-Rao bound: 1 over the Fisher information, and its square root
-crlb40 <- 1 / info40
-se40 <- sqrt(crlb40)
-cat("crlb40:", crlb40, " se40:", round(se40, 4), "\n")
-#> crlb40: 0.00525  se40: 0.0725 
-
-crlb160 <- 1 / info160
-se160 <- sqrt(crlb160)
-cat("crlb160:", crlb160, " se160:", round(se160, 4), "\n")
-#> crlb160: 0.0013125  se160: 0.0362 
+# Cramer-Rao variance floor and minimum standard error for n = 40, p = 0.30
+n <- 40
+p <- 0.30
+info <- n / (p * (1 - p))
+crlb <- 1 / info
+c(info = round(info, 1), crlb = round(crlb, 5), min_se = round(sqrt(crlb), 4))
+#>      info      crlb    min_se
+#> 190.50000   0.00525   0.07250
 ```
 
-Both standard errors match what the widget showed you on the slider, 0.0725 at 40 patients and 0.0362 at 160. The widget below, now set to 160, is one more check.
-
-::widget likelihood-curve {"model": "bern", "n": 160}
-
-It runs on the same built-in 30% coin as before, and its readout puts the standard error at 0.0362, exactly se160 above. The bound itself is a property of the sample size and the rate, fixed before you ever choose an estimator, and it tells you what no unbiased method can beat. Whether a particular estimator actually reaches that floor is a separate question.
+For the 40-seed tray, Fisher information is `190.5`, locking the smallest possible variance at `crlb = 0.00525`. Its square root gives `min_se = 0.0725`, a standard error floor of roughly 7.3 percentage points.
 
 === step === concept
-## Does the sample proportion reach the Cramer-Rao bound? A sweep across sample sizes
+## Three Unbiased Estimators on Trial
 
-The ordinary sample proportion, responses divided by patients, is an unbiased estimator of p. The Cramer-Rao bound gives the smallest variance any unbiased estimator of p could have. Those are two different claims, and nothing so far has shown that the sample proportion actually reaches that floor. It could be sitting somewhere above it.
+So far we tracked the total sprout count `k`. To test uneven weights, switch to 40 individual `0/1` seeds (`size = 1`), where `1` means sprouted.
 
-You can check this by simulation. Take eight sample sizes, from 10 patients up to 300, and simulate 50,000 trials of each size at the true rate 0.3. Compute the variance of the sample proportion across those 50,000 repeats, then set it beside the Cramer-Rao bound for the same size, p times (1 minus p) divided by n.
+Compare three unbiased ways to estimate `p = 0.30` from the same 40 seeds:
+
+- **Full proportion (`full`):** equal weight (`1/40`) on all 40 seeds.
+- **Uneven weights (`weighted`):** weights the first 20 seeds three times as heavily as the last 20.
+- **Half tray (`half`):** averages only the first 20 seeds, ignoring the rest.
+
+Normalizing `w <- w / sum(w)` keeps `weighted` unbiased because the weights sum to `1`. For independent seeds, multiplying a seed by weight `w` multiplies its variance by `w^2`, so `Var(sum(w * x)) = sum(w^2) * p * (1 - p)`.
+
+Equal weights give `40 * (1/40)^2 = 1/40 = 0.025`, while uneven `3:1` weights give `20 * (3/80)^2 + 20 * (1/80)^2 = 1/32 = 0.03125`, a `1.25x` variance jump.
 
 ```r
-# Eight sample sizes, each simulated 50,000 times at the true rate 0.3
-n_sweep <- c(10, 20, 30, 50, 80, 120, 200, 300)
+# Verify normalized weights and exact theoretical variances for n = 40, p = 0.30
+n <- 40
+p <- 0.30
+w <- c(rep(3, 20), rep(1, 20))
+w <- w / sum(w)
+crlb <- p * (1 - p) / n
+exact_var <- c(full = crlb, weighted = sum(w^2) * p * (1 - p), half = p * (1 - p) / 20)
+round(c(sum_w = sum(w), sum_w2 = sum(w^2), exact_var), 5)
+#>    sum_w   sum_w2     full weighted     half
+#>  1.00000  0.03125  0.00525  0.00656  0.01050
+```
+
+All weights sum to `1.00000`, keeping `weighted` unbiased, while `sum_w2 = 0.03125` pushes its exact variance to `0.00656` (25% above `0.00525`). Using only 20 seeds doubles the floor to `0.01050`.
+
+=== step === concept
+## Verify the Floor in 10,000 Trials
+
+Now test those theoretical numbers against 10,000 simulated 40-seed trays (`p = 0.30`).
+
+<img src="www/lesson-diagrams/How-Much-Information-a-Sample-Carries/crlb-floor.svg" alt="Horizontal bar chart comparing exact and simulated variances of three unbiased estimators against the Cramer-Rao lower bound wall at 0.00525 for n = 40 and p = 0.30" class="lesson-diagram">
+
+In the code below, `sum(w * x)` computes the weighted average, `rowMeans(sims)` averages each row, and `apply(sims, 1, var)` takes variance across each row (margin `1`) of the 3-by-10,000 matrix.
+
+```r
+# Simulate 10,000 trays of 40 individual 0/1 seeds (p = 0.30)
 set.seed(42)
-sim_var <- sapply(n_sweep, function(sz) var(rbinom(50000, sz, 0.3) / sz))
-crlb_sweep <- 0.3 * 0.7 / n_sweep
-
-data.frame(n = n_sweep, simulated_variance = round(sim_var, 6), crlb = round(crlb_sweep, 6))
-#>     n simulated_variance     crlb
-#> 1  10           0.021369 0.021000
-#> 2  20           0.010487 0.010500
-#> 3  30           0.007041 0.007000
-#> 4  50           0.004202 0.004200
-#> 5  80           0.002640 0.002625
-#> 6 120           0.001746 0.001750
-#> 7 200           0.001057 0.001050
-#> 8 300           0.000693 0.000700
+n <- 40
+p <- 0.30
+w <- c(rep(3, 20), rep(1, 20))
+w <- w / sum(w)
+sims <- replicate(10000, {
+  x <- rbinom(n, size = 1, prob = p)
+  c(full = mean(x), weighted = sum(w * x), half = mean(x[1:20]))
+})
+exact_var <- c(full = p * (1 - p) / n, weighted = sum(w^2) * p * (1 - p), half = p * (1 - p) / 20)
+round(rbind(mean = rowMeans(sims), sim_var = apply(sims, 1, var), exact_var = exact_var), 5)
+#>              full weighted    half
+#> mean      0.30045  0.30107 0.30168
+#> sim_var   0.00518  0.00649 0.01036
+#> exact_var 0.00525  0.00656 0.01050
 ```
 
-Read across each row and the two columns are, within rounding, the same number: 0.021369 against 0.021 at 10 patients, 0.004202 against 0.0042 at 50, 0.000693 against 0.0007 at 300. To see it as one picture instead of eight separate comparisons, plot both series on the same axes.
+All three `mean` values sit right near `0.30`, confirming zero bias. Simulated variances (`sim_var`) track `exact_var`: `full` (`0.00518` vs `0.00525`), `weighted` (`0.00649` vs `0.00656`), and `half` (`0.01036` vs `0.01050`).
 
-```r
-# Plot the simulated variance against the Cramer-Rao bound, same axes
-plot(n_sweep, sim_var, type = "b", pch = 16, col = "steelblue",
-     xlab = "sample size", ylab = "variance of the sample proportion",
-     main = "Simulated variance vs the Cramer-Rao bound")
-lines(n_sweep, crlb_sweep, type = "b", pch = 1, col = "firebrick", lty = 2)
-legend("topright", legend = c("simulated variance", "Cramer-Rao bound"),
-       col = c("steelblue", "firebrick"), pch = c(16, 1), lty = c(1, 2))
-```
+The tiny dip of `0.00518` below `0.00525` is just sampling noise across 10,000 runs, not a breach of the bound.
 
-At every single sample size the two lines sit on top of each other, so this is more than a close match on average across many sizes. The sample proportion is unbiased, and it also reaches the Cramer-Rao bound exactly, at every sample size this sweep tried.
+=== step === quiz
+## Check What the Bound Guarantees
+
+Based on the simulation and the Cramer-Rao inequality `Var(T) >= 1 / I(p)`, which statements are true?
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Spot on. The sample proportion hits the exact floor p * (1 - p) / n, and tilting weights keeps an estimator unbiased while pushing its variance strictly above the bound.", "no":"Recheck the weighted estimator row: it used all 40 seeds, stayed unbiased, and still jumped from 0.00525 to 0.00656. Also, quadrupling n cuts the variance floor by 4, not 2."}
+- The equal-weight sample proportion reaches the exact Cramer-Rao floor `p * (1 - p) / n`.
+- Any unbiased estimator that uses all 40 observations automatically hits the Cramer-Rao bound.
+- Weighting the first 20 seeds 3:1 over the last 20 leaves the estimate unbiased but raises its variance above the floor.
+- Quadrupling the sample size cuts the Cramer-Rao variance floor in half.
+::hint Compare `weighted` (`0.00656`) with `full` (`0.00525`) on the bar chart.
+::hint If `I(p)` quadruples when `n` quadruples, what happens to `1 / I(p)`?
 
 === step === tryit
-## Your turn: information and its floor for a new trial
+## Compute Information and the Floor Yourself
 
-A second hospital runs the same kind of trial on a different drug, with 80 patients and a 25% response rate. Neither the Fisher information nor the Cramer-Rao bound for this trial has been computed yet.
+A new seed tray plants `n = 80` seeds and sees `k = 16` sprouts (`p_hat = 0.20`). Finish the starter code to assign three objects:
 
-Use the same two formulas as before. Fisher information for a Bernoulli rate is n divided by p times (1 minus p). The Cramer-Rao bound it sets is 1 divided by that information.
+- `info_num`: numeric negative second derivative of `ll` at `p_hat` using step `h`.
+- `info_exact`: closed-form binomial Fisher information at `p_hat`.
+- `crlb`: the Cramer-Rao lower bound from either information value.
+
+Run your code to confirm both information calculations agree and inspect the resulting variance floor.
 
 ```r
-# A second trial: 80 patients, a 25% response rate
-n3 <- 80
-p3 <- 0.25
-
-# Compute the Fisher information, then the Cramer-Rao bound it sets
-# Two lines. Press Check when you have them.
+# Compute numeric Fisher info, exact info, and the CRLB for 16 sprouts in 80 seeds
+n <- 80
+k <- 16
+p_hat <- k / n
+h <- 1e-4
+ll <- function(p) dbinom(k, n, p, log = TRUE)
+p_hat
 ```
-::check {"regex": "(?=[\\s\\S]*info3\\s*<-\\s*n3\\s*/\\s*[(]p3\\s*\\*\\s*[(]1\\s*-\\s*p3[)][)])(?=[\\s\\S]*crlb3\\s*<-\\s*1\\s*/\\s*info3)", "gate": true, "difficulty": "intermediate", "ok": "Right: info3 is 426.6667 and crlb3 is 0.00234375. The same two formulas that handled the 40 and 160-patient trials work for any Bernoulli rate and sample size, so you needed nothing new.", "no": "Use the same two formulas as before: info3 <- n3 / (p3 * (1 - p3)), then crlb3 <- 1 / info3."}
+
+::check {"regex":"(?=[\\s\\S]*(?:^|[\\n;])[ \\t]*info_num[ \\t]*(?:<-|=(?!=))[ \\t]*(?:-[ \\t]*[(][ \\t]*(?:(?:ll[(][ \\t]*p_hat[ \\t]*[+][ \\t]*h[ \\t]*[)][ \\t]*(?:-[ \\t]*2[ \\t]*\\*[ \\t]*ll[(][ \\t]*p_hat[ \\t]*[)][ \\t]*[+][ \\t]*ll[(][ \\t]*p_hat[ \\t]*-[ \\t]*h[ \\t]*[)]|[+][ \\t]*ll[(][ \\t]*p_hat[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*-[ \\t]*2[ \\t]*\\*[ \\t]*ll[(][ \\t]*p_hat[ \\t]*[)])|ll[(][ \\t]*p_hat[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*(?:-[ \\t]*2[ \\t]*\\*[ \\t]*ll[(][ \\t]*p_hat[ \\t]*[)][ \\t]*[+][ \\t]*ll[(][ \\t]*p_hat[ \\t]*[+][ \\t]*h[ \\t]*[)]|[+][ \\t]*ll[(][ \\t]*p_hat[ \\t]*[+][ \\t]*h[ \\t]*[)][ \\t]*-[ \\t]*2[ \\t]*\\*[ \\t]*ll[(][ \\t]*p_hat[ \\t]*[)]))|[(][ \\t]*ll[(][ \\t]*p_hat[ \\t]*[+][ \\t]*h[ \\t]*[)][ \\t]*-[ \\t]*ll[(][ \\t]*p_hat[ \\t]*[)][ \\t]*[)][ \\t]*-[ \\t]*[(][ \\t]*ll[(][ \\t]*p_hat[ \\t]*[)][ \\t]*-[ \\t]*ll[(][ \\t]*p_hat[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)])[ \\t]*[)][ \\t]*/[ \\t]*(?:[(][ \\t]*(?:h\\^2(?![0-9])|h\\*\\*2(?![0-9])|h[ \\t]*\\*[ \\t]*h(?![ \\t]*\\*[ \\t]*h|\\w))[ \\t]*[)]|(?:h\\^2(?![0-9])|h\\*\\*2(?![0-9])|h[ \\t]*\\*[ \\t]*h(?![ \\t]*\\*[ \\t]*h|\\w)))|-[ \\t]*[(][ \\t]*[(][ \\t]*(?:(?:ll[(][ \\t]*p_hat[ \\t]*[+][ \\t]*h[ \\t]*[)][ \\t]*(?:-[ \\t]*2[ \\t]*\\*[ \\t]*ll[(][ \\t]*p_hat[ \\t]*[)][ \\t]*[+][ \\t]*ll[(][ \\t]*p_hat[ \\t]*-[ \\t]*h[ \\t]*[)]|[+][ \\t]*ll[(][ \\t]*p_hat[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*-[ \\t]*2[ \\t]*\\*[ \\t]*ll[(][ \\t]*p_hat[ \\t]*[)])|ll[(][ \\t]*p_hat[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*(?:-[ \\t]*2[ \\t]*\\*[ \\t]*ll[(][ \\t]*p_hat[ \\t]*[)][ \\t]*[+][ \\t]*ll[(][ \\t]*p_hat[ \\t]*[+][ \\t]*h[ \\t]*[)]|[+][ \\t]*ll[(][ \\t]*p_hat[ \\t]*[+][ \\t]*h[ \\t]*[)][ \\t]*-[ \\t]*2[ \\t]*\\*[ \\t]*ll[(][ \\t]*p_hat[ \\t]*[)]))|[(][ \\t]*ll[(][ \\t]*p_hat[ \\t]*[+][ \\t]*h[ \\t]*[)][ \\t]*-[ \\t]*ll[(][ \\t]*p_hat[ \\t]*[)][ \\t]*[)][ \\t]*-[ \\t]*[(][ \\t]*ll[(][ \\t]*p_hat[ \\t]*[)][ \\t]*-[ \\t]*ll[(][ \\t]*p_hat[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)])[ \\t]*[)][ \\t]*/[ \\t]*(?:[(][ \\t]*(?:h\\^2(?![0-9])|h\\*\\*2(?![0-9])|h[ \\t]*\\*[ \\t]*h(?![ \\t]*\\*[ \\t]*h|\\w))[ \\t]*[)]|(?:h\\^2(?![0-9])|h\\*\\*2(?![0-9])|h[ \\t]*\\*[ \\t]*h(?![ \\t]*\\*[ \\t]*h|\\w)))[ \\t]*[)]|[(][ \\t]*2[ \\t]*\\*[ \\t]*ll[(][ \\t]*p_hat[ \\t]*[)][ \\t]*(?:-[ \\t]*ll[(][ \\t]*p_hat[ \\t]*[+][ \\t]*h[ \\t]*[)][ \\t]*-[ \\t]*ll[(][ \\t]*p_hat[ \\t]*-[ \\t]*h[ \\t]*[)]|-[ \\t]*ll[(][ \\t]*p_hat[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*-[ \\t]*ll[(][ \\t]*p_hat[ \\t]*[+][ \\t]*h[ \\t]*[)])[ \\t]*[)][ \\t]*/[ \\t]*(?:[(][ \\t]*(?:h\\^2(?![0-9])|h\\*\\*2(?![0-9])|h[ \\t]*\\*[ \\t]*h(?![ \\t]*\\*[ \\t]*h|\\w))[ \\t]*[)]|(?:h\\^2(?![0-9])|h\\*\\*2(?![0-9])|h[ \\t]*\\*[ \\t]*h(?![ \\t]*\\*[ \\t]*h|\\w)))))(?=[\\s\\S]*(?:^|[\\n;])[ \\t]*info_exact[ \\t]*(?:<-|=(?!=))[ \\t]*(?:n[ \\t]*/[ \\t]*[(][ \\t]*(?:p_hat[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p_hat[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p_hat[ \\t]*[)][ \\t]*\\*[ \\t]*p_hat|p_hat[ \\t]*-[ \\t]*p_hat\\^2)[ \\t]*[)]|n[ \\t]*/[ \\t]*p_hat[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p_hat[ \\t]*[)]|n[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p_hat[ \\t]*[)][ \\t]*/[ \\t]*p_hat))(?=[\\s\\S]*(?:^|[\\n;])[ \\t]*crlb[ \\t]*(?:<-|=(?!=))[ \\t]*(?:1[ \\t]*/[ \\t]*(?:info_exact|info_num)|[(]?[ \\t]*(?:p_hat[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p_hat[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p_hat[ \\t]*[)][ \\t]*\\*[ \\t]*p_hat)[ \\t]*[)]?[ \\t]*/[ \\t]*n))", "gate":true, "ok":"Nailed it. Both formulas give I(0.20) = 500, so the Cramer-Rao variance floor is 1 / 500 = 0.002 (minimum standard error about 0.0447).", "no":"Check all three assignments: keep the minus sign and h^2 divisor in info_num, divide n by p_hat * (1 - p_hat) in info_exact, and invert information for crlb."}
+::hint For `info_num`, take `-(ll(p_hat + h) - 2 * ll(p_hat) + ll(p_hat - h)) / h^2`.
+::hint Remember to put parentheses around `p_hat * (1 - p_hat)` in `info_exact`, then set `crlb <- 1 / info_exact`.
 ::solution
 ```r
-# Fisher information and the Cramer-Rao bound it sets, for the new trial
-info3 <- n3 / (p3 * (1 - p3))
-crlb3 <- 1 / info3
-round(info3, 4)
-#> [1] 426.6667
-round(crlb3, 8)
-#> [1] 0.00234375
+# Compute numeric Fisher info, exact info, and the CRLB for 16 sprouts in 80 seeds
+n <- 80
+k <- 16
+p_hat <- k / n
+h <- 1e-4
+ll <- function(p) dbinom(k, n, p, log = TRUE)
+
+info_num <- -(ll(p_hat + h) - 2 * ll(p_hat) + ll(p_hat - h)) / h^2
+info_exact <- n / (p_hat * (1 - p_hat))
+crlb <- 1 / info_exact
+c(info_num = round(info_num, 1), info_exact = round(info_exact, 1), crlb = crlb)
+#>   info_num info_exact       crlb
+#>      5e+02      5e+02      2e-03
 ```
 
-=== step === quiz
-## Quick check: what reaching the bound actually means
-
-::quiz {"correct": 3, "gate": true, "difficulty": "advanced"}
-- Every unbiased estimator reaches the Cramer-Rao bound automatically, so the simulation in the last step only confirmed something already guaranteed. ::no
-- A bigger sample eventually drives the Cramer-Rao bound itself down to zero, so at a large enough sample size any estimator would appear to reach it. ::no
-- The sample proportion's simulated variance matching the bound at every sample size shows that this particular estimator, for this particular model, is as precise as any unbiased estimator of p can possibly be. That is a property of the sample proportion, not something every unbiased estimator gets for free. ::ok Yes. Being unbiased only gets an estimator a place at or above the floor. Reaching the floor exactly, as the sample proportion did at every size in the sweep, is a separate and stronger fact, and it had to be checked rather than assumed.
-- Reaching the bound and having no bias are two names for the same property, so confirming one in the simulation also confirmed the other. ::no Unbiasedness and reaching the Cramer-Rao bound are two different claims. An estimator can be unbiased and still sit above the floor, with a variance larger than the bound. The simulation checked the stronger, separate claim: the variance of the sample proportion matched the bound exactly at every one of the eight sample sizes tried, which says more than that it carried no bias.
-
 === step === concept
-::prose-only the sources are text, not a visual
 ## References
 
-- Fisher, R. A. (1922). "On the Mathematical Foundations of Theoretical Statistics." *Philosophical Transactions of the Royal Society A*, 222, 309-368. The paper that introduced Fisher information.
-- Rao, C. R. (1945). "Information and the accuracy attainable in the estimation of statistical parameters." *Bulletin of the Calcutta Mathematical Society*, 37, 81-91. The Rao half of the Cramer-Rao bound.
-- Cramer, H. (1946). *Mathematical Methods of Statistics*. Princeton University Press. The Cramer half of the name.
-- [Casella, G. and Berger, R. L., *Statistical Inference* (2nd ed., Duxbury/Chapman and Hall)](https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036), the chapter on Fisher information, the information inequality, and efficient estimators.
-- [Wasserman, L., *All of Statistics* (Springer, 2004), the chapter on Fisher information and asymptotic efficiency](https://doi.org/10.1007/978-0-387-21736-9)
-- [Wikipedia, "Fisher information"](https://en.wikipedia.org/wiki/Fisher_information), the general definition and its role in the Cramer-Rao bound.
-- [R documentation for `D()` (stats package)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/deriv.html), the symbolic differentiation function that gave you Fisher information exactly.
+::prose-only the sources are text, not a visual
+
+- [R documentation: The Binomial Distribution (dbinom, rbinom)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Binomial.html)
+- [Penn State STAT 415: Introduction to Mathematical Statistics](https://online.stat.psu.edu/stat415/)
+- [Wikipedia: Fisher information](https://en.wikipedia.org/wiki/Fisher_information)
+- [Wikipedia: Cramer-Rao bound](https://en.wikipedia.org/wiki/Cram%C3%A9r%E2%80%93Rao_bound)
 
 === step === complete
-## What Fisher information guarantees, and what it does not
+## You Can Read a Curve's Sharpness
 
-The hospital's 40-patient trial carried a Fisher information of 190.4762. The 160-patient version carried 761.9048, four times as much for four times the patients. Each number set a floor on how precisely any unbiased method could ever pin down the true response rate from a sample of that size: a variance no smaller than 0.00525 at 40 patients, and no smaller than 0.0013125 at 160.
+You can now turn a log-likelihood curve's negative curvature into **Fisher information** in R, both numerically with finite differences and exactly with `n / (p * (1 - p))`.
 
-The sample proportion reached both floors exactly, confirmed by simulation rather than assumed from the formula. That result belongs to this particular estimator on this particular model. It does not carry over automatically to every parameter or every estimator you will meet elsewhere, so whether a method reaches its own Cramer-Rao bound is always worth checking on its own terms, as you did here.
+You also verified the **Cramer-Rao lower bound** (`1 / I(p)`) by simulation, seeing why the equal-weight proportion hits the variance floor while discarding data or tilting weights stays strictly above it.
 
-Next you will move from a floor on precision to two different ways of building an interval from a bootstrap, and find out exactly when they stop agreeing.
+Next up, you will switch from theoretical variance floors to building bootstrap confidence intervals from the data itself.

@@ -3,8 +3,8 @@
   <head>
     <title>Estimation and the Bootstrap Lesson 5: Percentile vs. BCa Bootstrap Intervals</title>
     <meta charset="utf-8">
-    <meta name="Description" content="Build a percentile bootstrap interval and a bias-corrected BCa interval from the same resamples, then check how often each one really covers the truth.">
-    <meta name="Keywords" content="bootstrap confidence interval, BCa, bias correction, acceleration, jackknife, percentile interval, coverage, R">
+    <meta name="Description" content="See why plain percentile bootstrap intervals miss their 95% target on biased or skewed estimates, compute z0 and acceleration a in R, and build BCa intervals.">
+    <meta name="Keywords" content="BCa bootstrap interval, percentile bootstrap, bias correction z0, acceleration a, bootstrap coverage R, confidence interval skewness">
     <meta name="Distribution" content="Global">
     <meta name="Author" content="Selva Prabhakaran">
     <meta name="Robots" content="index, follow">
@@ -663,14 +663,14 @@
     </style>
     <!-- Open Graph -->
     <meta property="og:title" content="Estimation and the Bootstrap Lesson 5: Percentile vs. BCa Bootstrap Intervals">
-    <meta property="og:description" content="Build a percentile bootstrap interval and a bias-corrected BCa interval from the same resamples, then check how often each one really covers the truth.">
+    <meta property="og:description" content="See why plain percentile bootstrap intervals miss their 95% target on biased or skewed estimates, compute z0 and acceleration a in R, and build BCa intervals.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://r-statistics.co/Two-Bootstrap-Intervals-and-When-They-Differ.html">
     <meta property="og:site_name" content="r-statistics.co">
     <meta property="og:image" content="https://r-statistics.co/screenshots/og/Two-Bootstrap-Intervals-and-When-They-Differ.png">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Estimation and the Bootstrap Lesson 5: Percentile vs. BCa Bootstrap Intervals">
-    <meta name="twitter:description" content="Build a percentile bootstrap interval and a bias-corrected BCa interval from the same resamples, then check how often each one really covers the truth.">
+    <meta name="twitter:description" content="See why plain percentile bootstrap intervals miss their 95% target on biased or skewed estimates, compute z0 and acceleration a in R, and build BCa intervals.">
     <meta name="twitter:image" content="https://r-statistics.co/screenshots/og/Two-Bootstrap-Intervals-and-When-They-Differ.png">
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
@@ -678,12 +678,12 @@
       "@context": "https://schema.org",
       "@type": ["TechArticle", "LearningResource"],
       "headline": "Estimation and the Bootstrap Lesson 5: Percentile vs. BCa Bootstrap Intervals",
-      "description": "Build a percentile bootstrap interval and a bias-corrected BCa interval from the same resamples, then check how often each one really covers the truth.",
+      "description": "See why plain percentile bootstrap intervals miss their 95% target on biased or skewed estimates, compute z0 and acceleration a in R, and build BCa intervals.",
       "author": {"@type": "Person", "name": "Selva Prabhakaran", "url": "https://r-statistics.co/about/", "jobTitle": "Data Scientist"},
       "publisher": {"@type": "Organization", "name": "r-statistics.co", "url": "https://r-statistics.co/", "logo": {"@type": "ImageObject", "url": "https://r-statistics.co/icon-512.png"}},
       "url": "https://r-statistics.co/Two-Bootstrap-Intervals-and-When-They-Differ.html",
-      "datePublished": "2026-12-18",
-      "dateModified": "2026-12-18",
+      "datePublished": "2026-12-19",
+      "dateModified": "2026-12-19",
       "inLanguage": "en",
       "educationalLevel": "Intermediate",
       "programmingLanguage": "R",
@@ -783,271 +783,140 @@
           <nav class="breadcrumb-nav" aria-label="Breadcrumb"><a href="/">Home</a> <span class="breadcrumb-sep">&rsaquo;</span> <span class="breadcrumb-current">Estimation and the Bootstrap Lesson 5: Percentile vs. BCa Bootstrap Intervals</span></nav>
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="6" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Percentile vs. BCa Bootstrap Intervals</h2>
 
-<p>You can take the exact same bootstrap distribution, cut it at two different places, and end up with two very different confidence intervals.</p>
+<img src="www/lesson-scenes/Two-Bootstrap-Intervals-and-When-They-Differ.svg" alt="Flat vector illustration of an analog stopwatch, an espresso portafilter, and a ceramic espresso cup" class="lesson-scene-img">
 
-<p>A small insurer has twelve claims filed this month, in dollars: 185, 205, 198, 220, 210, 192, 230, 178, 1850, 240, 202, 215. Eleven sit under $250. The twelfth, $1850, is nearly eight times the next largest claim.</p>
+<p>A neighborhood cafe is dialing in a new espresso grinder. The barista wants shot-to-shot spread (standard deviation, <strong>SD</strong>) under <strong>4.0 seconds</strong>.</p>
 
-<p>The strip below stands for those twelve claims, one badge per claim, numbered in that order. Press "Draw again" and watch which claims get picked more than once, and which get left out, when R resamples all twelve with replacement.</p>
-<div class="lesson-widget" data-widget-type="bootstrap-sample" data-widget-config='{"n":12,"seed":2026,"tail":"Claim 9 is the one at 1850 dollars. Whenever it lands twice or more in a draw, it pulls the mean of that resample well above the rest."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Claim 9 is the badge to watch. Every draw catches it once, catches it several times, or misses it altogether, and that count drives where the resample mean lands.</p>
-</section>
-
-<section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>Twelve claims, one mean, and the percentile bootstrap</h2>
-
-<p>Start with the twelve claims and their sample mean.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Twelve claims, in dollars, and their sample mean</span></span>
-<span class="cl">claims <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">185</span>, <span class="m">205</span>, <span class="m">198</span>, <span class="m">220</span>, <span class="m">210</span>, <span class="m">192</span>, <span class="m">230</span>, <span class="m">178</span>, <span class="m">1850</span>, <span class="m">240</span>, <span class="m">202</span>, <span class="m">215</span>)</span>
-<span class="cl"><span class="nf">mean</span>(claims)</span>
-<span class="cl"><span class="c1">#&gt; [1] 343.75</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The sample mean is $343.75. Even though most of the claims cluster under $250, the $1850 claim alone drags the average well above them.</p>
-
-<p>That mean came from a single month of claims. Another month would bring twelve different claims and a different mean. To build an interval around $343.75 without assuming a formula, the bootstrap resamples the twelve claims directly.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Resample the 12 claims with replacement, recompute the mean, 2000 times</span></span>
-<span class="cl"><span class="nf">set.seed</span>(<span class="m">2026</span>)</span>
-<span class="cl">boot_means <span class="o">&lt;-</span> <span class="nf">replicate</span>(<span class="m">2000</span>, <span class="nf">mean</span>(<span class="nf">sample</span>(claims, <span class="m">12</span>, replace <span class="o">=</span> <span class="kc">TRUE</span>)))</span>
-<span class="cl"><span class="nf">summary</span>(boot_means)</span>
-<span class="cl"><span class="c1">#&gt;    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. </span></span>
-<span class="cl"><span class="c1">#&gt;   190.3   210.2   342.7   348.5   476.2   899.1 </span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p><code>sample(claims, 12, replace = TRUE)</code> draws twelve claims with replacement, just like the widget above. <code>replicate(2000, ...)</code> repeats that draw and computes its mean 2000 times, storing all 2000 resampled means in <code>boot_means</code>.</p>
-
-<p>In the summary, the median resampled mean (342.7) sits close to the original $343.75, while the average of the 2000 resampled means (348.5) sits slightly higher. The upper end reaches 899.1, far above the median, whereas the lower end stops at 190.3. A distribution with its mean above its median and a long upper tail like this is right-skewed. Across the 2000 resamples, the $1850 claim shows up zero, one, two, or more times, pulling the upper tail further out whenever it repeats.</p>
-
-<p>To get a 95% interval straight from those 2000 resampled means, trim off the bottom 2.5% and the top 2.5%.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Cut the bottom 2.5% and top 2.5% off the 2000 resampled means</span></span>
-<span class="cl">pct_ci <span class="o">&lt;-</span> <span class="nf">quantile</span>(boot_means, <span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>))</span>
-<span class="cl">pct_ci</span>
-<span class="cl"><span class="c1">#&gt;     2.5%    97.5% </span></span>
-<span class="cl"><span class="c1">#&gt; 199.7500 623.0021 </span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>$199.75 to $623.00. That is the percentile bootstrap interval for the mean claim amount, read straight off the 2000 resampled means with two calls to <code>quantile()</code>.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Plot the 2000 resampled means and mark where the percentile interval cuts</span></span>
-<span class="cl"><span class="nf">hist</span>(boot_means, col <span class="o">=</span> <span class="s">&quot;grey85&quot;</span>, border <span class="o">=</span> <span class="s">&quot;white&quot;</span>,</span>
-<span class="cl">     main <span class="o">=</span> <span class="s">&quot;2000 bootstrap means&quot;</span>, xlab <span class="o">=</span> <span class="s">&quot;Bootstrap mean claim amount ($)&quot;</span>)</span>
-<span class="cl"><span class="nf">abline</span>(v <span class="o">=</span> pct_ci, col <span class="o">=</span> <span class="s">&quot;firebrick&quot;</span>, lwd <span class="o">=</span> <span class="m">2</span>, lty <span class="o">=</span> <span class="m">2</span>)</span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The two dashed lines mark $199.75 and $623.00, the cutoffs <code>quantile()</code> returned. Almost all of the 2000 resampled means pile up on the left of that picture, under $250, with a thin scatter of much bigger means stretching out to the right. The percentile interval takes whatever sits at the 2.5% and 97.5% marks, ignoring how lopsided the distribution is.</p>
-</section>
-
-<section class="lesson-step" data-step="3" data-step-type="widget">
-<h2>Why the resampled means come out skewed</h2>
-
-<p>Because $1850 is nearly eight times the next largest claim ($240), <code>boot_means</code> comes out right-skewed.</p>
-
-<p>Draw the $1850 claim two or three times and the resample mean jumps well above $343.75. Miss it completely and the mean drops near $205, the average of the eleven ordinary claims alone. Every resample falls into a band set by how many times that single large claim gets picked.</p>
-<div class="lesson-widget" data-widget-type="bootstrap-sample" data-widget-config='{"n":12,"seed":91,"tail":"Watch claim 9 across each draw. When it lands once the mean stays near the original average, when it lands twice or more the mean jumps well above it, and when it is missing the mean drops near the eleven ordinary claims alone."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Press "Draw again" a few times and count how often claim 9 appears. Repeating an ordinary claim barely moves the mean, while repeating claim 9 shifts the whole resample.</p>
-</section>
-
-<section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>The bias correction z0: is the bootstrap centered on the mean?</h2>
-
-<p>The percentile interval ignores whether <code>boot_means</code> is centered on $343.75 or shifted to one side. The bias-correction term z0 is the first of two adjustments that checks for that shift.</p>
-
-<p>z0 starts with one count: out of the 2000 resampled means, what share fall below the original mean of $343.75?</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># How many of the 2000 resampled means fall below the original mean?</span></span>
-<span class="cl">below <span class="o">&lt;-</span> <span class="nf">mean</span>(boot_means <span class="o">&lt;</span> <span class="nf">mean</span>(claims))</span>
-<span class="cl">below</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.5315</span></span>
-<span class="cl">z0 <span class="o">&lt;-</span> <span class="nf">qnorm</span>(below)</span>
-<span class="cl">z0</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.07904101</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Of the 2000 resampled means, 1063 (53.15%) fall below $343.75. <code>qnorm()</code> converts that proportion to the standard normal scale, giving z0 = 0.079.</p>
-
-<p>If exactly half of <code>boot_means</code> fell below $343.75, the original mean would sit right at the median of the bootstrap distribution and z0 would be 0. Because slightly more than half fall below it here, z0 is slightly positive, though still close to zero.</p>
-
-<p>Even though the histogram of <code>boot_means</code> is clearly right-skewed, z0 stays close to zero. Those two properties are distinct. Every resample draws from the same twelve claims with equal chance, so the long-run average of resampled means equals $343.75 regardless of how lopsided the claims are. Right skew stretches the upper tail of <code>boot_means</code>, but z0 does not measure tail stretch. It only checks what share of resampled means fall below $343.75, and here that share sits just past half.</p>
-</section>
-
-<section class="lesson-step" data-step="5" data-step-type="concept">
-<h2>The acceleration term a, found by leaving one claim out</h2>
-
-<p>While z0 checks where the bootstrap distribution sits, the second correction, called a, captures how fast the spread of the mean changes as the true claim amount changes. You compute it with the jackknife, a different resampling method.</p>
-
-<p>To run the jackknife, drop one claim and recompute the mean of the remaining eleven. Put that claim back, drop the next one, and repeat across all twelve claims to get twelve leave-one-out means.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Drop each claim in turn and recompute the mean of the remaining 11</span></span>
-<span class="cl">jack_means <span class="o">&lt;-</span> <span class="nf">sapply</span>(<span class="m">1</span><span class="o">:</span><span class="m">12</span>, <span class="kr">function</span>(i) <span class="nf">mean</span>(claims[<span class="o">-</span>i]))</span>
-<span class="cl">jack_means</span>
-<span class="cl"><span class="c1">#&gt;  [1] 358.1818 356.3636 357.0000 355.0000 355.9091 357.5455 354.0909 358.8182</span></span>
-<span class="cl"><span class="c1">#&gt;  [9] 206.8182 353.1818 356.6364 355.4545</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Eleven of those twelve means cluster tightly between 353.18 and 358.82. Dropping any ordinary claim barely shifts the average because the $1850 claim stays in the pool and keeps pulling it up. The ninth value, 206.8182, breaks away from the group: dropping claim 9 leaves the $1850 claim out and gives the average of the eleven ordinary claims alone, almost 150 dollars below the other eleven.</p>
-
-<p>The acceleration term a measures how lopsided those twelve leave-one-out means are.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># The acceleration term: how lopsided are the leave-one-out means?</span></span>
-<span class="cl">a <span class="o">&lt;-</span> <span class="nf">sum</span>((<span class="nf">mean</span>(jack_means) <span class="o">-</span> jack_means)<span class="o">^</span><span class="m">3</span>) <span class="o">/</span></span>
-<span class="cl">  (<span class="m">6</span> <span class="o">*</span> (<span class="nf">sum</span>((<span class="nf">mean</span>(jack_means) <span class="o">-</span> jack_means)<span class="o">^</span><span class="m">2</span>))<span class="o">^</span><span class="m">1.5</span>)</span>
-<span class="cl">a</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.1446946</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Here a equals 0.1447, well above zero. When the twelve leave-one-out means sit roughly symmetrically around their average, a stays near zero. Because 206.8182 sits far below the other eleven, that single outlier drives almost all of a.</p>
-</section>
-
-<section class="lesson-step" data-step="6" data-step-type="quiz" data-gate="1">
-<h2>Quick check: what z0 and a are each correcting</h2>
-
-<p>You now have two correction terms: z0 = 0.079 and a = 0.1447. Each one adjusts for a different feature of the data.</p>
-<section class="exercise" data-exercise-id="Two-Bootstrap-Intervals-and-When-They-Differ-step6" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">z0 reads how far the share of resampled means below the original mean sits from one half, while a reads how lopsided the twelve leave-one-out means are, the jackknife's signal for how fast the spread would change with the true claim amount.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">z0 measures how biased the mean is as an estimator in general, not just the position of this one bootstrap distribution.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">a corrects for having only twelve claims to work with, a small-sample problem.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. z0 tracks where these 2000 resampled means sit relative to the original mean of $343.75, while a tracks how lopsided the twelve leave-one-out means are, driven here almost entirely by the 206.8182 mean produced when the $1850 claim is dropped.</div><div class="lesson-qfb lesson-qfb-no">Both miss what the two terms actually measure. z0 checks where this specific set of 2000 resampled means sits relative to the original mean, not whether the sample mean is biased as an estimator in general. And a does not adjust for sample size directly; it measures how lopsided the twelve leave-one-out means are, which here comes almost entirely from the single claim that dominates the sum.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="concept">
-<h2>Assembling BCa: the adjusted percentiles, and the two compared</h2>
-
-<p>Neither z0 nor a changes <code>boot_means</code>. Instead, they shift which two percentiles you read off as the interval endpoints, replacing the plain 2.5% and 97.5% cuts.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Shift the two percentile cut points by the bias correction and the acceleration</span></span>
-<span class="cl">a1 <span class="o">&lt;-</span> <span class="nf">pnorm</span>(z0 <span class="o">+</span> (z0 <span class="o">-</span> <span class="m">1.96</span>) <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> a <span class="o">*</span> (z0 <span class="o">-</span> <span class="m">1.96</span>)))</span>
-<span class="cl">a2 <span class="o">&lt;-</span> <span class="nf">pnorm</span>(z0 <span class="o">+</span> (z0 <span class="o">+</span> <span class="m">1.96</span>) <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> a <span class="o">*</span> (z0 <span class="o">+</span> <span class="m">1.96</span>)))</span>
-<span class="cl">a1</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.08083022</span></span>
-<span class="cl">a2</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.998518</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Instead of 0.025 and 0.975, BCa uses a1 = 0.0808 and a2 = 0.9985. Both cutoffs shift upward, driven mostly by a because z0 is too small to move them far.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Read the BCa interval off the same 2000 resampled means, at the shifted percentiles</span></span>
-<span class="cl">bca_ci <span class="o">&lt;-</span> <span class="nf">quantile</span>(boot_means, <span class="nf">c</span>(a1, a2))</span>
-<span class="cl">bca_ci</span>
-<span class="cl"><span class="c1">#&gt; 8.083022%  99.8518% </span></span>
-<span class="cl"><span class="c1">#&gt;  203.0483  890.5908 </span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Compare that with the percentile interval:</p>
+<p>She pulls 12 shots and builds two 95% bootstrap intervals from the exact same resamples. One clears 4.0 seconds; the other crosses it.</p>
 
 <ul>
 
-<li>Percentile: $199.75 to $623.00</li>
+<li>Spot why a plain percentile interval under-covers skewed or biased estimates.</li>
 
-<li>BCa: $203.05 to $890.59</li>
+<li>Compute both <strong>bias-corrected and accelerated (BCa)</strong> knobs in R and shift the cutoffs.</li>
+
+<li>Compare percentile and BCa coverage across repeated simulations.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="2" data-step-type="concept">
+<h2>Meet the 12 Espresso Shots</h2>
+
+<p>An average brew time of 28 seconds still ruins drinks if shots swing wildly. Consistency depends on the <strong>sample SD</strong>, measured in seconds.</p>
+
+<p>Run the block below to record the 12 pull times and compute their mean and SD.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Record 12 espresso shot times (seconds) and compute their mean and SD</span></span>
+<span class="cl">shots <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">24</span>, <span class="m">25</span>, <span class="m">26</span>, <span class="m">26</span>, <span class="m">27</span>, <span class="m">27</span>, <span class="m">28</span>, <span class="m">29</span>, <span class="m">30</span>, <span class="m">31</span>, <span class="m">32</span>, <span class="m">34</span>)</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(mean_s <span class="o">=</span> <span class="nf">mean</span>(shots), sd_s <span class="o">=</span> <span class="nf">sd</span>(shots)), <span class="m">2</span>)</span>
+<span class="cl"><span class="c1">#&gt; mean_s   sd_s </span></span>
+<span class="cl"><span class="c1">#&gt;  28.25   3.02 </span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The mean pull time is <strong>28.25 s</strong>, and the sample SD is <strong>3.02 s</strong>, below the 4.0-second limit. Still, 12 shots is small, and one 34-second pull sits on the right edge.</p>
+</section>
+
+<section class="lesson-step" data-step="3" data-step-type="widget">
+<h2>Why Resampling Shrinks the Spread</h2>
+
+<p>Bootstrap resampling picks 12 shots <strong>with replacement</strong>. Click <strong>Draw again</strong> below to watch which shots repeat and which ones drop out.</p>
+<div class="lesson-widget" data-widget-type="bootstrap-sample" data-widget-config='{"n":12,"seed":5,"tail":"Repeated shots pull a resample tight, while dropped edge shots shrink its spread."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>OOB (out-of-bag) marks shots dropped from that draw, and rows 1 to 12 represent our 12 espresso shots (#1 = 24 s through #12 = 34 s).</p>
+
+<p>This first draw drops both edge shots (#1 and #12), pulling the resampled SD down to <strong>2.29 s</strong> from <strong>3.02 s</strong>.</p>
+</section>
+
+<section class="lesson-step" data-step="4" data-step-type="quiz" data-gate="1">
+<h2>Predict Where Most Resampled SDs Land</h2>
+
+<p>Before running 5,000 resamples from <code>shots</code>, predict the share whose SD falls below the original 3.02 seconds.</p>
+<section class="exercise" data-exercise-id="Two-Bootstrap-Intervals-and-When-They-Differ-step4" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Sampling with replacement repeats some shots and drops extremes like 24 s and 34 s.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> A centered bootstrap distribution puts 0.50 below the original estimate; repeated values push this share higher.</div></div></div><pre class="lesson-predict-code"><code>mean(boot_sd &lt; sd(shots))  # boot_sd defined next</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Near 0.35 (most resamples spread wider than 3.02 s)</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Near 0.50 (half fall below, half rise above 3.02 s)</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Near 0.62 (more than half fall below 3.02 s)</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right! Duplicates and dropped edge shots pull most resampled SDs below 3.02 s, so well over half land lower.</div><div class="lesson-qfb lesson-qfb-no">Think about what duplicates do to spread: repeated values lie zero seconds apart, which drags most resampled SDs downward.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>When the Percentile Interval Misleads</h2>
+
+<p>Now run <strong>B = 5,000</strong> resamples in R to inspect <code>boot_sd</code> alongside the plain 95% <strong>percentile bootstrap interval</strong>. Inside <code>mean()</code>, <code>boot_sd &lt; obs_sd</code> returns <code>TRUE</code>/<code>FALSE</code> values (treated as <code>1</code>/<code>0</code>), giving the fraction of <code>TRUE</code>s.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Resample 12 shots 5,000 times and compute the plain 95% percentile interval</span></span>
+<span class="cl">shots <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">24</span>, <span class="m">25</span>, <span class="m">26</span>, <span class="m">26</span>, <span class="m">27</span>, <span class="m">27</span>, <span class="m">28</span>, <span class="m">29</span>, <span class="m">30</span>, <span class="m">31</span>, <span class="m">32</span>, <span class="m">34</span>)</span>
+<span class="cl">obs_sd <span class="o">&lt;-</span> <span class="nf">sd</span>(shots)</span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
+<span class="cl">boot_sd <span class="o">&lt;-</span> <span class="nf">replicate</span>(<span class="m">5000</span>, <span class="nf">sd</span>(<span class="nf">sample</span>(shots, <span class="nf">length</span>(shots), replace <span class="o">=</span> <span class="kc">TRUE</span>)))</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(obs_sd <span class="o">=</span> obs_sd, boot_mean <span class="o">=</span> <span class="nf">mean</span>(boot_sd), boot_median <span class="o">=</span> <span class="nf">median</span>(boot_sd)), <span class="m">3</span>)</span>
+<span class="cl"><span class="c1">#&gt;      obs_sd   boot_mean boot_median </span></span>
+<span class="cl"><span class="c1">#&gt;       3.019       2.839       2.860 </span></span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">mean</span>(boot_sd <span class="o">&lt;</span> obs_sd), <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt; [1] 0.6162</span></span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">quantile</span>(boot_sd, <span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>), names <span class="o">=</span> <span class="kc">FALSE</span>), <span class="m">2</span>)</span>
+<span class="cl"><span class="c1">#&gt; [1] 1.78 3.77</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Look at two warning signs:</p>
+
+<ul>
+
+<li><strong>Bias:</strong> Both the mean (<code>2.839</code> s) and median (<code>2.860</code> s) sit below <code>3.019</code> s, leaving <strong>61.6%</strong> of resamples under <code>obs_sd</code>.</li>
+
+<li><strong>Skew:</strong> Reading <code>[0.025, 0.975]</code> directly cuts off at <code>[1.78, 3.77]</code> s, putting <code>3.02</code> s far right of center.</li>
 
 </ul>
 
-<p>The lower end barely moves, rising from $199.75 to $203.05, while the upper end jumps from $623.00 to $890.59, an extra $267.59. Reading the 99.85th percentile instead of the 97.5th produces that lopsided jump on a right-skewed distribution. Near the bottom, <code>boot_means</code> is dense, so stepping from the 2.5th percentile to the 8.08th barely changes the dollar figure; on the high end, the tail stretches far out, so stepping from the 97.5th percentile to the 99.85th covers much more ground.</p>
+<p>The <strong>BCa</strong> (bias-corrected and accelerated) interval fixes both flaws by shifting <em>which</em> percentile cutoffs you read from those exact same resamples.</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="concept">
+<h2>Knob 1: Bias Correction (z0)</h2>
+
+<p>When 61.6% of resamples fall below <code>obs_sd</code> instead of 50%, the bootstrap distribution is centered too low.</p>
+
+<p>BCa measures that gap on the standard normal scale with **bias correction (<code>z0</code>)**. It passes the below-estimate share <code>p_below</code> straight into <code>qnorm()</code>.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Plot the resampled means again, this time marking both intervals</span></span>
-<span class="cl"><span class="nf">hist</span>(boot_means, col <span class="o">=</span> <span class="s">&quot;grey85&quot;</span>, border <span class="o">=</span> <span class="s">&quot;white&quot;</span>,</span>
-<span class="cl">     main <span class="o">=</span> <span class="s">&quot;2000 bootstrap means: percentile vs BCa&quot;</span>, xlab <span class="o">=</span> <span class="s">&quot;Bootstrap mean claim amount ($)&quot;</span>)</span>
-<span class="cl"><span class="nf">abline</span>(v <span class="o">=</span> pct_ci, col <span class="o">=</span> <span class="s">&quot;firebrick&quot;</span>, lwd <span class="o">=</span> <span class="m">2</span>, lty <span class="o">=</span> <span class="m">2</span>)</span>
-<span class="cl"><span class="nf">abline</span>(v <span class="o">=</span> bca_ci, col <span class="o">=</span> <span class="s">&quot;steelblue&quot;</span>, lwd <span class="o">=</span> <span class="m">2</span>, lty <span class="o">=</span> <span class="m">3</span>)</span></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute bias correction z0 from the share of resamples below obs_sd</span></span>
+<span class="cl">shots <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">24</span>, <span class="m">25</span>, <span class="m">26</span>, <span class="m">26</span>, <span class="m">27</span>, <span class="m">27</span>, <span class="m">28</span>, <span class="m">29</span>, <span class="m">30</span>, <span class="m">31</span>, <span class="m">32</span>, <span class="m">34</span>)</span>
+<span class="cl">obs_sd <span class="o">&lt;-</span> <span class="nf">sd</span>(shots)</span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
+<span class="cl">boot_sd <span class="o">&lt;-</span> <span class="nf">replicate</span>(<span class="m">5000</span>, <span class="nf">sd</span>(<span class="nf">sample</span>(shots, <span class="nf">length</span>(shots), replace <span class="o">=</span> <span class="kc">TRUE</span>)))</span>
+<span class="cl">p_below <span class="o">&lt;-</span> <span class="nf">mean</span>(boot_sd <span class="o">&lt;</span> obs_sd)</span>
+<span class="cl">z0 <span class="o">&lt;-</span> <span class="nf">qnorm</span>(p_below)</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(p_below <span class="o">=</span> p_below, z0 <span class="o">=</span> z0), <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt; p_below      z0 </span></span>
+<span class="cl"><span class="c1">#&gt;  0.6162  0.2955 </span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -1057,62 +926,94 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Four lines now cross the histogram: the two red dashed percentile cuts, and the two blue dotted BCa cuts shifted further into the right tail. Both intervals come from the same 2000 resampled means; only the cut points differ.</p>
+<p>Here <code>z0 = 0.2955 &gt; 0</code> confirms that bootstrap SDs lean low, so BCa will nudge cutoffs upward.</p>
+
+<p>The sign of <code>z0</code> tells you which way the bootstrap distribution leans:</p>
+
+<ul>
+
+<li><code>p_below = 0.50</code> gives <code>z0 = 0</code> (centered, no bias shift).</li>
+
+<li><code>p_below &gt; 0.50</code> gives <code>z0 &gt; 0</code> (resamples run low, shift cutoffs up).</li>
+
+<li><code>p_below &lt; 0.50</code> gives <code>z0 &lt; 0</code> (resamples run high, shift cutoffs down).</li>
+
+</ul>
 </section>
 
-<section class="lesson-step" data-step="8" data-step-type="widget">
-<h2>How often a 95% bootstrap interval actually covers the truth</h2>
+<section class="lesson-step" data-step="7" data-step-type="concept">
+<h2>Knob 2: Acceleration (a)</h2>
 
-<p>Calling an interval "95%" is a claim about repeated sampling: if you run the same procedure on fresh samples over and over, intervals should catch the true value at that rate. The widget below tests the percentile method on a built-in skewed population with the same right skew and small sample size.</p>
-<div class="lesson-widget" data-widget-type="ci-coverage" data-widget-config='{"method":"boot","parent":"skew","n":10}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Of the 60 intervals shown, 52 contain the true value, or 87%. That already falls short of the 95% the percentile method promises, on a population with the same two ingredients as our twelve claims: a long right tail and only a handful of draws.</p>
+<p>Fixing the center is only half the repair. Dropping edge shot <strong>#12 (34 s)</strong> shrinks the SD sharply, while dropping middle shot <strong>#7 (28 s)</strong> barely moves it.</p>
+
+<p>BCa measures that uneven pull with **acceleration (<code>a</code>)**: <code>sapply(seq_along(shots), function(i) ...)</code> runs the drop-one SD (<code>shots[-i]</code>) for each position <code>i = 1</code> to <code>12</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute leave-one-out SD shifts and acceleration a</span></span>
+<span class="cl">shots <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">24</span>, <span class="m">25</span>, <span class="m">26</span>, <span class="m">26</span>, <span class="m">27</span>, <span class="m">27</span>, <span class="m">28</span>, <span class="m">29</span>, <span class="m">30</span>, <span class="m">31</span>, <span class="m">32</span>, <span class="m">34</span>)</span>
+<span class="cl">loo_sd <span class="o">&lt;-</span> <span class="nf">sapply</span>(<span class="nf">seq_along</span>(shots), <span class="kr">function</span>(i) <span class="nf">sd</span>(shots[<span class="o">-</span>i]))</span>
+<span class="cl"><span class="nf">round</span>(loo_sd, <span class="m">2</span>)</span>
+<span class="cl"><span class="c1">#&gt;  [1] 2.84 2.98 3.08 3.08 3.14 3.14 3.17 3.16 3.11 3.03 2.91 2.53</span></span>
+<span class="cl">diff_loo <span class="o">&lt;-</span> <span class="nf">mean</span>(loo_sd) <span class="o">-</span> loo_sd</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(mean_loo <span class="o">=</span> <span class="nf">mean</span>(loo_sd), d12 <span class="o">=</span> diff_loo[<span class="m">12</span>], c12 <span class="o">=</span> diff_loo[<span class="m">12</span>]<span class="o">^</span><span class="m">3</span>), <span class="m">3</span>)</span>
+<span class="cl"><span class="c1">#&gt; mean_loo      d12      c12 </span></span>
+<span class="cl"><span class="c1">#&gt;    3.014    0.480    0.111 </span></span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(d7 <span class="o">=</span> diff_loo[<span class="m">7</span>], c7 <span class="o">=</span> diff_loo[<span class="m">7</span>]<span class="o">^</span><span class="m">3</span>), <span class="m">3</span>)</span>
+<span class="cl"><span class="c1">#&gt;     d7     c7 </span></span>
+<span class="cl"><span class="c1">#&gt; -0.151 -0.003 </span></span>
+<span class="cl">a <span class="o">&lt;-</span> <span class="nf">sum</span>(diff_loo<span class="o">^</span><span class="m">3</span>) <span class="o">/</span> (<span class="m">6</span> <span class="o">*</span> <span class="nf">sum</span>(diff_loo<span class="o">^</span><span class="m">2</span>)<span class="o">^</span><span class="m">1.5</span>)</span>
+<span class="cl"><span class="nf">round</span>(a, <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt; [1] 0.0794</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Subtracting from <code>mean(loo_sd) = 3.014</code> turns a drop from losing a high-pull edge (<code>#12</code>) into a positive shift (<strong>+0.480</strong> vs <strong>-0.151</strong> for middle shot <code>#7</code>). Cubing keeps that sign while amplifying uneven tail pulls (<strong>+0.111</strong> vs <strong>-0.003</strong>) to measure skewness.</p>
+
+<p>Dividing by <code>6 * sum(diff_loo^2)^1.5</code> cancels units (seconds) and applies the BCa constant <code>1/6</code>. That yields **<code>a = 0.0794</code>**, which stretches the upper cutoff further right.</p>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
+<h2>Check Both BCa Knobs</h2>
+
+<p>Match each knob to the calculation that produces it.</p>
+<section class="exercise" data-exercise-id="Two-Bootstrap-Intervals-and-When-They-Differ-step8" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> One knob checks how often resamples land below obs_sd.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> The other knob drops one observation at a time to measure uneven pull.</div></div></div><div class="lesson-fill-sent">In BCa, <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="bias correction (z0)">___</button> comes from the share of resamples below the original estimate, while <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="acceleration (a)">___</button> comes from leave-one-out shifts.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="bias correction (z0)">bias correction (z0)</button><button type="button" class="lesson-chip" data-chip="1" data-val="acceleration (a)">acceleration (a)</button><button type="button" class="lesson-chip" data-chip="2" data-val="percentile width">percentile width</button><button type="button" class="lesson-chip" data-chip="3" data-val="resample count (B)">resample count (B)</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right. z0 converts the below-estimate share via qnorm(), and a summarizes the cubed leave-one-out shifts.</div><div class="lesson-qfb lesson-qfb-no">Look back at the two inputs: qnorm(mean(boot_sd < obs_sd)) versus shots[-i].</div></div>
+</section>
 </section>
 
 <section class="lesson-step" data-step="9" data-step-type="concept">
-<h2>The honest coverage check: neither interval is there at n = 10</h2>
+<h2>Shift the Quantile Cutoffs</h2>
 
-<p>The widget tested only the percentile method on a separate skewed population. Now test both methods, percentile and BCa, directly on the claims distribution: draw with replacement from the twelve claims, so the true mean is exactly $343.75. For each simulated sample, bootstrap it, build both intervals, and check whether $343.75 lands inside. Repeat that 2000 times at n = 10, then again at n = 40.</p>
+<p>A plain 95% percentile interval always reads <code>0.025</code> and <code>0.975</code>, whose normal z-scores are <code>z_alpha = qnorm(c(0.025, 0.975))</code> (<code>-1.96</code> and <code>+1.96</code>).</p>
+
+<p>BCa shifts <code>z_alpha</code> by <code>z0</code> once for resample bias, divides by <code>1 - a * (z0 + z_alpha)</code> for skewness, and adds <code>z0</code> a second time to place the final cutoff:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Check coverage: how often does each recipe&#39;s interval actually contain 343.75?</span></span>
-<span class="cl">coverage_check <span class="o">&lt;-</span> <span class="kr">function</span>(n, reps <span class="o">=</span> <span class="m">2000</span>, B <span class="o">=</span> <span class="m">500</span>, mu <span class="o">=</span> <span class="m">343.75</span>) {</span>
-<span class="cl">  pct_hits <span class="o">&lt;-</span> <span class="m">0</span></span>
-<span class="cl">  bca_hits <span class="o">&lt;-</span> <span class="m">0</span></span>
-<span class="cl">  <span class="kr">for</span> (i <span class="kr">in</span> <span class="m">1</span><span class="o">:</span>reps) {</span>
-<span class="cl">    s <span class="o">&lt;-</span> <span class="nf">sample</span>(claims, n, replace <span class="o">=</span> <span class="kc">TRUE</span>)</span>
-<span class="cl">    xbar <span class="o">&lt;-</span> <span class="nf">mean</span>(s)</span>
-<span class="cl"></span>
-<span class="cl">    idx <span class="o">&lt;-</span> <span class="nf">matrix</span>(<span class="nf">sample.int</span>(n, n <span class="o">*</span> B, replace <span class="o">=</span> <span class="kc">TRUE</span>), nrow <span class="o">=</span> n)</span>
-<span class="cl">    boot_i <span class="o">&lt;-</span> <span class="nf">colMeans</span>(<span class="nf">matrix</span>(s[idx], nrow <span class="o">=</span> n))</span>
-<span class="cl">    pct_i <span class="o">&lt;-</span> <span class="nf">quantile</span>(boot_i, <span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>))</span>
-<span class="cl">    <span class="kr">if</span> (mu <span class="o">&gt;=</span> pct_i[<span class="m">1</span>] <span class="o">&amp;&amp;</span> mu <span class="o">&lt;=</span> pct_i[<span class="m">2</span>]) pct_hits <span class="o">&lt;-</span> pct_hits <span class="o">+</span> <span class="m">1</span></span>
-<span class="cl"></span>
-<span class="cl">    jack_i <span class="o">&lt;-</span> (<span class="nf">sum</span>(s) <span class="o">-</span> s) <span class="o">/</span> (n <span class="o">-</span> <span class="m">1</span>)</span>
-<span class="cl">    a_i <span class="o">&lt;-</span> <span class="nf">sum</span>((<span class="nf">mean</span>(jack_i) <span class="o">-</span> jack_i)<span class="o">^</span><span class="m">3</span>) <span class="o">/</span></span>
-<span class="cl">      (<span class="m">6</span> <span class="o">*</span> (<span class="nf">sum</span>((<span class="nf">mean</span>(jack_i) <span class="o">-</span> jack_i)<span class="o">^</span><span class="m">2</span>))<span class="o">^</span><span class="m">1.5</span>)</span>
-<span class="cl">    p_below <span class="o">&lt;-</span> <span class="nf">min</span>(<span class="nf">max</span>(<span class="nf">mean</span>(boot_i <span class="o">&lt;</span> xbar), <span class="m">1</span> <span class="o">/</span> (B <span class="o">+</span> <span class="m">1</span>)), B <span class="o">/</span> (B <span class="o">+</span> <span class="m">1</span>))</span>
-<span class="cl">    z0_i <span class="o">&lt;-</span> <span class="nf">qnorm</span>(p_below)</span>
-<span class="cl">    a1_i <span class="o">&lt;-</span> <span class="nf">pnorm</span>(z0_i <span class="o">+</span> (z0_i <span class="o">-</span> <span class="m">1.96</span>) <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> a_i <span class="o">*</span> (z0_i <span class="o">-</span> <span class="m">1.96</span>)))</span>
-<span class="cl">    a2_i <span class="o">&lt;-</span> <span class="nf">pnorm</span>(z0_i <span class="o">+</span> (z0_i <span class="o">+</span> <span class="m">1.96</span>) <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> a_i <span class="o">*</span> (z0_i <span class="o">+</span> <span class="m">1.96</span>)))</span>
-<span class="cl">    bca_i <span class="o">&lt;-</span> <span class="nf">quantile</span>(boot_i, <span class="nf">c</span>(<span class="nf">min</span>(<span class="nf">max</span>(a1_i, <span class="m">0</span>), <span class="m">1</span>), <span class="nf">min</span>(<span class="nf">max</span>(a2_i, <span class="m">0</span>), <span class="m">1</span>)))</span>
-<span class="cl">    <span class="kr">if</span> (mu <span class="o">&gt;=</span> bca_i[<span class="m">1</span>] <span class="o">&amp;&amp;</span> mu <span class="o">&lt;=</span> bca_i[<span class="m">2</span>]) bca_hits <span class="o">&lt;-</span> bca_hits <span class="o">+</span> <span class="m">1</span></span>
-<span class="cl">  }</span>
-<span class="cl">  <span class="nf">c</span>(percentile <span class="o">=</span> pct_hits <span class="o">/</span> reps, bca <span class="o">=</span> bca_hits <span class="o">/</span> reps)</span>
-<span class="cl">}</span>
-<span class="cl"></span>
-<span class="cl"><span class="nf">set.seed</span>(<span class="m">2026</span>)</span>
-<span class="cl">cov_10 <span class="o">&lt;-</span> <span class="nf">coverage_check</span>(<span class="m">10</span>)</span>
-<span class="cl">cov_10 <span class="o">*</span> <span class="m">100</span></span>
-<span class="cl"><span class="c1">#&gt; percentile        bca </span></span>
-<span class="cl"><span class="c1">#&gt;       54.9       52.9 </span></span>
-<span class="cl"></span>
-<span class="cl"><span class="nf">set.seed</span>(<span class="m">2026</span>)</span>
-<span class="cl">cov_40 <span class="o">&lt;-</span> <span class="nf">coverage_check</span>(<span class="m">40</span>)</span>
-<span class="cl">cov_40 <span class="o">*</span> <span class="m">100</span></span>
-<span class="cl"><span class="c1">#&gt; percentile        bca </span></span>
-<span class="cl"><span class="c1">#&gt;       86.3       95.0 </span></span></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Shift both 95% normal cutoffs using z0 and a (before pnorm)</span></span>
+<span class="cl">z0 <span class="o">&lt;-</span> <span class="m">0.2955</span></span>
+<span class="cl">a <span class="o">&lt;-</span> <span class="m">0.0794</span></span>
+<span class="cl">z_alpha <span class="o">&lt;-</span> <span class="nf">qnorm</span>(<span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>))</span>
+<span class="cl">denom <span class="o">&lt;-</span> <span class="m">1</span> <span class="o">-</span> a <span class="o">*</span> (z0 <span class="o">+</span> z_alpha)</span>
+<span class="cl">z_adj <span class="o">&lt;-</span> z0 <span class="o">+</span> (z0 <span class="o">+</span> z_alpha) <span class="o">/</span> denom</span>
+<span class="cl">out <span class="o">&lt;-</span> <span class="nf">rbind</span>(z_alpha <span class="o">=</span> z_alpha, denom <span class="o">=</span> denom, z_adj <span class="o">=</span> z_adj, shift <span class="o">=</span> z_adj <span class="o">-</span> z_alpha)</span>
+<span class="cl"><span class="nf">colnames</span>(out) <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="s">&quot;z_low&quot;</span>, <span class="s">&quot;z_high&quot;</span>)</span>
+<span class="cl"><span class="nf">round</span>(out, <span class="m">3</span>)</span>
+<span class="cl"><span class="c1">#&gt;          z_low z_high</span></span>
+<span class="cl"><span class="c1">#&gt; z_alpha -1.960  1.960</span></span>
+<span class="cl"><span class="c1">#&gt; denom    1.132  0.821</span></span>
+<span class="cl"><span class="c1">#&gt; z_adj   -1.175  3.043</span></span>
+<span class="cl"><span class="c1">#&gt; shift    0.785  1.083</span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -1122,72 +1023,287 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>At n = 10, the percentile interval contains $343.75 only 54.9% of the time, and BCa does barely better at 52.9%. Both recipes claim 95%. Neither comes close.</p>
+<ul>
 
-<p>A sample of 10 drawn with replacement from the twelve claims often misses the $1850 claim altogether. When a sample misses it, every bootstrap resample drawn from that sample misses it too, so all the resampled means and both resulting intervals sit far below $343.75. Neither bias correction nor acceleration can recover information about a large claim that never appeared in the sample.</p>
+<li><code>z_low</code> rises <strong>+0.785</strong> (<code>-1.960</code> to **<code>-1.175</code><strong>) because its denominator </strong><code>1.132</code>** shrinks the step.</li>
 
-<p>At n = 40, the two methods separate. The percentile interval climbs to 86.3%, still well short of 95%, while BCa climbs to 95.0%, matching its nominal rate. Across 40 draws, missing the $1850 claim completely is rare, so most samples now contain information about the tail. The percentile interval still undercovers because fixed 2.5% and 97.5% cuts ignore the skew. Once the sample is large enough to catch the large claim, BCa's two adjustments close the gap the percentile interval leaves behind.</p>
+<li><code>z_high</code> rises <strong>+1.083</strong> (<code>+1.960</code> to **<code>+3.043</code><strong>) because its denominator </strong><code>0.821</code>** stretches the step.</li>
+
+<li>Then <code>adj_p &lt;- pnorm(z0 + (z0 + z_alpha) / (1 - a * (z0 + z_alpha)))</code> turns both z-scores back into percentile cutoffs.</li>
+
+</ul>
 </section>
 
 <section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
-<h2>Quick check: reading the coverage honestly</h2>
+<h2>Estimate the Shifted Lower Cutoff</h2>
 
-<p>In the coverage widget on a skewed population at n = 10, the plain percentile interval caught the true value in 52 of 60 draws (87%). In the simulation on the claims population, percentile hit 54.9% and BCa hit 52.9% at n = 10; at n = 40, percentile reached 86.3% and BCa reached 95.0%. Which statement reads those results accurately?</p>
-<section class="exercise" data-exercise-id="Two-Bootstrap-Intervals-and-When-They-Differ-step10" data-grade-mode="self-check" data-difficulty="advanced">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">BCa corrects where the bootstrap distribution is centered and how its spread responds to the data, but at a small sample, n = 10, it still falls well short of the 95% it claims, just like the percentile interval does.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">BCa always hits exactly 95% coverage, which is the whole point of adding the two corrections.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">The percentile interval's real problem is that it comes out too wide.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Exactly. Even with both corrections applied, 52.9% at n = 10 is nowhere near 95%. By n = 40, the corrections closed the gap so BCa reached 95.0% while the percentile interval stayed at 86.3%, but neither method is reliable at n = 10.</div><div class="lesson-qfb lesson-qfb-no">Neither distractor fits the results. BCa's 52.9% at n = 10 rules out "always 95%". And the percentile interval is not too wide; at $423.25 wide, it is narrower than BCa's $687.54 because its upper cut stops short of the right tail.</div></div>
+<p>The plain percentile interval reads its lower bound at the <strong>2.5%</strong> mark (<code>z = -1.96</code>). Where does <code>z_low_adj = -1.175</code> place the BCa lower cutoff?</p>
+<section class="exercise" data-exercise-id="Two-Bootstrap-Intervals-and-When-They-Differ-step10" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-slider" data-min="0" data-max="25" data-step="0.5" data-answer="12.0" data-tol="2.0" data-unit="%"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Shifted lower percentile (%)</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">2.5%</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Moving z from -1.96 up to -1.175 shifts the lower percentile sharply upward from 2.5%.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> A standard normal score of -1.0 leaves roughly 16% below it, so -1.175 sits just below 16%.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0" max="25" step="0.5" value="2.5"><div class="lesson-slider-ticks"><span>0%</span><span>25%</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on! pnorm(-1.175) is 0.120, so BCa reads its lower bound at the 12.0% mark instead of 2.5%.</div><div class="lesson-qfb lesson-qfb-no">Remember standard normal marks: z = -1.96 is 2.5%, z = -1.0 is about 16%, and z = 0 is 50%.</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="11" data-step-type="tryit" data-gate="1">
-<h2>Your turn: adjust a percentile for bias and acceleration</h2>
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>Percentile vs. BCa on the Same Resamples</h2>
 
-<p>Suppose a different estimate produced 8 bootstrap replicates: 18, 19, 20, 21, 21, 22, 23, 35. The original estimate is 20, and its acceleration term is a = 0.1. Compute the bias correction z0 and the BCa-adjusted lower percentile a1 using the same formulas you used for the claims.</p>
-<section class="exercise" data-exercise-id="Two-Bootstrap-Intervals-and-When-They-Differ-step11" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="qnorm[(]\s*mean[(][^)]*&lt;[^)]*[)]\s*[)][\s\S]*pnorm[(][\s\S]*z0[\s\S]*a[\s\S]*[)]"><textarea class="lesson-tryit-input" spellcheck="false"># Eight bootstrap replicate values for a different estimate, and its given acceleration
-new_boot &lt;- c(18, 19, 20, 21, 21, 22, 23, 35)
-estimate &lt;- 20
-a &lt;- 0.1
+<p>Now apply <code>pnorm()</code> to both ends and look up the shifted quantiles in <code>boot_sd</code>. No extra resampling is needed.</p>
 
-# Write the bias correction z0, the same recipe used on the claims above
+<img src="www/lesson-diagrams/Two-Bootstrap-Intervals-and-When-They-Differ/percentile-vs-bca.svg" alt="Histogram of 5,000 resampled espresso shot standard deviations comparing the 95% percentile interval (1.78 to 3.77 seconds) and the 95% BCa interval (2.22 to 4.14 seconds) against the 4.0-second target limit" class="lesson-diagram">
 
-# Write the BCa-adjusted lower percentile a1, the same recipe used on the claims above
-</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right. z0 comes out negative, -0.6745, since only 2 of the 8 values sit below the estimate, 20. Pushed through the acceleration a = 0.1, the lower cut moves from the plain 2.5th percentile all the way down to the 0.29th, a1 = 0.0029.</span><span class="lesson-tryit-fb lesson-tryit-no">Reuse the two recipes already on the page: z0 <- qnorm(mean(new_boot < estimate)), then a1 <- pnorm(z0 + (z0 - 1.96) / (1 - a * (z0 - 1.96))).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># The bias correction and the BCa-adjusted lower percentile for the new estimate
-z0 &lt;- qnorm(mean(new_boot &lt; estimate))
-z0
-#&gt; [1] -0.6744898
-a1 &lt;- pnorm(z0 + (z0 - 1.96) / (1 - a * (z0 - 1.96)))
-a1
-#&gt; [1] 0.002893193</code></pre></details></div>
-</section>
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Build both 95% intervals from the exact same 5,000 resamples</span></span>
+<span class="cl">shots <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">24</span>, <span class="m">25</span>, <span class="m">26</span>, <span class="m">26</span>, <span class="m">27</span>, <span class="m">27</span>, <span class="m">28</span>, <span class="m">29</span>, <span class="m">30</span>, <span class="m">31</span>, <span class="m">32</span>, <span class="m">34</span>)</span>
+<span class="cl">obs_sd <span class="o">&lt;-</span> <span class="nf">sd</span>(shots)</span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
+<span class="cl">boot_sd <span class="o">&lt;-</span> <span class="nf">replicate</span>(<span class="m">5000</span>, <span class="nf">sd</span>(<span class="nf">sample</span>(shots, <span class="nf">length</span>(shots), replace <span class="o">=</span> <span class="kc">TRUE</span>)))</span>
+<span class="cl">z0 <span class="o">&lt;-</span> <span class="nf">qnorm</span>(<span class="nf">mean</span>(boot_sd <span class="o">&lt;</span> obs_sd))</span>
+<span class="cl">loo_sd <span class="o">&lt;-</span> <span class="nf">sapply</span>(<span class="nf">seq_along</span>(shots), <span class="kr">function</span>(i) <span class="nf">sd</span>(shots[<span class="o">-</span>i]))</span>
+<span class="cl">diff_loo <span class="o">&lt;-</span> <span class="nf">mean</span>(loo_sd) <span class="o">-</span> loo_sd</span>
+<span class="cl">a <span class="o">&lt;-</span> <span class="nf">sum</span>(diff_loo<span class="o">^</span><span class="m">3</span>) <span class="o">/</span> (<span class="m">6</span> <span class="o">*</span> <span class="nf">sum</span>(diff_loo<span class="o">^</span><span class="m">2</span>)<span class="o">^</span><span class="m">1.5</span>)</span>
+<span class="cl">z_alpha <span class="o">&lt;-</span> <span class="nf">qnorm</span>(<span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>))</span>
+<span class="cl">adj_p <span class="o">&lt;-</span> <span class="nf">pnorm</span>(z0 <span class="o">+</span> (z0 <span class="o">+</span> z_alpha) <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> a <span class="o">*</span> (z0 <span class="o">+</span> z_alpha)))</span>
+<span class="cl"><span class="nf">round</span>(adj_p, <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt; [1] 0.1201 0.9988</span></span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">quantile</span>(boot_sd, <span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>), names <span class="o">=</span> <span class="kc">FALSE</span>), <span class="m">2</span>)</span>
+<span class="cl"><span class="c1">#&gt; [1] 1.78 3.77</span></span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">quantile</span>(boot_sd, adj_p, names <span class="o">=</span> <span class="kc">FALSE</span>), <span class="m">2</span>)</span>
+<span class="cl"><span class="c1">#&gt; [1] 2.22 4.14</span></span>
+<span class="cl"><span class="nf">sum</span>(boot_sd <span class="o">&gt;=</span> <span class="nf">quantile</span>(boot_sd, adj_p[<span class="m">2</span>], names <span class="o">=</span> <span class="kc">FALSE</span>))</span>
+<span class="cl"><span class="c1">#&gt; [1] 6</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The cafe decision flips. Percentile stops at <strong>3.77 s</strong> and clears the 4.0-second limit, whereas BCa reaches <strong>4.14 s</strong> and says the grinder may still exceed spec.</p>
+
+<p>In the final line, <code>sum(...)</code> counts the <code>TRUE</code> resamples at or above the upper cutoff: only <strong>6 of 5,000</strong> draws sit past <code>0.9988</code>. Use several thousand resamples so far-tail cutoffs stay steady.</p>
 </section>
 
 <section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>When Percentile and BCa Barely Differ</h2>
+
+<p>BCa does not always move an interval dramatically. Run the exact same recipe for the <strong>mean</strong> of those 12 espresso shots instead of their SD.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare percentile and BCa for the mean of the same 12 espresso shots</span></span>
+<span class="cl">shots <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">24</span>, <span class="m">25</span>, <span class="m">26</span>, <span class="m">26</span>, <span class="m">27</span>, <span class="m">27</span>, <span class="m">28</span>, <span class="m">29</span>, <span class="m">30</span>, <span class="m">31</span>, <span class="m">32</span>, <span class="m">34</span>)</span>
+<span class="cl">obs_mean <span class="o">&lt;-</span> <span class="nf">mean</span>(shots)</span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
+<span class="cl">boot_mean <span class="o">&lt;-</span> <span class="nf">replicate</span>(<span class="m">5000</span>, <span class="nf">mean</span>(<span class="nf">sample</span>(shots, <span class="nf">length</span>(shots), replace <span class="o">=</span> <span class="kc">TRUE</span>)))</span>
+<span class="cl">z0 <span class="o">&lt;-</span> <span class="nf">qnorm</span>(<span class="nf">mean</span>(boot_mean <span class="o">&lt;</span> obs_mean))</span>
+<span class="cl">loo_m <span class="o">&lt;-</span> <span class="nf">sapply</span>(<span class="nf">seq_along</span>(shots), <span class="kr">function</span>(i) <span class="nf">mean</span>(shots[<span class="o">-</span>i]))</span>
+<span class="cl">d <span class="o">&lt;-</span> <span class="nf">mean</span>(loo_m) <span class="o">-</span> loo_m</span>
+<span class="cl">a <span class="o">&lt;-</span> <span class="nf">sum</span>(d<span class="o">^</span><span class="m">3</span>) <span class="o">/</span> (<span class="m">6</span> <span class="o">*</span> <span class="nf">sum</span>(d<span class="o">^</span><span class="m">2</span>)<span class="o">^</span><span class="m">1.5</span>)</span>
+<span class="cl">z_alpha <span class="o">&lt;-</span> <span class="nf">qnorm</span>(<span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>))</span>
+<span class="cl">adj_p <span class="o">&lt;-</span> <span class="nf">pnorm</span>(z0 <span class="o">+</span> (z0 <span class="o">+</span> z_alpha) <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> a <span class="o">*</span> (z0 <span class="o">+</span> z_alpha)))</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(z0 <span class="o">=</span> z0, a <span class="o">=</span> a, p_lo <span class="o">=</span> adj_p[<span class="m">1</span>], p_hi <span class="o">=</span> adj_p[<span class="m">2</span>]), <span class="m">3</span>)</span>
+<span class="cl"><span class="c1">#&gt;     z0      a   p_lo   p_hi </span></span>
+<span class="cl"><span class="c1">#&gt; -0.012  0.022  0.029  0.978 </span></span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">quantile</span>(boot_mean, <span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>), names <span class="o">=</span> <span class="kc">FALSE</span>), <span class="m">2</span>)</span>
+<span class="cl"><span class="c1">#&gt; [1] 26.67 29.92</span></span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">quantile</span>(boot_mean, adj_p, names <span class="o">=</span> <span class="kc">FALSE</span>), <span class="m">2</span>)</span>
+<span class="cl"><span class="c1">#&gt; [1] 26.75 30.00</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Both knobs sit near zero (<code>z0 = -0.012</code>, <code>a = 0.022</code>), so the cutoffs stay near <code>[0.029, 0.978]</code> and both intervals match within <strong>0.08 s</strong>. When the bootstrap distribution is centered and symmetric, percentile and BCa agree.</p>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="quiz" data-gate="1">
+<h2>Match Each BCa Piece to Its Role</h2>
+
+<p>Pair each quantity on the left with what it tells you.</p>
+<section class="exercise" data-exercise-id="Two-Bootstrap-Intervals-and-When-They-Differ-step13" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each BCa term to its meaning.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Recall that qnorm(0.50) equals 0, while qnorm(0.62) is positive.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Dividing by 1 - a * (z0 + z_alpha) shrinks the denominator on the upper tail when a is positive.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>z0 near 0</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>z0 positive</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>a positive</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>Large B (e.g. 5000)</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Resamples split roughly 50/50 around the estimate</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Over half of resamples fall below the estimate</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Upper cutoff stretches out more on the z-score scale</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>Keeps extreme shifted cutoffs like 0.999 stable</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">All four matched cleanly. Those signs and sample counts explain every shift BCa makes.</div><div class="lesson-qfb lesson-qfb-no">Check the direction of z0, the role of a in the denominator, and why 0.9988 needed 5,000 draws.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="concept">
+<h2>Check One Simulated Sample</h2>
+
+<p>One espresso batch proves the two intervals can disagree. To test which hits the <strong>95% nominal target</strong> more often, start with one fresh normal sample (<code>n = 12</code>, true SD = <code>3.0</code> s) and <code>B = 400</code> resamples so our full sweep stays fast in the page.</p>
+
+<p>Below, <code>rep(colMeans(M), each = n)</code> aligns each column mean down column-major <code>M</code> so <code>colSums()</code> computes all 400 SDs at once, <code>min/max</code> keeps <code>p_lt</code> away from <code>0</code> and <code>1</code> for finite <code>qnorm()</code>, and <code>seq_len(n)</code> builds <code>1</code> to <code>n</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Check whether percentile and BCa cover true SD = 3 on one n = 12 sample</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">99</span>)</span>
+<span class="cl">n <span class="o">&lt;-</span> <span class="m">12</span>; B <span class="o">&lt;-</span> <span class="m">400</span>; z_a <span class="o">&lt;-</span> <span class="nf">qnorm</span>(<span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>))</span>
+<span class="cl">x <span class="o">&lt;-</span> <span class="nf">rnorm</span>(n, mean <span class="o">=</span> <span class="m">28</span>, sd <span class="o">=</span> <span class="m">3</span>)</span>
+<span class="cl">M <span class="o">&lt;-</span> <span class="nf">matrix</span>(<span class="nf">sample</span>(x, n <span class="o">*</span> B, replace <span class="o">=</span> <span class="kc">TRUE</span>), nrow <span class="o">=</span> n)</span>
+<span class="cl">boot <span class="o">&lt;-</span> <span class="nf">sqrt</span>(<span class="nf">colSums</span>((M <span class="o">-</span> <span class="nf">rep</span>(<span class="nf">colMeans</span>(M), each <span class="o">=</span> n))<span class="o">^</span><span class="m">2</span>) <span class="o">/</span> (n <span class="o">-</span> <span class="m">1</span>))</span>
+<span class="cl">p_lt <span class="o">&lt;-</span> <span class="nf">min</span>(<span class="nf">max</span>(<span class="nf">mean</span>(boot <span class="o">&lt;</span> <span class="nf">sd</span>(x)), <span class="m">1</span> <span class="o">/</span> (B <span class="o">+</span> <span class="m">1</span>)), B <span class="o">/</span> (B <span class="o">+</span> <span class="m">1</span>))</span>
+<span class="cl">z0 <span class="o">&lt;-</span> <span class="nf">qnorm</span>(p_lt)</span>
+<span class="cl">loo <span class="o">&lt;-</span> <span class="nf">sapply</span>(<span class="nf">seq_len</span>(n), <span class="kr">function</span>(i) <span class="nf">sd</span>(x[<span class="o">-</span>i]))</span>
+<span class="cl">d <span class="o">&lt;-</span> <span class="nf">mean</span>(loo) <span class="o">-</span> loo; a <span class="o">&lt;-</span> <span class="nf">sum</span>(d<span class="o">^</span><span class="m">3</span>) <span class="o">/</span> (<span class="m">6</span> <span class="o">*</span> <span class="nf">sum</span>(d<span class="o">^</span><span class="m">2</span>)<span class="o">^</span><span class="m">1.5</span>)</span>
+<span class="cl">adj <span class="o">&lt;-</span> <span class="nf">pnorm</span>(z0 <span class="o">+</span> (z0 <span class="o">+</span> z_a) <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> a <span class="o">*</span> (z0 <span class="o">+</span> z_a)))</span>
+<span class="cl">cp <span class="o">&lt;-</span> <span class="nf">quantile</span>(boot, <span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>), names <span class="o">=</span> <span class="kc">FALSE</span>)</span>
+<span class="cl">cb <span class="o">&lt;-</span> <span class="nf">quantile</span>(boot, adj, names <span class="o">=</span> <span class="kc">FALSE</span>)</span>
+<span class="cl"><span class="nf">c</span>(pct <span class="o">=</span> cp[<span class="m">1</span>] <span class="o">&lt;=</span> <span class="m">3</span> <span class="o">&amp;&amp;</span> <span class="m">3</span> <span class="o">&lt;=</span> cp[<span class="m">2</span>], bca <span class="o">=</span> cb[<span class="m">1</span>] <span class="o">&lt;=</span> <span class="m">3</span> <span class="o">&amp;&amp;</span> <span class="m">3</span> <span class="o">&lt;=</span> cb[<span class="m">2</span>])</span>
+<span class="cl"><span class="c1">#&gt;   pct   bca </span></span>
+<span class="cl"><span class="c1">#&gt; FALSE FALSE </span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>On that first unlucky <code>n = 12</code> draw, both intervals miss <code>3.0</code> s (<code>FALSE</code>). Next, repeat that exact check 500 times at four sample sizes.</p>
+</section>
+
+<section class="lesson-step" data-step="15" data-step-type="concept">
+<h2>Simulation Check: Which Interval Hits 95%?</h2>
+
+<p>Wrapping that single-sample check into <code>one_cov(n)</code> lets us test 500 fresh samples at <code>n = 12, 20, 30, 50</code> (2,000 samples total, true SD = <code>3.0</code> s).</p>
+
+<img src="www/lesson-diagrams/Two-Bootstrap-Intervals-and-When-They-Differ/coverage-by-n.svg" alt="Line chart of empirical 95% confidence interval coverage for sample standard deviation across sample sizes 12, 20, 30, and 50: BCa leads percentile at every size while both climb toward 95%" class="lesson-diagram">
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Repeat 500 samples at n = 12, 20, 30, and 50 (same seed as the chart)</span></span>
+<span class="cl">one_cov <span class="o">&lt;-</span> <span class="kr">function</span>(n, B <span class="o">=</span> <span class="m">400</span>, z_a <span class="o">=</span> <span class="nf">qnorm</span>(<span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>))) {</span>
+<span class="cl">  x <span class="o">&lt;-</span> <span class="nf">rnorm</span>(n, mean <span class="o">=</span> <span class="m">28</span>, sd <span class="o">=</span> <span class="m">3</span>)</span>
+<span class="cl">  M <span class="o">&lt;-</span> <span class="nf">matrix</span>(<span class="nf">sample</span>(x, n <span class="o">*</span> B, replace <span class="o">=</span> <span class="kc">TRUE</span>), nrow <span class="o">=</span> n)</span>
+<span class="cl">  boot <span class="o">&lt;-</span> <span class="nf">sqrt</span>(<span class="nf">colSums</span>((M <span class="o">-</span> <span class="nf">rep</span>(<span class="nf">colMeans</span>(M), each <span class="o">=</span> n))<span class="o">^</span><span class="m">2</span>) <span class="o">/</span> (n <span class="o">-</span> <span class="m">1</span>))</span>
+<span class="cl">  p_lt <span class="o">&lt;-</span> <span class="nf">min</span>(<span class="nf">max</span>(<span class="nf">mean</span>(boot <span class="o">&lt;</span> <span class="nf">sd</span>(x)), <span class="m">1</span> <span class="o">/</span> (B <span class="o">+</span> <span class="m">1</span>)), B <span class="o">/</span> (B <span class="o">+</span> <span class="m">1</span>))</span>
+<span class="cl">  z0 <span class="o">&lt;-</span> <span class="nf">qnorm</span>(p_lt)</span>
+<span class="cl">  loo <span class="o">&lt;-</span> <span class="nf">sapply</span>(<span class="nf">seq_len</span>(n), <span class="kr">function</span>(i) <span class="nf">sd</span>(x[<span class="o">-</span>i]))</span>
+<span class="cl">  d <span class="o">&lt;-</span> <span class="nf">mean</span>(loo) <span class="o">-</span> loo; a <span class="o">&lt;-</span> <span class="nf">sum</span>(d<span class="o">^</span><span class="m">3</span>) <span class="o">/</span> (<span class="m">6</span> <span class="o">*</span> <span class="nf">sum</span>(d<span class="o">^</span><span class="m">2</span>)<span class="o">^</span><span class="m">1.5</span>)</span>
+<span class="cl">  adj <span class="o">&lt;-</span> <span class="nf">pnorm</span>(z0 <span class="o">+</span> (z0 <span class="o">+</span> z_a) <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> a <span class="o">*</span> (z0 <span class="o">+</span> z_a)))</span>
+<span class="cl">  cp <span class="o">&lt;-</span> <span class="nf">quantile</span>(boot, <span class="nf">c</span>(<span class="m">0.025</span>, <span class="m">0.975</span>), names <span class="o">=</span> <span class="kc">FALSE</span>)</span>
+<span class="cl">  cb <span class="o">&lt;-</span> <span class="nf">quantile</span>(boot, adj, names <span class="o">=</span> <span class="kc">FALSE</span>)</span>
+<span class="cl">  <span class="nf">c</span>(pct <span class="o">=</span> cp[<span class="m">1</span>] <span class="o">&lt;=</span> <span class="m">3</span> <span class="o">&amp;&amp;</span> <span class="m">3</span> <span class="o">&lt;=</span> cp[<span class="m">2</span>], bca <span class="o">=</span> cb[<span class="m">1</span>] <span class="o">&lt;=</span> <span class="m">3</span> <span class="o">&amp;&amp;</span> <span class="m">3</span> <span class="o">&lt;=</span> cb[<span class="m">2</span>])</span>
+<span class="cl">}</span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">99</span>)</span>
+<span class="cl">cov_tbl <span class="o">&lt;-</span> <span class="nf">sapply</span>(<span class="nf">c</span>(<span class="m">12</span>, <span class="m">20</span>, <span class="m">30</span>, <span class="m">50</span>), <span class="kr">function</span>(n) <span class="nf">rowMeans</span>(<span class="nf">replicate</span>(<span class="m">500</span>, <span class="nf">one_cov</span>(n))))</span>
+<span class="cl"><span class="nf">colnames</span>(cov_tbl) <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="s">&quot;n=12&quot;</span>, <span class="s">&quot;n=20&quot;</span>, <span class="s">&quot;n=30&quot;</span>, <span class="s">&quot;n=50&quot;</span>)</span>
+<span class="cl"><span class="nf">round</span>(<span class="m">100</span> <span class="o">*</span> cov_tbl, <span class="m">1</span>)</span>
+<span class="cl"><span class="c1">#&gt;     n=12 n=20 n=30 n=50</span></span>
+<span class="cl"><span class="c1">#&gt; pct 82.2 85.0 88.0 92.0</span></span>
+<span class="cl"><span class="c1">#&gt; bca 86.8 87.4 88.4 92.6</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>BCa beats percentile at every size, gaining <strong>4.6 percentage points</strong> at <code>n = 12</code> (<code>86.8%</code> vs <code>82.2%</code>). As <code>n</code> grows to 50, both approach 95% and the gap shrinks to 0.6 points.</p>
+
+<p>Keep the honest limit in view: even BCa still hits only <strong>86.8%</strong> at <code>n = 12</code>, because 12 measurements carry thin tail information.</p>
+</section>
+
+<section class="lesson-step" data-step="16" data-step-type="quiz" data-gate="1">
+<h2>Choose the Interval You Can Trust</h2>
+
+<p>A small lab wants its batch SD under <strong>4.0 s</strong>, and gets percentile <code>[1.8, 3.8]</code> versus BCa <code>[2.2, 4.1]</code> from 12 readings and 5,000 resamples. Which conclusion matches the evidence?</p>
+<section class="exercise" data-exercise-id="Two-Bootstrap-Intervals-and-When-They-Differ-step16" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Check both facts from the simulation: BCa beats percentile at n = 12, and neither actually reaches 95% yet.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Trust the percentile interval because it is narrower and stops below 4.0.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Trust the BCa interval, while remembering that even BCa still under-covers 95% at n = 12.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Drop BCa because the shifted upper cutoff reaches past 0.99.</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Assume percentile and BCa always disagree strongly at n = 12, even for symmetric means.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. BCa corrects for bias and skewness so it tracks closer to 95%, though n = 12 still leaves noticeable under-coverage.</div><div class="lesson-qfb lesson-qfb-no">When z0 and a sit near zero (as for symmetric means), percentile and BCa closely agree.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="17" data-step-type="tryit" data-gate="1">
+<h2>Build a BCa Interval Yourself</h2>
+
+<p>The cafe also tracks how long 10 pour-over brews take to cool before serving (<code>cool</code>, in minutes). The starter code already computes <code>boot_sd</code>, <code>obs_sd</code>, <code>a</code>, and <code>z_alpha</code>.</p>
+
+<p>Finish the block by adding three lines:</p>
+
+<ul>
+
+<li>Store bias correction in <code>z0</code> using <code>qnorm()</code> and <code>mean(boot_sd &lt; obs_sd)</code>.</li>
+
+<li>Store shifted cutoffs in <code>adj_p</code> using <code>pnorm()</code> with <code>z0</code>, <code>a</code>, and <code>z_alpha</code>.</li>
+
+<li>Compute the rounded 95% BCa interval with <code>quantile()</code> and <code>adj_p</code>.</li>
+
+</ul>
+<section class="exercise" data-exercise-id="Two-Bootstrap-Intervals-and-When-They-Differ-step17" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?=[\s\S]*(?:^|\n)[ \t]*[^\n#]*(?:mean[ \t]*[(][ \t]*(?:boot_sd[ \t]*&lt;=?[ \t]*obs_sd|obs_sd[ \t]*&gt;=?[ \t]*boot_sd)[ \t]*[)]|sum[ \t]*[(][ \t]*(?:boot_sd[ \t]*&lt;=?[ \t]*obs_sd|obs_sd[ \t]*&gt;=?[ \t]*boot_sd)[ \t]*[)][ \t]*/[ \t]*(?:length[ \t]*[(][ \t]*boot_sd[ \t]*[)]|4000(?![0-9]))))(?=[\s\S]*(?:^|\n)[ \t]*[^\n#]*\bz0[ \t]*(?:&lt;-|=)[ \t]*qnorm[ \t]*[(][ \t]*(?!c[ \t]*[(]|0\.|1\b))(?=[\s\S]*(?:^|\n)[ \t]*[^\n#]*\bpnorm[ \t]*[(])(?=[\s\S]*(?:^|\n)[ \t]*[^\n#]*1[ \t]*-[ \t]*(?:a[ \t]*\*[ \t]*[(]?[ \t]*(?:z0[ \t]*\+[ \t]*z_alpha|z_alpha[ \t]*\+[ \t]*z0|[A-Za-z.][A-Za-z0-9._]*)[ \t]*[)]?|[(]?[ \t]*(?:z0[ \t]*\+[ \t]*z_alpha|z_alpha[ \t]*\+[ \t]*z0|[A-Za-z.][A-Za-z0-9._]*)[ \t]*[)]?[ \t]*\*[ \t]*a))(?=[\s\S]*(?:^|\n)[ \t]*[^\n#]*(?:z0[ \t]*\+[ \t]*[^\n#]*/|/[ \t]*[^\n#]*\+[ \t]*z0))(?=[\s\S]*(?:^|\n)[ \t]*[^\n#]*quantile[ \t]*[(](?:[ \t]*(?:x[ \t]*=[ \t]*)?boot_sd[ \t]*,[ \t]*(?:probs[ \t]*=[ \t]*)?(?:adj_p|pnorm[ \t]*[(])|[ \t]*probs[ \t]*=[ \t]*(?:adj_p|pnorm[ \t]*[(])[ \t]*,[ \t]*x[ \t]*=[ \t]*boot_sd))"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Start with <code>z0 &lt;- qnorm(mean(boot_sd &lt; obs_sd))</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Subtract <code>a * (z0 + z_alpha)</code> from <code>1</code> in the denominator before calling <code>pnorm()</code>, and pass <code>names = FALSE</code> to <code>quantile()</code> for a clean printout.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute a 95% BCa interval for the SD of 10 brew cooldown times (minutes)
+cool &lt;- c(4.1, 4.3, 4.5, 4.6, 4.7, 4.9, 5.1, 5.3, 5.8, 6.9)
+obs_sd &lt;- sd(cool)
+set.seed(11)
+boot_sd &lt;- replicate(4000, sd(sample(cool, length(cool), replace = TRUE)))
+loo_sd &lt;- sapply(seq_along(cool), function(i) sd(cool[-i]))
+diff_loo &lt;- mean(loo_sd) - loo_sd
+a &lt;- sum(diff_loo^3) / (6 * sum(diff_loo^2)^1.5)
+z_alpha &lt;- qnorm(c(0.025, 0.975))
+# Add lines for z0, adj_p, and the rounded BCa interval below:
+round(quantile(boot_sd, c(0.025, 0.975), names = FALSE), 2)
+#&gt; [1] 0.33 1.13</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work! BCa shifts the 95% cooldown SD interval from [0.33, 1.13] min up to [0.45, 1.29] min.</span><span class="lesson-tryit-fb lesson-tryit-no">Make sure your code assigns z0 using qnorm() on the mean share of resamples below obs_sd, computes adj_p via pnorm(z0 + (z0 + z_alpha) / (1 - a * (z0 + z_alpha))), and passes adj_p into quantile(boot_sd, adj_p).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute a 95% BCa interval for the SD of 10 brew cooldown times (minutes)
+cool &lt;- c(4.1, 4.3, 4.5, 4.6, 4.7, 4.9, 5.1, 5.3, 5.8, 6.9)
+obs_sd &lt;- sd(cool)
+set.seed(11)
+boot_sd &lt;- replicate(4000, sd(sample(cool, length(cool), replace = TRUE)))
+loo_sd &lt;- sapply(seq_along(cool), function(i) sd(cool[-i]))
+diff_loo &lt;- mean(loo_sd) - loo_sd
+a &lt;- sum(diff_loo^3) / (6 * sum(diff_loo^2)^1.5)
+z_alpha &lt;- qnorm(c(0.025, 0.975))
+z0 &lt;- qnorm(mean(boot_sd &lt; obs_sd))
+adj_p &lt;- pnorm(z0 + (z0 + z_alpha) / (1 - a * (z0 + z_alpha)))
+round(quantile(boot_sd, adj_p, names = FALSE), 2)
+#&gt; [1] 0.45 1.29</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="18" data-step-type="concept">
 <h2>References</h2>
 
 <ul>
 
-<li><a href="https://doi.org/10.1080/01621459.1987.10478410">Better Bootstrap Confidence Intervals</a> - Efron (1987), Journal of the American Statistical Association 82(397), 171-185. Introduces the bias-correction term z0 and the acceleration term a that you computed by hand.</li>
+<li>Efron, B. (1987). <a href="https://doi.org/10.1080/01621459.1987.10478410">Better Bootstrap Confidence Intervals</a>. <em>Journal of the American Statistical Association</em>, 82(397), 171-185.</li>
 
-<li><a href="https://doi.org/10.1201/9780429246593">An Introduction to the Bootstrap</a> - Efron and Tibshirani (1993), Chapman and Hall/CRC. Works through the BCa interval end to end, with the same jackknife-based acceleration term used here.</li>
+<li>DiCiccio, T. J., & Efron, B. (1996). <a href="https://doi.org/10.1214/ss/1032280214">Bootstrap Confidence Intervals</a>. <em>Statistical Science</em>, 11(3), 189-228.</li>
 
-<li><a href="https://doi.org/10.1214/ss/1032280214">Bootstrap Confidence Intervals</a> - DiCiccio and Efron (1996), Statistical Science 11(3), 189-228. Compares BCa against other bootstrap interval methods, including the plain percentile interval.</li>
+<li>R <code>boot</code> package documentation: <a href="https://stat.ethz.ch/R-manual/R-devel/Rpackage/boot/html/boot.ci.html">boot.ci() reference manual</a>.</li>
 
-<li><a href="https://statwww.epfl.ch/davison/BMA">Bootstrap Methods and Their Application</a> - Davison and Hinkley (1997), Cambridge University Press. Develops the repeated-sampling coverage framework behind the simulation above.</li>
+<li>CRAN package page: <a href="https://cran.r-project.org/package=boot">boot package for bootstrap functions</a>.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="13" data-step-type="complete">
-<h2>What two bootstrap intervals from the same resamples teach</h2>
+<section class="lesson-step" data-step="19" data-step-type="complete">
+<h2>You Can Compare and Build BCa Intervals</h2>
 
-<p>One claim out of twelve, $1850, drove every difference you saw. It skewed <code>boot_means</code> to the right, left the bias-correction term z0 near zero because just over half of the resampled means still fell below the original average, and dominated the acceleration term a through one leave-one-out mean of 206.8182 when dropped. Together, those two corrections shifted the BCa interval ($203.05 to $890.59) well past the plain percentile interval ($199.75 to $623.00), mainly by reaching further into the right tail.</p>
+<p>You saw how a plain percentile interval cuts straight through a biased, skewed bootstrap distribution and flips a decision on 12 espresso shots.</p>
 
-<p>The coverage simulation showed the limits of both methods. At a sample size of 10, neither method came close to its 95% claim, landing at 54.9% for percentile and 52.9% for BCa. The corrections paid off once the sample grew to 40, where BCa closed the gap and the plain percentile interval still fell short.</p>
-
-<p>Next, you will take the leave-one-out calculation you built here for the acceleration term and use the jackknife as a standalone method in its own right.</p>
+<p>You built both BCa knobs (<code>z0</code> and <code>a</code>) in R, shifted the cutoffs from <code>[0.025, 0.975]</code> to <code>[0.120, 0.999]</code>, and checked coverage by simulation.</p>
 </section>
 
 

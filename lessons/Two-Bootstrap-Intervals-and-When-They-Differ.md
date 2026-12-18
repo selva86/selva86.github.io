@@ -1,13 +1,11 @@
 ---
 title: "Estimation and the Bootstrap Lesson 5: Percentile vs. BCa Bootstrap Intervals"
-catalog_blurb: "See a percentile interval and a BCa interval diverge, and which one to trust."
-description: "Build a percentile bootstrap interval and a bias-corrected BCa interval from the same resamples, then check how often each one really covers the truth."
-keywords: "bootstrap confidence interval, BCa, bias correction, acceleration, jackknife, percentile interval, coverage, R"
 post_type: "LESSON"
 curriculum_id: "4.20.5"
 webr: true
 mathjax: false
 lesson_access: "pro"
+target_minutes: "6"
 course_id: "res-estimation"
 course_title: "Estimation and the Bootstrap"
 course_lesson: "5"
@@ -15,298 +13,399 @@ course_total: "7"
 course_landing: "Estimation-and-the-Bootstrap-Course.html"
 course_next: "Estimating-Error-by-Leaving-One-Out.html"
 course_prev: "How-Much-Information-a-Sample-Carries.html"
+catalog_blurb: "See a percentile interval and a BCa interval diverge, and which one to trust."
+description: "See why plain percentile bootstrap intervals miss their 95% target on biased or skewed estimates, compute z0 and acceleration a in R, and build BCa intervals."
+keywords: "BCa bootstrap interval, percentile bootstrap, bias correction z0, acceleration a, bootstrap coverage R, confidence interval skewness"
 ---
 
 === step === cover
 ## Percentile vs. BCa Bootstrap Intervals
 
-You can take the exact same bootstrap distribution, cut it at two different places, and end up with two very different confidence intervals.
+<img src="www/lesson-scenes/Two-Bootstrap-Intervals-and-When-They-Differ.svg" alt="Flat vector illustration of an analog stopwatch, an espresso portafilter, and a ceramic espresso cup" class="lesson-scene-img">
 
-A small insurer has twelve claims filed this month, in dollars: 185, 205, 198, 220, 210, 192, 230, 178, 1850, 240, 202, 215. Eleven sit under $250. The twelfth, $1850, is nearly eight times the next largest claim.
+A neighborhood cafe is dialing in a new espresso grinder. The barista wants shot-to-shot spread (standard deviation, **SD**) under **4.0 seconds**.
 
-The strip below stands for those twelve claims, one badge per claim, numbered in that order. Press "Draw again" and watch which claims get picked more than once, and which get left out, when R resamples all twelve with replacement.
+She pulls 12 shots and builds two 95% bootstrap intervals from the exact same resamples. One clears 4.0 seconds; the other crosses it.
 
-::widget bootstrap-sample {"n": 12, "seed": 2026, "tail": "Claim 9 is the one at 1850 dollars. Whenever it lands twice or more in a draw, it pulls the mean of that resample well above the rest."}
-
-Claim 9 is the badge to watch. Every draw catches it once, catches it several times, or misses it altogether, and that count drives where the resample mean lands.
+- Spot why a plain percentile interval under-covers skewed or biased estimates.
+- Compute both **bias-corrected and accelerated (BCa)** knobs in R and shift the cutoffs.
+- Compare percentile and BCa coverage across repeated simulations.
 
 === step === concept
-## Twelve claims, one mean, and the percentile bootstrap
+## Meet the 12 Espresso Shots
 
-Start with the twelve claims and their sample mean.
+An average brew time of 28 seconds still ruins drinks if shots swing wildly. Consistency depends on the **sample SD**, measured in seconds.
 
-```r
-# Twelve claims, in dollars, and their sample mean
-claims <- c(185, 205, 198, 220, 210, 192, 230, 178, 1850, 240, 202, 215)
-mean(claims)
-#> [1] 343.75
-```
-
-The sample mean is $343.75. Even though most of the claims cluster under $250, the $1850 claim alone drags the average well above them.
-
-That mean came from a single month of claims. Another month would bring twelve different claims and a different mean. To build an interval around $343.75 without assuming a formula, the bootstrap resamples the twelve claims directly.
+Run the block below to record the 12 pull times and compute their mean and SD.
 
 ```r
-# Resample the 12 claims with replacement, recompute the mean, 2000 times
-set.seed(2026)
-boot_means <- replicate(2000, mean(sample(claims, 12, replace = TRUE)))
-summary(boot_means)
-#>    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-#>   190.3   210.2   342.7   348.5   476.2   899.1 
+# Record 12 espresso shot times (seconds) and compute their mean and SD
+shots <- c(24, 25, 26, 26, 27, 27, 28, 29, 30, 31, 32, 34)
+round(c(mean_s = mean(shots), sd_s = sd(shots)), 2)
+#> mean_s   sd_s 
+#>  28.25   3.02 
 ```
 
-`sample(claims, 12, replace = TRUE)` draws twelve claims with replacement, just like the widget above. `replicate(2000, ...)` repeats that draw and computes its mean 2000 times, storing all 2000 resampled means in `boot_means`.
-
-In the summary, the median resampled mean (342.7) sits close to the original $343.75, while the average of the 2000 resampled means (348.5) sits slightly higher. The upper end reaches 899.1, far above the median, whereas the lower end stops at 190.3. A distribution with its mean above its median and a long upper tail like this is right-skewed. Across the 2000 resamples, the $1850 claim shows up zero, one, two, or more times, pulling the upper tail further out whenever it repeats.
-
-To get a 95% interval straight from those 2000 resampled means, trim off the bottom 2.5% and the top 2.5%.
-
-```r
-# Cut the bottom 2.5% and top 2.5% off the 2000 resampled means
-pct_ci <- quantile(boot_means, c(0.025, 0.975))
-pct_ci
-#>     2.5%    97.5% 
-#> 199.7500 623.0021 
-```
-
-$199.75 to $623.00. That is the percentile bootstrap interval for the mean claim amount, read straight off the 2000 resampled means with two calls to `quantile()`.
-
-```r
-# Plot the 2000 resampled means and mark where the percentile interval cuts
-hist(boot_means, col = "grey85", border = "white",
-     main = "2000 bootstrap means", xlab = "Bootstrap mean claim amount ($)")
-abline(v = pct_ci, col = "firebrick", lwd = 2, lty = 2)
-```
-
-The two dashed lines mark $199.75 and $623.00, the cutoffs `quantile()` returned. Almost all of the 2000 resampled means pile up on the left of that picture, under $250, with a thin scatter of much bigger means stretching out to the right. The percentile interval takes whatever sits at the 2.5% and 97.5% marks, ignoring how lopsided the distribution is.
+The mean pull time is **28.25 s**, and the sample SD is **3.02 s**, below the 4.0-second limit. Still, 12 shots is small, and one 34-second pull sits on the right edge.
 
 === step === widget
-## Why the resampled means come out skewed
+## Why Resampling Shrinks the Spread
 
-Because $1850 is nearly eight times the next largest claim ($240), `boot_means` comes out right-skewed.
+Bootstrap resampling picks 12 shots **with replacement**. Click **Draw again** below to watch which shots repeat and which ones drop out.
 
-Draw the $1850 claim two or three times and the resample mean jumps well above $343.75. Miss it completely and the mean drops near $205, the average of the eleven ordinary claims alone. Every resample falls into a band set by how many times that single large claim gets picked.
+::widget bootstrap-sample {"n":12,"seed":5,"tail":"Repeated shots pull a resample tight, while dropped edge shots shrink its spread."}
 
-::widget bootstrap-sample {"n": 12, "seed": 91, "tail": "Watch claim 9 across each draw. When it lands once the mean stays near the original average, when it lands twice or more the mean jumps well above it, and when it is missing the mean drops near the eleven ordinary claims alone."}
+OOB (out-of-bag) marks shots dropped from that draw, and rows 1 to 12 represent our 12 espresso shots (#1 = 24 s through #12 = 34 s).
 
-Press "Draw again" a few times and count how often claim 9 appears. Repeating an ordinary claim barely moves the mean, while repeating claim 9 shifts the whole resample.
-
-=== step === concept
-## The bias correction z0: is the bootstrap centered on the mean?
-
-The percentile interval ignores whether `boot_means` is centered on $343.75 or shifted to one side. The bias-correction term z0 is the first of two adjustments that checks for that shift.
-
-z0 starts with one count: out of the 2000 resampled means, what share fall below the original mean of $343.75?
-
-```r
-# How many of the 2000 resampled means fall below the original mean?
-below <- mean(boot_means < mean(claims))
-below
-#> [1] 0.5315
-z0 <- qnorm(below)
-z0
-#> [1] 0.07904101
-```
-
-Of the 2000 resampled means, 1063 (53.15%) fall below $343.75. `qnorm()` converts that proportion to the standard normal scale, giving z0 = 0.079.
-
-If exactly half of `boot_means` fell below $343.75, the original mean would sit right at the median of the bootstrap distribution and z0 would be 0. Because slightly more than half fall below it here, z0 is slightly positive, though still close to zero.
-
-Even though the histogram of `boot_means` is clearly right-skewed, z0 stays close to zero. Those two properties are distinct. Every resample draws from the same twelve claims with equal chance, so the long-run average of resampled means equals $343.75 regardless of how lopsided the claims are. Right skew stretches the upper tail of `boot_means`, but z0 does not measure tail stretch. It only checks what share of resampled means fall below $343.75, and here that share sits just past half.
-
-=== step === concept
-## The acceleration term a, found by leaving one claim out
-
-While z0 checks where the bootstrap distribution sits, the second correction, called a, captures how fast the spread of the mean changes as the true claim amount changes. You compute it with the jackknife, a different resampling method.
-
-To run the jackknife, drop one claim and recompute the mean of the remaining eleven. Put that claim back, drop the next one, and repeat across all twelve claims to get twelve leave-one-out means.
-
-```r
-# Drop each claim in turn and recompute the mean of the remaining 11
-jack_means <- sapply(1:12, function(i) mean(claims[-i]))
-jack_means
-#>  [1] 358.1818 356.3636 357.0000 355.0000 355.9091 357.5455 354.0909 358.8182
-#>  [9] 206.8182 353.1818 356.6364 355.4545
-```
-
-Eleven of those twelve means cluster tightly between 353.18 and 358.82. Dropping any ordinary claim barely shifts the average because the $1850 claim stays in the pool and keeps pulling it up. The ninth value, 206.8182, breaks away from the group: dropping claim 9 leaves the $1850 claim out and gives the average of the eleven ordinary claims alone, almost 150 dollars below the other eleven.
-
-The acceleration term a measures how lopsided those twelve leave-one-out means are.
-
-```r
-# The acceleration term: how lopsided are the leave-one-out means?
-a <- sum((mean(jack_means) - jack_means)^3) /
-  (6 * (sum((mean(jack_means) - jack_means)^2))^1.5)
-a
-#> [1] 0.1446946
-```
-
-Here a equals 0.1447, well above zero. When the twelve leave-one-out means sit roughly symmetrically around their average, a stays near zero. Because 206.8182 sits far below the other eleven, that single outlier drives almost all of a.
+This first draw drops both edge shots (#1 and #12), pulling the resampled SD down to **2.29 s** from **3.02 s**.
 
 === step === quiz
-## Quick check: what z0 and a are each correcting
+## Predict Where Most Resampled SDs Land
 
-You now have two correction terms: z0 = 0.079 and a = 0.1447. Each one adjusts for a different feature of the data.
+Before running 5,000 resamples from `shots`, predict the share whose SD falls below the original 3.02 seconds.
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- z0 reads how far the share of resampled means below the original mean sits from one half, while a reads how lopsided the twelve leave-one-out means are, the jackknife's signal for how fast the spread would change with the true claim amount. ::ok Right. z0 tracks where these 2000 resampled means sit relative to the original mean of $343.75, while a tracks how lopsided the twelve leave-one-out means are, driven here almost entirely by the 206.8182 mean produced when the $1850 claim is dropped.
-- z0 measures how biased the mean is as an estimator in general, not just the position of this one bootstrap distribution. ::no
-- a corrects for having only twelve claims to work with, a small-sample problem. ::no Both miss what the two terms actually measure. z0 checks where this specific set of 2000 resampled means sits relative to the original mean, not whether the sample mean is biased as an estimator in general. And a does not adjust for sample size directly; it measures how lopsided the twelve leave-one-out means are, which here comes almost entirely from the single claim that dominates the sum.
-
-=== step === concept
-## Assembling BCa: the adjusted percentiles, and the two compared
-
-Neither z0 nor a changes `boot_means`. Instead, they shift which two percentiles you read off as the interval endpoints, replacing the plain 2.5% and 97.5% cuts.
-
-```r
-# Shift the two percentile cut points by the bias correction and the acceleration
-a1 <- pnorm(z0 + (z0 - 1.96) / (1 - a * (z0 - 1.96)))
-a2 <- pnorm(z0 + (z0 + 1.96) / (1 - a * (z0 + 1.96)))
-a1
-#> [1] 0.08083022
-a2
-#> [1] 0.998518
-```
-
-Instead of 0.025 and 0.975, BCa uses a1 = 0.0808 and a2 = 0.9985. Both cutoffs shift upward, driven mostly by a because z0 is too small to move them far.
-
-```r
-# Read the BCa interval off the same 2000 resampled means, at the shifted percentiles
-bca_ci <- quantile(boot_means, c(a1, a2))
-bca_ci
-#> 8.083022%  99.8518% 
-#>  203.0483  890.5908 
-```
-
-Compare that with the percentile interval:
-
-- Percentile: $199.75 to $623.00
-- BCa: $203.05 to $890.59
-
-The lower end barely moves, rising from $199.75 to $203.05, while the upper end jumps from $623.00 to $890.59, an extra $267.59. Reading the 99.85th percentile instead of the 97.5th produces that lopsided jump on a right-skewed distribution. Near the bottom, `boot_means` is dense, so stepping from the 2.5th percentile to the 8.08th barely changes the dollar figure; on the high end, the tail stretches far out, so stepping from the 97.5th percentile to the 99.85th covers much more ground.
-
-```r
-# Plot the resampled means again, this time marking both intervals
-hist(boot_means, col = "grey85", border = "white",
-     main = "2000 bootstrap means: percentile vs BCa", xlab = "Bootstrap mean claim amount ($)")
-abline(v = pct_ci, col = "firebrick", lwd = 2, lty = 2)
-abline(v = bca_ci, col = "steelblue", lwd = 2, lty = 3)
-```
-
-Four lines now cross the histogram: the two red dashed percentile cuts, and the two blue dotted BCa cuts shifted further into the right tail. Both intervals come from the same 2000 resampled means; only the cut points differ.
-
-=== step === widget
-## How often a 95% bootstrap interval actually covers the truth
-
-Calling an interval "95%" is a claim about repeated sampling: if you run the same procedure on fresh samples over and over, intervals should catch the true value at that rate. The widget below tests the percentile method on a built-in skewed population with the same right skew and small sample size.
-
-::widget ci-coverage {"method": "boot", "parent": "skew", "n": 10}
-
-Of the 60 intervals shown, 52 contain the true value, or 87%. That already falls short of the 95% the percentile method promises, on a population with the same two ingredients as our twelve claims: a long right tail and only a handful of draws.
+::predict {"correct":3, "gate":true, "code":"mean(boot_sd < sd(shots))  # boot_sd defined next", "ok":"Right! Duplicates and dropped edge shots pull most resampled SDs below 3.02 s, so well over half land lower.", "no":"Think about what duplicates do to spread: repeated values lie zero seconds apart, which drags most resampled SDs downward."}
+- Near 0.35 (most resamples spread wider than 3.02 s)
+- Near 0.50 (half fall below, half rise above 3.02 s)
+- Near 0.62 (more than half fall below 3.02 s)
+::hint Sampling with replacement repeats some shots and drops extremes like 24 s and 34 s.
+::hint A centered bootstrap distribution puts 0.50 below the original estimate; repeated values push this share higher.
 
 === step === concept
-## The honest coverage check: neither interval is there at n = 10
+## When the Percentile Interval Misleads
 
-The widget tested only the percentile method on a separate skewed population. Now test both methods, percentile and BCa, directly on the claims distribution: draw with replacement from the twelve claims, so the true mean is exactly $343.75. For each simulated sample, bootstrap it, build both intervals, and check whether $343.75 lands inside. Repeat that 2000 times at n = 10, then again at n = 40.
+Now run **B = 5,000** resamples in R to inspect `boot_sd` alongside the plain 95% **percentile bootstrap interval**. Inside `mean()`, `boot_sd < obs_sd` returns `TRUE`/`FALSE` values (treated as `1`/`0`), giving the fraction of `TRUE`s.
 
 ```r
-# Check coverage: how often does each recipe's interval actually contain 343.75?
-coverage_check <- function(n, reps = 2000, B = 500, mu = 343.75) {
-  pct_hits <- 0
-  bca_hits <- 0
-  for (i in 1:reps) {
-    s <- sample(claims, n, replace = TRUE)
-    xbar <- mean(s)
+# Resample 12 shots 5,000 times and compute the plain 95% percentile interval
+shots <- c(24, 25, 26, 26, 27, 27, 28, 29, 30, 31, 32, 34)
+obs_sd <- sd(shots)
+set.seed(42)
+boot_sd <- replicate(5000, sd(sample(shots, length(shots), replace = TRUE)))
+round(c(obs_sd = obs_sd, boot_mean = mean(boot_sd), boot_median = median(boot_sd)), 3)
+#>      obs_sd   boot_mean boot_median 
+#>       3.019       2.839       2.860 
+round(mean(boot_sd < obs_sd), 4)
+#> [1] 0.6162
+round(quantile(boot_sd, c(0.025, 0.975), names = FALSE), 2)
+#> [1] 1.78 3.77
+```
 
-    idx <- matrix(sample.int(n, n * B, replace = TRUE), nrow = n)
-    boot_i <- colMeans(matrix(s[idx], nrow = n))
-    pct_i <- quantile(boot_i, c(0.025, 0.975))
-    if (mu >= pct_i[1] && mu <= pct_i[2]) pct_hits <- pct_hits + 1
+Look at two warning signs:
 
-    jack_i <- (sum(s) - s) / (n - 1)
-    a_i <- sum((mean(jack_i) - jack_i)^3) /
-      (6 * (sum((mean(jack_i) - jack_i)^2))^1.5)
-    p_below <- min(max(mean(boot_i < xbar), 1 / (B + 1)), B / (B + 1))
-    z0_i <- qnorm(p_below)
-    a1_i <- pnorm(z0_i + (z0_i - 1.96) / (1 - a_i * (z0_i - 1.96)))
-    a2_i <- pnorm(z0_i + (z0_i + 1.96) / (1 - a_i * (z0_i + 1.96)))
-    bca_i <- quantile(boot_i, c(min(max(a1_i, 0), 1), min(max(a2_i, 0), 1)))
-    if (mu >= bca_i[1] && mu <= bca_i[2]) bca_hits <- bca_hits + 1
-  }
-  c(percentile = pct_hits / reps, bca = bca_hits / reps)
+- **Bias:** Both the mean (`2.839` s) and median (`2.860` s) sit below `3.019` s, leaving **61.6%** of resamples under `obs_sd`.
+- **Skew:** Reading `[0.025, 0.975]` directly cuts off at `[1.78, 3.77]` s, putting `3.02` s far right of center.
+
+The **BCa** (bias-corrected and accelerated) interval fixes both flaws by shifting *which* percentile cutoffs you read from those exact same resamples.
+
+=== step === concept
+## Knob 1: Bias Correction (z0)
+
+When 61.6% of resamples fall below `obs_sd` instead of 50%, the bootstrap distribution is centered too low.
+
+BCa measures that gap on the standard normal scale with **bias correction (`z0`)**. It passes the below-estimate share `p_below` straight into `qnorm()`.
+
+```r
+# Compute bias correction z0 from the share of resamples below obs_sd
+shots <- c(24, 25, 26, 26, 27, 27, 28, 29, 30, 31, 32, 34)
+obs_sd <- sd(shots)
+set.seed(42)
+boot_sd <- replicate(5000, sd(sample(shots, length(shots), replace = TRUE)))
+p_below <- mean(boot_sd < obs_sd)
+z0 <- qnorm(p_below)
+round(c(p_below = p_below, z0 = z0), 4)
+#> p_below      z0 
+#>  0.6162  0.2955 
+```
+
+Here `z0 = 0.2955 > 0` confirms that bootstrap SDs lean low, so BCa will nudge cutoffs upward.
+
+The sign of `z0` tells you which way the bootstrap distribution leans:
+
+- `p_below = 0.50` gives `z0 = 0` (centered, no bias shift).
+- `p_below > 0.50` gives `z0 > 0` (resamples run low, shift cutoffs up).
+- `p_below < 0.50` gives `z0 < 0` (resamples run high, shift cutoffs down).
+
+=== step === concept
+## Knob 2: Acceleration (a)
+
+Fixing the center is only half the repair. Dropping edge shot **#12 (34 s)** shrinks the SD sharply, while dropping middle shot **#7 (28 s)** barely moves it.
+
+BCa measures that uneven pull with **acceleration (`a`)**: `sapply(seq_along(shots), function(i) ...)` runs the drop-one SD (`shots[-i]`) for each position `i = 1` to `12`.
+
+```r
+# Compute leave-one-out SD shifts and acceleration a
+shots <- c(24, 25, 26, 26, 27, 27, 28, 29, 30, 31, 32, 34)
+loo_sd <- sapply(seq_along(shots), function(i) sd(shots[-i]))
+round(loo_sd, 2)
+#>  [1] 2.84 2.98 3.08 3.08 3.14 3.14 3.17 3.16 3.11 3.03 2.91 2.53
+diff_loo <- mean(loo_sd) - loo_sd
+round(c(mean_loo = mean(loo_sd), d12 = diff_loo[12], c12 = diff_loo[12]^3), 3)
+#> mean_loo      d12      c12 
+#>    3.014    0.480    0.111 
+round(c(d7 = diff_loo[7], c7 = diff_loo[7]^3), 3)
+#>     d7     c7 
+#> -0.151 -0.003 
+a <- sum(diff_loo^3) / (6 * sum(diff_loo^2)^1.5)
+round(a, 4)
+#> [1] 0.0794
+```
+
+Subtracting from `mean(loo_sd) = 3.014` turns a drop from losing a high-pull edge (`#12`) into a positive shift (**+0.480** vs **-0.151** for middle shot `#7`). Cubing keeps that sign while amplifying uneven tail pulls (**+0.111** vs **-0.003**) to measure skewness.
+
+Dividing by `6 * sum(diff_loo^2)^1.5` cancels units (seconds) and applies the BCa constant `1/6`. That yields **`a = 0.0794`**, which stretches the upper cutoff further right.
+
+=== step === quiz
+## Check Both BCa Knobs
+
+Match each knob to the calculation that produces it.
+
+::fill-blank {"gate":true, "prompt":"In BCa, ___ comes from the share of resamples below the original estimate, while ___ comes from leave-one-out shifts.", "blanks":["bias correction (z0)","acceleration (a)"], "bank":["bias correction (z0)","acceleration (a)","percentile width","resample count (B)"], "ok":"Exactly right. z0 converts the below-estimate share via qnorm(), and a summarizes the cubed leave-one-out shifts.", "no":"Look back at the two inputs: qnorm(mean(boot_sd < obs_sd)) versus shots[-i]."}
+::hint One knob checks how often resamples land below obs_sd.
+::hint The other knob drops one observation at a time to measure uneven pull.
+
+=== step === concept
+## Shift the Quantile Cutoffs
+
+A plain 95% percentile interval always reads `0.025` and `0.975`, whose normal z-scores are `z_alpha = qnorm(c(0.025, 0.975))` (`-1.96` and `+1.96`).
+
+BCa shifts `z_alpha` by `z0` once for resample bias, divides by `1 - a * (z0 + z_alpha)` for skewness, and adds `z0` a second time to place the final cutoff:
+
+```r
+# Shift both 95% normal cutoffs using z0 and a (before pnorm)
+z0 <- 0.2955
+a <- 0.0794
+z_alpha <- qnorm(c(0.025, 0.975))
+denom <- 1 - a * (z0 + z_alpha)
+z_adj <- z0 + (z0 + z_alpha) / denom
+out <- rbind(z_alpha = z_alpha, denom = denom, z_adj = z_adj, shift = z_adj - z_alpha)
+colnames(out) <- c("z_low", "z_high")
+round(out, 3)
+#>          z_low z_high
+#> z_alpha -1.960  1.960
+#> denom    1.132  0.821
+#> z_adj   -1.175  3.043
+#> shift    0.785  1.083
+```
+
+- `z_low` rises **+0.785** (`-1.960` to **`-1.175`**) because its denominator **`1.132`** shrinks the step.
+- `z_high` rises **+1.083** (`+1.960` to **`+3.043`**) because its denominator **`0.821`** stretches the step.
+- Then `adj_p <- pnorm(z0 + (z0 + z_alpha) / (1 - a * (z0 + z_alpha)))` turns both z-scores back into percentile cutoffs.
+
+=== step === quiz
+## Estimate the Shifted Lower Cutoff
+
+The plain percentile interval reads its lower bound at the **2.5%** mark (`z = -1.96`). Where does `z_low_adj = -1.175` place the BCa lower cutoff?
+
+::slider-guess {"gate":true, "min":0, "max":25, "step":0.5, "start":2.5, "answer":12.0, "tol":2.0, "label":"Shifted lower percentile (%)", "unit":"%", "ok":"Spot on! pnorm(-1.175) is 0.120, so BCa reads its lower bound at the 12.0% mark instead of 2.5%.", "no":"Remember standard normal marks: z = -1.96 is 2.5%, z = -1.0 is about 16%, and z = 0 is 50%."}
+::hint Moving z from -1.96 up to -1.175 shifts the lower percentile sharply upward from 2.5%.
+::hint A standard normal score of -1.0 leaves roughly 16% below it, so -1.175 sits just below 16%.
+
+=== step === concept
+## Percentile vs. BCa on the Same Resamples
+
+Now apply `pnorm()` to both ends and look up the shifted quantiles in `boot_sd`. No extra resampling is needed.
+
+<img src="www/lesson-diagrams/Two-Bootstrap-Intervals-and-When-They-Differ/percentile-vs-bca.svg" alt="Histogram of 5,000 resampled espresso shot standard deviations comparing the 95% percentile interval (1.78 to 3.77 seconds) and the 95% BCa interval (2.22 to 4.14 seconds) against the 4.0-second target limit" class="lesson-diagram">
+
+```r
+# Build both 95% intervals from the exact same 5,000 resamples
+shots <- c(24, 25, 26, 26, 27, 27, 28, 29, 30, 31, 32, 34)
+obs_sd <- sd(shots)
+set.seed(42)
+boot_sd <- replicate(5000, sd(sample(shots, length(shots), replace = TRUE)))
+z0 <- qnorm(mean(boot_sd < obs_sd))
+loo_sd <- sapply(seq_along(shots), function(i) sd(shots[-i]))
+diff_loo <- mean(loo_sd) - loo_sd
+a <- sum(diff_loo^3) / (6 * sum(diff_loo^2)^1.5)
+z_alpha <- qnorm(c(0.025, 0.975))
+adj_p <- pnorm(z0 + (z0 + z_alpha) / (1 - a * (z0 + z_alpha)))
+round(adj_p, 4)
+#> [1] 0.1201 0.9988
+round(quantile(boot_sd, c(0.025, 0.975), names = FALSE), 2)
+#> [1] 1.78 3.77
+round(quantile(boot_sd, adj_p, names = FALSE), 2)
+#> [1] 2.22 4.14
+sum(boot_sd >= quantile(boot_sd, adj_p[2], names = FALSE))
+#> [1] 6
+```
+
+The cafe decision flips. Percentile stops at **3.77 s** and clears the 4.0-second limit, whereas BCa reaches **4.14 s** and says the grinder may still exceed spec.
+
+In the final line, `sum(...)` counts the `TRUE` resamples at or above the upper cutoff: only **6 of 5,000** draws sit past `0.9988`. Use several thousand resamples so far-tail cutoffs stay steady.
+
+=== step === concept
+## When Percentile and BCa Barely Differ
+
+BCa does not always move an interval dramatically. Run the exact same recipe for the **mean** of those 12 espresso shots instead of their SD.
+
+```r
+# Compare percentile and BCa for the mean of the same 12 espresso shots
+shots <- c(24, 25, 26, 26, 27, 27, 28, 29, 30, 31, 32, 34)
+obs_mean <- mean(shots)
+set.seed(42)
+boot_mean <- replicate(5000, mean(sample(shots, length(shots), replace = TRUE)))
+z0 <- qnorm(mean(boot_mean < obs_mean))
+loo_m <- sapply(seq_along(shots), function(i) mean(shots[-i]))
+d <- mean(loo_m) - loo_m
+a <- sum(d^3) / (6 * sum(d^2)^1.5)
+z_alpha <- qnorm(c(0.025, 0.975))
+adj_p <- pnorm(z0 + (z0 + z_alpha) / (1 - a * (z0 + z_alpha)))
+round(c(z0 = z0, a = a, p_lo = adj_p[1], p_hi = adj_p[2]), 3)
+#>     z0      a   p_lo   p_hi 
+#> -0.012  0.022  0.029  0.978 
+round(quantile(boot_mean, c(0.025, 0.975), names = FALSE), 2)
+#> [1] 26.67 29.92
+round(quantile(boot_mean, adj_p, names = FALSE), 2)
+#> [1] 26.75 30.00
+```
+
+Both knobs sit near zero (`z0 = -0.012`, `a = 0.022`), so the cutoffs stay near `[0.029, 0.978]` and both intervals match within **0.08 s**. When the bootstrap distribution is centered and symmetric, percentile and BCa agree.
+
+=== step === quiz
+## Match Each BCa Piece to Its Role
+
+Pair each quantity on the left with what it tells you.
+
+::match {"gate":true, "prompt":"Match each BCa term to its meaning.", "pairs":[["z0 near 0","Resamples split roughly 50/50 around the estimate"],["z0 positive","Over half of resamples fall below the estimate"],["a positive","Upper cutoff stretches out more on the z-score scale"],["Large B (e.g. 5000)","Keeps extreme shifted cutoffs like 0.999 stable"]], "ok":"All four matched cleanly. Those signs and sample counts explain every shift BCa makes.", "no":"Check the direction of z0, the role of a in the denominator, and why 0.9988 needed 5,000 draws."}
+::hint Recall that qnorm(0.50) equals 0, while qnorm(0.62) is positive.
+::hint Dividing by 1 - a * (z0 + z_alpha) shrinks the denominator on the upper tail when a is positive.
+
+=== step === concept
+## Check One Simulated Sample
+::prose-only checks one simulated normal draw in R before sweeping 2,000 samples beside the coverage chart on the next slide
+
+One espresso batch proves the two intervals can disagree. To test which hits the **95% nominal target** more often, start with one fresh normal sample (`n = 12`, true SD = `3.0` s) and `B = 400` resamples so our full sweep stays fast in the page.
+
+Below, `rep(colMeans(M), each = n)` aligns each column mean down column-major `M` so `colSums()` computes all 400 SDs at once, `min/max` keeps `p_lt` away from `0` and `1` for finite `qnorm()`, and `seq_len(n)` builds `1` to `n`.
+
+```r
+# Check whether percentile and BCa cover true SD = 3 on one n = 12 sample
+set.seed(99)
+n <- 12; B <- 400; z_a <- qnorm(c(0.025, 0.975))
+x <- rnorm(n, mean = 28, sd = 3)
+M <- matrix(sample(x, n * B, replace = TRUE), nrow = n)
+boot <- sqrt(colSums((M - rep(colMeans(M), each = n))^2) / (n - 1))
+p_lt <- min(max(mean(boot < sd(x)), 1 / (B + 1)), B / (B + 1))
+z0 <- qnorm(p_lt)
+loo <- sapply(seq_len(n), function(i) sd(x[-i]))
+d <- mean(loo) - loo; a <- sum(d^3) / (6 * sum(d^2)^1.5)
+adj <- pnorm(z0 + (z0 + z_a) / (1 - a * (z0 + z_a)))
+cp <- quantile(boot, c(0.025, 0.975), names = FALSE)
+cb <- quantile(boot, adj, names = FALSE)
+c(pct = cp[1] <= 3 && 3 <= cp[2], bca = cb[1] <= 3 && 3 <= cb[2])
+#>   pct   bca 
+#> FALSE FALSE 
+```
+
+On that first unlucky `n = 12` draw, both intervals miss `3.0` s (`FALSE`). Next, repeat that exact check 500 times at four sample sizes.
+
+=== step === concept
+## Simulation Check: Which Interval Hits 95%?
+
+Wrapping that single-sample check into `one_cov(n)` lets us test 500 fresh samples at `n = 12, 20, 30, 50` (2,000 samples total, true SD = `3.0` s).
+
+<img src="www/lesson-diagrams/Two-Bootstrap-Intervals-and-When-They-Differ/coverage-by-n.svg" alt="Line chart of empirical 95% confidence interval coverage for sample standard deviation across sample sizes 12, 20, 30, and 50: BCa leads percentile at every size while both climb toward 95%" class="lesson-diagram">
+
+```r
+# Repeat 500 samples at n = 12, 20, 30, and 50 (same seed as the chart)
+one_cov <- function(n, B = 400, z_a = qnorm(c(0.025, 0.975))) {
+  x <- rnorm(n, mean = 28, sd = 3)
+  M <- matrix(sample(x, n * B, replace = TRUE), nrow = n)
+  boot <- sqrt(colSums((M - rep(colMeans(M), each = n))^2) / (n - 1))
+  p_lt <- min(max(mean(boot < sd(x)), 1 / (B + 1)), B / (B + 1))
+  z0 <- qnorm(p_lt)
+  loo <- sapply(seq_len(n), function(i) sd(x[-i]))
+  d <- mean(loo) - loo; a <- sum(d^3) / (6 * sum(d^2)^1.5)
+  adj <- pnorm(z0 + (z0 + z_a) / (1 - a * (z0 + z_a)))
+  cp <- quantile(boot, c(0.025, 0.975), names = FALSE)
+  cb <- quantile(boot, adj, names = FALSE)
+  c(pct = cp[1] <= 3 && 3 <= cp[2], bca = cb[1] <= 3 && 3 <= cb[2])
 }
-
-set.seed(2026)
-cov_10 <- coverage_check(10)
-cov_10 * 100
-#> percentile        bca 
-#>       54.9       52.9 
-
-set.seed(2026)
-cov_40 <- coverage_check(40)
-cov_40 * 100
-#> percentile        bca 
-#>       86.3       95.0 
+set.seed(99)
+cov_tbl <- sapply(c(12, 20, 30, 50), function(n) rowMeans(replicate(500, one_cov(n))))
+colnames(cov_tbl) <- c("n=12", "n=20", "n=30", "n=50")
+round(100 * cov_tbl, 1)
+#>     n=12 n=20 n=30 n=50
+#> pct 82.2 85.0 88.0 92.0
+#> bca 86.8 87.4 88.4 92.6
 ```
 
-At n = 10, the percentile interval contains $343.75 only 54.9% of the time, and BCa does barely better at 52.9%. Both recipes claim 95%. Neither comes close.
+BCa beats percentile at every size, gaining **4.6 percentage points** at `n = 12` (`86.8%` vs `82.2%`). As `n` grows to 50, both approach 95% and the gap shrinks to 0.6 points.
 
-A sample of 10 drawn with replacement from the twelve claims often misses the $1850 claim altogether. When a sample misses it, every bootstrap resample drawn from that sample misses it too, so all the resampled means and both resulting intervals sit far below $343.75. Neither bias correction nor acceleration can recover information about a large claim that never appeared in the sample.
-
-At n = 40, the two methods separate. The percentile interval climbs to 86.3%, still well short of 95%, while BCa climbs to 95.0%, matching its nominal rate. Across 40 draws, missing the $1850 claim completely is rare, so most samples now contain information about the tail. The percentile interval still undercovers because fixed 2.5% and 97.5% cuts ignore the skew. Once the sample is large enough to catch the large claim, BCa's two adjustments close the gap the percentile interval leaves behind.
+Keep the honest limit in view: even BCa still hits only **86.8%** at `n = 12`, because 12 measurements carry thin tail information.
 
 === step === quiz
-## Quick check: reading the coverage honestly
+## Choose the Interval You Can Trust
 
-In the coverage widget on a skewed population at n = 10, the plain percentile interval caught the true value in 52 of 60 draws (87%). In the simulation on the claims population, percentile hit 54.9% and BCa hit 52.9% at n = 10; at n = 40, percentile reached 86.3% and BCa reached 95.0%. Which statement reads those results accurately?
+A small lab wants its batch SD under **4.0 s**, and gets percentile `[1.8, 3.8]` versus BCa `[2.2, 4.1]` from 12 readings and 5,000 resamples. Which conclusion matches the evidence?
 
-::quiz {"correct": 1, "gate": true, "difficulty": "advanced"}
-- BCa corrects where the bootstrap distribution is centered and how its spread responds to the data, but at a small sample, n = 10, it still falls well short of the 95% it claims, just like the percentile interval does. ::ok Exactly. Even with both corrections applied, 52.9% at n = 10 is nowhere near 95%. By n = 40, the corrections closed the gap so BCa reached 95.0% while the percentile interval stayed at 86.3%, but neither method is reliable at n = 10.
-- BCa always hits exactly 95% coverage, which is the whole point of adding the two corrections. ::no
-- The percentile interval's real problem is that it comes out too wide. ::no Neither distractor fits the results. BCa's 52.9% at n = 10 rules out "always 95%". And the percentile interval is not too wide; at $423.25 wide, it is narrower than BCa's $687.54 because its upper cut stops short of the right tail.
+::quiz {"correct":2, "gate":true, "retry":true}
+- Trust the percentile interval because it is narrower and stops below 4.0. ::no Narrower is worse here: the percentile interval under-covers skewed, downward-biased SDs on small samples.
+- Trust the BCa interval, while remembering that even BCa still under-covers 95% at n = 12. ::ok Right. BCa corrects for bias and skewness so it tracks closer to 95%, though n = 12 still leaves noticeable under-coverage.
+- Drop BCa because the shifted upper cutoff reaches past 0.99. ::no Far-tail cutoffs simply require large B (like 5,000 resamples); they are doing the job of correcting the short upper tail.
+- Assume percentile and BCa always disagree strongly at n = 12, even for symmetric means. ::no When z0 and a sit near zero (as for symmetric means), percentile and BCa closely agree.
+::hint Check both facts from the simulation: BCa beats percentile at n = 12, and neither actually reaches 95% yet.
 
 === step === tryit
-## Your turn: adjust a percentile for bias and acceleration
+## Build a BCa Interval Yourself
 
-Suppose a different estimate produced 8 bootstrap replicates: 18, 19, 20, 21, 21, 22, 23, 35. The original estimate is 20, and its acceleration term is a = 0.1. Compute the bias correction z0 and the BCa-adjusted lower percentile a1 using the same formulas you used for the claims.
+The cafe also tracks how long 10 pour-over brews take to cool before serving (`cool`, in minutes). The starter code already computes `boot_sd`, `obs_sd`, `a`, and `z_alpha`.
+
+Finish the block by adding three lines:
+
+- Store bias correction in `z0` using `qnorm()` and `mean(boot_sd < obs_sd)`.
+- Store shifted cutoffs in `adj_p` using `pnorm()` with `z0`, `a`, and `z_alpha`.
+- Compute the rounded 95% BCa interval with `quantile()` and `adj_p`.
 
 ```r
-# Eight bootstrap replicate values for a different estimate, and its given acceleration
-new_boot <- c(18, 19, 20, 21, 21, 22, 23, 35)
-estimate <- 20
-a <- 0.1
-
-# Write the bias correction z0, the same recipe used on the claims above
-
-# Write the BCa-adjusted lower percentile a1, the same recipe used on the claims above
-
+# Compute a 95% BCa interval for the SD of 10 brew cooldown times (minutes)
+cool <- c(4.1, 4.3, 4.5, 4.6, 4.7, 4.9, 5.1, 5.3, 5.8, 6.9)
+obs_sd <- sd(cool)
+set.seed(11)
+boot_sd <- replicate(4000, sd(sample(cool, length(cool), replace = TRUE)))
+loo_sd <- sapply(seq_along(cool), function(i) sd(cool[-i]))
+diff_loo <- mean(loo_sd) - loo_sd
+a <- sum(diff_loo^3) / (6 * sum(diff_loo^2)^1.5)
+z_alpha <- qnorm(c(0.025, 0.975))
+# Add lines for z0, adj_p, and the rounded BCa interval below:
+round(quantile(boot_sd, c(0.025, 0.975), names = FALSE), 2)
+#> [1] 0.33 1.13
 ```
-::check {"regex": "qnorm[(]\\s*mean[(][^)]*<[^)]*[)]\\s*[)][\\s\\S]*pnorm[(][\\s\\S]*z0[\\s\\S]*a[\\s\\S]*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right. z0 comes out negative, -0.6745, since only 2 of the 8 values sit below the estimate, 20. Pushed through the acceleration a = 0.1, the lower cut moves from the plain 2.5th percentile all the way down to the 0.29th, a1 = 0.0029.", "no": "Reuse the two recipes already on the page: z0 <- qnorm(mean(new_boot < estimate)), then a1 <- pnorm(z0 + (z0 - 1.96) / (1 - a * (z0 - 1.96)))."}
+
+::check {"regex":"^(?=[\\s\\S]*(?:^|\\n)[ \\t]*[^\\n#]*(?:mean[ \\t]*[(][ \\t]*(?:boot_sd[ \\t]*<=?[ \\t]*obs_sd|obs_sd[ \\t]*>=?[ \\t]*boot_sd)[ \\t]*[)]|sum[ \\t]*[(][ \\t]*(?:boot_sd[ \\t]*<=?[ \\t]*obs_sd|obs_sd[ \\t]*>=?[ \\t]*boot_sd)[ \\t]*[)][ \\t]*/[ \\t]*(?:length[ \\t]*[(][ \\t]*boot_sd[ \\t]*[)]|4000(?![0-9]))))(?=[\\s\\S]*(?:^|\\n)[ \\t]*[^\\n#]*\\bz0[ \\t]*(?:<-|=)[ \\t]*qnorm[ \\t]*[(][ \\t]*(?!c[ \\t]*[(]|0\\.|1\\b))(?=[\\s\\S]*(?:^|\\n)[ \\t]*[^\\n#]*\\bpnorm[ \\t]*[(])(?=[\\s\\S]*(?:^|\\n)[ \\t]*[^\\n#]*1[ \\t]*-[ \\t]*(?:a[ \\t]*\\*[ \\t]*[(]?[ \\t]*(?:z0[ \\t]*\\+[ \\t]*z_alpha|z_alpha[ \\t]*\\+[ \\t]*z0|[A-Za-z.][A-Za-z0-9._]*)[ \\t]*[)]?|[(]?[ \\t]*(?:z0[ \\t]*\\+[ \\t]*z_alpha|z_alpha[ \\t]*\\+[ \\t]*z0|[A-Za-z.][A-Za-z0-9._]*)[ \\t]*[)]?[ \\t]*\\*[ \\t]*a))(?=[\\s\\S]*(?:^|\\n)[ \\t]*[^\\n#]*(?:z0[ \\t]*\\+[ \\t]*[^\\n#]*/|/[ \\t]*[^\\n#]*\\+[ \\t]*z0))(?=[\\s\\S]*(?:^|\\n)[ \\t]*[^\\n#]*quantile[ \\t]*[(](?:[ \\t]*(?:x[ \\t]*=[ \\t]*)?boot_sd[ \\t]*,[ \\t]*(?:probs[ \\t]*=[ \\t]*)?(?:adj_p|pnorm[ \\t]*[(])|[ \\t]*probs[ \\t]*=[ \\t]*(?:adj_p|pnorm[ \\t]*[(])[ \\t]*,[ \\t]*x[ \\t]*=[ \\t]*boot_sd))", "gate":true, "ok":"Nice work! BCa shifts the 95% cooldown SD interval from [0.33, 1.13] min up to [0.45, 1.29] min.", "no":"Make sure your code assigns z0 using qnorm() on the mean share of resamples below obs_sd, computes adj_p via pnorm(z0 + (z0 + z_alpha) / (1 - a * (z0 + z_alpha))), and passes adj_p into quantile(boot_sd, adj_p)."}
+::hint Start with `z0 <- qnorm(mean(boot_sd < obs_sd))`.
+::hint Subtract `a * (z0 + z_alpha)` from `1` in the denominator before calling `pnorm()`, and pass `names = FALSE` to `quantile()` for a clean printout.
 ::solution
 ```r
-# The bias correction and the BCa-adjusted lower percentile for the new estimate
-z0 <- qnorm(mean(new_boot < estimate))
-z0
-#> [1] -0.6744898
-a1 <- pnorm(z0 + (z0 - 1.96) / (1 - a * (z0 - 1.96)))
-a1
-#> [1] 0.002893193
+# Compute a 95% BCa interval for the SD of 10 brew cooldown times (minutes)
+cool <- c(4.1, 4.3, 4.5, 4.6, 4.7, 4.9, 5.1, 5.3, 5.8, 6.9)
+obs_sd <- sd(cool)
+set.seed(11)
+boot_sd <- replicate(4000, sd(sample(cool, length(cool), replace = TRUE)))
+loo_sd <- sapply(seq_along(cool), function(i) sd(cool[-i]))
+diff_loo <- mean(loo_sd) - loo_sd
+a <- sum(diff_loo^3) / (6 * sum(diff_loo^2)^1.5)
+z_alpha <- qnorm(c(0.025, 0.975))
+z0 <- qnorm(mean(boot_sd < obs_sd))
+adj_p <- pnorm(z0 + (z0 + z_alpha) / (1 - a * (z0 + z_alpha)))
+round(quantile(boot_sd, adj_p, names = FALSE), 2)
+#> [1] 0.45 1.29
 ```
 
 === step === concept
-::prose-only the sources are text, not a visual
 ## References
 
-- [Better Bootstrap Confidence Intervals](https://doi.org/10.1080/01621459.1987.10478410) - Efron (1987), Journal of the American Statistical Association 82(397), 171-185. Introduces the bias-correction term z0 and the acceleration term a that you computed by hand.
-- [An Introduction to the Bootstrap](https://doi.org/10.1201/9780429246593) - Efron and Tibshirani (1993), Chapman and Hall/CRC. Works through the BCa interval end to end, with the same jackknife-based acceleration term used here.
-- [Bootstrap Confidence Intervals](https://doi.org/10.1214/ss/1032280214) - DiCiccio and Efron (1996), Statistical Science 11(3), 189-228. Compares BCa against other bootstrap interval methods, including the plain percentile interval.
-- [Bootstrap Methods and Their Application](https://statwww.epfl.ch/davison/BMA) - Davison and Hinkley (1997), Cambridge University Press. Develops the repeated-sampling coverage framework behind the simulation above.
+::prose-only the sources are text, not a visual
+
+- Efron, B. (1987). [Better Bootstrap Confidence Intervals](https://doi.org/10.1080/01621459.1987.10478410). *Journal of the American Statistical Association*, 82(397), 171-185.
+- DiCiccio, T. J., & Efron, B. (1996). [Bootstrap Confidence Intervals](https://doi.org/10.1214/ss/1032280214). *Statistical Science*, 11(3), 189-228.
+- R `boot` package documentation: [boot.ci() reference manual](https://stat.ethz.ch/R-manual/R-devel/Rpackage/boot/html/boot.ci.html).
+- CRAN package page: [boot package for bootstrap functions](https://cran.r-project.org/package=boot).
 
 === step === complete
-## What two bootstrap intervals from the same resamples teach
+## You Can Compare and Build BCa Intervals
 
-One claim out of twelve, $1850, drove every difference you saw. It skewed `boot_means` to the right, left the bias-correction term z0 near zero because just over half of the resampled means still fell below the original average, and dominated the acceleration term a through one leave-one-out mean of 206.8182 when dropped. Together, those two corrections shifted the BCa interval ($203.05 to $890.59) well past the plain percentile interval ($199.75 to $623.00), mainly by reaching further into the right tail.
+You saw how a plain percentile interval cuts straight through a biased, skewed bootstrap distribution and flips a decision on 12 espresso shots.
 
-The coverage simulation showed the limits of both methods. At a sample size of 10, neither method came close to its 95% claim, landing at 54.9% for percentile and 52.9% for BCa. The corrections paid off once the sample grew to 40, where BCa closed the gap and the plain percentile interval still fell short.
-
-Next, you will take the leave-one-out calculation you built here for the acceleration term and use the jackknife as a standalone method in its own right.
+You built both BCa knobs (`z0` and `a`) in R, shifted the cutoffs from `[0.025, 0.975]` to `[0.120, 0.999]`, and checked coverage by simulation.

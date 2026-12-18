@@ -1,7 +1,7 @@
 ---
 title: "Estimation and the Bootstrap Lesson 4: Fisher Information and the Cramer-Rao Bound"
-description: "Compute Fisher information for a Bernoulli rate two ways, a numeric second derivative and its closed form, then check the Cramer-Rao bound by simulation."
-keywords: "Fisher information, Cramer-Rao bound, log-likelihood, maximum likelihood estimation, standard error, unbiased estimator, R"
+description: "Measure log-likelihood curvature as Fisher information in R and verify the Cramer-Rao lower bound for unbiased estimators by simulation."
+keywords: "fisher information, cramer-rao lower bound, log-likelihood curvature, second derivative, finite difference, binomial variance floor, r simulation"
 mathjax: false
 webr: true
 curriculum_id: "4.20.4"
@@ -15,323 +15,438 @@ course_next: "Two-Bootstrap-Intervals-and-When-They-Differ.html"
 course_prev: "Matching-Moments-to-Estimate-a-Parameter.html"
 lesson_access: "pro"
 catalog_blurb: "Learn to read a likelihood curve's sharpness as Fisher information, and its floor."
+target_minutes: "6"
 ---
 {% raw %}
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="6" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Fisher Information and the Cramer-Rao Bound</h2>
 
-<p>Today let's work out exactly how much one sample tells you about the number you are trying to estimate.</p>
+<img src="www/lesson-scenes/How-Much-Information-a-Sample-Carries.svg" alt="Flat vector illustration of a terracotta nursery seed tray with ten soil cells, three green sprouts, a wooden plant marker, and four loose seeds" class="lesson-scene-img">
 
-<p>A hospital tries a new treatment on patients who either respond to it or do not. Forty patients take it, and 12 of them respond, an observed rate of 0.3. Call the treatment's true response rate p, the number you do not know and are trying to pin down.</p>
+<p>A nursery tests heirloom tomato seeds in trays. In a small tray, 3 of 10 seeds sprout.</p>
 
-<p>Some candidate values of p explain that sample better than others. Give each one a score for how well it explains the 12 responses you actually saw, called its likelihood, and plot that score for every p from near 0 to near 1. The curve below is that plot. It peaks right at 0.3, because 0.3 is the value that explains the data best.</p>
-<div class="lesson-widget" data-widget-type="likelihood-curve" data-widget-config='{"model":"bern","n":40}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>The picture uses a coin instead of patients, held at the same 30% rate. Its label talks about flips rather than responses, but the curve has exactly the shape the trial would give, since both have the same ratio. Look at how fast the curve drops as you move left or right of the peak. That drop can be sharp or shallow, and you can put a number on how sharp it is.</p>
-</section>
+<p>In a larger tray, 12 of 40 seeds sprout. Both trays give the exact same estimate: a 30% germination rate (<code>p = 0.30</code>).</p>
 
-<section class="lesson-step" data-step="2" data-step-type="widget">
-<h2>A bigger sample sharpens the curve and shrinks the standard error</h2>
-
-<p>Here is the same widget again, and this time the sample-size slider is yours to move. It still runs on a coin held at exactly 30%, the same rate as the hospital's trial. So at 40 flips you are looking at the trial's own 12-of-40 shape, only with a coin label instead of a patient one.</p>
-<div class="lesson-widget" data-widget-type="likelihood-curve" data-widget-config='{"model":"bern","n":40}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Move the slider from 40 up to 160 and watch both the peak and the curve around it.</p>
-
-<p>The peak stays put. It sits at 0.3 at every sample size, because the rate behind the data never changes. All that changes is how much data you have.</p>
-
-<p>The curve around it does change. At 40, the readout below the picture puts the standard error, which is how much the estimate would typically wobble if you reran the trial, at 0.0725. Slide up to 160 and that readout drops to 0.0362, less than half. The curve narrows to match, so at 160 even values a little away from 0.3 score far worse than they did at 40.</p>
-
-<p>So here the bigger sample leaves the estimate where it was, since the rate was always 0.3. What it gives you is a sharper curve, and the smaller standard error that comes with it.</p>
-</section>
-
-<section class="lesson-step" data-step="3" data-step-type="concept">
-<h2>Fisher information: the curve's own curvature, numeric and closed form</h2>
-
-<p>The sharpness you just watched change is called Fisher information. To measure it, take the log of the likelihood score, which gives you the log-likelihood. Taking a log never moves where a curve peaks, but it turns a product of many small probabilities into a sum, and a sum is far easier to differentiate. Fisher information is defined as the negative of the log-likelihood's second derivative, measured right at the peak. A sharp peak falls away fast, so its second derivative is a large negative number, and the information, being the negative of that, is a large positive one. A flat peak falls away slowly, so the information stays small.</p>
-
-<p>Compute it directly, starting with the hospital's own sample of 40 patients and 12 responses.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># The clinical trial: 12 of 40 patients responded, an observed rate of 0.3
-n &lt;- 40
-k &lt;- 12
-p_hat &lt;- k / n
-p_hat
-#&gt; [1] 0.3
-
-# The log-likelihood for a Bernoulli rate p, given this exact data
-loglik &lt;- function(p) k * log(p) + (n - k) * log(1 - p)</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>A second derivative is the rate at which a slope changes, and that is what makes a peak sharp or flat. You can approximate it with a finite difference: nudge p_hat a tiny step in each direction and see how fast the slope of the log-likelihood is changing there.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Approximate the second derivative at the peak with a finite difference
-h &lt;- 1e-4
-d2_num &lt;- (loglik(p_hat + h) - 2 * loglik(p_hat) + loglik(p_hat - h)) / h^2
-info_numeric &lt;- -d2_num
-info_numeric
-#&gt; [1] 190.4762</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>A finite difference only gives an approximation. R can also differentiate the log-likelihood exactly, by doing it symbolically with <code>D()</code>. You give <code>D()</code> an unevaluated expression and a variable name, and it returns the derivative with respect to that variable as another expression, which you can then evaluate at any point.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Differentiate the same log-likelihood symbolically, twice, with D()
-ll_expr &lt;- quote(k * log(p) + (n - k) * log(1 - p))
-d1 &lt;- D(ll_expr, &quot;p&quot;)
-d1
-#&gt; k * (1/p) - (n - k) * (1/(1 - p))
-
-d2 &lt;- D(d1, &quot;p&quot;)
-d2
-#&gt; -(k * (1/p^2) + (n - k) * (1/(1 - p)^2))
-
-info_closed_form &lt;- -eval(d2, list(p = p_hat, n = n, k = k))
-info_closed_form
-#&gt; [1] 190.4762</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The finite difference and the exact symbolic derivative give the identical number, 190.4762. For a Bernoulli rate, that second derivative always simplifies to one plain formula: n divided by p times (1 minus p).</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># The same number falls out of a plain closed-form formula
-info40 &lt;- n / (p_hat * (1 - p_hat))
-info40
-#&gt; [1] 190.4762</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>So the finite difference, the symbolic derivative and the closed-form formula all land on 190.4762, the Fisher information in the hospital's 40-patient sample. Now run the same closed form on a 160-patient version of the same trial, where 48 of 160 patients respond, still 30%.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># The same closed form at 160 patients: 48 of 160 responded, still 30%
-n2 &lt;- 160
-k2 &lt;- 48
-p_hat2 &lt;- k2 / n2
-info160 &lt;- n2 / (p_hat2 * (1 - p_hat2))
-info160
-#&gt; [1] 761.9048
-
-info160 / info40
-#&gt; [1] 4</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Four times the patients gave exactly four times the Fisher information, 761.9048 against 190.4762. That is the algebra behind the much sharper curve you saw at 160 on the slider: the formula says sample size and information scale together, one for one.</p>
-</section>
-
-<section class="lesson-step" data-step="4" data-step-type="quiz" data-gate="1">
-<h2>Quick check: what made the curve sharper</h2>
-<section class="exercise" data-exercise-id="How-Much-Information-a-Sample-Carries-step4" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The 160-patient curve is sharper because 160 patients happens to carry a different, more favorable true response rate than the 40-patient trial.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The 160-patient curve is sharper because its Fisher information is larger: n divided by p times (1 minus p) gives 761.9048 at 160 patients against 190.4762 at 40, with the rate held fixed at 0.3 throughout.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">The two curves carry about the same information, since the finite-difference second derivative and the closed-form formula only ever agree approximately, never exactly.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">The 40-patient curve is actually sharper, because fewer patients leaves fewer candidate values of p to rule out, which the formula reads as more information.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. Only n changed while the rate stayed put, and the formula has information scaling directly with n, so four times the patients gave exactly four times the information.</div><div class="lesson-qfb lesson-qfb-no">The finite difference, the exact symbolic derivative and the closed-form formula did not merely come close to one another. They landed on the identical number at each sample size, 190.4762 at 40 patients and 761.9048 at 160. The rate stayed at 0.3 in both samples, so only the sample size changed. For a Bernoulli rate, Fisher information is n divided by p times (1 minus p), so at the same p a larger n always means more information, never less.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="5" data-step-type="concept">
-<h2>The Cramer-Rao bound: a floor no unbiased estimator can get under</h2>
-
-<p>Fisher information also sets a limit on how precisely you can ever hope to estimate p from a sample of that size, whichever unbiased method you use. The limit is called the Cramer-Rao bound, and it says that no unbiased estimator of p can have a variance smaller than 1 divided by the Fisher information.</p>
-
-<p>Try it on the two sample sizes you already have.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># The Cramer-Rao bound: 1 over the Fisher information, and its square root
-crlb40 &lt;- 1 / info40
-se40 &lt;- sqrt(crlb40)
-cat(&quot;crlb40:&quot;, crlb40, &quot; se40:&quot;, round(se40, 4), &quot;\n&quot;)
-#&gt; crlb40: 0.00525  se40: 0.0725 
-
-crlb160 &lt;- 1 / info160
-se160 &lt;- sqrt(crlb160)
-cat(&quot;crlb160:&quot;, crlb160, &quot; se160:&quot;, round(se160, 4), &quot;\n&quot;)
-#&gt; crlb160: 0.0013125  se160: 0.0362 </div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Both standard errors match what the widget showed you on the slider, 0.0725 at 40 patients and 0.0362 at 160. The widget below, now set to 160, is one more check.</p>
-<div class="lesson-widget" data-widget-type="likelihood-curve" data-widget-config='{"model":"bern","n":160}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>It runs on the same built-in 30% coin as before, and its readout puts the standard error at 0.0362, exactly se160 above. The bound itself is a property of the sample size and the rate, fixed before you ever choose an estimator, and it tells you what no unbiased method can beat. Whether a particular estimator actually reaches that floor is a separate question.</p>
-</section>
-
-<section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>Does the sample proportion reach the Cramer-Rao bound? A sweep across sample sizes</h2>
-
-<p>The ordinary sample proportion, responses divided by patients, is an unbiased estimator of p. The Cramer-Rao bound gives the smallest variance any unbiased estimator of p could have. Those are two different claims, and nothing so far has shown that the sample proportion actually reaches that floor. It could be sitting somewhere above it.</p>
-
-<p>You can check this by simulation. Take eight sample sizes, from 10 patients up to 300, and simulate 50,000 trials of each size at the true rate 0.3. Compute the variance of the sample proportion across those 50,000 repeats, then set it beside the Cramer-Rao bound for the same size, p times (1 minus p) divided by n.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Eight sample sizes, each simulated 50,000 times at the true rate 0.3
-n_sweep &lt;- c(10, 20, 30, 50, 80, 120, 200, 300)
-set.seed(42)
-sim_var &lt;- sapply(n_sweep, function(sz) var(rbinom(50000, sz, 0.3) / sz))
-crlb_sweep &lt;- 0.3 * 0.7 / n_sweep
-
-data.frame(n = n_sweep, simulated_variance = round(sim_var, 6), crlb = round(crlb_sweep, 6))
-#&gt;     n simulated_variance     crlb
-#&gt; 1  10           0.021369 0.021000
-#&gt; 2  20           0.010487 0.010500
-#&gt; 3  30           0.007041 0.007000
-#&gt; 4  50           0.004202 0.004200
-#&gt; 5  80           0.002640 0.002625
-#&gt; 6 120           0.001746 0.001750
-#&gt; 7 200           0.001057 0.001050
-#&gt; 8 300           0.000693 0.000700</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Read across each row and the two columns are, within rounding, the same number: 0.021369 against 0.021 at 10 patients, 0.004202 against 0.0042 at 50, 0.000693 against 0.0007 at 300. To see it as one picture instead of eight separate comparisons, plot both series on the same axes.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Plot the simulated variance against the Cramer-Rao bound, same axes
-plot(n_sweep, sim_var, type = &quot;b&quot;, pch = 16, col = &quot;steelblue&quot;,
-     xlab = &quot;sample size&quot;, ylab = &quot;variance of the sample proportion&quot;,
-     main = &quot;Simulated variance vs the Cramer-Rao bound&quot;)
-lines(n_sweep, crlb_sweep, type = &quot;b&quot;, pch = 1, col = &quot;firebrick&quot;, lty = 2)
-legend(&quot;topright&quot;, legend = c(&quot;simulated variance&quot;, &quot;Cramer-Rao bound&quot;),
-       col = c(&quot;steelblue&quot;, &quot;firebrick&quot;), pch = c(16, 1), lty = c(1, 2))</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>At every single sample size the two lines sit on top of each other, so this is more than a close match on average across many sizes. The sample proportion is unbiased, and it also reaches the Cramer-Rao bound exactly, at every sample size this sweep tried.</p>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="tryit" data-gate="1">
-<h2>Your turn: information and its floor for a new trial</h2>
-
-<p>A second hospital runs the same kind of trial on a different drug, with 80 patients and a 25% response rate. Neither the Fisher information nor the Cramer-Rao bound for this trial has been computed yet.</p>
-
-<p>Use the same two formulas as before. Fisher information for a Bernoulli rate is n divided by p times (1 minus p). The Cramer-Rao bound it sets is 1 divided by that information.</p>
-<section class="exercise" data-exercise-id="How-Much-Information-a-Sample-Carries-step7" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="(?=[\s\S]*info3\s*&lt;-\s*n3\s*/\s*[(]p3\s*\*\s*[(]1\s*-\s*p3[)][)])(?=[\s\S]*crlb3\s*&lt;-\s*1\s*/\s*info3)"><textarea class="lesson-tryit-input" spellcheck="false"># A second trial: 80 patients, a 25% response rate
-n3 &lt;- 80
-p3 &lt;- 0.25
-
-# Compute the Fisher information, then the Cramer-Rao bound it sets
-# Two lines. Press Check when you have them.</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: info3 is 426.6667 and crlb3 is 0.00234375. The same two formulas that handled the 40 and 160-patient trials work for any Bernoulli rate and sample size, so you needed nothing new.</span><span class="lesson-tryit-fb lesson-tryit-no">Use the same two formulas as before: info3 <- n3 / (p3 * (1 - p3)), then crlb3 <- 1 / info3.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Fisher information and the Cramer-Rao bound it sets, for the new trial
-info3 &lt;- n3 / (p3 * (1 - p3))
-crlb3 &lt;- 1 / info3
-round(info3, 4)
-#&gt; [1] 426.6667
-round(crlb3, 8)
-#&gt; [1] 0.00234375</code></pre></details></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
-<h2>Quick check: what reaching the bound actually means</h2>
-<section class="exercise" data-exercise-id="How-Much-Information-a-Sample-Carries-step8" data-grade-mode="self-check" data-difficulty="advanced">
-<div class="lesson-quiz" data-correct="3"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Every unbiased estimator reaches the Cramer-Rao bound automatically, so the simulation in the last step only confirmed something already guaranteed.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">A bigger sample eventually drives the Cramer-Rao bound itself down to zero, so at a large enough sample size any estimator would appear to reach it.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">The sample proportion's simulated variance matching the bound at every sample size shows that this particular estimator, for this particular model, is as precise as any unbiased estimator of p can possibly be. That is a property of the sample proportion, not something every unbiased estimator gets for free.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Reaching the bound and having no bias are two names for the same property, so confirming one in the simulation also confirmed the other.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Yes. Being unbiased only gets an estimator a place at or above the floor. Reaching the floor exactly, as the sample proportion did at every size in the sweep, is a separate and stronger fact, and it had to be checked rather than assumed.</div><div class="lesson-qfb lesson-qfb-no">Unbiasedness and reaching the Cramer-Rao bound are two different claims. An estimator can be unbiased and still sit above the floor, with a variance larger than the bound. The simulation checked the stronger, separate claim: the variance of the sample proportion matched the bound exactly at every one of the eight sample sizes tried, which says more than that it carried no bias.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="9" data-step-type="concept">
-<h2>References</h2>
+<p>Yet nobody trusts 10 seeds as much as 40. How do you put a single number on how tightly a sample pins down <code>p</code>, and what is the smallest error bar any unbiased estimator can ever reach?</p>
 
 <ul>
 
-<li>Fisher, R. A. (1922). "On the Mathematical Foundations of Theoretical Statistics." <em>Philosophical Transactions of the Royal Society A</em>, 222, 309-368. The paper that introduced Fisher information.</li>
+<li>Read a log-likelihood curve's sharpness as <strong>Fisher information</strong>, computed two ways in R.</li>
 
-<li>Rao, C. R. (1945). "Information and the accuracy attainable in the estimation of statistical parameters." <em>Bulletin of the Calcutta Mathematical Society</em>, 37, 81-91. The Rao half of the Cramer-Rao bound.</li>
-
-<li>Cramer, H. (1946). <em>Mathematical Methods of Statistics</em>. Princeton University Press. The Cramer half of the name.</li>
-
-<li><a href="https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036">Casella, G. and Berger, R. L., <em>Statistical Inference</em> (2nd ed., Duxbury/Chapman and Hall)</a>, the chapter on Fisher information, the information inequality, and efficient estimators.</li>
-
-<li><a href="https://doi.org/10.1007/978-0-387-21736-9">Wasserman, L., <em>All of Statistics</em> (Springer, 2004), the chapter on Fisher information and asymptotic efficiency</a></li>
-
-<li><a href="https://en.wikipedia.org/wiki/Fisher_information">Wikipedia, "Fisher information"</a>, the general definition and its role in the Cramer-Rao bound.</li>
-
-<li>[R documentation for <code>D()</code> (stats package)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/deriv.html), the symbolic differentiation function that gave you Fisher information exactly.</li>
+<li>Verify the <strong>Cramer-Rao lower bound</strong> by testing three unbiased estimators in simulation.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="10" data-step-type="complete">
-<h2>What Fisher information guarantees, and what it does not</h2>
+<section class="lesson-step" data-step="2" data-step-type="concept">
+<h2>Same Estimate, Different Evidence</h2>
 
-<p>The hospital's 40-patient trial carried a Fisher information of 190.4762. The 160-patient version carried 761.9048, four times as much for four times the patients. Each number set a floor on how precisely any unbiased method could ever pin down the true response rate from a sample of that size: a variance no smaller than 0.00525 at 40 patients, and no smaller than 0.0013125 at 160.</p>
+<p>Suppose a nursery runs three seed trials, all landing on a 30% sprout rate:</p>
 
-<p>The sample proportion reached both floors exactly, confirmed by simulation rather than assumed from the formula. That result belongs to this particular estimator on this particular model. It does not carry over automatically to every parameter or every estimator you will meet elsewhere, so whether a method reaches its own Cramer-Rao bound is always worth checking on its own terms, as you did here.</p>
+<ul>
 
-<p>Next you will move from a floor on precision to two different ways of building an interval from a bootstrap, and find out exactly when they stop agreeing.</p>
+<li>Small tray: <code>n = 10</code> seeds, <code>k = 3</code> sprouts.</li>
+
+<li>Medium tray: <code>n = 40</code> seeds, <code>k = 12</code> sprouts.</li>
+
+<li>Bench trial: <code>n = 160</code> seeds, <code>k = 48</code> sprouts.</li>
+
+</ul>
+
+<p>Plot all three log-likelihood curves on one shared scale, each shifted so its peak sits at zero. Every peak marks <code>p = 0.30</code>, yet the curves bend away at wildly different speeds.</p>
+
+<img src="www/lesson-diagrams/How-Much-Information-a-Sample-Carries/peak-curvature.svg" alt="Three binomial log-likelihood curves centered at p = 0.30 on a shared axis, showing much steeper drops at p = 0.40 as n increases from 10 to 40 to 160" class="lesson-diagram">
+
+<p>Test a competing guess, <code>p = 0.40</code>, in R using <code>dbinom(..., log = TRUE)</code>. The bigger the sample, the harder the curve rejects <code>0.40</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Log-likelihood drop when shifting from 0.30 to 0.40 across three tray sizes
+ll_drop &lt;- function(n, k, p_alt = 0.40) {
+  dbinom(k, n, p_alt, log = TRUE) - dbinom(k, n, k / n, log = TRUE)
+}
+drops &lt;- c(n10 = ll_drop(10, 3), n40 = ll_drop(40, 12), n160 = ll_drop(160, 48))
+round(drops, 2)
+#&gt;   n10   n40  n160
+#&gt; -0.22 -0.86 -3.46</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>At <code>p = 0.40</code>, the drop grows from <code>-0.22</code> (<code>n = 10</code>) to <code>-0.86</code> (<code>n = 40</code>) to <code>-3.46</code> (<code>n = 160</code>). Before rounding, each 4x increase in seed count produces a 4x deeper log-likelihood penalty.</p>
+</section>
+
+<section class="lesson-step" data-step="3" data-step-type="quiz" data-gate="1">
+<h2>Predict the Drop at 320 Seeds</h2>
+
+<p>A fourth bench trial plants <code>n = 320</code> seeds and sees <code>k = 96</code> sprouts (still 30%). Remember the drops you just saw: <code>-0.22</code> at <code>n = 10</code>, <code>-0.86</code> at <code>n = 40</code>, and <code>-3.46</code> at <code>n = 160</code>.</p>
+<section class="exercise" data-exercise-id="How-Much-Information-a-Sample-Carries-step3" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Compare <code>-0.86</code> at <code>n = 40</code> with <code>-3.46</code> at <code>n = 160</code>: <code>4 * -0.86</code> is <code>-3.44</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Now double <code>n</code> once more, from 160 to 320.</div></div></div><pre class="lesson-predict-code"><code>ll_drop(320, 96, p_alt = 0.40)</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">About -4.89 (1.41 times deeper, scaling with the square root of n)</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">About -6.91 (2 times deeper, scaling linearly with n)</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">About -13.82 (4 times deeper, scaling with n squared)</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">About -3.46 (unchanged because the rate is still 0.30)</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. Doubling n from 160 to 320 doubles the log-likelihood drop, from -3.46 to -6.91 (exact doubling before rounding). Information adds linearly with every extra seed.</div><div class="lesson-qfb lesson-qfb-no">Look at the jump from n = 40 (-0.86) to n = 160 (-3.46). Multiplying n by 4 multiplied the drop by 4.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="4" data-step-type="concept">
+<h2>Curvature Measures Sharpness</h2>
+
+<p>Checking <code>p = 0.40</code> worked, yet <code>0.40</code> was arbitrary. Instead, measure bending right at the peak.</p>
+
+<p>At the peak, the slope (first derivative) is zero for every tray size. Because the curve bends downward, its second derivative is negative; flipping the sign gives <strong>Fisher information</strong>, written <code>I(p)</code>.</p>
+
+<p>Let <code>p_hat = k / n</code> be the sample estimate (<code>0.30</code>) and <code>ll(p)</code> be the binomial log-likelihood at <code>p</code>. Stepping left and right by a tiny nudge <code>h = 1e-4</code> gives:</p>
+
+<ul>
+
+<li>Right slope: <code>(ll(p_hat + h) - ll(p_hat)) / h</code>.</li>
+
+<li>Left slope: <code>(ll(p_hat) - ll(p_hat - h)) / h</code>.</li>
+
+<li>Negative slope-change rate: <code>-(ll(p_hat + h) - 2 * ll(p_hat) + ll(p_hat - h)) / h^2</code>.</li>
+
+</ul>
+
+<p>The code checks <code>slope</code> with the symmetric two-sided difference <code>(ll(p_hat + h) - ll(p_hat - h)) / (2 * h)</code>, plus <code>info_num</code>, at <code>p_hat = 0.30</code> (<code>n = 40</code>, <code>k = 12</code>).</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Numeric slope and negative curvature at the peak for n = 40, k = 12
+n &lt;- 40
+k &lt;- 12
+p_hat &lt;- k / n
+h &lt;- 1e-4
+ll &lt;- function(p) dbinom(k, n, p, log = TRUE)
+slope &lt;- (ll(p_hat + h) - ll(p_hat - h)) / (2 * h)
+info_num &lt;- -(ll(p_hat + h) - 2 * ll(p_hat) + ll(p_hat - h)) / h^2
+round(c(slope = slope, info_num = info_num), 2)
+#&gt;    slope info_num
+#&gt;     0.00   190.48</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Here <code>slope = 0.00</code> confirms the peak is flat, and <code>info_num = 190.48</code> is the 40-seed tray's sharpness score.</p>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>The Exact Binomial Formula</h2>
+
+<p>You do not always need finite differences. Start with the binomial log-likelihood:</p>
+
+<p><code>ll(p) = log(choose(n, k)) + k * log(p) + (n - k) * log(1 - p)</code></p>
+
+<p>Here <code>log(choose(n, k))</code> is a constant counting factor that drops out when differentiating with respect to <code>p</code>. Taking the negative second derivative gives:</p>
+
+<p><code>-ll&#x27;&#x27;(p) = k / p^2 + (n - k) / (1 - p)^2</code></p>
+
+<p>That formula leads to two closely linked versions of <strong>Fisher information</strong>:</p>
+
+<ul>
+
+<li><strong>Observed information</strong> plugs <code>k = n * p_hat</code> into <code>-ll&#x27;&#x27;(p)</code> at your sample estimate <code>p_hat</code>.</li>
+
+<li><strong>Expected Fisher information</strong> replaces <code>k</code> with the expected sprout count <code>E[k] = n * p</code> at the true <code>p</code>.</li>
+
+</ul>
+
+<p>Both simplify to <code>I(p) = n / (p * (1 - p))</code>. Plug in our 40-seed tray at <code>p = 0.30</code>: <code>40 / (0.30 * 0.70) = 190.5</code>, matching <code>190.48</code> from finite differences.</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="concept">
+<h2>Why the Rate p Changes Information</h2>
+
+<p>Why does <code>p * (1 - p)</code> sit in the denominator? Compare three true rates across 40 seeds below, where <code>paste0()</code> joins <code>&quot;p=&quot;</code> onto each value for clean labels.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Exact binomial Fisher information across three true rates at n = 40
+n &lt;- 40
+p_vals &lt;- c(0.1, 0.3, 0.5)
+info_exact &lt;- n / (p_vals * (1 - p_vals))
+names(info_exact) &lt;- paste0(&quot;p=&quot;, p_vals)
+round(info_exact, 1)
+#&gt; p=0.1 p=0.3 p=0.5
+#&gt; 444.4 190.5 160.0</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>At <code>p = 0.50</code>, outcomes are hardest to predict (<code>p * (1 - p) = 0.25</code>), giving the lowest information (<code>160.0</code>). Our tray at <code>p = 0.30</code> scores <code>190.5</code>, while rare sprouts at <code>p = 0.10</code> jump to <code>444.4</code>.</p>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="quiz" data-gate="1">
+<h2>Match Each Idea to Its Meaning</h2>
+
+<p>Connect each piece from the binomial log-likelihood curve to what it tells you.</p>
+<section class="exercise" data-exercise-id="How-Much-Information-a-Sample-Carries-step7" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each term on the left to its meaning on the right:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The first derivative flattens out at the very top of every smooth peak.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Dividing <code>n</code> by a smaller <code>p * (1 - p)</code> makes <code>I(p)</code> larger.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>Slope at the peak</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>Negative second derivative</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>p = 0.50 at fixed n</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>p = 0.10 at fixed n</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Zero for every sample size</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Positive sharpness, called Fisher information</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Lowest information per observation</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>Highest information of the three (at fixed n)</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Every pair matches. A flat slope finds the peak, negative curvature scores its sharpness, and rates near 0 or 1 carry more information per trial than 0.50.</div><div class="lesson-qfb lesson-qfb-no">Check the signs and the denominator p * (1 - p): it is largest at p = 0.50, making I(p) smallest there.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="widget">
+<h2>Explore Curvature as Sample Size Grows</h2>
+
+<p>The interactive curve below plots coin flips with the same 3-in-10 rate (<code>p = 0.30</code>) as our seed trays. Every number matches the binomial formulas you just ran.</p>
+
+<p>Drag sample size <code>n</code> from 10 to 320 and read <strong>observed information</strong> and <strong>standard error</strong> (<code>1 / sqrt(I)</code>, previewing the floor formalized two slides ahead).</p>
+
+<p>The horizontal axis auto-zooms to frame up to ~4 standard errors on each side of <code>0.30</code>, clipped above <code>0</code> on the left for small <code>n</code>.</p>
+
+<p>Watch the <strong>x-axis tick labels pull closer together</strong>, information double when <code>n</code> doubles, and the dashed parabola (a symmetric quadratic curve matching the peak's sharpness) merge onto the solid curve.</p>
+<div class="lesson-widget" data-widget-type="likelihood-curve" data-widget-config='{"model":"bern","n":40}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="quiz" data-gate="1">
+<h2>Complete the Information Rule</h2>
+
+<p>Lock in the three rules connecting the curve, sample size, and standard error.</p>
+<section class="exercise" data-exercise-id="How-Much-Information-a-Sample-Carries-step9" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> What happens to the observed information readout when you slide <code>n</code> from 40 to 80?</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Notice how the widget computes <code>standard error</code> directly from <code>observed information</code>.</div></div></div><div class="lesson-fill-sent">At the peak of a log-likelihood curve, the slope is <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="zero">___</button>. Doubling n <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="doubles">___</button> Fisher information, and taking one over the square root of I(p) gives the <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="standard error">___</button>.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="zero">zero</button><button type="button" class="lesson-chip" data-chip="1" data-val="doubles">doubles</button><button type="button" class="lesson-chip" data-chip="2" data-val="standard error">standard error</button><button type="button" class="lesson-chip" data-chip="3" data-val="negative">negative</button><button type="button" class="lesson-chip" data-chip="4" data-val="quadruples">quadruples</button><button type="button" class="lesson-chip" data-chip="5" data-val="bias">bias</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exact match. Zero slope marks the peak, information grows linearly with n, and 1 / sqrt(I(p)) translates curvature into standard error.</div><div class="lesson-qfb lesson-qfb-no">Check each slot: the curve is flat at its peak, each extra seed adds equal curvature, and SE shrinks with 1 / sqrt(I).</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="concept">
+<h2>The Variance Floor: Cramer-Rao Lower Bound</h2>
+
+<p>Now ask the natural payoff question: if Fisher information measures how sharply data pin down <code>p</code>, what is the tightest variance <strong>any unbiased estimator</strong> can achieve?</p>
+
+<p>For smooth models whose possible outcomes do not shift with <code>p</code>, the <strong>Cramer-Rao lower bound (CRLB)</strong> sets an unbeatable floor:</p>
+
+<ul>
+
+<li>Variance floor: <code>Var(T) &gt;= 1 / I(p)</code></li>
+
+<li>Standard error floor: <code>SE(T) &gt;= 1 / sqrt(I(p))</code></li>
+
+</ul>
+
+<p>Here <code>T</code> is any unbiased estimator of <code>p</code>, meaning its long-run average equals <code>p</code>.</p>
+
+<p>Plugging in <code>I(p) = n / (p * (1 - p))</code> flips the fraction into the classic proportion variance formula: <code>p * (1 - p) / n</code>.</p>
+
+<p>Verify the numbers for <code>n = 40</code> and <code>p = 0.30</code>. They match the <code>0.0725</code> standard error shown in the interactive curve.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Cramer-Rao variance floor and minimum standard error for n = 40, p = 0.30
+n &lt;- 40
+p &lt;- 0.30
+info &lt;- n / (p * (1 - p))
+crlb &lt;- 1 / info
+c(info = round(info, 1), crlb = round(crlb, 5), min_se = round(sqrt(crlb), 4))
+#&gt;      info      crlb    min_se
+#&gt; 190.50000   0.00525   0.07250</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>For the 40-seed tray, Fisher information is <code>190.5</code>, locking the smallest possible variance at <code>crlb = 0.00525</code>. Its square root gives <code>min_se = 0.0725</code>, a standard error floor of roughly 7.3 percentage points.</p>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>Three Unbiased Estimators on Trial</h2>
+
+<p>So far we tracked the total sprout count <code>k</code>. To test uneven weights, switch to 40 individual <code>0/1</code> seeds (<code>size = 1</code>), where <code>1</code> means sprouted.</p>
+
+<p>Compare three unbiased ways to estimate <code>p = 0.30</code> from the same 40 seeds:</p>
+
+<ul>
+
+<li>**Full proportion (<code>full</code>):** equal weight (<code>1/40</code>) on all 40 seeds.</li>
+
+<li>**Uneven weights (<code>weighted</code>):** weights the first 20 seeds three times as heavily as the last 20.</li>
+
+<li>**Half tray (<code>half</code>):** averages only the first 20 seeds, ignoring the rest.</li>
+
+</ul>
+
+<p>Normalizing <code>w &lt;- w / sum(w)</code> keeps <code>weighted</code> unbiased because the weights sum to <code>1</code>. For independent seeds, multiplying a seed by weight <code>w</code> multiplies its variance by <code>w^2</code>, so <code>Var(sum(w * x)) = sum(w^2) * p * (1 - p)</code>.</p>
+
+<p>Equal weights give <code>40 * (1/40)^2 = 1/40 = 0.025</code>, while uneven <code>3:1</code> weights give <code>20 * (3/80)^2 + 20 * (1/80)^2 = 1/32 = 0.03125</code>, a <code>1.25x</code> variance jump.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Verify normalized weights and exact theoretical variances for n = 40, p = 0.30
+n &lt;- 40
+p &lt;- 0.30
+w &lt;- c(rep(3, 20), rep(1, 20))
+w &lt;- w / sum(w)
+crlb &lt;- p * (1 - p) / n
+exact_var &lt;- c(full = crlb, weighted = sum(w^2) * p * (1 - p), half = p * (1 - p) / 20)
+round(c(sum_w = sum(w), sum_w2 = sum(w^2), exact_var), 5)
+#&gt;    sum_w   sum_w2     full weighted     half
+#&gt;  1.00000  0.03125  0.00525  0.00656  0.01050</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>All weights sum to <code>1.00000</code>, keeping <code>weighted</code> unbiased, while <code>sum_w2 = 0.03125</code> pushes its exact variance to <code>0.00656</code> (25% above <code>0.00525</code>). Using only 20 seeds doubles the floor to <code>0.01050</code>.</p>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>Verify the Floor in 10,000 Trials</h2>
+
+<p>Now test those theoretical numbers against 10,000 simulated 40-seed trays (<code>p = 0.30</code>).</p>
+
+<img src="www/lesson-diagrams/How-Much-Information-a-Sample-Carries/crlb-floor.svg" alt="Horizontal bar chart comparing exact and simulated variances of three unbiased estimators against the Cramer-Rao lower bound wall at 0.00525 for n = 40 and p = 0.30" class="lesson-diagram">
+
+<p>In the code below, <code>sum(w * x)</code> computes the weighted average, <code>rowMeans(sims)</code> averages each row, and <code>apply(sims, 1, var)</code> takes variance across each row (margin <code>1</code>) of the 3-by-10,000 matrix.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Simulate 10,000 trays of 40 individual 0/1 seeds (p = 0.30)
+set.seed(42)
+n &lt;- 40
+p &lt;- 0.30
+w &lt;- c(rep(3, 20), rep(1, 20))
+w &lt;- w / sum(w)
+sims &lt;- replicate(10000, {
+  x &lt;- rbinom(n, size = 1, prob = p)
+  c(full = mean(x), weighted = sum(w * x), half = mean(x[1:20]))
+})
+exact_var &lt;- c(full = p * (1 - p) / n, weighted = sum(w^2) * p * (1 - p), half = p * (1 - p) / 20)
+round(rbind(mean = rowMeans(sims), sim_var = apply(sims, 1, var), exact_var = exact_var), 5)
+#&gt;              full weighted    half
+#&gt; mean      0.30045  0.30107 0.30168
+#&gt; sim_var   0.00518  0.00649 0.01036
+#&gt; exact_var 0.00525  0.00656 0.01050</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>All three <code>mean</code> values sit right near <code>0.30</code>, confirming zero bias. Simulated variances (<code>sim_var</code>) track <code>exact_var</code>: <code>full</code> (<code>0.00518</code> vs <code>0.00525</code>), <code>weighted</code> (<code>0.00649</code> vs <code>0.00656</code>), and <code>half</code> (<code>0.01036</code> vs <code>0.01050</code>).</p>
+
+<p>The tiny dip of <code>0.00518</code> below <code>0.00525</code> is just sampling noise across 10,000 runs, not a breach of the bound.</p>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="quiz" data-gate="1">
+<h2>Check What the Bound Guarantees</h2>
+
+<p>Based on the simulation and the Cramer-Rao inequality <code>Var(T) &gt;= 1 / I(p)</code>, which statements are true?</p>
+<section class="exercise" data-exercise-id="How-Much-Information-a-Sample-Carries-step13" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Compare <code>weighted</code> (<code>0.00656</code>) with <code>full</code> (<code>0.00525</code>) on the bar chart.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> If <code>I(p)</code> quadruples when <code>n</code> quadruples, what happens to <code>1 / I(p)</code>?</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">The equal-weight sample proportion reaches the exact Cramer-Rao floor <code>p * (1 - p) / n</code>.</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Any unbiased estimator that uses all 40 observations automatically hits the Cramer-Rao bound.</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Weighting the first 20 seeds 3:1 over the last 20 leaves the estimate unbiased but raises its variance above the floor.</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Quadrupling the sample size cuts the Cramer-Rao variance floor in half.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on. The sample proportion hits the exact floor p * (1 - p) / n, and tilting weights keeps an estimator unbiased while pushing its variance strictly above the bound.</div><div class="lesson-qfb lesson-qfb-no">Recheck the weighted estimator row: it used all 40 seeds, stayed unbiased, and still jumped from 0.00525 to 0.00656. Also, quadrupling n cuts the variance floor by 4, not 2.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="tryit" data-gate="1">
+<h2>Compute Information and the Floor Yourself</h2>
+
+<p>A new seed tray plants <code>n = 80</code> seeds and sees <code>k = 16</code> sprouts (<code>p_hat = 0.20</code>). Finish the starter code to assign three objects:</p>
+
+<ul>
+
+<li><code>info_num</code>: numeric negative second derivative of <code>ll</code> at <code>p_hat</code> using step <code>h</code>.</li>
+
+<li><code>info_exact</code>: closed-form binomial Fisher information at <code>p_hat</code>.</li>
+
+<li><code>crlb</code>: the Cramer-Rao lower bound from either information value.</li>
+
+</ul>
+
+<p>Run your code to confirm both information calculations agree and inspect the resulting variance floor.</p>
+<section class="exercise" data-exercise-id="How-Much-Information-a-Sample-Carries-step14" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="(?=[\s\S]*(?:^|[\n;])[ \t]*info_num[ \t]*(?:&lt;-|=(?!=))[ \t]*(?:-[ \t]*[(][ \t]*(?:(?:ll[(][ \t]*p_hat[ \t]*[+][ \t]*h[ \t]*[)][ \t]*(?:-[ \t]*2[ \t]*\*[ \t]*ll[(][ \t]*p_hat[ \t]*[)][ \t]*[+][ \t]*ll[(][ \t]*p_hat[ \t]*-[ \t]*h[ \t]*[)]|[+][ \t]*ll[(][ \t]*p_hat[ \t]*-[ \t]*h[ \t]*[)][ \t]*-[ \t]*2[ \t]*\*[ \t]*ll[(][ \t]*p_hat[ \t]*[)])|ll[(][ \t]*p_hat[ \t]*-[ \t]*h[ \t]*[)][ \t]*(?:-[ \t]*2[ \t]*\*[ \t]*ll[(][ \t]*p_hat[ \t]*[)][ \t]*[+][ \t]*ll[(][ \t]*p_hat[ \t]*[+][ \t]*h[ \t]*[)]|[+][ \t]*ll[(][ \t]*p_hat[ \t]*[+][ \t]*h[ \t]*[)][ \t]*-[ \t]*2[ \t]*\*[ \t]*ll[(][ \t]*p_hat[ \t]*[)]))|[(][ \t]*ll[(][ \t]*p_hat[ \t]*[+][ \t]*h[ \t]*[)][ \t]*-[ \t]*ll[(][ \t]*p_hat[ \t]*[)][ \t]*[)][ \t]*-[ \t]*[(][ \t]*ll[(][ \t]*p_hat[ \t]*[)][ \t]*-[ \t]*ll[(][ \t]*p_hat[ \t]*-[ \t]*h[ \t]*[)][ \t]*[)])[ \t]*[)][ \t]*/[ \t]*(?:[(][ \t]*(?:h\^2(?![0-9])|h\*\*2(?![0-9])|h[ \t]*\*[ \t]*h(?![ \t]*\*[ \t]*h|\w))[ \t]*[)]|(?:h\^2(?![0-9])|h\*\*2(?![0-9])|h[ \t]*\*[ \t]*h(?![ \t]*\*[ \t]*h|\w)))|-[ \t]*[(][ \t]*[(][ \t]*(?:(?:ll[(][ \t]*p_hat[ \t]*[+][ \t]*h[ \t]*[)][ \t]*(?:-[ \t]*2[ \t]*\*[ \t]*ll[(][ \t]*p_hat[ \t]*[)][ \t]*[+][ \t]*ll[(][ \t]*p_hat[ \t]*-[ \t]*h[ \t]*[)]|[+][ \t]*ll[(][ \t]*p_hat[ \t]*-[ \t]*h[ \t]*[)][ \t]*-[ \t]*2[ \t]*\*[ \t]*ll[(][ \t]*p_hat[ \t]*[)])|ll[(][ \t]*p_hat[ \t]*-[ \t]*h[ \t]*[)][ \t]*(?:-[ \t]*2[ \t]*\*[ \t]*ll[(][ \t]*p_hat[ \t]*[)][ \t]*[+][ \t]*ll[(][ \t]*p_hat[ \t]*[+][ \t]*h[ \t]*[)]|[+][ \t]*ll[(][ \t]*p_hat[ \t]*[+][ \t]*h[ \t]*[)][ \t]*-[ \t]*2[ \t]*\*[ \t]*ll[(][ \t]*p_hat[ \t]*[)]))|[(][ \t]*ll[(][ \t]*p_hat[ \t]*[+][ \t]*h[ \t]*[)][ \t]*-[ \t]*ll[(][ \t]*p_hat[ \t]*[)][ \t]*[)][ \t]*-[ \t]*[(][ \t]*ll[(][ \t]*p_hat[ \t]*[)][ \t]*-[ \t]*ll[(][ \t]*p_hat[ \t]*-[ \t]*h[ \t]*[)][ \t]*[)])[ \t]*[)][ \t]*/[ \t]*(?:[(][ \t]*(?:h\^2(?![0-9])|h\*\*2(?![0-9])|h[ \t]*\*[ \t]*h(?![ \t]*\*[ \t]*h|\w))[ \t]*[)]|(?:h\^2(?![0-9])|h\*\*2(?![0-9])|h[ \t]*\*[ \t]*h(?![ \t]*\*[ \t]*h|\w)))[ \t]*[)]|[(][ \t]*2[ \t]*\*[ \t]*ll[(][ \t]*p_hat[ \t]*[)][ \t]*(?:-[ \t]*ll[(][ \t]*p_hat[ \t]*[+][ \t]*h[ \t]*[)][ \t]*-[ \t]*ll[(][ \t]*p_hat[ \t]*-[ \t]*h[ \t]*[)]|-[ \t]*ll[(][ \t]*p_hat[ \t]*-[ \t]*h[ \t]*[)][ \t]*-[ \t]*ll[(][ \t]*p_hat[ \t]*[+][ \t]*h[ \t]*[)])[ \t]*[)][ \t]*/[ \t]*(?:[(][ \t]*(?:h\^2(?![0-9])|h\*\*2(?![0-9])|h[ \t]*\*[ \t]*h(?![ \t]*\*[ \t]*h|\w))[ \t]*[)]|(?:h\^2(?![0-9])|h\*\*2(?![0-9])|h[ \t]*\*[ \t]*h(?![ \t]*\*[ \t]*h|\w)))))(?=[\s\S]*(?:^|[\n;])[ \t]*info_exact[ \t]*(?:&lt;-|=(?!=))[ \t]*(?:n[ \t]*/[ \t]*[(][ \t]*(?:p_hat[ \t]*\*[ \t]*[(][ \t]*1[ \t]*-[ \t]*p_hat[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*p_hat[ \t]*[)][ \t]*\*[ \t]*p_hat|p_hat[ \t]*-[ \t]*p_hat\^2)[ \t]*[)]|n[ \t]*/[ \t]*p_hat[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*p_hat[ \t]*[)]|n[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*p_hat[ \t]*[)][ \t]*/[ \t]*p_hat))(?=[\s\S]*(?:^|[\n;])[ \t]*crlb[ \t]*(?:&lt;-|=(?!=))[ \t]*(?:1[ \t]*/[ \t]*(?:info_exact|info_num)|[(]?[ \t]*(?:p_hat[ \t]*\*[ \t]*[(][ \t]*1[ \t]*-[ \t]*p_hat[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*p_hat[ \t]*[)][ \t]*\*[ \t]*p_hat)[ \t]*[)]?[ \t]*/[ \t]*n))"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> For <code>info_num</code>, take <code>-(ll(p_hat + h) - 2 * ll(p_hat) + ll(p_hat - h)) / h^2</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Remember to put parentheses around <code>p_hat * (1 - p_hat)</code> in <code>info_exact</code>, then set <code>crlb &lt;- 1 / info_exact</code>.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute numeric Fisher info, exact info, and the CRLB for 16 sprouts in 80 seeds
+n &lt;- 80
+k &lt;- 16
+p_hat &lt;- k / n
+h &lt;- 1e-4
+ll &lt;- function(p) dbinom(k, n, p, log = TRUE)
+p_hat</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nailed it. Both formulas give I(0.20) = 500, so the Cramer-Rao variance floor is 1 / 500 = 0.002 (minimum standard error about 0.0447).</span><span class="lesson-tryit-fb lesson-tryit-no">Check all three assignments: keep the minus sign and h^2 divisor in info_num, divide n by p_hat * (1 - p_hat) in info_exact, and invert information for crlb.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute numeric Fisher info, exact info, and the CRLB for 16 sprouts in 80 seeds
+n &lt;- 80
+k &lt;- 16
+p_hat &lt;- k / n
+h &lt;- 1e-4
+ll &lt;- function(p) dbinom(k, n, p, log = TRUE)
+
+info_num &lt;- -(ll(p_hat + h) - 2 * ll(p_hat) + ll(p_hat - h)) / h^2
+info_exact &lt;- n / (p_hat * (1 - p_hat))
+crlb &lt;- 1 / info_exact
+c(info_num = round(info_num, 1), info_exact = round(info_exact, 1), crlb = crlb)
+#&gt;   info_num info_exact       crlb
+#&gt;      5e+02      5e+02      2e-03</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="15" data-step-type="concept">
+<h2>References</h2>
+
+<ul>
+
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Binomial.html">R documentation: The Binomial Distribution (dbinom, rbinom)</a></li>
+
+<li><a href="https://online.stat.psu.edu/stat415/">Penn State STAT 415: Introduction to Mathematical Statistics</a></li>
+
+<li><a href="https://en.wikipedia.org/wiki/Fisher_information">Wikipedia: Fisher information</a></li>
+
+<li><a href="https://en.wikipedia.org/wiki/Cram%C3%A9r%E2%80%93Rao_bound">Wikipedia: Cramer-Rao bound</a></li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="16" data-step-type="complete">
+<h2>You Can Read a Curve's Sharpness</h2>
+
+<p>You can now turn a log-likelihood curve's negative curvature into <strong>Fisher information</strong> in R, both numerically with finite differences and exactly with <code>n / (p * (1 - p))</code>.</p>
+
+<p>You also verified the <strong>Cramer-Rao lower bound</strong> (<code>1 / I(p)</code>) by simulation, seeing why the equal-weight proportion hits the variance floor while discarding data or tilting weights stays strictly above it.</p>
+
+<p>Next up, you will switch from theoretical variance floors to building bootstrap confidence intervals from the data itself.</p>
 </section>
 
 {% endraw %}
