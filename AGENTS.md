@@ -27,6 +27,7 @@ the same commit**, or the next commit will refuse.
 | humanize ledger | `_build/humanize-ledger.json` | none |
 | humanize skill | `.claude/skills/humanize-lesson/` | none |
 | voice standards | `.claude/skills/humanize-lesson/standards/` | vendored; see that folder's README for the source and commit |
+| interactive lesson skill | `.claude/skills/author-interactive-lesson/` | none |
 | secrets | `.env` | none |
 
 **The backup copies are declared, not accidental: do not delete them.**
@@ -543,7 +544,44 @@ took over from.
   Tutorials under `posts/` have a different structure, a different builder and
   a different gate, and nothing here understands them.
 
-## 6. When you are unsure
+## 6. Authoring a new interactive lesson
+
+**For any brand-new interactive lesson, and for any rebuild of an existing
+one, use `.claude/skills/author-interactive-lesson/`: `SKILL.md` plus
+`rubric.md`.** It supersedes `write-lesson`. Three settings, all deliberate:
+model `pro`, worker `gemini-helium-tiered-xhigh`, effort `xhigh`, run as a
+three-stage pipeline.
+
+What it produces is a Lesson Engine v2 lesson: airy micro-steps, interactive
+checks in seven formats either on their own slide or inline, progressive
+hints, a live timer, a three-star rating, a confetti finish, a five-smiley
+feedback step, bespoke diagrams and widgets. It also owns the
+curriculum-splitting rule: a concept needing more than five to seven minutes
+is split into two lessons rather than compressed into one.
+
+**`write-lesson` is legacy, and it is still wired in.**
+`Scripts/batch_lessons.py` and the `ship-lessons` skill both launch it, so an
+unattended track batch does NOT use the skill this section makes binding.
+Until the driver is repointed, this section governs every lesson a person or
+an agent authors by hand, and a batch run keeps producing v1 lessons.
+Repointing the driver is a separate owner decision; do not infer it from this
+section.
+
+Two rules the v2 engine does not relax:
+
+- **`www/lesson-mode.js` and `www/lesson-mode.css` are content-hashed sitewide
+  assets, referenced by 619 published pages.** Changing either one means a
+  full `build.py` and a commit of every page that references it, not only the
+  lessons being added. A partial sweep splits the site across two keys, and
+  the old key is cached for a year.
+- **`lesson_access` is never derived.** `Scripts/build_lessons_tracker.py`
+  reads it from the markdown frontmatter and regenerates
+  `functions/_data/pro-lessons.json` from it, so frontmatter that drops a
+  lesson from `pro` publishes paid teaching for free. A cold rewrite that
+  renumbers a course rewrites that field too. Check it against production
+  before publishing a renumber.
+
+## 7. When you are unsure
 
 Stop and ask. A question costs a minute. The frozen cache keys, the
 entitlement code and the 42 worktrees each cost considerably more.
