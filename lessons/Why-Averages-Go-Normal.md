@@ -195,11 +195,11 @@ The heavy-tailed population is on the left, and the distribution of sample means
 
 ::widget clt-sampler {"parent": "heavy", "n": 100}
 
-In this heavy-tailed population, extreme values happen so often that the population has no finite variance or standard deviation. Because the tails stay thick far from the centre, the usual calculation for spread never settles on a fixed number.
+In this Cauchy-like heavy-tailed population, extreme values happen so often that the population has no finite variance and not even a finite mean. Because the tails stay thick far from the centre, the usual calculation for spread never settles on a fixed number.
 
 With no finite standard deviation to report, the readout below shows the interquartile range instead: the width of the middle half of the 1,200 simulated means, which is 2.075 at n = 100. Meanwhile, 117 of those 1,200 means landed outside the plotted window. Drag the slider down to n = 1 and almost the same number, 121 out of 1,200, fall outside that window. Averaging 100 values at a time instead of 1 did not narrow the spread at all.
 
-That exposes the condition the central limit theorem depends on: the population being averaged must have a finite variance. Wait times and most quantities you measure in practice have one, whereas heavy-tailed populations like this one do not, so averaging fails to pull their sample means into a tighter bell curve.
+That exposes the condition the central limit theorem depends on: the population being averaged must have a finite variance. Wait times and most quantities you measure in practice have one, whereas an extreme Cauchy-like heavy-tailed population like this one lacks both a finite mean and a finite variance, so averaging fails to pull its sample means into a tighter bell curve at all.
 
 === step === concept
 ## What the central limit theorem actually says, and why it matters
@@ -219,7 +219,7 @@ This is why many statistical methods can rely on a normal sampling distribution 
 Apply the same reasoning to a new setting. Suppose you are tracking the daily percentage return of a volatile stock whose returns follow a heavy-tailed distribution like the one in the simulator. If you average 1,000 daily returns at once, what happens to the spread of that average?
 
 ::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Averaging still does not help, because a heavy-tailed population like this one has no finite variance for the standard error formula to shrink. ::ok Right. Both the bell shape and the shrinking standard error require a population with a finite variance. Because a heavy-tailed return series like this one lacks one, averaging does not narrow the spread, matching what the simulator showed at n = 100.
+- Averaging still does not help, because a Cauchy-like heavy-tailed population like this one has no finite variance or finite mean for the standard error formula to shrink. ::ok Right. Both the bell shape and the standard error formula require a population with a finite variance, and a Cauchy-like return series like this one has tails so heavy it lacks even a finite mean, so averaging does not narrow the spread at all, matching what the simulator showed at n = 100.
 - Any sample size eventually gives a bell curve, since the central limit theorem applies to every population given enough n. ::no
 - n = 1,000 is simply too small, and a larger n would finally narrow the spread. ::no The central limit theorem only applies when the population has a finite variance; increasing n helps only after that condition holds. A heavy-tailed series like this one fails it, so even a huge n will not narrow the spread. The two-humped population showed that starting shape does not stop the theorem, but having no finite variance does.
 
@@ -236,7 +236,7 @@ Build the sampling distribution of its mean at n = 25 patients, repeated 2,000 t
 # then compare its spread to 20 divided by the square root of 25.
 # Two lines. Press Check when you have them.
 ```
-::check {"regex": "(?=[\\s\\S]*replicate[(])(?=[\\s\\S]*rexp[(]25)(?=[\\s\\S]*rate\\s*=\\s*1\\s*/\\s*20)", "gate": true, "difficulty": "intermediate", "ok": "Right: a spread of 4.05, against 20 divided by the square root of 25, which is exactly 4. The formula holds on a slower clinic with completely different numbers.", "no": "Build the sampling distribution the same way means4, means16 and means64 were built: replicate(2000, mean(rexp(25, rate = 1/20))), then take its sd() and compare to 20 / sqrt(25)."}
+::check {"regex": "(?=[\\s\\S]*replicate\\s*[(]\\s*2000)(?=[\\s\\S]*mean\\s*[(])(?=[\\s\\S]*rexp\\s*[(]\\s*25(?![0-9.]))(?=[\\s\\S]*rate\\s*=\\s*1\\s*/\\s*20(?![0-9.]))(?=[\\s\\S]*sd\\s*[(])", "gate": true, "difficulty": "intermediate", "ok": "Right: a spread of 4.05, against 20 divided by the square root of 25, which is exactly 4. The formula holds on a slower clinic with completely different numbers.", "no": "Build the sampling distribution the same way means4, means16 and means64 were built: replicate(2000, mean(rexp(25, rate = 1/20))), then take its sd() and compare to 20 / sqrt(25)."}
 ::solution
 ```r
 # Build the second clinic's sampling distribution of the mean and check its spread
@@ -256,7 +256,7 @@ round(20 / sqrt(25), 2)
 - [Wasserman, L., *All of Statistics* (Springer), Chapter 5, Convergence of Random Variables, covering the CLT](https://doi.org/10.1007/978-0-387-21736-9)
 - [Ross, S., *A First Course in Probability* (10th ed., Pearson), the chapter deriving the normal approximation to a sum of independent variables](https://www.pearson.com/en-us/subject-catalog/p/first-course-in-probability-a/P200000006334)
 - [Nolan, J.P., *Stable Distributions: Models for Heavy Tailed Data*, Chapter 1, on populations with no finite variance, free to read](https://edspace.american.edu/jpnolan/wp-content/uploads/sites/1720/2020/09/Chap1.pdf)
-- [R documentation for replicate() and rexp()](https://search.r-project.org/R/refmans/base/html/replicate.html)
+- [R documentation for replicate()](https://search.r-project.org/R/refmans/base/html/replicate.html)
 
 === step === complete
 ## What today's simulation showed
