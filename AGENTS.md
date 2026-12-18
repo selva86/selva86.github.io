@@ -269,7 +269,7 @@ content repair, and it passes both gates before it lands:
 
 ```
 python Scripts/lesson_quality_check.py lessons/<slug>.md
-node Scripts/verify_lesson_webr.mjs <slug>
+node Scripts/verify_lesson_webr.mjs lessons/<slug>.md
 ```
 
 Separate from the prose commit on purpose, and not a matter of taste. A content
