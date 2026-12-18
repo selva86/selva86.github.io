@@ -1,8 +1,5 @@
 ---
 title: "Probability and Estimation Lesson 2: Normal and t Distributions"
-catalog_blurb: "Compute z and t for a sample mean, and why estimating spread widens tails."
-description: "Compute a z statistic with known sigma and a t statistic with estimated sample spread from 16 coffee bags, understand why df equals n - 1, and see why estimating spread widens the tails."
-keywords: "normal distribution, z statistic, t distribution, Student t, degrees of freedom, standard error, sample standard deviation, confidence interval, R"
 post_type: "LESSON"
 curriculum_id: "4.10.2"
 webr: true
@@ -16,240 +13,248 @@ course_total: "8"
 course_landing: "Probability-and-Estimation-Course.html"
 course_next: "Chi-Squared-and-F-Distributions.html"
 course_prev: "What-a-Random-Variable-Really-Is.html"
+catalog_blurb: "Standardize values on a normal curve and size small-sample t intervals honestly."
+description: "Learn when to use the standard normal curve versus Student's t distribution, why estimating spread thickens tails, and how to compute 95% intervals in R."
+keywords: "normal distribution, t distribution, Student t, z-score, degrees of freedom, pnorm, qnorm, qt, confidence interval, R"
 ---
 
 === step === cover
 ## Normal and t Distributions
 
-<img src="www/lesson-scenes/The-Four-Distributions-Inference-Runs-On.webp" alt="Minimalist textbook vignette of a countertop balance scale holding a coffee bag flanked by five kraft coffee bags of varying heights and a coffee hopper" class="lesson-scene-img">
+<img src="www/lesson-scenes/The-Four-Distributions-Inference-Runs-On.webp" alt="Minimalist illustration of an emerald-green battery pack, three spare cells, a muted ochre analog stopwatch, and a kraft-tan coiled test lead on white" class="lesson-scene-img">
 
-Renu runs a small coffee roastery where Machine A packs beans into bags labelled 200 grams. After months on the line, she knows single bags bounce around 200 grams by roughly 5 grams either way.
+A greenhouse team runs overnight temperature sensors on rechargeable battery packs. Years of bench logs for the current supplier show an average runtime of 40 hours, with packs typically staying within about 2 hours of that mark.
 
-One morning she pulls 16 bags off the belt and weighs each one. Individual bags landed anywhere from 188.6 grams up to 211 grams, yet putting all 16 together gives an average of 200.675 grams, barely 0.675 grams above the label.
+Now a new supplier drops off just five prototype packs. Draining each pack completely takes nearly two days, so five readings are all the team gets before signing a contract.
 
-Is a 0.675 gram miss just ordinary morning luck, or is Machine A drifting high, and how does your check change when you have to estimate that 5 gram scatter straight from those 16 bags? Explore her 16 bag weights below to start.
-
-::widget chart-plotter {"data":[{"x":1,"y":204},{"x":2,"y":202.6},{"x":3,"y":208.7},{"x":4,"y":193.6},{"x":5,"y":211},{"x":6,"y":202.2},{"x":7,"y":192.1},{"x":8,"y":195.3},{"x":9,"y":200.3},{"x":10,"y":200},{"x":11,"y":188.6},{"x":12,"y":203.8},{"x":13,"y":197.3},{"x":14,"y":200.9},{"x":15,"y":202.8},{"x":16,"y":207.6}],"geoms":["bar"],"x":"bag","y":"weight","code":{"bar":"ggplot(machineA, aes(factor(bag), weight)) +\n  geom_col() +\n  geom_hline(yintercept = 200, linetype = \"dashed\")"}}
+Can you judge how surprising a battery runtime is on the same yardstick when you only have five packs? In the next few minutes, you will measure surprise on a bell curve, see why small samples demand wider safety margins, and compute both intervals in interactive R.
 
 === step === concept
-## Why batch averages wobble less than single bags
+## How far is far from average?
 
-Weighing one bag at 204 grams tells Renu very little, because single fills naturally swing by about 5 grams. Averaging a batch of bags changes the picture: heavy bags and light bags pull in opposite directions, so much of the bag-to-bag bounce cancels out.
+Suppose one battery pack dies at 36 hours, which is 4 hours below the 40-hour average. Whether that signals trouble depends entirely on how consistent the supplier usually is.
 
-Because random errors cancel only partway rather than completely, the wobble of a batch average shrinks in proportion to the square root of the batch size, not the batch size itself. Doubling the square root cuts the average's wobble in half, which takes four times as many bags:
+On the stable line, where the typical spread is 2 hours, 36 hours sits **2 spreads below average**, which is unusually short. On a looser line whose typical spread is 8 hours, 36 hours sits only **half a spread below average**, which happens all the time.
 
-| Batch size (`n`) | Square root of `n` | Typical wobble of batch mean (`5 / sqrt(n)`) |
-|---|---|---|
-| 1 bag | 1 | 5.00 grams |
-| 4 bags | 2 | 2.50 grams |
-| 16 bags | 4 | 1.25 grams |
+<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/normal-z-yardstick.svg" alt="Two bell curves on a shared 24 to 56 hour axis showing a 36 hour reading at z equals minus 2.0 for a tight supplier with sigma 2 hours and z equals minus 0.5 for a loose supplier with sigma 8 hours" class="lesson-diagram">
 
-Notice that leap to 16 bags: because `sqrt(16) = 4`, a 16-bag average typically wanders by only `5 / 4 = 1.25` grams around the machine's true setting. Statisticians call the long-run bag-to-bag spread (`5` grams here) the **population standard deviation** (written `sigma`), and call that `1.25` gram wobble of the batch average the **standard error**.
+Dividing the gap from the population mean (`mu`) by the population standard deviation (`sigma`) removes the units and gives you a **z-score**: `z = (x - mu) / sigma`. Placing z-scores on a symmetric bell curve centered at 0 with spread 1 gives the **standard normal distribution**.
 
 === step === quiz
-## Check: how sample size shrinks the standard error
+## Match each reading to its z-score
 
-Suppose Renu expands her morning check on Machine A (`sigma = 5` grams) from 16 bags up to 64 bags. Predict what happens to the standard error before running the calculation.
+For the stable battery line (`mu = 40` hours, `sigma = 2` hours), connect each runtime on the left to its z-score and plain-English meaning on the right.
 
-::predict {"correct":1, "gate":true, "code":"sigma <- 5; se_16 <- sigma / sqrt(16); se_64 <- sigma / sqrt(64); round(se_64, 3)", "ok":"Right! Making the batch four times larger (16 to 64) only doubles sqrt(n) from 4 to 8, which cuts the standard error in half from 1.25 to 0.625 grams.", "no":"Look closely at sqrt(64): when n grows by a factor of 4, its square root only doubles, so the standard error is divided by 2 rather than 4."}
-- 0.625, because quadrupling n doubles sqrt(n) from 4 to 8 and halves the standard error
-- 0.312, because quadrupling n divides the standard error by 4
-- 2.5, because weighing four times as many bags spreads the average wider
-::hint Compute sqrt(64) first, then divide sigma = 5 by that number.
-::hint Moving from 16 bags to 64 bags multiplies n by 4, so sqrt(n) grows from 4 to 8.
+::match {"gate":true, "prompt":"Click a battery runtime, then click its matching z-score.", "pairs":[["40 hours","z = 0 (right at average)"],["44 hours","z = +2.0 (two spreads above)"],["36 hours","z = -2.0 (two spreads below)"],["39 hours","z = -0.5 (half a spread below)"]], "ok":"Every reading reduces to a count of standard deviations from 40 hours.", "no":"Compute (reading - 40) / 2 and re-link the pairs that do not match."}
+::hint Subtract 40 first, then divide the result by the spread of 2 hours.
+::hint A reading below 40 gets a negative z-score; a reading above 40 gets a positive one.
 
 === step === concept
-## Measuring a miss with the standard error ruler
+## Turn a z-score into a probability
 
-A raw gap in grams means almost nothing on its own, because a 1.5 gram miss would be tiny for a single bag (`5` gram wobble) yet huge for a 100-bag batch (`0.5` gram wobble). To judge Renu's 16-bag average fairly, you divide its miss by the 16-bag standard error of `1.25` grams, turning raw grams into a count of standard-error rulers:
+::prose-only this step pairs two R functions with the yardstick already drawn above
 
-- **Ordinary morning (`200.675` g):** the batch misses 200 by `+0.675` grams, which equals `0.675 / 1.25 = 0.54` rulers above target, barely half a notch away.
-- **Alarming morning (`203.75` g):** a batch that misses 200 by `+3.75` grams sits `3.75 / 1.25 = 3.00` rulers above target, a massive three-notch jump that points to a drifted machine.
+Once a reading is on the standard normal scale, R translates back and forth between cutoffs and areas with two opposite functions.
 
-Dividing a sample mean's distance from the target by its known standard error puts any sample on that universal ruler and gives the **z statistic**. Run the code below to recreate Renu's 16 bags and verify `z = 0.54`.
+`pnorm()` takes a cutoff and returns the area to its left (the probability of landing at or below that value). `qnorm()` runs in reverse: give it a left-tail probability, and it hands back the cutoff.
+
+To capture the middle 95% of a bell curve, you leave 2.5% in the lower tail and 2.5% in the upper tail, so the upper cutoff sits at left-tail probability `0.975`. Run the block to compute both numbers for our 36-hour pack.
 
 ```r
-# Draw 16 simulated coffee bags around 200 g (spread 5 g) and compute z
-set.seed(21)
-bagsA <- round(rnorm(16, 200, 5), 1)
-
-sigma_known <- 5
-se_known <- sigma_known / sqrt(length(bagsA))
-z <- (mean(bagsA) - 200) / se_known
-
-round(mean(bagsA), 3)
-#> [1] 200.675
-round(se_known, 2)
-#> [1] 1.25
-round(z, 2)
-#> [1] 0.54
+# Compute tail probability and 95% cutoff for the 40-hour battery line
+mu <- 40
+sigma <- 2
+z <- (36 - mu) / sigma
+prob_below_36 <- pnorm(z)
+cutoff_95 <- qnorm(0.975)
+round(c(z = z, prob_below_36 = prob_below_36, cutoff_95 = cutoff_95), 3)
+#>             z prob_below_36     cutoff_95 
+#>        -2.000         0.023         1.960
 ```
+
+Only about 2.3% of packs on the stable line die at or before 36 hours, and the middle 95% stretches from `-1.960` to `+1.960` standard deviations.
+
+=== step === quiz
+## Predict what pnorm() returns
+
+Before revealing the output, trace what the difference of these two left-tail probabilities equals.
+
+::predict {"correct":3, "gate":true, "code":"round(pnorm(1.96) - pnorm(-1.96), 2)", "ok":"Right: subtracting the area below -1.96 from the area below +1.96 leaves the middle 95% of the curve.", "no":"Think about what fraction lies below -1.96 and what fraction lies above +1.96."}
+- 0.50
+- 0.68
+- 0.95
+- 0.98
+::hint Each tail outside -1.96 and +1.96 holds about 0.025 of the total area.
+::hint Subtract both tails (0.025 + 0.025) from 1.00 to find the area between them.
+
+=== step === concept
+## What breaks when sigma is unknown?
+
+Back to the new supplier with only five prototype packs and no historical logs. Now you do not know the true spread `sigma`, so you have to estimate it using the sample standard deviation `s` from those same five batteries.
+
+That substitution adds hidden wobble. Whenever a tiny sample happens to cluster closely by luck, `s` comes out too small, inflating the ratio `(x_bar - mu) / (s / sqrt(n))` into a dramatic spike even when the supplier truly averages 40 hours.
+
+<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/t-vs-normal-tails.svg" alt="Overlay comparing the Student t curve with 4 degrees of freedom to the dashed standard normal curve, highlighting the lower peak at 0.375 versus 0.399, extra tail mass of 6.1% versus 2.5% past 1.96, and wider 95% cutoff of 2.776" class="lesson-diagram">
+
+To account for those extra extreme ratios, the curve trades a slightly lower peak for heavier tails. This adjusted curve is **Student's t distribution**, controlled by one knob called **degrees of freedom** (`df = n - 1` for a single sample mean, because one piece of information is spent estimating the average before measuring spread around it).
+
+With `n = 5` (`df = 4`), `6.1%` of ratios fall above `1.96` instead of `2.5%`. To keep 95% in the middle, the cutoff widens from `1.960` to `2.776`.
 
 === step === widget
-## What 200 mornings of 16-bag averages look like
+## Watch the t curve settle onto the normal
 
-Why is `0.54` rulers routine while `3.00` rulers is alarming? Imagine Machine A stays aimed squarely at 200 grams across 200 separate mornings, with Renu pulling 16 bags each morning. Toggle between the histogram and boxplot below, or press Run to draw the chart in R.
+Use the interactive widget below to compare the solid `t` curve against the dashed standard normal. Drag the **df** slider from `1` up to `30` and watch both the tails and the 95% cutoff tighten toward `1.960`.
 
-::widget chart-plotter {"data":[{"x":"16-bag mean","y":202.47},{"x":"16-bag mean","y":198.54},{"x":"16-bag mean","y":198.37},{"x":"16-bag mean","y":200.69},{"x":"16-bag mean","y":200.44},{"x":"16-bag mean","y":201.09},{"x":"16-bag mean","y":200.16},{"x":"16-bag mean","y":197.20},{"x":"16-bag mean","y":199.88},{"x":"16-bag mean","y":199.05},{"x":"16-bag mean","y":200.71},{"x":"16-bag mean","y":199.05},{"x":"16-bag mean","y":199.78},{"x":"16-bag mean","y":199.64},{"x":"16-bag mean","y":200.03},{"x":"16-bag mean","y":200.74},{"x":"16-bag mean","y":199.34},{"x":"16-bag mean","y":201.43},{"x":"16-bag mean","y":199.82},{"x":"16-bag mean","y":199.02},{"x":"16-bag mean","y":200.51},{"x":"16-bag mean","y":199.00},{"x":"16-bag mean","y":198.94},{"x":"16-bag mean","y":201.80},{"x":"16-bag mean","y":201.28},{"x":"16-bag mean","y":198.21},{"x":"16-bag mean","y":200.02},{"x":"16-bag mean","y":199.82},{"x":"16-bag mean","y":201.53},{"x":"16-bag mean","y":198.32},{"x":"16-bag mean","y":198.47},{"x":"16-bag mean","y":199.78},{"x":"16-bag mean","y":202.16},{"x":"16-bag mean","y":199.18},{"x":"16-bag mean","y":201.04},{"x":"16-bag mean","y":198.38},{"x":"16-bag mean","y":199.37},{"x":"16-bag mean","y":200.78},{"x":"16-bag mean","y":200.87},{"x":"16-bag mean","y":200.29},{"x":"16-bag mean","y":198.31},{"x":"16-bag mean","y":200.87},{"x":"16-bag mean","y":198.77},{"x":"16-bag mean","y":197.30},{"x":"16-bag mean","y":198.98},{"x":"16-bag mean","y":200.57},{"x":"16-bag mean","y":197.48},{"x":"16-bag mean","y":199.84},{"x":"16-bag mean","y":198.97},{"x":"16-bag mean","y":199.07},{"x":"16-bag mean","y":200.12},{"x":"16-bag mean","y":199.13},{"x":"16-bag mean","y":197.80},{"x":"16-bag mean","y":200.76},{"x":"16-bag mean","y":200.69},{"x":"16-bag mean","y":201.83},{"x":"16-bag mean","y":201.21},{"x":"16-bag mean","y":200.52},{"x":"16-bag mean","y":198.79},{"x":"16-bag mean","y":200.77},{"x":"16-bag mean","y":201.27},{"x":"16-bag mean","y":201.27},{"x":"16-bag mean","y":200.33},{"x":"16-bag mean","y":200.18},{"x":"16-bag mean","y":199.12},{"x":"16-bag mean","y":198.85},{"x":"16-bag mean","y":199.67},{"x":"16-bag mean","y":197.76},{"x":"16-bag mean","y":199.71},{"x":"16-bag mean","y":201.51},{"x":"16-bag mean","y":199.76},{"x":"16-bag mean","y":200.59},{"x":"16-bag mean","y":200.43},{"x":"16-bag mean","y":200.52},{"x":"16-bag mean","y":199.16},{"x":"16-bag mean","y":200.59},{"x":"16-bag mean","y":199.75},{"x":"16-bag mean","y":201.48},{"x":"16-bag mean","y":200.12},{"x":"16-bag mean","y":199.14},{"x":"16-bag mean","y":200.80},{"x":"16-bag mean","y":200.91},{"x":"16-bag mean","y":199.74},{"x":"16-bag mean","y":198.54},{"x":"16-bag mean","y":199.06},{"x":"16-bag mean","y":198.51},{"x":"16-bag mean","y":199.38},{"x":"16-bag mean","y":199.22},{"x":"16-bag mean","y":200.47},{"x":"16-bag mean","y":199.64},{"x":"16-bag mean","y":200.83},{"x":"16-bag mean","y":197.75},{"x":"16-bag mean","y":199.14},{"x":"16-bag mean","y":200.96},{"x":"16-bag mean","y":200.15},{"x":"16-bag mean","y":200.96},{"x":"16-bag mean","y":198.31},{"x":"16-bag mean","y":200.52},{"x":"16-bag mean","y":201.24},{"x":"16-bag mean","y":199.31},{"x":"16-bag mean","y":202.80},{"x":"16-bag mean","y":198.80},{"x":"16-bag mean","y":202.92},{"x":"16-bag mean","y":201.02},{"x":"16-bag mean","y":200.26},{"x":"16-bag mean","y":201.97},{"x":"16-bag mean","y":201.69},{"x":"16-bag mean","y":199.63},{"x":"16-bag mean","y":197.66},{"x":"16-bag mean","y":198.49},{"x":"16-bag mean","y":201.00},{"x":"16-bag mean","y":200.15},{"x":"16-bag mean","y":197.57},{"x":"16-bag mean","y":201.75},{"x":"16-bag mean","y":200.11},{"x":"16-bag mean","y":201.83},{"x":"16-bag mean","y":201.48},{"x":"16-bag mean","y":200.89},{"x":"16-bag mean","y":200.97},{"x":"16-bag mean","y":198.35},{"x":"16-bag mean","y":198.07},{"x":"16-bag mean","y":197.10},{"x":"16-bag mean","y":200.38},{"x":"16-bag mean","y":200.28},{"x":"16-bag mean","y":199.43},{"x":"16-bag mean","y":198.03},{"x":"16-bag mean","y":202.62},{"x":"16-bag mean","y":199.20},{"x":"16-bag mean","y":201.97},{"x":"16-bag mean","y":199.45},{"x":"16-bag mean","y":198.72},{"x":"16-bag mean","y":198.18},{"x":"16-bag mean","y":199.16},{"x":"16-bag mean","y":197.56},{"x":"16-bag mean","y":203.77},{"x":"16-bag mean","y":200.38},{"x":"16-bag mean","y":199.20},{"x":"16-bag mean","y":200.06},{"x":"16-bag mean","y":199.88},{"x":"16-bag mean","y":199.34},{"x":"16-bag mean","y":199.57},{"x":"16-bag mean","y":200.11},{"x":"16-bag mean","y":200.61},{"x":"16-bag mean","y":201.96},{"x":"16-bag mean","y":199.52},{"x":"16-bag mean","y":202.12},{"x":"16-bag mean","y":199.82},{"x":"16-bag mean","y":200.71},{"x":"16-bag mean","y":199.99},{"x":"16-bag mean","y":199.54},{"x":"16-bag mean","y":199.54},{"x":"16-bag mean","y":202.54},{"x":"16-bag mean","y":201.09},{"x":"16-bag mean","y":198.44},{"x":"16-bag mean","y":200.17},{"x":"16-bag mean","y":198.90},{"x":"16-bag mean","y":200.99},{"x":"16-bag mean","y":202.44},{"x":"16-bag mean","y":198.55},{"x":"16-bag mean","y":199.60},{"x":"16-bag mean","y":199.36},{"x":"16-bag mean","y":201.66},{"x":"16-bag mean","y":201.19},{"x":"16-bag mean","y":201.36},{"x":"16-bag mean","y":200.29},{"x":"16-bag mean","y":199.95},{"x":"16-bag mean","y":197.36},{"x":"16-bag mean","y":200.39},{"x":"16-bag mean","y":201.84},{"x":"16-bag mean","y":199.19},{"x":"16-bag mean","y":200.00},{"x":"16-bag mean","y":201.10},{"x":"16-bag mean","y":199.77},{"x":"16-bag mean","y":199.41},{"x":"16-bag mean","y":199.05},{"x":"16-bag mean","y":201.42},{"x":"16-bag mean","y":199.58},{"x":"16-bag mean","y":198.20},{"x":"16-bag mean","y":199.99},{"x":"16-bag mean","y":199.66},{"x":"16-bag mean","y":201.81},{"x":"16-bag mean","y":199.75},{"x":"16-bag mean","y":196.50},{"x":"16-bag mean","y":198.00},{"x":"16-bag mean","y":198.72},{"x":"16-bag mean","y":200.94},{"x":"16-bag mean","y":199.65},{"x":"16-bag mean","y":198.19},{"x":"16-bag mean","y":199.85},{"x":"16-bag mean","y":200.35},{"x":"16-bag mean","y":201.39},{"x":"16-bag mean","y":200.67},{"x":"16-bag mean","y":200.53},{"x":"16-bag mean","y":199.01},{"x":"16-bag mean","y":200.30},{"x":"16-bag mean","y":196.12},{"x":"16-bag mean","y":200.68},{"x":"16-bag mean","y":199.93},{"x":"16-bag mean","y":197.57},{"x":"16-bag mean","y":199.22}],"geoms":["histogram","boxplot"],"x":"batch","y":"mean_weight","code":{"histogram":"ggplot(means_df, aes(mean_weight)) +\n  geom_histogram(bins = 20)","boxplot":"ggplot(means_df, aes(batch, mean_weight)) +\n  geom_boxplot()"}}
+Keep the switch on `t` and `Normal` while exploring. The `Chi-squared` and `F` tabs handle variances and ratios of variances separately.
 
-Because extreme heavy and light fills mostly balance out inside an average, almost all 200 morning averages pile symmetrically around 200 grams (averaging `199.92` g with a spread of `1.32` g, close to our `1.25` g ruler), while misses past `202.5` or `197.5` grams require most of the 16 bags to err together and rarely happen. That symmetric bell shape is the **normal distribution**. Translated into z rulers centered at `0` with a ruler size of `1`, 95% of ordinary mornings land within roughly two rulers of the center (specifically between `-1.96` and `+1.96`), leaving `z = 0.54` right near the center.
+::widget dist-shapes {"dist": "t", "df": 4}
+
+At `df = 4`, the cutoff `2.776` makes a 95% interval **42% wider** than the normal version. By `df = 30`, the estimated spread is much steadier, so the cutoff drops to `2.042`, only about 4% wider than `1.960`.
 
 === step === quiz
-## Check: putting the pieces together for z
+## Estimate the t cutoff for 11 batteries
 
-Lock in the three connected ideas before dropping the assumption that Renu knows `sigma` in advance.
+Suppose a second batch gives you `n = 11` packs, so `df = 10`. Without running R, slide to your best estimate of the two-sided 95% `t` cutoff (`qt(0.975, df = 10)`).
 
-::fill-blank {"gate":true, "prompt":"When single bags bounce around 200 grams with known sigma, repeated 16-bag averages form a bell-shaped ___. Their batch-to-batch ruler is the ___, and dividing a batch miss by that ruler gives a ___.", "blanks":["normal distribution","standard error","z statistic"], "bank":["normal distribution","standard error","z statistic","sample variance","skewed curve"], "ok":"Spot on! Sample means cluster into a normal distribution, their spread is the standard error, and the miss measured in those rulers is a z statistic.", "no":"Check the highlighted blank: match the bell curve, the average-to-average ruler, and the ratio measured in those rulers."}
-::hint The symmetric bell shape around 200 grams is the foundational distribution for sample means.
-::hint Dividing sigma by sqrt(n) produces the ruler for sample means; dividing the miss by that ruler gives a z score.
+::slider-guess {"gate":true, "min":1.8, "max":3.2, "step":0.05, "start":2.8, "answer":2.23, "tol":0.15, "label":"Two-sided 95% t cutoff at df = 10", "unit":"", "ok":"Close to the exact value 2.228. Most of the gap between 2.776 (df = 4) and 1.960 (normal) disappears once you reach 10 degrees of freedom.", "no":"Recall the cutoff is 2.776 at df = 4, 2.042 at df = 30, and 1.960 for the normal."}
+::hint The cutoff shrinks rapidly as df rises from 4 toward 10, so it sits much closer to 2.042 than to 2.776.
+::hint Aim between 2.10 and 2.35 for df = 10.
 
 === step === concept
-## Estimating spread from the sample: why df equals n - 1
+## Build a 95% interval from 5 packs
 
-Now switch to a realistic snag: suppose Renu opens a new roast and has no trusted long-run `sigma = 5` handed to her. She has to estimate how erratic the fills are straight from these same 16 bags.
+::prose-only this step prints the numeric interval width comparison using the curves drawn above
 
-To measure bag-to-bag scatter, you start by finding each bag's gap from the batch average (`bag - mean`). Because the batch average sits right at the balance point of the data, those signed gaps always sum to zero. Once `15` of the gaps are known, the `16th` bag's weight is completely forced so the total stays zero.
+Now plug in the five prototype runtimes from the new supplier: `41.2, 38.4, 37.9, 43.1, 39.4` hours.
 
-<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/why-df-n-minus-1.svg" alt="Why degrees of freedom equals n minus 1" class="lesson-diagram">
-
-In the 4-bag picture above, fixing the average at 200 g leaves Bag 1 (`+3 g`), Bag 2 (`-2 g`), and Bag 3 (`+4 g`) free to vary, which forces Bag 4 to be `-5 g` (`195 g`). For `n = 16` bags, only `16 - 1 = 15` gaps vary independently, a count called the **degrees of freedom** (`df = 15`), and the scatter computed from them (which R's `sd()` computes by dividing by `n - 1 = 15` automatically) is the **sample standard deviation** (`s`).
-
-Replacing known `sigma` with sample `s` turns the standard error into an estimate (`s / sqrt(n)`) and turns the z ratio into a **t statistic**. Run the code below to compute `s`, the estimated standard error, and Renu's `t_stat`.
+Because a five-pack average wobbles less than a single pack, divide the sample spread `s` by `sqrt(n)` to get the **standard error** (`se`). Then compare the naive `z` interval (using `1.960`) against the honest `t` interval (using `qt(0.975, df = n - 1)`), and check the result against R's built-in `t.test()`.
 
 ```r
-# Estimate spread from Renu's 16 bags and compute her t statistic
-set.seed(21)
-bagsA <- round(rnorm(16, 200, 5), 1)
-
-s <- sd(bagsA)
-se_est <- s / sqrt(length(bagsA))
-t_stat <- (mean(bagsA) - 200) / se_est
-df_A <- length(bagsA) - 1
-
-round(s, 3)
-#> [1] 6.114
-round(se_est, 3)
-#> [1] 1.528
-round(t_stat, 3)
-#> [1] 0.442
-df_A
-#> [1] 15
+# Compare naive z and honest t 95% intervals for five prototype battery packs
+packs <- c(41.2, 38.4, 37.9, 43.1, 39.4)
+n <- length(packs)
+avg <- mean(packs)
+se <- sd(packs) / sqrt(n)
+ci_z <- avg + c(-1, 1) * qnorm(0.975) * se
+ci_t <- avg + c(-1, 1) * qt(0.975, df = n - 1) * se
+round(rbind(z_interval = ci_z, t_interval = ci_t), 2)
+#>             [,1]  [,2]
+#> z_interval 38.12 41.88
+#> t_interval 37.34 42.66
+round(t.test(packs)[["conf.int"]][1:2], 2)
+#> [1] 37.34 42.66
 ```
 
-Because this particular 16-bag batch scattered slightly wider than 5 grams (`s = 6.114`), the estimated standard error widens to `1.528` grams and `t_stat` drops from `0.54` to `0.442` on 15 degrees of freedom.
+Both intervals center at `40.0` hours (with `s = 2.14` and `se = 0.96`), yet the honest `t` interval spans `5.32` hours instead of `3.76` hours. That extra `1.56` hours of width is the exact price of estimating `sigma` from only five batteries.
+
+=== step === quiz
+## What happens as sample size grows?
+
+Select every statement that is **true** when your sample grows from `n = 5` to `n = 100` battery packs.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct: larger samples stabilize s, which increases df and pulls the symmetric t curve onto the standard normal.", "no":"Re-check which statements confuse sample size growth with skew or a fixed df."}
+- The two-sided 95% t cutoff shrinks closer to 1.960.
+- The t distribution becomes skewed to the right.
+- Estimating s becomes more reliable, so the tails thin out.
+- Degrees of freedom stay fixed at 4 because you still estimate one mean.
+::hint Every extra observation adds 1 to df = n - 1, making the sample standard deviation less noisy.
+::hint Both the normal and t distributions are always symmetric around zero.
 
 === step === widget
-## Why estimating s widens the tails into the t curve
+## Why t is not a cure-all
 
-Using `s` instead of fixed `sigma` introduces a subtle twist. Across repeated mornings, the batch average moves around AND `s` itself bounces up and down from batch to batch, because 16 bags never lock in the exact long-run spread.
+The `t` cutoff fixes one problem: estimating `sigma` from a small sample drawn from a bell-shaped population. It cannot fix a strongly skewed population where rare, extreme values shape the true mean.
 
-Watch what happens inside the fraction `(mean - 200) / (s / sqrt(n))` when a morning happens to produce an unusually small `s`. Suppose two batches both miss 200 by `+2.5` grams: with fixed `sigma = 5`, `z = 2.5 / 1.25 = 2.0`, yet on a quiet morning where 16 bags happen to cluster tightly at `s = 2.5`, dividing by a tiny denominator (`2.5 / 4 = 0.625`) shoots the ratio out to `t = 2.5 / 0.625 = 4.0`. Because small random denominators stretch occasional ratios far outward, the curve settles slightly flatter in the center and pushes extra probability into both tails, creating the **Student t distribution**.
+Explore 60 repeated samples of `n = 5` from a strongly skewed population below. First inspect the **z interval** (50 of 60 hit the true value), then switch to **t interval** (53 of 60) and **Bootstrap** (48 of 60) on those exact same 60 samples.
 
-<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/z-vs-t-flow.svg" alt="Known sigma gives Normal z while estimated sample s gives Student t with heavier tails" class="lesson-diagram">
+::widget ci-coverage {"method": "z", "parent": "skew", "n": 5}
 
-Explore the **Student t** curve below starting at `df = 15`. Drag the `df` slider toward `1` to watch the solid t curve spread out into heavy tails, then slide `df` up toward `30` to watch it climb onto the dashed standard normal curve.
-
-::widget dist-shapes {"dist": "t", "df": 15}
+Next, switch the population to **Bell-shaped** at `n = 5`: the `t` interval reaches 55 of 60 (right in line with 95% across 60 draws), beating `z` (53 of 60). Finally, drag sample size up to `40` on the skewed population and watch all three methods climb to 56 of 60.
 
 === step === quiz
-## Check: estimate the 95% t cutoff at df = 15
+## Complete the rule for choosing z vs t
 
-Under a standard normal curve, 95% of ordinary z scores fall between `-1.960` and `+1.960` (leaving 2.5% in each tail, so `+1.960` sits at the 97.5th percentile). At `df = 15`, estimating `s` from 16 bags pushes extra probability into the tails and widens that upper 97.5% boundary modestly. Lock in your estimate for `qt(0.975, df = 15)`.
+Fill in the blanks using the word bank to lock in when each distribution belongs in your analysis.
 
-::slider-guess {"gate":true, "min":1.5, "max":3.5, "step":0.05, "start":2.8, "answer":2.13, "tol":0.2, "label":"Estimate the 97.5% cutoff for t with df = 15:", "ok":"Right in the zone! The exact cutoff is qt(0.975, df = 15) = 2.131, roughly 9% wider than the standard normal cutoff of 1.960.", "no":"Remember the standard normal cutoff is 1.960, so estimating s at df = 15 nudges the cutoff slightly higher without exceeding 2.5."}
-::hint Compare against the standard normal benchmark of 1.960.
-::hint At df = 15, the t cutoff is about 9% wider than 1.960, landing just above 2.1.
-
-=== step === concept
-## How sample size pulls Student t back to Normal
-
-How heavy those tails stay depends directly on how many bags went into `s`. With only 6 bags (`df = 5`), `s` swings wildly from batch to batch, pushing the 97.5% cutoff all the way out to `2.571`. Once you weigh 101 bags (`df = 100`), `s` stays close to true `sigma` on nearly every draw, so dividing by `s` stops inflating the tails and the cutoff shrinks to `1.984`, barely above `1.960`.
-
-Notice one constant across every `df`: batch averages fall below 200 grams just as often as they rise above 200 grams, so `t` stays completely symmetric around zero with matching negative and positive tails. Run the code below to compare `qt(0.975, df)` across `df = 5`, `15`, and `100` against `qnorm(0.975)`.
-
-```r
-# Compare 97.5% t cutoffs at df = 5, 15, and 100 against the standard normal
-round(qt(0.975, df = c(5, 15, 100)), 3)
-#> [1] 2.571 2.131 1.984
-round(qnorm(0.975), 3)
-#> [1] 1.96
-```
+::fill-blank {"gate":true, "prompt":"When the true spread is known on a bell-shaped population, use the ___ distribution; when you estimate spread from a sample, use the ___ distribution with ___ degrees of freedom, and inspect the data first if the population looks strongly ___.", "blanks":["normal","t","n - 1","skewed"], "bank":["normal","t","n - 1","n + 1","skewed","uniform"], "ok":"Spot on: estimate spread means use t with n - 1 degrees of freedom, and still check for skew when n is small.", "no":"Check the highlighted blanks: which curve assumes known spread, and what is df for one sample mean?"}
+::hint One piece of information goes into estimating the sample mean, leaving one fewer degree of freedom than n.
+::hint Small samples struggle most when the population has a long tail on one side.
 
 === step === quiz
-## Check: sorting true properties of the t curve
+## Order the steps for a small-sample t interval
 
-Select every statement that holds true for the Student t distribution.
+Drag the steps (or use Up and Down) into the order you should follow when building a 95% confidence interval for one sample mean.
 
-::multi-select {"correct":[1,3], "gate":true, "ok":"Spot on! Small samples widen the tails because noisy s inflates some ratios, and that gap fades as df grows large.", "no":"Re-check each choice carefully: t stays symmetric around zero (so negative values happen just as often as positive ones), and its tails pull back toward the normal as df climbs."}
-- Has heavier tails than the standard normal when n is small
-- Is skewed to the right because sample spread s is always positive
-- Approaches the standard normal bell curve as degrees of freedom grow large
-- Can never take negative values
-::hint Batch averages fall below 200 just as often as above 200, so think about the sign of the numerator (mean - 200).
-::hint Remember how qt(0.975, df) moved from 2.571 down to 1.984 as df grew from 5 to 100.
+::reorder {"gate":true, "prompt":"Arrange these four steps from first to last.", "ok":"Clean workflow: check shape first, compute the center and standard error, pick the t cutoff for df = n - 1, then build the interval.", "no":"Check whether the data look roughly symmetric before calculating, and finish by multiplying the cutoff by the standard error."}
+- Check whether the sample looks roughly symmetric with no extreme outlier.
+- Compute the sample mean, sample standard deviation, and standard error.
+- Look up the two-sided cutoff with qt(0.975, df = n - 1).
+- Add and subtract cutoff times standard error from the sample mean.
+::hint Before running any formula, verify the assumption behind the t interval.
+::hint You need the cutoff and the standard error before you can combine them around the mean.
 
 === step === quiz
-## Quick check: why the t cutoff is wider
+## Spot the hidden mistake
 
-Renu weighs 16 bags, computes `s = 6.114`, and sets her 95% bounds using `qt(0.975, df = 15) = 2.131` instead of `1.960`. Why does the t interval require that extra width?
+A technician tests `n = 6` prototype battery packs with no prior supplier logs and writes:
 
-::quiz {"correct": 2, "gate": true, "retry": true}
-- Because any sample smaller than 30 bags is skewed rather than symmetric around the target. ::no Not quite. Both z and t stay symmetric around zero; the extra width comes from estimating sigma with a noisy sample s, and it shrinks away as df grows.
-- Because s had to be estimated from those same 16 bags, and batch-to-batch noise in s adds extra tail spread to the ratio. ::ok Exactly right. Because s varies from one batch to the next, dividing by an estimated standard error puts extra probability into the tails.
-- Because the t cutoff stays noticeably wider than 1.960 even when you weigh several thousand bags. ::no Not quite. Both z and t stay symmetric around zero; the extra width comes from estimating sigma with a noisy sample s, and it shrinks away as df grows.
-::hint Contrast what is known ahead of time in a z statistic against what must be estimated from the sample in a t statistic.
-::hint Think back to what happened to qt(0.975, df) once df reached 100.
+`ci <- mean(x) + c(-1, 1) * 1.96 * sd(x) / sqrt(6)`
+
+What is the main flaw in that line of R code?
+
+::quiz {"correct":2, "gate":true, "retry":true}
+- Dividing by `sqrt(6)` shrinks the standard error too far and should be removed. ::no Dividing by `sqrt(n)` is right because sample averages vary less than single packs.
+- Using `1.96` ignores the uncertainty from estimating `sd(x)` on only 6 packs; it should use `qt(0.975, df = 5)`. ::ok Exactly right: with unknown sigma and n = 6, df is 5 and the wider t cutoff prevents an overconfident interval.
+- `mean(x)` cannot be used as the center of an interval whenever `n` is smaller than 30. ::no The sample mean is still the center; what changes is the critical value multiplying the standard error.
+::hint Check whether the code accounts for estimating the standard deviation from just six readings.
 
 === step === tryit
-## Your turn: compute degrees of freedom and a t cutoff
+## Compute the 95% t interval for 8 packs
 
-Renu tests a smaller batch of 9 coffee bags. Fill in `df_small` and complete `qt(0.975, df = ...)` below, then run the code to check the batch t statistic and the 97.5% t cutoff.
+A second supplier sends eight battery packs for bench testing. Finish the code below to compute the honest 95% `t` confidence interval `ci` using `qt()`, then print `round(ci, 2)`.
 
 ```r
-# Weigh a small batch of 9 coffee bags, compute its t statistic, and find the 97.5% cutoff
-bags_small <- c(197.2, 203.1, 198.4, 206.0, 201.5, 195.8, 204.2, 199.0, 202.9)
+# Compute the 95% t confidence interval for eight battery packs
+packs <- c(39.1, 41.5, 42.0, 38.6, 40.4, 39.8, 43.2, 40.2)
+n <- length(packs)
+se <- sd(packs) / sqrt(n)
 
-df_small <- ____
-t_small <- (mean(bags_small) - 200) / (sd(bags_small) / sqrt(length(bags_small)))
-t_cutoff <- qt(0.975, df = ____)
-
-round(t_small, 3)
-round(t_cutoff, 3)
+# Replace NA with qt(0.975, df = n - 1) and build ci
+t_cut <- NA
+ci <- NA
+round(ci, 2)
 ```
-::check {"regex": "df_small\\s*<-\\s*(?:8(?![0-9.])|length[(]\\s*bags_small\\s*[)]\\s*-\\s*1(?![0-9.]))[\\s\\S]*qt[(]\\s*0\\.975\\s*,\\s*(?:df\\s*=\\s*)?(?:df_small|8(?![0-9.])|length[(]\\s*bags_small\\s*[)]\\s*-\\s*1(?![0-9.]))\\s*[)]", "gate": true, "ok": "Exact! With 9 bags, df_small is 8 and qt(0.975, df = 8) = 2.306, comfortably above t_small = 0.781.", "no": "Set df_small to length(bags_small) - 1 (or 8) and pass that degrees of freedom into qt(0.975, df = ...)."}
-::hint Degrees of freedom for one sample mean equals n minus 1, where length(bags_small) is 9.
-::hint Pass df_small (or 8) as the second argument inside qt(0.975, df = ...).
+
+::check {"regex":"qt\\s*[(]\\s*0\\.975\\s*,\\s*(?:df\\s*=\\s*)?(?:n\\s*-\\s*1|length\\s*[(]\\s*packs\\s*[)]\\s*-\\s*1|7(?![0-9.]))\\s*[)][\\s\\S]*mean\\s*[(]\\s*packs\\s*[)]", "gate":true, "ok":"Nice work: with df = 7, qt(0.975, df = 7) is 2.365, giving an honest 95% interval of 39.31 to 41.89 hours.", "no":"Not quite. Make sure you use df = n - 1 (7, not 8) inside qt(0.975, df = n - 1), then multiply by se around mean(packs)."}
+::hint Set `t_cut <- qt(0.975, df = n - 1)` so R accounts for all 7 degrees of freedom.
+::hint Build `ci <- mean(packs) + c(-1, 1) * t_cut * se` and keep `round(ci, 2)` as the last line.
+
 ::solution
 ```r
-# Degrees of freedom and 97.5% t cutoff for the 9-bag batch
-bags_small <- c(197.2, 203.1, 198.4, 206.0, 201.5, 195.8, 204.2, 199.0, 202.9)
-
-df_small <- length(bags_small) - 1
-t_small <- (mean(bags_small) - 200) / (sd(bags_small) / sqrt(length(bags_small)))
-t_cutoff <- qt(0.975, df = df_small)
-
-round(t_small, 3)
-#> [1] 0.781
-round(t_cutoff, 3)
-#> [1] 2.306
+# Compute the 95% t confidence interval for eight battery packs
+packs <- c(39.1, 41.5, 42.0, 38.6, 40.4, 39.8, 43.2, 40.2)
+n <- length(packs)
+se <- sd(packs) / sqrt(n)
+t_cut <- qt(0.975, df = n - 1)
+ci <- mean(packs) + c(-1, 1) * t_cut * se
+round(ci, 2)
+#> [1] 39.31 41.89
 ```
 
-With 9 bags, `df_small` drops to 8 and the 97.5% cutoff widens to 2.306, compared with 2.131 for 16 bags and 1.960 for the standard normal. Because `t_small = 0.781` stays well inside that threshold, the small batch mean remains in line with 200 grams.
-
 === step === concept
-::prose-only the sources are text, not a visual
 ## References
 
-Four sources to explore the normal and Student t distributions further:
+::prose-only the sources are text, not a visual
 
-- [Student (1908), *The Probable Error of a Mean*, Biometrika](https://doi.org/10.2307/2331554) - the original paper deriving the t distribution for small-sample means.
-- [Casella, G. and Berger, R., *Statistical Inference* (2nd ed., Chapman and Hall/CRC), Chapter 5](https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036) - formal properties of sample means and the normal and t families.
-- [NIST/SEMATECH e-Handbook of Statistical Methods, section 1.3.6, Gallery of Distributions](https://www.itl.nist.gov/div898/handbook/eda/section3/eda36.htm) - reference formulas and shapes for standard distributions, free to read.
-- [R documentation: the Student t distribution (`TDist`)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TDist.html) - R Core Team reference for `dt()`, `pt()`, and `qt()`.
+- R Core Team: [The Normal Distribution (`dnorm`, `pnorm`, `qnorm`, `rnorm`)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Normal.html)
+- R Core Team: [The Student t Distribution (`dt`, `pt`, `qt`, `rt`)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TDist.html)
+- NIST/SEMATECH: [e-Handbook of Statistical Methods, Section 1.3.6.6.1: Normal Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3661.htm)
+- NIST/SEMATECH: [e-Handbook of Statistical Methods, Section 1.3.6.6.4: t Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3664.htm)
+- Student (W. S. Gosset, 1908): [The Probable Error of a Mean, Biometrika 6(1): 1-25](https://doi.org/10.1093/biomet/6.1.1)
 
 === step === complete
-## Two ways to score a sample mean
+## Lesson complete
 
-From Renu's 16 bags, you computed `z = 0.54` with known `sigma = 5`, then switched to `t = 0.442` on `df = 15` using sample `s = 6.114`. Estimating spread from the sample pushes mass into the tails, widening the 95% cutoff from 1.960 to 2.131.
+You can now standardize raw measurements into z-scores with `pnorm()` and `qnorm()`, explain why estimating spread from a small sample creates the heavier-tailed `t` distribution with `df = n - 1`, and compute honest 95% confidence intervals with `qt()` in R. You also saw when small-sample skew breaks both `z` and `t` intervals, so you know to check data shape before trusting a single cutoff.
 
-Next, in *Chi-Squared and F Distributions*, you will keep Renu's coffee bags on the scale and shift from checking the mean to testing whether one machine's variance is too high or differs from another machine.
+Next in this course, you will meet the chi-squared and F distributions, which handle variances and ratios of variances.
