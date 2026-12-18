@@ -1,5 +1,5 @@
 ---
-title: "Experimental Design and A/B Testing Lesson 1: Designing a study that can answer the question"
+title: "Experimental Design and A/B Testing Lesson 1: Principles of Experimental Design"
 catalog_blurb: "The five decisions that decide whether your study can answer the question."
 description: "A retailer's checkout test, simulated four ways, shows why randomizing who gets which version, not the sample size, decides if a study can answer its question."
 keywords: "study design, randomization, confounding, A/B testing, selection bias, before-after comparison, experimental design, R"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## Designing a study that can answer the question
+## Principles of Experimental Design
 
 Today let's understand the decisions that settle whether a study can answer its question. You make all of them before you collect any data.
 

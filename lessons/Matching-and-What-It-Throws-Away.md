@@ -1,5 +1,5 @@
 ---
-title: "Causal Inference from Data Lesson 4: Matching and what it throws away"
+title: "Causal Inference from Data Lesson 4: Matching Methods for Causal Inference"
 catalog_blurb: "What a matched estimate gains over a naive comparison, and what it leaves out."
 description: "A reminder goes to Fernview's less-engaged users, so a direct comparison is unfair. See how pairing each user with its closest match fixes it, and the cost."
 keywords: "nearest-neighbour matching, caliper matching, matching with replacement, confounding, covariate balance, standardized mean difference, causal inference, R"
@@ -18,7 +18,7 @@ course_prev: "Propensity-Scores-and-Inverse-Probability-Weights"
 ---
 
 === step === cover
-## Matching and what it throws away
+## Matching Methods for Causal Inference
 
 Today let's look at what happens when you compare two groups by pairing each one up with its closest match, instead of fitting a model over everyone, and see exactly what that pairing leaves out.
 

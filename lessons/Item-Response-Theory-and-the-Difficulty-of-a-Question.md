@@ -1,5 +1,5 @@
 ---
-title: "Multivariate Measurement and Missing Data Lesson 5: Item response theory and the difficulty of a question"
+title: "Multivariate Measurement and Missing Data Lesson 5: Item Response Theory (IRT)"
 catalog_blurb: "See why two equal test scores can carry very different amounts of precision."
 description: "Item response theory measures ability, not a raw count. Read an item's difficulty and discrimination off its curve, and why equal scores aren't equally precise."
 keywords: "item response theory, IRT, item characteristic curve, item difficulty parameter, item discrimination parameter, 1PL Rasch model, 2PL model, 3PL model, graded response model, test information function, ability estimation, standard error of ability"
@@ -18,7 +18,7 @@ course_prev: "Fitting-a-Model-of-How-Things-Relate.html"
 ---
 
 === step === cover
-## Item response theory and the difficulty of a question
+## Item Response Theory (IRT)
 
 Today let's understand item response theory, the method testing companies use to score a test from the exact pattern of questions a person got right, not just how many of them.
 

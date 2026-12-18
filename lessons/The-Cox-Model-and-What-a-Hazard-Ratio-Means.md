@@ -1,5 +1,5 @@
 ---
-title: "Survival and Event History Analysis Lesson 3: The Cox model and what a hazard ratio means"
+title: "Survival and Event History Analysis Lesson 3: Cox Proportional Hazards Regression"
 catalog_blurb: "What a Cox hazard ratio actually compares, and two ways people misread it."
 description: "A 30-patient drug trial's Cox model returns a hazard ratio of 0.192, built by hand from risk sets, then checked against two tempting but wrong readings."
 keywords: "Cox proportional hazards, hazard ratio, partial likelihood, risk set, coxph, survival analysis, R"
@@ -18,7 +18,7 @@ course_prev: "Kaplan-Meier-Curves-and-the-Log-Rank-Test"
 ---
 
 === step === cover
-## The Cox model and what a hazard ratio means
+## Cox Proportional Hazards Regression
 
 Today let's understand the Cox model, the method researchers reach for most often when comparing how fast an event happens between two groups, and the one number it hands back at the end, the hazard ratio.
 

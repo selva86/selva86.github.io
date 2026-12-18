@@ -1,5 +1,5 @@
 ---
-title: "Meta-Analysis and Defensible Reporting Lesson 1: Effect sizes on a common scale"
+title: "Meta-Analysis and Defensible Reporting Lesson 1: Standardizing Effect Sizes for Meta-Analysis"
 catalog_blurb: "Turn a mean gap, a correlation and an odds ratio into one comparable number."
 description: "Three studies measure the same program with a mean gap, a correlation, and an odds ratio. Convert each into one comparable effect size with its standard error."
 keywords: "effect size, Cohen's d, Fisher z transformation, standardized mean difference, log odds ratio, odds ratio to effect size, converting effect sizes, meta-analysis in R, standard error of an effect size, confidence interval for an effect size, d to r conversion, correlation as an effect size"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## Effect sizes on a common scale
+## Standardizing Effect Sizes for Meta-Analysis
 
 Today let's understand how to put three studies, each measuring the same kind of result in a different way, onto one common scale so that you can compare them.
 

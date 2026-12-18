@@ -1,5 +1,5 @@
 ---
-title: "Probability and Estimation Lesson 6: Point estimates and the standard error"
+title: "Probability and Estimation Lesson 6: Point Estimates and Standard Errors"
 catalog_blurb: "What makes an estimator good, and why precision grows slower than sample size."
 description: "Score two competing estimators of a rate by bias, variance and mean squared error, then see why a standard error shrinks more slowly as the sample grows."
 keywords: "point estimate, estimator, bias, variance, mean squared error, standard error, Laplace's rule of succession, R"
@@ -18,7 +18,7 @@ course_prev: "The-Sampling-Distribution-of-a-Statistic.html"
 ---
 
 === step === cover
-## Point estimates and the standard error
+## Point Estimates and Standard Errors
 
 A sample hands you a single number. You will compare two ways of turning sample data into an estimate, and measure how much you can trust that single number.
 

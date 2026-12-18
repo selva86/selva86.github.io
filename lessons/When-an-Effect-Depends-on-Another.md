@@ -1,5 +1,5 @@
 ---
-title: "ANOVA and Multiple Comparisons Lesson 3: When an effect depends on another"
+title: "ANOVA and Multiple Comparisons Lesson 3: Interaction Effects in ANOVA"
 catalog_blurb: "Why a factor's effect can be positive for one group and negative for another."
 description: "Two tests on the same sign-up banner: one where both visitor groups respond alike, one where the effect reverses, and why one coefficient alone hides which."
 keywords: "interaction effect, two-way ANOVA, simple effect, main effect, reference level, interaction.plot, dummy coding, moderator variable, R regression coefficients, crossed interaction"
@@ -18,7 +18,7 @@ course_prev: "Two-Factors-and-Their-Combined-Effect.html"
 ---
 
 === step === cover
-## When an effect depends on another
+## Interaction Effects in ANOVA
 
 Today let's understand what happens when one factor's effect on an outcome is not the same size for every level of another factor.
 

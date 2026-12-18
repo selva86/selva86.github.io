@@ -1,5 +1,5 @@
 ---
-title: "Regression Modeling Strategies Lesson 3: Choosing interactions before you look"
+title: "Regression Modeling Strategies Lesson 3: Pre-Specifying Regression Interactions"
 catalog_blurb: "Why testing every possible interaction almost always turns up one that isn't real."
 description: "Testing all 45 possible interactions in a 10-predictor model finds 3 that look real by chance alone. Learn why, and how to choose interactions honestly instead."
 keywords: "interaction effects, data dredging, multiple comparisons, Bonferroni correction, degrees of freedom, subgroup analysis, p-hacking, regression modeling, R"
@@ -18,7 +18,7 @@ course_prev: "Fitting-a-Curve-Without-Guessing-Its-Shape.html"
 ---
 
 === step === cover
-## Choosing interactions before you look
+## Pre-Specifying Regression Interactions
 
 Today let's understand why hunting for interactions in a regression model is riskier than it looks.
 

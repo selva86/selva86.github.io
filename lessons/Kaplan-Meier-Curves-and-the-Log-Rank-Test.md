@@ -1,5 +1,5 @@
 ---
-title: "Survival and Event History Analysis Lesson 2: Kaplan-Meier curves and the log-rank test"
+title: "Survival and Event History Analysis Lesson 2: Kaplan-Meier Curves and the Log-Rank Test"
 catalog_blurb: "How to build a survival curve by hand and test whether two groups differ."
 description: "A 30-patient trial compares a new drug against standard care for 24 months. Build the Kaplan-Meier curve by hand, then test whether the arms truly differ."
 keywords: "Kaplan-Meier estimator, survival curve, log-rank test, censoring, median survival, confidence band, survival analysis, R"
@@ -18,7 +18,7 @@ course_prev: "What-Censoring-Does-to-Your-Data"
 ---
 
 === step === cover
-## Kaplan-Meier curves and the log-rank test
+## Kaplan-Meier Curves and the Log-Rank Test
 
 Today let's understand how to build a survival curve from real patient data, by hand, and how to tell whether two such curves are genuinely different or just noise.
 

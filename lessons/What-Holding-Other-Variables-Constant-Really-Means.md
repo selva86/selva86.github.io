@@ -1,5 +1,5 @@
 ---
-title: "Linear Regression, Properly Lesson 1: What holding other variables constant really means"
+title: "Linear Regression, Properly Lesson 1: Multiple Linear Regression and Partial Effects"
 catalog_blurb: "Why a regression coefficient changes sign when you add a correlated predictor."
 description: "A gym's 12 members: classes alone predicts lower satisfaction, but holding tenure constant flips the sign. What holding a variable constant really computes."
 keywords: "multiple regression, holding other variables constant, partial regression coefficient, omitted variable bias, Simpson's paradox, confounding variable, residual regression, Frisch-Waugh-Lovell theorem, lm, R"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## What holding other variables constant really means
+## Multiple Linear Regression and Partial Effects
 
 Today let's understand what it actually means when someone says a regression result "holds another variable constant," using a small gym's own membership numbers.
 

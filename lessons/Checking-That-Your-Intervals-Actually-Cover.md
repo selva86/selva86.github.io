@@ -1,5 +1,5 @@
 ---
-title: "Confidence Intervals and P-Values Lesson 4: Checking that your intervals actually cover"
+title: "Confidence Intervals and P-Values Lesson 4: Interval Coverage and Calibration"
 catalog_blurb: "Measure how often your interval recipe actually contains the truth, not just the label."
 description: "A confidence interval's 95% is a claim about the recipe that built it, not about one interval. Simulate thousands of samples to check whether that holds."
 keywords: "confidence interval, coverage, coverage probability, z interval, t interval, percentile bootstrap, skewed population, sample size, simulation, standard error, R"
@@ -18,7 +18,7 @@ course_prev: "Inference-by-Simulation-Instead-of-Formula.html"
 ---
 
 === step === cover
-## Checking that your intervals actually cover
+## Interval Coverage and Calibration
 
 Today let's check whether a 95% confidence interval covers the truth 95% of the time, as its label says.
 

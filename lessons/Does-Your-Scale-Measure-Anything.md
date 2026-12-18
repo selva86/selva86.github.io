@@ -1,5 +1,5 @@
 ---
-title: "Multivariate Measurement and Missing Data Lesson 3: Does your scale measure anything?"
+title: "Multivariate Measurement and Missing Data Lesson 3: Reliability, Validity, and Cronbach's Alpha"
 catalog_blurb: "Compute Cronbach's alpha by hand and learn what it cannot tell you."
 description: "Compute Cronbach's alpha from an item covariance matrix, then see why it climbs with item count alone and still hides a scale measuring two different things."
 keywords: "Cronbach's alpha, scale reliability, item-total correlation, construct validity, internal consistency, item covariance matrix, criterion validity, reliability vs validity, survey scale validation, psychometrics in R"
@@ -18,7 +18,7 @@ course_prev: "PCA-and-Factor-Analysis-Are-Not-the-Same-Question.html"
 ---
 
 === step === cover
-## Does your scale measure anything?
+## Reliability, Validity, and Cronbach's Alpha
 
 Today let's understand how to tell whether a survey scale measures one real thing, using a dashboard usability rating as the running example.
 

@@ -1,5 +1,5 @@
 ---
-title: "Additive and Nonparametric Models Lesson 4: Estimating a density without assuming one"
+title: "Additive and Nonparametric Models Lesson 4: Kernel Density Estimation"
 catalog_blurb: "How a kernel density estimate replaces a histogram's arbitrary bin choices."
 description: "Build a kernel density estimate by hand from a histogram's two arbitrary choices, sweep its one real choice, the bandwidth, and see where it leaks past zero."
 keywords: "kernel density estimation, histogram bin width, bin origin, bandwidth selection, Gaussian kernel, Epanechnikov kernel, boundary bias, density(), bw.nrd0, R"
@@ -18,7 +18,7 @@ course_prev: "Choosing-How-Wiggly-Is-Too-Wiggly"
 ---
 
 === step === cover
-## Estimating a density without assuming one
+## Kernel Density Estimation
 
 Today let's understand how to describe the shape of a set of numbers honestly, without carving them into bins first.
 

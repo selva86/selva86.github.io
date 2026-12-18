@@ -1,5 +1,5 @@
 ---
-title: "Regression Modeling Strategies Lesson 4: Paying a penalty to get a better model"
+title: "Regression Modeling Strategies Lesson 4: Regularization: Ridge and Lasso Regression"
 catalog_blurb: "Why ridge and lasso trade a little bias for a lot less variance."
 description: "Ridge and lasso add a penalty to regression, trading a small amount of bias for a large cut in variance, winning on prediction error for new apartments."
 keywords: "ridge regression, lasso regression, regularization, L1 penalty, L2 penalty, bias-variance tradeoff, cross-validation, glmnet, coefficient shrinkage, feature selection, R"
@@ -18,7 +18,7 @@ course_prev: "Choosing-Interactions-Before-You-Look.html"
 ---
 
 === step === cover
-## Paying a penalty to get a better model
+## Regularization: Ridge and Lasso Regression
 
 Today let's understand how ridge and lasso regression trade a little bias for a large cut in variance, and why that usually wins once you are predicting on apartments you have not seen yet.
 

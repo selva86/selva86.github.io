@@ -1,5 +1,5 @@
 ---
-title: "Probability and Estimation Lesson 4: Why averages go normal"
+title: "Probability and Estimation Lesson 4: The Central Limit Theorem"
 catalog_blurb: "Why sample averages turn bell shaped as n grows, and when they don't."
 description: "The central limit theorem, checked by simulation: why a sample mean turns bell shaped as n grows, and the one population where averaging never helps at all."
 keywords: "central limit theorem, sampling distribution of the mean, standard error, replicate, rexp, sample mean, R"
@@ -18,7 +18,7 @@ course_prev: "Counting-Outcomes-Binomial-and-Poisson.html"
 ---
 
 === step === cover
-## Why averages go normal
+## The Central Limit Theorem
 
 A sample average behaves very differently from the individual observations it comes from. That gap between single measurements and group averages is one of the most practical results in statistics.
 

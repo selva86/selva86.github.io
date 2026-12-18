@@ -1,5 +1,5 @@
 ---
-title: "Generalized Linear Models Lesson 5: Rates, offsets and unequal exposure"
+title: "Generalized Linear Models Lesson 5: Rates, Offsets, and Exposure Time"
 catalog_blurb: "Compare counts fairly when groups were observed for different amounts of time."
 description: "Comparing raw counts across groups observed for different lengths of time hides the real pattern. An offset fixes that, turning a count model into a rate model."
 keywords: "poisson regression offset, rate model in r, exposure variable, offset log exposure, rate ratio, unequal exposure, count data regression, glm offset in r, generalized linear models, log link function"
@@ -18,7 +18,7 @@ course_prev: "When-Your-Counts-Are-Too-Variable-for-Poisson"
 ---
 
 === step === cover
-## Rates, offsets and unequal exposure
+## Rates, Offsets, and Exposure Time
 
 Today let's understand the offset: the fix for comparing counts that were logged over windows of very different sizes.
 

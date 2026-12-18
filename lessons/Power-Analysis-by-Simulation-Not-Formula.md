@@ -1,5 +1,5 @@
 ---
-title: "Experimental Design and A/B Testing Lesson 4: Power analysis by simulation, not formula"
+title: "Experimental Design and A/B Testing Lesson 4: Simulation-Based Power Analysis"
 catalog_blurb: "Why simulating a planned study thousands of times beats guessing at a power formula."
 description: "A sleep app tests a bedtime reminder by simulating its planned study thousands of times, then extends the same recipe to a design no formula can solve."
 keywords: "statistical power, power analysis, simulation-based power, power.t.test, sample size, effect size, baseline covariate adjustment, Type II error, null distribution, A/B test"
@@ -18,7 +18,7 @@ course_prev: "Factorial-Designs-and-the-Split-Plot-Trap"
 ---
 
 === step === cover
-## Power analysis by simulation, not formula
+## Simulation-Based Power Analysis
 
 Today let's understand how to find out, before you ever collect a single row of data, whether a planned study has a fair shot at catching the effect you are looking for.
 

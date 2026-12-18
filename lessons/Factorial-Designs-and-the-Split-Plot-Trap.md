@@ -1,5 +1,5 @@
 ---
-title: "Experimental Design and A/B Testing Lesson 3: Factorial designs and the split-plot trap"
+title: "Experimental Design and A/B Testing Lesson 3: Factorial and Split-Plot Designs"
 catalog_blurb: "Why one factorial experiment beats two separate tests, and the error it can hide."
 description: "A bakery's 16-tray factorial test shows why crossing two factors beats testing them apart, and why a hard-to-change factor needs its own, bigger error term."
 keywords: "factorial design, split-plot design, whole-plot error, subplot error, interaction effect, ANOVA, Error term in R, experimental design"
@@ -18,7 +18,7 @@ course_prev: "Randomize-What-You-Can-Block-What-You-Cannot"
 ---
 
 === step === cover
-## Factorial designs and the split-plot trap
+## Factorial and Split-Plot Designs
 
 Today let's understand how to test two factors at once in a factorial design, and how to analyse the results when one factor is harder to change than the other.
 

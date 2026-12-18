@@ -1,5 +1,5 @@
 ---
-title: "Mixed Effects and Longitudinal Models Lesson 3: Modeling change within a person"
+title: "Mixed Effects and Longitudinal Models Lesson 3: Longitudinal and Growth-Curve Models"
 slug: "Modeling-Change-Within-a-Person"
 description: "Fit a growth-curve mixed model with lme4, read one person's own slope back out of it, and see why pairing beats grouping when comparing two time points."
 keywords: "mixed effects model, random slope for time, growth curve model in R, lmer in R, repeated measures analysis, longitudinal data analysis, within subject versus between subject, intraclass correlation"
@@ -19,7 +19,7 @@ catalog_blurb: "A growth-curve model gives each person their own slope over time
 ---
 
 === step === cover
-## Modeling change within a person
+## Longitudinal and Growth-Curve Models
 
 Today let's look at what happens when you measure the same person again and again, and learn how to model the way each one changes over time.
 

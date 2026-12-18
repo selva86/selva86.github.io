@@ -1,5 +1,5 @@
 ---
-title: "Estimation and the Bootstrap Lesson 6: Estimating error by leaving one out"
+title: "Estimation and the Bootstrap Lesson 6: The Jackknife and Leave-One-Out Error"
 catalog_blurb: "Drop one observation at a time to see which one is driving your estimate."
 description: "Build the jackknife by hand in R, recompute a statistic with one observation removed each time, and use the spread to find your most influential point."
 keywords: "jackknife, leave-one-out resampling, standard error, bootstrap, influential observation, leverage, Cook's distance, R statistics"
@@ -18,7 +18,7 @@ course_prev: "Two-Bootstrap-Intervals-and-When-They-Differ.html"
 ---
 
 === step === cover
-## Estimating error by leaving one out
+## The Jackknife and Leave-One-Out Error
 
 Today let's learn how to measure the error of a statistic without a formula for it. You drop one observation, recompute the statistic, and repeat that once for every observation you have.
 

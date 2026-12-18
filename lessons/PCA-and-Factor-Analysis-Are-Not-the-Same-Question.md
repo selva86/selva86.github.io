@@ -1,5 +1,5 @@
 ---
-title: "Multivariate Measurement and Missing Data Lesson 2: PCA and factor analysis are not the same question"
+title: "Multivariate Measurement and Missing Data Lesson 2: PCA vs. Exploratory Factor Analysis"
 catalog_blurb: "Why PCA and factor analysis give different numbers on the same correlated survey items."
 description: "PCA and factor analysis both split correlated survey items into groups, but their loadings disagree. See which one to trust when someone claims a real cause."
 keywords: "PCA vs factor analysis, principal component analysis in R, factanal in R, eigenvalues and eigenvectors, factor loadings, communality, uniqueness, Kaiser rule, scree plot, hierarchical clustering dendrogram, exploratory factor analysis"
@@ -18,7 +18,7 @@ course_prev: "Several-Outcomes-at-Once.html"
 ---
 
 === step === cover
-## PCA and factor analysis are not the same question
+## PCA vs. Exploratory Factor Analysis
 
 Today let's understand why two of the most commonly confused tools in data science, PCA and factor analysis, actually answer two different questions, using a clinic's six-item survey as the running example.
 

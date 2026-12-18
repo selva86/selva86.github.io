@@ -25,41 +25,41 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: What a confidence interval promises
+### Lesson 1: Interpreting Confidence Intervals
 
 What the 95% is actually attached to. Not this interval, but the procedure that produced it, and the gap between those two readings is the single most common misreading in applied statistics. Sixty intervals from sixty samples are drawn against a known true value, so the promise becomes a count you can check rather than a claim you accept. Then the three sentences people write about an interval, with the one that survives a referee separated from the two that do not.
 
-[Start Lesson 1: What a confidence interval promises](What-a-Confidence-Interval-Promises.html)
+[Start Lesson 1: Interpreting Confidence Intervals](What-a-Confidence-Interval-Promises.html)
 
-### Lesson 2: What a p-value is and is not
+### Lesson 2: What P-Values Mean (and Do Not Mean)
 
 A p-value built from scratch as a tail area under a null distribution you simulate yourself, before the term is introduced. Then, carefully, what it does not mean: not the probability the null is true, not the probability the result was luck, not a measure of how big the effect is, and not something that grows more convincing without limit as it shrinks. Each misreading is shown failing on a concrete number instead of being forbidden.
 
-[Start Lesson 2: What a p-value is and is not](What-a-P-Value-Is-and-Is-Not.html)
+[Start Lesson 2: What P-Values Mean (and Do Not Mean)](What-a-P-Value-Is-and-Is-Not.html)
 
-### Lesson 3: Inference by simulation instead of formula
+### Lesson 3: Simulation-Based Inference
 
 Permutation tests and simulation-based inference: shuffle the labels, recompute the statistic, repeat, and read the p-value off the result. The payoff is that this works when no formula exists for your statistic, so you test a difference in medians and a difference in trimmed means, neither of which has a convenient table. Set against the t-test on the same data, it shows where the two agree and where the formula's assumptions were quietly doing work the shuffle never needed.
 
-[Start Lesson 3: Inference by simulation instead of formula](Inference-by-Simulation-Instead-of-Formula.html)
+[Start Lesson 3: Simulation-Based Inference](Inference-by-Simulation-Instead-of-Formula.html)
 
-### Lesson 4: Checking that your intervals actually cover
+### Lesson 4: Interval Coverage and Calibration
 
 Coverage as something you measure rather than assume. Build an interval recipe, run it a few thousand times against a known truth, count how often it contains that truth, and compare the result with what the label claims. The recipes that fail are the interesting part: the z interval on a skewed population at small n, and the percentile bootstrap at n = 5, both visibly overconfident. The real subject is the habit, because a broken assumption is invisible inside any single interval.
 
-[Start Lesson 4: Checking that your intervals actually cover](Checking-That-Your-Intervals-Actually-Cover.html)
+[Start Lesson 4: Interval Coverage and Calibration](Checking-That-Your-Intervals-Actually-Cover.html)
 
-### Lesson 5: Standard errors you can trust
+### Lesson 5: Robust and Cluster-Robust Standard Errors
 
 When the default standard error is wrong, and what to do about it. Three cases, each simulated so the damage is measured rather than asserted: unequal variance, where robust standard errors fix it; clustered data, where they do not and a cluster-robust estimator is needed; and the small-cluster case, where even that is optimistic. The decision rule at the end is short, and it is earned by the simulations above it instead of handed down as advice.
 
-[Start Lesson 5: Standard errors you can trust](Standard-Errors-You-Can-Trust.html)
+[Start Lesson 5: Robust and Cluster-Robust Standard Errors](Standard-Errors-You-Can-Trust.html)
 
-### Lesson 6: Reporting uncertainty without overclaiming
+### Lesson 6: Reporting Estimates and Uncertainty
 
 The write-up. One result reported four ways, from a bare claim of significance to an estimate with an interval and a stated assumption, and the demonstration that all four describe the same analysis. Which numbers belong in a sentence, how to phrase an interval so a careful reader cannot misread it, what to say about a result that did not reach significance without pretending it did or pretending it is nothing, and the sentence to write when the assumption behind your interval is one you could not check.
 
-[Start Lesson 6: Reporting uncertainty without overclaiming](Reporting-Uncertainty-Without-Overclaiming.html)
+[Start Lesson 6: Reporting Estimates and Uncertainty](Reporting-Uncertainty-Without-Overclaiming.html)
 
 ## Who this is for
 
@@ -77,4 +77,4 @@ It is also the right course if you have been asked by a reviewer to justify an i
 - Choose between classical, robust and cluster-robust standard errors, and say what each one assumes
 - Report an estimate, an interval and a non-significant result in language a careful reader cannot misread
 
-Ready? [Begin with Lesson 1: What a confidence interval promises](What-a-Confidence-Interval-Promises.html).
+Ready? [Begin with Lesson 1: Interpreting Confidence Intervals](What-a-Confidence-Interval-Promises.html).

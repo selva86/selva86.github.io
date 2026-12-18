@@ -1,5 +1,5 @@
 ---
-title: "Survival and Event History Analysis Lesson 1: What censoring does to your data"
+title: "Survival and Event History Analysis Lesson 1: Censoring, Survival, and Hazard Functions"
 catalog_blurb: "Why dropping or capping unfinished subscribers both get the average time wrong."
 description: "Maya's fitness app follows 24 subscribers for 12 months. Nine have not cancelled by the end, and both naive averages of the time to cancel come out badly wrong."
 keywords: "right-censoring, censoring, survival analysis, survival function, hazard function, time-to-event data, R"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## What censoring does to your data
+## Censoring, Survival, and Hazard Functions
 
 Today let's understand what censoring means in data, and why it quietly ruins an ordinary average if you do not know it is there.
 

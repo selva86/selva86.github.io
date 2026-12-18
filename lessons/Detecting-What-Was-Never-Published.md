@@ -1,5 +1,5 @@
 ---
-title: "Meta-Analysis and Defensible Reporting Lesson 5: Detecting what was never published"
+title: "Meta-Analysis and Defensible Reporting Lesson 5: Publication Bias and Trim-and-Fill"
 catalog_blurb: "See how publication bias inflates a pooled estimate, and how to catch it."
 description: "See how keeping only the significant trials from 100 simulated ones inflates the pooled estimate, and test it with Egger's regression and trim-and-fill."
 keywords: "publication bias, Egger's regression, trim-and-fill, funnel plot asymmetry, MNAR, missing not at random, file drawer problem, Duval and Tweedie, meta-analysis, meta-analysis in R"
@@ -18,7 +18,7 @@ course_prev: "Reading-a-Forest-Plot-and-a-Funnel-Plot.html"
 ---
 
 === step === cover
-## Detecting what was never published
+## Publication Bias and Trim-and-Fill
 
 Today let's understand how publication bias hides trials from a literature search, and how you can catch it.
 

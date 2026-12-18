@@ -1,5 +1,5 @@
 ---
-title: "Probability and Estimation Lesson 5: The sampling distribution of a statistic"
+title: "Probability and Estimation Lesson 5: Sampling Distributions of Statistics"
 catalog_blurb: "Why a statistic's standard error isn't the data's spread, and when normal approximation fails."
 description: "The mean's sampling distribution goes normal. Does a median's, a proportion's and a variance's? Simulate each and check the normal approximation by its tails."
 keywords: "sampling distribution, standard error, replicate, sample proportion, sample median, sample variance, order statistic, R"
@@ -18,7 +18,7 @@ course_prev: "Why-Averages-Go-Normal.html"
 ---
 
 === step === cover
-## The sampling distribution of a statistic
+## Sampling Distributions of Statistics
 
 The sample mean settles into a predictable spread when you draw repeated samples. Does a share, a median, or a variance do the same?
 

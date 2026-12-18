@@ -1,5 +1,5 @@
 ---
-title: "Causal Inference from Data Lesson 5: Difference-in-Differences and Its One Assumption"
+title: "Causal Inference from Data Lesson 5: Difference-in-Differences and Parallel Trends"
 catalog_blurb: "The double-difference estimate that removes bias, and the one assumption it depends on."
 description: "A checklist rollout looks like it worked, but the groups started 2 points apart. Subtracting each group's own change reveals the real effect behind the gap."
 keywords: "difference-in-differences, DiD estimator, parallel trends assumption, counterfactual, double difference, treatment effect, pre-trends check, causal inference, R"
@@ -18,7 +18,7 @@ course_prev: "Matching-and-What-It-Throws-Away"
 ---
 
 === step === cover
-## Difference-in-Differences and Its One Assumption
+## Difference-in-Differences and Parallel Trends
 
 Today let's understand difference-in-differences, one of the simplest ways to work out what a change did. You track two groups before and after the change: one group gets the change and the other does not.
 

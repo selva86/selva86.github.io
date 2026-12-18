@@ -1,5 +1,5 @@
 ---
-title: "Survival and Event History Analysis Lesson 4: Checking proportional hazards and what to do instead"
+title: "Survival and Event History Analysis Lesson 4: Testing Proportional Hazards Assumptions"
 catalog_blurb: "How to test whether one hazard ratio holds throughout a trial's follow-up."
 description: "A 40-patient drug trial's pooled hazard ratio of 0.598 hides an early effect and a late one that cancel out, caught by Schoenfeld residuals and cox.zph()."
 keywords: "proportional hazards, Schoenfeld residuals, cox.zph, hazard ratio, survival analysis, Cox model, time-varying effect, R"
@@ -18,7 +18,7 @@ course_prev: "The-Cox-Model-and-What-a-Hazard-Ratio-Means"
 ---
 
 === step === cover
-## Checking proportional hazards and what to do instead
+## Testing Proportional Hazards Assumptions
 
 Today let's understand what the Cox model's proportional-hazards promise claims, and what to do when a trial breaks that promise.
 

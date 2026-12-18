@@ -1,5 +1,5 @@
 ---
-title: "Generalized Linear Models Lesson 4: When your counts are too variable for Poisson"
+title: "Generalized Linear Models Lesson 4: Overdispersion and Negative Binomial Regression"
 catalog_blurb: "Diagnose overdispersion in a Poisson fit, then pick the right repair for it."
 description: "A Poisson fit can report a confident interval that is wrong most of the time. Diagnose overdispersion and compare three repairs against measured coverage."
 keywords: "overdispersion, quasi-Poisson, negative binomial, cluster-robust standard error, dispersion ratio, Poisson regression, count data, glm.nb, coverage simulation, R"
@@ -18,7 +18,7 @@ course_prev: "Modeling-Counts-with-Poisson-Regression"
 ---
 
 === step === cover
-## When your counts are too variable for Poisson
+## Overdispersion and Negative Binomial Regression
 
 Today let's understand overdispersion: what happens when a Poisson model's central assumption, that a count's variance equals its mean, turns out to be false, and the three repairs that put its reported intervals back on solid ground.
 

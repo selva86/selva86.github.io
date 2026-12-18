@@ -1,5 +1,5 @@
 ---
-title: "Mixed Effects and Longitudinal Models Lesson 1: Why grouped data breaks ordinary regression"
+title: "Mixed Effects and Longitudinal Models Lesson 1: Why Grouped Data Needs Mixed Models"
 catalog_blurb: "Why an ordinary regression's confidence interval is too narrow when patients share a clinic."
 description: "A pooled regression on 300 clustered patient rows reports a confidence interval far too narrow. Compare three fixes and see why a mixed model works best."
 keywords: "intraclass correlation, design effect, clustered data, grouped data, mixed model, random effects, standard error, pooled regression, clinical trial data, R"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## Why grouped data breaks ordinary regression
+## Why Grouped Data Needs Mixed Models
 
 Today let's understand why an ordinary regression's confidence interval can be far too narrow, the moment your rows come from groups instead of individuals.
 

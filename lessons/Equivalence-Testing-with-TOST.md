@@ -1,5 +1,5 @@
 ---
-title: "Choosing Statistical Tests Lesson 6: Equivalence testing with TOST"
+title: "Choosing Statistical Tests Lesson 6: Equivalence Testing (TOST)"
 catalog_blurb: "Why a non-significant test doesn't prove two things are the same."
 description: "A one-week test gives p = 0.738, proving nothing. TOST runs two one-sided tests against a fixed margin to show when a difference is small enough to ignore."
 keywords: "TOST, equivalence testing, two one-sided tests, equivalence margin, non-significant result, power.t.test, sample size for equivalence testing, statistical equivalence, R"
@@ -18,7 +18,7 @@ course_prev: "Reporting-Effect-Size-Not-Just-Significance.html"
 ---
 
 === step === cover
-## Equivalence testing with TOST
+## Equivalence Testing (TOST)
 
 Today let's understand equivalence testing with TOST, step by step and on one real example.
 

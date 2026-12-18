@@ -1,5 +1,5 @@
 ---
-title: "Causal Inference from Data Lesson 8: Mediation, and how wrong you can afford to be"
+title: "Causal Inference from Data Lesson 8: Mediation and Sensitivity Analysis"
 catalog_blurb: "How strong a hidden confounder must be to erase a mediated effect."
 description: "A win-back email's effect on spend splits into direct and indirect paths, then a check prices how strong a hidden confounder must be to erase the indirect one."
 keywords: "mediation analysis, direct effect, indirect effect, mediator, confounder, sensitivity analysis, unmeasured confounding, causal inference, regression, R"
@@ -18,7 +18,7 @@ course_prev: "Regression-Discontinuity-and-Synthetic-Control"
 ---
 
 === step === cover
-## Mediation, and how wrong you can afford to be
+## Mediation and Sensitivity Analysis
 
 Today let's understand mediation: what it means to split an effect into the part that runs straight through and the part that runs by a detour, and just as important, how to tell when that split can no longer be trusted.
 

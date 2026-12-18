@@ -1,5 +1,5 @@
 ---
-title: "Bayesian Data Analysis Lesson 1: Updating a belief with one dataset"
+title: "Bayesian Data Analysis Lesson 1: Priors, Posteriors, and Conjugate Updating"
 catalog_blurb: "How a tutoring program's real results turn a prior belief into a posterior one."
 description: "See a university tutoring program's real pass counts turn a prior belief into a posterior one, and why a confident but wrong prior barely moves at all."
 keywords: "Bayesian inference, prior, likelihood, posterior, beta distribution, conjugate prior, Bayes rule, credible interval, pseudo-observations, beta-binomial, R"
@@ -18,7 +18,7 @@ course_prev: ""
 ---
 
 === step === cover
-## Updating a belief with one dataset
+## Priors, Posteriors, and Conjugate Updating
 
 Today let's understand how to turn a belief you already hold into a new one, once a real dataset has had its say.
 

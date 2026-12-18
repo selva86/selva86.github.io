@@ -27,47 +27,47 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Why stepwise selection lies to you
+### Lesson 1: Why Stepwise Selection Fails
 
 Stepwise selection run on data where every predictor is pure noise, which reliably returns a model with several significant predictors and a respectable R-squared. That demonstration is the lesson. Then why it happens, stated precisely: the p-values reported after a search are computed as though no search occurred, so they are wrong by construction, and the coefficients that survive are biased away from zero because they were selected for being large. What to do instead, which is to choose predictors on subject-matter grounds and spend the degrees of freedom you have on the ones you kept.
 
-[Start Lesson 1: Why stepwise selection lies to you](Why-Stepwise-Selection-Lies-to-You.html)
+[Start Lesson 1: Why Stepwise Selection Fails](Why-Stepwise-Selection-Lies-to-You.html)
 
-### Lesson 2: Fitting a curve without guessing its shape
+### Lesson 2: Nonlinearity with Restricted Cubic Splines
 
 Restricted cubic splines explained as what they are: a few fixed basis columns added to an ordinary linear model, so the fit stays an `lm()` and every tool from the previous course still applies. The basis matrix printed and plotted so it stops being magic, knots placed at quantiles as the default that needs no tuning, and the restriction at the tails motivated by showing an unrestricted polynomial going wild outside the data. Three, four and five knots compared, with the honest finding that the choice rarely matters much.
 
-[Start Lesson 2: Fitting a curve without guessing its shape](Fitting-a-Curve-Without-Guessing-Its-Shape.html)
+[Start Lesson 2: Nonlinearity with Restricted Cubic Splines](Fitting-a-Curve-Without-Guessing-Its-Shape.html)
 
-### Lesson 3: Choosing interactions before you look
+### Lesson 3: Pre-Specifying Regression Interactions
 
 The combinatorial problem stated plainly: ten predictors offer forty-five two-way interactions, and testing all of them guarantees findings. So interactions get chosen the way predictors do, from subject-matter reasoning. Three real cases where an interaction was predicted in advance, and one where a tempting one should be refused. The degrees-of-freedom accounting made explicit, and the pre-specified interaction test contrasted with the same test found by searching, on identical data, so the difference in what the p-value means is visible.
 
-[Start Lesson 3: Choosing interactions before you look](Choosing-Interactions-Before-You-Look.html)
+[Start Lesson 3: Pre-Specifying Regression Interactions](Choosing-Interactions-Before-You-Look.html)
 
-### Lesson 4: Paying a penalty to get a better model
+### Lesson 4: Regularization: Ridge and Lasso Regression
 
 Ridge and lasso introduced as the bias-variance trade applied to coefficients: accept some bias, buy a large reduction in variance, come out ahead on prediction error. The penalty path computed and plotted so you watch coefficients shrink toward zero as the penalty grows, lasso's ability to reach exactly zero contrasted with ridge's inability, and the penalty chosen by cross-validation rather than by eye. The cost named honestly: a penalized coefficient is no longer an unbiased estimate of anything, so inference on it needs care.
 
-[Start Lesson 4: Paying a penalty to get a better model](Paying-a-Penalty-to-Get-a-Better-Model.html)
+[Start Lesson 4: Regularization: Ridge and Lasso Regression](Paying-a-Penalty-to-Get-a-Better-Model.html)
 
-### Lesson 5: Measuring how optimistic your model is
+### Lesson 5: Internal Validation and Bootstrap Optimism
 
 The number from the data you fitted on is always too good, and this lesson measures by how much rather than warning about it. Apparent R-squared compared with a bootstrap-optimism estimate computed by hand: resample, refit, score on the original data, average the gap. Cross-validation run on the same model for comparison, with the two agreeing. Then the point that makes it matter: the optimism is large exactly when the model was selected or tuned on the same data, which ties straight back to lesson 1.
 
-[Start Lesson 5: Measuring how optimistic your model is](Measuring-How-Optimistic-Your-Model-Is.html)
+[Start Lesson 5: Internal Validation and Bootstrap Optimism](Measuring-How-Optimistic-Your-Model-Is.html)
 
-### Lesson 6: How many events per variable you can afford
+### Lesson 6: Events Per Variable and Model Calibration
 
 A sample-size rule derived rather than quoted. Models fitted at descending events-per-variable ratios on simulated data with a known truth, with coefficient bias, interval coverage and calibration all degrading together, so you see where a model stops being trustworthy and why the familiar rule of thumb sits where it does. Calibration introduced here as the thing that breaks first and is reported least: a model can rank cases well and still give predicted probabilities that are systematically too extreme.
 
-[Start Lesson 6: How many events per variable you can afford](How-Many-Events-per-Variable-You-Can-Afford.html)
+[Start Lesson 6: Events Per Variable and Model Calibration](How-Many-Events-per-Variable-You-Can-Afford.html)
 
-### Lesson 7: Presenting a model so it survives review
+### Lesson 7: Reporting Regression Models and Nomograms
 
 The write-up, but for a model rather than a single estimate. One fitted model presented four ways: a coefficient table, partial-effect plots across each predictor's range, a nomogram, and a plain-language paragraph. What belongs in each, which numbers a reviewer will ask for and should already be there, meaning the validation estimate, the calibration, the handling of missing data and the pre-specification, and the sentence to write about a predictor whose effect the data could not pin down.
 
-[Start Lesson 7: Presenting a model so it survives review](Presenting-a-Model-So-It-Survives-Review.html)
+[Start Lesson 7: Reporting Regression Models and Nomograms](Presenting-a-Model-So-It-Survives-Review.html)
 
 ## Who this is for
 
@@ -86,4 +86,4 @@ It is also the right course if you have ever been asked how your model was selec
 - Judge whether your sample supports the model you want, using events per variable and calibration
 - Present a model with the validation, calibration and pre-specification a reviewer will ask for
 
-Ready? [Begin with Lesson 1: Why stepwise selection lies to you](Why-Stepwise-Selection-Lies-to-You.html).
+Ready? [Begin with Lesson 1: Why Stepwise Selection Fails](Why-Stepwise-Selection-Lies-to-You.html).

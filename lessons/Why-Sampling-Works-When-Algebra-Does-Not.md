@@ -1,5 +1,5 @@
 ---
-title: "Bayesian Data Analysis Lesson 2: Why sampling works when algebra does not"
+title: "Bayesian Data Analysis Lesson 2: MCMC and Hamiltonian Monte Carlo"
 catalog_blurb: "How to find a posterior by sampling when no formula for it exists."
 description: "An everyday prior breaks Bayes' tidy formula. Build a Metropolis sampler from scratch in R, validate it, then reach posterior numbers no formula gives."
 keywords: "Bayesian inference, Markov chain Monte Carlo, Metropolis algorithm, Metropolis-Hastings, Hamiltonian Monte Carlo, conjugate prior, posterior sampling, acceptance rate, R-hat, effective sample size, trace plot, R"
@@ -18,7 +18,7 @@ course_prev: "Updating-a-Belief-with-One-Dataset"
 ---
 
 === step === cover
-## Why sampling works when algebra does not
+## MCMC and Hamiltonian Monte Carlo
 
 Today let's understand why sampling can find a posterior even when the neat algebra behind Bayes' rule cannot, using one real measurement problem.
 

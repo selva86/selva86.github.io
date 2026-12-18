@@ -29,53 +29,53 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: What a causal effect actually is
+### Lesson 1: Potential Outcomes and Causal Effects
 
 A coupon test at a small online store, with both potential outcomes printed for every customer, which is a view no real dataset ever gives you. The causal effect becomes a subtraction, and the fundamental problem becomes visible in the same table: one of the two columns is always missing. Comparing the groups you happened to observe is then shown to mislead, and randomization is shown to fix it by balancing the groups rather than by filling anything in. The lesson ends by earning the names ATE and ATT, because they are different numbers and your data may support only one.
 
-[Start Lesson 1: What a causal effect actually is](What-a-Causal-Effect-Actually-Is.html)
+[Start Lesson 1: Potential Outcomes and Causal Effects](What-a-Causal-Effect-Actually-Is.html)
 
-### Lesson 2: Drawing the assumptions you cannot test
+### Lesson 2: Causal Diagrams (DAGs) and Confounding
 
 A software company's onboarding call, and a causal diagram treated as a precise statement with rules rather than a sketch. Confounder, mediator and collider are built one at a time on the same three variables, with data simulated from each, so the same regression visibly gives the right answer once and the wrong answer twice. The collider is demonstrated creating an association from nothing. The payoff is procedural: read the adjustment set off the diagram, and understand why adjusting for every column you happen to have measured is a named mistake rather than a safe default.
 
-[Start Lesson 2: Drawing the assumptions you cannot test](Drawing-the-Assumptions-You-Cannot-Test.html)
+[Start Lesson 2: Causal Diagrams (DAGs) and Confounding](Drawing-the-Assumptions-You-Cannot-Test.html)
 
-### Lesson 3: Propensity scores and inverse probability weights
+### Lesson 3: Propensity Scores and IPW
 
 A gym offers a free trainer session to the members who already attend most, so the raw comparison is unfair by construction. The propensity score is built as exactly what it sounds like, a fitted probability of being offered the session, and then used twice on the same data: as a weight that reconstructs a pseudo-population where treatment is unrelated to the covariates, and as a balance diagnostic you check before trusting anything. The failure mode is produced rather than described, because a propensity near zero or one creates an enormous weight that one unit can ride to dominate the whole estimate.
 
-[Start Lesson 3: Propensity scores and inverse probability weights](Propensity-Scores-and-Inverse-Probability-Weights.html)
+[Start Lesson 3: Propensity Scores and IPW](Propensity-Scores-and-Inverse-Probability-Weights.html)
 
-### Lesson 4: Matching and what it throws away
+### Lesson 4: Matching Methods for Causal Inference
 
 A reminder sent to a product's less-engaged users, which makes a direct comparison meaningless. Matching pairs each treated user with its closest untreated counterpart, so the comparison is made by construction instead of by model, with nearest-neighbour and caliper matching both implemented and the before-and-after balance table presented as the output that justifies the method. Then the cost, measured rather than mentioned: users with no acceptable match are dropped, the population the estimate describes shifts, and the lesson reports exactly who left and what the remaining estimate is now about.
 
-[Start Lesson 4: Matching and what it throws away](Matching-and-What-It-Throws-Away.html)
+[Start Lesson 4: Matching Methods for Causal Inference](Matching-and-What-It-Throws-Away.html)
 
-### Lesson 5: Difference-in-Differences and Its One Assumption
+### Lesson 5: Difference-in-Differences and Parallel Trends
 
 Two groups and two time periods, with the estimator built by hand as a difference of two differences, which cancels anything fixed about each group and anything common to both periods. The assumption doing all the work is named precisely: absent the treatment, the two groups would have moved in parallel. Then the check and its limits, because parallel pre-treatment trends are evidence rather than proof, and a simulated case with perfectly parallel pre-trends and non-parallel counterfactuals is shown fooling the method completely.
 
-[Start Lesson 5: Difference-in-Differences and Its One Assumption](Difference-in-Differences-and-Its-One-Assumption.html)
+[Start Lesson 5: Difference-in-Differences and Parallel Trends](Difference-in-Differences-and-Its-One-Assumption.html)
 
-### Lesson 6: Instrumental variables when you cannot randomize
+### Lesson 6: Instrumental Variables (2SLS)
 
 An instrument defined by the three conditions it has to satisfy, with each one marked as testable or untestable so it is clear where the risk actually sits. Two-stage least squares is computed by hand with both stages printed, which turns it into a sequence of two regressions you already know rather than a black box. The weak-instrument problem is then produced deliberately by weakening the first stage until the second-stage estimate becomes wildly unstable, together with the first-stage diagnostic that catches it before publication.
 
-[Start Lesson 6: Instrumental variables when you cannot randomize](Instrumental-Variables-When-You-Cannot-Randomize.html)
+[Start Lesson 6: Instrumental Variables (2SLS)](Instrumental-Variables-When-You-Cannot-Randomize.html)
 
-### Lesson 7: Regression discontinuity and synthetic control
+### Lesson 7: Regression Discontinuity and Synthetic Control
 
 Two designs that manufacture a comparison out of structure. Regression discontinuity exploits a threshold rule, with the effect read as the jump at the cutoff, the bandwidth choice shown changing the answer, and the manipulation check run on the density of the assignment variable. Synthetic control builds a weighted combination of untreated units that tracks the treated one before the intervention, with the weights printed and the pre-period fit presented as the credential that earns the post-period counterfactual.
 
-[Start Lesson 7: Regression discontinuity and synthetic control](Regression-Discontinuity-and-Synthetic-Control.html)
+[Start Lesson 7: Regression Discontinuity and Synthetic Control](Regression-Discontinuity-and-Synthetic-Control.html)
 
-### Lesson 8: Mediation, and how wrong you can afford to be
+### Lesson 8: Mediation and Sensitivity Analysis
 
 Mediation decomposed into direct and indirect paths, estimated, and then immediately stress-tested, because it rests on a stronger assumption than most users realise: no unmeasured confounding between the mediator and the outcome. A sensitivity analysis introduces a confounder of known strength and reports how strong it would have to be to explain the finding away, which is the number that belongs in the paper. The same logic is then turned back on the observational estimates from lessons 3 to 7, which is how this course ends honestly.
 
-[Start Lesson 8: Mediation, and how wrong you can afford to be](Mediation-and-How-Wrong-You-Can-Afford-to-Be.html)
+[Start Lesson 8: Mediation and Sensitivity Analysis](Mediation-and-How-Wrong-You-Can-Afford-to-Be.html)
 
 ## Who this is for
 
@@ -96,4 +96,4 @@ It is also the right course if you have ever added a control variable because it
 - Apply difference-in-differences, instrumental variables and regression discontinuity, and name the assumption each one rests on
 - Run a sensitivity analysis that says how strong an unmeasured confounder would need to be to overturn your result
 
-Ready? [Begin with Lesson 1: What a causal effect actually is](What-a-Causal-Effect-Actually-Is.html).
+Ready? [Begin with Lesson 1: Potential Outcomes and Causal Effects](What-a-Causal-Effect-Actually-Is.html).

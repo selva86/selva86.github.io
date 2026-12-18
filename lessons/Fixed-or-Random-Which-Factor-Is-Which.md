@@ -1,5 +1,5 @@
 ---
-title: "ANOVA and Multiple Comparisons Lesson 4: Fixed or random, which factor is which"
+title: "ANOVA and Multiple Comparisons Lesson 4: Fixed vs. Random Effects"
 catalog_blurb: "Why treating a randomly sampled factor as fixed makes your confidence intervals too narrow."
 description: "Four fixed doses tested across twenty random clinics, analysed two ways, so you see exactly why the random factor changes the F-test and the standard error."
 keywords: "fixed effects, random effects, expected mean squares, F-test denominator, dose-by-clinic interaction, intraclass correlation, mixed-effects model, partial pooling, two-way ANOVA, clinical trial design"
@@ -18,7 +18,7 @@ course_prev: "When-an-Effect-Depends-on-Another.html"
 ---
 
 === step === cover
-## Fixed or random, which factor is which
+## Fixed vs. Random Effects
 
 Today let's understand how to tell a fixed factor from a random one in a study design, because that choice changes which statistical test is correct.
 

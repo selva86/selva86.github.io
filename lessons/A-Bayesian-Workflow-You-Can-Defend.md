@@ -1,5 +1,5 @@
 ---
-title: "Bayesian Data Analysis Lesson 8: A Bayesian workflow you can defend"
+title: "Bayesian Data Analysis Lesson 8: A Principled Bayesian Workflow"
 catalog_blurb: "The seven-step order that turns one Bayesian analysis into a defensible report."
 description: "Run one Bayesian analysis end to end: write the model, check the prior by simulation, fit by sampling, check convergence, check the fit, and report it."
 keywords: "Bayesian workflow, prior predictive check, posterior predictive check, Metropolis sampler, Markov chain Monte Carlo, R-hat, Gelman-Rubin statistic, effective sample size, WAIC, credible interval, Poisson regression, log link, R"
@@ -18,7 +18,7 @@ course_prev: "Priors-That-Regularize-Without-Dictating"
 ---
 
 === step === cover
-## A Bayesian workflow you can defend
+## A Principled Bayesian Workflow
 
 Today let's understand how to run one Bayesian analysis so carefully that a skeptical reviewer has nowhere left to push back.
 

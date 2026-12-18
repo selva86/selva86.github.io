@@ -1,5 +1,5 @@
 ---
-title: "Multivariate Measurement and Missing Data Lesson 6: MCAR, MAR and MNAR told apart"
+title: "Multivariate Measurement and Missing Data Lesson 6: Missing-Data Mechanisms: MCAR, MAR, and MNAR"
 catalog_blurb: "See how much bias MCAR, MAR and MNAR each cost a complete-case analysis."
 description: "MCAR, MAR and MNAR are three reasons data can go missing. See how each one biases a complete-case mean differently, and why mean imputation does not fix it."
 keywords: "MCAR, MAR, MNAR, missing data mechanisms, missing completely at random, missing at random, missing not at random, complete-case analysis, listwise deletion, mean imputation, Rubin missing data taxonomy, selection bias"
@@ -18,7 +18,7 @@ course_prev: "Item-Response-Theory-and-the-Difficulty-of-a-Question.html"
 ---
 
 === step === cover
-## MCAR, MAR and MNAR told apart
+## Missing-Data Mechanisms: MCAR, MAR, and MNAR
 
 Today let's understand the three different reasons a dataset can lose values, and why knowing which one happened matters more than knowing how many values are missing.
 

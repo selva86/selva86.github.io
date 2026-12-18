@@ -1,5 +1,5 @@
 ---
-title: "ANOVA and Multiple Comparisons Lesson 8: Marginal means you can actually report"
+title: "ANOVA and Multiple Comparisons Lesson 8: Estimated Marginal Means"
 catalog_blurb: "Get the adjusted group mean your report needs, not a misleading raw average."
 description: "mtcars shows cylinder groups' raw mpg averages distorted by an uneven mix of automatic and manual cars, and how a model's marginal mean corrects for it."
 keywords: "marginal means, estimated marginal means, emmeans, adjusted mean, prediction grid, unbalanced design, confounding, Tukey contrasts, lm, ANOVA"
@@ -18,7 +18,7 @@ course_prev: "When-False-Discovery-Rate-Beats-Bonferroni.html"
 ---
 
 === step === cover
-## Marginal means you can actually report
+## Estimated Marginal Means
 
 Today let's work out the one number a report actually wants for each cylinder group, and see why it is usually not that group's plain average.
 

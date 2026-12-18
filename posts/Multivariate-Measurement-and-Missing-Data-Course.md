@@ -31,47 +31,47 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Several outcomes at once
+### Lesson 1: MANOVA, Discriminant Analysis, and Canonical Correlation
 
 Four correlated outcomes on the same subjects, and why four separate t-tests are both a multiplicity problem and a waste, since they discard the correlation that carries information. MANOVA is built as one test on all four jointly, with the between and within covariance matrices computed by hand on a small example so the test statistic has a visible origin. The case that justifies it, where no single outcome is significant alone but the joint test is, is simulated. Discriminant analysis and canonical correlation then arrive as the two natural follow-up questions.
 
-[Start Lesson 1: Several outcomes at once](Several-Outcomes-at-Once.html)
+[Start Lesson 1: MANOVA, Discriminant Analysis, and Canonical Correlation](Several-Outcomes-at-Once.html)
 
-### Lesson 2: PCA and factor analysis are not the same question
+### Lesson 2: PCA vs. Exploratory Factor Analysis
 
 Two methods constantly confused, separated by what they assume. PCA is a rotation with no model behind it, computed from the eigen-decomposition of the correlation matrix by hand and shown to be exactly reversible. Factor analysis posits latent causes and partitions variance into common and unique, so it can fit badly. The same data runs through both, giving similar loadings and different interpretations, and then data simulated from a known two-factor structure shows factor analysis recovering the truth where PCA does not. Scree plots and the retention decision are treated as the judgment call they are.
 
-[Start Lesson 2: PCA and factor analysis are not the same question](PCA-and-Factor-Analysis-Are-Not-the-Same-Question.html)
+[Start Lesson 2: PCA vs. Exploratory Factor Analysis](PCA-and-Factor-Analysis-Are-Not-the-Same-Question.html)
 
-### Lesson 3: Does your scale measure anything?
+### Lesson 3: Reliability, Validity, and Cronbach's Alpha
 
 Reliability and validity separated, then made numerical. Cronbach's alpha is computed by hand from the item covariance matrix, with its two real limitations demonstrated: it rises with the number of items regardless of quality, and a high alpha is consistent with measuring two things at once. Both are shown on simulated item sets. Then validity, which no internal statistic can establish, and the practical checks that approximate it: item-total correlations, a test against an external criterion, and what to do with an item that is dragging the scale down.
 
-[Start Lesson 3: Does your scale measure anything?](Does-Your-Scale-Measure-Anything.html)
+[Start Lesson 3: Reliability, Validity, and Cronbach's Alpha](Does-Your-Scale-Measure-Anything.html)
 
-### Lesson 4: Fitting a model of how things relate
+### Lesson 4: Structural Equation Modeling (SEM)
 
 Structural equation modelling introduced as the measurement model of lesson 2 and a path model fitted together. A path diagram is drawn first and then written as a model specification, so the arrows and the syntax line up. The fit is read in the order that matters: does it converge, does it fit, and only then what the path coefficients say, with the warning that fit indices routinely disagree. The thing to be most careful about is demonstrated rather than asserted: a well-fitting model is not evidence of causal direction, because the reversed model often fits identically.
 
-[Start Lesson 4: Fitting a model of how things relate](Fitting-a-Model-of-How-Things-Relate.html)
+[Start Lesson 4: Structural Equation Modeling (SEM)](Fitting-a-Model-of-How-Things-Relate.html)
 
-### Lesson 5: Item response theory and the difficulty of a question
+### Lesson 5: Item Response Theory (IRT)
 
 A test score treated as a measurement rather than a count. The item characteristic curve is a logistic function of latent ability, which makes this a direct application of the generalized linear models section, and each item's difficulty and discrimination are read off its own curve. Several items plotted together show how a test's information concentrates at some ability levels and thins at others, which is the practical payoff: two people with the same raw score can be measured with different precision. One-, two- and three-parameter models are compared on what each extra parameter buys.
 
-[Start Lesson 5: Item response theory and the difficulty of a question](Item-Response-Theory-and-the-Difficulty-of-a-Question.html)
+[Start Lesson 5: Item Response Theory (IRT)](Item-Response-Theory-and-the-Difficulty-of-a-Question.html)
 
-### Lesson 6: MCAR, MAR and MNAR told apart
+### Lesson 6: Missing-Data Mechanisms: MCAR, MAR, and MNAR
 
 The three mechanisms defined by what the missingness depends on, then made consequential by simulating all three from one complete dataset and running the identical analysis on each. Complete-case analysis comes out fine under the first, biased under the second and badly biased under the third, so the taxonomy earns its place by predicting the damage. Mean imputation is included and shown to be worse than deletion, because it shrinks the variance and strengthens associations that are not there. The uncomfortable conclusion is stated plainly: you cannot tell MAR from MNAR with the data, only with an argument.
 
-[Start Lesson 6: MCAR, MAR and MNAR told apart](MCAR-MAR-and-MNAR-Told-Apart.html)
+[Start Lesson 6: Missing-Data Mechanisms: MCAR, MAR, and MNAR](MCAR-MAR-and-MNAR-Told-Apart.html)
 
-### Lesson 7: Multiple imputation done properly
+### Lesson 7: Multiple Imputation
 
 Why one imputed dataset is not enough, derived rather than asserted: a single imputation treats a guess as a fact and produces intervals that are too narrow, with the coverage measured. Multiple imputation is then built by hand as a loop, which is all it is, and Rubin's rules for combining the estimates and their variances are written out and applied. The practical decisions that actually matter are covered: what to include in the imputation model, including the outcome, which surprises people, and how many imputations are enough.
 
-[Start Lesson 7: Multiple imputation done properly](Multiple-Imputation-Done-Properly.html)
+[Start Lesson 7: Multiple Imputation](Multiple-Imputation-Done-Properly.html)
 
 ## Who this is for
 
@@ -96,4 +96,4 @@ It is also the right course if you have reported a Cronbach's alpha without bein
 - Build multiple imputation as a loop and combine the results with Rubin's rules
 - Choose what belongs in an imputation model, and say why the outcome belongs there
 
-Ready? [Begin with Lesson 1: Several outcomes at once](Several-Outcomes-at-Once.html).
+Ready? [Begin with Lesson 1: MANOVA, Discriminant Analysis, and Canonical Correlation](Several-Outcomes-at-Once.html).

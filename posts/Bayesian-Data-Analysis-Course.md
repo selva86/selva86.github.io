@@ -29,53 +29,53 @@ Each lesson is a guided, interactive experience: you run real R in the page, dri
 
 ## What the course covers
 
-### Lesson 1: Updating a belief with one dataset
+### Lesson 1: Priors, Posteriors, and Conjugate Updating
 
 A university tutoring program's real pass counts, used to turn a prior belief into a posterior one with nothing hidden. The beta distribution gives a belief about a proportion a shape you can look at, and the conjugate update reduces to adding successes and failures to the prior's parameters. Three priors, one confident and wrong, meet the same thirty-six students, which demonstrates how much evidence it takes to move a stubborn belief. The lesson closes on what a 95% credible interval actually claims, which is not what a confidence interval claims.
 
-[Start Lesson 1: Updating a belief with one dataset](Updating-a-Belief-with-One-Dataset.html)
+[Start Lesson 1: Priors, Posteriors, and Conjugate Updating](Updating-a-Belief-with-One-Dataset.html)
 
-### Lesson 2: Why sampling works when algebra does not
+### Lesson 2: MCMC and Hamiltonian Monte Carlo
 
 The pivot of the course. An everyday prior breaks the tidy conjugate formula, a grid works for one parameter and fails for several, and the way forward is to notice that you can always compute the posterior's height at a point even when you cannot describe its whole shape. A Metropolis sampler is then built from scratch in about fifteen lines, validated against a posterior whose answer is already known, and only then turned loose on the real prior. Hamiltonian Monte Carlo and the trust checklist for a chain close the lesson.
 
-[Start Lesson 2: Why sampling works when algebra does not](Why-Sampling-Works-When-Algebra-Does-Not.html)
+[Start Lesson 2: MCMC and Hamiltonian Monte Carlo](Why-Sampling-Works-When-Algebra-Does-Not.html)
 
-### Lesson 3: Your first Bayesian regression
+### Lesson 3: Bayesian Linear Regression in R
 
 The same linear model you already fit with least squares, refit as Bayesian, with a Gibbs sampler assembled from three familiar updates cycled in turn. Under a weak prior the coefficients barely move, which is the point: the gain is not a different estimate but a different account of uncertainty. The full posterior is then used for things a point estimate throws away, including a direct posterior probability computed from the draws. Three ways to summarize one posterior are compared, and the lesson explains what `brms` and `rstanarm` exist to do once you have built this by hand.
 
-[Start Lesson 3: Your first Bayesian regression](Your-First-Bayesian-Regression.html)
+[Start Lesson 3: Bayesian Linear Regression in R](Your-First-Bayesian-Regression.html)
 
-### Lesson 4: Partial pooling and the shrinkage it buys
+### Lesson 4: Bayesian Hierarchical Models and Partial Pooling
 
 Eight branches reporting wildly different averages, two easy answers that each cost something, and a third that beats both. The prior's width is estimated from the data, and partial pooling turns out to be one weighted average: each branch's own mean blended with the overall mean in proportion to how much it can be trusted. The result is checked against `lme4`, watched on a second dataset, and then measured against a truth only a simulation can supply. The honest closing note is that this free lunch is paid for by a modelling assumption.
 
-[Start Lesson 4: Partial pooling and the shrinkage it buys](Partial-Pooling-and-the-Shrinkage-It-Buys.html)
+[Start Lesson 4: Bayesian Hierarchical Models and Partial Pooling](Partial-Pooling-and-the-Shrinkage-It-Buys.html)
 
-### Lesson 5: Checking a Bayesian model before and after
+### Lesson 5: Prior and Posterior Predictive Checks
 
 Two checks at two different times, on a store's sixty days of refund counts. Before any data is seen, simulating from a prior called vague, Gamma(0.001, 0.001), shows it implying refund counts that could not happen, while a weakly informative prior stays inside the possible. After fitting, the posterior predictive check simulates new data from the fitted model and compares it to the real thing. The check is then run on a model known to be wrong, where it fails visibly, which is how you learn to read it.
 
-[Start Lesson 5: Checking a Bayesian model before and after](Checking-a-Bayesian-Model-Before-and-After.html)
+[Start Lesson 5: Prior and Posterior Predictive Checks](Checking-a-Bayesian-Model-Before-and-After.html)
 
-### Lesson 6: Comparing models by predictive accuracy
+### Lesson 6: Bayesian Model Comparison (LOO and WAIC)
 
 Why fit alone cannot judge a model, shown by letting complexity improve the fit while prediction gets worse. The log pointwise predictive density is built as the quantity that measures the right thing, then computed two ways on three nested Bayesian regressions: leave-one-out done directly by refitting, and an approximation that avoids refitting. WAIC arrives as a related approximation rather than a separate idea. The lesson ends on the standard error of the difference, because an elpd gap without its uncertainty is not a comparison.
 
-[Start Lesson 6: Comparing models by predictive accuracy](Comparing-Models-by-Predictive-Accuracy.html)
+[Start Lesson 6: Bayesian Model Comparison (LOO and WAIC)](Comparing-Models-by-Predictive-Accuracy.html)
 
-### Lesson 7: Priors that regularize without dictating
+### Lesson 7: Weakly Informative and Regularizing Priors
 
 A pilot study where `glm()` breaks, because the data are nearly separated and the likelihood has no finite maximum. A flat prior on the log-odds scale is then examined for what it actually believes, which turns out to be that enormous effects are plausible, so it is not neutral at all. A weakly informative prior refits the same data sensibly. Ridge and lasso are then revealed as a normal prior and a Laplace prior, which connects regularization to everything in this course rather than leaving it as a separate trick.
 
-[Start Lesson 7: Priors that regularize without dictating](Priors-That-Regularize-Without-Dictating.html)
+[Start Lesson 7: Weakly Informative and Regularizing Priors](Priors-That-Regularize-Without-Dictating.html)
 
-### Lesson 8: A Bayesian workflow you can defend
+### Lesson 8: A Principled Bayesian Workflow
 
 One analysis run end to end in the order that holds up under review: write the model down as likelihood and prior, check the prior by simulation before it sees data, fit by sampling, establish convergence with the trace, R-hat and effective sample size, check that the model reproduces the data it was fitted to, compare the two candidates by predictive accuracy, and report the result in a form a reviewer can audit. Every step is one you built earlier, which is what makes the sequence defensible rather than ceremonial.
 
-[Start Lesson 8: A Bayesian workflow you can defend](A-Bayesian-Workflow-You-Can-Defend.html)
+[Start Lesson 8: A Principled Bayesian Workflow](A-Bayesian-Workflow-You-Can-Defend.html)
 
 ## Who this is for
 
@@ -97,4 +97,4 @@ It is also the right course if you have used `brms` or `rstanarm` productively w
 - Choose a weakly informative prior that regularizes a near-separated fit without dictating the answer
 - Run a full Bayesian analysis in a defensible order and write it up so a reviewer can follow it
 
-Ready? [Begin with Lesson 1: Updating a belief with one dataset](Updating-a-Belief-with-One-Dataset.html).
+Ready? [Begin with Lesson 1: Priors, Posteriors, and Conjugate Updating](Updating-a-Belief-with-One-Dataset.html).

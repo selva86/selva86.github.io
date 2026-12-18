@@ -1,5 +1,5 @@
 ---
-title: "Mixed Effects and Longitudinal Models Lesson 6: Correlated residuals inside a group"
+title: "Mixed Effects and Longitudinal Models Lesson 6: Modeling Autocorrelation in Longitudinal Data"
 slug: "Correlated-Residuals-Inside-a-Group"
 description: "A random intercept misses residuals that are still correlated over time. Fit an AR(1) correction with nlme and see the standard error it actually raises."
 keywords: "autocorrelation, AR(1) residuals, correlated residuals, mixed effects model, corAR1, nlme, lme, longitudinal data, repeated measures, standard error, lme4, random intercept, serial correlation"
@@ -19,7 +19,7 @@ catalog_blurb: "See why a random intercept misses correlation over time, and how
 ---
 
 === step === cover
-## Correlated residuals inside a group
+## Modeling Autocorrelation in Longitudinal Data
 
 Today let's understand how to spot and correct residuals that stay correlated over time after a mixed model's random intercept has done its job.
 

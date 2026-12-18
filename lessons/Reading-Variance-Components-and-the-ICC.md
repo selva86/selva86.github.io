@@ -1,5 +1,5 @@
 ---
-title: "Mixed Effects and Longitudinal Models Lesson 4: Reading variance components and the ICC"
+title: "Mixed Effects and Longitudinal Models Lesson 4: Variance Components and the ICC"
 slug: "Reading-Variance-Components-and-the-ICC"
 description: "Compute the within-clinic and between-clinic variance by hand, form the intraclass correlation, and see why more patients per clinic eventually stops helping."
 keywords: "intraclass correlation, variance components, within-clinic variance, between-clinic variance, ICC in R, design effect, effective sample size, clustered data, mean squares, mixed effects model"
@@ -19,7 +19,7 @@ catalog_blurb: "Compute the ICC by hand and see why more patients per clinic sto
 ---
 
 === step === cover
-## Reading variance components and the ICC
+## Variance Components and the ICC
 
 Today let's take the two numbers sitting underneath almost every mixed model, the within-group variance and the between-group variance, and turn them into one number worth reading on its own: the intraclass correlation.
 

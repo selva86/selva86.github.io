@@ -1,5 +1,5 @@
 ---
-title: "Choosing Statistical Tests Lesson 5: Reporting effect size, not just significance"
+title: "Choosing Statistical Tests Lesson 5: Effect Sizes Beyond P-Values"
 catalog_blurb: "Why a significant result and a big result are not the same thing."
 description: "A tutoring pilot's t-test gives p = 0.037. Cohen's d, a correlation and a risk ratio show how big that effect actually is, and why size and significance differ."
 keywords: "Cohen's d, effect size, point-biserial correlation, risk ratio, statistical significance vs effect size, confidence interval for effect size, Hedges and Olkin standard error, effect size in R, p-value and effect size, R"
@@ -18,7 +18,7 @@ course_prev: "Permutation-and-Randomization-Tests.html"
 ---
 
 === step === cover
-## Reporting effect size, not just significance
+## Effect Sizes Beyond P-Values
 
 Today let's understand effect size: the question a p-value never answers, which is how big a result actually is.
 

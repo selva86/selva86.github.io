@@ -1,5 +1,5 @@
 ---
-title: "Bayesian Data Analysis Lesson 5: Checking a Bayesian model before and after"
+title: "Bayesian Data Analysis Lesson 5: Prior and Posterior Predictive Checks"
 catalog_blurb: "Catch a bad prior before it sees data, and a bad model after."
 description: "A store's 60 days of refund counts show how a prior can quietly imply impossible data, and how a fitted model can be checked against what it should reproduce."
 keywords: "prior predictive check, posterior predictive check, Bayesian workflow, Gamma-Poisson model, conjugate prior, test statistic, p-value, Bayesian model checking, posterior predictive p-value, R"
@@ -18,7 +18,7 @@ course_prev: "Partial-Pooling-and-the-Shrinkage-It-Buys"
 ---
 
 === step === cover
-## Checking a Bayesian model before and after
+## Prior and Posterior Predictive Checks
 
 Today let's understand how to check a Bayesian model: once before any data arrive, and once after you have fitted it.
 

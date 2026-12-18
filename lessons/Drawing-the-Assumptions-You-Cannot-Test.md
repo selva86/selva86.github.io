@@ -1,5 +1,5 @@
 ---
-title: "Causal Inference from Data Lesson 2: Drawing the assumptions you cannot test"
+title: "Causal Inference from Data Lesson 2: Causal Diagrams (DAGs) and Confounding"
 catalog_blurb: "How to read a causal diagram and know which variables belong in your regression."
 description: "A software company's onboarding call shows how a causal diagram, not the dataset's columns, decides which variables belong in a regression and which bias it."
 keywords: "causal diagram, confounder, mediator, collider, directed acyclic graph, DAG, adjustment set, causal inference, regression, R"
@@ -18,7 +18,7 @@ course_prev: "What-a-Causal-Effect-Actually-Is"
 ---
 
 === step === cover
-## Drawing the assumptions you cannot test
+## Causal Diagrams (DAGs) and Confounding
 
 Today let's learn how to read a causal diagram, a simple picture that gives you a rule for deciding which variables belong in a regression.
 

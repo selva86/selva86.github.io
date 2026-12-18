@@ -1,5 +1,5 @@
 ---
-title: "Meta-Analysis and Defensible Reporting Lesson 3: Heterogeneity and what explains it"
+title: "Meta-Analysis and Defensible Reporting Lesson 3: Heterogeneity (I-Squared) and Meta-Regression"
 catalog_blurb: "Quantify how much ten studies truly disagree, and what explains the gap."
 description: "Turn ten disagreeing mindfulness trials into Q, tau-squared and I-squared computed by hand, then run a meta-regression to see how much one covariate explains."
 keywords: "heterogeneity, Q statistic, tau-squared, I-squared, DerSimonian-Laird, meta-regression, ecological fallacy, between-study variance, forest plot, meta-analysis in R"
@@ -18,7 +18,7 @@ course_prev: "Fixed-or-Random-Effects-Meta-Analysis.html"
 ---
 
 === step === cover
-## Heterogeneity and what explains it
+## Heterogeneity (I-Squared) and Meta-Regression
 
 Today let's put an exact number on how much ten separate studies disagree with each other, and then ask what explains part of that disagreement.
 

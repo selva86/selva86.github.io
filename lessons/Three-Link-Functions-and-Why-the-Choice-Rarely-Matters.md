@@ -1,5 +1,5 @@
 ---
-title: "Generalized Linear Models Lesson 2: Three link functions, and why the choice rarely matters"
+title: "Generalized Linear Models Lesson 2: Link Functions: Logit, Probit, and Cloglog"
 catalog_blurb: "Why three link functions that look so different almost never change your conclusion."
 description: "Fit the same failure data with logit, probit and cloglog links to see why their coefficients land on different scales but the model's predictions barely move."
 keywords: "link function, logit, probit, complementary log-log, cloglog, generalized linear model, glm, odds ratio, hazard rate, binomial regression, R"
@@ -18,7 +18,7 @@ course_prev: "Logistic-Regression-from-the-Odds-Up"
 ---
 
 === step === cover
-## Three link functions, and why the choice rarely matters
+## Link Functions: Logit, Probit, and Cloglog
 
 Today let's understand the three most common link functions used to fit a binomial model, and why picking one over another rarely changes the story your data tells.
 

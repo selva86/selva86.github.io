@@ -1,5 +1,5 @@
 ---
-title: "Survival and Event History Analysis Lesson 5: Covariates that change during follow-up"
+title: "Survival and Event History Analysis Lesson 5: Time-Varying Covariates in Survival Analysis"
 catalog_blurb: "How treating a mid-study upgrade as a baseline trait manufactures a spurious effect."
 description: "A subscriber who upgrades partway through needs the counting-process layout, or the Cox model manufactures a hazard ratio near half the real cancellation risk."
 keywords: "time-varying covariate, counting-process layout, Surv start stop event, Cox model, immortal time bias, hazard ratio, survival analysis, R"
@@ -18,7 +18,7 @@ course_prev: "Checking-Proportional-Hazards-and-What-to-Do-Instead"
 ---
 
 === step === cover
-## Covariates that change during follow-up
+## Time-Varying Covariates in Survival Analysis
 
 Today let's understand how to handle a covariate whose value can change partway through a subscriber's follow-up.
 
