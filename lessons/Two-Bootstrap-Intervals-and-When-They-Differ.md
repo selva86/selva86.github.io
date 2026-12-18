@@ -69,7 +69,7 @@ pct_ci
 #> 199.7500 623.0021 
 ```
 
-$199.75 to $623.00. That is the percentile bootstrap interval for the mean claim amount, read straight off the 2000 resampled means with two calls to `quantile()`.
+$199.75 to $623.00. That is the percentile bootstrap interval for the mean claim amount, read straight off the 2000 resampled means with a single call to `quantile()`.
 
 ```r
 # Plot the 2000 resampled means and mark where the percentile interval cuts
@@ -78,7 +78,7 @@ hist(boot_means, col = "grey85", border = "white",
 abline(v = pct_ci, col = "firebrick", lwd = 2, lty = 2)
 ```
 
-The two dashed lines mark $199.75 and $623.00, the cutoffs `quantile()` returned. Almost all of the 2000 resampled means pile up on the left of that picture, under $250, with a thin scatter of much bigger means stretching out to the right. The percentile interval takes whatever sits at the 2.5% and 97.5% marks, ignoring how lopsided the distribution is.
+The two dashed lines mark $199.75 and $623.00, the cutoffs `quantile()` returned. A tall clump sits near $205 (resamples that missed the $1850 claim), another sits near $343 (resamples that drew it once), and smaller clumps stretch out past $600 whenever the $1850 claim gets picked two or more times. The percentile interval takes whatever sits at the 2.5% and 97.5% marks, ignoring how lopsided that distribution is.
 
 === step === widget
 ## Why the resampled means come out skewed
@@ -249,7 +249,7 @@ cov_40 * 100
 #>       86.3       95.0 
 ```
 
-At n = 10, the percentile interval contains $343.75 only 54.9% of the time, and BCa does barely better at 52.9%. Both recipes claim 95%. Neither comes close.
+At n = 10, the percentile interval contains $343.75 only 54.9% of the time, and BCa lands slightly lower at 52.9%. Both recipes claim 95%. Neither comes close.
 
 A sample of 10 drawn with replacement from the twelve claims often misses the $1850 claim altogether. When a sample misses it, every bootstrap resample drawn from that sample misses it too, so all the resampled means and both resulting intervals sit far below $343.75. Neither bias correction nor acceleration can recover information about a large claim that never appeared in the sample.
 
@@ -281,7 +281,7 @@ a <- 0.1
 # Write the BCa-adjusted lower percentile a1, the same recipe used on the claims above
 
 ```
-::check {"regex": "qnorm[(]\\s*mean[(][^)]*<[^)]*[)]\\s*[)][\\s\\S]*pnorm[(][\\s\\S]*z0[\\s\\S]*a[\\s\\S]*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right. z0 comes out negative, -0.6745, since only 2 of the 8 values sit below the estimate, 20. Pushed through the acceleration a = 0.1, the lower cut moves from the plain 2.5th percentile all the way down to the 0.29th, a1 = 0.0029.", "no": "Reuse the two recipes already on the page: z0 <- qnorm(mean(new_boot < estimate)), then a1 <- pnorm(z0 + (z0 - 1.96) / (1 - a * (z0 - 1.96)))."}
+::check {"regex": "(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bz0\\s*(?:<-|=)\\s*qnorm\\s*[(]\\s*mean\\s*[(]\\s*new_boot\\s*<\\s*estimate\\s*[)]\\s*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\ba1\\s*(?:<-|=)\\s*pnorm\\s*[(][\\s\\S]*\\bz0\\b[\\s\\S]*1\\.96[\\s\\S]*\\ba\\b[\\s\\S]*[)])", "gate": true, "difficulty": "intermediate", "ok": "Right. z0 comes out negative, -0.6745, since only 2 of the 8 values sit below the estimate, 20. Pushed through the acceleration a = 0.1, the lower cut moves from the plain 2.5th percentile all the way down to the 0.29th, a1 = 0.0029.", "no": "Reuse the two recipes already on the page: z0 <- qnorm(mean(new_boot < estimate)), then a1 <- pnorm(z0 + (z0 - 1.96) / (1 - a * (z0 - 1.96)))."}
 ::solution
 ```r
 # The bias correction and the BCa-adjusted lower percentile for the new estimate
