@@ -265,11 +265,11 @@ Speed is what the method of moments buys, and sensitivity to extreme values is w
 === step === quiz
 ## Quick check: method of moments and its limits
 
-Another team logs sixty call-wait times and fits a two-parameter distribution by matching its first two moments, just as you did for the gamma. Partway through logging, a handful of unusually long waits join the sixty. What should the team expect?
+Another team logs sixty call-wait times and fits a gamma distribution by matching its first two moments, just as you did for Priya's handling times. Partway through logging, a handful of unusually long waits join the sixty. What should the team expect?
 
 ::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
 - The moment estimate and the maximum likelihood estimate will still land on the same number, the way lambda-hat and theta-hat did for the Poisson and the exponential. ::no
-- The moment estimate will move more than a maximum likelihood estimate on the same contaminated data would, because the moment equations run on squared deviations, which a few large values dominate far more than a likelihood equation does. ::ok Right. The Poisson and exponential were special cases where both methods reduce to the same equation. For a model like the gamma, the two estimates already differ on clean data, and the moment estimate shifts further once a few unusually long waits arrive.
+- The moment estimate will move more than a maximum likelihood estimate on the same contaminated data would, because the moment equations run on squared deviations, which a few large values dominate far more than a gamma likelihood equation does. ::ok Right. The Poisson and exponential were special cases where both methods reduce to the same equation. For a model like the gamma, the two estimates already differ on clean data, and the moment estimate shifts further once a few unusually long waits arrive.
 - Method of moments cannot be used here at all, since it only works when there is a single unknown parameter. ::no
 - The moment estimate will be biased by the same fixed amount no matter how many long waits get added, since bias is a property of the estimator, not of the data in front of it. ::no Method of moments and maximum likelihood agree exactly only for certain distributions such as the Poisson and the exponential; for the gamma, they already disagreed on clean data. Method of moments also handles two parameters directly, as you saw with Priya's handling times. Finally, the shift here is not a fixed bias: it comes from how sensitive squared deviations are to extreme values, which grows with how far out those values sit, just as shape-hat dropped from 4 to 0.5498 after two long handling times were added.
 
@@ -282,11 +282,11 @@ Priya also records a customer satisfaction score from 1 to 10 for each resolved 
 # Match the normal's two moments, mu and sigma^2, to these ten satisfaction scores
 x <- c(6, 7, 8, 7, 9, 6, 8, 7, 9, 8)
 
-# Fill in the two lines: the sample mean, and the sample's moment variance
+# Store the sample mean in mu_hat, and the sample moment variance in sigma2_hat
 
 
 ```
-::check {"regex": "(?=[\\s\\S]*mu_hat\\s*<-\\s*mean[(]x[)])(?=[\\s\\S]*sigma2_hat\\s*<-\\s*mean[(][(]x\\s*-\\s*mean[(]x[)][)]\\^2[)])", "gate": true, "difficulty": "beginner", "ok": "Right: mu-hat is 7.5 and sigma2-hat is 1.05. A normal distribution has its mean and variance as its two parameters, so computing the sample mean and moment variance gives both estimates directly.", "no": "Compute both moments in two lines: mu_hat <- mean(x), then sigma2_hat <- mean((x - mean(x))^2)."}
+::check {"regex": "(?=[\\s\\S]*(?:^|\\n)[^#\\n]*mu_hat\\s*(?:<-|=)\\s*mean\\s*[(]\\s*x\\s*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*sigma2_hat\\s*(?:<-|=)\\s*mean\\s*[(]\\s*[(]\\s*x\\s*-\\s*(?:mean\\s*[(]\\s*x\\s*[)]|mu_hat)\\s*[)]\\s*\\^\\s*2\\s*[)])", "gate": true, "difficulty": "beginner", "ok": "Right: mu-hat is 7.5 and sigma2-hat is 1.05. A normal distribution has its mean and variance as its two parameters, so computing the sample mean and moment variance gives both estimates directly.", "no": "Compute both moments in two lines: mu_hat <- mean(x), then sigma2_hat <- mean((x - mean(x))^2)."}
 ::solution
 ```r
 # Match the normal's two moments to the ten satisfaction scores
@@ -307,7 +307,7 @@ For a normal distribution, its two parameters are simply its mean and its varian
 - Pearson, K. (1894). "Contributions to the Mathematical Theory of Evolution." *Philosophical Transactions of the Royal Society A*, 185, 71-110. The paper that introduced the method of moments.
 - Fisher, R. A. (1922). "On the Mathematical Foundations of Theoretical Statistics." *Philosophical Transactions of the Royal Society A*, 222, 309-368. The paper that introduced maximum likelihood, for contrast.
 - [Casella, G. and Berger, R. L., *Statistical Inference* (2nd ed., Duxbury/Chapman and Hall)](https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036), the chapter comparing method-of-moments and maximum likelihood estimators.
-- Huber, P. J. (1981). *Robust Statistics*. Wiley. On why variance-based estimators are more sensitive to extreme values than likelihood-based ones.
+- Huber, P. J. (1981). *Robust Statistics*. Wiley. Classic reference on how outliers affect variance-based and likelihood-based estimators, and how to build robust alternatives.
 - [Wikipedia, "Method of moments (statistics)"](https://en.wikipedia.org/wiki/Method_of_moments_(statistics)), the general definition and its use across distributions.
 - [R documentation for `MASS::fitdistr`](https://stat.ethz.ch/R-manual/R-devel/library/MASS/html/fitdistr.html), for fitting a distribution by maximum likelihood in R.
 
