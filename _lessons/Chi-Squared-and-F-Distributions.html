@@ -1,7 +1,7 @@
 ---
 title: "Probability and Estimation Lesson 3: Chi-Squared and F Distributions"
-description: "Build chi-squared and F distributions from standard normals, see how degrees of freedom shape both curves, and test bottling-line spread in interactive R."
-keywords: "chi-squared distribution, F distribution, degrees of freedom, variance ratio, pchisq, qchisq, pf, qf, var.test, R"
+description: "Build intuition for the chi-squared and F distributions from squared z-scores and variance ratios, then use qchisq() and qf() in R to compare sample spread against 95% cutoffs."
+keywords: "chi-squared distribution, F distribution, qchisq, qf, sample variance, variance ratio, degrees of freedom, R tutorial"
 mathjax: false
 webr: true
 curriculum_id: "4.10.2b"
@@ -14,7 +14,7 @@ course_landing: "Probability-and-Estimation-Course.html"
 course_next: "Counting-Outcomes-Binomial-and-Poisson.html"
 course_prev: "The-Four-Distributions-Inference-Runs-On.html"
 lesson_access: "free"
-catalog_blurb: "Build chi-squared and F distributions from standard normals, then compare group spreads."
+catalog_blurb: "Use chi-squared and F cutoffs to judge spread in one or two groups."
 target_minutes: "6"
 ---
 {% raw %}
@@ -25,123 +25,94 @@ target_minutes: "6"
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Chi-Squared and F Distributions</h2>
 
-<img src="www/lesson-scenes/Chi-Squared-and-F-Distributions.webp" alt="Three evenly filled emerald glass bottles beside three unevenly filled ochre glass bottles, with a slate-charcoal drafting caliper below" class="lesson-scene-img">
+<img src="www/lesson-scenes/Chi-Squared-and-F-Distributions.svg" alt="Minimalist still-life of a blank kraft coffee bag, a flat bench scale with an emerald platform, two ochre calibration weights, and three coffee beans" class="lesson-scene-img">
 
-<p>Two automated fillers on a sparkling-water line both average <strong>500 mL</strong> per bottle. Yet customers complain that some bottles look short while others foam over at opening.</p>
+<p>A coffee roaster's packing line fills 250-gram bags. On Monday and Tuesday, the average bag weight hits 250 grams right on the nose. Yet Tuesday's buyers complain about noticeably light and overstuffed bags.</p>
 
-<p>Averages miss the problem because a <code>-4 mL</code> underfill and a <code>+4 mL</code> overfill cancel straight to zero. Two practical questions stay open:</p>
-
-<ol>
-
-<li>On one filler, are the fills more uneven than the allowed <code>2.0 mL</code> standard deviation?</li>
-
-<li>Between Filler A and Filler B, is one filler genuinely noisier, or did a small sample just look unlucky?</li>
-
-</ol>
-
-<p>In the next 6 minutes you will build both reference curves straight from ordinary bell-curve misses and check both questions in interactive R.</p>
+<p>The average stayed steady, while the spread jumped. Even a healthy machine wobbles a little from bag to bag by luck, so two questions matter right away: how wide can one sample's spread get before you suspect the machine drifted, and when you compare two lines side by side, how big does the spread ratio have to get before one line is genuinely noisier than the other?</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>Why Squaring Stops Misses From Canceling</h2>
+<h2>Same Average, Very Different Spread</h2>
 
-<p>Start with five bottles from a steady run: <code>498, 502, 499, 501, 500</code> mL. Subtract the <code>500 mL</code> target and divide by the allowed <code>2.0 mL</code> standard deviation to put each miss on a unitless scale called <strong>z</strong>: <code>-1.0, +1.0, -0.5, +0.5, 0.0</code>.</p>
+<p>Before picking a cutoff rule, look at just four bags from a steady batch beside four bags from an erratic batch. Every bag aims for 250 grams.</p>
 
-<p>Squaring each <code>z</code> fixes two problems at once: negative misses turn positive, and large misses stand out sharply from tiny ones. The steady run scores <code>1 + 1 + 0.25 + 0.25 + 0 = 2.50</code>. Now contrast a wild run with the exact same <code>500 mL</code> average, <code>494, 506, 496, 504, 500</code> mL (<code>z = -3, +3, -2, +2, 0</code>). Squaring gives <code>9 + 9 + 4 + 4 + 0 = 26.00</code>, more than ten times larger.</p>
+<p>Both samples average exactly 250 grams, so <code>mean()</code> misses the problem completely. Computing <code>var()</code> (sample variance, the sum of squared gaps from the mean divided by <code>n - 1</code>) exposes the gap immediately.</p>
 
-<p>Switch between bars and points below to compare bottles 1 to 5 (the steady run) against bottles 6 to 10 (the wild run).</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":1,"y":1},{"x":2,"y":1},{"x":3,"y":0.25},{"x":4,"y":0.25},{"x":5,"y":0},{"x":6,"y":9},{"x":7,"y":9},{"x":8,"y":4},{"x":9,"y":4},{"x":10,"y":0}],"geoms":["bar","point"],"x":"bottle","y":"sq_z"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compare the mean and variance of four steady vs four erratic coffee bags
+steady &lt;- c(249, 251, 250, 250)
+erratic &lt;- c(244, 256, 245, 255)
+
+c(steady_mean = mean(steady), erratic_mean = mean(erratic))
+round(c(steady_var = var(steady), erratic_var = var(erratic)), 2)
+#&gt;  steady_mean erratic_mean 
+#&gt;          250          250 
+#&gt;  steady_var erratic_var 
+#&gt;        0.67       40.67</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The erratic batch has a variance over 60 times larger than the steady batch, even though both averages read 250 grams. Now we need a benchmark for how large sample spread can climb from plain luck.</p>
 </section>
 
 <section class="lesson-step" data-step="3" data-step-type="quiz" data-gate="1">
-<h2>Predict the Squared Total</h2>
+<h2>Predict What Happens When You Square z-Scores</h2>
 
-<p>Suppose five new bottles land at standardized misses <code>z = c(-2, 2, 0, 1, -1)</code>. Before running anything, what total does <code>sum(z^2)</code> return?</p>
+<p>To build that benchmark, start with the standardized building block behind variance: squaring each bag's <code>z</code>-score and adding them up.</p>
+
+<p>Suppose a healthy packing line keeps bags around 250 grams with a target standard deviation of 2 grams. Each bag's <code>z</code>-score is <code>(weight - 250) / 2</code>, so typical values sit near 0 (some negative, some positive). Notice what squaring single <code>z</code>-scores does: <code>z = -0.5, 1, 2.5</code> squares to <code>0.25, 1, 6.25</code>, erasing minus signs, crowding small values near 0, and letting rare large values spike right.</p>
+
+<p>If you take 9 independent bags, square each <code>z</code>-score, and add them together, what kind of number will <code>sum(z^2)</code> produce?</p>
 <section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step3" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Negative values square to positive numbers: <code>(-2)^2</code> equals <code>4</code>, not <code>-4</code>.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Add the five squared values: <code>4 + 4 + 0 + 1 + 1</code>.</div></div></div><pre class="lesson-predict-code"><code>z &lt;- c(-2, 2, 0, 1, -1)
-sum(z^2)</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">0</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">10</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">6</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right! Squaring turns -2 and -1 positive, so 4 + 4 + 0 + 1 + 1 = 10.</div><div class="lesson-qfb lesson-qfb-no">Remember to square each value first so negatives become positive, then add all five results.</div></div>
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Squaring any negative z-score turns it positive, so negative totals are impossible.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Since a standard normal z has mean 0 and variance 1, z^2 averages 1, and here you add 9 of them.</div></div></div><pre class="lesson-predict-code"><code>sum(z^2)  # 9 standard normal z-scores</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Negative or positive numbers centered around 0</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Zero or positive numbers, usually near 9, with occasional larger spikes</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Always between 0 and 1, shrinking as more bags are added</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Yes. Squaring removes minus signs, so the sum stays zero or positive. Since a standard normal z has mean 0 and variance 1, z^2 averages 1, so nine of them usually total near 9, with occasional larger spikes.</div><div class="lesson-qfb lesson-qfb-no">Think about what squaring does to negative numbers. Every term is zero or positive, and nine of them add up instead of shrinking below 1.</div></div>
 </section>
 </section>
 
 <section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>Meet the Chi-Squared Distribution</h2>
+<h2>The Chi-Squared Distribution</h2>
 
-<p>Suppose each standardized miss <code>z</code> comes from a standard normal bell curve (mean <code>0</code>, standard deviation <code>1</code>). If you draw <code>k</code> independent misses, square each one, and add them up, that random sum follows a <strong>chi-squared distribution</strong> with <strong>k degrees of freedom</strong> (<code>df = k</code>).</p>
+<p>That sum of squared standard normal <code>z</code>-scores is called the <strong>chi-squared distribution</strong>. How many squared terms you add is its **degrees of freedom (<code>df</code>)**.</p>
 
-<p>Here, <strong>degrees of freedom</strong> counts how many independent squared standard normals went into the sum. When the target mean <code>500 mL</code> is known in advance, <code>n</code> bottles contribute <code>df = n</code> independent misses. When you estimate the mean from the sample itself instead, one miss is pinned down by the others, leaving <code>df = n - 1</code>.</p>
-
-<img src="www/lesson-diagrams/Chi-Squared-and-F-Distributions/chisq-anatomy.svg" alt="Flow from k independent standard normals to squaring and summing into a chi-squared distribution, above exact density curves for df = 3, 6, and 12 with dots marking each mean" class="lesson-diagram">
-
-<p>Three quick rules follow directly from adding <code>k</code> squared bell-curve draws:</p>
-
-<ul>
-
-<li><strong>Zero is the floor:</strong> squared numbers can never go negative.</li>
-
-<li>**Mean equals <code>df</code>:** each <code>z^2</code> averages <code>1</code>, so adding <code>k</code> of them averages <code>k</code>.</li>
-
-<li>**Standard deviation equals <code>sqrt(2 * df)</code>:** adding more terms pushes the curve right and gradually softens the right skew.</li>
-
-</ul>
+<p>Because squares can never turn negative, the curve always starts at 0 and leans right, with an average equal to <code>df</code>. Drag <code>df</code> down to <code>1</code> and up to <code>20</code> on the <strong>Chi-squared</strong> tab below to watch the hump pull away from zero and spread out as more terms get added.</p>
+<div class="lesson-widget" data-widget-type="dist-shapes" data-widget-config='{"dist":"chisq","df":9}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>At <code>df = 1</code>, most values crowd right against zero. At <code>df = 9</code>, the curve forms a hill that peaks left of <code>9</code> (at <code>7</code>) and pulls right toward rare spikes, with an average of <code>9</code>.</p>
 </section>
 
-<section class="lesson-step" data-step="5" data-step-type="quiz" data-gate="1">
-<h2>Estimate the Average Total</h2>
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>Finding the 95% Cutoff with qchisq()</h2>
 
-<p>If you draw <code>9</code> independent standard normal values, square each one, and add them together, where should the average total sit across many repeated batches?</p>
-<section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step5" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-slider" data-min="0" data-max="20" data-step="0.5" data-answer="9" data-tol="1" data-unit=""><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Expected sum of 9 squared standard normals</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">4</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The variance of a standard normal is <code>1</code>, which equals the average of <code>z^2</code>.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> A chi-squared distribution always has mean equal to its degrees of freedom (<code>df</code>).</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0" max="20" step="0.5" value="4"><div class="lesson-slider-ticks"><span>0</span><span>20</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on! Each squared standard normal averages 1, so summing 9 of them centers right at 9.</div><div class="lesson-qfb lesson-qfb-no">Think about the average of one squared standard normal, then multiply by 9.</div></div>
-</section>
-</section>
+<p>Simulating 10,000 draws shows that the curve's exact shape matches real squared <code>z</code>-scores. Here <code>set.seed(42)</code> locks the random draws so everyone gets the same numbers, <code>rnorm(9)^2</code> generates 9 standard normal <code>z</code>-scores and squares all 9 values before <code>sum()</code> adds them, and <code>replicate()</code> repeats that total 10,000 times.</p>
 
-<section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>Watch Degrees of Freedom Reshape the Curve</h2>
-
-<p>Pick <strong>Chi-squared</strong> below and drag the <strong>df</strong> slider from <code>1</code> up to <code>20</code>. Notice how the crowded spike near zero turns into a smooth mound centered around <code>df</code>, while the right tail spreads out.</p>
-<div class="lesson-widget" data-widget-type="dist-shapes" data-widget-config='{"dist":"chisq","df":4}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>At low <code>df</code> (like <code>2</code> or <code>3</code>), small samples can occasionally produce a big squared sum by pure luck. As <code>df</code> climbs toward <code>20</code>, the typical range pulls cleanly away from zero and looks much closer to a bell curve.</p>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="concept">
-<h2>Check One Filler in Interactive R</h2>
-
-<p>Let us test Filler A against the <code>500 mL</code> target and <code>2.0 mL</code> allowed standard deviation. The code below first simulates <code>10,000</code> healthy 6-bottle batches to verify that <code>sum(z^2)</code> matches <code>qchisq()</code>, then scores one real 6-bottle sample.</p>
-
-<p>We use <code>lower.tail = FALSE</code> in <code>pchisq()</code> because we want the chance of seeing a total <strong>at least as large</strong> as our sample if the filler genuinely meets spec.</p>
+<p>The <strong>95% cutoff</strong> is the mark only 5% of lucky draws climb past. Below, <code>quantile(chi_sim, 0.95)</code> finds the 95th percentile of the 10,000 simulated totals, while <code>qchisq(0.95, df = 9)</code> returns R's exact 95% cutoff directly (<code>q</code> stands for quantile, or cutoff) without simulating every time you weigh coffee bags.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Simulate 10,000 healthy 6-bottle batches and check one real sample
+    <div class="webr-editor" data-language="r"># Simulate 10,000 sums of 9 squared z-scores and compare with qchisq()
 set.seed(42)
-draws &lt;- replicate(10000, sum(rnorm(6)^2))
-round(c(sim_mean = mean(draws), sim_sd = sd(draws),
-        sim_q95 = unname(quantile(draws, 0.95)),
-        theory_q95 = qchisq(0.95, df = 6)), 2)
-#&gt;   sim_mean     sim_sd    sim_q95 theory_q95
-#&gt;       6.04       3.46      12.59      12.59
+chi_sim &lt;- replicate(10000, sum(rnorm(9)^2))
 
-# Score 6 bottles against target 500 mL and spec SD 2.0 mL
-bottles &lt;- c(497.0, 503.4, 496.5, 502.8, 501.9, 498.1)
-z &lt;- (bottles - 500) / 2.0
-x2_known &lt;- sum(z^2)
-round(c(x2_known = x2_known,
-        p_known = pchisq(x2_known, df = 6, lower.tail = FALSE)), 4)
-#&gt; x2_known  p_known
-#&gt;  11.9675   0.0627
-
-# Same sample if target mean is estimated from the data (df = n - 1 = 5)
-n &lt;- length(bottles)
-x2_est &lt;- (n - 1) * var(bottles) / 2.0^2
-round(c(x2_est = x2_est,
-        p_est = pchisq(x2_est, df = n - 1, lower.tail = FALSE)), 4)
-#&gt;  x2_est   p_est
-#&gt; 11.9637  0.0353</div>
+round(c(min = min(chi_sim), mean = mean(chi_sim)), 2)
+round(quantile(chi_sim, 0.95), 2)
+round(qchisq(0.95, df = 9), 2)
+#&gt;  min mean 
+#&gt; 0.59 9.06 
+#&gt;   95% 
+#&gt; 16.97 
+#&gt; [1] 16.92</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -151,99 +122,118 @@ round(c(x2_est = x2_est,
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Look closely at the bottom comparison: estimating the mean nudges the statistic down only slightly (<code>11.9675</code> to <code>11.9637</code>), yet losing one degree of freedom (<code>6</code> to <code>5</code>) lowers the upper-tail probability from <code>0.0627</code> to <code>0.0353</code>. Because the 95% cutoff shrinks when <code>df</code> drops, <code>df = 5</code> treats the same spread as sharper evidence.</p>
+<p>Every simulated draw stayed above 0, the average landed near 9, and the 95th percentile (<code>16.97</code>) lines up closely with the exact cutoff (<code>16.92</code>). Only 5% of draws from a healthy process climb past <code>16.92</code>.</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="concept">
+<h2>Turning var() into a Chi-Squared Statistic</h2>
+
+<p>Now put real bag weights from the roastery's main packing line (<strong>Line A</strong>) on that scale. The spec sheet promises a target standard deviation of 2 grams, so the target variance is <code>target_var = 2^2 = 4</code>.</p>
+
+<p>In math shorthand, <code>s^2</code> means the sample variance <code>var()</code>. Picture three quick bags, <code>[248, 250, 252]</code>: their squared gaps from the mean of <code>250</code> are <code>[4, 0, 4]</code>, summing to <code>8</code>, so <code>var()</code> returns <code>8 / 2 = 4</code>. Multiplying <code>var()</code> by <code>n - 1 = 2</code> cancels the division inside <code>var()</code> to recover <code>8</code>, and dividing by <code>target_var = 4</code> gives <code>8 / 4 = 2</code>, the exact same total as turning the gaps <code>(-2, 0, 2)</code> into <code>z</code>-scores <code>(-1, 0, 1)</code> and squaring them: <code>1 + 0 + 1 = 2</code>.</p>
+
+<p>For <code>n = 10</code> bags, estimating the sample mean uses up one piece of freedom, leaving <code>df = n - 1 = 9</code>. Multiplying <code>var(batch) / target_var</code> by <code>df</code> produces the <strong>scaled variance statistic</strong>, <code>(n - 1) * s^2 / target_var</code>, which follows a chi-squared curve with <code>df = 9</code> whenever Line A still meets its spec and weights are roughly bell-shaped.</p>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="concept">
+<h2>Checking Batch 1 and Batch 2 Against 16.92</h2>
+
+<p>We weigh two 10-bag batches from Line A: <strong>Batch 1</strong> and <strong>Batch 2</strong>. Using <code>df = 9</code> and <code>target_var = 4</code>, only one batch crosses the <code>16.92</code> warning line.</p>
+
+<img src="www/lesson-diagrams/Chi-Squared-and-F-Distributions/chisq-variance-cutoff.svg" alt="Chi-squared distribution with 9 degrees of freedom showing Batch 1 at 10.22 inside the typical range and Batch 2 at 21.00 inside the upper 5 percent tail past the 16.92 cutoff" class="lesson-diagram">
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Score two 10-bag batches (df = 9) against target variance = 4
+target_var &lt;- 4
+batch_1 &lt;- c(249, 253, 250, 247, 251, 252, 248, 250, 247, 252)
+batch_2 &lt;- c(246, 252, 251, 246, 254, 249, 252, 247, 254, 249)
+
+round(c(mean_1 = mean(batch_1), mean_2 = mean(batch_2)), 2)
+round(c(var_1 = var(batch_1), var_2 = var(batch_2)), 2)
+stat_1 &lt;- 9 * var(batch_1) / target_var
+stat_2 &lt;- 9 * var(batch_2) / target_var
+round(c(stat_1 = stat_1, stat_2 = stat_2, cutoff = qchisq(0.95, df = 9)), 2)
+#&gt; mean_1 mean_2 
+#&gt;  249.9  250.0 
+#&gt; var_1 var_2 
+#&gt;  4.54  9.33 
+#&gt; stat_1 stat_2 cutoff 
+#&gt;  10.22  21.00  16.92</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Both batches average right around 250 grams (<code>249.9</code> and <code>250.0</code>). Batch 1 (<code>10.22</code>) sits right inside ordinary luck, even though its sample variance (<code>4.54</code>) drifted slightly above <code>4</code>, while Batch 2 (<code>21.00</code>) lands deep in the upper 5% tail past <code>16.92</code>, flagging a real jump in spread.</p>
 </section>
 
 <section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
-<h2>Spot True Chi-Squared Facts</h2>
+<h2>Lock In the One-Line Check</h2>
 
-<p>Which statements are true for a chi-squared distribution with <code>df = 8</code>? Select every statement that holds.</p>
+<p>You weigh 10 fresh bags from Line A and want to test whether the spread is unusually wide at a 95% cutoff compared with the target variance of 4.</p>
 <section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step8" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The mean sits at <code>df</code>, but the curve leans right so the peak sits below <code>df</code>.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> The variance is <code>2 * df</code>, so the standard deviation is <code>sqrt(2 * df)</code>.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">It can never produce a value below 0.</span></button>
-<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Its peak sits right at 8 and the curve is symmetric.</span></button>
-<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Adding independent chi-squared draws with df = 3 and df = 5 yields df = 8.</span></button>
-<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Doubling df from 8 to 16 doubles the standard deviation.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Correct! A chi-squared value cannot drop below zero, and independent chi-squared sums add their degrees of freedom.</div><div class="lesson-qfb lesson-qfb-no">Re-check both the curve shape and how standard deviation scales with df.</div></div>
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Subtract 1 from the sample size n = 10 because you estimate the mean from the same bags.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Match the df inside qchisq(0.95, df = ...) to the degrees of freedom in the first blank.</div></div></div><div class="lesson-fill-sent">With 10 bags, estimating the sample mean leaves <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="9">___</button> degrees of freedom. If the scaled variance statistic exceeds <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="qchisq(0.95, df = 9)">___</button>, the batch spread is unusually wide against the target.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="9">9</button><button type="button" class="lesson-chip" data-chip="1" data-val="10">10</button><button type="button" class="lesson-chip" data-chip="2" data-val="qchisq(0.95, df = 9)">qchisq(0.95, df = 9)</button><button type="button" class="lesson-chip" data-chip="3" data-val="qchisq(0.95, df = 10)">qchisq(0.95, df = 10)</button><button type="button" class="lesson-chip" data-chip="4" data-val="var()">var()</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right. Estimating the mean spends 1 degree of freedom (leaving 9), so you compare the statistic against qchisq(0.95, df = 9).</div><div class="lesson-qfb lesson-qfb-no">Remember to subtract 1 from the 10 bags for the estimated mean, then pass that same df into qchisq().</div></div>
 </section>
 </section>
 
 <section class="lesson-step" data-step="9" data-step-type="concept">
-<h2>Why Comparing Two Fillers Needs a Ratio</h2>
+<h2>Comparing Two Lines Without a Spec Sheet</h2>
 
-<p>Now tackle the second question: is <strong>Filler B</strong> genuinely noisier than <strong>Filler A</strong>, even if we do not assume a fixed target standard deviation?</p>
+<p>Checking one line with <code>qchisq()</code> works only when you have a known target variance. Next week, the roaster adds a second machine, <strong>Line B</strong>, with no spec sheet yet. Now you only want to know whether Line A is genuinely noisier than Line B.</p>
 
-<p>Each filler produces its own scaled sum of squares: <code>(n - 1) * s^2 / sigma^2</code> follows a chi-squared distribution with <code>n - 1</code> degrees of freedom. Because Filler B might have more bottles (<code>16</code>, so <code>df1 = 15</code>) than Filler A (<code>10</code>, so <code>df2 = 9</code>), we cannot compare raw sums directly. Dividing each chi-squared sum by its own <code>df</code> turns it into an average squared miss per degree of freedom.</p>
+<p>Instead of dividing by a target spread, divide the two sample variances directly: <code>s1^2 / s2^2</code>, where <code>s1^2</code> and <code>s2^2</code> are the two sample variances (<code>var()</code> of Line A and Line B) and <code>n1</code> and <code>n2</code> are their bag counts. Each line has its own degrees of freedom: <code>df1 = n1 - 1</code> on top and <code>df2 = n2 - 1</code> on the bottom.</p>
 
-<p>When we divide Filler B's scaled average by Filler A's, and both fillers share the same true variance (<code>sigma^2</code>), that unknown <code>sigma^2</code> cancels straight out. What remains is simply the ratio of sample variances, <code>sB^2 / sA^2</code>, and it follows an <strong>F distribution</strong> with <strong>df1</strong> (numerator degrees of freedom) and <strong>df2</strong> (denominator degrees of freedom).</p>
+<p>Recall how variance links to chi-squared: <code>df * s^2 / true_var = chi</code>. Solving for <code>s^2</code> gives <code>s^2 = true_var * chi / df</code>. Writing <code>chi1</code> and <code>chi2</code> for each line's chi-squared value, if both lines share the same true variance (say <code>4</code>), then <code>(4 * chi1/df1) / (4 * chi2/df2)</code> cancels the <code>4</code>s. Any shared unknown variance drops right out, and the ratio follows the <strong>F distribution</strong>.</p>
 
-<img src="www/lesson-diagrams/Chi-Squared-and-F-Distributions/f-ratio-anatomy.svg" alt="Fraction diagram showing chi-squared divided by df1 over chi-squared divided by df2 simplifying to sB squared over sA squared, above exact F(4, 12) and F(15, 9) density curves with a dashed line at F = 1" class="lesson-diagram">
-
-<p>Order matters: swapping <code>df1</code> and <code>df2</code> swaps numerator and denominator, creating a different curve. A ratio near <strong>1</strong> means both fillers have similar true spread; a ratio far above <strong>1</strong> means the numerator filler is much noisier.</p>
+<p>Think of the ratio's scale: if Line A and Line B truly have the same spread, <code>s1^2 / s2^2</code> hovers near <code>1</code>. Variances are never negative, and the F curve leans right because half the spread gives <code>0.5</code>, while double gives <code>2</code> and triple gives <code>3</code>: ratios below <code>1</code> squeeze into <code>0</code> to <code>1</code> while larger ratios stretch right.</p>
 </section>
 
 <section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
-<h2>Match Each Piece to Its Role</h2>
+<h2>Guess the F Cutoff Before Computing It</h2>
 
-<p>Connect each expression on the left to what it represents on the bottling line.</p>
+<p>Suppose Line A and Line B actually have the exact same true spread. You weigh <code>10</code> bags from Line A (<code>df1 = 9</code>) and <code>13</code> bags from Line B (<code>df2 = 12</code>), then compute <code>var(Line A) / var(Line B)</code>.</p>
+
+<p>Slide to your best estimate of the 95% cutoff where only the top 5% of lucky ratios land.</p>
 <section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step10" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Click a left item, then click its matching role on the right.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Dividing a chi-squared statistic by its own <code>df</code> puts unequal sample sizes on the same scale.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> In an F test of two variances, the ratio puts one sample variance over the other.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>sum(z^2)</span></button>
-<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>chi-squared / df</span></button>
-<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>sB^2 / sA^2</span></button>
-<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>df1, df2</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Total squared miss from a known target</span></button>
-<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Average squared miss per degree of freedom</span></button>
-<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Observed F ratio comparing two fillers</span></button>
-<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>Numerator and denominator degrees of freedom</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Nice work! Those four pieces turn raw bottle misses into both test curves.</div><div class="lesson-qfb lesson-qfb-no">Check which expression adds squared misses, which scales by df, and which divides two variances.</div></div>
+<div class="lesson-slider" data-min="0.5" data-max="6.0" data-step="0.1" data-answer="2.8" data-tol="0.6" data-unit="x"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Roughly how large must var(Line A) / var(Line B) be to pass the 95% cutoff with 10 and 13 bags?</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">1.5x</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Two identical lines hover near 1, so the top 5% cutoff has to sit well above 1 to absorb small-sample luck.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> With only 10 and 13 bags, a ratio around 1.8 still happens fairly often by chance. Try a value close to 3.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0.5" max="6.0" step="0.1" value="1.5"><div class="lesson-slider-ticks"><span>0.5x</span><span>6.0x</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Good eye. With df1 = 9 and df2 = 12, the exact 95% cutoff is 2.80. Small samples wiggle easily, so Line A needs nearly triple Line B variance to stand out.</div><div class="lesson-qfb lesson-qfb-no">Equal lines center near 1, yet small samples often hit 1.5 or 1.8 by luck alone. Slide higher toward 3.</div></div>
 </section>
 </section>
 
 <section class="lesson-step" data-step="11" data-step-type="concept">
-<h2>Explore the F Distribution Shape</h2>
+<h2>Judging Two Lines with qf()</h2>
 
-<p>Switch the widget to <strong>F</strong> (or start right there below) and drag <strong>df1</strong> from <code>1</code> to <code>15</code> while <code>df2</code> stays fixed at <code>12</code>. Watch how the peak pulls closer to <strong>1</strong> as <code>df1</code> grows, because larger samples give steadier variance estimates.</p>
-<div class="lesson-widget" data-widget-type="dist-shapes" data-widget-config='{"dist":"f","df":3}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>One neat bridge connects the whole distribution family: when <code>df1 = 1</code>, the numerator is just one squared standard normal (<code>z^2</code>). That means squaring any <code>t</code> statistic with <code>df</code> degrees of freedom gives an <strong>F(1, df)</strong> statistic. Check it mentally: <code>qt(0.975, 12)^2</code> equals <code>qf(0.95, 1, 12)</code> (<code>4.7472</code>).</p>
-</section>
+<p>R returns the exact 95% cutoff for a ratio of two variance estimates with <code>qf(0.95, df1, df2)</code>. Put the line you suspect is wider (Line A, <code>n1 = 10</code>, <code>df1 = 9</code>) in the numerator and the calmer baseline (Line B, <code>n2 = 13</code>, <code>df2 = 12</code>) in the denominator.</p>
 
-<section class="lesson-step" data-step="12" data-step-type="quiz" data-gate="1">
-<h2>Complete the Building-Block Links</h2>
+<img src="www/lesson-diagrams/Chi-Squared-and-F-Distributions/f-ratio-cutoff.svg" alt="F distribution with df1 equals 9 and df2 equals 12 showing Batch 1 over Line B at 1.82 inside the typical range and Batch 2 over Line B at 3.73 inside the upper 5 percent tail past the 2.80 cutoff" class="lesson-diagram">
 
-<p>Fill in each blank using the word bank to lock in how normal, chi-squared, and F connect.</p>
-<section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step12" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Every term inside an F ratio is scaled by its own degrees of freedom.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> If the numerator variance equals the denominator variance, what is their ratio?</div></div></div><div class="lesson-fill-sent">Squaring a standard normal produces a <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="chi-squared">___</button> distribution, dividing two independent ones by their own <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="df">___</button> and taking their ratio gives an F statistic, and equal true spreads pull that ratio near <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="1">___</button>.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="chi-squared">chi-squared</button><button type="button" class="lesson-chip" data-chip="1" data-val="df">df</button><button type="button" class="lesson-chip" data-chip="2" data-val="1">1</button><button type="button" class="lesson-chip" data-chip="3" data-val="normal">normal</button><button type="button" class="lesson-chip" data-chip="4" data-val="0">0</button><button type="button" class="lesson-chip" data-chip="5" data-val="sample size">sample size</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right! Chi-squared sums squares, dividing by df levels sample sizes, and F = 1 marks equal spread.</div><div class="lesson-qfb lesson-qfb-no">Look at the highlighted blank: think about what cancels when both true variances are equal.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="13" data-step-type="concept">
-<h2>Compare Filler B Against Filler A in Interactive R</h2>
-
-<p>Let us compare <code>10</code> bottles from Filler A (<code>df = 9</code>) and <code>16</code> bottles from Filler B (<code>df = 15</code>). Both samples average exactly <code>500.0 mL</code>, so a mean comparison sees nothing wrong.</p>
-
-<p>Putting the larger variance (<code>filler_b</code>) in the numerator gives a clean upper-tail ratio <code>f_obs</code>. Because we want to detect a difference in spread in <strong>either</strong> direction (two-sided), we double the upper-tail area from <code>pf()</code> and verify it directly against <code>var.test()</code>.</p>
+<p>Reusing the same Batch 1 and Batch 2 samples from Line A against 13 steady bags from Line B (<code>var = 2.50</code>) gives a crisp verdict without any spec sheet.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Compare Filler B vs Filler A variances manually and with var.test()
-filler_a &lt;- c(498.6, 501.2, 499.4, 500.8, 498.1,
-              501.9, 499.7, 500.5, 499.0, 500.8)
-filler_b &lt;- c(494.2, 505.8, 497.1, 503.4, 496.5, 502.9, 504.6, 495.8,
-              501.2, 498.0, 503.1, 496.0, 499.5, 502.4, 495.1, 504.4)
+    <div class="webr-editor" data-language="r"># Compare Batch 1 and Batch 2 (df1 = 9) against Line B (df2 = 12)
+batch_1 &lt;- c(249, 253, 250, 247, 251, 252, 248, 250, 247, 252)
+batch_2 &lt;- c(246, 252, 251, 246, 254, 249, 252, 247, 254, 249)
+line_b &lt;- c(251, 249, 250, 248, 252, 250, 249, 253, 248, 250, 251, 248, 251)
 
-c(mean_a = mean(filler_a), var_a = round(var(filler_a), 3),
-  mean_b = mean(filler_b), var_b = round(var(filler_b), 3))
-#&gt;  mean_a   var_a  mean_b   var_b
-#&gt; 500.000   1.511 500.000  15.143
-
-f_obs &lt;- var(filler_b) / var(filler_a)
-p_two &lt;- 2 * pf(f_obs, df1 = 15, df2 = 9, lower.tail = FALSE)
-round(c(F_stat = f_obs, p_two = p_two), 5)
-#&gt;   F_stat    p_two
-#&gt; 10.02088  0.00145
-
-var.test(filler_b, filler_a)$p.value
-#&gt; [1] 0.001452769</div>
+round(c(var_1 = var(batch_1), var_2 = var(batch_2), var_line_b = var(line_b)), 2)
+round(c(
+  ratio_1 = var(batch_1) / var(line_b),
+  ratio_2 = var(batch_2) / var(line_b),
+  cutoff = qf(0.95, df1 = 9, df2 = 12)
+), 2)
+#&gt;      var_1      var_2 var_line_b 
+#&gt;       4.54       9.33       2.50 
+#&gt; ratio_1 ratio_2  cutoff 
+#&gt;    1.82    3.73    2.80</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -253,103 +243,110 @@ var.test(filler_b, filler_a)$p.value
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Both methods agree to the last digit: Filler B has roughly <strong>10 times</strong> the variance of Filler A (<code>F = 10.021</code>, two-sided <code>p = 0.00145</code>), far too extreme to blame on a lucky draw.</p>
+<p>Batch 1 over Line B (<code>1.82</code>) stays below <code>2.80</code>, so nearly double the variance could still be small-sample luck. Batch 2 over Line B (<code>3.73</code>) pushes past <code>2.80</code>, pointing to a genuinely noisier line.</p>
+</section>
 
-<p><strong>Watch one real-world catch:</strong> the classical F test for comparing two variances assumes both samples come from roughly normal bell curves. Heavy tails or extreme outliers inflate false alarms quickly, so always plot your data first (and switch to a robust test like Levene or Brown-Forsythe if the shapes skew).</p>
+<section class="lesson-step" data-step="12" data-step-type="quiz" data-gate="1">
+<h2>Match Each Piece to Its Job</h2>
+
+<p>Match each description or R call to its matching concept.</p>
+<section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step12" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each description or R call to its matching concept.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> One function takes a single df; the other takes df1 for the numerator and df2 for the denominator.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> A variance ratio compares two groups, while summing squared z-scores measures one group against a fixed scale.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>Sum of df squared z-scores</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>Ratio of two sample variances</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>qchisq(0.95, df = 9)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>qf(0.95, df1 = 9, df2 = 12)</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Chi-squared distribution</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>F distribution</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Upper cutoff for one line vs target spread</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>Upper cutoff for Line A vs Line B spread</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Clean match across the board. Sums of squares build chi-squared; ratios of two variance estimates build F.</div><div class="lesson-qfb lesson-qfb-no">Keep the two jobs separate: chi-squared checks one line against a known target, while F divides two sample variances.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="concept">
+<h2>Three Guardrails: Order, Sample Size, and Shape</h2>
+
+<p>Three quick habits keep these cutoffs honest in real work. First, <strong>order matters</strong>: <code>df1</code> always belongs to the top variance and <code>df2</code> to the bottom variance, so swapping them changes the cutoff. Second, <strong>larger samples shrink the cutoff toward 1</strong>, because big samples leave less room for lucky spikes.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Check how df order and larger sample sizes shift the 95% F cutoff
+round(c(
+  df_9_12 = qf(0.95, df1 = 9, df2 = 12),
+  df_12_9 = qf(0.95, df1 = 12, df2 = 9),
+  df_49_49 = qf(0.95, df1 = 49, df2 = 49)
+), 2)
+#&gt;  df_9_12  df_12_9 df_49_49 
+#&gt;     2.80     3.07     1.61</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Swapping <code>df1 = 9</code> and <code>df2 = 12</code> to <code>df1 = 12</code> and <code>df2 = 9</code> raises the cutoff from <code>2.80</code> to <code>3.07</code>, so numerator and denominator order matters. With 50 bags per line (<code>df1 = 49</code>, <code>df2 = 49</code>), a ratio of just <code>1.61</code> clears the bar instead of <code>2.80</code>. Third, both <code>qchisq()</code> and <code>qf()</code> assume the underlying bag weights follow a roughly bell-shaped (normal) pattern, so inspect your measurements before trusting a sharp cutoff.</p>
 </section>
 
 <section class="lesson-step" data-step="14" data-step-type="quiz" data-gate="1">
-<h2>Order the Steps of an F Variance Check</h2>
+<h2>Check What Holds for Both Curves</h2>
 
-<p>Arrange these four actions into the right order for comparing spread between two fillers.</p>
+<p>Select every statement that is true about the chi-squared and F curves and their 95% cutoffs.</p>
 <section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step14" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-reorder"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Put the four steps in sequence from first check to final p-value.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> What assumption can break an F variance test before you even compute <code>var()</code>?</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> You need both variances and degrees of freedom before you can call <code>pf()</code>.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Confirm each sample looks roughly bell-shaped without wild outliers.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
-<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Compute each filler variance and its degrees of freedom (n - 1).</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
-<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Divide the larger variance by the smaller one to get the F statistic.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
-<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Find the upper-tail probability with pf() using (df1, df2) and double it for a two-sided test.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Clean sequence! Check normality first, compute variances and df, form the ratio, then read the tail probability.</div><div class="lesson-qfb lesson-qfb-no">Start with checking whether the classical F assumption holds before calculating statistics.</div></div>
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Remember how variances are computed: squaring prevents negative values.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Recall the output comparing df_9_12 (2.80), df_12_9 (3.07), and df_49_49 (1.61).</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Neither the chi-squared curve nor the F curve can go below zero.</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Swapping df1 and df2 in qf(0.95, df1, df2) always gives the same cutoff.</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">With larger samples, the 95% F cutoff moves closer to 1.</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">An F ratio near 1 means one packing line is dramatically noisier than the other.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on. Both curves stay at or above zero, and larger samples pull the 95% F cutoff closer to 1. Swapping df1 and df2 changes the cutoff, and a ratio near 1 means similar spread.</div><div class="lesson-qfb lesson-qfb-no">Check each claim against the two curves: can squared values turn negative, does swapping df1 and df2 leave qf() unchanged, and what happens to luck as samples grow?</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="15" data-step-type="quiz" data-gate="1">
-<h2>Choose the Right Upper-Tail Call</h2>
+<section class="lesson-step" data-step="15" data-step-type="tryit" data-gate="1">
+<h2>Your Turn: Compare Line C Against Line D</h2>
 
-<p>You inspect Filler C with <code>n = 8</code> bottles, estimate its sample mean (<code>df = 7</code>), and compute a scaled variance statistic of <code>14.5</code>. Which R call gives the probability of seeing <code>14.5</code> or higher if Filler C actually meets spec?</p>
+<p>Two new samples arrive from the roastery: <strong>Line C</strong> has 8 bags (suspected to be noisier) and <strong>Line D</strong> has 11 bags (steady baseline).</p>
+
+<p>Compute the ratio of Line C's sample variance to Line D's sample variance using <code>var()</code>, find the 95% F cutoff with <code>qf()</code> using <code>n - 1</code> degrees of freedom for each line, and compare the two values to see if Line C is genuinely noisier.</p>
 <section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step15" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="1" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Functions starting with <code>p</code> return probabilities; functions starting with <code>q</code> return cutoffs.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Asking for "14.5 or higher" calls for the upper tail.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">pchisq(14.5, df = 7, lower.tail = FALSE)</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">qchisq(14.5, df = 7)</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">dchisq(14.5, df = 7)</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">pchisq(14.5, df = 8, lower.tail = TRUE)</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right! pchisq() with lower.tail = FALSE returns the probability above 14.5 on chi-squared(7).</div><div class="lesson-qfb lesson-qfb-no">lower.tail = TRUE gives the area below 14.5, and estimating the mean uses df = 7, not 8.</div></div>
+<div class="lesson-tryit" data-check-regex="^(?=(?:[\s\S]*(?:^|[^A-Za-z0-9._])var\s*[(]\s*line_c\s*[)]\s*\/\s*var\s*[(]\s*line_d\s*[)]|(?=[\s\S]*(?:^|[;\n])[ \t]*([A-Za-z.][A-Za-z0-9._]*)[ \t]*(?:\x3c-|=(?!=))[ \t]*var\s*[(]\s*line_c\s*[)])(?=[\s\S]*(?:^|[;\n])[ \t]*(?!\1(?![A-Za-z0-9._]))([A-Za-z.][A-Za-z0-9._]*)[ \t]*(?:\x3c-|=(?!=))[ \t]*var\s*[(]\s*line_d\s*[)])[\s\S]*(?:^|[^A-Za-z0-9._])\1\s*\/\s*\2(?![A-Za-z0-9._])|(?=[\s\S]*(?:^|[;\n])[ \t]*([A-Za-z.][A-Za-z0-9._]*)[ \t]*(?:\x3c-|=(?!=))[ \t]*var\s*[(]\s*line_c\s*[)])[\s\S]*(?:^|[^A-Za-z0-9._])\3\s*\/\s*var\s*[(]\s*line_d\s*[)]|(?=[\s\S]*(?:^|[;\n])[ \t]*([A-Za-z.][A-Za-z0-9._]*)[ \t]*(?:\x3c-|=(?!=))[ \t]*var\s*[(]\s*line_d\s*[)])[\s\S]*(?:^|[^A-Za-z0-9._])var\s*[(]\s*line_c\s*[)]\s*\/\s*\4(?![A-Za-z0-9._])))(?=(?:[\s\S]*(?:^|[^A-Za-z0-9._])qf\s*[(]\s*(?:(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*(?:df1\s*=\s*)?(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*(?:df2\s*=\s*)?(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.])|(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*df2\s*=\s*(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*df1\s*=\s*(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.])|df1\s*=\s*(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*df2\s*=\s*(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.])|df1\s*=\s*(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*df2\s*=\s*(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*p\s*=\s*0?\.95(?![0-9.])|df2\s*=\s*(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*df1\s*=\s*(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.])|df2\s*=\s*(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*df1\s*=\s*(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*p\s*=\s*0?\.95(?![0-9.]))\s*[)]|(?=[\s\S]*(?:^|[;\n])[ \t]*df1[ \t]*(?:\x3c-|=(?!=))[ \t]*(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.]))[\s\S]*(?:^|[^A-Za-z0-9._])qf\s*[(]\s*(?:(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*(?:df1\s*=\s*)?df1(?![A-Za-z0-9._])\s*,\s*(?:df2\s*=\s*)?(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.])|(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*df2\s*=\s*(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*df1\s*=\s*df1(?![A-Za-z0-9._])|df1\s*=\s*df1(?![A-Za-z0-9._])\s*,\s*(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*df2\s*=\s*(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.])|df1\s*=\s*df1(?![A-Za-z0-9._])\s*,\s*df2\s*=\s*(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*p\s*=\s*0?\.95(?![0-9.])|df2\s*=\s*(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*df1\s*=\s*df1(?![A-Za-z0-9._])|df2\s*=\s*(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*df1\s*=\s*df1(?![A-Za-z0-9._])\s*,\s*p\s*=\s*0?\.95(?![0-9.]))\s*[)]|(?=[\s\S]*(?:^|[;\n])[ \t]*df2[ \t]*(?:\x3c-|=(?!=))[ \t]*(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.]))[\s\S]*(?:^|[^A-Za-z0-9._])qf\s*[(]\s*(?:(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*(?:df1\s*=\s*)?(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*(?:df2\s*=\s*)?df2(?![A-Za-z0-9._])|(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*df2\s*=\s*df2(?![A-Za-z0-9._])\s*,\s*df1\s*=\s*(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.])|df1\s*=\s*(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*df2\s*=\s*df2(?![A-Za-z0-9._])|df1\s*=\s*(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*df2\s*=\s*df2(?![A-Za-z0-9._])\s*,\s*p\s*=\s*0?\.95(?![0-9.])|df2\s*=\s*df2(?![A-Za-z0-9._])\s*,\s*(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*df1\s*=\s*(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.])|df2\s*=\s*df2(?![A-Za-z0-9._])\s*,\s*df1\s*=\s*(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.])\s*,\s*p\s*=\s*0?\.95(?![0-9.]))\s*[)]|(?=[\s\S]*(?:^|[;\n])[ \t]*df1[ \t]*(?:\x3c-|=(?!=))[ \t]*(?:7|8\s*-\s*1|length\s*[(]\s*line_c\s*[)]\s*-\s*1)(?![0-9.]))(?=[\s\S]*(?:^|[;\n])[ \t]*df2[ \t]*(?:\x3c-|=(?!=))[ \t]*(?:10|11\s*-\s*1|length\s*[(]\s*line_d\s*[)]\s*-\s*1)(?![0-9.]))[\s\S]*(?:^|[^A-Za-z0-9._])qf\s*[(]\s*(?:(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*(?:df1\s*=\s*)?df1(?![A-Za-z0-9._])\s*,\s*(?:df2\s*=\s*)?df2(?![A-Za-z0-9._])|(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*df2\s*=\s*df2(?![A-Za-z0-9._])\s*,\s*df1\s*=\s*df1(?![A-Za-z0-9._])|df1\s*=\s*df1(?![A-Za-z0-9._])\s*,\s*(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*df2\s*=\s*df2(?![A-Za-z0-9._])|df1\s*=\s*df1(?![A-Za-z0-9._])\s*,\s*df2\s*=\s*df2(?![A-Za-z0-9._])\s*,\s*p\s*=\s*0?\.95(?![0-9.])|df2\s*=\s*df2(?![A-Za-z0-9._])\s*,\s*(?:p\s*=\s*)?0?\.95(?![0-9.])\s*,\s*df1\s*=\s*df1(?![A-Za-z0-9._])|df2\s*=\s*df2(?![A-Za-z0-9._])\s*,\s*df1\s*=\s*df1(?![A-Za-z0-9._])\s*,\s*p\s*=\s*0?\.95(?![0-9.]))\s*[)]))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Line C goes in the numerator (var(line_c) / var(line_d)), so its degrees of freedom (8 - 1 = 7) go into df1.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Call qf(0.95, df1 = 7, df2 = 10) and check whether the observed ratio exceeds that cutoff.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Line C (8 bags, df1 = 7) and Line D (11 bags, df2 = 10)
+line_c &lt;- c(247, 254, 246, 252, 254, 248, 253, 247)
+line_d &lt;- c(250, 248, 251, 249, 252, 250, 249, 253, 248, 251, 249)
+
+# Compute the variance ratio, the 95% F cutoff, and compare them
+</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work. Line C has a variance ratio of 4.55 against a 95% cutoff of 3.14 (4.55 is above 3.14), so Line C is genuinely more erratic than Line D.</span><span class="lesson-tryit-fb lesson-tryit-no">Put Line C on top in var(line_c) / var(line_d), and call qf(0.95, df1 = 7, df2 = 10) using n - 1 for each line.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Line C (8 bags, df1 = 7) and Line D (11 bags, df2 = 10)
+line_c &lt;- c(247, 254, 246, 252, 254, 248, 253, 247)
+line_d &lt;- c(250, 248, 251, 249, 252, 250, 249, 253, 248, 251, 249)
+
+f_obs &lt;- var(line_c) / var(line_d)
+f_cut &lt;- qf(0.95, df1 = 7, df2 = 10)
+round(c(f_obs = f_obs, f_cut = f_cut), 2)
+f_obs &gt; f_cut</code></pre></details></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="16" data-step-type="tryit" data-gate="1">
-<h2>Your Turn: Compute an F Cutoff and p-Value</h2>
-
-<p>A maintenance crew replaces a worn valve and logs two new sample variance estimates: <code>var_new = 7.8</code> (<code>df1 = 11</code>) and <code>var_old = 2.5</code> (<code>df2 = 9</code>). Finish the three lines to compute:</p>
-
-<ol>
-
-<li><code>f_stat</code> as <code>var_new / var_old</code></li>
-
-<li><code>f_crit</code>, the 95% upper-tail critical value from <code>qf(0.95, df1, df2)</code></li>
-
-<li><code>p_val</code>, the one-sided upper-tail probability from <code>pf(f_stat, df1, df2, lower.tail = FALSE)</code></li>
-
-</ol>
-<section class="exercise" data-exercise-id="Chi-Squared-and-F-Distributions-step16" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-tryit" data-check-regex="(?=[\s\S]*var_new\s*/\s*var_old)(?=[\s\S]*qf[(][^)]*0[.]95[^)]*[)])(?=[\s\S]*pf[(][^)]*lower[.]tail\s*=\s*FALSE)"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Remember the argument order for <code>qf()</code> and <code>pf()</code>: probability or statistic first, then <code>df1</code>, then <code>df2</code>.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Use <code>lower.tail = FALSE</code> in <code>pf()</code> so R returns the probability above <code>f_stat</code>.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compare two variance estimates with an upper-tail F test
-var_new &lt;- 7.8
-var_old &lt;- 2.5
-df1 &lt;- 11
-df2 &lt;- 9
-
-# 1. Compute the variance ratio
-f_stat &lt;- NA
-
-# 2. Find the 95% upper-tail critical value with qf()
-f_crit &lt;- NA
-
-# 3. Find the one-sided upper-tail p-value with pf()
-p_val &lt;- NA
-
-round(c(f_stat = f_stat, f_crit = f_crit, p_val = p_val), 4)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice job! F = 3.12 edges past the 95% cutoff of 3.1025 (one-sided p = 0.0492).</span><span class="lesson-tryit-fb lesson-tryit-no">Make sure you compute var_new / var_old, call qf(0.95, df1, df2), and pass lower.tail = FALSE to pf().</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compare two variance estimates with an upper-tail F test
-var_new &lt;- 7.8
-var_old &lt;- 2.5
-df1 &lt;- 11
-df2 &lt;- 9
-
-f_stat &lt;- var_new / var_old
-f_crit &lt;- qf(0.95, df1, df2)
-p_val &lt;- pf(f_stat, df1, df2, lower.tail = FALSE)
-
-round(c(f_stat = f_stat, f_crit = f_crit, p_val = p_val), 4)</code></pre></details></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="17" data-step-type="concept">
+<section class="lesson-step" data-step="16" data-step-type="concept">
 <h2>References</h2>
 
 <ul>
 
-<li>[R Stats Package: The Chi-Squared Distribution (<code>dchisq</code>, <code>pchisq</code>, <code>qchisq</code>, <code>rchisq</code>)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Chisquare.html)</li>
+<li>[R Documentation: The Chi-Squared Distribution (<code>qchisq</code>)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Chisquare.html)</li>
 
-<li>[R Stats Package: The F Distribution (<code>df</code>, <code>pf</code>, <code>qf</code>, <code>rf</code>)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/FDist.html)</li>
+<li>[R Documentation: The F Distribution (<code>qf</code>)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Fdist.html)</li>
 
 <li><a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3666.htm">NIST/SEMATECH e-Handbook: Chi-Square Distribution</a></li>
 
-<li><a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda359.htm">NIST/SEMATECH e-Handbook: F-Test for Equality of Two Variances</a></li>
+<li><a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3665.htm">NIST/SEMATECH e-Handbook: F Distribution</a></li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="18" data-step-type="complete">
-<h2>Lesson Complete</h2>
+<section class="lesson-step" data-step="17" data-step-type="complete">
+<h2>You Can Now Judge Spread with Confidence</h2>
 
-<p>You can now trace both curves back to ordinary standard normal misses: summing <code>k</code> squared <code>z</code> values produces a chi-squared distribution with mean <code>k</code>, and dividing two independent chi-squared values by their own degrees of freedom produces an F ratio centered near <code>1</code> when true spreads match. In R, you verified both shapes with simulation and used <code>pchisq()</code>, <code>qchisq()</code>, <code>pf()</code>, <code>qf()</code>, and <code>var.test()</code> to decide when uneven fills exceed chance.</p>
+<p>You now know how the chi-squared distribution tracks sums of squared <code>z</code>-scores and how to compare one sample's scaled variance against <code>qchisq(0.95, df)</code> when a target spread is known. You can also divide two sample variances with <code>var()</code> and compare the ratio against <code>qf(0.95, df1, df2)</code> to spot when one group is genuinely more variable than another, keeping <code>df1</code> on top and checking sample size.</p>
 </section>
 
 {% endraw %}

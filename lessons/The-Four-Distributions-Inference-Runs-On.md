@@ -13,223 +13,285 @@ course_total: "8"
 course_landing: "Probability-and-Estimation-Course.html"
 course_next: "Chi-Squared-and-F-Distributions.html"
 course_prev: "What-a-Random-Variable-Really-Is.html"
-catalog_blurb: "Judge how far sample averages drift and why small samples need wider cutoffs."
-description: "Learn why sample averages wobble less than single measurements, compute z-scores using standard error, and compare qnorm() and qt() cutoffs for small samples."
-keywords: "normal distribution R, Student t distribution, standard error, z-score, qnorm vs qt, degrees of freedom"
+catalog_blurb: "Measure how sample averages wobble and adjust cutoffs when spread is estimated."
+description: "Learn why sample averages wobble less than single observations, how z-scores map onto the standard normal curve, and why estimating spread shifts you to Student's t distribution in R."
+keywords: "normal distribution, t distribution, standard error, z-score, degrees of freedom, qnorm, qt, R"
 ---
 
 === step === cover
+
 ## Normal and t Distributions
 
-<img src="www/lesson-scenes/The-Four-Distributions-Inference-Runs-On.webp" alt="Minimalist flat illustration of a kraft crate holding four emerald green olive oil bottles beside a single bottle on a charcoal balance scale beneath a brass filling spout with one ochre droplet." class="lesson-scene-img">
+<img src="www/lesson-scenes/The-Four-Distributions-Inference-Runs-On.svg" alt="Minimalist flat illustration of a kraft crate holding four emerald olive oil bottles, a single bottle resting on a slate balance scale, and a small glass cylinder filled with ochre oil" class="lesson-scene-img">
 
-An artisan olive oil bottler sets its filling machine to a **500 mL** target. When one bottle lands at 496 mL, nobody blinks: individual bottles always wobble a bit.
+A bottling line fills olive oil bottles to a target of `500` mL. Individual bottles never hit `500` mL on the nose: one reads `496` mL, another reads `505` mL.
 
-Yet when a restaurant's 16-bottle crate averages **497.6 mL**, the owner stops the line. Why is a 2.4 mL dip yawn-worthy for one bottle and eye-catching for a 16-bottle average?
-
-And on Monday, when a brand-new nozzle only has **5 test bottles**, the usual yardstick breaks down. You will build both yardsticks in R and see when to switch.
-
-=== step === concept
-## Single Bottles vs Crate Averages
-
-Start with the established bottling line, which has poured thousands of bottles around the 500 mL target. Single bottles vary with a known standard deviation of `sigma = 4.0` mL, so pours between 496 mL and 504 mL happen routinely.
-
-Now shift from one bottle (`n = 1`) to the **average of a crate** (`n = 4` or `n = 16`). Inside a crate, one light bottle at 496 mL and one heavy bottle at 504 mL pull against each other and cancel out when averaged. Because errors partly cancel, crate averages huddle far closer to 500 mL than single bottles do.
-
-<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/single-vs-mean.svg" alt="Three bell curves centered at 500 mL on the same horizontal mL scale: single bottles dashed grey with SD 4.0 mL, 4-bottle crate means ochre with SE 2.0 mL, and 16-bottle crate means emerald green with SE 1.0 mL." class="lesson-diagram">
-
-That narrower wobble of a sample mean has its own name: the **standard error**, written `SE = sigma / sqrt(n)`. Notice the square root: packing **4 times** as many bottles (`n = 4`) cuts the wobble in half (`4.0 / 2 = 2.0` mL), and packing **16 times** as many (`n = 16`) cuts it to a quarter (`4.0 / 4 = 1.0` mL).
+This morning, a 4-bottle tasting crate averages `502` mL. Is that `2` mL bump ordinary bounce, or a clue that the filler drifted high? And what changes when a brand-new nozzle has no historical spread record to lean on?
 
 === step === quiz
-## Estimate the Crate Wobble
 
-A wholesale customer orders **25-bottle crates** from the same established line, where single bottles still vary with `sigma = 4.0` mL.
+## Quick Gut Check
 
-::slider-guess {"gate":true, "min":0, "max":4, "step":0.1, "start":2.0, "answer":0.8, "tol":0.15, "label":"Estimated standard error of a 25-bottle crate mean (mL)", "unit":" mL", "ok":"Spot on: 4.0 / sqrt(25) = 4.0 / 5 = 0.8 mL.", "no":"Divide sigma (4.0) by the square root of 25, not by 25 itself."}
-::hint Recall the formula: SE = sigma / sqrt(n).
-::hint The square root of 25 is 5, so compute 4.0 / 5.
+On the main line, individual bottles bounce around `500` mL with a known standard deviation of `4` mL. Suppose instead of weighing single bottles, you weigh 4-bottle crates and record each crate's **average**.
+
+Compared with single bottles, how much should those 4-bottle averages spread out around `500` mL?
+
+::quiz {"correct":1, "gate":true, "retry":true}
+- Less than 4 mL, because high and low bottles in the same crate partly cancel out ::ok Right. Averaging pulls random highs and lows toward the middle, so crate averages wobble less than single bottles.
+- The same 4 mL, because each bottle inside the crate still bounces by 4 mL ::no Individual bottles still vary by 4 mL, yet averaging four of them cancels part of the up-and-down noise.
+- More than 4 mL, because four bottles add four times as much chance to miss the target ::no Totals spread out more when you add bottles, but dividing by 4 shrinks the spread of the average.
+::hint Imagine drawing one bottle at 496 mL and three around 504 mL. What happens when you average them?
 
 === step === concept
-## Watch Averaging Shrink the Spread
 
-You do not even need bell-shaped bottles for averaging to calm things down. In the simulator below, keep the tab on **Flat** (or try **Skewed**) and drag `n` from **1** up to **30**. Leave **Heavy tail** alone here: the square-root rule assumes the population has a finite spread.
+## Averages Cancel Out Noise
 
-::widget clt-sampler {"parent":"unif","n":10}
+Look at those four bottles from the morning crate: `496, 505, 503, 504` mL. One bottle landed `4` mL low, while the other three ran `3` to `5` mL high. Their average is `502` mL, smoother than the swings inside the crate.
 
-As `n` climbs, the right-hand histogram tightens on the same horizontal axis and matches the `sigma / sqrt(n)` readout right beneath the chart. Let's compute the exact standard errors for our olive oil crates (`n = 1, 4, 16`) in R:
+<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/sample-average-narrowing.svg" alt="Three stacked normal curves on the same 488 to 512 mL scale showing spread shrinking from 4.0 mL for single bottles to 2.0 mL for averages of 4 and 1.0 mL for averages of 16, with a 502 mL marker sitting 1 SE above 500 for n equals 4 and 2 SE above 500 for n equals 16" class="lesson-diagram">
+
+That typical wobble of a sample average has a name: the **standard error** (SE) of the mean. When single observations have a known standard deviation `sigma` and each sample holds `n` observations, it equals `sigma / sqrt(n)` because averaging divides variance by `n`, so its square root (the standard deviation) shrinks by `sqrt(n)`.
+
+Because `n` sits inside a square root, random noise shrinks steadily rather than all at once. You must quadruple the sample size to cut the wobble in half: `4` bottles drop `4` mL down to `2` mL, and `16` bottles drop it to `1` mL.
+
+=== step === concept
+
+## Turning Milliliters Into a z-Score
+
+Think back to that `502` mL average: a `2` mL bump above the `500` mL target means one thing for a 4-bottle crate (SE = `2` mL) and quite another for a 16-bottle case (SE = `1` mL).
+
+To compare any sample average on one common scale, subtract the target and divide by the standard error. That distance in standard-error units is the **z-score**: `(sample mean - target) / (sigma / sqrt(n))`.
+
+Here we run the calculation in R for both the 4-bottle crate and a 16-bottle case that also averages `502` mL, keeping the main line's known `sigma = 4` mL.
 
 ```r
-# Compute standard error for 1-, 4-, and 16-bottle crates
-sigma <- 4.0
-n <- c(1, 4, 16)
-se <- sigma / sqrt(n)
-data.frame(bottles = n, se_ml = se)
-#>   bottles se_ml
-#> 1       1     4
-#> 2       4     2
-#> 3      16     1
+# Compare z-scores when sigma = 4 mL is known
+bottles <- c(496, 505, 503, 504)
+avg <- mean(bottles)
+se_4 <- 4 / sqrt(4)
+z_4 <- (avg - 500) / se_4
+
+se_16 <- 4 / sqrt(16)
+z_16 <- (502 - 500) / se_16
+
+c(mean = avg, se_4 = se_4, z_4 = z_4, se_16 = se_16, z_16 = z_16)
+#>  mean  se_4   z_4 se_16  z_16 
+#>   502     2     1     1     2 
 ```
 
-Each time `n` quadruples, `se_ml` drops by half.
-
-=== step === concept
-## Measuring Drift in Standard Errors
-
-Return to that restaurant crate: `n = 16` bottles averaging **497.6 mL**, which sits `2.4` mL below the 500 mL target.
-
-Compare the exact same `-2.4` mL gap against both yardsticks:
-
-- **One bottle** (`sigma = 4.0` mL): `-2.4 / 4.0 = -0.6` spreads below target. Completely ordinary.
-- **16-bottle mean** (`SE = 1.0` mL): `(497.6 - 500) / 1.0 = -2.4` standard errors below target. Far less ordinary.
-
-That count of standard errors from the target is a **z-score**: `z = (sample mean - target) / SE`. When `sigma` is known and sample means follow a bell curve, `z` follows the **standard normal distribution** (centered at 0, spread 1).
-
-<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/standard-normal-cutoffs.svg" alt="Standard normal bell curve with z-score axis from -4 to +4, shaded green middle 95 percent between -1.960 and +1.960, shaded ochre 2.5 percent tails on each side, and a red marker at z = -2.4 for the 497.6 mL restaurant crate." class="lesson-diagram">
-
-To mark the **middle 95%** of ordinary crate means in R, we call `qnorm(0.975)`. Why `0.975` instead of `0.95`? Because the outer 5% splits evenly into 2.5% on the left and 2.5% on the right, so `97.5%` of the curve lies to the left of the upper cutoff (`+1.960`). By symmetry, the lower cutoff is `-1.960`, placing the restaurant crate (`z = -2.4`) outside the middle 95% zone.
+Same `2` mL gap, two different readings: `z = 1` is one ordinary wobble for 4 bottles, while `z = 2` is two wobbles for a 16-bottle case.
 
 === step === quiz
-## Predict the z-Score
 
-Another 16-bottle crate from the same line (`sigma = 4.0` mL, target 500 mL) averages **502.0 mL**. Predict what R prints before running the expression in your head.
+## Estimate the z-Score
 
-::predict {"correct":3, "gate":true, "code":"sigma <- 4.0\nn <- 16\nxbar <- 502.0\n(xbar - 500) / (sigma / sqrt(n))", "ok":"Right: the gap is +2.0 mL, and SE is 4.0 / sqrt(16) = 1.0 mL, so z = +2.0.", "no":"First find SE = 4.0 / sqrt(16), then divide (502.0 - 500) by that SE."}
-- -2
-- 0.5
-- 2
-- 8
-::hint First compute the standard error for n = 16: 4.0 / sqrt(16).
-::hint Now divide the gap from target (+2.0 mL) by that standard error (1.0 mL).
+A 64-bottle pallet from the same main line (`sigma = 4` mL, target `500` mL) averages `501.5` mL.
+
+Slide to its **z-score** (how many standard errors above `500` mL it sits).
+
+::slider-guess {"gate":true, "min":0, "max":5, "step":0.1, "start":1.5, "answer":3.0, "tol":0.2, "label":"z-score for n = 64 and mean = 501.5 mL", "unit":"SE", "ok":"Spot on. With 64 bottles, SE = 4 / sqrt(64) = 0.5 mL, so a 1.5 mL gap is 1.5 / 0.5 = 3.0 standard errors.", "no":"First find SE = 4 / sqrt(64), then divide the 1.5 mL gap (501.5 - 500) by that SE."}
+::hint Start with sqrt(64) = 8, so the standard error is 4 / 8 = 0.5 mL.
+::hint Now compute (501.5 - 500) / 0.5.
 
 === step === concept
-## When Spread Comes From the Sample
 
-Now switch to Monday morning: the bottler installs a **brand-new nozzle** aimed at the same 500 mL target. There is no historical `sigma` yet, only a small test crate of `n = 5` bottles.
+## The Standard Normal Curve
 
-With `sigma` gone, we plug in the crate's own sample standard deviation `s = sd(crate)` instead:
+Whether you weighed `4` bottles, `16` bottles, or the `64`-bottle pallet (`z = 3.0`), turning each average into a `z`-score puts them all on the same ruler. When single observations follow a bell curve (or `n` is large enough for averages to settle into one) and `sigma` is known, those `z`-scores follow the **standard normal distribution**: a symmetric bell centered at `0` with standard deviation `1`.
+
+<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/standard-normal-cutoffs.svg" alt="Standard normal bell curve centered at 0 with middle 95 percent shaded emerald between minus 1.960 and plus 1.960, outer 2.5 percent tails shaded ochre, and markers at z equals plus 1.0 for 4 bottles and z equals plus 2.0 for 16 bottles" class="lesson-diagram">
+
+The middle `95%` of all `z`-scores fall between `-1.960` and `+1.960`, leaving `2.5%` in each outer tail. Returning to our `502` mL cases, the 4-bottle crate (`z = +1.0`) sits squarely inside typical noise, the 16-bottle case (`z = +2.0`) steps just past the cutoff into the upper tail, and the `501.5` mL, 64-bottle pallet (`z = +3.0`) lands far out in that tail.
+
+=== step === concept
+
+## Finding the 95% Cutoff in R
+
+Where does `1.960` come from? In R, `qnorm()` stands for **quantile of the normal distribution**: you pass a probability measured from the far left of the bell curve up to a cutoff, and it returns that cutoff `z`-score.
+
+For the middle `95%`, the remaining `100% - 95% = 5%` sits outside the band, split evenly into `2.5%` in the left tail and `2.5%` in the right tail. Adding the left tail to the middle gives `2.5% + 95% = 97.5%` to the left of the upper cutoff, which is why we pass `0.975` instead of `0.95`.
 
 ```r
-# Measure a 5-bottle test crate from the new nozzle
-crate <- c(497.2, 500.6, 496.0, 499.4, 495.8)
-n <- length(crate)
-xbar <- mean(crate)
-s <- sd(crate)
-se_est <- s / sqrt(n)
-t_score <- (xbar - 500) / se_est
-round(c(mean = xbar, s = s, se_est = se_est, t_score = t_score), 3)
-#>    mean       s  se_est t_score 
-#> 497.800   2.121   0.949  -2.319
+# Upper cutoff leaving 2.5% in the right tail (95% in the middle)
+qnorm(0.975)
+#> [1] 1.959964
 ```
 
-Here is why the standard normal curve no longer fits. Before, only the numerator (`xbar - 500`) wobbled from crate to crate. Now **both** the numerator and the sample spread (`s`) inside the denominator wobble.
-
-In a small crate, five bottles occasionally land tightly bunched purely by chance, making `s` unusually small. Dividing by a tiny `s` shoots the ratio out into the far tails much more often than a normal curve allows.
-
-That thicker-tailed bell is **Student's t distribution**. Its shape is controlled by **degrees of freedom**, `df = n - 1` (here `df = 4`). Once you fix a 5-bottle crate's average, 4 bottle gaps from that average can vary freely, and the 5th is locked so the gaps sum to zero.
-
-=== step === quiz
-## Fill the Small-Sample Gap
-
-Lock in the three pieces that shift us from the standard normal curve to Student's t curve.
-
-::fill-blank {"gate":true, "prompt":"When sigma is unknown, plugging in the sample spread ___ adds extra wobble to the denominator, creating heavier ___ described by the t distribution with df equal to ___.", "blanks":["s","tails","n - 1"], "bank":["s","z","tails","peaks","n - 1","n"], "ok":"Exactly right: estimating s creates heavier tails governed by df = n - 1.", "no":"Check the highlighted slot. Think about what replaces sigma, where extra extreme ratios pile up, and how many gaps vary freely."}
-::hint The symbol for the sample standard deviation computed by sd() is a single letter.
-::hint Dividing by an unusually tiny sample spread pushes extreme ratios into the far ends of the curve.
+Rounded to three decimals, that standard normal middle-95% cutoff is `1.960`.
 
 === step === concept
-## Comparing Normal and t Cutoffs
 
-Stay on the **t** tab below and drag `df` from **1** up to **30** (ignore the other two tabs for now; they appear in later lessons). Notice how the solid green `t` curve sits lower at the center and higher in the tails than the dashed standard normal curve when `df` is small.
+## When You Do Not Know Sigma
 
-::widget dist-shapes {"dist":"t","df":4}
+Now switch to a brand-new nozzle just installed on the line. No historical log exists, so you do not know its true single-bottle spread `sigma`.
 
-As `df` grows, `s` becomes a steadier stand-in for `sigma`, so the solid curve settles right onto the dashed normal. Let's compare R's `qt()` cutoff against `qnorm(0.975)` across four crate sizes:
+All you have is a 4-bottle test draw: `c(501, 502, 502, 503)` mL. Its mean is `502` mL, the exact same `2` mL bump we saw earlier. Without `sigma`, your only substitute is the sample's own standard deviation, `s = sd(new_bottles)`. Below, `length(new_bottles)` counts the `4` bottles, and `round(..., 3)` rounds each result to three decimal places.
 
 ```r
-# Compare middle-95% upper cutoffs: t (qt) vs standard normal (qnorm)
-dfs <- c(4, 9, 29, 99)
-z_cut <- qnorm(0.975)
-t_cut <- qt(0.975, df = dfs)
-data.frame(df = dfs, t_cut = round(t_cut, 3), z_cut = round(z_cut, 3))
-#>   df t_cut z_cut
-#> 1  4 2.776  1.96
-#> 2  9 2.262  1.96
-#> 3 29 2.045  1.96
-#> 4 99 1.984  1.96
+# New nozzle: 4 bottles that happen to cluster tightly
+new_bottles <- c(501, 502, 502, 503)
+s <- sd(new_bottles)
+se_est <- s / sqrt(length(new_bottles))
+gap_in_se <- (mean(new_bottles) - 500) / se_est
+
+round(c(mean = mean(new_bottles), s = s, se_est = se_est, ratio = gap_in_se), 3)
+#>    mean       s  se_est   ratio 
+#> 502.000   0.816   0.408   4.899 
 ```
 
-Look back at Monday's 5-bottle nozzle crate, which gave `t_score = -2.319`. If you used the normal cutoff (`-1.960`), it would look outside the middle 95% zone. Against the honest `df = 4` cutoff (`-2.776`), it sits comfortably inside.
+::prose-only concrete 4-bottle numeric example transitioning to the t distribution visual on the next slides
 
-=== step === quiz
-## What Changes With Small Samples?
-
-Select every true statement about replacing known `sigma` with `s` from a 5-bottle crate (`n = 5`).
-
-::multi-select {"correct":[1,2,3], "gate":true, "ok":"Right on all three: extra wobble in s thickens the tails, pushes qt(0.975, df = 4) above 1.960, and fades as df grows.", "no":"Re-check which statements match the widget and R table above (remember df = n - 1)."}
-- The ratio lands in the far tails more often than a standard normal curve predicts.
-- qt(0.975, df = 4) is larger than qnorm(0.975).
-- As df grows large, the t curve settles onto the standard normal curve.
-- Using s makes the middle 95% cutoff narrower than 1.960.
-- A 5-bottle crate gives df = 5 degrees of freedom.
-::hint Check the df = 4 row in the R output: is 2.776 bigger or smaller than 1.960?
-::hint Remember how many bottle gaps remain free once the crate mean is fixed.
+Look at that surprise. By pure luck, these four bottles clustered tightly together, giving `s = 0.816` mL instead of a typical `4` mL. Even if this nozzle's true spread matched the main line's `4` mL, dividing the `2` mL gap by `se_est = 0.408` mL shoots the ratio to `4.899` instead of `1.0`.
 
 === step === concept
-## Known Spread vs Estimated Spread
 
-::prose-only summary table contrasting the two recipes side by side
+## Student's t and Heavier Tails
 
-Every olive oil check uses the same structure: gap from target divided by standard error. Only the spread source and reference curve change:
+In small samples, `s` bounces wildly from draw to draw. When it lands far below the true spread by chance, like our 4-bottle ratio jumping to `4.899`, the standard normal `±1.960` cutoff is too narrow and flags ordinary wobble too often.
 
-| Situation | Spread used | Curve | df | Middle 95% cutoff |
-| --- | --- | --- | --- | --- |
-| Established line (history known) | Known `sigma` | Standard normal (`z`) | None | `qnorm(0.975)` = `1.960` |
-| New nozzle (5-bottle test crate) | Estimated `s = sd(crate)` | Student's `t` | `n - 1` = `4` | `qt(0.975, df = 4)` = `2.776` |
-| New nozzle (100-bottle test) | Estimated `s = sd(crate)` | Student's `t` | `n - 1` = `99` | `qt(0.975, df = 99)` = `1.984` |
+::prose-only introduces the t-statistic and heavier tails before the degrees-of-freedom example and dist-shapes widget
+
+When you replace known `sigma` with sample `s`, you form the **t-statistic**: `(sample mean - target) / (s / sqrt(n))`. For roughly bell-shaped measurements, that ratio follows **Student's t distribution**, a symmetric bell with **heavier tails**: taller, thicker outer ends than the standard normal that leave extra room for extreme ratios when `s` lands small by chance.
+
+=== step === concept
+
+## Why Degrees of Freedom Are n - 1
+
+Take our 4-bottle draw: `501, 502, 502, 503` mL. Its mean is `502` mL, so the four deviations from the mean are `-1, 0, 0, +1`. Because deviations from a sample mean must always add up to `0`, once the first three (`-1, 0, 0`) are chosen, the fourth is locked to `+1` (`-1 + 0 + 0 + 1 = 0`), leaving only `3` free choices out of `4`.
+
+::prose-only illustrates df = n - 1 concretely with the 4-bottle deviations right before the interactive dist-shapes widget
+
+That count of free choices is called the **degrees of freedom**, written `df = n - 1` (here `4 - 1 = 3`), and it is the single knob that sets how thick Student's `t` tails are.
+
+=== step === widget
+
+## See What Degrees of Freedom Buy
+
+The plot below opens on the solid **t** curve for our 4-bottle draw (`df = 3`), drawn directly over the dashed **standard normal** curve.
+
+Watch the extra height in both outer tails and read the middle-95% cutoff (`3.182` instead of `1.960`). Drag the `df` slider toward `30` to see how a steadier sample spread `s` pulls the `t` curve right onto the normal.
+
+::widget dist-shapes {"dist":"t","df":3}
 
 === step === quiz
-## Match Each Piece to Its Role
 
-Connect each symbol from the olive oil crate checks to what it measures.
+## Fill in the Shift from z to t
 
-::match {"gate":true, "prompt":"Click a left item, then click its matching description on the right.", "pairs":[["sigma / sqrt(n)","Wobble of a crate average when population spread is known"],["z","How many standard errors a crate mean sits from target"],["s","Spread estimated from the sample crate itself"],["n - 1","Degrees of freedom that control tail heaviness"]],"ok":"Clean sweep: each piece of the z and t yardsticks is in place.", "no":"Look closely at which symbol measures spread vs. distance vs. tail shape."}
-::hint Separate quantities that measure spread (mL) from the dimensionless ratio (z) and the count (n - 1).
+Complete the rule for switching from a `z`-score to a `t`-statistic.
+
+::fill-blank {"gate":true, "prompt":"Estimating spread from a small sample gives the t distribution ___ tails than the standard normal, with degrees of freedom equal to ___.", "blanks":["heavier", "n - 1"], "bank":["heavier", "n - 1", "lighter", "n + 1"], "ok":"Correct. Because s varies from sample to sample (sometimes landing very small), extreme ratios happen more often, giving heavier tails controlled by df = n - 1.", "no":"Think about what happened when our 4-bottle sample gave a tiny s: extreme ratios became more common, and one piece of freedom went into estimating the mean."}
+::hint Did the solid t curve sit above or below the dashed normal in the far outer tails?
+::hint For 4 bottles, df was 3. Which expression gives 3 when n = 4?
+
+=== step === concept
+
+## Comparing qnorm() and qt() in R
+
+In R, `qnorm(0.975)` needs no degrees of freedom because the standard normal curve never changes shape. For Student's `t`, `qt(0.975, df = n - 1)` takes `df` so it can widen the cutoff when `n` is small.
+
+Here is the middle-95% upper cutoff across four sample sizes from our bottling line, printed side by side with the standard normal cutoff.
+
+Passing the 4-value vector `n` computes all four `qt()` cutoffs at once; `data.frame()` lines them up into a table and repeats the single `qnorm(0.975)` value down every row.
+
+```r
+# Compare middle-95% cutoffs across sample sizes
+n <- c(4, 16, 31, 101)
+data.frame(
+  n = n,
+  df = n - 1,
+  t_cutoff = round(qt(0.975, df = n - 1), 3),
+  z_cutoff = round(qnorm(0.975), 3)
+)
+#>     n  df t_cutoff z_cutoff
+#> 1   4   3    3.182     1.96
+#> 2  16  15    2.131     1.96
+#> 3  31  30    2.042     1.96
+#> 4 101 100    1.984     1.96
+```
+
+::prose-only table output directly comparing qt and qnorm cutoffs already visualized in the widget
+
+At `n = 4` (`df = 3`), the cutoff leaps to `3.182`. Even at `n = 101` (`df = 100`), `qt()` (`1.984`) still sits slightly above `qnorm()` (`1.960`, printed as `1.96` because R drops trailing zeros), closing in steadily without ever dropping below it.
+
+=== step === quiz
+
+## Predict the 10-Bottle Cutoff
+
+Suppose you draw `n = 10` bottles from the new nozzle, giving `df = 9`. (Earlier, `df = 3` gave `3.182`, `df = 15` gave `2.131`, and the normal limit is `1.960`.) Without running R, predict what this command prints.
+
+::predict {"correct":2, "gate":true, "code":"round(qt(0.975, df = 9), 3)", "ok":"Yes. Since df = 9 sits between df = 3 (3.182) and df = 15 (2.131), its cutoff lands between them at 2.262.", "no":"Compare df = 9 against the table you just saw: df = 3 gave 3.182 and df = 15 gave 2.131."}
+- 1.960
+- 2.262
+- 3.182
+::hint Higher df pulls the cutoff closer to 1.960, while lower df pushes it farther out.
+::hint Where does df = 9 sit relative to df = 3 and df = 15?
+
+=== step === concept
+
+## Choosing Between z and t
+
+Before running R on the next test batch, keep the dividing line crystal clear: it hinges on whether you know `sigma` or estimate it with `s`.
+
+| What you know | Standard error | Ratio | Distribution | Middle-95% cutoff in R |
+|---|---|---|---|---|
+| Known `sigma` | `sigma / sqrt(n)` | `z`-score | Standard normal | `qnorm(0.975)` |
+| Estimated `s` | `s / sqrt(n)` | `t`-statistic | Student's `t` (`df = n - 1`) | `qt(0.975, df = n - 1)` |
 
 === step === tryit
-## Try It: Price a 10-Bottle Crate
 
-A follow-up test of the new nozzle pours **n = 10** bottles, still with unknown `sigma`.
+## Measure a 5-Bottle Test Batch
 
-Compute the upper middle-95% cutoff (2.5% in each tail) for this 10-bottle crate using `qt()`, store it in `t_cut`, and then print `t_cut` minus the matching `qnorm()` cutoff.
+You pull `5` bottles from the new nozzle (`sigma` is unknown) and measure them against the `500` mL target.
+
+In the editor below, use `mean()`, `sd()`, `sqrt()`, `length()`, and `qt()` to compute:
+1. `t_stat`: how many estimated standard errors the sample mean sits from `500`.
+2. `t_cut`: the middle-95% upper cutoff for this 5-bottle sample (`df = n - 1`, where `n` is the 5-bottle sample size).
 
 ```r
-# Store the 10-bottle t cutoff in t_cut, then compare against qnorm()
-n <- 10
+# Test batch of 5 bottles from the new nozzle (target = 500 mL)
+test_batch <- c(498, 500, 501, 503, 503)
+
+# 1. Compute t_stat using mean(), sd(), sqrt(), and length()
+
+# 2. Compute t_cut for the middle 95% using qt() with df = n - 1
 
 ```
 
-::check {"regex":"^(?=[\\s\\S]*t_cut\\s*(?:<-|=)\\s*qt\\s*[(]\\s*0?\\.975\\s*,\\s*(?:df\\s*=\\s*)?(?:9|(?:n|10)\\s*-\\s*1)\\s*[)])(?=[\\s\\S]*qnorm\\s*[(]\\s*0?\\.975\\s*[)])", "gate":true, "ok":"Nice work! With 9 degrees of freedom, qt(0.975, df = 9) is 2.262, which is 0.302 wider than qnorm(0.975) = 1.960.", "no":"Assign the qt() cutoff for 0.975 and df = n - 1 to t_cut, then subtract the matching qnorm() cutoff."}
-::hint Use 0.975 for the upper cutoff leaving 2.5% in each tail, and set df to n - 1 (which is 9).
-::hint Finish with t_cut - qnorm(0.975) so you can read the extra width directly.
+::check {"regex":"^(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)][ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*5\\b[ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)][ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)][ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:(?:mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\3\\b)[ \\t]*-[ \\t]*500\\b|[(][ \\t]*(?:mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\3\\b)[ \\t]*-[ \\t]*500\\b[ \\t]*[)])[ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)[ \\t]*/[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)]|[(][ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)[ \\t]*/[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*[)])[ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?:(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:(?:4\\b|(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*-[ \\t]*1\\b)|[(][ \\t]*(?:4\\b|(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*-[ \\t]*1\\b)[ \\t]*[)])[ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))|)(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*t_stat[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:[(][ \\t]*(?:(?:[(][ \\t]*(?:mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\3\\b)[ \\t]*-[ \\t]*500\\b[ \\t]*[)]|(?=[A-Za-z.])\\5\\b)[ \\t]*(?:/[ \\t]*(?:(?:[(][ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)[ \\t]*/[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*[)]|(?=[A-Za-z.])\\6\\b)|(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)[ \\t]*\\*[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)])|\\*[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*/[ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b))|sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\3\\b)[ \\t]*-[ \\t]*500\\b[ \\t]*[)]|(?=[A-Za-z.])\\5\\b)[ \\t]*/[ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b))[ \\t]*[)]|(?:(?:[(][ \\t]*(?:mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\3\\b)[ \\t]*-[ \\t]*500\\b[ \\t]*[)]|(?=[A-Za-z.])\\5\\b)[ \\t]*(?:/[ \\t]*(?:(?:[(][ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)[ \\t]*/[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*[)]|(?=[A-Za-z.])\\6\\b)|(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)[ \\t]*\\*[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)])|\\*[ \\t]*sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*/[ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b))|sqrt[ \\t]*[(][ \\t]*(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*[)][ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:mean[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\3\\b)[ \\t]*-[ \\t]*500\\b[ \\t]*[)]|(?=[A-Za-z.])\\5\\b)[ \\t]*/[ \\t]*(?:sd[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|(?=[A-Za-z.])\\4\\b)))[ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))(?=[\\s\\S]*(?:^|[\\r\\n;])[ \\t]*t_cut[ \\t]*(?:<-|=)(?![=])[ \\t]*qt[ \\t]*[(][ \\t]*(?:(?:p[ \\t]*=[ \\t]*)?0?\\.975\\b[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:(?:4\\b|(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*-[ \\t]*1\\b)|(?=[A-Za-z.])\\7\\b)|df[ \\t]*=[ \\t]*(?:(?:4\\b|(?:length[ \\t]*[(][ \\t]*test_batch[ \\t]*[)]|5\\b|(?=[A-Za-z.])\\1\\b|(?=[A-Za-z.])\\2\\b)[ \\t]*-[ \\t]*1\\b)|(?=[A-Za-z.])\\7\\b)[ \\t]*,[ \\t]*p[ \\t]*=[ \\t]*0?\\.975\\b)[ \\t]*[)][ \\t]*(?:#[^\\n]*)?(?:[\\r\\n;]|$))[\\s\\S]*$", "gate":true, "ok":"Nice work. You get t_stat around 1.054 and t_cut around 2.776 for df = 4, noticeably wider than the 1.960 normal cutoff.", "no":"Store both t_stat and t_cut. For t_stat, divide (mean(test_batch) - 500) by (sd(test_batch) / sqrt(length(test_batch))). For t_cut, call qt(0.975, df = n - 1)."}
+::hint Define n <- length(test_batch) first so both sqrt(n) and df = n - 1 stay readable.
+::hint Wrap numerator and denominator in parentheses: (mean(test_batch) - 500) / (sd(test_batch) / sqrt(n)).
 ::solution
 ```r
-# Compute the 10-bottle t cutoff and compare against the normal cutoff
-n <- 10
+# Test batch of 5 bottles from the new nozzle (target = 500 mL)
+test_batch <- c(498, 500, 501, 503, 503)
+n <- length(test_batch)
+t_stat <- (mean(test_batch) - 500) / (sd(test_batch) / sqrt(n))
 t_cut <- qt(0.975, df = n - 1)
-t_cut - qnorm(0.975)
+round(c(t_stat = t_stat, t_cut = t_cut), 3)
+#> t_stat  t_cut 
+#>  1.054  2.776 
 ```
 
+=== step === quiz
+
+## Match Each Piece to Its Job
+
+Connect each formula or R call to what it computes on the bottling line.
+
+::match {"gate":true, "prompt":"Match each expression on the left with its role on the right.", "pairs":[["sigma / sqrt(n)","Typical wobble of an average when sigma is known"],["s / sqrt(n)","Estimated wobble using the sample spread"],["qnorm(0.975)","Middle-95% cutoff on the standard normal (1.960)"],["qt(0.975, df = n - 1)","Wider middle-95% cutoff when spread is estimated"]], "ok":"Every piece is locked in place: known sigma goes with qnorm(), and sample spread s goes with qt() and df = n - 1.", "no":"Check whether each expression uses known sigma or estimated s, and remember which R function takes degrees of freedom."}
+::hint Pair the two standard error formulas first, then the two R cutoff functions.
+
 === step === concept
+
 ## References
 
 ::prose-only the sources are text, not a visual
 
-- [R Stats Package: The Normal Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Normal.html) (`qnorm`) - official documentation for standard normal density, cumulative probability, and quantiles.
-- [R Stats Package: Student's t Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TDist.html) (`qt`) - official documentation for `dt()`, `pt()`, `qt()`, and `rt()` with degrees of freedom `df`.
-- [OpenIntro Statistics, 4th edition](https://www.openintro.org/book/os/) - sampling variability, standard error, the normal model, and Student's t distribution.
-- [NIST Engineering Statistics Handbook: t Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3664.htm) - shape, tail behavior, and degrees of freedom reference for Student's t.
+- [R Documentation: The Normal Distribution (qnorm)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Normal.html)
+- [R Documentation: The Student t Distribution (qt)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TDist.html)
+- [OpenIntro Statistics: Foundations for Inference and the t-distribution](https://www.openintro.org/book/os/)
+- [NIST Engineering Statistics Handbook: Student's t-Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3664.htm)
 
 === step === complete
-## You Can Choose Between z and t
 
-You now know why sample averages wobble by `sigma / sqrt(n)` instead of `sigma`, and how a **z-score** measures a sample mean's distance from target in standard errors. When spread must be estimated from a small sample with `s`, extra wobble in the denominator thickens the tails into **Student's t distribution** with `df = n - 1`, and you can measure the exact gap between `qt()` and `qnorm()` in R.
+You can now measure why sample averages wobble less than individual observations using `sigma / sqrt(n)`, convert a raw gap into a `z`-score on the standard normal curve, and explain why estimating spread with `s` widens the tails into Student's `t` distribution with `df = n - 1`. In R, you can pull exact middle-95% cutoffs with `qnorm(0.975)` and `qt(0.975, df = n - 1)` and compute a sample's `t`-statistic from scratch.
