@@ -20,34 +20,32 @@ course_prev: "The-Sampling-Distribution-of-a-Statistic.html"
 === step === cover
 ## Point Estimates and Standard Errors
 
-A sample hands you a single number. You will compare two ways of turning sample data into an estimate, and measure how much you can trust that single number.
+One sample only hands you a single number. You will compare two rules for turning sample data into an estimate, and measure how much a single estimate can move from one sample to the next.
 
-Devi runs a small bakery testing a new sourdough loaf. She leaves free samples by the register and tracks who comes back to buy a loaf. Each bar below shows one of today's 20 tasters: 1 means the taster bought a loaf, and 0 means they only tried the sample.
+Devi runs a small bakery testing a new sourdough loaf. She leaves free samples by the register and tracks who comes back to buy a loaf. The chart below shows today's 20 tasters as bars: 1 means the taster bought a loaf, and 0 means they only tried the sample.
 
 ::widget chart-plotter {"data":[{"x":1,"y":0},{"x":2,"y":0},{"x":3,"y":0},{"x":4,"y":0},{"x":5,"y":0},{"x":6,"y":1},{"x":7,"y":0},{"x":8,"y":0},{"x":9,"y":1},{"x":10,"y":0},{"x":11,"y":0},{"x":12,"y":0},{"x":13,"y":1},{"x":14,"y":1},{"x":15,"y":1},{"x":16,"y":0},{"x":17,"y":0},{"x":18,"y":0},{"x":19,"y":0},{"x":20,"y":0}],"geoms":["bar"],"x":"taster","y":"bought","code":{"bar":"ggplot(tasters, aes(factor(taster), bought)) +\n  geom_col()"}}
 
-5 of the 20 tasters bought a loaf today, a rate of 0.25. Can Devi count on that figure, or would a different group of 20 tasters tomorrow give a very different rate?
+Out of today's 20 tasters, 5 bought a loaf, giving a rate of 0.25. Can Devi count on that figure, or would a fresh group of 20 tasters tomorrow give a very different rate?
 
 === step === concept
 ::prose-only the three terms applied to the cover's own number, 0.25
 ## An estimate, an estimator, and the parameter they all describe
 
-Devi's 0.25 from today's tasters illustrates three distinct ideas: a parameter, an estimator, and an estimate.
+Before scoring any rules, separate the unknown target Devi wants to learn from the recipe she follows and the single number she gets today.
 
-The parameter is the fixed target you want to know: Devi's true buy rate, the share of tasters who would buy a loaf if she could offer samples to every customer she will ever see. In a real bakery, nobody observes that number directly. Because you will simulate her tasters in R to test competing rules, we fix that true rate at 0.30.
+First is the fixed target behind the data: the share of tasters who would buy a loaf if Devi could offer samples to every customer she will ever see. In statistics, that unknown value is the parameter. Nobody observes it directly in a real bakery, so to test competing rules in R, we fix Devi's true buy rate at 0.30. You will score each rule by how close its answers land to 0.30 and how much they move from sample to sample.
 
-Keep that true rate in mind: you will score each rule by how close its answers get to it and how much they move from sample to sample.
+Next is the general recipe you apply to whatever data come in: count how many sampled tasters bought a loaf, then divide by the sample size. Written as x over n and called phat, pronounced "p hat", that rule is an estimator. It stays the same recipe whether Devi checks 20 tasters today or a new batch tomorrow.
 
-The estimator is the rule itself: count how many sampled tasters bought a loaf, then divide by the sample size. Written as x over n and called phat, pronounced "p hat", the same rule works on any sample Devi could draw, not just today's 20.
-
-The estimate is the single number the rule returns once you plug in one sample's data. Applying phat to today's 20 tasters gives 5 over 20, or 0.25. Draw a different sample tomorrow and the estimate can change, while the estimator and the parameter stay the same.
+Finally, plug today's 20 tasters into that recipe and you get 5 over 20, or 0.25. That single number calculated from one sample is an estimate. Draw a different group of 20 tasters tomorrow and the estimate can shift, while both the estimator and the true parameter stay fixed.
 
 === step === concept
 ## A second way to estimate the same rate
 
-phat is not the only rule you can apply to the same sample. A second option, Laplace's rule of succession, adds one buyer and one non-buyer to the count before dividing, giving x plus 1 over n plus 2. Treating every sample as if you already saw an even split of one buyer and one non-buyer pulls the estimate slightly toward 0.5, and that pull shrinks as the sample grows.
+Different estimators can read the same sample in different ways. A second rule acts as if you already saw one buyer and one non-buyer, then adds your sample counts to give x plus 1 over n plus 2. That formula is Laplace's rule of succession. Pretending you started with an even split of one buyer and one non-buyer pulls the estimate slightly toward 0.5, and that pull shrinks as the sample grows.
 
-Compute both estimates on Devi's 20 tasters.
+Run both rules on a simulated batch of Devi's 20 tasters. Here `rbinom(20, 1, 0.30)` generates 20 independent 0s and 1s, each equal to 1 with probability 0.30, to stand in for one day at her true buy rate; notice how `phat` and `laplace_today` disagree on the exact same 5 buyers.
 
 ```r
 # Draw today's 20 tasters and compute both estimators of the true buy rate
@@ -65,18 +63,16 @@ round(laplace_today, 4)
 #> [1] 0.2727
 ```
 
-`rbinom(20, 1, 0.30)` generates 20 independent 0s and 1s, each equal to 1 with probability 0.30, to represent Devi's 20 tasters at her true buy rate. `x` counts the buyers, 5, so `phat` comes out to 5 over 20, or 0.25. On the same sample, `laplace_today` gives 0.2727.
-
-Both estimates came from the same 20 tasters, and neither rule is wrong. Telling which rule performs better takes more than one day's sample, because either rule can land closer by luck on a single batch.
+With `x` equal to 5 buyers out of 20, `phat` comes out to 5 over 20, or 0.25, while `laplace_today` returns 0.2727. Both estimates came from the same 20 tasters, and neither rule is wrong. Telling which estimator performs better takes more than one day's sample, because either rule can land closer to 0.30 by luck on a single batch.
 
 === step === concept
 ## Scoring both estimators by simulating 2000 days
 
-One day of 20 tasters cannot tell you how good a rule is, because either estimator can get lucky or unlucky on a single batch. To score a rule, repeat Devi's 20-taster day many times, apply the rule on every repeat, and look at how the estimates behave across the whole run.
+To judge both rules fairly, repeat Devi's 20-taster day many times, apply each rule on every repeat, and look at how the estimates behave across the whole run.
 
-Three numbers summarize that behavior. Bias is how far the rule's average estimate sits from the true parameter, 0.30; zero bias means the rule hits the target on average even when any single day misses. Variance measures how much the rule's estimate bounces from day to day, so a low-variance rule gives steady answers even if they sit slightly off target. Mean squared error, MSE, combines both into one score for total error: it is the average squared distance from the true rate, which equals bias squared plus variance.
+Start with two separate questions about those repeated estimates. First, does the rule hit the true parameter of 0.30 on average? That gap between the rule's average estimate and 0.30 is its bias; zero bias means the rule lands on target on average even when single days miss. Second, how widely do the estimates bounce from day to day? That day-to-day spread is variance, so a low-variance rule gives steady answers even if they sit slightly off target. Mean squared error, MSE, combines aim and spread into one score for total error: it is the average squared distance from the true rate, which equals bias squared plus variance.
 
-Repeat Devi's 20-taster day 2000 times, apply both rules to every day, and compute bias, variance, and MSE for each.
+Simulate Devi's 20-taster day 2000 times below so `sims2000` holds 2000 batches of 20 tasters at the true rate of 0.30. Then `x_sims` counts the buyers per day so `phat_sims` and `laplace_sims` store 2000 estimates apiece, letting you compare bias, variance, and MSE side by side.
 
 ```r
 # Repeat today's 20-taster day 2000 times and score both estimators against the true rate of 0.30
@@ -96,22 +92,18 @@ round(c(bias = mean(laplace_sims) - true_p, variance = var(laplace_sims), mse = 
 #>   0.0205   0.0083   0.0087
 ```
 
-`sims2000` holds 2000 simulated days of 20 tasters each, all drawn from the true rate of 0.30. `x_sims` counts the buyers on each day, so `phat_sims` and `laplace_sims` store 2000 estimates apiece, one pair per simulated day, from the same two rules you ran on a single day.
-
-Across those days, phat is nearly unbiased: its average estimate lands just 0.0026 above 0.30, with a variance of 0.0100. The Laplace rule carries a noticeable bias of 0.0205, because nudging every estimate toward 0.5 pushes the average upward when the true rate sits below 0.5. Its variance drops to 0.0083, however, because that same pull reins in extreme days toward the middle.
+Across those 2000 days, phat is nearly unbiased: its average estimate sits just 0.0026 above 0.30, with a variance of 0.0100. The Laplace rule carries a larger bias of 0.0205, because pulling every estimate toward 0.5 pushes the average upward when the true rate sits below 0.5. Yet that same pull reins in extreme days toward the middle, dropping its variance to 0.0083.
 
 Combining bias squared and variance gives an MSE of 0.0100 for phat and 0.0087 for the Laplace rule. On total error, the biased rule wins: its small bias squared adds far less to MSE than its lower variance saves.
 
 === step === widget
 ## The bias-variance trade-off, as a dartboard
 
-Picture that trade-off on a dartboard. Each dart is one simulated day's estimate: bias is how far the cluster sits from the bullseye on average, and variance is how widely the darts scatter around their own center.
-
-The dartboard starts at the Laplace rule's numbers: bias 0.0205 and variance 0.0083.
+Picture that trade-off on a dartboard, where each dart is one simulated day's estimate. Bias is how far the cluster sits from the bullseye on average, and variance is how widely the darts scatter around their own center. The plot below starts at the Laplace rule's bias of 0.0205 and variance of 0.0083, and lets you drag either slider to watch bias squared, variance, and MSE update together.
 
 ::widget bias-variance-target {"bias":0.0205,"variance":0.0083}
 
-Drag either slider to see bias squared, variance, and MSE update together. Push bias down to 0 and the darts center on the bullseye, yet MSE can still climb if the spread grows. A tight cluster slightly off center can beat a centered cluster that scatters widely, which is the trade-off between phat and the Laplace rule.
+Push bias down to 0 and the darts center on the bullseye, yet MSE still climbs if the spread grows. A tight cluster slightly off center beats a centered cluster that scatters widely, which is why the Laplace rule beat phat in the simulation.
 
 === step === quiz
 ## Quick check: what happens when an estimator shrinks too much
@@ -128,11 +120,11 @@ Compared with phat and the Laplace rule, how does ignoring the sample and always
 === step === concept
 ## The standard error is an estimator's own estimated spread
 
-In real life, Devi only sees today's single sample, not 2000 simulated days, so she cannot measure phat's bias or variance directly. What she can compute from her one sample is an estimate of how much phat would bounce around across repeated days: its estimated standard error.
+In a real bakery, Devi only sees today's single sample, not 2000 simulated days, so she cannot measure phat's spread by simulating. She still wants to know how much phat would bounce around if she repeated today's 20-taster test day after day. Across repeated samples, the standard deviation of an estimator's sampling distribution is its true standard error.
 
-The true standard error of an estimator is the standard deviation of its sampling distribution, the spread you would see across repeated samples. Because Devi does not know the true rate, she estimates that spread from her single sample by plugging phat into the formula: the square root of phat times 1 minus phat, divided by n.
+The catch is that the formula for phat's true standard error uses the unknown true buy rate, p: the square root of p times 1 minus p, divided by n. Because Devi does not know p, she substitutes today's phat into that same formula to get her estimated standard error: the square root of phat times 1 minus phat, divided by n.
 
-Plug in today's phat of 0.25 and n of 20, then compare the result with the true standard error built from the true rate.
+Compare both numbers on today's sample: `se_estimated` plugs in phat of 0.25 at n equal to 20, while `se_true` uses the simulation's true rate of 0.30.
 
 ```r
 # Compare the estimated standard error (built from phat) against the true standard error (built from the true rate)
@@ -144,7 +136,7 @@ round(se_true, 4)
 #> [1] 0.1025
 ```
 
-`se_estimated`, 0.0968, is the value Devi can compute from today's sample because it uses only phat and n. `se_true`, 0.1025, is the true standard error, which requires the true rate of 0.30 that Devi never sees. The two sit close without matching exactly, because `se_estimated` substitutes phat for the unknown true rate.
+Today's `se_estimated` comes out to 0.0968, sitting close to `se_true` at 0.1025. They do not match exactly because replacing 0.30 with a single-day estimate of 0.25 shifts the result slightly.
 
 In practice, when you report a standard error from one sample, you are reporting that plug-in estimate in place of the true spread you cannot compute directly.
 
@@ -152,16 +144,16 @@ In practice, when you report a standard error from one sample, you are reporting
 ::prose-only algebra beside the numbers already simulated two steps back
 ## Where the square root of n comes from
 
-Each taster is an independent 0-or-1 draw, and phat is the mean of n such draws. A single 0-or-1 draw with buy probability p has variance p times 1 minus p. At Devi's true rate of 0.30, each taster's variance is 0.30 times 0.70, or 0.21.
+Why does the standard error formula divide by the square root of n instead of n itself? Start with a single taster: an independent 0-or-1 draw with buy probability p has variance p times 1 minus p, so at Devi's true rate of 0.30, each taster's variance is 0.30 times 0.70, or 0.21.
 
-When you add independent draws, their variances add, so the total count of buyers has variance n times 0.21. To form phat, you divide that sum by n. Dividing a random quantity by n divides its variance by n squared, because variance scales with the square of whatever constant you multiply the data by. Dividing the sum's variance, n times 0.21, by n squared leaves 0.21 over n. Taking the square root turns that variance into a standard deviation, which gives the true standard error.
+Because the tasters are independent, adding n of them adds their variances, giving the total count of buyers a variance of n times 0.21. To form phat, you divide that sum by n. Since variance measures average squared deviations from the mean, dividing every outcome by n scales the variance down by n squared rather than by n. Dividing the sum's variance, n times 0.21, by n squared cancels one n and leaves 0.21 over n. Taking the square root turns that variance into a standard deviation, putting n under a square root in the true standard error.
 
-Check that formula against the 2000 simulated days. At n equals 20, 0.21 divided by 20 gives 0.0105. The simulated variance for phat was 0.0100, matching the theoretical variance closely.
+Check that formula against the 2000 simulated days. At n equal to 20, 0.21 divided by 20 gives 0.0105, matching the simulated variance of 0.0100 for phat closely.
 
 === step === concept
 ## Why a bigger sample narrows the standard error at a decelerating rate
 
-To see how fast the standard error shrinks as Devi collects more tasters, plug four sample sizes into the 0.21 over n formula, each four times the last.
+To see how slowly that square root shrinks the error as Devi collects more tasters, plug four sample sizes into the 0.21 over n formula, multiplying n by 4 at each step, and check the ratio between consecutive standard errors.
 
 ```r
 # Standard error at four sample sizes, each four times the last
@@ -175,20 +167,20 @@ round(se_n[-length(se_n)] / se_n[-1], 2)
 #> [1] 2 2 2
 ```
 
-Each time n quadruples, from 20 to 80 to 320 to 1280, the standard error drops by half: 0.1025, 0.0512, 0.0256, and 0.0128, with an exact ratio of 2 at every step. Quadrupling n divides the variance 0.21 over n by 4, and taking the square root cuts the standard error in half rather than to a quarter.
+As n quadruples from 20 to 80 to 320 to 1280, the standard error drops by half each time: 0.1025, 0.0512, 0.0256, and 0.0128, with an exact ratio of 2 at every step. Quadrupling n divides the variance 0.21 over n by 4, and taking the square root cuts the standard error in half rather than to a quarter.
 
-Cutting Devi's standard error in half always takes four times as many tasters, not twice as many. Larger samples keep tightening precision, but each new halving demands a much bigger jump in sample size than the last.
+Because precision grows with the square root of n, cutting Devi's standard error in half always takes four times as many tasters. Going from 0.1025 down to 0.0512 means jumping from 20 tasters to 80, while cutting it in half again from 0.0256 to 0.0128 means jumping from 320 to 1280.
 
 === step === widget
 ## Watching precision tighten as n grows
 
-The same square-root-of-n pace applies far beyond Devi's buy rate. It also governs the standard error of a regression line's fitted mean at a given x value.
+That square-root-of-n pace is not specific to buy rates. It also governs how tightly a regression line estimates the average outcome at a given x value.
 
-The interactive plot below uses built-in regression data instead of Devi's bakery so you can watch the same rule work on a different kind of estimate. Slide n up and down and watch two bands at once: the confidence band for the fitted mean, and the prediction band for a single new point.
+The interactive plot below switches from Devi's bakery to built-in regression data so you can watch the same rule work on a line instead of a proportion. Slide n up and down and watch two shaded bands: the confidence band tracks uncertainty in where the average line sits, and the prediction band tracks where a single new observation could fall.
 
 ::widget regression-intervals {}
 
-As n grows, the confidence band around the fitted mean narrows at the same square-root-of-n pace you saw for Devi's proportion. The prediction band for a single new observation barely moves. More data pins down where the average line sits, while the natural scatter of individual points around that line stays the same no matter how large n gets.
+As n grows, the confidence band around the fitted mean narrows at that square-root-of-n pace, while the prediction band barely moves. More observations pin down where the average line sits, yet they cannot shrink the natural scatter of individual points around that line.
 
 === step === quiz
 ## Practice: naming the estimate, the estimator and the parameter
@@ -203,7 +195,7 @@ Today's 20 tasters gave two different numbers: 0.25 from phat and 0.2727 from th
 === step === tryit
 ## Your turn: how far a bigger sample shrinks the standard error
 
-Devi expects about 80 tasters next week, four times today's 20. Because she still does not know her true buy rate, she plugs today's phat of 0.25 into the formula in place of p.
+Devi expects about 80 tasters next week, four times today's 20. Without knowing her true buy rate p, she keeps today's phat of 0.25 as her best stand-in.
 
 Compute her estimated standard error at n = 80 using the square root of phat times 1 minus phat, divided by n.
 
@@ -212,7 +204,7 @@ Compute her estimated standard error at n = 80 using the square root of phat tim
 # Compute the estimated standard error at n = 80 instead of 20.
 # One line. Press Check when you have it.
 ```
-::check {"regex": "(?:^|\\n)[^#\\n]*sqrt\\s*[(]\\s*phat\\s*[*]\\s*[(]\\s*1\\s*-\\s*phat\\s*[)]\\s*/\\s*80(?![0-9.])\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: 0.0484, half of 0.0968. Quadrupling the sample cuts the standard error in half, matching the square-root-of-n pace from the regression plot.", "no": "Reuse the standard error formula with 80 as the sample size: sqrt(phat * (1 - phat) / 80)."}
+::check {"regex": "(?:^|\\n)[^#\\n]*sqrt\\s*[(]\\s*phat\\s*[*]\\s*[(]\\s*1\\s*-\\s*phat\\s*[)]\\s*/\\s*80(?![0-9.])\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: 0.0484, half of 0.0968. Quadrupling the sample cuts the standard error in half.", "no": "Reuse the standard error formula with 80 as the sample size: sqrt(phat * (1 - phat) / 80)."}
 ::solution
 ```r
 # Estimated standard error at n = 80, plugging in phat for the unknown true rate
@@ -238,4 +230,4 @@ Comparing Devi's rules across repeated 20-taster days leaves four main points:
 - phat is unbiased across repeated samples, averaging right around the true rate of 0.30, at the cost of higher day-to-day variance.
 - The Laplace rule trades a small bias toward 0.5 for lower variance. That bias squared adds less to MSE than the lower variance saves, so it wins on total error.
 - Always reporting 0.5 pushes shrinkage too far. Its zero variance cannot make up for a bias so large that squaring it alone makes its MSE far worse than either real rule.
-- A standard error measures an estimator's spread across repeated samples, estimated in practice by plugging your single sample into the formula. It shrinks as sigma over the square root of n, so quadrupling the sample size cuts it in half.
+- A standard error measures an estimator's spread across repeated samples, estimated in practice by plugging your single sample into the formula. It shrinks with the square root of n in the denominator, so quadrupling the sample size cuts it in half.
