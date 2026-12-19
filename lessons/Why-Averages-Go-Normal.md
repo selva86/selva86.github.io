@@ -1,312 +1,327 @@
 ---
 title: "Probability and Estimation Lesson 5: The Central Limit Theorem"
-post_type: "LESSON"
-curriculum_id: "4.10.4"
-webr: true
+description: "See why sample averages become bell shaped as sample size grows, verify the sigma over square root of n rule in R, and catch when heavy tails break it."
+keywords: "central limit theorem, CLT, sampling distribution, sample mean, standard error, sigma over sqrt n, replicate in R, Cauchy distribution, finite variance, heavy tails"
 mathjax: false
-lesson_access: "pro"
-target_minutes: "6"
+webr: true
+curriculum_id: "4.10.4"
+post_type: "LESSON"
 course_id: "res-probability"
 course_title: "Probability and Estimation, from the ground up"
 course_lesson: "5"
 course_total: "8"
 course_landing: "Probability-and-Estimation-Course.html"
-course_next: "The-Sampling-Distribution-of-a-Statistic.html"
 course_prev: "Counting-Outcomes-Binomial-and-Poisson.html"
+course_next: "The-Sampling-Distribution-of-a-Statistic.html"
+lesson_access: "pro"
 catalog_blurb: "See why sample averages turn bell shaped as n grows, and when they fail."
-description: "Learn why sample averages turn bell shaped as sample size grows, how standard error shrinks as sigma divided by sqrt(n), and when heavy tails break the rule."
-keywords: "central limit theorem, sampling distribution of the mean, standard error, skewed distribution, cauchy distribution, r simulation"
+target_minutes: "6"
 ---
 
 === step === cover
+
 ## The Central Limit Theorem
 
-<img src="www/lesson-scenes/Why-Averages-Go-Normal.svg" alt="A kraft bakery bag with a round loaf, a brass service bell, and a plain stopwatch illustrating checkout wait times" class="lesson-scene-img">
+<img src="www/lesson-scenes/Why-Averages-Go-Normal.svg" alt="A kraft shipping parcel, an analog stopwatch, and a card showing a symmetric bell-shaped histogram" class="lesson-scene-img">
 
-Picture a corner bakery counter during the morning rush. Most shoppers pay and leave in under a minute.
+Picture a small parcel-packing bench. Most small mailers go out in under a minute, while the occasional jammed tape gun or tangled bubble-wrap roll stretches one order to 3 or 4 minutes.
 
-Every so often, a huge gift-box order stalls the line for four or five minutes. Single waits are wildly uneven.
+Individual pack times are sharply right-skewed, with a true long-run average of 1 minute. At shift handoff, the floor lead wants to know two things about batch averages:
 
-- What happens to that lopsided pattern when you average batches of shoppers instead?
-- And is there any case where averaging stops helping altogether?
+- If single orders are lopsided, what shape do averages of 25 orders take?
+- How tightly do those averages cluster around 1 minute as batch size grows?
 
-=== step === concept
-## Single waits are lopsided
-::prose-only introduces the four-wait example and right-skewed shape before simulating in R
-
-Start with four real checkout waits in minutes: `0.2`, `0.5`, `0.6`, and `2.7`. Their average is `1.0` minute, yet three of the four waits sit well below `1.0`.
-
-Most values crowd near zero, while a few slow orders stretch far to the right. Statisticians call that shape **right-skewed**.
-
-Because rare long delays pull the average up, a right-skewed shape has a **mean** noticeably above its **median** (middle value).
-
-Statisticians often model wait times like these with an **exponential distribution**. Here the true population mean (`mu`) is `1` minute and the true standard deviation (`sigma`) is `1` minute.
+Knowing how repeated averages behave lets you spot a genuinely slow shift instead of chasing ordinary packing luck.
 
 === step === concept
-## Simulate 1,000 single waits in R
-::prose-only the next step asks the learner to predict the averaged shape before revealing the curves
 
-In R, `rexp(1000, rate = 1)` draws 1,000 random waits from that exponential model, where `rate = 1` means 1 shopper per minute on average (`mu = 1 / rate = 1`, `sigma = 1`). Here `set.seed(42)` locks the random draws so everyone gets the same numbers.
+## One Order vs One Batch Average
 
-Below, `c()` bundles named summaries, `round(..., 2)` keeps two decimals, and `waits > 3` turns each wait into `TRUE` or `FALSE` so `sum()` counts every wait past three minutes.
+Start with real numbers before naming any rule. In R, `rexp(4, rate = 1)` draws 4 right-skewed pack times from an **exponential** distribution (`Exp(rate = 1)`), where `rate = 1` sets both the true average and the true standard deviation to 1 minute.
+
+Here are two small 4-order batches, followed by the average of each batch with `mean()`:
 
 ```r
-# Simulate 1,000 single bakery checkout waits (mean 1 min)
-set.seed(42)
-waits <- rexp(1000, rate = 1)
-round(c(
-  mean = mean(waits),
-  sd = sd(waits),
-  median = median(waits),
-  over_3 = sum(waits > 3),
-  max = max(waits)
-), 2)
-#>   mean     sd median over_3    max 
-#>   1.08   1.08   0.76  63.00   8.46 
+# Draw two 4-order batches of right-skewed pack times (minutes)
+set.seed(291)  # set.seed() makes random draws repeatable
+batch_a <- round(rexp(4, rate = 1), 2)
+batch_b <- round(rexp(4, rate = 1), 2)
+batch_a
+#> [1] 3.56 0.31 0.30 0.30
+mean(batch_a)
+#> [1] 1.1175
+batch_b
+#> [1] 2.27 1.08 0.47 0.59
+mean(batch_b)
+#> [1] 1.1025
 ```
 
-The mean (`1.08`) sits well above the median (`0.76`), showing clear right skew. The sample spread (`sd = 1.08`) matches the model, `63` shoppers waited past three minutes, and the longest hit `8.46` minutes.
+Look at the contrast. Single orders swing more than eleven-fold, from 0.30 minutes to 3.56 minutes. Yet inside each batch, the quick mailers cancel much of the delay, pulling both averages near 1.1 minutes.
+
+That splits the world into two distinct distributions:
+
+- The **raw data distribution** tracks individual observations (one pack time per observation).
+- The **sampling distribution of the sample mean** tracks the average from repeated batches of the same size `n` (one average per batch).
+
+=== step === concept
+
+## Two Very Different Pictures
+
+Plot 2,000 raw pack times beside 2,000 averages of 25 orders. Both panels share the exact same horizontal scale from 0 to 5 minutes, so the narrowing you see is real rather than a zoom trick.
+
+<img src="www/lesson-diagrams/Why-Averages-Go-Normal/raw-vs-means.svg" alt="Side-by-side histograms comparing skewed single parcel pack times with bell-shaped averages of 25 orders centered near 1.0 minute" class="lesson-diagram">
+
+The left panel piles up near zero with a long right tail past 5 minutes. The right panel stacks into a symmetric bell centered at 1.0 minute, squeezed into 0.48 to 1.73 minutes.
+
+That shift has a name: the **Central Limit Theorem** (CLT). As `n` grows, the sampling distribution of sample means turns roughly bell-shaped (normal), even for skewed or flat (uniform) data.
+
+It relies on two guardrails: independent orders (one does not drag the next) and finite variance (no wild infinite-tail spikes). We unpack both soon.
 
 === step === quiz
-## Predict the shape of batch averages
 
-Now stop tracking one shopper at a time. Instead, group shoppers into batches of `5` and record each batch's average wait.
+## Predict What Bigger Batches Do
 
-Before you run the simulation, predict what the shape of 1,000 five-wait averages will look like.
+Suppose the packing bench keeps the exact same skewed order times, averaging 1 minute each. You stop tracking 5-order batches and start tracking 30-order batches instead.
 
-::predict {"correct":2, "gate":true, "code":"replicate(1000, mean(rexp(5, rate = 1)))", "ok":"Yes! Inside a batch of five, one slow order gets diluted by four typical quick orders, so the pile shifts into a rounder mound near 1.", "no":"Think about how rare it is for all five shoppers in one batch to hit a long delay at the same time."}
-- The same sharp spike at zero with a long tail past 8 minutes
-- A much rounder mound centered near 1 minute with far fewer extremes
-- A flat bar where every average between 0 and 4 is equally likely
-::hint Ask how likely it is to draw five slow 4-minute orders in a row.
-::hint Inside a batch of five, high waits cancel out against typical short waits.
+How does the sampling distribution of the batch averages change?
 
-=== step === concept
-## Averaging pulls extremes toward the center
-
-Remember our four waits: `0.2`, `0.5`, `0.6`, and `2.7`. The `2.7`-minute outlier looked huge alone, yet averaged with three quick orders it dropped to `1.0`.
-
-To pull a whole batch average far above `1.0`, nearly every shopper in that batch must be slow. As batch size `n` (waits per average) grows, the pile turns symmetric and bell-shaped.
-
-That reliable shift is **the Central Limit Theorem (CLT)**: averages of **independent** draws with **finite variance** approach a normal (bell) curve centered at `mu`.
-
-Here **independent** means one shopper's wait does not affect the next. **Finite variance** means spread squared (`sd^2`) stays bounded instead of blowing up to infinity.
-
-<img src="www/lesson-diagrams/Why-Averages-Go-Normal/clt-averaging-stages.svg" alt="Three side-by-side curves on a pinned 0 to 4 minute axis showing Exp(1) waits turning from sharply right-skewed at n=1 to a tight symmetric bell matching a dashed normal curve at n=30" class="lesson-diagram">
-
-The x-axis stays pinned from `0` to `4` minutes across all three panels. By `n = 30`, the exact curve hugs the **dashed orange normal curve**, while SD shrinks from `1.00` to `0.45` to `0.18`.
-
-=== step === concept
-## Check the diagram with simulated batches
-::prose-only verifying the simulated averages and spreads from the diagram directly in R
-
-Let us compare simulated batches against those theoretical numbers in R. We will simulate 2,000 batches at `n = 1`, `n = 5`, and `n = 30`.
-
-`replicate(2000, ...)` repeats the same batch average 2,000 times, and `c()` bundles labeled results into one neat row.
-
-```r
-# Compare batch averages of 1, 5, and 30 bakery waits
-set.seed(42)
-m1  <- replicate(2000, mean(rexp(1, rate = 1)))
-m5  <- replicate(2000, mean(rexp(5, rate = 1)))
-m30 <- replicate(2000, mean(rexp(30, rate = 1)))
-round(c(mean_1 = mean(m1), mean_5 = mean(m5), mean_30 = mean(m30)), 2)
-round(c(sd_1 = sd(m1), sd_5 = sd(m5), sd_30 = sd(m30)), 2)
-#>  mean_1  mean_5 mean_30 
-#>    1.04    1.00    0.99 
-#>  sd_1  sd_5 sd_30 
-#>  1.02  0.45  0.18
-```
-
-The simulated means stay near `1.00` (`1.04`, `1.00`, and `0.99` minutes). The spreads drop from `1.02` at `n = 1` to `0.45` at `n = 5` and `0.18` at `n = 30`, closely matching the diagram.
-
-=== step === concept
-## How fast the spread shrinks
-
-Look back at those three spreads: `1.02`, `0.45`, and `0.18`. Going from `n = 1` to `n = 30` did not shrink the spread by a factor of `30`.
-
-Instead, the spread of sample averages shrinks with the **square root of n**. We call that spread the **standard error**, written `SE = sigma / sqrt(n)`, where `sigma` is the population standard deviation.
-
-For our bakery waits (`sigma = 1` minute), three batch sizes make the rule easy to feel:
-
-- At `n = 4`, `SE = 1 / sqrt(4) = 0.50` minutes.
-- At `n = 16`, `SE = 1 / sqrt(16) = 0.25` minutes.
-- At `n = 100`, `SE = 1 / sqrt(100) = 0.10` minutes.
-
-<img src="www/lesson-diagrams/Why-Averages-Go-Normal/se-sqrt-curve.svg" alt="Curve plotting standard error 1 divided by sqrt(n) from n=1 to 100 with labeled points at n=1, 4, 16, 25, and 100 and a dashed callout showing 4x batch size halves SE from 0.50 to 0.25" class="lesson-diagram">
-
-That square-root curve carries a practical price tag: to cut the standard error in half, you must collect **4 times** as many waits per batch.
-
-=== step === quiz
-## Estimate the standard error
-
-Now picture a busier lunch rush where single waits have `sigma = 2` minutes. You average batches of `n = 16` shoppers.
-
-Slide to the standard error (`SE = sigma / sqrt(n)`) when `sigma = 2` minutes and `n = 16`.
-
-::slider-guess {"gate":true, "min":0.1, "max":2.0, "step":0.05, "start":1.0, "answer":0.5, "tol":0.05, "label":"Standard error (min) for sigma = 2, n = 16:", "unit":" min", "ok":"Spot on! 2 divided by sqrt(16) is 2 / 4 = 0.50 minutes.", "no":"Divide sigma = 2 by the square root of 16 (which is 4), not by 16 itself."}
-::hint Use the formula SE = sigma / sqrt(n) with sigma = 2 and n = 16.
-::hint The square root of 16 is 4, so compute 2 divided by 4.
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Right. Larger independent batches dilute each rare slow order across more typical mailers, so the distribution of batch averages turns more bell-shaped and squeezes tighter around 1 minute.", "no":"Focus on what happens to one 4-minute delay inside a batch. Individual orders remain skewed, yet averaging 30 of them pulls extreme delays closer to the true average of 1 minute."}
+- It stays sharply right-skewed with the same spread as individual orders.
+- It flattens out because there are more orders in every batch.
+- It turns more bell-shaped and clusters more tightly around 1 minute.
+- Its center drifts upward because bigger batches catch more slow orders.
+::hint Imagine averaging one 4-minute jammed parcel with 29 fast mailers instead of with 4.
 
 === step === widget
-## Explore four populations live
 
-So far you tested one right-skewed shape. Does averaging also turn a flat bar or a two-hump mixture into a bell?
+## Watch Averages Turn Bell-Shaped
 
-Use the switches below to test all four shapes while keeping the x-axis fixed across both panels:
+Test that prediction directly. The widget below opens on the **Skewed** population at `n = 1`, where the right panel simply echoes the raw orders.
 
-- **Flat**: every value equally likely.
-- **Skewed**: our bakery waits (`mu = 1`, `sigma = 1`).
-- **Two humps**: a split mixture with two peaks.
-- **Heavy tail**: extreme outliers (peek here last; we unpack why it breaks shortly).
-
-Drag **sample size n** from `1` up to `30` and `100` on the first three shapes (**Flat**, **Skewed**, and **Two humps**). Watch the green normal curve snap onto the bars, and see the spread match `sigma / sqrt(n)`.
+Drag the sample size slider upward. Each tab keeps a locked horizontal axis, so you can watch the right panel narrow and match the green normal curve.
 
 ::widget clt-sampler {"parent":"skew","n":1}
 
-The button inside the widget also runs a quick R preview comparing skewed waits to that extreme heavy tail.
+Try all four population shapes:
 
-=== step === quiz
-## Complete the core promise
-
-Fill in the three blanks to lock in what the Central Limit Theorem promises whenever a population has finite variance.
-
-::fill-blank {"gate":true, "prompt":"As batch size n grows, sample averages from a population with finite variance settle into a ___ shape centered at the population ___, with standard error equal to sigma divided by ___.", "blanks":["normal","mean","sqrt(n)"], "bank":["normal","mean","sqrt(n)","skewed","median","n"], "ok":"Exactly right: bell-shaped (normal), centered at the population mean, with spread sigma / sqrt(n).", "no":"Check all three pieces: the shape of the curve, its center, and the square-root denominator for standard error."}
-::hint Averaging smooths out skew and aims at the average of the population, not the middle value.
-::hint Remember that quadrupling n only cuts the spread in half.
+- On **Skewed**, slide `n` from 1 up to 30 and 100 to watch the long tail melt into a tight bell.
+- Switch to **Flat** and **Two humps**: neither raw shape looks remotely normal, yet their sample means still turn bell-shaped once `n` reaches 10 to 30.
+- Click **Heavy tail** last and push `n` to 100: the green curve disappears and the middle-half (50%) spread refuses to shrink. We unpack why in a few moments.
 
 === step === concept
-## When the theorem needs a bigger n
-::prose-only contrasts two right-skewed simulations numerically with mean, median, and max
 
-In the explorer, **Flat** turned bell-shaped almost right away, while **Skewed** still leaned right at `n = 5`. That reveals a key trap: `n = 30` is **not** a magic switch.
+## Simulating Repeated Averages in R
 
-Squaring each wait (`rexp(30, rate = 1)^2`) barely moves short waits (`0.5^2 = 0.25`) but explodes long ones (`4^2 = 16`), pulling the true mean up from `1.00` to `2.00`.
+One real shift gives you a single batch average, not the whole sampling distribution. To see how averages behave in R, you repeat the sampling thousands of times.
 
-Compare 30-wait averages for ordinary versus squared waits, then try `n = 100`.
+The `replicate(reps, expr)` function runs an expression `reps` times and collects every result into a vector. Below, with seed `123`, `replicate()` builds 2,000 averages of 25 pack times each, and `sd()` measures how widely those 2,000 averages spread out:
 
 ```r
-# Compare moderate (n = 30) vs stronger right skew (n = 30, 100)
-set.seed(7)
-mod30 <- replicate(2000, mean(rexp(30, rate = 1)))
-sq30  <- replicate(2000, mean(rexp(30, rate = 1)^2))
-sq100 <- replicate(2000, mean(rexp(100, rate = 1)^2))
-round(c(mod_mean = mean(mod30), mod_med = median(mod30), mod_max = max(mod30)), 2)
-round(c(sq_mean = mean(sq30), sq_med = median(sq30), sq_max = max(sq30)), 2)
-round(c(sq100_mean = mean(sq100), sq100_med = median(sq100), sq100_max = max(sq100)), 2)
-#> mod_mean  mod_med  mod_max 
-#>     1.00     1.00     1.75 
-#> sq_mean  sq_med  sq_max 
-#>    1.99    1.84    8.18 
-#> sq100_mean  sq100_med  sq100_max 
-#>       2.01       1.96       3.93
+# Simulate 2,000 batch averages of 25 pack times each
+set.seed(123)
+means_25 <- replicate(2000, mean(rexp(25, rate = 1)))
+round(c(mean = mean(means_25), sd = sd(means_25), min = min(means_25), max = max(means_25)), 3)
+#>  mean    sd   min   max 
+#> 1.003 0.198 0.481 1.731
 ```
 
-At `n = 30`, ordinary waits are balanced (`mod_mean = 1.00`, `mod_med = 1.00`, `mod_max = 1.75`). Squared waits still lean right: `sq_mean` (`1.99`) sits above `sq_med` (`1.84`) because rare long delays pull the mean up, with `sq_max` spiking to `8.18`.
+The average of the batch means lands at 1.003 minutes, right on the true population mean of 1.0.
 
-At `n = 100`, squared waits rebalance (`sq100_mean = 2.01`, `sq100_med = 1.96`), cutting the max spike from `8.18` down to `3.93` (`sq100_max`).
+The spread drops from 1.0 minute for single orders down to 0.198 minutes for 25-order averages. The range (`min = 0.481`, `max = 1.731`) matches the earlier 25-order histogram, which stayed between 0.48 and 1.73.
 
-That contrast explains how big `n` needs to be:
+=== step === concept
 
-- **Symmetric or flat shapes** often look bell-shaped by `n = 5` to `10`.
-- **Moderately skewed waits** (like `rexp(n, rate = 1)`) look fairly bell-shaped around `n = 30`.
-- **Strongly skewed waits** can still trail out at `n = 30` and need `n = 100` or more.
+## Why the Square Root Appears
+::prose-only short numerical derivation bridging the n equals 25 simulation to the 4-size R check next
+
+Averaging 25 orders shrank the spread from 1.0 to roughly 0.2, which is 1 divided by 5 (`sqrt(25) = 5`). Why does the spread shrink by `sqrt(n)` instead of `n`?
+
+Take 4 independent orders, each with variance 1 (standard deviation squared, so `1^2 = 1`). Because variances add for independent orders, the sum of all 4 orders has variance 4.
+
+To average those 4 orders, divide that sum by 4. Because variance is measured in squared units, dividing by 4 shrinks variance by `4^2 = 16`, down to `4 / 16 = 1/4`.
+
+Taking the square root gives a standard deviation of `sqrt(1/4) = 1/2`, half of one order's spread (matching `1 / sqrt(4)`).
+
+=== step === concept
+
+## Testing 1 / sqrt(n) in R
+
+For our pack times (`rexp(n, rate = 1)`, where population standard deviation `sigma = 1` minute), test `1 / sqrt(n)` across four batch sizes that quadruple each step (`n = 1, 4, 16, 64`).
+
+Below, `sapply(ns, function(n) { ... })` uses a small placeholder `function(n)` to run the simulation once for each batch size `n` in `ns`:
+
+```r
+# Compare simulated spread of sample means with 1 / sqrt(n)
+set.seed(2026)
+ns <- c(1, 4, 16, 64)
+sim_sd <- sapply(ns, function(n) {
+  means <- replicate(4000, mean(rexp(n, rate = 1)))
+  sd(means)
+})
+data.frame(n = ns, sim_sd = round(sim_sd, 3), formula = round(1 / sqrt(ns), 3))
+#>    n sim_sd formula
+#> 1  1  1.029   1.000
+#> 2  4  0.504   0.500
+#> 3 16  0.252   0.250
+#> 4 64  0.126   0.125
+```
+
+Every batch size tracks `1 / sqrt(n)` tightly: `n = 1` gives 1.029 vs 1.000 (small simulation noise), `n = 4` drops to 0.504 vs 0.500, `n = 16` hits 0.252 vs 0.250, and `n = 64` hits 0.126 vs 0.125.
+
+The standard deviation of the sampling distribution of the sample mean is called the **standard error** (SE).
+
+For independent observations from any population with finite standard deviation `sigma`, it equals `sigma / sqrt(n)`. Above it simplified to `1 / sqrt(n)` because `sigma = 1`, and it scales up linearly when individual spread is larger.
+
+=== step === concept
+
+## The 4x Tradeoff
+
+<img src="www/lesson-diagrams/Why-Averages-Go-Normal/se-shrinking.svg" alt="Curve showing standard error dropping from 1.00 at n equals 1 to 0.50 at n equals 4, 0.25 at n equals 16, and 0.125 at n equals 64" class="lesson-diagram">
+
+That square root brings a steep tradeoff in practice. **Cutting standard error in half requires 4 times as many observations.**
+
+Jumping from 4 to 16 orders adds 12 orders and trims 0.250 minutes of spread. Trimming another 0.125 minutes requires 48 extra orders, jumping from 16 to 64.
+
+=== step === quiz
+
+## Estimate the Standard Error
+
+A second packing line handles larger fragile boxes, so its individual pack times have population standard deviation `sigma = 12` minutes (still right-skewed).
+
+If the floor lead averages batches of `n = 16` independent boxes, what is the standard error of the batch mean?
+
+::slider-guess {"gate":true, "min":0, "max":12, "step":0.5, "start":6, "answer":3, "tol":0.5, "label":"Standard error for sigma = 12 and n = 16:", "unit":" min", "ok":"Spot on. The square root of 16 is 4, so sigma / sqrt(n) = 12 / 4 = 3 minutes.", "no":"Divide sigma by the square root of n, not by n itself. Here sqrt(16) = 4."}
+::hint Take the square root of 16 first, then divide 12 by that number.
+
+=== step === quiz
+
+## Predict the 4x Rule in R
+
+Now apply the shrinking rule to simulated R output before running it. Remember that `rexp(n, rate = 1)` has `sigma = 1`, and the second simulation uses 4 times as many orders per batch as the first (`n = 40` vs `n = 10`).
+
+::predict {"correct":2, "gate":true, "code":"set.seed(42)\nm10 <- replicate(5000, mean(rexp(10, rate = 1)))\nm40 <- replicate(5000, mean(rexp(40, rate = 1)))\nround(c(sd(m10), sd(m40)), 2)", "ok":"Exact match. Because 1 / sqrt(10) is about 0.316 and 40 is four times 10, the second spread is half as wide: 0.32 and 0.16.", "no":"Quadrupling n cuts standard error in half, not to one quarter. Compute 1 / sqrt(10) first, then halve it for n = 40."}
+- `0.10  0.02`
+- `0.32  0.16`
+- `0.32  0.08`
+- `0.50  0.25`
+::hint Estimate sqrt(10) first (just above 3), so 1 / sqrt(10) sits near 0.32.
+
+=== step === concept
+
+## When the Theorem Breaks: Heavy Tails
+::prose-only short conceptual bridge right before the Cauchy simulation on the next slide
+
+Remember the **Heavy tail** tab that broke earlier? Every statistical rule has conditions, and the Central Limit Theorem needs **finite variance**.
+
+Flat (uniform) and two-hump data stay bounded, and even exponential (our right-skewed pack times) data produce extremes rarely enough for typical draws to drown them out.
+
+A **Cauchy distribution** (generated in R with `rcauchy(n)`) is different: its tails drop off so slowly that a single massive spike can overwhelm 999 typical draws.
+
+It has infinite variance, so a finite `sigma` does not exist. There is no defined mean to center on either, because the running average never settles on a fixed number.
+
+=== step === concept
+
+## Watching Cauchy Averages Refuse to Shrink
+
+Now test Cauchy batch means from `n = 1` to `n = 1,000` in R using `replicate()`.
+
+Because `sd()` is meaningless when variance is infinite, we report `IQR()` (the interquartile range, or middle-50% spread) and `max(abs(...))` (the single biggest swing, where `abs()` drops minus signs so huge positive and negative spikes both register):
+
+```r
+# Simulate sample means from a heavy-tailed Cauchy distribution
+set.seed(7)
+m1    <- replicate(4000, mean(rcauchy(1)))
+m10   <- replicate(4000, mean(rcauchy(10)))
+m100  <- replicate(4000, mean(rcauchy(100)))
+m1000 <- replicate(4000, mean(rcauchy(1000)))
+data.frame(
+  n = c(1, 10, 100, 1000),
+  IQR = round(c(IQR(m1), IQR(m10), IQR(m100), IQR(m1000)), 2),
+  max_abs = round(c(max(abs(m1)), max(abs(m10)), max(abs(m100)), max(abs(m1000))), 1)
+)
+#>      n  IQR max_abs
+#> 1    1 2.00 11115.1
+#> 2   10 1.96  1264.0
+#> 3  100 2.03  2184.3
+#> 4 1000 1.99  1825.2
+```
+
+Even at `n = 1,000`, the middle half stays stuck right around 2.00, and `max_abs` jumps erratically (11,115 at `n = 1`, 1,264 at `n = 10`, back up to 2,184 at `n = 100`, still 1,825 at `n = 1,000`) instead of shrinking smoothly.
+
+In fact, an average of `n` independent Cauchy draws keeps the exact same Cauchy distribution as one single draw. Averaging buys you zero stability here.
+
+=== step === concept
+
+## When the Theorem Breaks: Dependent Orders
+
+Finite variance is only half the contract. The other requirement is **independence**.
+
+Why did averaging cut the spread by `sqrt(n)` at the packing bench? Because a slow parcel on order 12 had nothing to do with order 13, so highs and lows cancelled across the batch.
+
+Now imagine the tape dispenser jams or the loading dock backs up for an hour. Every parcel packed during that hour runs slow together, so knowing order 12 was delayed tells you order 13 is probably delayed too.
+
+Say you average 30 back-to-back orders from that hour: they behave like a small handful of shared events instead of 30 separate chances to cancel out.
+
+One 30-order batch catches an all-slow hour while another catches an all-smooth hour, so the true spread stays much wider than `sigma / sqrt(n)` promises.
+
+Before leaning on the Central Limit Theorem in practice, check both guardrails:
+
+- **Independence:** observations should not move together in streaks, clusters, or shared slowdowns.
+- **Finite variance:** the tail should not produce wild extremes that regularly hijack the entire average (as with Cauchy).
+
+=== step === quiz
+
+## Match Each Case to What Happens
+
+Sort four situations based on whether the Central Limit Theorem holds and what happens to the repeated sample means.
+
+::match {"gate":true, "prompt":"Match each data situation with what happens to its sample means:", "pairs":[["Uniform times between 0 and 1, independent draws","Flat shape turns bell-shaped, with standard error shrinking as sigma / sqrt(n)"],["Right-skewed parcel times, independent batches of 40","Skew fades away and averages cluster tightly near the true mean"],["Cauchy distribution draws with infinite variance","Wild extremes keep swamping the average and spread never shrinks"],["Consecutive orders packed during a dock slowdown","Dependent streaks fail to cancel, so spread stays wider than predicted"]], "ok":"All four matched. Shape alone rarely defeats the CLT; infinite-variance heavy tails and dependent streaks are the two conditions that break it.", "no":"Check both guardrails for each case: are the draws independent, and does the population have finite variance?"}
+::hint Flat or right-skewed populations still yield bell-shaped means when draws are independent and variance is finite.
 
 === step === tryit
-## Simulate batch averages yourself
 
-Before we look at the one case where averaging breaks completely, put your simulation skills to work on ordinary bakery waits to verify the standard error rule.
+## Hands-On: Verify sigma / sqrt(n) in R
 
-Here each wait still uses `rate = 1` (`sigma = 1` minute), so the target standard error for `n = 25` is `1 / sqrt(25) = 0.20`.
+Now run your own simulation for batches of size `n = 36` from the right-skewed parcel population `rexp(n, rate = 1)`, where `sigma = 1`.
 
-1. Use `replicate()`, `mean()`, and `rexp()` to simulate `1000` sample averages of `25` waits each.
-2. Print the standard deviation (`sd()`) of those `1000` averages to check it against `1 / sqrt(25) = 0.20`.
-
-You can name your vector anything you like. Adding `set.seed(42)` keeps your run repeatable, though it is optional.
+Replace `c(0, 0)` with a `replicate()` call that generates 2,000 sample means of size `n` from `rexp(n, rate = 1)`. Keep `sd(means)` at the bottom to print the simulated standard error, and check how closely it lands next to `1 / sqrt(36) = 0.167`.
 
 ```r
-# Simulate 1,000 averages of 25 bakery waits (rate = 1) and check sd()
-
+# Simulate 2000 sample means of size 36 from Exp(rate = 1)
+set.seed(42)
+n <- 36
+means <- c(0, 0)
+sd(means)
 ```
 
-::check {"regex":"^(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\breplicate\\s*[(]\\s*(?:(?:n\\s*=\\s*)?(?:1000|1[eE]\\+?0*3)(?![0-9.eE])\\s*,|expr\\s*=\\s*(?:[^()#]|[(](?:[^()#]|[(][^()#]*[)])*[)])*,\\s*n\\s*=\\s*(?:1000|1[eE]\\+?0*3)(?![0-9.eE])\\s*[,)]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\brexp\\s*[(]\\s*(?:(?:n\\s*=\\s*)?25(?![0-9.eE])\\s*(?:,\\s*(?:rate\\s*=\\s*)?1(?:\\.0+)?(?![0-9.eE])\\s*)?[)]|rate\\s*=\\s*1(?:\\.0+)?(?![0-9.eE])\\s*,\\s*(?:n\\s*=\\s*)?25(?![0-9.eE])\\s*[)]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bmean\\s*[(])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bsd\\s*[(])", "gate":true, "ok":"Nice work! Your simulated spread should sit right around 0.20 minutes, matching 1 / sqrt(25).", "no":"Make sure your code calls replicate(1000, ...), averages rexp(25, rate = 1) with mean(), and measures the spread with sd()."}
-::hint Build the simulation with replicate(1000, mean(rexp(25, rate = 1))) and save it to a vector.
-::hint Pass that vector into sd() (and mean() if you want to check the center too).
+::check {"regex":"^(?![\\s\\S]*#>)(?![ \\t]*>[ \\t])(?![\\s\\S]*\\n[ \\t]*>[ \\t])(?![\\s\\S]*(?:^|[\\n;])[ \\t]*n[ \\t]*(?:<-|=)(?![ \\t]*36L?[ \\t]*(?=\\r?\\n|;|#|$)))(?![\\s\\S]*(?:^|[\\n;])[ \\t]*means[ \\t]*(?:<-|=)(?![ \\t]*replicate[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?(?:2000L?|2[eE]\\+?3)[ \\t]*,[ \\t]*(?:expr[ \\t]*=[ \\t]*)?(?:[{]\\s*(?:mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?rexp[ \\t]*[(][ \\t]*(?:(?:n[ \\t]*=[ \\t]*)?(?:n|36L?)(?:[ \\t]*,[ \\t]*(?:rate[ \\t]*=[ \\t]*)?1(?:\\.0+)?)?|rate[ \\t]*=[ \\t]*1(?:\\.0+)?[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*(?:n|36L?))[ \\t]*[)](?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*)?(?:TRUE|T))?[ \\t]*[)]|rexp[ \\t]*[(][ \\t]*(?:(?:n[ \\t]*=[ \\t]*)?(?:n|36L?)(?:[ \\t]*,[ \\t]*(?:rate[ \\t]*=[ \\t]*)?1(?:\\.0+)?)?|rate[ \\t]*=[ \\t]*1(?:\\.0+)?[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*(?:n|36L?))[ \\t]*[)][ \\t]*[|]>[ \\t]*mean[ \\t]*[(][ \\t]*[)])\\s*[}]|(?:mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?rexp[ \\t]*[(][ \\t]*(?:(?:n[ \\t]*=[ \\t]*)?(?:n|36L?)(?:[ \\t]*,[ \\t]*(?:rate[ \\t]*=[ \\t]*)?1(?:\\.0+)?)?|rate[ \\t]*=[ \\t]*1(?:\\.0+)?[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*(?:n|36L?))[ \\t]*[)](?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*)?(?:TRUE|T))?[ \\t]*[)]|rexp[ \\t]*[(][ \\t]*(?:(?:n[ \\t]*=[ \\t]*)?(?:n|36L?)(?:[ \\t]*,[ \\t]*(?:rate[ \\t]*=[ \\t]*)?1(?:\\.0+)?)?|rate[ \\t]*=[ \\t]*1(?:\\.0+)?[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*(?:n|36L?))[ \\t]*[)][ \\t]*[|]>[ \\t]*mean[ \\t]*[(][ \\t]*[)]))[ \\t]*[)][ \\t]*(?=\\r?\\n|;|#|$)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n\"\\x27]*;)?[ \\t]*(?:(?:[a-zA-Z_.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:sd[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?means(?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*)?(?:TRUE|T))?[ \\t]*[)]|round[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?sd[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?means(?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*)?(?:TRUE|T))?[ \\t]*[)](?:[ \\t]*,[ \\t]*(?:digits[ \\t]*=[ \\t]*)?\\d+)?[ \\t]*[)])|print[ \\t]*[(][ \\t]*(?:sd[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?means(?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*)?(?:TRUE|T))?[ \\t]*[)]|round[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?sd[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?means(?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*)?(?:TRUE|T))?[ \\t]*[)](?:[ \\t]*,[ \\t]*(?:digits[ \\t]*=[ \\t]*)?\\d+)?[ \\t]*[)])[ \\t]*[)]|cat[ \\t]*[(][ \\t]*(?:[\"\\x27][^\"\\x27\\n]*[\"\\x27][ \\t]*,[ \\t]*)?(?:sd[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?means(?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*)?(?:TRUE|T))?[ \\t]*[)]|round[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?sd[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?means(?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*)?(?:TRUE|T))?[ \\t]*[)](?:[ \\t]*,[ \\t]*(?:digits[ \\t]*=[ \\t]*)?\\d+)?[ \\t]*[)])(?:[ \\t]*,[ \\t]*[\"\\x27]\\\\n[\"\\x27])?[ \\t]*[)])[ \\t]*(?=\\r?\\n|;|#|$))(?=[\\s\\S]*(?:(?:^|\\n)(?:[^#\\n\"\\x27]*;)?[ \\t]*n[ \\t]*(?:<-|=)[ \\t]*36L?[ \\t]*(?=\\r?\\n|;|#|$)(?:;(?:[^#\\n\"\\x27]*;)?|[\\s\\S]*?(?:^|\\n)(?:[^#\\n\"\\x27]*;)?)[ \\t]*means[ \\t]*(?:<-|=)[ \\t]*replicate[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?(?:2000L?|2[eE]\\+?3)[ \\t]*,[ \\t]*(?:expr[ \\t]*=[ \\t]*)?(?:[{]\\s*(?:mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?rexp[ \\t]*[(][ \\t]*(?:(?:n[ \\t]*=[ \\t]*)?(?:n|36L?)(?:[ \\t]*,[ \\t]*(?:rate[ \\t]*=[ \\t]*)?1(?:\\.0+)?)?|rate[ \\t]*=[ \\t]*1(?:\\.0+)?[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*(?:n|36L?))[ \\t]*[)](?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*)?(?:TRUE|T))?[ \\t]*[)]|rexp[ \\t]*[(][ \\t]*(?:(?:n[ \\t]*=[ \\t]*)?(?:n|36L?)(?:[ \\t]*,[ \\t]*(?:rate[ \\t]*=[ \\t]*)?1(?:\\.0+)?)?|rate[ \\t]*=[ \\t]*1(?:\\.0+)?[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*(?:n|36L?))[ \\t]*[)][ \\t]*[|]>[ \\t]*mean[ \\t]*[(][ \\t]*[)])\\s*[}]|(?:mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?rexp[ \\t]*[(][ \\t]*(?:(?:n[ \\t]*=[ \\t]*)?(?:n|36L?)(?:[ \\t]*,[ \\t]*(?:rate[ \\t]*=[ \\t]*)?1(?:\\.0+)?)?|rate[ \\t]*=[ \\t]*1(?:\\.0+)?[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*(?:n|36L?))[ \\t]*[)](?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*)?(?:TRUE|T))?[ \\t]*[)]|rexp[ \\t]*[(][ \\t]*(?:(?:n[ \\t]*=[ \\t]*)?(?:n|36L?)(?:[ \\t]*,[ \\t]*(?:rate[ \\t]*=[ \\t]*)?1(?:\\.0+)?)?|rate[ \\t]*=[ \\t]*1(?:\\.0+)?[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*(?:n|36L?))[ \\t]*[)][ \\t]*[|]>[ \\t]*mean[ \\t]*[(][ \\t]*[)]))[ \\t]*[)][ \\t]*(?=\\r?\\n|;|#|$)|(?:^|\\n)(?:[^#\\n\"\\x27]*;)?[ \\t]*means[ \\t]*(?:<-|=)[ \\t]*replicate[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?(?:2000L?|2[eE]\\+?3)[ \\t]*,[ \\t]*(?:expr[ \\t]*=[ \\t]*)?(?:[{]\\s*(?:mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?rexp[ \\t]*[(][ \\t]*(?:(?:n[ \\t]*=[ \\t]*)?36L?(?:[ \\t]*,[ \\t]*(?:rate[ \\t]*=[ \\t]*)?1(?:\\.0+)?)?|rate[ \\t]*=[ \\t]*1(?:\\.0+)?[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*36L?)[ \\t]*[)](?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*)?(?:TRUE|T))?[ \\t]*[)]|rexp[ \\t]*[(][ \\t]*(?:(?:n[ \\t]*=[ \\t]*)?36L?(?:[ \\t]*,[ \\t]*(?:rate[ \\t]*=[ \\t]*)?1(?:\\.0+)?)?|rate[ \\t]*=[ \\t]*1(?:\\.0+)?[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*36L?)[ \\t]*[)][ \\t]*[|]>[ \\t]*mean[ \\t]*[(][ \\t]*[)])\\s*[}]|(?:mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?rexp[ \\t]*[(][ \\t]*(?:(?:n[ \\t]*=[ \\t]*)?36L?(?:[ \\t]*,[ \\t]*(?:rate[ \\t]*=[ \\t]*)?1(?:\\.0+)?)?|rate[ \\t]*=[ \\t]*1(?:\\.0+)?[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*36L?)[ \\t]*[)](?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*)?(?:TRUE|T))?[ \\t]*[)]|rexp[ \\t]*[(][ \\t]*(?:(?:n[ \\t]*=[ \\t]*)?36L?(?:[ \\t]*,[ \\t]*(?:rate[ \\t]*=[ \\t]*)?1(?:\\.0+)?)?|rate[ \\t]*=[ \\t]*1(?:\\.0+)?[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*36L?)[ \\t]*[)][ \\t]*[|]>[ \\t]*mean[ \\t]*[(][ \\t]*[)]))[ \\t]*[)][ \\t]*(?=\\r?\\n|;|#|$)))[\\s\\S]*$", "gate":true, "ok":"Nailed it. With seed 42, sd(means) lands at 0.1670, right on top of the theoretical 1 / sqrt(36) = 0.167.", "no":"Use replicate() with 2000 repetitions and mean() around rexp() for n = 36 (rate = 1), assign the result to means, then call sd(means)."}
+::hint Pass 2000 as the first argument to replicate(), and compute the mean of one exponential sample of size n (rate = 1) as the second.
+::hint Keep set.seed(42) and n <- 36, then finish with sd(means) so you can compare the output to 0.167.
 ::solution
 ```r
-# Simulate 1,000 averages of 25 bakery waits
+# Simulate 2000 sample means of size 36 from Exp(rate = 1)
 set.seed(42)
-batch_means <- replicate(1000, mean(rexp(25, rate = 1)))
-round(mean(batch_means), 3)
-round(sd(batch_means), 3)
-#> [1] 1.01
-#> [1] 0.198
+n <- 36
+means <- replicate(2000, mean(rexp(n, rate = 1)))
+sd(means)
 ```
 
 === step === concept
-## When averaging never settles: Cauchy
-::prose-only the heavy tail counterexample was visualized in the interactive widget earlier
 
-Remember the **Heavy tail** tab in the explorer? Every rule has a boundary, and for the Central Limit Theorem that boundary is **finite variance**.
-
-Consider four draws: `0.2`, `0.5`, `-0.3`, and `1000`. One monster value sends their average straight to `250.1`. Adding more ordinary values never reliably dilutes shocks thousands of times bigger.
-
-In R, `rcauchy(n)` draws from the **Cauchy** distribution, centered symmetrically around `0` with infinite variance. Since Cauchy has no real `sd()`, we track the middle 50% width using `IQR()` (the **interquartile range**).
-
-Below, `abs()` takes distance from zero regardless of sign, so `max(abs(...))` catches the largest swing in either direction.
-
-```r
-# Compare middle-50% spread (IQR) and largest swing for Cauchy averages
-set.seed(42)
-c1   <- replicate(2000, mean(rcauchy(1)))
-c10  <- replicate(2000, mean(rcauchy(10)))
-c100 <- replicate(2000, mean(rcauchy(100)))
-round(c(iqr_1 = IQR(c1), iqr_10 = IQR(c10), iqr_100 = IQR(c100)), 2)
-round(c(max_1 = max(abs(c1)), max_10 = max(abs(c10)), max_100 = max(abs(c100))), 1)
-#>   iqr_1  iqr_10 iqr_100 
-#>    1.88    1.95    2.06 
-#>   max_1  max_10 max_100 
-#> 12685.5   482.5  4864.9
-```
-
-The middle-50% width (`IQR()`) refuses to shrink: `1.88` at `n = 1`, `1.95` at `n = 10`, and `2.06` at `n = 100`.
-
-The largest distance from zero swings wildly: `12,685.5` at `n = 1`, `482.5` at `n = 10`, and `4,864.9` units from zero at `n = 100`.
-
-=== step === quiz
-## Match each population to its average
-
-Match each starting population on the left with how its batch averages behave as `n` grows.
-
-::match {"gate":true, "prompt":"Pair each population shape with the behavior of its sample mean.", "pairs":[["Flat (every value equally likely)","Turns bell-shaped fast, often by n = 5 to 10"],["Right-skewed bakery waits","Looks bell-shaped around n = 30"],["Heavy-tailed Cauchy draws","Never settles, spread stays wide at any n"]], "ok":"Clean sweep! Symmetry speeds up the bell, skew slows it down, and infinite variance breaks it completely.", "no":"Compare the three shapes: flat is already symmetric, bakery waits are skewed but finite, and Cauchy has infinite variance."}
-::hint Which population is symmetric from the start?
-::hint Only one of these three has no finite variance.
-
-=== step === quiz
-## Spot why the theorem fails
-
-A teammate takes `n = 500` draws from `rcauchy()` (centered symmetrically at `0`) and assumes `mean()` must now sit tightly near `0` with a tiny standard error. What actually goes wrong?
-
-::quiz {"correct":1, "gate":true, "retry":true}
-- Cauchy has infinite variance, so rare extreme draws keep hijacking the average even at n = 500. ::ok Right! Without finite variance, averaging 500 draws never shrinks the spread.
-- A sample size of 500 is slightly too small; pushing n to 1,000 makes the spread shrink like 1 / sqrt(n). ::no Even n = 1,000 or 1,000,000 will not stabilize Cauchy averages because the variance does not exist.
-- Cauchy is right-skewed like bakery waits, so its averages drift steadily above zero. ::no Cauchy is symmetric around zero; the failure comes from extreme heavy tails and infinite variance, not right skew.
-::hint Recall whether Cauchy satisfies the finite-variance condition behind the CLT.
-::hint Ask what happened to IQR() when n jumped from 1 to 100 in the simulation.
-
-=== step === concept
 ## References
+
 ::prose-only the sources are text, not a visual
 
-- [R Documentation: The Exponential Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Exponential.html) - reference for `rexp()` and the rate parameter.
-- [R Documentation: The Cauchy Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Cauchy.html) - reference for `rcauchy()`.
-- [Seeing Theory: Probability Distributions](https://seeing-theory.brown.edu/probability-distributions/index.html) - interactive visual introduction to probability distributions and averages.
-- [Wikipedia: Central Limit Theorem](https://en.wikipedia.org/wiki/Central_limit_theorem) - statement, conditions, and finite-variance requirement.
-- [Wikipedia: Cauchy Distribution](https://en.wikipedia.org/wiki/Cauchy_distribution) - why the mean and variance are undefined.
+- [OpenIntro: Introduction to Modern Statistics](https://openintro-ims.netlify.app/)
+- [Seeing Theory: Visual Probability and Distributions](https://seeing-theory.brown.edu/)
+- [R Documentation: replicate Function](https://stat.ethz.ch/R-manual/R-patched/library/base/html/replicate.html)
+- [R Documentation: Cauchy Distribution](https://stat.ethz.ch/R-manual/R-patched/library/stats/html/Cauchy.html)
+- [NIST Engineering Statistics Handbook: Normal Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3661.htm)
 
 === step === complete
-## You can now spot when averages go normal
 
-You simulated right-skewed bakery waits and saw batch averages settle into a symmetric bell centered at the population mean, with spread shrinking as `sigma / sqrt(n)`.
+## You Can Now Read Averages Honestly
 
-You also learned why strong skew asks for a larger `n` than `30`, and why infinite-variance heavy tails like `rcauchy()` break averaging altogether. Next up in Lesson 6, you will generalize this idea to other statistics like medians, maxima, and proportions.
+You can now separate raw observations from the sampling distribution of the sample mean, simulate repeated averages in R with `replicate()`, and compute how fast spread shrinks with `sigma / sqrt(n)`.
+
+You also know the two conditions that make that bell shape hold: independent observations and finite variance. Whenever you meet heavy tails like Cauchy or streaked, dependent data, you know to check the assumptions before trusting an average.
