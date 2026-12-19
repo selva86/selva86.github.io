@@ -1,218 +1,295 @@
 ---
 title: "Estimation and the Bootstrap Lesson 2: Maximum Likelihood Estimation"
-catalog_blurb: "See where a maximum likelihood estimate comes from, not just the formula for it."
-description: "See how maximum likelihood scores every candidate value of a parameter against real data, then find its peak by eye, by grid search, and by optimise()."
-keywords: "maximum likelihood, likelihood function, log-likelihood, maximum likelihood estimation, MLE, optimise, grid search, dbinom, R"
+description: "Learn maximum likelihood estimation from the curve up: hold observed data fixed, score candidate parameter values, switch to log-likelihood to avoid underflow, and locate the peak in R with which.max() and optimize()."
 post_type: "LESSON"
 curriculum_id: "4.20.2"
 webr: true
-mathjax: true
+mathjax: false
 lesson_access: "pro"
+target_minutes: "6"
 course_id: "res-estimation"
 course_title: "Estimation and the Bootstrap"
 course_lesson: "2"
 course_total: "7"
 course_landing: "Estimation-and-the-Bootstrap-Course.html"
-course_next: "Matching-Moments-to-Estimate-a-Parameter.html"
 course_prev: "Bias-Variance-and-the-Cost-of-an-Estimator.html"
+course_next: "Matching-Moments-to-Estimate-a-Parameter.html"
+catalog_blurb: "See where a maximum likelihood estimate comes from, not just the formula for it."
 ---
 
 === step === cover
 ## Maximum Likelihood Estimation
 
-When you have data from a process with an unknown setting, maximum likelihood gives you a direct way to estimate that setting: pick the value that makes your observed data most probable.
+<img src="www/lesson-scenes/Maximum-Likelihood-from-the-Curve-Up.svg" alt="Flat vector still life of a greenhouse seedling tray with seven sprouted emerald seedlings, three unsprouted soil cells, a kraft seed packet, and an ochre watering mister" class="lesson-scene-img">
 
-Mia has a coin she suspects is weighted, and she wants to estimate how heavily. She flips it 40 times and gets 12 heads. That is 30% heads and 70% tails.
+Your nursery opens a new shipment of heirloom tomato seeds and plants a starter tray of 10. Seven sprout, and three do not.
 
-The coin has one unknown number behind those flips, the true probability that it lands heads, which statisticians call a parameter. Call it p. Mia cannot inspect p directly; all she has are these 40 flips and the 12 heads they produced.
+Clearly 0.7 feels far more believable than 0.3 or 0.9. Yet intuition alone is not a general estimation rule.
 
-Given 12 heads in 40 flips, which value of p best explains what Mia saw? You can work that out in three steps.
-
-::widget process-flow {"steps":[{"title":"40 flips, 12 heads","sub":"the observed data Mia has in hand"},{"title":"Score every candidate value of p","sub":"how probable these flips are under each value"},{"title":"Keep the best-scoring value","sub":"that value is the maximum likelihood estimate"}]}
-
-Start by putting numbers on that second step for a few candidate values of p on Mia's coin.
+- How do you score every competing guess for the true germination rate?
+- Why does multiplying hundreds of probabilities break on a computer, and how do logarithms rescue it?
+- How do you make R locate the winning guess automatically?
 
 === step === concept
-## Scoring one candidate value against the data
+## Hold the Data Fixed, Vary the Guess
 
-Pick a candidate value for p and ask: if that value were true, how probable would Mia's actual data, 12 heads out of 40 flips, be?
+<img src="www/lesson-diagrams/Maximum-Likelihood-from-the-Curve-Up/prob-vs-likelihood.svg" alt="Side by side comparison of probability with p fixed at 0.7 showing 11 bars summing to 1, versus likelihood with k fixed at 7 showing a smooth curve over candidate rates p peaking at 0.7" class="lesson-diagram">
 
-R has a built-in function for this calculation. `dbinom(k, n, p)` returns the probability of getting exactly k successes in n independent trials, each with success probability p. For Mia's coin, k = 12 heads out of n = 40 flips.
+With **probability**, you fix the true rate `p` (say `p = 0.7`) and ask how often each sprout count `k` from 0 to 10 appears. All 11 bars must add up to 1.
 
-Score three candidate values of p: 0.1, 0.3 and 0.6.
+In real data work, the tray already grew: you observed `k = 7`. Now flip the roles, hold 7 fixed, and score each candidate rate `p` by how plausible it makes that exact tray.
 
-```r
-# Score three candidate values of p against Mia's data: 12 heads in 40 flips
-k <- 12
-n <- 40
-candidates <- c(0.1, 0.3, 0.6)
-scores <- dbinom(k, n, candidates)
-names(scores) <- candidates
-round(scores, 6)
-#>      0.1      0.3      0.6 
-#> 0.000292 0.136574 0.000088 
-```
-
-If p were 0.1, getting 12 heads would have a probability of only 0.000292. If p were 0.6, that probability drops even further to 0.000088. At p = 0.3, the exact same outcome has probability 0.136574, hundreds of times higher than at 0.1 and well over a thousand times higher than at 0.6.
-
-So 0.3 explains Mia's 40 flips far better than 0.1 or 0.6 does. When you hold the observed data fixed and evaluate `dbinom(12, 40, p)` at a candidate value of p, that score is called the **likelihood** of p. Likelihood measures how probable the observed data would be if that candidate were true, not how probable the candidate itself is. A score of 0.136574 at p = 0.3 tells you the chance of observing 12 heads if p were 0.3; it does not mean there is a 0.136574 probability that p equals 0.3.
-
-=== step === widget
-## Plotting the score across every value of p
-
-Comparing three candidates showed that 0.3 beats 0.1 and 0.6 by a wide margin, and you do not have to stop at three. You can score candidate values of p across a whole range and inspect the full curve.
-
-Away from the peak, `dbinom()` returns tiny probabilities that are hard to compare on a single axis, as you saw at p = 0.1 and p = 0.6. Taking the logarithm of the likelihood turns those tiny values into ordinary numbers that plot cleanly. Because a larger positive number always has a larger logarithm, taking the log preserves the exact ranking of all candidates and never changes which value of p scores highest. That transformed score is the **log-likelihood**.
-
-This plot shows the log-likelihood across p from 0.02 to 0.60, shifted upward by a constant so the highest point sits at zero. Try switching between the point view and the line view; both trace the same curve.
-
-::widget chart-plotter {"data":[{"x":0.02,"y":-23.075},{"x":0.0332,"y":-17.379},{"x":0.0464,"y":-13.75},{"x":0.0595,"y":-11.137},{"x":0.0727,"y":-9.132},{"x":0.0859,"y":-7.534},{"x":0.0991,"y":-6.228},{"x":0.1123,"y":-5.142},{"x":0.1255,"y":-4.229},{"x":0.1386,"y":-3.455},{"x":0.1518,"y":-2.797},{"x":0.165,"y":-2.236},{"x":0.1782,"y":-1.759},{"x":0.1914,"y":-1.356},{"x":0.2045,"y":-1.017},{"x":0.2177,"y":-0.735},{"x":0.2309,"y":-0.505},{"x":0.2441,"y":-0.323},{"x":0.2573,"y":-0.185},{"x":0.2705,"y":-0.087},{"x":0.2836,"y":-0.026},{"x":0.2968,"y":-0.001},{"x":0.31,"y":-0.009},{"x":0.3232,"y":-0.05},{"x":0.3364,"y":-0.121},{"x":0.3495,"y":-0.221},{"x":0.3627,"y":-0.35},{"x":0.3759,"y":-0.507},{"x":0.3891,"y":-0.691},{"x":0.4023,"y":-0.902},{"x":0.4155,"y":-1.14},{"x":0.4286,"y":-1.404},{"x":0.4418,"y":-1.694},{"x":0.455,"y":-2.01},{"x":0.4682,"y":-2.353},{"x":0.4814,"y":-2.722},{"x":0.4945,"y":-3.119},{"x":0.5077,"y":-3.543},{"x":0.5209,"y":-3.996},{"x":0.5341,"y":-4.477},{"x":0.5473,"y":-4.988},{"x":0.5605,"y":-5.53},{"x":0.5736,"y":-6.103},{"x":0.5868,"y":-6.71},{"x":0.6,"y":-7.351}],"geoms":["point","line"],"x":"p","y":"log_likelihood"}
-
-The curve climbs from the left, reaches a single peak near p = 0.3, and drops off again on the right. Every candidate away from that peak, including 0.1 and 0.6, receives a lower log-likelihood than the values right around 0.3.
+That flipped scoring function is the **likelihood**, written `L(p)`. Because each point plugs a different `p` into the model, likelihood scores only compare guesses against each other and do not need to sum to 1.
 
 === step === quiz
-## Quick check: what a likelihood score means
+## What Changes in a Likelihood Curve?
 
-`dbinom(12, 40, 0.3)` gave a score of 0.136574.
+On the 10-seed tray where 7 seeds sprouted, the likelihood curve scores `p = 0.1` through `p = 0.9`. Why do those scores not have to add up to 1?
 
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- It is the probability that 0.3 is the true heads-probability of Mia's coin. ::no
-- It is the probability of seeing the data Mia actually has, 12 heads in 40 flips, worked out as if p were 0.3. ::ok Right. A likelihood score tells you how probable the observed data would be under a given candidate parameter value, not how probable that parameter value is.
-- It is one of several numbers that must add up to 1 as p ranges over every candidate value. ::no
-- It is how many more heads Mia's coin would show at p = 0.3 than at p = 0.1 or p = 0.6. ::no A likelihood score is the probability of the observed data assuming a candidate value of p. It does not give the probability of p itself, and likelihoods across different values of p do not have to sum to 1: the three candidates you tested summed to just over 0.13.
-
-=== step === concept
-## Finding the peak exactly: grid search and optimise()
-
-Reading a peak off a chart gets you close, but eyeballing "close to 0.3" does not pin down the number. In R, you can locate the peak numerically in two ways.
-
-First, use a grid search: evaluate the log-likelihood at every value of p from 0.01 to 0.99 in steps of 0.0005 (nearly 2,000 candidates) and keep the one with the highest score.
-
-```r
-# Find the value of p that maximizes the log-likelihood: grid search, then optimise()
-loglik <- function(p) k * log(p) + (n - k) * log(1 - p)
-
-p_grid <- seq(0.01, 0.99, by = 0.0005)
-p_hat_grid <- p_grid[which.max(loglik(p_grid))]
-p_hat_grid
-#> [1] 0.3
-
-p_hat_opt <- optimise(loglik, c(0.001, 0.999), maximum = TRUE)$maximum
-p_hat_opt
-#> [1] 0.2999945
-```
-
-`loglik(p)` keeps the part of the log-likelihood that depends on p, leaving out the constant term that does not change with p and never shifts the peak. `which.max()` returns the index of the largest score in the grid, and `p_grid[...]` pulls out the value of p at that index. Because 0.3 falls on this grid, the grid search lands on 0.3.
-
-The second method skips building a grid. `optimise()` searches continuously for the value of p that maximizes `loglik()`, evaluating candidates as it homes in on the top of the curve and stopping once its search interval is narrow enough. That is why it returns 0.2999945, within 0.0000055 of 0.3: a tiny numerical stopping gap, not a different peak.
-
-The curve, the grid search, and optimise() all point to 0.3. The parameter value that maximizes the likelihood of the observed data is called the **maximum likelihood estimate**, or MLE.
-
-=== step === concept
-## Why the maximum likelihood estimate works out to k over n
-
-Grid search and optimise() both converged on 0.3 by testing candidate values and keeping the best one. For this coin problem, you can skip searching altogether: write the log-likelihood as a function of p, use calculus to find where the curve stops climbing and starts falling, and solve for p directly.
-
-Written for a general k heads in n flips instead of Mia's specific counts, the log-likelihood (without the constant term) is:
-
-$$\ell(p) = k \log(p) + (n - k)\log(1 - p)$$
-
-At the top of this smooth curve, the slope flattens out to zero. Differentiate with respect to p and set the derivative to zero:
-
-$$\frac{d\ell}{dp} = \frac{k}{p} - \frac{n-k}{1-p} = 0$$
-
-Multiply both sides by p(1 - p) to clear the fractions, and the kp terms cancel out:
-
-$$k(1-p) = p(n-k) \quad\Rightarrow\quad k - kp = pn - pk \quad\Rightarrow\quad k = pn \quad\Rightarrow\quad \hat{p} = \frac{k}{n}$$
-
-The maximum likelihood estimate of the heads-probability is simply the proportion of flips that landed heads. For Mia's coin, that is 12 divided by 40. An equation you can plug data into directly, without running a numerical search, is called a **closed form**.
-
-```r
-# Check the closed-form shortcut against the slower optimise() result from before
-p_hat_formula <- k / n
-round(c(formula = p_hat_formula, optimise = p_hat_opt), 4)
-#> formula optimise 
-#>     0.3      0.3 
-```
-
-Both round to 0.3 because they target the same peak on the same curve. The closed form simply finds that peak analytically instead of searching for it numerically.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Each point evaluates the probability of observing 7 sprouts under a different candidate value of p, so the scores compare competing models rather than forming one probability distribution over k.", "no":"Look at which quantity stays fixed. A probability distribution varies k for one fixed p, whereas likelihood fixes k = 7 and plugs in different values of p."}
+- Because the model drops probabilities smaller than 0.01 automatically.
+- Because each score uses a different candidate value of `p` while holding `k = 7` fixed.
+- Because three seeds failed to sprout, leaving 0.30 unaccounted for.
+::hint Ask which quantity is already recorded from the tray (k = 7 sprouts) and which quantity you are testing across guesses (p).
+::hint Probabilities sum to 1 across all possible outcomes k under one fixed p. Likelihood varies p instead.
 
 === step === widget
-## Watching the curve as the sample grows
+## Score Nine Candidate Rates
 
-Every calculation so far used one sample: 40 flips and 12 heads. What happens to the log-likelihood curve if Mia flips more or fewer times while landing on the same 30% heads rate?
+For a count of 7 sprouts in 10 independent seeds, `dbinom(7, size = 10, prob = p)` computes the Binomial probability of seeing `7` sprouts if the true germination rate were `p`, giving the plausibility score `L(p)`.
 
-Use the slider to change the sample size while keeping the observed heads rate fixed at 30%. At 40 flips, the curve matches Mia's 12 heads in 40 flips; other settings show smaller or larger samples with that same proportion.
+Toggle between `bar` and `line` below, then click Run to draw the real chart in R. Watch how the heights trace a single-peaked curve cresting at `p = 0.7`, while `p = 0.1` and `0.2` sit almost flat on zero.
 
-::widget likelihood-curve {"model": "bern", "n": 40}
+::widget chart-plotter {"data":[{"x":0.1,"y":0.00001},{"x":0.2,"y":0.00079},{"x":0.3,"y":0.009},{"x":0.4,"y":0.04247},{"x":0.5,"y":0.11719},{"x":0.6,"y":0.21499},{"x":0.7,"y":0.26683},{"x":0.8,"y":0.20133},{"x":0.9,"y":0.0574}],"geoms":["bar","line"],"x":"p","y":"likelihood","code":{"bar":"ggplot(lik_df, aes(factor(p), likelihood)) +\n  geom_col(fill = \"#1f7a55\") +\n  labs(x = \"Candidate rate p\", y = \"L(p)\")","line":"ggplot(lik_df, aes(p, likelihood)) +\n  geom_line(linewidth = 1, color = \"#1f7a55\") +\n  geom_point(size = 2.5, color = \"#1f7a55\") +\n  labs(x = \"Candidate rate p\", y = \"L(p)\")"}}
 
-Drag the slider from 10 flips up to 320 and compare the peak's location with the curve's width.
-
-The peak stays fixed at 0.3 across every sample size, because the observed ratio of heads to flips is held at 30%, and the MLE equals that ratio.
-
-The width of the curve changes sharply. At 10 flips, the curve is wide and flat: many nearby values of p score almost as well as 0.3 because 10 flips leave plenty of room for other rates. At 320 flips, the curve is steep and narrow: values even slightly away from 0.3 score much worse because 320 flips rule them out. You can read that tighter precision in the standard error of the estimate, which measures how much the estimate would typically vary across repeated samples of that size: it drops from about 0.1449 at 10 flips to about 0.0256 at 320 flips.
-
-Holding the proportion at 0.3 leaves the estimate unchanged, while adding more flips narrows the curve to a tighter range of plausible values around 0.3.
+The bar at `p = 0.7` towers over the rest at `0.26683` (`p = 0.1` scores just `0.00001`, too tiny to show on this scale). The candidate value sitting at the peak of the curve is the **maximum likelihood estimate**, or **MLE**.
 
 === step === quiz
-## Quick check: does the estimate move, or just the curve?
+## Locate the Peak on a Fresh Tray
 
-A different coin is flipped 80 times and lands heads 24 times, the same 30% rate as Mia's 40-flip coin.
+A second tray of 10 chili seeds produces **4 sprouts** and 6 misses. Without computing a single formula, slide to the germination rate `p` where the likelihood curve peaks.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Its maximum likelihood estimate is higher than 0.3, because 24 heads is a bigger number than Mia's 12. ::no
-- Its maximum likelihood estimate is still 0.3, and its log-likelihood curve is sharper than Mia's, because 80 flips pin the rate down more tightly than 40 flips do. ::ok Right. The ratio sets the estimate: 24 over 80 is 0.3, the same as 12 over 40. At the same observed rate, a larger sample size does not move the peak, but it does make the curve sharper.
-- Its maximum likelihood estimate is still 0.3, but its log-likelihood curve is flatter than Mia's, because more flips means more different ways the 24 heads could have come up. ::no
-- Its maximum likelihood estimate is lower than 0.3, because more flips give the coin more chances to miss the rate by accident. ::no The estimate depends only on the ratio of heads to flips, 24 over 80 here, which is 0.3. For the peak's location, raw counts like 24 and 12, or 80 and 40, matter only through that ratio; for the curve's width, more flips at the same rate make the peak sharper and rule out nearby values more strongly.
+::slider-guess {"gate":true, "min":0, "max":1, "step":0.05, "start":0.7, "answer":0.4, "tol":0.05, "label":"Estimated peak p for 4 sprouts out of 10:", "unit":"", "ok":"Spot on. At p = 0.4, dbinom(4, 10, 0.4) reaches 0.2508, higher than 0.3 (0.2001) or 0.5 (0.2051).", "no":"Think about the observed sprout fraction on this tray: 4 out of 10. Move the slider right onto that proportion."}
+::hint Compare the candidate rate directly against 4 sprouts out of 10 seeds.
+::hint On a simple binomial tray, the most plausible rate matches the fraction that actually sprouted.
+
+=== step === concept
+## Search a Fine Grid with R
+
+Eyeballing nine bars only checks tenths. On real data, you evaluate a fine grid of candidate rates and ask R which slot holds the biggest score. Passing the vector `prob = p_grid` evaluates all 99 candidate rates in one call.
+
+```r
+# Score 99 candidate rates for 7 sprouts out of 10 seeds
+p_grid <- seq(0.01, 0.99, by = 0.01)
+lik <- dbinom(7, size = 10, prob = p_grid)
+best_idx <- which.max(lik)
+c(best_p = p_grid[best_idx], peak_lik = lik[best_idx])
+#>    best_p  peak_lik
+#> 0.7000000 0.2668279
+```
+
+`which.max(lik)` returns the **position** (`70`, the 70th entry in `p_grid`), not the rate itself. Indexing `p_grid[best_idx]` pulls out `0.7` (matching `7 / 10`), and `peak_lik` prints `0.2668279`, the exact same peak height shown on the nine-bar chart.
+
+Checking the curve even when `7 / 10` gives `0.7` directly confirms the method works on a simple case, preparing you for models with no direct formula shortcut.
+
+=== step === concept
+## Multiply Row by Row on Real Data
+
+So far we worked with the summary count (`7` sprouts in `10` seeds). Most real spreadsheets store one row per seed: `1` for sprouted, `0` for bare.
+
+When seeds are independent (one seed does not affect another), you multiply each row's probability together: `p` for a sprout and `1 - p` for a miss. For three seeds (`1, 1, 0`) at `p = 0.7`, that gives `0.7 * 0.7 * 0.3 = 0.147`.
+
+Setting `size = 1` scores each single row on its own, and `prod()` multiplies all 10 scores together:
+
+```r
+# Score 10 individual seed rows and multiply them together
+tray <- c(1, 1, 0, 1, 1, 0, 1, 1, 0, 1)
+row_scores <- dbinom(tray, size = 1, prob = 0.7)
+row_scores
+#>  [1] 0.7 0.7 0.3 0.7 0.7 0.3 0.7 0.7 0.3 0.7
+prod(row_scores)
+#> [1] 0.002223566
+```
+
+Multiplying those 10 row probabilities gives `0.002223566`, the chance of seeing this exact ordered sequence of 7 sprouts and 3 misses at `p = 0.7`. It looks much smaller than the summary score `0.2668279` because order matters here; next, check how the two compare across candidate rates.
+
+=== step === concept
+## Why Row Products Match Summary Counts
+
+Compare the summary count score against multiplying all 10 rows at `p = 0.7`:
+
+```r
+# Compare summary count likelihood with the 10-row product
+tray <- c(1, 1, 0, 1, 1, 0, 1, 1, 0, 1)
+summary_lik <- dbinom(7, size = 10, prob = 0.7)
+row_lik <- prod(dbinom(tray, size = 1, prob = 0.7))
+c(summary = summary_lik, row_prod = row_lik, ratio = summary_lik / row_lik)
+#>      summary     row_prod        ratio
+#> 2.668279e-01 2.223566e-03 1.200000e+02
+```
+
+In scientific notation, `e-01` shifts the decimal one place left (`summary = 0.2668`), `e-03` shifts three places left (`row_prod = 0.00222`), and `1.200000e+02` is `120`.
+
+That `120` is the number of ways to arrange 7 sprouts in 10 slots. Multiplying every candidate score by the same constant `120` stretches the curve upward without moving its peak, so both versions peak at `0.7`.
+
+Now picture a full-season greenhouse batch: 1,500 individual seed rows, with 1,020 sprouts (`0.68`).
+
+=== step === quiz
+## Predict What R Prints for 1,500 Seeds
+
+Suppose you store the full-season batch in `lot` (`1,020` ones and `480` zeros) and run `prod()` directly on the true proportion `0.68`.
+
+::predict {"correct":3, "gate":true, "code":"lot <- rep(c(1, 0), times = c(1020, 480))\nprod(dbinom(lot, size = 1, prob = 0.68))", "ok":"Exactly right. Multiplying 1,500 numbers below 1 shrinks past the smallest positive number R can store, rounding the product straight to 0. That failure is floating-point underflow.", "no":"Remember what happens when you multiply 1,500 fractions smaller than 1. Even at the true rate 0.68, the raw product becomes unimaginably tiny for standard computer arithmetic."}
+- `0.68`
+- `0.0225`
+- `0`
+- `-940.3`
+::hint Each seed contributes either 0.68 or 0.32 to the product, repeated 1,500 times.
+::hint Standard floating-point numbers cannot store positive values smaller than roughly 2e-308.
+
+=== step === concept
+## Log Turns Multiplication into Addition
+
+Start with the three-seed example (`1, 1, 0`) at `p = 0.7`. Check the natural logarithm directly: `log(0.7 * 0.7 * 0.3)` gives `-1.917`, and `log(0.7) + log(0.7) + log(0.3)` gives the exact same `-1.917`.
+
+That works because of the rule `log(a * b) = log(a) + log(b)`: multiplication becomes addition, which sidesteps **floating-point underflow**.
+
+<img src="www/lesson-diagrams/Maximum-Likelihood-from-the-Curve-Up/lik-vs-loglik.svg" alt="Stacked charts showing raw likelihood and log-likelihood for 7 sprouts out of 10 seeds sharing a vertical dashed line through both peaks at p = 0.7" class="lesson-diagram">
+
+Because `log(x)` strictly rises as its input `x` grows, bigger scores stay bigger (`0.2668 > 0.2150` stays `-1.32 > -1.54`), keeping the **log-likelihood** peak at the exact same `p = 0.7`. Every score here is negative because each probability lies below `1` (and `log(1) = 0`).
+
+=== step === concept
+## Run Log-Likelihood on 1,500 Seeds
+
+Pass `log = TRUE` *inside* `dbinom()` rather than calling `log(prod(...))` afterward. Inside `dbinom()`, R computes each row's log-probability directly before tiny products can round down to `0` and trigger `log(0)`.
+
+```r
+# Compare raw products and log-likelihood sums on 1,500 seed rows
+lot <- rep(c(1, 0), times = c(1020, 480))
+c(
+  raw_50 = prod(dbinom(lot, size = 1, prob = 0.50)),
+  raw_68 = prod(dbinom(lot, size = 1, prob = 0.68)),
+  raw_85 = prod(dbinom(lot, size = 1, prob = 0.85))
+)
+#> raw_50 raw_68 raw_85
+#>      0      0      0
+c(
+  log_50 = sum(dbinom(lot, size = 1, prob = 0.50, log = TRUE)),
+  log_68 = sum(dbinom(lot, size = 1, prob = 0.68, log = TRUE)),
+  log_85 = sum(dbinom(lot, size = 1, prob = 0.85, log = TRUE))
+)
+#>     log_50     log_68     log_85
+#> -1039.7208  -940.3042 -1076.3869
+```
+
+Every raw product collapses to `0`, giving no way to tell the three guesses apart.
+
+On the log scale, `p = 0.68` sits highest at `-940.3042` (least negative). Both `p = 0.50` (`-1039.7208`) and `p = 0.85` (`-1076.3869`) fall much lower, marking them as far weaker explanations of 1,020 sprouts in 1,500 seeds.
+
+=== step === quiz
+## What Changes on the Log Scale?
+
+When you switch from raw row-by-row likelihood `prod(dbinom(lot, 1, p))` to log-likelihood `sum(dbinom(lot, 1, p, log = TRUE))`, which statements are true?
+
+::multi-select {"correct":[1,2,3], "gate":true, "ok":"Nailed it. Taking logs turns products into sums, keeps large-batch scores finite, and leaves the peak at the exact same p. Because probabilities are at most 1, their logs are negative or zero.", "no":"Check each option against the stacked diagram and the 1,500-seed output: did the peak move, and were the log-likelihood numbers positive or negative?"}
+- Multiplying row probabilities turns into adding log probabilities.
+- The peak stays at the exact same candidate rate `p`.
+- Scores stay non-zero and usable (instead of collapsing to 0) even across 1,500 seed rows.
+- The peak shifts slightly toward `0.50`.
+- Every log-likelihood score becomes positive.
+::hint Think about the order of scores: since log() strictly rises as its input rises, does it move which candidate p scores highest?
+::hint Remember that `log(p)` for any probability between 0 and 1 is negative.
+
+=== step === concept
+## Let R Climb Straight to the Peak
+
+A `0.01` grid rounds your answer to two decimal places. To zoom straight onto the peak without building a giant vector, hand your log-likelihood function to `optimize()`.
+
+```r
+# Maximize the 1,500-seed log-likelihood with optimize()
+lot <- rep(c(1, 0), times = c(1020, 480))
+log_lik <- function(p) {
+  sum(dbinom(lot, size = 1, prob = p, log = TRUE))
+}
+optimize(log_lik, interval = c(0.001, 0.999), maximum = TRUE)
+#> $maximum
+#> [1] 0.6800075
+#>
+#> $objective
+#> [1] -940.3042
+```
+
+Three details matter here:
+
+- `interval = c(0.001, 0.999)` keeps `p` strictly inside `(0, 1)`, avoiding `log(0)` at `p = 0` on the `1,020` sprouts and at `p = 1` (where `1 - p = 0`) on the `480` non-sprouts.
+- `maximum = TRUE` is mandatory because `optimize()` searches for a **minimum** by default.
+- `$maximum` gives the MLE (`0.6800075`), matching `1020 / 1500 = 0.68` within default stopping tolerance; `$objective` is the peak log-likelihood (`-940.3042`).
+
+=== step === quiz
+## Put the MLE Workflow in Order
+
+Arrange these four actions from first to last to find a maximum likelihood estimate in R.
+
+::reorder {"gate":true, "prompt":"Drag each card into the right order (first to last):", "ok":"Clean workflow. Start with the observed data, wrap the log-likelihood as a function of p, search or maximize over valid candidates, then read the winning parameter at the peak.", "no":"Think about dependencies: you need the observed data before scoring any candidate p, and you need the log-likelihood function before calling optimize()."}
+- Hold the observed data vector fixed (for example, `lot`).
+- Define a log-likelihood function that takes a candidate `p` and returns a summed log score.
+- Pass that function to `optimize(..., maximum = TRUE)` over a valid interval.
+- Read `$maximum` as your estimated parameter value at the peak.
+::hint Which item has to exist before you can score a single candidate value of `p`?
+::hint `$maximum` only exists after the search finishes running.
+
+=== step === concept
+## Grid Search vs. optimize()
+
+In practice, you often use both tools together: sketch a coarse grid first to confirm the curve has one clean peak, then run `optimize()` to pinpoint it.
+
+| Trait | Grid search + `which.max()` | `optimize(..., maximum = TRUE)` |
+|---|---|---|
+| Best for | Plotting the whole curve and spotting weird shapes | Getting a sharp peak fast in one parameter |
+| Precision | Limited to your grid spacing (for example, `0.01`) | High precision inside your search interval |
+| Watch-out | Large, dense grids do extra wasted evaluations | Minimizes by default if you omit `maximum = TRUE` |
 
 === step === tryit
-## Your turn: a new coin, a new estimate
+## Estimate the Basil Germination Rate
 
-A second coin is flipped 50 times and lands heads 9 times. Compute its maximum likelihood estimate using the closed-form formula, then compare it with optimise() on the same data.
+A greenhouse test tray of **200 basil seeds** produces **154 sprouts** and 46 misses, stored in `basil`.
+
+Define a log-likelihood function `log_lik(p)` using `dbinom()` with `log = TRUE`, then call `optimize()` over `c(0.001, 0.999)` with `maximum = TRUE` to find the MLE.
 
 ```r
-# A second coin: 9 heads in 50 flips
-k2 <- 9
-n2 <- 50
-loglik2 <- function(p) k2 * log(p) + (n2 - k2) * log(1 - p)
+# Basil germination test: 154 sprouts out of 200 seeds
+basil <- rep(c(1, 0), times = c(154, 46))
 
-# Fill in the one-line closed-form estimate: heads divided by flips
+# Define log_lik(p) and pass it to optimize() with maximum = TRUE
 
-
-# optimise() is already here, to check your answer against
-p_hat2_opt <- optimise(loglik2, c(0.001, 0.999), maximum = TRUE)$maximum
-p_hat2_opt
-#> [1] 0.1800051
 ```
-::check {"regex": "p_hat2_formula\\s*<-\\s*k2\\s*/\\s*n2", "gate": true, "difficulty": "intermediate", "ok": "Right: dividing heads by flips gives 0.18 directly, matching the numerical search from optimise() on the same data.", "no": "Use the closed-form formula for a heads-probability, heads divided by flips. Write p_hat2_formula <- k2 / n2."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![ \\t]*>[ \\t])(?![\\s\\S]*\\n[ \\t]*>[ \\t])(?=[\\s\\S]*(?<!#[^\\n]*)(?:\\bfunction\\s*[(]|\\\\\\s*[(]))(?=(?=[\\s\\S]*(?<!#[^\\n]*)\\bsum\\s*[(])[\\s\\S]*(?<!#[^\\n]*)\\bdbinom\\s*[(](?![^)#]*\\bsize\\s*=\\s*(?!1(?![.\\d]))\\d)(?![^)#]*\\bbasil\\s*,\\s*(?!1(?![.\\d]))\\d)(?=[^)#]*\\bbasil\\b)[^)#]*\\blog\\s*=\\s*T(?:RUE)?\\b|[\\s\\S]*(?<!#[^\\n]*)\\bdbinom\\s*[(](?:(?=[^)#]*\\b154\\b)(?=[^)#]*\\b200\\b)[^)#]*\\blog\\s*=\\s*T(?:RUE)?\\b|(?=(?:[^()#]*[(][^()#]*[)])*[^()#]*\\bsum\\s*[(]\\s*basil\\s*[)])(?=(?:[^()#]*[(][^()#]*[)])*[^()#]*\\b(?:200|length\\s*[(]\\s*basil\\s*[)]))(?:[^()#]*[(][^()#]*[)])*[^()#]*\\blog\\s*=\\s*T(?:RUE)?\\b))(?=[\\s\\S]*(?<!#[^\\n]*)\\boptimi[sz]e\\s*[(][^()#]*(?:[(][^()#]*(?:[(][^()#]*(?:[(][^()#]*[)][^()#]*)*[)][^()#]*)*[)][^()#]*)*\\bmaximum\\s*=\\s*T(?:RUE)?\\b)", "gate":true, "ok":"Well done. optimize() returns $maximum around 0.7700074, matching 154 / 200 = 0.77.", "no":"Make sure your code defines a function(p) using sum(dbinom(basil, size = 1, prob = p, log = TRUE)) (or the summary count dbinom(154, 200, p, log = TRUE)) and calls optimize() with maximum = TRUE."}
+::hint Wrap `sum(dbinom(basil, size = 1, prob = p, log = TRUE))` inside `log_lik <- function(p) { ... }`.
+::hint Remember to pass `interval = c(0.001, 0.999)` and `maximum = TRUE` to `optimize()`.
 ::solution
 ```r
-# Fill in the closed form, then check it against optimise()
-p_hat2_formula <- k2 / n2
-p_hat2_opt <- optimise(loglik2, c(0.001, 0.999), maximum = TRUE)$maximum
-round(c(formula = p_hat2_formula, optimise = p_hat2_opt), 4)
-#> formula optimise 
-#>    0.18    0.18 
+# Complete MLE solution for 154 sprouts out of 200 basil seeds
+basil <- rep(c(1, 0), times = c(154, 46))
+log_lik <- function(p) {
+  sum(dbinom(basil, size = 1, prob = p, log = TRUE))
+}
+optimize(log_lik, interval = c(0.001, 0.999), maximum = TRUE)
 ```
 
-Both methods give 0.18. The closed form finds the peak in a single division, and optimise() lands on the same peak numerically.
-
 === step === concept
-::prose-only the sources are text, not a visual
 ## References
 
-- Fisher, R. A. (1922). "On the Mathematical Foundations of Theoretical Statistics." *Philosophical Transactions of the Royal Society A*, 222, 309-368. The original paper naming and developing the method of maximum likelihood.
-- Casella, G. and Berger, R. L. *Statistical Inference* (2nd ed., Duxbury/Cengage). The chapter on point estimation, covering the likelihood function and its maximum.
-- [Wasserman, L., *All of Statistics* (Springer, 2004), the chapter on point estimation and the maximum likelihood estimator](https://doi.org/10.1007/978-0-387-21736-9)
-- Pawitan, Y. (2001). *In All Likelihood: Statistical Modelling and Inference Using Likelihood*. Oxford University Press. Treats the likelihood function itself as the primary object of statistical inference.
-- [Wikipedia, "Likelihood function"](https://en.wikipedia.org/wiki/Likelihood_function), the general definition of the likelihood and its role in maximum likelihood estimation.
-- [R Core Team, documentation for `optimise()` (stats package)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/optimize.html), the one-dimensional optimiser used to find the maximum without a grid.
+::prose-only the sources are text, not a visual
+
+- [R stats::Binomial documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Binomial.html) - usage of `dbinom()` and the `log = TRUE` argument.
+- [R stats::optimize documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/optimize.html) - one-dimensional optimization and `maximum = TRUE`.
+- [R base::which.max documentation](https://stat.ethz.ch/R-manual/R-devel/library/base/html/which.min.html) - locating the index of a maximum on a candidate grid.
+- [Wikipedia: Maximum likelihood estimation](https://en.wikipedia.org/wiki/Maximum_likelihood_estimation) - overview of likelihood, log-likelihood, and parameter estimation.
 
 === step === complete
-## What you can do with any likelihood curve now
+## You Can Read and Locate an MLE
 
-Mia's coin gave an estimate of 0.3, and the second coin, with 9 heads in 50 flips, gave 0.18. Both came from the same principle: score candidate parameter values by how probable they make the observed data, and pick the value with the highest score.
+You can now flip from probability to likelihood by holding observed data fixed and scoring competing parameter values against it. You also know why real datasets move to log-likelihood so products become sums without floating-point underflow or a shifted peak.
 
-Reading the log-likelihood curve by eye got you close to that peak, and three methods pinned it down. A grid search scored candidates along a fine grid and kept the best one. optimise() searched for the same peak directly without building a grid. For a heads-probability, calculus gave a closed-form shortcut, k divided by n, that lands on the same peak without running any search at all.
-
-Next, you will estimate a parameter a different way, by matching the sample's mean to a distribution's mean instead of maximizing a likelihood, and compare what that shortcut gets right with what maximum likelihood still does better.
+Finally, you can locate that peak in R on a grid with `which.max()` and pinpoint it directly with `optimize(..., maximum = TRUE)`.
