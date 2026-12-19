@@ -1,199 +1,295 @@
 ---
 title: "Confidence Intervals and P-Values Lesson 1: Interpreting Confidence Intervals"
-catalog_blurb: "What the 95% on a confidence interval actually promises, and what it does not."
-description: "A 95% confidence interval is not a 95% chance the truth is inside it. See what the 95% really promises, and check it with a coverage simulation you run."
-keywords: "confidence interval, coverage, coverage probability, interval estimation, standard error, sampling distribution, z interval, t interval, bootstrap, confidence band, prediction band, R"
-post_type: "LESSON"
-curriculum_id: "4.30.1"
+description: "Learn what a 95% confidence interval promises: the long-run capture rate of the recipe across repeated samples, not a probability for one fixed interval or a range for individual observations."
+keywords: "confidence interval interpretation, 95% confidence interval, confidence interval coverage, frequentist confidence interval, t interval in R, t.test"
+catalog_blurb: "Read a 95% confidence interval without the two classic traps"
+mathjax: false
 webr: true
-mathjax: true
-lesson_access: "free"
+curriculum_id: "4.30.1"
+post_type: "LESSON"
 course_id: "res-inference"
 course_title: "Confidence Intervals and P-Values"
 course_lesson: "1"
-course_total: "6"
+course_total: "7"
 course_landing: "Confidence-Intervals-and-P-Values-Course.html"
-course_next: "What-a-P-Value-Is-and-Is-Not.html"
 course_prev: ""
+course_next: "What-a-P-Value-Is-and-Is-Not.html"
+lesson_access: "free"
+target_minutes: "6"
 ---
 
 === step === cover
 ## Interpreting Confidence Intervals
 
-Today let's understand what a 95% confidence interval actually promises, using an example where, for once, you get to know the real answer and check the promise against it.
+<img src="www/lesson-scenes/What-a-Confidence-Interval-Promises.svg" alt="Kraft earbud packaging box, emerald wireless charging case holding two earbuds, and upright battery charge meter" class="lesson-scene-img">
 
-Picture a help desk's ticket queue. Tickets never arrive on a tidy schedule, so what the team tracks is the gap, in minutes, between one ticket landing and the next. In real life you would never know this gap's true mean across every ticket that could ever arrive, and not knowing it is exactly why anyone builds a confidence interval in the first place. But to check whether a confidence interval's 95% label is honest, this lesson needs to know the real answer up front. So every ticket gap here is simulated from a population whose true mean is fixed at 1 minute, with most gaps short and a few running long: a skewed shape called an Exponential distribution, the same shape real waiting times and incomes often take.
+You test **20 pairs** of wireless earbuds from a new factory batch. Your lab report prints a 95% confidence interval for the batch's average battery life: `30.21 to 34.09 hours`.
 
-Draw a small sample of 5 of those simulated gaps, and build the usual 95% confidence interval for the mean gap from that one sample. Now do that 60 times over, 60 fresh samples of 5 gaps each, 60 intervals. If the "95%" on the label means what it says, only about 3 of those 60 should miss the true mean of 1.
+That label invites two tempting readings:
 
-Here is what 60 of them actually look like.
+- "About 95% of individual earbuds last between `30.21` and `34.09` hours."
+- "There is a 95% chance the true batch average sits inside `30.21 to 34.09`."
 
-::widget ci-coverage {"method":"z","parent":"skew","n":5}
-
-50 of those 60 touch the true mean of 1. 10 miss it outright, and every interval was built the exact same honest way, with the exact same 95% formula. So what happened to the other 10? That is exactly what this lesson is about.
+Neither reading is what **95%** promises. Start with the 20 test scores to see what the interval actually measures.
 
 === step === concept
-## Building one confidence interval from one sample
+## Meet the 20 Earbud Tests
 
-Before asking what the 95% means, build one confidence interval the usual way, so there's something concrete to ask the question about.
-
-Draw a single sample of 20 of the help desk's ticket gaps and press Run.
+First inspect the 20 battery-life tests (hours), then reproduce `30.21 to 34.09` with `t.test()`.
 
 ```r
-# Draw one sample of 20 help-desk ticket gaps and build its 95% interval
-set.seed(2026)
-ticket_gaps <- rexp(20, rate = 1)
-
-xbar <- mean(ticket_gaps)
-se   <- sd(ticket_gaps) / sqrt(20)
-ci   <- xbar + c(-1, 1) * 1.96 * se
-
-round(c(xbar = xbar, se = se, lower = ci[1], upper = ci[2]), 4)
-#>   xbar     se  lower  upper 
-#> 1.6477 0.4039 0.8560 2.4394 
+# Summarize 20 earbud tests and reproduce the report's 95% interval
+earbuds <- c(28.1, 30.4, 37.2, 35.8, 23.5, 36.3, 26.8, 34.2, 27.9, 35.1,
+             32.4, 28.4, 32.7, 30.0, 37.0, 30.3, 35.4, 39.6, 30.3, 31.6)
+length(earbuds)
+#> [1] 20
+mean(earbuds)
+#> [1] 32.15
+sd(earbuds)
+#> [1] 4.140366
+range(earbuds)
+#> [1] 23.5 39.6
+t.test(earbuds)$conf.int
+#> [1] 30.21225 34.08775
+#> attr(,"conf.level")
+#> [1] 0.95
 ```
 
-Four numbers came out of that, and each one has a name.
+Our sample size is `n = 20` pairs, averaging `32.15` hours with sample standard deviation (`sd`) `4.14` hours. Single pairs span `23.5` to `39.6` hours (`16.1` wide).
 
-`xbar`, the sample mean, is the average of these particular 20 ticket gaps: 1.6477 minutes. It's one estimate of the true mean, built from just one sample, so it won't land exactly on the truth.
-
-`se`, the standard error, is how much that sample mean would move around if you kept drawing fresh samples of 20 gaps and recomputing the mean each time: 0.4039 here, the sample's own spread shrunk down by the size of the sample.
-
-The recipe behind a 95% confidence interval is simple: take the sample mean, then add and subtract a margin of error built from the standard error.
-
-\[\bar{x} \pm 1.96 \times SE\]
-
-The 1.96 comes from the normal distribution: it's the cutoff that leaves 2.5% in each tail, 95% in the middle. Multiplied by SE, it gives the margin of error, and the interval's two ends, 0.856 and 2.4394, are exactly xbar minus and plus that one margin: 2.4394 minus 1.6477 is 0.7917, the same margin on both sides.
-
-As it happens, this particular interval does contain the true mean of 1. Worth noticing, because what that "95%" on the label actually buys you turns out to be narrower than it sounds.
-
-=== step === concept
-::prose-only the reasoning works directly off the interval's two endpoints already printed above; no new visual needed
-## The misreading almost everyone starts with
-
-Look at that interval again: 0.856 to 2.4394. It would be natural to say "there's a 95% probability the true mean falls inside this interval." Nearly everyone says exactly that the first time. But it isn't right, and seeing why matters more than memorising the fix.
-
-Once xbar and se are computed from the sample of 20 gaps, the two endpoints of the interval, 0.856 and 2.4394, are fixed numbers. They don't move. The true mean, whatever it actually is, is also a fixed number, and it was fixed before anyone drew a single sample. So the true mean either sits between 0.856 and 2.4394, or it does not. There's no dice roll left to describe. A probability describes something that can still come out one way or another, and nothing about this interval is still undecided.
-
-[KEY INSIGHT]
-The 95% is not a property of this one interval. It is a property of the procedure that built it: draw a sample, compute xbar and se, add and subtract 1.96 times se. Run that procedure many times, on many fresh samples, and about 95% of the intervals it produces will contain the true mean. This interval is one outcome of that procedure, already decided, with no probability left to attach to it.
-
-So the honest sentence does not describe this one interval at all. It describes what happens across many repeats of the whole recipe, sampling included. That's exactly the sentence the 60 ticket-gap intervals were built to test, and the 50-of-60 count is the proof of it.
+Calling `t.test(earbuds)$conf.int` returns the **95% confidence interval** endpoints: `30.21 to 34.09` hours (`3.88` wide), estimating the unknown batch mean.
 
 === step === quiz
-## Quick check: which sentence about the interval is defensible
+## Predict How Many Earbuds Fit Inside
 
-Three sentences, all about the same interval from a moment ago, 0.856 to 2.4394. Only one of them says what the 95% actually promises.
+Those `20` earbuds average `32.15` hours and run from `23.5` to `39.6` hours (`sd = 4.14`). The 95% interval for the batch mean is `30.21 to 34.09` hours.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "beginner"}
-- There is a 95% probability that the true mean ticket gap lies inside this particular interval, 0.856 to 2.4394. ::no Not quite. Once the interval's two endpoints are computed from the sample, they are fixed numbers, and the true mean is a fixed number too, so there is no probability left to attach to this one interval.
-- 95% of the ticket gaps in the sample of 20 fall inside this interval. ::no Not quite. This reading confuses the interval for the mean with the spread of the raw ticket gaps themselves, and the other common reading, that there is a 95% probability the truth lies in this one interval, is wrong too: once the interval is computed, its endpoints and the true mean are both fixed numbers, so there is no probability left to attach to it. The 95% belongs to the sampling-and-building procedure, run many times, not to this single result.
-- If the sampling and interval-building were repeated many times, about 95% of the resulting intervals would contain the true mean. ::ok Right. The interval on the page is one outcome of a procedure. Run that procedure, drawing a fresh sample and building the interval the same way, many times over, and about 95% of the resulting intervals contain the true mean. That's exactly what the 60 intervals at the start of this lesson showed: 50 of 60 touching the true value.
+Below, `&` checks both bounds for each earbud at once, returning `TRUE` or `FALSE`. Then `sum()` counts `TRUE` as `1` and `FALSE` as `0`, giving the count inside.
 
-=== step === widget
-## Switching the method and the population
-
-The same 60 samples from the start of this lesson can be run back through a different interval recipe, or through a different population, without redrawing anything. Switching either one isolates exactly what's responsible for the shortfall.
-
-::widget ci-coverage {"method":"z","parent":"skew","n":5}
-
-Switch the top toggle from the z interval to the bootstrap, keeping the skewed population and n = 5. The count drops to 48 of 60, no better than the z recipe's 50. Two different recipes, one built on the normal approximation, one built on resampling, and neither keeps its 95% promise on this population at this sample size.
-
-Now switch the population toggle to the bell-shaped control instead, still at n = 5. Watch the count climb back up toward 60. On a population that actually looks like what the z formula assumes, the formula keeps its promise even at this small a sample size. The failure was never about a small sample on its own. It was about a small sample from a population whose shape the formula didn't expect.
-
-Push the sample-size slider up with the skewed population selected again, and the shortfall shrinks without fully closing, climbing back toward 95% as n grows but never quite arriving within the 60 draws shown here. Press Run on the code beneath this widget to get exact numbers instead of a visual impression.
+::predict {"correct":2, "gate":true, "code":"sum(earbuds >= 30.21 & earbuds <= 34.09)", "ok":"Right! Only 6 of 20 earbuds (30%) land inside 30.21 to 34.09. That narrow 3.88-hour band tracks the batch average, not individual pairs.", "no":"Compare the widths: individual earbuds span 23.5 to 39.6 hours (16.1 wide), while 30.21 to 34.09 is only 3.88 hours wide."}
+- 19 of 20 (95%)
+- 6 of 20 (30%)
+- 15 of 20 (75%)
+::hint Compare the interval width (3.88 hours) against the full earbud range (23.5 to 39.6 hours).
+::hint Most of the 20 pairs sit below 30.21 or above 34.09 hours.
 
 === step === concept
-::prose-only reading back the exact numbers the runnable code above already printed, instead of a new visual
-## Quantifying the shortfall: running the check ten thousand times
+## Trap 1: Batch Average vs Individual Earbuds
 
-60 samples is enough to see that something is wrong, but not enough to put a confident number on how wrong. The code you just ran repeats the same check 10,000 times instead of 60, for the z recipe and for a t recipe, at five different sample sizes. The t recipe uses the same formula as z, but with a cutoff slightly wider than 1.96, to pay for estimating the standard error from the sample itself rather than knowing it in advance.
+That `6 of 20` count breaks **Trap 1**. A confidence interval for the mean never promises to hold 95% of single earbuds.
 
-On the skewed ticket-gap population, here's what came back for the z recipe: 80.9% coverage at n = 5, 87.1% at n = 10, 90.3% at n = 20, 92.4% at n = 40, and 93.6% at n = 80, climbing steadily but never touching the 95% on the label, even at the largest sample size tested.
+<img src="www/lesson-diagrams/What-a-Confidence-Interval-Promises/mean-ci-vs-data-spread.svg" alt="Dot strip of 20 earbud battery tests comparing the narrow 95 percent confidence interval for the batch mean (30.21 to 34.09 hours) against the wide middle 95 percent spread of individual earbuds (23.87 to 40.43 hours)" class="lesson-diagram">
 
-The t recipe does a little better at every size: 88.4%, 90.6%, 91.8%, 93.2% and 93.6%, at those same five sample sizes. By n = 80 it has caught up with z exactly, because its cutoff has, by then, nearly closed in on 1.96 itself.
+- Emerald bracket (`30.21 to 34.09` hours, width `3.88`): 95% interval for the batch mean.
+- Amber bracket (`mean +/- 2 * sd`, `23.87 to 40.43` hours, width `16.56`): for bell-shaped data, roughly 95% of single values sit within 2 standard deviations of the mean.
 
-Run the same ten-thousand-repetition check on a bell-shaped population instead, and the t recipe sits at 94.8%, 95.1% and 95.2% for n = 5, 10 and 20, not climbing toward 95% but already there, from the smallest sample size shown.
+```r
+# Compare counts inside the mean CI vs the individual earbud spread
+earbuds <- c(28.1, 30.4, 37.2, 35.8, 23.5, 36.3, 26.8, 34.2, 27.9, 35.1,
+             32.4, 28.4, 32.7, 30.0, 37.0, 30.3, 35.4, 39.6, 30.3, 31.6)
+ci <- t.test(earbuds)$conf.int
+sum(earbuds >= ci[1] & earbuds <= ci[2])
+#> [1] 6
+round(mean(earbuds) + c(-2, 2) * sd(earbuds), 2)
+#> [1] 23.87 40.43
+```
 
-[KEY INSIGHT]
-The gap belongs to the population's skew, not to the sample size by itself. A small sample from a bell-shaped population is no problem for this formula. A small sample from a skewed population is, and growing the sample only closes the gap slowly.
+Here `ci[1]` is the lower bound (`30.21`) and `ci[2]` is the upper bound (`34.09`). R confirms `6` earbuds inside the emerald bracket, while the amber spread spans `23.87 to 40.43`.
+
+=== step === concept
+## Why the Mean Interval Is Narrower
+
+Why is the emerald bracket only `3.88` hours wide when single earbuds span `16.1` hours? Test a tiny pair first.
+
+One earbud at `27` hours and another at `37` hours average `32` hours because highs and lows partially cancel inside an average. So a 20-pair average wobbles less than one earbud.
+
+That smaller wobble is the **standard error** (`SE = sd / sqrt(n)`), built with our sample size `n = 20`.
+
+- `1.96` is the bell-curve 95% cutoff when the true batch spread is known.
+- To leave 95% in the middle, we put 2.5% in each tail (`1 - 0.025 = 0.975`).
+- Calling `qt(0.975, df = n - 1)` returns that slightly wider **t cutoff** (`2.09` at `df = 19` degrees of freedom) to account for estimating spread from `20` earbuds, shrinking toward `1.96` as `n` grows.
+
+```r
+# Build the 95% t interval by hand from SE and the t cutoff
+earbuds <- c(28.1, 30.4, 37.2, 35.8, 23.5, 36.3, 26.8, 34.2, 27.9, 35.1,
+             32.4, 28.4, 32.7, 30.0, 37.0, 30.3, 35.4, 39.6, 30.3, 31.6)
+n <- length(earbuds)
+se <- sd(earbuds) / sqrt(n)
+t_cut <- qt(0.975, df = n - 1)
+c(se = se, t_cut = t_cut, half_width = t_cut * se)
+#>        se      t_cut half_width
+#>  0.925814   2.093024   1.937751
+mean(earbuds) + c(-1, 1) * t_cut * se
+#> [1] 30.21225 34.08775
+```
+
+Here `se` is `0.93` hours, `t_cut` is `2.09`, and their product (`half_width`) is `1.94`. Using `c(-1, 1)` subtracts and adds `1.94`, matching `30.21 to 34.09`.
+
+=== step === concept
+## Trap 2: The Sealed-Envelope Illusion
+
+With **Trap 1** settled, test **Trap 2**: once `30.21 to 34.09` is printed, is there a 95% chance the true batch mean sits inside it?
+
+Imagine a colleague seals the true batch mean inside an envelope, say `32.0` hours. Both that truth and your printed interval are fixed.
+
+Below, `&&` checks one single pair of conditions, while `&` checks a whole vector element by element. Compare two finished intervals against `32.0`:
+
+```r
+# Check two finished intervals against one fixed true mean of 32.0 hours
+true_mean <- 32.0
+ci_one <- c(30.21, 34.09)
+ci_two <- c(28.11, 31.44)
+ci_one[1] <= true_mean && true_mean <= ci_one[2]
+#> [1] TRUE
+ci_two[1] <= true_mean && true_mean <= ci_two[2]
+#> [1] FALSE
+```
+
+The first returns `TRUE` (100% inside), and the second returns `FALSE` (0% inside). In a **frequentist confidence interval**, probability belonged to the sampling recipe before the draw, never one finished interval.
+
+=== step === quiz
+## Check the Single-Interval Question
+
+A lab tests `20` earbuds and prints a 95% confidence interval of `30.21 to 34.09 hours` for the true batch average.
+
+Once those endpoints are printed, what is true about the fixed batch mean?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right. Both the true batch mean and the printed endpoints are fixed, so the truth is either inside (100%) or outside (0%), even though we do not know which.", "no":"Remember the sealed envelope: once both the true mean and the printed endpoints are fixed, no coin is being flipped anymore."}
+- There is a 95% probability the true batch mean lies between 30.21 and 34.09.
+- The true batch mean is either inside (100%) or outside (0%), and we do not know which. ::ok Exactly right. Both the true batch mean and the printed endpoints are fixed, so the truth is either inside (100%) or outside (0%), even though we do not know which.
+- There is a 5% probability the true batch mean sits at exactly 32.15.
+::hint Ask yourself whether the true batch mean moves after you finish computing the interval.
+::hint Think of checking a fixed value against two fixed endpoints with <=.
+
+=== step === concept
+## Twenty Samples, One Fixed Truth
+
+If one printed interval is hit or miss, what does 95% promise? It promises the **coverage rate**: how often intervals from this recipe trap the fixed true mean.
+
+Suppose the factory averages `32.0` hours (`sd = 4.0`). Each row below draws `20` fresh earbuds and builds a new 95% t interval.
+
+<img src="www/lesson-diagrams/What-a-Confidence-Interval-Promises/repeated-intervals.svg" alt="Twenty simulated 95 percent t confidence intervals for batch mean earbud battery life around the fixed true mean of 32.0 hours, with 19 emerald intervals crossing 32.0 and sample 7 in amber missing it" class="lesson-diagram">
+
+The dashed `32.0` line stays fixed while the intervals shift left and right. Here **19 of 20** (`95%`) cross `32.0`, and **Sample #7** (`28.11 to 31.44`, amber) misses.
+
+=== step === quiz
+## Lock In the Exact Promise
+
+Sort the three distinct roles - repeated intervals, fixed true mean, and individual earbuds - to complete this sentence.
+
+::fill-blank {"gate":true, "prompt":"A 95% confidence interval promises that about 95% of repeated ___ capture the fixed true ___, not that 95% of individual ___ land inside one interval.", "blanks":["intervals","mean","earbuds"], "bank":["intervals","mean","earbuds","errors","cutoffs","tails"], "ok":"Spot on. Long-run coverage counts how often repeated intervals trap the fixed true mean, never the spread of individual earbuds.", "no":"Sort the three roles carefully: which object is drawn over and over, which single target stays fixed, and which raw items scatter widely?"}
+::hint Slot 1 is the intervals computed across repeated samples.
+::hint Slot 2 is the single fixed true batch average, and slot 3 is the individual battery tests.
+
+=== step === widget
+## Bigger Samples Shrink the Width
+
+Coverage stays near 95% at any sample size. What shrinks as `n` grows is the **half-width** (`qt(0.975, df = n - 1) * 4.14 / sqrt(n)`) around the earbud mean.
+
+These five bars use our earbud spread (`sd = 4.14` hours); our `n = 20` report sits at `1.94`. Toggle **line** for true `n` spacing, then press **Run**.
+
+::widget chart-plotter {"data":[{"x":10,"y":2.96},{"x":20,"y":1.94},{"x":40,"y":1.32},{"x":80,"y":0.92},{"x":160,"y":0.65}],"geoms":["bar","line"],"x":"n","y":"half_width","code":{"bar":"ggplot(df, aes(factor(n), half_width)) +\n  geom_col(fill = \"#1f7a55\") +\n  labs(x = \"Sample size (n)\", y = \"95% CI half-width (hours)\")","line":"ggplot(df, aes(n, half_width)) +\n  geom_line(color = \"#1f7a55\", linewidth = 1) +\n  geom_point(color = \"#1f7a55\", size = 2.5) +\n  labs(x = \"Sample size (n)\", y = \"95% CI half-width (hours)\")"}}
+
+Quadrupling `n` from `40` to `160` roughly halves the half-width (`1.32` to `0.65` hours). Larger samples buy narrower intervals, while the 95% capture promise stays unchanged.
+
+=== step === concept
+## Checking 95% Coverage Across 1,000 Samples
+
+In our earlier 19-of-20 picture, 20 repeated samples still jump around by pure luck. Repeat that 20-earbud test **1,000 times** against `true_mean <- 32` to watch the long-run capture rate settle:
+
+- `rnorm(20, mean = true_mean, sd = 4)` draws 20 bell-shaped lifetimes averaging `32` hours (`sd = 4`).
+- `replicate(1000, { ... })` runs that block 1,000 times and collects `TRUE` or `FALSE`.
+- `mean(hits)` treats `TRUE` as `1` and `FALSE` as `0`, giving the hit fraction.
+
+```r
+# Simulate 1,000 earbud samples of size 20 and measure 95% t-interval coverage
+set.seed(42)
+true_mean <- 32
+hits <- replicate(1000, {
+  sample_hrs <- rnorm(20, mean = true_mean, sd = 4)
+  ci_s <- t.test(sample_hrs)$conf.int
+  ci_s[1] <= true_mean && true_mean <= ci_s[2]
+})
+sum(hits)
+#> [1] 951
+mean(hits)
+#> [1] 0.951
+```
+
+Here `set.seed(42)` only locks the random draw for reproducibility. Out of 1,000 samples, `951` intervals captured `32.0` (`95.1%`) and `49` missed. That is the entire 95% promise.
+
+=== step === quiz
+## Estimate the Misses Out of 200
+
+Apply that same **95% recipe** to **200 fresh samples** from a bell-shaped batch. Slide to estimate how many intervals miss the truth:
+
+::slider-guess {"gate":true, "min":0, "max":50, "step":1, "start":25, "answer":10, "tol":2, "label":"Expected misses out of 200 intervals:", "unit":" misses", "ok":"Right on target. Five percent of 200 is 10 misses, so roughly 190 intervals capture the true mean and 10 miss.", "no":"If 95% of intervals capture the truth, then 5% miss. Compute 5% of 200."}
+::hint A 95% capture rate leaves a 5% miss rate.
+::hint Multiply 0.05 by 200.
+
+=== step === concept
+## Writing a Clear Interval Sentence
+
+When reporting `30.21 to 34.09 hours` to a teammate, match your wording to what the recipe actually promises:
+
+| Avoid saying | Say instead |
+|---|---|
+| Trap 1: "95% of earbuds last 30.21 to 34.09 hours." | "Our 95% CI for the batch mean is 30.21 to 34.09 hours." |
+| Trap 2: "There is a 95% chance the true mean is in 30.21 to 34.09." | "This 95% recipe captures the true mean in about 95% of repeated samples." |
+
+Clear wording separates product spread from mean uncertainty and ties **95%** strictly to repeated sampling.
+
+=== step === quiz
+## Spot Every True Reading
+
+A team tests `20` earbuds and obtains a 95% confidence interval of `30.21 to 34.09 hours` for the batch mean. Select every accurate reading.
+
+::multi-select {"correct":[2,4], "gate":true, "ok":"Well done. You spotted both classic traps and kept the 95% claim anchored to the repeated-sampling recipe.", "no":"Watch for both traps: a mean interval does not hold 95% of individual earbuds (Trap 1), and one finished interval does not carry a 95% probability (Trap 2)."}
+- About 95% of individual earbuds in the batch last between 30.21 and 34.09 hours.
+- This single interval either contains the true batch mean or misses it, and we cannot tell which.
+- There is a 95% probability that the true batch mean sits between 30.21 and 34.09.
+- Repeating this 20-earbud recipe across many fresh samples produces intervals that trap the true mean about 95% of the time.
+::hint One option states Trap 1 (individual earbuds), and another states Trap 2 (a 95% chance on one finished interval).
+::hint Look for the two statements that treat the truth as fixed and tie 95% to repeated samples.
 
 === step === tryit
-## Your turn: check the coverage at a size not yet shown
+## Your Turn: Compute and Check a Batch Interval
 
-The sweep above skipped straight from n = 10 to n = 20. Before running anything, guess where n = 15 should land on the z recipe, on that same skewed population. Then check it.
+A second lab line tests **12** earbuds (`batch_b`, in hours). Your target benchmark is `31.0` hours.
+
+Save the 95% confidence interval vector in `ci_b` using `t.test()` and `$conf.int`. On the next line, check whether `31.0` sits between `ci_b[1]` and `ci_b[2]`.
 
 ```r
-# Reuse the coverage() recipe to check a sample size the sweep skipped
-set.seed(1)
-
-coverage <- function(n, reps = 10000, mu = 1, rule = "z") {
-  hit <- replicate(reps, {
-    x  <- rexp(n, rate = 1)
-    se <- sd(x) / sqrt(n)
-    k  <- if (rule == "z") 1.96 else qt(0.975, df = n - 1)
-    ci <- mean(x) + c(-1, 1) * k * se
-    ci[1] <= mu && mu <= ci[2]
-  })
-  mean(hit)
-}
-
-# Call coverage() to check n = 15 under the z recipe:
+# Compute the 95% confidence interval for batch_b and test if 31.0 is inside
+batch_b <- c(28.4, 31.2, 33.8, 27.9, 30.5, 34.1, 29.3, 32.0, 26.8, 35.4, 30.1, 31.7)
 
 ```
-::check {"regex": "coverage[(]\\s*15\\s*,\\s*rule\\s*=\\s*\"z\"\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: 0.893, almost exactly between the n = 10 value (0.871) and the n = 20 value (0.903) from the sweep above. The climb from one sample size to the next is smooth, not a jump.", "no": "Call the same function defined above, filling in 15 for n: coverage(15, rule = \"z\")"}
+
+::check {"regex":"^(?:[^\\n]*\\n){0,12}?(?:(?:[^#\\n]*;)?[ \\t]*(?:(?:ci_b[ \\t]*(?:<-|=)[ \\t]*t[.]test[(](?=(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$)))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:c|co|con|conf[.]?|conf[.]l(?:e|ev|eve|evel)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!0?[.]950*[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:a|al|alt(?:e|er|ern|erna|ernat|ernati|ernativ|ernative)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:c[(][ \\t\\r\\n]*)?[\\\"\\x27](?:l|g))(?!(?:[^)#]|#[^\\n]*\\n)*\\by[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!NULL(?![\\w.])))(?!(?:[^)#]|#[^\\n]*\\n)*\\bx[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!batch_b(?![\\w.])[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?![ \\t\\r\\n#])(?!(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$))))(?!(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:x[ \\t\\r\\n]*=[ \\t\\r\\n]*)?batch_b(?![\\w.]))(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*[)](?:[$]conf[.]int|\\x5b\\x5b[ \\t]*(?:\"conf[.]int\"|\\x27conf[.]int\\x27)[ \\t]*\\x5d\\x5d)(?![\\w.])|t[.]test[(](?=(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$)))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:c|co|con|conf[.]?|conf[.]l(?:e|ev|eve|evel)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!0?[.]950*[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:a|al|alt(?:e|er|ern|erna|ernat|ernati|ernativ|ernative)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:c[(][ \\t\\r\\n]*)?[\\\"\\x27](?:l|g))(?!(?:[^)#]|#[^\\n]*\\n)*\\by[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!NULL(?![\\w.])))(?!(?:[^)#]|#[^\\n]*\\n)*\\bx[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!batch_b(?![\\w.])[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?![ \\t\\r\\n#])(?!(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$))))(?!(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:x[ \\t\\r\\n]*=[ \\t\\r\\n]*)?batch_b(?![\\w.]))(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*[)](?:[$]conf[.]int|\\x5b\\x5b[ \\t]*(?:\"conf[.]int\"|\\x27conf[.]int\\x27)[ \\t]*\\x5d\\x5d)(?![\\w.])[ \\t]*->[ \\t]*ci_b(?![\\w.]))|([A-Za-z_.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*t[.]test[(](?=(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$)))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:c|co|con|conf[.]?|conf[.]l(?:e|ev|eve|evel)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!0?[.]950*[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:a|al|alt(?:e|er|ern|erna|ernat|ernati|ernativ|ernative)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:c[(][ \\t\\r\\n]*)?[\\\"\\x27](?:l|g))(?!(?:[^)#]|#[^\\n]*\\n)*\\by[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!NULL(?![\\w.])))(?!(?:[^)#]|#[^\\n]*\\n)*\\bx[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!batch_b(?![\\w.])[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?![ \\t\\r\\n#])(?!(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$))))(?!(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:x[ \\t\\r\\n]*=[ \\t\\r\\n]*)?batch_b(?![\\w.]))(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*[)][ \\t]*(?:;|(?:#[^\\n]*)?\\r?\\n)(?:[^\\n]*\\n){0,6}?(?:[^#\\n]*;)?[ \\t]*(?:ci_b[ \\t]*(?:<-|=)[ \\t]*\\1(?:[$]conf[.]int|\\x5b\\x5b[ \\t]*(?:\"conf[.]int\"|\\x27conf[.]int\\x27)[ \\t]*\\x5d\\x5d)(?![\\w.])|\\1(?:[$]conf[.]int|\\x5b\\x5b[ \\t]*(?:\"conf[.]int\"|\\x27conf[.]int\\x27)[ \\t]*\\x5d\\x5d)(?![\\w.])[ \\t]*->[ \\t]*ci_b(?![\\w.]))|t[.]test[(](?=(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$)))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:c|co|con|conf[.]?|conf[.]l(?:e|ev|eve|evel)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!0?[.]950*[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:a|al|alt(?:e|er|ern|erna|ernat|ernati|ernativ|ernative)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:c[(][ \\t\\r\\n]*)?[\\\"\\x27](?:l|g))(?!(?:[^)#]|#[^\\n]*\\n)*\\by[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!NULL(?![\\w.])))(?!(?:[^)#]|#[^\\n]*\\n)*\\bx[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!batch_b(?![\\w.])[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?![ \\t\\r\\n#])(?!(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$))))(?!(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:x[ \\t\\r\\n]*=[ \\t\\r\\n]*)?batch_b(?![\\w.]))(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*[)][ \\t]*->[ \\t]*([A-Za-z_.][\\w.]*)[ \\t]*(?:;|(?:#[^\\n]*)?\\r?\\n)(?:[^\\n]*\\n){0,6}?(?:[^#\\n]*;)?[ \\t]*(?:ci_b[ \\t]*(?:<-|=)[ \\t]*\\2(?:[$]conf[.]int|\\x5b\\x5b[ \\t]*(?:\"conf[.]int\"|\\x27conf[.]int\\x27)[ \\t]*\\x5d\\x5d)(?![\\w.])|\\2(?:[$]conf[.]int|\\x5b\\x5b[ \\t]*(?:\"conf[.]int\"|\\x27conf[.]int\\x27)[ \\t]*\\x5d\\x5d)(?![\\w.])[ \\t]*->[ \\t]*ci_b(?![\\w.])))[ \\t]*(?:;|(?:#[^\\n]*)?\\r?\\n)(?:[^\\n]*\\n){0,8}?(?:[^#\\n]*;)?[ \\t]*(?:(?:(?:[A-Za-z_.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)|(?:print|cat)[(][ \\t]*)?(?:[(][ \\t]*)?(?:(?:[(][ \\t]*)?(?:ci_b[ \\t]*\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*31(?:[.]0+)?(?![0-9.])|31(?:[.]0+)?(?![0-9.])[ \\t]*>=?[ \\t]*ci_b[ \\t]*\\x5b[ \\t]*1[ \\t]*\\x5d)(?:[ \\t]*[)])?[ \\t]*&&?[ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)?(?:[(][ \\t]*)?(?:31(?:[.]0+)?(?![0-9.])[ \\t]*<=?[ \\t]*ci_b[ \\t]*\\x5b[ \\t]*2[ \\t]*\\x5d|ci_b[ \\t]*\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*31(?:[.]0+)?(?![0-9.]))(?:[ \\t]*[)])?|(?:[(][ \\t]*)?(?:31(?:[.]0+)?(?![0-9.])[ \\t]*<=?[ \\t]*ci_b[ \\t]*\\x5b[ \\t]*2[ \\t]*\\x5d|ci_b[ \\t]*\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*31(?:[.]0+)?(?![0-9.]))(?:[ \\t]*[)])?[ \\t]*&&?[ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)?(?:[(][ \\t]*)?(?:ci_b[ \\t]*\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*31(?:[.]0+)?(?![0-9.])|31(?:[.]0+)?(?![0-9.])[ \\t]*>=?[ \\t]*ci_b[ \\t]*\\x5b[ \\t]*1[ \\t]*\\x5d)(?:[ \\t]*[)])?)(?:[ \\t]*[)])?[ \\t]*(?:,[^)\\n]*[)]|[)])?[ \\t]*(?:->[ \\t]*[A-Za-z_.][\\w.]*)?[ \\t]*(?=[;#\\r\\n]|$)|([A-Za-z_.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*31(?:[.]0+)?(?![0-9.])[ \\t]*(?:;|(?:#[^\\n]*)?\\r?\\n)(?:[^\\n]*\\n){0,6}?(?:[^#\\n]*;)?[ \\t]*(?:(?:[A-Za-z_.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)|(?:print|cat)[(][ \\t]*)?(?:[(][ \\t]*)?(?:(?:[(][ \\t]*)?(?:ci_b[ \\t]*\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*\\b\\3\\b|\\b\\3\\b[ \\t]*>=?[ \\t]*ci_b[ \\t]*\\x5b[ \\t]*1[ \\t]*\\x5d)(?:[ \\t]*[)])?[ \\t]*&&?[ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)?(?:[(][ \\t]*)?(?:\\b\\3\\b[ \\t]*<=?[ \\t]*ci_b[ \\t]*\\x5b[ \\t]*2[ \\t]*\\x5d|ci_b[ \\t]*\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*\\b\\3\\b)(?:[ \\t]*[)])?|(?:[(][ \\t]*)?(?:\\b\\3\\b[ \\t]*<=?[ \\t]*ci_b[ \\t]*\\x5b[ \\t]*2[ \\t]*\\x5d|ci_b[ \\t]*\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*\\b\\3\\b)(?:[ \\t]*[)])?[ \\t]*&&?[ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)?(?:[(][ \\t]*)?(?:ci_b[ \\t]*\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*\\b\\3\\b|\\b\\3\\b[ \\t]*>=?[ \\t]*ci_b[ \\t]*\\x5b[ \\t]*1[ \\t]*\\x5d)(?:[ \\t]*[)])?)(?:[ \\t]*[)])?[ \\t]*(?:,[^)\\n]*[)]|[)])?[ \\t]*(?:->[ \\t]*[A-Za-z_.][\\w.]*)?[ \\t]*(?=[;#\\r\\n]|$))|(?:[^#\\n]*;)?[ \\t]*([A-Za-z_.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*31(?:[.]0+)?(?![0-9.])[ \\t]*(?:;|(?:#[^\\n]*)?\\r?\\n)(?:[^\\n]*\\n){0,6}?(?:[^#\\n]*;)?[ \\t]*(?:(?:ci_b[ \\t]*(?:<-|=)[ \\t]*t[.]test[(](?=(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$)))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:c|co|con|conf[.]?|conf[.]l(?:e|ev|eve|evel)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!0?[.]950*[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:a|al|alt(?:e|er|ern|erna|ernat|ernati|ernativ|ernative)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:c[(][ \\t\\r\\n]*)?[\\\"\\x27](?:l|g))(?!(?:[^)#]|#[^\\n]*\\n)*\\by[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!NULL(?![\\w.])))(?!(?:[^)#]|#[^\\n]*\\n)*\\bx[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!batch_b(?![\\w.])[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?![ \\t\\r\\n#])(?!(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$))))(?!(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:x[ \\t\\r\\n]*=[ \\t\\r\\n]*)?batch_b(?![\\w.]))(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*[)](?:[$]conf[.]int|\\x5b\\x5b[ \\t]*(?:\"conf[.]int\"|\\x27conf[.]int\\x27)[ \\t]*\\x5d\\x5d)(?![\\w.])|t[.]test[(](?=(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$)))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:c|co|con|conf[.]?|conf[.]l(?:e|ev|eve|evel)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!0?[.]950*[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:a|al|alt(?:e|er|ern|erna|ernat|ernati|ernativ|ernative)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:c[(][ \\t\\r\\n]*)?[\\\"\\x27](?:l|g))(?!(?:[^)#]|#[^\\n]*\\n)*\\by[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!NULL(?![\\w.])))(?!(?:[^)#]|#[^\\n]*\\n)*\\bx[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!batch_b(?![\\w.])[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?![ \\t\\r\\n#])(?!(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$))))(?!(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:x[ \\t\\r\\n]*=[ \\t\\r\\n]*)?batch_b(?![\\w.]))(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*[)](?:[$]conf[.]int|\\x5b\\x5b[ \\t]*(?:\"conf[.]int\"|\\x27conf[.]int\\x27)[ \\t]*\\x5d\\x5d)(?![\\w.])[ \\t]*->[ \\t]*ci_b(?![\\w.]))|([A-Za-z_.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*t[.]test[(](?=(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$)))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:c|co|con|conf[.]?|conf[.]l(?:e|ev|eve|evel)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!0?[.]950*[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:a|al|alt(?:e|er|ern|erna|ernat|ernati|ernativ|ernative)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:c[(][ \\t\\r\\n]*)?[\\\"\\x27](?:l|g))(?!(?:[^)#]|#[^\\n]*\\n)*\\by[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!NULL(?![\\w.])))(?!(?:[^)#]|#[^\\n]*\\n)*\\bx[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!batch_b(?![\\w.])[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?![ \\t\\r\\n#])(?!(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$))))(?!(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:x[ \\t\\r\\n]*=[ \\t\\r\\n]*)?batch_b(?![\\w.]))(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*[)][ \\t]*(?:;|(?:#[^\\n]*)?\\r?\\n)(?:[^\\n]*\\n){0,6}?(?:[^#\\n]*;)?[ \\t]*(?:ci_b[ \\t]*(?:<-|=)[ \\t]*\\5(?:[$]conf[.]int|\\x5b\\x5b[ \\t]*(?:\"conf[.]int\"|\\x27conf[.]int\\x27)[ \\t]*\\x5d\\x5d)(?![\\w.])|\\5(?:[$]conf[.]int|\\x5b\\x5b[ \\t]*(?:\"conf[.]int\"|\\x27conf[.]int\\x27)[ \\t]*\\x5d\\x5d)(?![\\w.])[ \\t]*->[ \\t]*ci_b(?![\\w.]))|t[.]test[(](?=(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$)))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:c|co|con|conf[.]?|conf[.]l(?:e|ev|eve|evel)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!0?[.]950*[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*\\b(?:a|al|alt(?:e|er|ern|erna|ernat|ernati|ernativ|ernative)?)[ \\t\\r\\n]*=[ \\t\\r\\n]*(?:c[(][ \\t\\r\\n]*)?[\\\"\\x27](?:l|g))(?!(?:[^)#]|#[^\\n]*\\n)*\\by[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!NULL(?![\\w.])))(?!(?:[^)#]|#[^\\n]*\\n)*\\bx[ \\t\\r\\n]*=[ \\t\\r\\n]*(?![ \\t\\r\\n])(?!batch_b(?![\\w.])[ \\t\\r\\n]*[,)#]))(?!(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?![ \\t\\r\\n#])(?!(?:[A-Za-z_.][\\w.]*[ \\t\\r\\n]*=|batch_b(?![\\w.])[ \\t\\r\\n]*(?:[,)#]|$))))(?!(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*,(?:[ \\t\\r\\n]|#[^\\n]*\\n)*(?:x[ \\t\\r\\n]*=[ \\t\\r\\n]*)?batch_b(?![\\w.]))(?:[^)#]|#[^\\n]*\\n)*\\bbatch_b(?![\\w.])(?:[^)#]|#[^\\n]*\\n)*[)][ \\t]*->[ \\t]*([A-Za-z_.][\\w.]*)[ \\t]*(?:;|(?:#[^\\n]*)?\\r?\\n)(?:[^\\n]*\\n){0,6}?(?:[^#\\n]*;)?[ \\t]*(?:ci_b[ \\t]*(?:<-|=)[ \\t]*\\6(?:[$]conf[.]int|\\x5b\\x5b[ \\t]*(?:\"conf[.]int\"|\\x27conf[.]int\\x27)[ \\t]*\\x5d\\x5d)(?![\\w.])|\\6(?:[$]conf[.]int|\\x5b\\x5b[ \\t]*(?:\"conf[.]int\"|\\x27conf[.]int\\x27)[ \\t]*\\x5d\\x5d)(?![\\w.])[ \\t]*->[ \\t]*ci_b(?![\\w.])))[ \\t]*(?:;|(?:#[^\\n]*)?\\r?\\n)(?:[^\\n]*\\n){0,8}?(?:[^#\\n]*;)?[ \\t]*(?:(?:[A-Za-z_.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)|(?:print|cat)[(][ \\t]*)?(?:[(][ \\t]*)?(?:(?:[(][ \\t]*)?(?:ci_b[ \\t]*\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*\\b\\4\\b|\\b\\4\\b[ \\t]*>=?[ \\t]*ci_b[ \\t]*\\x5b[ \\t]*1[ \\t]*\\x5d)(?:[ \\t]*[)])?[ \\t]*&&?[ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)?(?:[(][ \\t]*)?(?:\\b\\4\\b[ \\t]*<=?[ \\t]*ci_b[ \\t]*\\x5b[ \\t]*2[ \\t]*\\x5d|ci_b[ \\t]*\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*\\b\\4\\b)(?:[ \\t]*[)])?|(?:[(][ \\t]*)?(?:\\b\\4\\b[ \\t]*<=?[ \\t]*ci_b[ \\t]*\\x5b[ \\t]*2[ \\t]*\\x5d|ci_b[ \\t]*\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*\\b\\4\\b)(?:[ \\t]*[)])?[ \\t]*&&?[ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)?(?:[(][ \\t]*)?(?:ci_b[ \\t]*\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*\\b\\4\\b|\\b\\4\\b[ \\t]*>=?[ \\t]*ci_b[ \\t]*\\x5b[ \\t]*1[ \\t]*\\x5d)(?:[ \\t]*[)])?)(?:[ \\t]*[)])?[ \\t]*(?:,[^)\\n]*[)]|[)])?[ \\t]*(?:->[ \\t]*[A-Za-z_.][\\w.]*)?[ \\t]*(?=[;#\\r\\n]|$))","gate":true,"ok":"Nice work! ci_b is [29.26, 32.61], and the check returns TRUE. In real life we never see the true batch mean, so we rely on the recipe capturing it about 95% of the time.","no":"Assign the 95% $conf.int of batch_b to ci_b, then join two comparisons with && (or &) to check that 31.0 sits between ci_b[1] and ci_b[2]."}
+::hint Call t.test() on batch_b, pull out the $conf.int element, and assign it to ci_b.
+::hint Write two comparisons joined by && (or &) to test that 31.0 is at least ci_b[1] and at most ci_b[2].
 ::solution
 ```r
-# Check the coverage at n = 15 under the z recipe
-coverage(15, rule = "z")
-#> [1] 0.893
+# Compute the 95% confidence interval for batch_b and test if 31.0 is inside
+batch_b <- c(28.4, 31.2, 33.8, 27.9, 30.5, 34.1, 29.3, 32.0, 26.8, 35.4, 30.1, 31.7)
+ci_b <- t.test(batch_b)$conf.int
+ci_b[1] <= 31.0 && 31.0 <= ci_b[2]
 ```
 
-0.893, landing right between the n = 10 value of 0.871 and the n = 20 value of 0.903. The climb continues smoothly from one sample size to the next, because the same slowly-fading skew drives it at every size in between.
-
-=== step === widget
-## A confidence band is the same promise, drawn along a line
-
-Everything so far has been about a single number, the mean ticket gap. The same 95% promise shows up again when the thing being estimated is not one number but a whole line, and it comes with a second band that is easy to confuse it with.
-
-The widget below uses its own canned data, not the ticket gaps: points scattered around a straight line, with some noise added. Move the sample-size slider and watch two bands drawn around the fitted line.
-
-::widget regression-intervals {}
-
-The green band is the confidence band: a 95% interval for the true line's height, built fresh at every x value along the line. It is exactly the same kind of interval as the ticket-gap intervals, just computed once for every x instead of once for the whole sample. Push n up, and the green band collapses tightly onto the line, because more data pins down where the true line sits more precisely.
-
-The orange band is a prediction band: an interval for where one new point might land, not for the line itself. Push n up here too, and the orange band barely moves. A new point's scatter around the line doesn't shrink just because the line has been measured more precisely. That scatter is set by the noise in the data, and more samples cannot undo noise that is already there.
-
-[NOTE]
-A confidence band answers "how well is the average known," and keeps shrinking as the data grows. A prediction band answers "where might one new case land," and stays about as wide as the data's own scatter, no matter how much data is added.
-
-=== step === quiz
-## Quick check: confidence band or prediction band?
-
-Same question as before, now asked about the band instead of a single interval.
-
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Under repeated sampling, about 95% of such confidence bands would contain the true line's height at that x, the same promise as the 60 ticket-gap intervals, now repeated along x. ::ok Right. A confidence band is the 60-ticket-gap promise, repeated at every x: a 95% interval for the true line's height there, so about 95% of such bands would contain it under repeated sampling.
-- The confidence band is where 95% of the individual data points should fall. ::no Not quite. This confuses the confidence band with a statement about where the raw data points fall, rather than a statement about the true line's height.
-- The confidence band stops narrowing past some sample size because the noise in the data sets a floor. ::no Not quite. This describes the PREDICTION band, which really does stop narrowing because it's floored by the scatter around the line. The CONFIDENCE band keeps narrowing as n grows, because it's about how precisely the line's own height is known, not about the data's spread.
-
 === step === concept
-::prose-only the sources are text, not a visual
 ## References
+::prose-only the sources are text, not a visual
 
-- [Neyman, J. (1937). Outline of a theory of statistical estimation based on the classical theory of probability](https://doi.org/10.1098/rsta.1937.0005). Philosophical Transactions of the Royal Society A, 236, 333-380. The original paper that defined a confidence interval's guarantee as a property of repeated sampling, not of any one interval.
-- [Hoekstra, R., Morey, R. D., Rouder, J. N., and Wagenmakers, E.-J. (2014). Robust misinterpretation of confidence intervals](https://doi.org/10.3758/s13423-013-0572-3). Psychonomic Bulletin and Review, 21(5), 1157-1164. Survey evidence that researchers and students read a single interval as a probability statement far more often than not.
-- [Morey, R. D., Hoekstra, R., Rouder, J. N., Lee, M. D., and Wagenmakers, E.-J. (2016). The fallacy of placing confidence in confidence intervals](https://doi.org/10.3758/s13423-015-0947-8). Psychonomic Bulletin and Review, 23(1), 103-123. The exact misreading this lesson corrects, traced through where it comes from and why it persists.
-- [Greenland, S., Senn, S. J., Rothman, K. J., Carlin, J. B., Poole, C., Goodman, S. N., and Altman, D. G. (2016). Statistical tests, P values, confidence intervals, and power: a guide to misinterpretations](https://doi.org/10.1007/s10654-016-0149-3). European Journal of Epidemiology, 31(4), 337-350. Catalogs this and related misinterpretations for applied researchers.
-- [Casella, G. and Berger, R. L. (2002). Statistical Inference, 2nd edition](https://openlibrary.org/isbn/9780534243128). Duxbury. The formal treatment of interval estimation and coverage probability this lesson builds the intuition for.
+- [OpenIntro Statistics](https://www.openintro.org/book/os/) - Foundations of inference and confidence intervals for a mean.
+- [R Documentation: t.test](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html) - Computing Student t confidence intervals in base R.
+- [R Documentation: Student t Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TDist.html) - Critical values via `qt()` and degrees of freedom.
+- [NIST/SEMATECH e-Handbook: Confidence Limits for the Mean](https://www.itl.nist.gov/div898/handbook/eda/section3/eda352.htm) - Worked definition of frequentist confidence limits.
 
 === step === complete
-## Reporting a confidence interval so it survives a referee
+## You Know What 95% Promises
 
-Here's the sentence that survives contact with a careful reader, written the way you would actually report it.
+You can now build a 95% t confidence interval in R with both `mean +/- t * SE` and `t.test()`.
 
-"The 95% confidence interval for the mean ticket gap was 0.86 to 2.44 minutes. Under repeated sampling, about 95% of such intervals would contain the true mean."
+You can separate that narrow batch-mean interval from the wide spread of individual earbuds (Trap 1).
 
-Two sentences that sound almost the same get it wrong. "There is a 95% probability the true mean lies in this interval" puts a probability on a fixed interval that no longer has one to give. "The interval shows where 95% of the gaps fall" describes the raw data's spread, not where the mean sits. Only the first sentence says what was actually promised: not a fact about this one interval, but a fact about the procedure that built it.
-
-The 60 intervals at the very start of this lesson are the worked proof of that sentence. 50 of them touched the true mean of 1. 10 of them didn't, not because anyone made a mistake, but because the 95% was never a promise about any one of those 60 intervals. It was a promise about the 60 of them together, and about every interval the same recipe would go on to build.
+Best of all, you can avoid the sealed-envelope illusion (Trap 2): **95%** describes the recipe's long-run capture rate across repeated samples, not a probability for one finished interval. Next, turn that same repeated-sampling lens onto p-values.

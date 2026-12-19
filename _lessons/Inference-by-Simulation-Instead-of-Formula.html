@@ -1,7 +1,7 @@
 ---
 title: "Confidence Intervals and P-Values Lesson 3: Simulation-Based Inference"
-description: "A permutation test gives you a real p-value for any statistic, even one like the median with no formula, by shuffling group labels thousands of times."
-keywords: "permutation test, simulation-based inference, shuffle test, randomization test, null distribution, p-value, median, trimmed mean, resampling, group labels, t-test, R"
+description: "Build a null distribution by shuffling group labels in R, test outlier-resistant statistics like medians and trimmed means, and avoid the t-test outlier trap."
+keywords: "permutation test R, simulation-based inference, shuffle test R, median difference test, exchangeability, resampling without replacement"
 mathjax: false
 webr: true
 curriculum_id: "4.30.3"
@@ -9,100 +9,67 @@ post_type: "LESSON"
 course_id: "res-inference"
 course_title: "Confidence Intervals and P-Values"
 course_lesson: "3"
-course_total: "6"
+course_total: "7"
 course_landing: "Confidence-Intervals-and-P-Values-Course.html"
 course_next: "Checking-That-Your-Intervals-Actually-Cover.html"
 course_prev: "What-a-P-Value-Is-and-Is-Not.html"
 lesson_access: "pro"
-catalog_blurb: "Test any statistic for significance by shuffling group labels thousands of times."
+catalog_blurb: "Build null distributions by shuffling group labels to test any summary statistic."
+target_minutes: "6"
 ---
 {% raw %}
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="6" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Simulation-Based Inference</h2>
 
-<p>Today let's look at a test where the usual formula already works, and then build a way to run that same test, and others like it, with no formula at all.</p>
+<img src="www/lesson-scenes/Inference-by-Simulation-Instead-of-Formula.svg" alt="Flat vector illustration of a bicycle wheel, wrench, stopwatch, and three shuffled label cards" class="lesson-scene-img">
 
-<p>A checkout redesign went out to twenty customers: ten saw the classic checkout and ten saw a new one, and the time each person took to finish, in seconds, was recorded for all twenty. The ten classic times run from 38 to 45 seconds. The ten new-flow times mostly sit lower, in the high twenties and low thirties, except for one customer whose checkout stalled at 95 seconds.</p>
+<p>Your bike shop tested a new <strong>express</strong> repair bench against the <strong>standard</strong> bench on 8 flat-tire jobs each. Seven express repairs finished in 18 to 26 minutes, while one rusted axle took 118 minutes.</p>
 
-<p>Here is what those twenty checkout times look like, split by flow.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":"Classic","y":38},{"x":"Classic","y":41},{"x":"Classic","y":44},{"x":"Classic","y":39},{"x":"Classic","y":42},{"x":"Classic","y":45},{"x":"Classic","y":40},{"x":"Classic","y":43},{"x":"Classic","y":41},{"x":"Classic","y":39},{"x":"New","y":30},{"x":"New","y":32},{"x":"New","y":29},{"x":"New","y":31},{"x":"New","y":33},{"x":"New","y":30},{"x":"New","y":28},{"x":"New","y":31},{"x":"New","y":32},{"x":"New","y":95}],"x":"flow","y":"seconds","geoms":["boxplot","histogram"],"code":{"boxplot":"ggplot(checkout, aes(flow, seconds)) +\n  geom_boxplot()","histogram":"ggplot(checkout, aes(seconds)) +\n  geom_histogram(bins = 8) +\n  facet_wrap(~flow)"}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Now you face two practical questions:</p>
+
+<ul>
+
+<li>Why did the usual average-based test miss the speed gain?</li>
+
+<li>How can you test the <strong>middle</strong> repair time when no textbook formula covers it?</li>
+
+</ul>
+
+<p>You can answer both by shuffling the bench labels in R.</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>The average checkout time, and what the t-test says about it</h2>
+<h2>Look at the Data First</h2>
 
-<p>Start with the most familiar comparison there is: the average time for each group.</p>
+<p>Before running any test, inspect all 16 repair times side by side. Toggle between <code>point</code> and <code>boxplot</code> below and watch the 118-minute repair.</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":"standard","y":28},{"x":"standard","y":31},{"x":"standard","y":33},{"x":"standard","y":34},{"x":"standard","y":35},{"x":"standard","y":36},{"x":"standard","y":38},{"x":"standard","y":41},{"x":"express","y":18},{"x":"express","y":20},{"x":"express","y":21},{"x":"express","y":22},{"x":"express","y":23},{"x":"express","y":24},{"x":"express","y":26},{"x":"express","y":118}],"geoms":["point","boxplot"],"x":"bench","y":"minutes","code":{"point":"ggplot(repairs, aes(bench, minutes, color = bench)) + geom_point(size = 3)","boxplot":"ggplot(repairs, aes(bench, minutes, fill = bench)) + geom_boxplot(alpha = 0.6)"}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>In <code>boxplot</code>, the thick center bar marks each bench's middle value (median) and sits noticeably lower for <strong>express</strong>.</p>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># The checkout times for each flow, and the gap between their means
-classic &lt;- c(38, 41, 44, 39, 42, 45, 40, 43, 41, 39)
-new_flow &lt;- c(30, 32, 29, 31, 33, 30, 28, 31, 32, 95)
-checkout &lt;- data.frame(flow = rep(c(&quot;Classic&quot;, &quot;New&quot;), each = 10), seconds = c(classic, new_flow))
-
-mean(classic)
-mean(new_flow)
-mean(classic) - mean(new_flow)
-#&gt; [1] 41.2
-#&gt; [1] 37.1
-#&gt; [1] 4.1</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The new flow's average is 4.1 seconds faster. That looks promising, but a gap between two averages can show up even when nothing real changed, just from which ten customers happened to land in which group. The standard way to check that is a two-sample t-test.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># A two-sample t-test on the same two groups
-t.test(classic, new_flow)
-#&gt;
-#&gt; 	Welch Two Sample t-test
-#&gt;
-#&gt; data:  classic and new_flow
-#&gt; t = 0.6316, df = 9.2288, p-value = 0.543
-#&gt; alternative hypothesis: true difference in means is not equal to 0
-#&gt; 95 percent confidence interval:
-#&gt;  -10.52938  18.72938
-#&gt; sample estimates:
-#&gt; mean of x mean of y
-#&gt;      41.2      37.1</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The line that matters is p-value = 0.543. That p-value comes from a formula: it assumes the sampling distribution of a mean difference follows a known shape, the t-distribution, and reads off how far 4.1 seconds sits inside that shape. A p-value this large, far above the usual 0.05 cutoff, gives no reason to think the two flows really differ. So on the mean alone, nothing here shows the new checkout is actually faster.</p>
+<p>The 118-minute axle stretches the preview whisker to 118. Click <strong>Run</strong> to see ggplot2 plot it as a lone outlier dot (and sort <strong>express</strong> left of <strong>standard</strong>).</p>
 </section>
 
 <section class="lesson-step" data-step="3" data-step-type="concept">
-<h2>The median shows a bigger gap, and there is no table for it</h2>
+<h2>One Outlier Hides the Gap</h2>
 
-<p>The mean is not the only way to summarize these two groups. Look at the median instead: the middle value once each group's ten times are sorted from smallest to largest.</p>
+<p>Next, put numbers on what you just saw. This script compares each bench using its <strong>mean</strong> (average), <strong>median</strong> (middle sorted value), and <strong>sd</strong> (spread around the mean), then runs Welch's <code>t</code>-test.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># The median checkout time for each flow, and the gap between them
-median(classic)
-median(new_flow)
-median(classic) - median(new_flow)
-#&gt; [1] 41
-#&gt; [1] 31
-#&gt; [1] 10</div>
+    <div class="webr-editor" data-language="r"># Compare mean, median, spread, and Welch t-test on 16 bike repairs
+standard &lt;- c(28, 31, 33, 34, 35, 36, 38, 41)
+express  &lt;- c(18, 20, 21, 22, 23, 24, 26, 118)
+cat(&quot;standard - mean:&quot;, mean(standard), &quot;median:&quot;, median(standard), &quot;sd:&quot;, round(sd(standard), 2), &quot;\n&quot;)
+cat(&quot;express  - mean:&quot;, mean(express),  &quot;median:&quot;, median(express),  &quot;sd:&quot;, round(sd(express), 2), &quot;\n&quot;)
+tt &lt;- t.test(standard, express)
+cat(&quot;Welch t:&quot;, round(tt$statistic, 2), &quot;df:&quot;, round(tt$parameter, 2), &quot;p:&quot;, round(tt$p.value, 3), &quot;\n&quot;)
+#&gt; standard - mean: 34.5 median: 34.5 sd: 4.04
+#&gt; express  - mean: 34 median: 22.5 sd: 34.03
+#&gt; Welch t: 0.04 df: 7.2 p: 0.968</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -112,105 +79,85 @@ median(classic) - median(new_flow)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>That gap is ten seconds, much bigger than the mean's 4.1 seconds, and it points the same way: the new flow looks faster. The one 95 second checkout barely moves the median, since the median only looks at the middle value and not how far the extremes sit. The mean gets pulled upward by that one outlier instead, which is part of why its own gap looked smaller.</p>
+<p>The 118-minute job pulls the <strong>express</strong> mean up to 34 and inflates its <code>sd</code> to 34.03. The mean gap shrinks to 0.5 minutes, giving <code>p = 0.968</code>.</p>
 
-<p>But here is the problem. For the mean, a ready-made test exists: the t-test, built on a known fact about how a sample mean behaves, whatever shape the underlying data takes. For the median, no such shortcut exists. At a sample size of ten, no formula and no table says how big a median gap should typically be if the two groups are really the same.</p>
+<p>Here <code>df = 7.2</code> adjusts Welch's <code>t</code> curve for the unequal spreads. Yet the <strong>medians</strong> still sit 12 minutes apart (34.5 minus 22.5).</p>
 </section>
 
-<section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>The permutation idea: shuffle the labels, not the data</h2>
+<section class="lesson-step" data-step="4" data-step-type="widget">
+<h2>Why the Formula Test Shrugs</h2>
 
-<p>Here is the idea that gets around having no formula. If the checkout flow truly made no difference, then which 10 of the 20 recorded times happened to get called Classic, and which got called New, was arbitrary. Pool all 20 times together, shuffle them, and call the first ten shuffled values Classic and the last ten New. That is a random relabeling of the same 20 real times, and it shows what a median gap looks like when the label carries no real information.</p>
+<p>The <code>t</code>-statistic divides the mean gap by its estimated noise, giving <code>0.04</code> here. Starting at <code>0.05</code> below, drag the slider right until the readout turns green (<code>p &lt; 0.05</code>).</p>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Pool both groups' times, shuffle them, then split the shuffled list the same way
-pooled &lt;- c(classic, new_flow)
-set.seed(1)
-shuffled &lt;- sample(pooled)
+<p>This slider approximates Welch's curve with a standard bell curve in steps of 0.05 (so <code>t = 0.04</code> sits at <code>0.05</code> with <code>p = 0.960</code>, and the <code>0.05</code> cutoff sits at <code>2.00</code> rather than Welch's <code>2.35</code>).</p>
+<div class="lesson-widget" data-widget-type="null-distribution" data-widget-config='{"tails":2,"max":4,"start":0.05,"label":"observed ratio (normal curve)"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>At <code>0.05</code>, almost the whole bell curve stays shaded (<code>p = 0.960</code>). Reaching <code>p &lt; 0.05</code> takes a ratio of <code>2.00</code> (<code>p = 0.046</code>) or larger.</p>
 
-shuffled[1:10]
-shuffled[11:20]
-median(shuffled[1:10]) - median(shuffled[11:20])
-#&gt;  [1] 39 40 38 41 29 32 30 28 31 44
-#&gt;  [1] 31 42 41 30 45 33 32 39 95 43
-#&gt; [1] -5</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Both the fast times and the one slow 95 second checkout can land on either side now, since the labels were reassigned at random. This particular shuffle happened to put more of the slower times on the first side, so its median gap comes out at -5, nowhere near the real 10. One shuffle like this is a single draw from what pure chance can produce, not nearly enough on its own to say anything.</p>
+<p>To test the 12-minute <strong>median</strong> gap, you need a <strong>null distribution</strong>: the spread of chance-only gaps under the null hypothesis (<code>H0</code>), where the bench makes no difference. No simple bell-curve formula gives you that, so you shuffle.</p>
 </section>
 
 <section class="lesson-step" data-step="5" data-step-type="concept">
-<h2>Repeating the shuffle ten thousand times: the null distribution</h2>
+<h2>Build the Null by Shuffling Labels</h2>
 
-<p>One shuffle only shows one possible outcome under pure chance. To see the full range chance can produce, repeat the shuffle-and-recompute step thousands of times and store every result. The <code>replicate()</code> function does exactly that: run the code inside it a set number of times and collect each result into one vector.</p>
+<p>Start small with just 6 repairs: 3 <strong>standard</strong> (<code>30, 34, 38</code> min) and 3 <strong>express</strong> (<code>18, 22, 26</code> min). The real median gap is <code>34 - 22 = +12</code> minutes.</p>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Repeat the shuffle-and-recompute step 10,000 times, storing every result
-set.seed(2026)
-median_null &lt;- replicate(10000, {
-  shuffled &lt;- sample(pooled)
-  median(shuffled[1:10]) - median(shuffled[11:20])
-})
+<p>Suppose the bench had zero effect on speed. Then each label (<code>std</code> or <code>exp</code>) is just a sticker on a fixed repair time, an idea called <strong>exchangeability</strong>.</p>
 
-sd(median_null)
-sum(abs(median_null) &gt;= 10)
-#&gt; [1] 5.610948
-#&gt; [1] 85</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+<img src="www/lesson-diagrams/Inference-by-Simulation-Instead-of-Formula/shuffle-cards.svg" alt="Diagram showing six fixed repair times with three standard and three express labels shuffled across three rows" class="lesson-diagram">
 
-<p>That vector, <code>median_null</code>, holds 10,000 median gaps, every one of them built from a random relabeling where the flow carried no real information. Together they spread out with a standard deviation of about 5.61 seconds. Only 85 of the 10,000 land at a gap of 10 seconds or more in either direction, the same size or bigger than the real 10 second gap between the two medians. In other words, a gap this large shows up only about 0.85% of the time by pure chance.</p>
-
-<p>The widget below plays out that same 0.85% chance over and over on its own, one simulated shuffle at a time, so you can watch how rarely it actually lands.</p>
-<div class="lesson-widget" data-widget-type="luck-simulator" data-widget-config='{"trials":1,"p":0.0085,"observed":1,"unit":"shuffles landing a median gap of 10 seconds or more"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Re-dealing the stickers with no duplicates (<strong>without replacement</strong>) is a <strong>permutation test</strong>. Each shuffle produces a chance-only gap you can record and compare against <code>+12</code>.</p>
 </section>
 
 <section class="lesson-step" data-step="6" data-step-type="quiz" data-gate="1">
-<h2>Quick check: what a shuffle actually simulates</h2>
+<h2>Estimate the Mini Shuffle P-Value</h2>
+
+<p>For those 6 fixed repairs (<code>30, 34, 38, 18, 22, 26</code>), there are 20 ways to deal 3 <code>std</code> and 3 <code>exp</code> labels. Their median gaps (<code>std - exp</code>) land with these exact counts:</p>
+
+<ul>
+
+<li><code>-12</code> min: 2 deals</li>
+
+<li><code>-8</code> min: 4 deals</li>
+
+<li><code>-4</code> min: 4 deals</li>
+
+<li><code>+4</code> min: 4 deals</li>
+
+<li><code>+8</code> min: 4 deals</li>
+
+<li><code>+12</code> min: 2 deals</li>
+
+</ul>
+
+<p>A <strong>two-sided</strong> p-value counts shuffles at least as extreme in either direction (<code>-12</code> or <code>+12</code>), divided by all 20 deals.</p>
 <section class="exercise" data-exercise-id="Inference-by-Simulation-Instead-of-Formula-step6" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">It reassigns which 10 of the 20 recorded times are called Classic and which are called New, using every one of the 20 real times exactly once.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">It draws 20 new times with replacement from the pooled 20, so some times can appear twice in a shuffle and others not at all.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">It replaces each of the 20 recorded times with a freshly generated random number, so the checkout times themselves change from shuffle to shuffle.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. Every real time gets used exactly once; only the label attached to it changes. That is why a label shuffle needs no new data, just a new assignment of the same 20 numbers.</div><div class="lesson-qfb lesson-qfb-no">A permutation shuffle never touches the 20 recorded times themselves, and it never draws a time twice or skips one, unlike sampling with replacement. It only reassigns which label sits on which time, keeping the set of 20 values exactly fixed.</div></div>
+<div class="lesson-slider" data-min="0" data-max="1" data-step="0.05" data-answer="0.2" data-tol="0.03" data-unit=""><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Two-sided p-value for an observed gap of +12 min:</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">0.5</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Two-sided means counting shuffles with gap at most -12 or at least +12.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Divide 4 matching deals by 20 total deals.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0" max="1" step="0.05" value="0.5"><div class="lesson-slider-ticks"><span>0</span><span>1</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Right: 2 deals hit -12 and 2 hit +12, so 4 of 20 (0.20) are at least as extreme.</div><div class="lesson-qfb lesson-qfb-no">Count both tails (-12 and +12) together, then divide by all 20 possible deals.</div></div>
 </section>
 </section>
 
 <section class="lesson-step" data-step="7" data-step-type="concept">
-<h2>Turning the shuffle count into a permutation p-value</h2>
+<h2>Scale Up to 5,000 Shuffles in R</h2>
 
-<p>85 out of 10,000 is already a rate, but it helps to turn it into a p-value using the exact formula a permutation test always uses.</p>
+<p>With 8 repairs per bench, there are 12,870 possible label deals. Instead of listing every one by hand, let R shuffle the labels 5,000 times with <code>sample()</code> and <code>replicate()</code>. <code>set.seed(2026)</code> keeps the random shuffles repeatable.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Turn the shuffle count into an exact permutation p-value
-observed_median_gap &lt;- median(classic) - median(new_flow)
-count &lt;- sum(abs(median_null) &gt;= abs(observed_median_gap))
-p_value &lt;- (1 + count) / (10000 + 1)
-
-observed_median_gap
-count
-p_value
-#&gt; [1] 10
-#&gt; [1] 85
-#&gt; [1] 0.00859914</div>
+    <div class="webr-editor" data-language="r"># Shuffle bench labels 5,000 times for the two-sided median p-value
+times &lt;- c(28, 31, 33, 34, 35, 36, 38, 41, 18, 20, 21, 22, 23, 24, 26, 118)
+bench &lt;- rep(c(&quot;standard&quot;, &quot;express&quot;), each = 8)
+obs_med &lt;- median(times[bench == &quot;standard&quot;]) - median(times[bench == &quot;express&quot;])
+B &lt;- 5000
+set.seed(2026)
+perm_med &lt;- replicate(B, {
+  shuf &lt;- sample(bench)
+  median(times[shuf == &quot;standard&quot;]) - median(times[shuf == &quot;express&quot;])
+})
+hits &lt;- sum(abs(perm_med) &gt;= abs(obs_med))
+p_med &lt;- (hits + 1) / (B + 1)
+cat(&quot;obs_med:&quot;, obs_med, &quot; hits:&quot;, hits, &quot; p_med:&quot;, round(p_med, 4), &quot;\n&quot;)
+#&gt; obs_med: 12  hits: 99  p_med: 0.02</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -220,77 +167,62 @@ p_value
   <div class="webr-plot-output"></div>
 </div>
 
-<p>The formula is p = (1 + count) / (B + 1), where count is 85, the number of shuffles that reached a gap this big, and B is 10,000, the number of shuffles run. The extra +1 on both sides counts the real, observed labeling itself as one more valid arrangement among the ones being considered, which is only fair since it really is one of the possible outcomes. That gives a permutation p-value of 0.0086: under pure chance, a median gap this size or bigger would turn up only about 9 times in every 1,000 shuffles. That is strong evidence the new checkout flow is typically faster, and it was found without ever needing a formula for how a median's sampling distribution behaves.</p>
+<p>Out of <code>5000</code> shuffles, <code>99</code> reached a gap of 12 minutes or larger in either direction, giving <code>p = 0.02</code> (about a 2% chance if the benches were equally fast).</p>
+
+<p>Adding <code>+1</code> to both numerator and denominator counts the observed deal itself, so a random simulation never reports an impossible <code>p = 0</code>.</p>
+
+<p>Inside <code>replicate()</code>, <code>sample(bench)</code> deals the 16 stickers with no repeats, and <code>abs(perm_med) &gt;= abs(obs_med)</code> turns each shuffle into <code>TRUE</code> (<code>1</code>) or <code>FALSE</code> (<code>0</code>) so <code>sum()</code> counts both tails.</p>
 </section>
 
-<section class="lesson-step" data-step="8" data-step-type="concept">
-<h2>The same machinery, a different statistic: trimmed means</h2>
+<section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
+<h2>Put the Permutation Steps in Order</h2>
 
-<p>Here is the real payoff of building a test this way. The exact same shuffle-and-count routine works for any statistic at all, not just the median. Try it on a 10% trimmed mean: the average after the lowest 10% and highest 10% of each group's values are dropped, a statistic built specifically to ignore outliers like the 95 second checkout.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># The same shuffle routine, with a 10% trimmed mean standing in for the median
-set.seed(2026)
-trim_null &lt;- replicate(10000, {
-  shuffled &lt;- sample(pooled)
-  mean(shuffled[1:10], trim = 0.1) - mean(shuffled[11:20], trim = 0.1)
-})
-
-observed_trim_gap &lt;- mean(classic, trim = 0.1) - mean(new_flow, trim = 0.1)
-count &lt;- sum(abs(trim_null) &gt;= abs(observed_trim_gap))
-p_value &lt;- (1 + count) / (10000 + 1)
-
-observed_trim_gap
-sd(trim_null)
-count
-p_value
-#&gt; [1] 10.125
-#&gt; [1] 3.122244
-#&gt; [1] 4
-#&gt; [1] 0.00049995</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Nothing changed in this code except which statistic gets computed inside the shuffle. The observed trimmed-mean gap is 10.125 seconds, close to the median's 10 seconds, and the 10,000 shuffled gaps spread out tighter this time, with a standard deviation of about 3.12 seconds instead of 5.61. Only 4 of the 10,000 shuffles reach a gap that large, giving a permutation p-value of 0.0005, smaller still than the median's 0.0086.</p>
+<p>Arrange these 4 steps of a permutation test from first to last:</p>
+<section class="exercise" data-exercise-id="Inference-by-Simulation-Instead-of-Formula-step8" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Order the steps from start to finish:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> You need the real observed gap before you can compare shuffles against it.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Dividing (hits + 1) by (B + 1) always comes last.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Compute the observed statistic using the real group labels (12 min).</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Shuffle the group labels randomly without replacement using sample().</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Recompute the same statistic on the shuffled groups, repeating B times.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Count shuffles at least as extreme in either direction using (hits + 1) / (B + 1).</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Exact order: measure first, shuffle without replacement, repeat B times, then score both tails with (+1) / (B + 1).</div><div class="lesson-qfb lesson-qfb-no">Start with the real data before shuffling any labels, and finish by computing the p-value.</div></div>
+</section>
 </section>
 
 <section class="lesson-step" data-step="9" data-step-type="concept">
-<h2>Where the shuffle and the t-test agree, and where the formula required an assumption</h2>
+<h2>See the Real Null Distribution</h2>
 
-<p>Now point the same routine at the mean itself, the very statistic the t-test is built to check.</p>
+<p>For 16 repairs, a computer can also check all 12,870 exact label deals. Here is every single one plotted together, with the observed 12-minute tails highlighted in amber.</p>
+
+<img src="www/lesson-diagrams/Inference-by-Simulation-Instead-of-Formula/exact-perm-null.svg" alt="Exact permutation null distribution of all 12,870 shuffled median differences showing three humps and 260 extreme deals in amber tails" class="lesson-diagram">
+
+<p>Our 5,000 random shuffles returned <code>p = 0.020</code>, right beside the exact <code>260 / 12,870 = 0.0202</code>. Notice the three distinct humps caused by the gap between fast and slow repairs - a bell-curve formula would miss that shape.</p>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="concept">
+<h2>Swap In Any Statistic You Want</h2>
+
+<p>Shuffling works for any summary statistic, not just medians. Below, we test the <strong>mean</strong> and a <strong>12.5% trimmed mean</strong>, which drops the lowest and highest repair per bench (<code>18</code> and <code>118</code> from <strong>express</strong>, <code>28</code> and <code>41</code> from <strong>standard</strong>).</p>
+
+<p>Calling <code>set.seed(2026)</code> before each loop guarantees both statistics face the exact same 5,000 shuffles. <code>function(g, trim = 0)</code> takes a bench vector and optional trim fraction, and <code>sprintf(&quot;%.3f&quot;, ...)</code> prints three decimal places.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># The same shuffle routine, pointed at the mean itself
-set.seed(2026)
-mean_null &lt;- replicate(10000, {
-  shuffled &lt;- sample(pooled)
-  mean(shuffled[1:10]) - mean(shuffled[11:20])
-})
-
-observed_mean_gap &lt;- mean(classic) - mean(new_flow)
-count &lt;- sum(abs(mean_null) &gt;= abs(observed_mean_gap))
-p_value &lt;- (1 + count) / (10000 + 1)
-
-observed_mean_gap
-sd(mean_null)
-count
-p_value
-observed_mean_gap / sd(mean_null)
-#&gt; [1] 4.1
-#&gt; [1] 6.40323
-#&gt; [1] 7707
-#&gt; [1] 0.7707229
-#&gt; [1] 0.6403018</div>
+    <div class="webr-editor" data-language="r"># Compare mean and 12.5% trimmed mean on the same 5,000 shuffles
+times &lt;- c(28, 31, 33, 34, 35, 36, 38, 41, 18, 20, 21, 22, 23, 24, 26, 118)
+bench &lt;- rep(c(&quot;standard&quot;, &quot;express&quot;), each = 8)
+mean_gap &lt;- function(g, trim = 0) {
+  mean(times[g == &quot;standard&quot;], trim = trim) -
+    mean(times[g == &quot;express&quot;], trim = trim)
+}
+set.seed(2026); perm_mean &lt;- replicate(5000, mean_gap(sample(bench)))
+set.seed(2026); perm_trim &lt;- replicate(5000, mean_gap(sample(bench), 0.125))
+g_m &lt;- mean_gap(bench); g_t &lt;- mean_gap(bench, 0.125)
+h &lt;- c(sum(abs(perm_mean) &gt;= abs(g_m)), sum(abs(perm_trim) &gt;= abs(g_t)))
+data.frame(stat = c(&quot;mean&quot;, &quot;trim&quot;), gap = round(c(g_m, g_t), 2),
+           hits = h, p = sprintf(&quot;%.3f&quot;, (h + 1) / 5001))
+#&gt;   stat   gap hits     p
+#&gt; 1 mean  0.50 4998 1.000
+#&gt; 2 trim 11.83   24 0.005</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -300,93 +232,146 @@ observed_mean_gap / sd(mean_null)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>The permutation p-value here is 0.7707, close to the t-test's own value of 0.543. Both agree on the conclusion: nothing here shows the new checkout flow is actually faster on the mean alone. But the two numbers are not identical, and the gap between 0.7707 and 0.543 is worth explaining rather than shrugging off.</p>
+<p>Shuffling the <strong>mean</strong> still gives <code>p = 1.000</code> (<code>4,998</code> of <code>5,000</code> shuffles reach at least <code>0.5</code> min), because the 118-minute axle swings whichever group it lands in by about 11 minutes.</p>
 
-<p>The t-test's p-value rests on an assumption: that the sampling distribution of the mean difference is close to a normal shape. With a sample of only ten per group, and one 95 second outlier dragging the new flow's values around, that assumption is a poor fit here, which is exactly why the t-test's p-value drifts away from the permutation test's. The permutation test never made that assumption in the first place, since it only ever works from what the data itself can produce by random relabeling, which is why its p-value holds up better on this particular dataset.</p>
-
-<p>The last line above, <code>observed_mean_gap / sd(mean_null)</code>, standardizes the 4.1 second gap against how much the shuffled means actually spread out, giving 0.64. The widget below plots a standard normal curve with that same value, 0.64, as the slider's starting point.</p>
-<div class="lesson-widget" data-widget-type="null-distribution" data-widget-config='{"tails":2,"start":0.64,"label":"observed mean gap, standardized"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>The <strong>12.5% trimmed mean</strong> drops that outlier first, recovering an <code>11.83</code>-minute gap with just <code>24</code> of <code>5,000</code> shuffles matching (<code>p = 0.005</code>).</p>
 </section>
 
-<section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
-<h2>Quick check: when the shuffle earns its keep</h2>
+<section class="lesson-step" data-step="11" data-step-type="quiz" data-gate="1">
+<h2>Check Your Intuition</h2>
 
-<p>Of the three statistics covered so far, the mean, the median, and the 10% trimmed mean, which one actually had a ready-made, formula-based test available to check it?</p>
-<section class="exercise" data-exercise-id="Inference-by-Simulation-Instead-of-Formula-step10" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Only the mean. The t-test gave it a formula-based p-value; the median and the 10% trimmed mean had no such formula, and the shuffle produced a p-value for all three anyway.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">None of the three. No summary statistic in this lesson has a known, formula-based sampling distribution.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">All three. A formula-based test exists for the mean, the median, and the trimmed mean alike.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. That gap is exactly the shuffle's advantage: it needs no formula for a statistic's sampling distribution, so a median or a trimmed mean gets the same treatment as a mean.</div><div class="lesson-qfb lesson-qfb-no">The mean has the t-test because of a known fact about how a sample mean behaves, whatever shape the data takes. The median and the 10% trimmed mean have no equivalent formula at a sample size of ten, which is exactly why this lesson reached for a shuffle instead.</div></div>
+<p>Based on the bike-shop test (<code>n = 8</code> per bench, one 118-minute outlier), pick every statement that is true.</p>
+<section class="exercise" data-exercise-id="Inference-by-Simulation-Instead-of-Formula-step11" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Remember what perm_mean returned (p = 1) when the 118-minute job stayed inside the mean.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Look back at the three-humped exact null distribution.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Shuffling labels without replacement keeps 8 standard and 8 express repairs in every run.</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Shuffling the mean difference automatically ignores the 118-minute outlier.</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Using (hits + 1) / (B + 1) stops a random simulation from reporting p = 0.</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">The repair times must follow a bell curve before you are allowed to shuffle labels.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Correct: shuffling without replacement keeps both group sizes fixed, and (+1) / (B + 1) keeps p strictly above zero.</div><div class="lesson-qfb lesson-qfb-no">Check how the mean behaved when shuffled, and whether the exact null distribution looked like a bell curve.</div></div>
 </section>
-</section>
-
-<section class="lesson-step" data-step="11" data-step-type="tryit" data-gate="1">
-<h2>Your turn: permutation-test a difference in spread</h2>
-
-<p>Everything built so far reused the same shuffle: pool the two groups, shuffle the pooled values, split the shuffle into two tens, and recompute one statistic on each side. Try it on a statistic not used yet: the difference in standard deviation between the two groups, a measure of spread rather than of a typical value.</p>
-<section class="exercise" data-exercise-id="Inference-by-Simulation-Instead-of-Formula-step11" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="stat\s*&lt;-\s*function\s*[(]x[)]\s*sd[(]x[)]"><textarea class="lesson-tryit-input" spellcheck="false"># This permutation test currently checks a difference in medians.
-# Edit the stat() function so it checks a difference in standard
-# deviations instead, then run it.
-stat &lt;- function(x) median(x)
-
-set.seed(2026)
-stat_null &lt;- replicate(10000, {
-  shuffled &lt;- sample(pooled)
-  stat(shuffled[1:10]) - stat(shuffled[11:20])
-})
-
-observed_gap &lt;- stat(classic) - stat(new_flow)
-count &lt;- sum(abs(stat_null) &gt;= abs(observed_gap))
-p_value &lt;- (1 + count) / (10000 + 1)
-
-observed_gap
-count
-p_value</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right. Swap the statistic and the whole routine, the shuffle, the replicate, the count, carries over untouched: a difference in spread comes back with a permutation p-value of about 0.0001, the smallest of any statistic in this lesson, because the one 95 second outlier makes the two groups' spreads almost impossible to match by chance alone.</span><span class="lesson-tryit-fb lesson-tryit-no">The routine only needs one change: what stat() computes. Swap median(x) for sd(x) inside the function, and leave the replicate() block and the rest of the code exactly as it is.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Permutation test on the difference in standard deviations
-stat &lt;- function(x) sd(x)
-
-set.seed(2026)
-stat_null &lt;- replicate(10000, {
-  shuffled &lt;- sample(pooled)
-  stat(shuffled[1:10]) - stat(shuffled[11:20])
-})
-
-observed_gap &lt;- stat(classic) - stat(new_flow)
-count &lt;- sum(abs(stat_null) &gt;= abs(observed_gap))
-p_value &lt;- (1 + count) / (10000 + 1)
-
-observed_gap
-#&gt; [1] -18.09877
-count
-#&gt; [1] 0
-p_value
-#&gt; [1] 9.999e-05</code></pre></details></div>
-</section>
-<p>The classic flow's standard deviation is smaller than the new flow's by 18.1 seconds, almost entirely because of that one 95 second checkout. Not one of the 10,000 shuffles reproduces a spread gap that large, so the permutation p-value lands at 0.0001, the smallest of any statistic tried in this lesson.</p>
 </section>
 
 <section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>Shuffle vs Bootstrap: One Flag Apart</h2>
+
+<p>You already used <code>sample()</code> to shuffle labels with no duplicates. Adding one argument - <code>replace = TRUE</code> - switches to a different resampling job.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Contrast shuffling without replacement vs resampling with replacement
+bench_mini &lt;- c(&quot;standard&quot;, &quot;standard&quot;, &quot;standard&quot;, &quot;express&quot;, &quot;express&quot;, &quot;express&quot;)
+express &lt;- c(18, 20, 21, 22, 23, 24, 26, 118)
+set.seed(12)
+print(sample(bench_mini))
+print(sample(express, replace = TRUE))
+#&gt; [1] &quot;standard&quot; &quot;express&quot;  &quot;express&quot;  &quot;standard&quot; &quot;standard&quot; &quot;express&quot;
+#&gt; [1]  23  23  22  20 118  21  20  23</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The first line rearranges all 6 stickers with zero duplicates. The second line picks <code>23</code> three times and <code>20</code> twice while leaving out <code>18</code>, <code>24</code>, and <code>26</code>.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Method</th>
+<th>R call</th>
+<th>Sampling</th>
+<th>Job</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Permutation</strong></td>
+<td><code>sample(bench)</code></td>
+<td><strong>Without</strong> replacement</td>
+<td>Builds the null distribution for a <strong>p-value</strong></td>
+</tr>
+<tr>
+<td><strong>Bootstrap</strong></td>
+<td><code>sample(express, replace = TRUE)</code></td>
+<td><strong>With</strong> replacement</td>
+<td>Measures spread inside each group for a <strong>confidence interval</strong></td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="quiz" data-gate="1">
+<h2>Match Each Tool to Its Job</h2>
+
+<p>Link each piece of R code or math on the left to what it does.</p>
+<section class="exercise" data-exercise-id="Inference-by-Simulation-Instead-of-Formula-step13" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each item on the left with its role:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Bootstrap uses replace = TRUE to draw values with repeats.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> The +1 adjustment adds the observed label deal to both numerator and denominator.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>sample(bench)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>sample(express, replace = TRUE)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>(hits + 1) / (B + 1)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>median() difference</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Shuffles labels without replacement</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Resamples values with replacement</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Prevents an impossible zero p-value</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>Resists the 118-minute outlier</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">All four matched. Keep sampling without replacement (permutation) separate from sampling with replacement (bootstrap).</div><div class="lesson-qfb lesson-qfb-no">Double-check which call uses replace = TRUE and which line protects against p = 0.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="tryit" data-gate="1">
+<h2>Try It: Chain-Replacement Shuffle Test</h2>
+
+<p>The bike shop also timed 6 <strong>standard</strong> and 6 <strong>express</strong> chain replacements (minutes), with one stuck link taking 94 minutes.</p>
+
+<p>Complete the two placeholder lines below to run <code>B = 2000</code> shuffles of <code>chain_grp</code> without replacement. Save the shuffled <strong>median</strong> gaps (<code>std - exp</code>) in <code>perm_diffs</code> and the two-sided <code>(+1) / (B + 1)</code> p-value in <code>p_val</code>.</p>
+<section class="exercise" data-exercise-id="Inference-by-Simulation-Instead-of-Formula-step14" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*(?:^|\n)[^\n#]*\breplace\s*=\s*T(?:RUE)?\b)(?![\s\S]*(?:^|\n)[^\n#]*\bsample[(][^\n#)]*,[^\n#)]*,\s*T(?:RUE)?\s*[)])(?=(?:[^\n#;]*(?:;|(?:#[^\n]*)?\n))*[ \t]*\bperm_diffs\s*(?:&lt;-|=)\s*\breplicate[(]\s*(?:n\s*=\s*)?(?:B\b|2000\b)\s*,\s*(?:expr\s*=\s*)?(?:\{(?!(?:[^}#]|#[^\n]*\n)*\bmean\s*[(])(?!(?:[^}#]|#[^\n]*\n)*\bsample\s*[(](?:[^}#]|#[^\n]*\n)*\bsample\s*[(])(?:(?:[^}#]|#[^\n]*\n)*\b([A-Za-z.][A-Za-z0-9._]*)\s*(?:&lt;-|=)\s*\bsample[(]\s*(?:x\s*=\s*)?chain_grp\b(?:\s*,\s*(?:size\s*=\s*)?(?:12L?\b|length[(]\s*chain_(?:grp|t)\s*[)])(?:\s*,\s*(?:replace\s*=\s*)?F(?:ALSE)?\b)?|\s*,\s*replace\s*=\s*F(?:ALSE)?\b(?:\s*,\s*(?:size\s*=\s*)?(?:12L?\b|length[(]\s*chain_(?:grp|t)\s*[)]))?)?\s*[)](?:(?:[^}#]|#[^\n]*\n)*(?:\bmedian[(]\s*(?:x\s*=\s*)?chain_t\s*[[]\s*\1\s*==\s*[&quot;\x27]std[&quot;\x27]\s*\](?:\s*,\s*na[.]rm\s*=\s*(?:T(?:RUE)?|F(?:ALSE)?))?\s*[)]\s*-\s*\bmedian[(]\s*(?:x\s*=\s*)?chain_t\s*[[]\s*\1\s*==\s*[&quot;\x27]exp[&quot;\x27]\s*\](?:\s*,\s*na[.]rm\s*=\s*(?:T(?:RUE)?|F(?:ALSE)?))?\s*[)]|\bmedian[(]\s*(?:x\s*=\s*)?chain_t\s*[[]\s*\1\s*==\s*[&quot;\x27]exp[&quot;\x27]\s*\](?:\s*,\s*na[.]rm\s*=\s*(?:T(?:RUE)?|F(?:ALSE)?))?\s*[)]\s*-\s*\bmedian[(]\s*(?:x\s*=\s*)?chain_t\s*[[]\s*\1\s*==\s*[&quot;\x27]std[&quot;\x27]\s*\](?:\s*,\s*na[.]rm\s*=\s*(?:T(?:RUE)?|F(?:ALSE)?))?\s*[)]|\bmedian[(]\s*(?:x\s*=\s*)?chain_t\s*[[]\s*\1\s*==\s*[&quot;\x27]std[&quot;\x27]\s*\](?:\s*,\s*na[.]rm\s*=\s*(?:T(?:RUE)?|F(?:ALSE)?))?\s*[)]\s*-\s*\bmedian[(]\s*(?:x\s*=\s*)?chain_t\s*[[]\s*\1\s*!=\s*[&quot;\x27]std[&quot;\x27]\s*\](?:\s*,\s*na[.]rm\s*=\s*(?:T(?:RUE)?|F(?:ALSE)?))?\s*[)]|\bmedian[(]\s*(?:x\s*=\s*)?chain_t\s*[[]\s*\1\s*!=\s*[&quot;\x27]std[&quot;\x27]\s*\](?:\s*,\s*na[.]rm\s*=\s*(?:T(?:RUE)?|F(?:ALSE)?))?\s*[)]\s*-\s*\bmedian[(]\s*(?:x\s*=\s*)?chain_t\s*[[]\s*\1\s*==\s*[&quot;\x27]std[&quot;\x27]\s*\](?:\s*,\s*na[.]rm\s*=\s*(?:T(?:RUE)?|F(?:ALSE)?))?\s*[)]|\bmedian[(]\s*(?:x\s*=\s*)?chain_t\s*[[]\s*\1\s*==\s*[&quot;\x27]exp[&quot;\x27]\s*\](?:\s*,\s*na[.]rm\s*=\s*(?:T(?:RUE)?|F(?:ALSE)?))?\s*[)]\s*-\s*\bmedian[(]\s*(?:x\s*=\s*)?chain_t\s*[[]\s*\1\s*!=\s*[&quot;\x27]exp[&quot;\x27]\s*\](?:\s*,\s*na[.]rm\s*=\s*(?:T(?:RUE)?|F(?:ALSE)?))?\s*[)]|\bmedian[(]\s*(?:x\s*=\s*)?chain_t\s*[[]\s*\1\s*!=\s*[&quot;\x27]exp[&quot;\x27]\s*\](?:\s*,\s*na[.]rm\s*=\s*(?:T(?:RUE)?|F(?:ALSE)?))?\s*[)]\s*-\s*\bmedian[(]\s*(?:x\s*=\s*)?chain_t\s*[[]\s*\1\s*==\s*[&quot;\x27]exp[&quot;\x27]\s*\](?:\s*,\s*na[.]rm\s*=\s*(?:T(?:RUE)?|F(?:ALSE)?))?\s*[)])|(?:[^}#]|#[^\n]*\n)*(?:-\s*(?:1(?:[.]0+)?\s*\*\s*)?)?(?:(?:unname|as[.]numeric)[(]\s*)*(?:-\s*(?:1(?:[.]0+)?\s*\*\s*)?)?\bdiff[(]\s*(?:(?:rev|unname|as[.]numeric)[(]\s*)*\btapply[(]\s*(?:X\s*=\s*)?chain_t\b\s*,\s*(?:INDEX\s*=\s*)?\1(?![A-Za-z0-9_.])\s*,\s*(?:FUN\s*=\s*)?median\b\s*[)](?:\s*[)])+|(?:[^}#]|#[^\n]*\n)*\b([A-Za-z.][A-Za-z0-9._]*)\s*(?:&lt;-|=)\s*\btapply[(]\s*(?:X\s*=\s*)?chain_t\b\s*,\s*(?:INDEX\s*=\s*)?\1(?![A-Za-z0-9_.])\s*,\s*(?:FUN\s*=\s*)?median\b\s*[)](?:[^}#]|#[^\n]*\n)*(?:(?:-\s*(?:1(?:[.]0+)?\s*\*\s*)?)?(?:(?:unname|as[.]numeric)[(]\s*)*(?:-\s*(?:1(?:[.]0+)?\s*\*\s*)?)?\bdiff[(]\s*(?:(?:rev|unname|as[.]numeric)[(]\s*)*\2(?![A-Za-z0-9_.])(?:\s*[)])+|(?:-\s*(?:1(?:[.]0+)?\s*\*\s*)?)?(?:(?:unname|as[.]numeric)[(]\s*)*(?:\2(?![A-Za-z0-9_.])[[]{1,2}\s*[&quot;\x27]std[&quot;\x27]\s*\]{1,2}\s*-\s*\2(?![A-Za-z0-9_.])[[]{1,2}\s*[&quot;\x27]exp[&quot;\x27]\s*\]{1,2}|\2(?![A-Za-z0-9_.])[[]{1,2}\s*[&quot;\x27]exp[&quot;\x27]\s*\]{1,2}\s*-\s*\2(?![A-Za-z0-9_.])[[]{1,2}\s*[&quot;\x27]std[&quot;\x27]\s*\]{1,2}|\2(?![A-Za-z0-9_.])[[]{1,2}\s*2L?\s*\]{1,2}\s*-\s*\2(?![A-Za-z0-9_.])[[]{1,2}\s*1L?\s*\]{1,2}|\2(?![A-Za-z0-9_.])[[]{1,2}\s*1L?\s*\]{1,2}\s*-\s*\2(?![A-Za-z0-9_.])[[]{1,2}\s*2L?\s*\]{1,2})(?:\s*[)])*))|(?:[^}#]|#[^\n]*\n)*(?:-\s*(?:1(?:[.]0+)?\s*\*\s*)?)?(?:(?:unname|as[.]numeric)[(]\s*)*(?:-\s*(?:1(?:[.]0+)?\s*\*\s*)?)?\bdiff[(]\s*(?:(?:rev|unname|as[.]numeric)[(]\s*)*\btapply[(]\s*(?:X\s*=\s*)?chain_t\b\s*,\s*(?:INDEX\s*=\s*)?\bsample[(]\s*(?:x\s*=\s*)?chain_grp\b(?:\s*,\s*(?:size\s*=\s*)?(?:12L?\b|length[(]\s*chain_(?:grp|t)\s*[)])(?:\s*,\s*(?:replace\s*=\s*)?F(?:ALSE)?\b)?|\s*,\s*replace\s*=\s*F(?:ALSE)?\b(?:\s*,\s*(?:size\s*=\s*)?(?:12L?\b|length[(]\s*chain_(?:grp|t)\s*[)]))?)?\s*[)]\s*,\s*(?:FUN\s*=\s*)?median\b\s*[)](?:\s*[)])+|(?:[^}#]|#[^\n]*\n)*\b([A-Za-z.][A-Za-z0-9._]*)\s*(?:&lt;-|=)\s*\btapply[(]\s*(?:X\s*=\s*)?chain_t\b\s*,\s*(?:INDEX\s*=\s*)?\bsample[(]\s*(?:x\s*=\s*)?chain_grp\b(?:\s*,\s*(?:size\s*=\s*)?(?:12L?\b|length[(]\s*chain_(?:grp|t)\s*[)])(?:\s*,\s*(?:replace\s*=\s*)?F(?:ALSE)?\b)?|\s*,\s*replace\s*=\s*F(?:ALSE)?\b(?:\s*,\s*(?:size\s*=\s*)?(?:12L?\b|length[(]\s*chain_(?:grp|t)\s*[)]))?)?\s*[)]\s*,\s*(?:FUN\s*=\s*)?median\b\s*[)](?:[^}#]|#[^\n]*\n)*(?:(?:-\s*(?:1(?:[.]0+)?\s*\*\s*)?)?(?:(?:unname|as[.]numeric)[(]\s*)*(?:-\s*(?:1(?:[.]0+)?\s*\*\s*)?)?\bdiff[(]\s*(?:(?:rev|unname|as[.]numeric)[(]\s*)*\3(?![A-Za-z0-9_.])(?:\s*[)])+|(?:-\s*(?:1(?:[.]0+)?\s*\*\s*)?)?(?:(?:unname|as[.]numeric)[(]\s*)*(?:\3(?![A-Za-z0-9_.])[[]{1,2}\s*[&quot;\x27]std[&quot;\x27]\s*\]{1,2}\s*-\s*\3(?![A-Za-z0-9_.])[[]{1,2}\s*[&quot;\x27]exp[&quot;\x27]\s*\]{1,2}|\3(?![A-Za-z0-9_.])[[]{1,2}\s*[&quot;\x27]exp[&quot;\x27]\s*\]{1,2}\s*-\s*\3(?![A-Za-z0-9_.])[[]{1,2}\s*[&quot;\x27]std[&quot;\x27]\s*\]{1,2}|\3(?![A-Za-z0-9_.])[[]{1,2}\s*2L?\s*\]{1,2}\s*-\s*\3(?![A-Za-z0-9_.])[[]{1,2}\s*1L?\s*\]{1,2}|\3(?![A-Za-z0-9_.])[[]{1,2}\s*1L?\s*\]{1,2}\s*-\s*\3(?![A-Za-z0-9_.])[[]{1,2}\s*2L?\s*\]{1,2})(?:\s*[)])*))(?:[^}#]|#[^\n]*\n)*\}|(?:-\s*(?:1(?:[.]0+)?\s*\*\s*)?)?(?:(?:unname|as[.]numeric)[(]\s*)*(?:-\s*(?:1(?:[.]0+)?\s*\*\s*)?)?\bdiff[(]\s*(?:(?:rev|unname|as[.]numeric)[(]\s*)*\btapply[(]\s*(?:X\s*=\s*)?chain_t\b\s*,\s*(?:INDEX\s*=\s*)?\bsample[(]\s*(?:x\s*=\s*)?chain_grp\b(?:\s*,\s*(?:size\s*=\s*)?(?:12L?\b|length[(]\s*chain_(?:grp|t)\s*[)])(?:\s*,\s*(?:replace\s*=\s*)?F(?:ALSE)?\b)?|\s*,\s*replace\s*=\s*F(?:ALSE)?\b(?:\s*,\s*(?:size\s*=\s*)?(?:12L?\b|length[(]\s*chain_(?:grp|t)\s*[)]))?)?\s*[)]\s*,\s*(?:FUN\s*=\s*)?median\b\s*[)](?:\s*[)])+)\s*(?:\s*,\s*(?:simplify\s*=\s*)?T(?:RUE)?)?\s*[)](?![ \t]*(?:;|(?:#[^\n]*)?\n)(?:[^\n#;{]*(?:;|\{|(?:#[^\n]*)?\n))*(?:[ \t]*\bperm_diffs\s*(?:&lt;-|=)(?!=)|[^\n#;{]*\bperm_diffs\s*&lt;-))(?:[ \t]*(?:;|(?:#[^\n]*)?\n)(?:[^\n#;]*(?:;|(?:#[^\n]*)?\n))*[ \t]*(?:(?:print|round)[(]\s*)?\bp_val\s*(?:&lt;-|=)\s*(?:round[(]\s*(?:print[(]\s*)?|print[(]\s*(?:round[(]\s*)?)?(?:[(]\s*[(]\s*(?:\bsum[(]\s*(?:abs[(]\s*perm_diffs\s*[)]\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*abs[(]\s*perm_diffs\s*[)]|[(]?\s*(?:perm_diffs\s*&lt;=\s*-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&gt;=\s*perm_diffs)\s*[)]?\s*[|]\s*[(]?\s*(?:perm_diffs\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*perm_diffs)\s*[)]?|[(]?\s*(?:perm_diffs\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*perm_diffs)\s*[)]?\s*[|]\s*[(]?\s*(?:perm_diffs\s*&lt;=\s*-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&gt;=\s*perm_diffs)\s*[)]?)\s*[)]\s*\+\s*1\b|1\b\s*\+\s*\bsum[(]\s*(?:abs[(]\s*perm_diffs\s*[)]\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*abs[(]\s*perm_diffs\s*[)]|[(]?\s*(?:perm_diffs\s*&lt;=\s*-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&gt;=\s*perm_diffs)\s*[)]?\s*[|]\s*[(]?\s*(?:perm_diffs\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*perm_diffs)\s*[)]?|[(]?\s*(?:perm_diffs\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*perm_diffs)\s*[)]?\s*[|]\s*[(]?\s*(?:perm_diffs\s*&lt;=\s*-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&gt;=\s*perm_diffs)\s*[)]?)\s*[)])\s*[)]\s*/\s*(?:[(]\s*(?:(?:B\b|2000\b|length[(]\s*perm_diffs\s*[)])\s*\+\s*1\b|1\b\s*\+\s*(?:B\b|2000\b|length[(]\s*perm_diffs\s*[)])|2001\b)\s*[)]|2001\b)(?![A-Za-z0-9_.])\s*[)]|[(]\s*(?:\bsum[(]\s*(?:abs[(]\s*perm_diffs\s*[)]\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*abs[(]\s*perm_diffs\s*[)]|[(]?\s*(?:perm_diffs\s*&lt;=\s*-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&gt;=\s*perm_diffs)\s*[)]?\s*[|]\s*[(]?\s*(?:perm_diffs\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*perm_diffs)\s*[)]?|[(]?\s*(?:perm_diffs\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*perm_diffs)\s*[)]?\s*[|]\s*[(]?\s*(?:perm_diffs\s*&lt;=\s*-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&gt;=\s*perm_diffs)\s*[)]?)\s*[)]\s*\+\s*1\b|1\b\s*\+\s*\bsum[(]\s*(?:abs[(]\s*perm_diffs\s*[)]\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*abs[(]\s*perm_diffs\s*[)]|[(]?\s*(?:perm_diffs\s*&lt;=\s*-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&gt;=\s*perm_diffs)\s*[)]?\s*[|]\s*[(]?\s*(?:perm_diffs\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*perm_diffs)\s*[)]?|[(]?\s*(?:perm_diffs\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*perm_diffs)\s*[)]?\s*[|]\s*[(]?\s*(?:perm_diffs\s*&lt;=\s*-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&gt;=\s*perm_diffs)\s*[)]?)\s*[)])\s*[)]\s*/\s*(?:[(]\s*(?:(?:B\b|2000\b|length[(]\s*perm_diffs\s*[)])\s*\+\s*1\b|1\b\s*\+\s*(?:B\b|2000\b|length[(]\s*perm_diffs\s*[)])|2001\b)\s*[)]|2001\b)(?![A-Za-z0-9_.]))(?:\s*(?:,\s*(?:digits\s*=\s*)?\d+)?\s*[)]){0,2}(?=[ \t]*(?:$|[\n;#]))(?![ \t]*(?:;|(?:#[^\n]*)?\n)(?:[^\n#;{]*(?:;|\{|(?:#[^\n]*)?\n))*(?:[ \t]*\bp_val\s*(?:&lt;-|=)(?!=)|[^\n#;{]*\bp_val\s*&lt;-))|[ \t]*(?:;|(?:#[^\n]*)?\n)(?:[^\n#;]*(?:;|(?:#[^\n]*)?\n))*[ \t]*\b((?!(?:B|obs_gap|perm_diffs|chain_t|chain_grp|p_val)\b)[A-Za-z.][A-Za-z0-9._]*)\s*(?:&lt;-|=)\s*\bsum[(]\s*(?:abs[(]\s*perm_diffs\s*[)]\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*abs[(]\s*perm_diffs\s*[)]|[(]?\s*(?:perm_diffs\s*&lt;=\s*-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&gt;=\s*perm_diffs)\s*[)]?\s*[|]\s*[(]?\s*(?:perm_diffs\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*perm_diffs)\s*[)]?|[(]?\s*(?:perm_diffs\s*&gt;=\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&lt;=\s*perm_diffs)\s*[)]?\s*[|]\s*[(]?\s*(?:perm_diffs\s*&lt;=\s*-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)|-\s*(?:abs[(]\s*obs_gap\s*[)]|obs_gap\b)\s*&gt;=\s*perm_diffs)\s*[)]?)\s*[)][ \t]*(?:;|(?:#[^\n]*)?\n)(?:[^\n#;]*(?:;|(?:#[^\n]*)?\n))*[ \t]*(?:(?:print|round)[(]\s*)?\bp_val\s*(?:&lt;-|=)\s*(?:round[(]\s*(?:print[(]\s*)?|print[(]\s*(?:round[(]\s*)?)?(?:[(]\s*[(]\s*(?:\4(?![A-Za-z0-9_.])\s*\+\s*1\b|1\b\s*\+\s*\4(?![A-Za-z0-9_.]))\s*[)]\s*/\s*(?:[(]\s*(?:(?:B\b|2000\b|length[(]\s*perm_diffs\s*[)])\s*\+\s*1\b|1\b\s*\+\s*(?:B\b|2000\b|length[(]\s*perm_diffs\s*[)])|2001\b)\s*[)]|2001\b)(?![A-Za-z0-9_.])\s*[)]|[(]\s*(?:\4(?![A-Za-z0-9_.])\s*\+\s*1\b|1\b\s*\+\s*\4(?![A-Za-z0-9_.]))\s*[)]\s*/\s*(?:[(]\s*(?:(?:B\b|2000\b|length[(]\s*perm_diffs\s*[)])\s*\+\s*1\b|1\b\s*\+\s*(?:B\b|2000\b|length[(]\s*perm_diffs\s*[)])|2001\b)\s*[)]|2001\b)(?![A-Za-z0-9_.]))(?:\s*(?:,\s*(?:digits\s*=\s*)?\d+)?\s*[)]){0,2}(?=[ \t]*(?:$|[\n;#]))(?![ \t]*(?:;|(?:#[^\n]*)?\n)(?:[^\n#;{]*(?:;|\{|(?:#[^\n]*)?\n))*(?:[ \t]*\bp_val\s*(?:&lt;-|=)(?!=)|[^\n#;{]*\bp_val\s*&lt;-))))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Inside replicate(B, { ... }), save shuf <- sample(chain_grp) and return median(chain_t[shuf == "std"]) - median(chain_t[shuf == "exp"]).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Compute p_val as (sum(abs(perm_diffs) >= abs(obs_gap)) + 1) / (B + 1).</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Run 2,000 shuffles of chain_grp and compute the two-sided median p-value
+chain_t &lt;- c(15, 17, 18, 19, 20, 22, 10, 11, 12, 13, 14, 94)
+chain_grp &lt;- rep(c(&quot;std&quot;, &quot;exp&quot;), each = 6)
+obs_gap &lt;- median(chain_t[chain_grp == &quot;std&quot;]) - median(chain_t[chain_grp == &quot;exp&quot;])
+B &lt;- 2000
+set.seed(7)
+# Replace the two lines below using replicate(), sample(), median(), sum(), and abs()
+perm_diffs &lt;- numeric(0)
+p_val &lt;- NA</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work. With set.seed(7), 127 of 2,000 shuffles reach |gap| >= 6 min, giving p = 0.064.</span><span class="lesson-tryit-fb lesson-tryit-no">Store replicate(B, ...) in perm_diffs using sample(chain_grp) without replace = TRUE and median(chain_t[...]), then set p_val to (sum(abs(perm_diffs) >= abs(obs_gap)) + 1) / (B + 1).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Run 2,000 shuffles of chain_grp and compute the two-sided median p-value
+chain_t &lt;- c(15, 17, 18, 19, 20, 22, 10, 11, 12, 13, 14, 94)
+chain_grp &lt;- rep(c(&quot;std&quot;, &quot;exp&quot;), each = 6)
+obs_gap &lt;- median(chain_t[chain_grp == &quot;std&quot;]) - median(chain_t[chain_grp == &quot;exp&quot;])
+B &lt;- 2000
+set.seed(7)
+perm_diffs &lt;- replicate(B, {
+  shuf &lt;- sample(chain_grp)
+  median(chain_t[shuf == &quot;std&quot;]) - median(chain_t[shuf == &quot;exp&quot;])
+})
+p_val &lt;- (sum(abs(perm_diffs) &gt;= abs(obs_gap)) + 1) / (B + 1)
+cat(&quot;obs_gap:&quot;, obs_gap, &quot; hits:&quot;, sum(abs(perm_diffs) &gt;= abs(obs_gap)), &quot; p_val:&quot;, round(p_val, 4), &quot;\n&quot;)</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="15" data-step-type="concept">
 <h2>References</h2>
 
 <ul>
 
-<li><a href="https://doi.org/10.1007/b138696">Good, P. I. (2005). Permutation, Parametric, and Bootstrap Tests of Hypotheses (3rd ed.)</a>. Springer. The standard methodological reference for permutation testing.</li>
+<li><a href="https://www.openintro.org/book/ims/">Introduction to Modern Statistics - Randomization Tests (Cetinkaya-Rundel and Hardin)</a></li>
 
-<li><a href="https://doi.org/10.1214/088342304000000396">Ernst, M. D. (2004). Permutation methods: a basis for exact inference</a>. Statistical Science, 19(4), 676-685. On why and when a permutation test is exact.</li>
+<li><a href="https://arxiv.org/abs/1603.05766">Phipson and Smyth (2010), Permutation P-values Should Never Be Zero (arXiv preprint)</a></li>
 
-<li><a href="https://doi.org/10.1080/00031305.1998.10480551">Ludbrook, J. and Dudley, H. (1998). Why permutation tests are superior to t and F tests in biomedical research</a>. The American Statistician, 52(2), 127-132. The direct comparison this lesson's closing steps echo.</li>
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/base/html/sample.html">R Documentation: sample()</a></li>
 
-<li><a href="https://doi.org/10.1080/00031305.2015.1089789">Hesterberg, T. C. (2015). What teachers should know about the bootstrap: resampling in the undergraduate statistics curriculum</a>. The American Statistician, 69(4), 371-386. Covers the shuffle-based logic behind both permutation and bootstrap methods.</li>
+<li><a href="https://infer.tidymodels.org/">infer package: Tidy Statistical Inference by Simulation</a></li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="13" data-step-type="complete">
-<h2>What the shuffle buys you that a formula cannot</h2>
+<section class="lesson-step" data-step="16" data-step-type="complete">
+<h2>You Can Test Any Statistic by Shuffling</h2>
 
-<p>Three permutation p-values came out of this lesson, every one of them from the identical shuffle-and-count routine with only the statistic changed. The median gap of 10 seconds came back with a permutation p-value of 0.0086. The 10% trimmed mean gap of 10.125 seconds came back at 0.0005. The mean gap of 4.1 seconds came back at 0.7707, close to the t-test's own 0.543, which is the one case where a formula-based test was available to check the work.</p>
+<p>You turned a stuck-axle outlier puzzle into a repeatable R workflow. Inspect the raw values, pick an outlier-resistant statistic like the median or trimmed mean, shuffle labels <strong>without</strong> replacement, and score both tails with <code>(+1) / (B + 1)</code>.</p>
 
-<p>That is the whole payoff. A median and a trimmed mean have no textbook formula for their sampling distribution at a sample size this small, and the t-test cannot be borrowed for them either, since it was built specifically for a mean. The shuffle needed none of that. It only ever worked from what the data itself can produce when the group label carries no real information, and it gave back that answer the same way no matter which statistic sat inside it.</p>
+<p>You also know when to switch flags to <code>replace = TRUE</code> for bootstrap confidence intervals.</p>
 </section>
 
 {% endraw %}

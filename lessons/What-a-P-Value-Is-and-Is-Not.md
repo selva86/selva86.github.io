@@ -1,257 +1,281 @@
 ---
 title: "Confidence Intervals and P-Values Lesson 2: What P-Values Mean (and Do Not Mean)"
-catalog_blurb: "What a p-value actually tells you, and the three ways people usually misread it."
-description: "A p-value is a tail probability under the null hypothesis, not the chance the null is true, not effect size, and not more convincing the smaller it gets."
-keywords: "p-value, null hypothesis, hypothesis testing, statistical significance, effect size, type I error, false positive rate, binomial distribution, simulation, base rate, R"
-post_type: "LESSON"
-curriculum_id: "4.30.2"
-webr: true
+description: "Learn what a p-value really measures using a blind coffee tasting test, and dismantle the three classic misreadings: base-rate confusion, sample-size hype, and the 0.05 cliff."
+keywords: "p-value, null hypothesis, statistical significance, base rate fallacy, effect size, binom.test, rbinom, R tutorial"
 mathjax: false
-lesson_access: "pro"
+webr: true
+curriculum_id: "4.30.2"
+post_type: "LESSON"
 course_id: "res-inference"
 course_title: "Confidence Intervals and P-Values"
 course_lesson: "2"
-course_total: "6"
+course_total: "7"
 course_landing: "Confidence-Intervals-and-P-Values-Course.html"
-course_next: ""
 course_prev: "What-a-Confidence-Interval-Promises.html"
+course_next: "Inference-by-Simulation-Instead-of-Formula.html"
+lesson_access: "pro"
+catalog_blurb: "Interpret p-values honestly and spot base-rate, sample-size, and cutoff traps."
+target_minutes: "6"
 ---
 
 === step === cover
 ## What P-Values Mean (and Do Not Mean)
 
-Today let's understand what a p-value actually says, and what it does not, using a trading record that looks impressive on its own.
+<img src="www/lesson-scenes/What-a-P-Value-Is-and-Is-Not.svg" alt="Two ceramic tasting cups on a wooden tasting board beside a tasting card with three lines and three coffee beans" class="lesson-scene-img">
 
-Jordan calls the next day's stock direction, up or down, for 20 trading days in a row, and gets 14 of them right. That's a 70% hit rate.
+A neighborhood cafe tests a new seasonal roast against its house roast. Twenty regulars taste both unlabeled cups, and 15 pick the new roast (75%).
 
-A pure guesser, someone with no real skill who just calls up or down at random, gets about half of the calls right on average, so 10 out of 20. But a pure guesser does not land on exactly 10 every single time. By chance alone, a run of guesses can land on 11, 13, or even higher. So "looks good" and "could not have happened by chance" are two different claims.
+Before switching the menu, the owner faces two questions:
 
-So here is the question this lesson answers: if Jordan were in fact a pure guesser with no skill at all, how often would 20 calls like that reach 14 correct or more, purely from chance? And once that number is in hand, what does it actually tell you, and what does it not?
+- Does the new roast genuinely taste better to customers?
+- Or could pure 50/50 guessing hand us 15 wins out of 20?
 
-Press Run below and see how often, out of many tries, a pure guesser's 20 calls reach 14 correct or more.
-
-::widget luck-simulator {"trials":20,"p":0.5,"observed":14,"unit":"correct calls","seed":42}
-
-Every bar in that chart is one pure guesser's run of 20 calls, and the question this whole lesson works out is how many of those bars reach as far as Jordan's 14.
+Learn what a p-value actually answers, and spot three common ways people misread it.
 
 === step === concept
-::prose-only restates the cover's numbers inside the null-hypothesis frame, no new visual needed
-## Jordan's twenty calls, and what pure guessing would look like
+## Start by Assuming a Tie
 
-Before you can say whether Jordan's 14 out of 20 is real skill, you have to be precise about what "no skill at all" would actually look like in this test. That precise statement is called the null hypothesis.
+To measure surprise, first build a benchmark where nothing special is happening. Statisticians call this benchmark the **null hypothesis** (`H0`).
 
-If Jordan has no skill at all, then every one of the 20 calls is right with probability 0.5, exactly like a fair coin toss, and one call's outcome has no bearing on the next. That is the null hypothesis for this test, written H0 and said out loud as "H naught": Jordan is a pure guesser, calling independently 20 times in a row. The alternative is that Jordan's true hit rate, the share of calls Jordan would get right over many more tries, actually sits above 0.5.
+In the cafe test, `H0` assumes the two roasts taste equally good. Each regular is basically flipping a fair 50/50 coin when picking a cup.
 
-So the question from the opening page becomes precise: under H0 alone, with no real skill anywhere in the picture, how often would 20 calls land on 14 correct or more? Answering that question with an actual number starts with a simulation.
+| Outcome out of 20 pairs | Picks for new roast | Distance from tie |
+|---|---|---|
+| Expected exact tie | 10 | 0 |
+| Observed cafe batch | 15 | +5 above tie |
+| Equally extreme opposite | 5 | -5 below tie |
 
-=== step === widget
-## Simulating a thousand pure guessers
-
-You already saw the simulator sitting idle on the cover. Now run it properly, not once, but many times, so you can count how often a pure guesser's luck alone reaches 14 or more.
-
-Press Run a few thousand times and watch the share reaching 14 or more correct calls settle down.
-
-::widget luck-simulator {"trials":20,"p":0.5,"observed":14,"unit":"correct calls","seed":42}
-
-Run it enough times and the share of pure guessers reaching 14 or more correct calls settles in close to 5.8%, maybe 5.7% or 6.0% depending on how many times you ran it. That matches the exact figure you get from the binomial distribution, the distribution that describes exactly this kind of count: a fixed number of independent yes-or-no calls, each one right with the same probability.
-
-R can compute that same figure exactly, without simulating anything.
-
-```r
-# Compute the exact probability of 14 or more correct calls under the null
-n <- 20
-x <- 14
-p0 <- 0.5
-
-p_exact <- pbinom(x - 1, n, p0, lower.tail = FALSE)
-p_exact
-#> [1] 0.05765915
-```
-
-`pbinom(x - 1, n, p0, lower.tail = FALSE)` adds up the probability of every count from `x` correct calls upward, out of `n` calls, when each call is right with probability `p0`. Here that is 14 and up, out of 20, at a probability of 0.5 per call. The result, 0.05765915, rounds to 0.0577, matching the simulation.
-
-That counted proportion, the share of pure-luck outcomes that reach Jordan's result or beyond, has a name. It's called the p-value: the probability of a result this extreme or more, if the null hypothesis were true. For Jordan's test, the p-value is about 0.058, or 5.8%.
-
-There's another way to see that same 5.8%, as the area under a smooth curve instead of a histogram's bars.
-
-=== step === widget
-## The same tail, drawn as a smooth curve
-
-The histogram from the last step is one way to see the p-value: count bars. There's a second way that most statistical tests actually use underneath, a smooth curve instead of a jagged histogram.
-
-A count like 14 out of 20 can be converted into a z-score, a single number that says how many standard deviations the result sits from what the null hypothesis expects. For a whole-number count like this one, the usual conversion includes a continuity correction, a small adjustment that lets a count sit more honestly on a smooth, continuous curve.
-
-Here is that conversion for Jordan's 14 out of 20.
-
-```r
-# Convert Jordan's count to a continuity-corrected z-score
-n <- 20
-x <- 14
-p0 <- 0.5
-
-z_cc <- (x - 0.5 - n * p0) / sqrt(n * p0 * (1 - p0))
-z_cc
-#> [1] 1.565248
-```
-
-`n * p0` is 10, the number of correct calls a pure guesser expects on average out of 20. `x - 0.5 - n * p0` nudges the count halfway toward the curve before comparing it, and dividing by `sqrt(n * p0 * (1 - p0))` rescales that gap into standard-deviation units. The result, 1.565248, says Jordan's 14 correct calls sit about 1.57 standard deviations above the 10 a pure guesser would expect.
-
-Here's that same 1.565 shown as a point on the smooth curve a pure guesser's results would follow, with the area beyond it shaded.
-
-::widget null-distribution {"tails":1,"max":3.5,"start":1.565,"label":"observed z"}
-
-That shaded area comes out to about 0.059, within rounding of both the simulated estimate from the histogram and the exact binomial figure, 0.0577, from the last step. Three different routes, the simulation, the exact binomial count, and this smooth-curve approximation, all land in the same place.
+Before seeing exact odds, trust your instinct about how often a fair coin streak lands near 15 out of 20.
 
 === step === quiz
-## Quick check: what p = 0.058 actually says
+## Predict Pure Chance First
 
-::quiz {"correct": 3, "gate": true, "difficulty": "beginner"}
-- There is a 5.8% chance that Jordan is a pure guesser. ::no
-- There is a 94.2% chance that Jordan has real stock-picking skill. ::no
-- If Jordan were a pure guesser, a result of 14 correct calls out of 20 or more would happen about 5.8% of the time, from chance alone. ::ok Exactly right. The 5.8% sits entirely inside the pure-guesser world built in the last two steps. It never says anything about how likely Jordan is to actually have skill.
-- Jordan's calls are right about 5.8% of the time. ::no All three of the wrong readings put the percentage somewhere it does not belong: on Jordan, on skill, or on the hit rate itself. A p-value only ever reports how often a result this extreme or more would turn up inside the pure-guesser world built by simulation, nothing else.
+Suppose we ask R to simulate 1,000 batches of 20 fair coin flips with `rbinom(1000, size = 20, prob = 0.5)`. Each value is how many picks went to the new roast.
+
+Then `sum(... >= 15)` counts how many of those 1,000 batches hit 15 or more picks (where R counts `TRUE` as 1 and `FALSE` as 0, checking the high side only).
+
+::predict {"correct":3, "gate":true, "code":"sum(rbinom(1000, size = 20, prob = 0.5) >= 15)", "ok":"Right instinct. Out of 1,000 fair 20-cup batches, pure luck hits 15 or more only about 20 times (roughly 2%).", "no":"Not quite. Twenty coin flips cluster tightly near 10, so 15 or more is fairly rare. Try again."}
+- About 500 batches (50%)
+- About 250 batches (25%)
+- About 20 batches (2%)
+- Fewer than 1 batch (0.05%)
+::hint With 20 fair flips, the middle sits at 10, and landing 5 picks above 10 takes a noticeable streak.
+::hint Half of 20 flips fall between 9 and 11, so 15 or more sits well out in the tail.
+
+=== step === widget
+## Run Pure Chance Yourself
+
+Check that prediction by running the cafe tie yourself. Each game flips 20 fair 50/50 coins and drops the count onto the chart.
+
+Press **Run 1,000** twice (2,000 simulated ties). Watch the ochre bars at 15 or more picks: the percentage settles near 2%.
+
+::widget luck-simulator {"trials":20,"p":0.5,"observed":15,"unit":"picks","seed":42}
+
+This simulator checks one direction (15 or more picks). Next, add the mirror side too, because a new roast could also lose badly.
 
 === step === concept
-## Not the probability the null is true, and not the probability it was luck
+## What a P-Value Actually Measures
 
-The p-value you just built, 0.058, already tells you something real: a pure guesser lands on 14 or more about 5.8% of the time. But two very common misreadings turn that fact into something else entirely, and both are worth taking apart with real numbers rather than just a warning.
+A **two-sided** check counts outcomes at least 5 picks away from 10 in either direction: 15 or more picks, or 5 or fewer picks.
 
-The first misreading says: since p = 0.058 is small, there's only a small chance Jordan is a pure guesser. That puts a probability on Jordan, on the null hypothesis itself. But the simulation and the binomial figure from the last two steps never said anything about Jordan specifically. They said what a pure guesser's 20 calls would look like, nothing about how likely it is that Jordan, this one person, is a pure guesser.
+<img src="www/lesson-diagrams/What-a-P-Value-Is-and-Is-Not/null-tail-20.svg" alt="Exact binomial distribution for 20 fair picks showing 2.07 percent in the left tail from 0 to 5 picks and 2.07 percent in the right tail from 15 to 20 picks, summing to 4.14 percent" class="lesson-diagram">
 
-To see why that gap matters, scale the question up. Picture 1,000 analysts tested the exact same way Jordan was. 100 of them are genuinely skilled, each one caught by the test about 80% of the time, the test's power. The other 900 have no real skill at all, pure guessers, and the test's own false-positive rate of 5% means 5% of them clear the bar purely by chance.
+That shaded total defines the **p-value**: the probability of seeing a result at least this extreme, **assuming the null hypothesis** (`H0`) **is true**.
 
-Count what that actually produces.
+Here, pure 50/50 guessing produces 15+ or 5- picks in `2.07% + 2.07% = 4.14%` of batches, or about 1 in 24 ties (`p = 0.041`).
+
+=== step === concept
+## Compute the Exact P-Value in R
+
+Now match that diagram in R. First simulate 10,000 fair 20-cup batches with `rbinom()`, then compute the exact answer with `binom.test()`.
+
+Three quick R details before you run it:
+
+- `set.seed(123)` locks the random draw so you get the exact same numbers each run.
+- `binom.test(15, 20, p = 0.5)` takes picks and total pairs, uses `p = 0.5` as the tie rate, and tests both tails by default via `alternative = "two.sided"`.
+- `|` means "or", `mean()` averages `TRUE`/`FALSE` as 1s and 0s, and `$p.value` pulls just the p-value.
 
 ```r
-# Count how many of the "significant" results are actually pure guessers
-skilled <- 100
-power <- 0.80
-guessers <- 900
-alpha <- 0.05
-
-tp <- skilled * power
-fp <- guessers * alpha
-flagged <- tp + fp
-guesser_share <- fp / flagged
-
-tp
-#> [1] 80
-fp
-#> [1] 45
-flagged
-#> [1] 125
-guesser_share
-#> [1] 0.36
+# Compare one-sided and two-sided tail shares under a fair 50/50 tie
+set.seed(123)
+picks <- rbinom(10000, size = 20, prob = 0.5)
+mean(picks >= 15)
+#> [1] 0.0194
+mean(picks >= 15 | picks <= 5)
+#> [1] 0.0406
+binom.test(15, 20, p = 0.5)$p.value
+#> [1] 0.04138947
 ```
 
-`tp`, the true positives, is how many of the 100 genuinely skilled analysts the test actually catches: 80. `fp`, the false positives, is how many of the 900 pure guessers clear the 5% bar purely by chance: 45. Add those together and 125 analysts in total get flagged as significant. Of those 125, 45 are pure guessers, and 45 divided by 125 is 0.36, or 36%.
+The simulation lands at `0.0194` (one-sided) and `0.0406` (two-sided), matching the exact two-sided p-value `0.04138947` (`4.1%`).
 
-So more than a third of the analysts the test calls significant are pure guessers who got lucky, even though every single one of them individually shows p under 0.05. That 36% is not something any one p-value can ever report on its own. It depends entirely on how common real skill is among the 1,000 analysts tested, a fact the p-value has no way of knowing.
-
-The second misreading is the mirror image of the first: p = 0.058 means there's a 94.2% chance the result was not luck. That is still a probability about the null, just computed the wrong way round. Nothing in the simulation or the 36% figure above tells you the chance that any one flagged result is luck rather than skill, only how the two groups mix together in aggregate.
-
-=== step === concept
-## Not a measure of effect size
-
-A p-value answers one narrow question: how often would a result this extreme or more turn up under the null? It says nothing about how big the underlying effect actually is, and the easiest way to see that is to hold the effect fixed and change only the amount of data behind it.
-
-Keep Jordan's hit rate fixed at exactly 70%, and imagine the same test run at three different sample sizes: 14 correct out of 20, 70 correct out of 100, and 700 correct out of 1000. All three represent the exact same 70% hit rate.
-
-Compare the three p-values side by side.
-
-```r
-# Compare p-values for the same 70% hit rate at three sample sizes
-p0 <- 0.5
-
-ns <- c(20, 100, 1000)
-xs <- c(14, 70, 700)
-
-p_values <- sapply(seq_along(ns), function(i) {
-  pbinom(xs[i] - 1, ns[i], p0, lower.tail = FALSE)
-})
-
-data.frame(n = ns, x = xs, p_value = p_values)
-#>      n   x      p_value
-#> 1   20  14 5.765915e-02
-#> 2  100  70 3.925070e-05
-#> 3 1000 700 8.832839e-38
-```
-
-Read down the `p_value` column. At n = 20, p is 0.058, matching Jordan's own result. At n = 100, the identical 70% hit rate gives p = 0.0000393. At n = 1000, it gives p = 8.8e-38, a number so small R writes it in scientific notation because ordinary decimal digits would run off the page.
-
-Notice what changed between those three rows and what did not. The hit rate, the actual size of the effect, is 70% in every single row, and only n changed. So the p-value fell by more than 30 orders of magnitude for an effect that never moved at all. That is what it means to say a p-value is not a measure of effect size: it mixes together how big an effect is and how much data you collected to see it, and it cannot tell you which of the two did the work.
-
-=== step === concept
-::prose-only continues the previous step's table with no new computation; the three p-values already carry the point
-## Why a smaller p past that point is not more convincing
-
-Look again at the last two rows of that table: p = 0.0000393 at n = 100, and p = 8.8e-38 at n = 1000. Both of those already cleared the usual 0.05 threshold by an enormous margin at n = 100 alone. Moving to n = 1000 did not make the 70% hit rate any bigger, or any more certain to be above 50%. It only shrank the p-value by roughly 33 orders of magnitude, because more data makes any real effect, however large, easier to tell apart from pure chance.
-
-So a p-value of 8.8e-38 is not stronger evidence of a bigger effect than p = 0.0000393. Both numbers are already far past the point where anyone would reject the null. Chasing a smaller p past that point tells you about the sample size, not about the size of the thing you are trying to measure.
-
-What should go in a report instead? The hit rate itself, 70% in every one of these rows, or better still, a confidence interval around it. Those numbers carry the effect size. The p-value, on its own, never does.
-
-=== step === quiz
-## Quick check: comparing two significant results
-
-A product team runs two separate studies. Study A tested 2,000,000 users and found a 0.1 percentage point lift, with p = 0.0001. Study B tested 40 reviewers and found a 15 percentage point lift, with p = 0.04. Which result is the stronger evidence of a change worth acting on?
-
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Study A, because p = 0.0001 is a far smaller p-value than Study B's p = 0.04. ::no
-- Study B, because a 15 percentage point lift is a far bigger effect than Study A's 0.1 percentage point lift, and Study A's tiny p-value mainly reflects its 2,000,000 users rather than a bigger effect. ::ok Exactly. A smaller p-value only tells you a result is unlikely under the null, and here it is unlikely mostly because Study A ran on 2,000,000 people. The 15-point lift in Study B is the number worth acting on.
-- Study A, because its p-value of 0.0001 proves the null hypothesis is false. ::no
-- Neither result means anything, because a p-value never tells you anything useful. ::no A p-value is not a stand-in for effect size, and it never proves anything false on its own, it only says how rare a result would be under the null. Here Study A's tiny p-value comes mostly from its huge sample, 2,000,000 users, while Study B's actual lift, 15 percentage points, is the number that would matter to a real decision.
+That means a true tie can still hand you 15 out of 20 about once every 24 tastings. It is moderate evidence against a tie, not proof.
 
 === step === tryit
-## Your turn: compute the guesser share for a different split
+## Your Turn: Test a Second Batch
 
-Try the same arithmetic yourself, with a different mix of analysts. This time, among the same 1,000 analysts, suppose 300 are genuinely skilled, still caught 80% of the time, and 700 are pure guessers, still clearing the bar 5% of the time by chance. `power` and `alpha` from a few steps back are still 0.80 and 0.05.
+A second afternoon batch tests 20 more blind pairs, and **16 regulars** pick the new roast. Still assuming a 50/50 tie (`p = 0.5`), compute the exact two-sided p-value.
+
+Use `binom.test()` with `wins`, `total`, and `p = 0.5`, then extract the p-value (using `$p.value` or `[["p.value"]]`).
 
 ```r
-# Among the same 1,000 analysts, now 300 are genuinely skilled and
-# 700 are pure guessers. power (0.80) and alpha (0.05) are already set.
-# Set skilled2 <- 300 and guessers2 <- 700, then compute tp (skilled2 *
-# power), fp (guessers2 * alpha), flagged (their sum), and
-# guesser_share (fp / flagged), the same four steps as a few pages back.
-# Six lines. Press Check when you have them.
+# Compute the exact two-sided p-value for 16 wins out of 20 pairs
+wins <- 16
+total <- 20
 ```
-::check {"regex": "700\\s*\\*\\s*alpha", "gate": true, "difficulty": "intermediate", "ok": "Right: 240 true positives, 35 false positives, 275 flagged in total, and a guesser share of 0.127, about 12.7%. That is down from 36% a few steps back, because real skill is now more common among the 1,000 analysts tested.", "no": "Reuse the same four lines from a few steps back: multiply 300 by power for the true positives, 700 by alpha for the false positives, add them for the total flagged, then divide the false positives by that total for the guesser share."}
+
+::check {"regex":"(?:^|\\n)[ \\t]*(?:[^#\\n]*;[ \\t]*)?(?:(?:[A-Za-z.][A-Za-z0-9_.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:(?:stats::)?binom[.]test\\s*[(]\\s*(?:(?:x\\s*=\\s*)?(?:wins|16)\\s*,\\s*(?:n\\s*=\\s*)?(?:total|20)(?:\\s*,\\s*(?:p\\s*=\\s*)?(?:0?[.]50*|1\\s*/\\s*2)(?:\\s*,\\s*(?:alternative\\s*=\\s*)?[\"\\x27]two[.]sided[\"\\x27])?)?(?:\\s*,\\s*(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))*|(?:(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+))\\s*,\\s*)*(?:x\\s*=\\s*)?c\\s*[(]\\s*(?:wins|16)\\s*,\\s*(?:(?:total|20)\\s*-\\s*(?:wins|16)|4)\\s*[)](?:\\s*,\\s*(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))*|(?=[^)]*\\bx\\s*=\\s*(?:wins|16)\\s*(?:,|[)]))(?=[^)]*\\bn\\s*=\\s*(?:total|20)\\s*(?:,|[)]))(?:x\\s*=\\s*(?:wins|16)|n\\s*=\\s*(?:total|20)|(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))(?:\\s*,\\s*(?:x\\s*=\\s*(?:wins|16)|n\\s*=\\s*(?:total|20)|(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+))))*)\\s*[)]\\s*(?:\\|>\\s*_\\s*)?(?:[$]p[.]value|\\x5b\\x5b\\s*(?:[\"\\x27]p[.]value[\"\\x27]|3)\\s*\\x5d\\x5d)|print\\s*[(]\\s*(?:stats::)?binom[.]test\\s*[(]\\s*(?:(?:x\\s*=\\s*)?(?:wins|16)\\s*,\\s*(?:n\\s*=\\s*)?(?:total|20)(?:\\s*,\\s*(?:p\\s*=\\s*)?(?:0?[.]50*|1\\s*/\\s*2)(?:\\s*,\\s*(?:alternative\\s*=\\s*)?[\"\\x27]two[.]sided[\"\\x27])?)?(?:\\s*,\\s*(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))*|(?:(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+))\\s*,\\s*)*(?:x\\s*=\\s*)?c\\s*[(]\\s*(?:wins|16)\\s*,\\s*(?:(?:total|20)\\s*-\\s*(?:wins|16)|4)\\s*[)](?:\\s*,\\s*(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))*|(?=[^)]*\\bx\\s*=\\s*(?:wins|16)\\s*(?:,|[)]))(?=[^)]*\\bn\\s*=\\s*(?:total|20)\\s*(?:,|[)]))(?:x\\s*=\\s*(?:wins|16)|n\\s*=\\s*(?:total|20)|(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))(?:\\s*,\\s*(?:x\\s*=\\s*(?:wins|16)|n\\s*=\\s*(?:total|20)|(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+))))*)\\s*[)]\\s*(?:\\|>\\s*_\\s*)?(?:[$]p[.]value|\\x5b\\x5b\\s*(?:[\"\\x27]p[.]value[\"\\x27]|3)\\s*\\x5d\\x5d)\\s*[)]|(?:round|signif)\\s*[(]\\s*(?:stats::)?binom[.]test\\s*[(]\\s*(?:(?:x\\s*=\\s*)?(?:wins|16)\\s*,\\s*(?:n\\s*=\\s*)?(?:total|20)(?:\\s*,\\s*(?:p\\s*=\\s*)?(?:0?[.]50*|1\\s*/\\s*2)(?:\\s*,\\s*(?:alternative\\s*=\\s*)?[\"\\x27]two[.]sided[\"\\x27])?)?(?:\\s*,\\s*(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))*|(?:(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+))\\s*,\\s*)*(?:x\\s*=\\s*)?c\\s*[(]\\s*(?:wins|16)\\s*,\\s*(?:(?:total|20)\\s*-\\s*(?:wins|16)|4)\\s*[)](?:\\s*,\\s*(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))*|(?=[^)]*\\bx\\s*=\\s*(?:wins|16)\\s*(?:,|[)]))(?=[^)]*\\bn\\s*=\\s*(?:total|20)\\s*(?:,|[)]))(?:x\\s*=\\s*(?:wins|16)|n\\s*=\\s*(?:total|20)|(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))(?:\\s*,\\s*(?:x\\s*=\\s*(?:wins|16)|n\\s*=\\s*(?:total|20)|(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+))))*)\\s*[)]\\s*(?:\\|>\\s*_\\s*)?(?:[$]p[.]value|\\x5b\\x5b\\s*(?:[\"\\x27]p[.]value[\"\\x27]|3)\\s*\\x5d\\x5d)(?:\\s*,\\s*(?:digits\\s*=\\s*)?\\d+)?\\s*[)]|print\\s*[(]\\s*(?:round|signif)\\s*[(]\\s*(?:stats::)?binom[.]test\\s*[(]\\s*(?:(?:x\\s*=\\s*)?(?:wins|16)\\s*,\\s*(?:n\\s*=\\s*)?(?:total|20)(?:\\s*,\\s*(?:p\\s*=\\s*)?(?:0?[.]50*|1\\s*/\\s*2)(?:\\s*,\\s*(?:alternative\\s*=\\s*)?[\"\\x27]two[.]sided[\"\\x27])?)?(?:\\s*,\\s*(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))*|(?:(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+))\\s*,\\s*)*(?:x\\s*=\\s*)?c\\s*[(]\\s*(?:wins|16)\\s*,\\s*(?:(?:total|20)\\s*-\\s*(?:wins|16)|4)\\s*[)](?:\\s*,\\s*(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))*|(?=[^)]*\\bx\\s*=\\s*(?:wins|16)\\s*(?:,|[)]))(?=[^)]*\\bn\\s*=\\s*(?:total|20)\\s*(?:,|[)]))(?:x\\s*=\\s*(?:wins|16)|n\\s*=\\s*(?:total|20)|(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))(?:\\s*,\\s*(?:x\\s*=\\s*(?:wins|16)|n\\s*=\\s*(?:total|20)|(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+))))*)\\s*[)]\\s*(?:\\|>\\s*_\\s*)?(?:[$]p[.]value|\\x5b\\x5b\\s*(?:[\"\\x27]p[.]value[\"\\x27]|3)\\s*\\x5d\\x5d)(?:\\s*,\\s*(?:digits\\s*=\\s*)?\\d+)?\\s*[)]\\s*[)])(?:\\s*\\|>\\s*(?:(?:stats|base)::)?(?:print|round|signif)\\s*[(][^)\\n]*[)])*[ \\t]*;?(?:[ \\t]*#[^\\n]*)?(?:\\r?\\n|$)|([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?binom[.]test\\s*[(]\\s*(?:(?:x\\s*=\\s*)?(?:wins|16)\\s*,\\s*(?:n\\s*=\\s*)?(?:total|20)(?:\\s*,\\s*(?:p\\s*=\\s*)?(?:0?[.]50*|1\\s*/\\s*2)(?:\\s*,\\s*(?:alternative\\s*=\\s*)?[\"\\x27]two[.]sided[\"\\x27])?)?(?:\\s*,\\s*(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))*|(?:(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+))\\s*,\\s*)*(?:x\\s*=\\s*)?c\\s*[(]\\s*(?:wins|16)\\s*,\\s*(?:(?:total|20)\\s*-\\s*(?:wins|16)|4)\\s*[)](?:\\s*,\\s*(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))*|(?=[^)]*\\bx\\s*=\\s*(?:wins|16)\\s*(?:,|[)]))(?=[^)]*\\bn\\s*=\\s*(?:total|20)\\s*(?:,|[)]))(?:x\\s*=\\s*(?:wins|16)|n\\s*=\\s*(?:total|20)|(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+)))(?:\\s*,\\s*(?:x\\s*=\\s*(?:wins|16)|n\\s*=\\s*(?:total|20)|(?:p\\s*=\\s*(?:0?[.]50*|1\\s*/\\s*2)|alternative\\s*=\\s*[\"\\x27]two[.]sided[\"\\x27]|conf[.]level\\s*=\\s*(?:0?[.]\\d+|\\d+/\\d+))))*)\\s*[)][ \\t]*(?:(?:[ \\t]*#[^\\n]*)?\\r?\\n(?:[\\s\\S]*?\\n)?[ \\t]*(?:[^#\\n]*;[ \\t]*)?|;[ \\t]*(?:[^#\\n]*;[ \\t]*)*)(?:[A-Za-z.][A-Za-z0-9_.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:\\1\\s*(?:\\|>\\s*_\\s*)?(?:[$]p[.]value|\\x5b\\x5b\\s*(?:[\"\\x27]p[.]value[\"\\x27]|3)\\s*\\x5d\\x5d)|print\\s*[(]\\s*\\1\\s*(?:\\|>\\s*_\\s*)?(?:[$]p[.]value|\\x5b\\x5b\\s*(?:[\"\\x27]p[.]value[\"\\x27]|3)\\s*\\x5d\\x5d)\\s*[)]|(?:round|signif)\\s*[(]\\s*\\1\\s*(?:\\|>\\s*_\\s*)?(?:[$]p[.]value|\\x5b\\x5b\\s*(?:[\"\\x27]p[.]value[\"\\x27]|3)\\s*\\x5d\\x5d)(?:\\s*,\\s*(?:digits\\s*=\\s*)?\\d+)?\\s*[)]|print\\s*[(]\\s*(?:round|signif)\\s*[(]\\s*\\1\\s*(?:\\|>\\s*_\\s*)?(?:[$]p[.]value|\\x5b\\x5b\\s*(?:[\"\\x27]p[.]value[\"\\x27]|3)\\s*\\x5d\\x5d)(?:\\s*,\\s*(?:digits\\s*=\\s*)?\\d+)?\\s*[)]\\s*[)])(?:\\s*\\|>\\s*(?:(?:stats|base)::)?(?:print|round|signif)\\s*[(][^)\\n]*[)])*[ \\t]*;?(?:[ \\t]*#[^\\n]*)?(?:\\r?\\n|$))","gate":true,"ok":"Nice work. Exact two-sided binom.test(wins, total, p = 0.5)$p.value returns 0.01181793, about a 1.2% chance under a fair tie.","no":"Call binom.test() with wins (or 16), total (or 20), and p = 0.5 (or 1/2), keep it two-sided, and extract $p.value (or [[\"p.value\"]])."}
+::hint Call `binom.test(wins, total, p = 0.5)` and pull out the number with `$p.value` (or `[["p.value"]]`).
+::hint Leave `alternative` out or set `"two.sided"` so the test stays two-sided.
 ::solution
 ```r
-# Compute the guesser share for a different mix of skilled and guessing analysts
-skilled2 <- 300
-guessers2 <- 700
-
-tp <- skilled2 * power
-fp <- guessers2 * alpha
-flagged <- tp + fp
-guesser_share <- fp / flagged
-
-tp
-#> [1] 240
-fp
-#> [1] 35
-flagged
-#> [1] 275
-guesser_share
-#> [1] 0.1272727
+# Compute the exact two-sided p-value for 16 wins out of 20 pairs
+wins <- 16
+total <- 20
+binom.test(wins, total, p = 0.5)$p.value
 ```
 
-Notice that Jordan's own p-value from a few steps back does not change no matter which of these two splits is actually true. A p-value never reports the mix of skilled analysts to guessers behind it, only how rare a result that size would be under the null. The 36% and the 12.7% are both facts about the population being tested, not about any single analyst's test result.
+=== step === concept
+## Mistake 1: Flipping the Question
+
+Now that you can compute a p-value (like `p = 0.041` for the first 15-of-20 tasting), watch out for three traps people fall into when reading it.
+
+First, it is tempting to read `p = 0.041` as "a 4.1% chance the new roast is really a tie." That swaps the condition around.
+
+| Statement | Probability it actually gives |
+|---|---|
+| What a p-value answers | `P(result this extreme given tie is true)` |
+| What people often assume | `P(tie is true given result this extreme)` |
+
+Picture the cafe testing **1,000 recipe tweaks** in a year: 900 are true ties and only 100 are real winners.
+
+Using `p < 0.05` (the common cutoff people use to flag a result as surprising) flags 5% of ties (45 false alarms).
+
+Suppose the test is sensitive enough to catch 80% of real winners (80 true catches).
+
+<img src="www/lesson-diagrams/What-a-P-Value-Is-and-Is-Not/base-rate-tree.svg" alt="Branching tree of 1000 recipe tweaks: 900 ties yield 45 false alarms at 5 percent and 100 real winners yield 80 true catches at 80 percent, so 45 of 125 flagged tweaks or 36 percent are actually ties" class="lesson-diagram">
+
+Of all 125 flagged tweaks, **45 are pure ties** (`45 / 125 = 36%`). When real winners are rare (a low base rate), a `p < 0.05` flag is wrong far more than 5% of the time.
+
+=== step === quiz
+## Check the Base-Rate Flip
+
+Suppose one of the cafe's recipe tweaks lands `p = 0.03` (below the `0.05` cutoff).
+
+What does `p = 0.03` honestly tell the owner?
+
+::quiz {"correct":3, "gate":true, "retry":true, "no":"Watch which side goes after the word if. A p-value starts by assuming a tie, not by judging how likely a tie is."}
+- There is a 3% chance this tweak is really a tie.
+- There is a 97% chance the tweak genuinely beats the house roast.
+- If this tweak were a tie, a result at least this extreme happens 3% of the time. ::ok Exact. The p-value assumes the tie is true first and measures how surprising the data are under that tie.
+- Customers prefer the tweak by at least 3 percentage points.
+::hint Remember the two rows from the table: `P(data given tie)` is not `P(tie given data)`.
+::hint A p-value never measures the percentage-point gap in customer preference.
+
+=== step === quiz
+## Try the Flip With a Better Base Rate
+
+Now try the same base-rate flip with better odds, before moving to the second trap.
+
+Suppose a roaster tests **200 blends**: 100 are ties (5% flagged = 5 false alarms) and 100 are real winners (80% flagged = 80 true catches).
+
+::slider-guess {"gate":true, "min":0, "max":50, "step":1, "start":25, "answer":6, "tol":2, "label":"Out of all 85 flagged blends, what percent are ties?", "unit":"%", "ok":"Spot on. 5 divided by 85 is 5.9% (about 6%). When half the blends are real winners, false alarms drop sharply compared to 36%.", "no":"Divide the 5 false alarms by all 85 flagged blends (5 + 80), then turn that fraction into a percent."}
+::hint Count only the flagged blends: 5 false alarms plus 80 true catches equals 85.
+::hint `5 / 85` is just a bit larger than `5 / 100` (5%).
 
 === step === concept
-::prose-only the sources are text, not a visual
-## References
+## Mistake 2: Tiny Effect, Huge Sample
 
-- [Wasserstein, R.L. and Lazar, N.A. (2016). The ASA Statement on p-Values: Context, Process, and Purpose](https://doi.org/10.1080/00031305.2016.1154108). The American Statistician, 70(2), 129-133. The six-principle statement the three misreadings in this lesson are drawn from.
-- [Goodman, S. (2008). A Dirty Dozen: Twelve P-Value Misconceptions](https://doi.org/10.1053/j.seminhematol.2008.04.003). Seminars in Hematology, 45(3), 135-140. A longer catalog of misreadings beyond the three worked through here.
-- [Greenland, S., Senn, S. J., Rothman, K. J., Carlin, J. B., Poole, C., Goodman, S. N., and Altman, D. G. (2016). Statistical tests, P values, confidence intervals, and power: a guide to misinterpretations](https://doi.org/10.1007/s10654-016-0149-3). European Journal of Epidemiology, 31(4), 337-350. Twenty-five misreadings catalogued and corrected one by one.
-- [Nuzzo, R. (2014). Scientific method: Statistical errors](https://doi.org/10.1038/506150a). Nature, 506, 150-152. A widely read account of how routinely a p-value gets misread in published research.
-- [Cohen, J. (1994). The Earth Is Round (p < .05)](https://doi.org/10.1037/0003-066X.49.12.997). American Psychologist, 49(12), 997-1003. A classic, forceful argument against leaning on significance testing alone.
+The second trap goes the other way: a small p-value does not mean the new roast is a runaway favorite. With enough taste pairs, even a tiny edge produces a tiny p-value.
+
+Compare two cafe events side by side: a huge festival tasting and a small morning batch.
+
+| Tasting event | Total pairs (`n`) | New roast picks | Share above 50% |
+|---|---|---|---|
+| Big festival | 10,000 | 5,150 (51.5%) | +1.5 points |
+| Small morning batch | 20 | 13 (65.0%) | +15.0 points |
+
+```r
+# Compare a tiny edge at huge n against a big gap at small n
+binom.test(5150, 10000, p = 0.5)$p.value
+#> [1] 0.002787968
+binom.test(13, 20, p = 0.5)$p.value
+#> [1] 0.263176
+```
+
+The festival edge is barely noticeable (51.5%), yet `n = 10,000` drives `p` down to `0.0028`. Meanwhile, 13 of 20 (65.0%) gives `p = 0.2632` because 20 cups carry lots of wobble.
+
+Never judge importance from a p-value alone. Always read the observed preference (51.5% vs 65.0%) right beside it.
+
+=== step === concept
+## Mistake 3: The 0.05 Cliff (and "No Effect")
+
+Now look at the third trap: what happens when `p` sits above `0.05`? Does that prove the two roasts are identical?
+
+Run two batches of 100 blind taste pairs separated by **one single customer**.
+
+```r
+# See how a single customer moves the p-value across 0.05
+binom.test(60, 100, p = 0.5)$p.value
+#> [1] 0.05688793
+binom.test(61, 100, p = 0.5)$p.value
+#> [1] 0.0352002
+```
+
+At 60 of 100 (60%), `p = 0.057`, and at 61 of 100 (61%), `p = 0.035`. One single cup flipped the result across `0.05`, yet the actual preference barely moved.
+
+So remember two rules at once:
+
+- `p > 0.05` is **not** proof of zero effect; it only says a tie remains plausible.
+- `p = 0.049` and `p = 0.051` carry almost identical evidence; there is no cliff at `0.05`.
+
+=== step === widget
+## Slide Across 0.05 Yourself
+
+For larger batches, a smooth bell curve replaces the bars. The horizontal axis `z` counts random swings from a 50/50 tie (`0` = exact tie).
+
+In the readout below, `reject H0` just means `p` slipped under the `0.05` cutoff; `fail to reject H0` means it stayed at or above `0.05`.
+
+The slider starts at `z = 1.95` (`p = 0.051`, `fail to reject H0`). Drag it one notch right to `z = 2.00` (`p = 0.046`, `reject H0 (p < 0.05)`).
+
+::widget null-distribution {"tails":2,"max":4,"start":1.95,"label":"distance from 50/50 tie (z)"}
+
+The shaded orange area barely changes between `1.95` and `2.00`. Only the arbitrary `0.05` label snaps from off to on.
+
+=== step === quiz
+## Judge a Result Above 0.05
+
+A cafe runs 100 blind taste pairs and 60 regulars pick the new roast (`60%`, `p = 0.057`).
+
+::multi-select {"correct":[2,4], "gate":true, "ok":"Correct. A p-value of 0.057 describes how often a tie hits 60+ or 40-, and the observed 60% still belongs beside it.", "no":"Re-check both rules: p > 0.05 does not prove zero effect, and 60/100 carries nearly the same evidence as 61/100."}
+- It proves the new roast is no different from the house roast.
+- If the two roasts were tied, 60+ or 40- picks happen about 5.7% of the time.
+- The effect must be much weaker than a batch with 61 of 100 picks (p = 0.035).
+- The observed preference (60%) still matters alongside the p-value.
+::hint Exactly two statements are true: one states what `p = 0.057` literally measures, and one says what else to report.
+::hint A single extra cup separates 60/100 from 61/100, so neither proves a totally different world.
+
+=== step === quiz
+## Match Each Claim to the Right Verdict
+
+Tie together all three misreadings by matching each misleading claim on the left to the trap it falls into.
+
+::match {"gate":true, "prompt":"Match each claim to the trap it illustrates:", "pairs":[["p = 0.03 means a 3% chance H0 is true","Base-rate trap: flips the question"],["51.5% wins at n = 10,000 gives p = 0.0028","Tiny effect, huge sample"],["p = 0.057 proves there is zero effect","Not proof of a tie"],["60 vs 61 of 100 flips p past 0.05","No cliff at 0.05"]], "ok":"All four matched. You can spot every classic p-value misreading on sight.", "no":"Check the exact wording: one flips the probability direction, one confuses sample size with effect size, one overreads p > 0.05, and one treats 0.05 as a sharp cliff."}
+::hint Compare 51.5% at n = 10,000 to the size of the preference gap; compare 60 vs 61 of 100 to the 0.05 cutoff.
+
+=== step === concept
+## References
+::prose-only the sources are text, not a visual
+
+- [Wasserstein & Lazar (2016), The ASA Statement on p-Values](https://doi.org/10.1080/00031305.2016.1154108): the six core principles for interpreting p-values without bright-line cutoffs.
+- [Greenland et al. (2016), Statistical tests, P values, confidence intervals, and power: a guide to misinterpretations](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4877414/): clear catalogue of 25 common p-value misreadings, including base-rate flips and null-proof claims.
+- [Amrhein, Greenland & McShane (2019), Scientists rise up against statistical significance](https://www.nature.com/articles/d41586-019-00857-9): why treating `p < 0.05` as a cliff hides effect sizes and uncertainty.
+- [Statistical Inference via Data Science (ModernDive), Chapter 9: Hypothesis Testing](https://moderndive.com/9-hypothesis-testing.html): simulation-first introduction to null distributions and tail probabilities in R.
+- [R Documentation: Exact Binomial Test (binom.test)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/binom.test.html): manual page for computing exact two-sided binomial p-values in base R.
 
 === step === complete
-## What the p-value earns you, and what it does not
+## You Can Read a P-Value Straight
 
-Jordan's 14 correct calls out of 20 gave a p-value of 0.058. That number says exactly one thing: a pure guesser, with no real skill at all, lands on 14 or more correct calls out of 20 about 5.8% of the time, purely from chance. Nothing stronger than that was ever claimed.
+A p-value measures how likely a result at least this extreme is when a tie (`H0`) holds. You checked it with `rbinom()` simulations and exact `binom.test()` calls.
 
-Three readings of that number fail, each in its own way. It is not the probability that the null hypothesis is true, or that Jordan's result was luck, the way the base-rate count among 1,000 analysts showed. It is not a measure of how big an effect is, the way the same 70% hit rate gave wildly different p-values at three different sample sizes. And a smaller p-value past the point of rejection is never stronger evidence of a bigger effect, it mostly just means more data went into the test.
+Better yet, you can catch the three traps that fool most readers: flipping `P(data given H0)` into `P(H0 given data)`, mistaking huge-`n` trivia for a big effect, and treating `0.05` as a proof cliff.
