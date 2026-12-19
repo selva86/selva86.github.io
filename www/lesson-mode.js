@@ -129,6 +129,9 @@
             '<span class="lm-meta-sep" aria-hidden="true"></span>' +
             '<span class="lm-stepn"><span class="lm-stepw">Step </span><b class="lm-cur">1</b> / ' + total + '</span>' +
           '</div>' +
+          '<button class="lm-sound" type="button" aria-label="Mute lesson sound effects" title="Toggle sound effects">' +
+            '<svg class="lm-snd-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>' +
+            '<svg class="lm-snd-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg></button>' +
           '<button class="lm-fs" type="button" aria-label="Toggle fullscreen">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>' +
           '<a class="lm-cert" href="/pricing.html">Get certified</a>' +
@@ -217,6 +220,7 @@
       }
     });
     var lastStepTracked = -1;
+    var lastRenderedStep = -1;
     var xpChipEl = app.querySelector('.lm-xp-chip');
     var xpValEl = app.querySelector('.lm-xp-val');
     var lastClientXpAt = 0;
@@ -225,8 +229,162 @@
     var midEl = app.querySelector('.lm-mid');
     var backBtn = app.querySelector('.lm-back');
     var contBtn = app.querySelector('.lm-cont');
+    var soundBtn = app.querySelector('.lm-sound');
     var celebrated = false;
     var timerTicks = 0;
+
+    /* ---- tactile Web Audio chimes (escalating pentatonic combo, zero external audio) ---- */
+    var SOUND_KEY = 'rsc-lm-sound';
+    var soundMuted = false;
+    try { soundMuted = localStorage.getItem(SOUND_KEY) === 'muted'; } catch (e) {}
+    var audioCtx = null;
+    function getAudioCtx() {
+      if (soundMuted) return null;
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
+        return audioCtx;
+      } catch (e) { return null; }
+    }
+    function playTone(freq, delaySec, durSec, peakGain, wave) {
+      var ctx = getAudioCtx();
+      if (!ctx) return;
+      try {
+        var t0 = ctx.currentTime + (delaySec || 0);
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = wave || 'sine';
+        osc.frequency.setValueAtTime(freq, t0);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(peakGain || 0.08, t0 + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + (durSec || 0.22));
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + (durSec || 0.22) + 0.02);
+      } catch (e) {}
+    }
+    var lmSound = {
+      checkOk: function (streak) {
+        // Ascending C-major pentatonic staircase (C5, D5, E5, G5, A5, C6) for Duolingo/Balatro combo lift
+        var scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+        var f = scale[Math.min(scale.length - 1, Math.max(0, (streak || 1) - 1))];
+        playTone(f, 0, 0.22, 0.085, 'sine');
+        playTone(f * 1.25, 0.055, 0.26, 0.055, 'triangle');
+      },
+      retryOk: function () {
+        playTone(392.0, 0, 0.16, 0.06, 'sine');
+        playTone(493.88, 0.06, 0.2, 0.06, 'sine');
+      },
+      miss: function () {
+        playTone(196.0, 0, 0.11, 0.055, 'triangle');
+        playTone(164.81, 0.055, 0.13, 0.045, 'triangle');
+      },
+      complete: function (stars) {
+        var notes = stars >= 3 ? [523.25, 659.25, 783.99, 987.77, 1174.66] : [523.25, 659.25, 783.99];
+        notes.forEach(function (n, idx) { playTone(n, 0.06 + idx * 0.085, 0.34, 0.075, idx === notes.length - 1 ? 'triangle' : 'sine'); });
+      }
+    };
+    function syncSoundBtn() {
+      if (!soundBtn) return;
+      soundBtn.classList.toggle('is-muted', soundMuted);
+      soundBtn.setAttribute('aria-pressed', soundMuted ? 'true' : 'false');
+      soundBtn.setAttribute('aria-label', soundMuted ? 'Unmute lesson sound effects' : 'Mute lesson sound effects');
+      var onIc = soundBtn.querySelector('.lm-snd-on');
+      var offIc = soundBtn.querySelector('.lm-snd-off');
+      if (onIc) onIc.hidden = soundMuted;
+      if (offIc) offIc.hidden = !soundMuted;
+    }
+    syncSoundBtn();
+    if (soundBtn) soundBtn.addEventListener('click', function () {
+      soundMuted = !soundMuted;
+      try { localStorage.setItem(SOUND_KEY, soundMuted ? 'muted' : 'on'); } catch (e) {}
+      syncSoundBtn();
+      if (!soundMuted) lmSound.checkOk(1);
+    });
+
+    /* ---- halfway & almost-there milestone micro-toasts ---- */
+    var milestoneShown = { half: false, almost: false };
+    var mileToastTimer = null;
+    function showMilestoneToast(text) {
+      if (!text) return;
+      try {
+        var old = app.querySelector('.lm-mile-toast');
+        if (old) old.remove();
+        if (mileToastTimer) { clearTimeout(mileToastTimer); mileToastTimer = null; }
+        var el = document.createElement('div');
+        el.className = 'lm-mile-toast';
+        el.setAttribute('role', 'status');
+        el.setAttribute('aria-live', 'polite');
+        el.innerHTML = '<span class="lm-mile-dot" aria-hidden="true"></span><span>' + esc(text) + '</span>';
+        app.appendChild(el);
+        setTimeout(function () { el.classList.add('on'); }, 24);
+        mileToastTimer = setTimeout(function () {
+          el.classList.remove('on');
+          setTimeout(function () { el.remove(); }, 300);
+          mileToastTimer = null;
+        }, 2800);
+      } catch (e) {}
+    }
+    function checkStepMilestone(idx, fromSolve) {
+      if (locked || accountLocked || total < 6) return;
+      var halfIdx = Math.floor(total * 0.45);
+      if (fromSolve && !milestoneShown.half && idx >= halfIdx && idx < total - 3) {
+        milestoneShown.half = true;
+        var stMsg = (state.streak || 0) >= 2
+          ? 'Halfway through · ' + state.streak + ' clean checks in a row'
+          : 'Halfway through · great momentum';
+        setTimeout(function () { showMilestoneToast(stMsg); }, 420);
+        return;
+      }
+      if (!fromSolve && !milestoneShown.almost && idx >= total - 4 && idx < total - 1) {
+        var s = steps[idx];
+        var stType = s && (s.getAttribute('data-step-type') || '');
+        if (stType === 'tryit' && !state.passed[idx]) {
+          milestoneShown.almost = true;
+          showMilestoneToast('Final hands-on R check · one win from completion');
+        }
+      }
+    }
+    function popSegment(idx) {
+      var seg = segEls[idx];
+      if (!seg || prefersReducedMotion()) return;
+      seg.classList.remove('lm-seg-pop');
+      void seg.offsetWidth;
+      seg.classList.add('lm-seg-pop');
+      setTimeout(function () { seg.classList.remove('lm-seg-pop'); }, 620);
+    }
+
+    /* ---- daily momentum & streak tracker (localStorage, deduped per slug/day) ---- */
+    var MOMENTUM_KEY = 'rsc-daily-momentum';
+    function localYmd(d) {
+      var y = d.getFullYear();
+      var m = d.getMonth() + 1;
+      var day = d.getDate();
+      return y + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+    }
+    function recordDailyMomentum(slug) {
+      var now = new Date();
+      var today = localYmd(now);
+      var yest = localYmd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+      var data = { lastDate: '', streakDays: 0, todayDate: today, todaySlugs: [] };
+      try {
+        var raw = JSON.parse(localStorage.getItem(MOMENTUM_KEY));
+        if (raw && typeof raw === 'object') data = raw;
+      } catch (e) {}
+      if (data.todayDate !== today) { data.todayDate = today; data.todaySlugs = []; }
+      if (!Array.isArray(data.todaySlugs)) data.todaySlugs = [];
+      if (slug && data.todaySlugs.indexOf(slug) === -1) data.todaySlugs.push(slug);
+      if (data.lastDate !== today) {
+        data.streakDays = (data.lastDate === yest) ? ((data.streakDays || 0) + 1) : 1;
+        data.lastDate = today;
+      }
+      if (!data.streakDays || data.streakDays < 1) data.streakDays = 1;
+      try { localStorage.setItem(MOMENTUM_KEY, JSON.stringify(data)); } catch (e) {}
+      return { streakDays: data.streakDays, todayCount: Math.max(1, data.todaySlugs.length) };
+    }
 
     /* ---- Pro gating ---- */
     // stripped = the server removed locked step content for this (non-Pro)
@@ -465,12 +623,19 @@
       if (earnXp) {
         updateXpChip(true);
         celebrateBlockSolve(el, award, state.streak, firstTry);
+        if (firstTry) lmSound.checkOk(state.streak);
+        else lmSound.retryOk();
+      }
+      if (allDone) {
+        popSegment(idx);
+        checkStepMilestone(idx, true);
       }
       if (wasGated && allDone) nudgeContinue();
     }
     function recordMiss(step, el) {
       state.wrong = (state.wrong || 0) + 1;
       state.streak = 0;
+      lmSound.miss();
       if (step && el) {
         state.missedBlocks = state.missedBlocks || {};
         state.missedBlocks[blockKey(step, el)] = true;
@@ -1219,8 +1384,7 @@
         n.textContent = cpn
           ? 'Everything you finished stays on your profile. Your 23% code ' + cpn.code + ' works until ' + new Date(cpn.expires_at * 1000).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }) + '.'
           : 'Everything you finished stays on your profile, and every section still starts with a free lesson.';
-        var pos = g.querySelector('.lm-gate-pos') || h;
-        if (pos && pos.parentNode) pos.parentNode.insertBefore(n, pos.nextSibling);
+        if (h && h.parentNode) h.parentNode.insertBefore(n, h.nextSibling);
       }
     }
 
@@ -1274,8 +1438,8 @@
         var stY = p.price('single', 'year');
         var aaEl = g.querySelector('[data-plan-price="allaccess"]');
         var stEl = g.querySelector('[data-plan-price="single"]');
-        if (aaEl && aaY) aaEl.innerHTML = '<b>' + esc(aaY) + '</b><span>/ year</span>';
-        if (stEl && stY) stEl.innerHTML = '<b>' + esc(stY) + '</b><span>/ year</span>';
+        if (aaEl && aaY) aaEl.innerHTML = '<b>' + esc(aaY) + '</b><span>/yr</span>';
+        if (stEl && stY) stEl.innerHTML = '<b>' + esc(stY) + '</b><span>/yr</span>';
         var note = g.querySelector('.lm-gate-price');
         var c = gateCoupon();
         if (note && c) {
@@ -1378,64 +1542,63 @@
           var m = document.querySelector('meta[name="Description"]') || document.querySelector('meta[name="description"]');
           desc = (m && m.getAttribute('content')) || '';
         } catch (e) {}
-        var pos = (ds.courseLesson && ds.courseTotal)
-          ? 'Lesson ' + esc(ds.courseLesson) + ' of ' + esc(ds.courseTotal) + (courseTitle ? ' · ' + esc(courseTitle) : '') + ' · ' + total + ' steps'
-          : esc(courseTitle || '');
+        var pos = 'Pro lesson'
+          + (ds.courseLesson && ds.courseTotal ? ' · ' + esc(ds.courseLesson) + ' of ' + esc(ds.courseTotal) : '')
+          + (total ? ' · ' + total + ' steps' : '');
+        var coverH2 = steps[0] && steps[0].querySelector('h2');
+        var lessonName = '';
+        if (coverH2) {
+          var h2Clone = coverH2.cloneNode(true);
+          h2Clone.querySelectorAll('a, .anchorjs-link, .headerlink').forEach(function (a) { a.remove(); });
+          lessonName = (h2Clone.textContent || '').replace(/^\s*#+\s*/, '').replace(/\s*#+\s*$/, '').trim();
+        }
         var nextSignin = encodeURIComponent(location.pathname + location.search);
-        var chkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
         var heading = isProUser
           ? 'This lesson is in a different track'
           : (passState && passState.claimed && !passState.active
               ? 'Your 30-day Data Analyst pass has ended'
-              : 'Unlock this lesson & the full course');
+              : (lessonName ? 'Unlock ' + esc(lessonName) : 'Unlock this Pro lesson'));
         g = document.createElement('div');
         g.className = 'lm-gate';
         // tex2jax_ignore: MathJax runs on lesson pages and would otherwise
         // treat the $ signs in the price cards as inline-math delimiters.
         g.innerHTML = '<div class="lm-gate-card tex2jax_ignore">' +
-          '<div class="lm-gate-head">' +
-            '<div class="lm-gate-eyebrow">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>' +
-              '<span>Pro Lesson' + (ds.courseLesson && ds.courseTotal ? ' · ' + esc(ds.courseLesson) + ' of ' + esc(ds.courseTotal) : '') + '</span>' +
+          '<div class="lm-gate-body">' +
+            '<div class="lm-gate-top">' +
+              '<span class="lm-gate-ic" aria-hidden="true">' +
+                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>' +
+              '</span>' +
+              '<p class="lm-gate-pos">' + pos + '</p>' +
             '</div>' +
             '<h3>' + heading + '</h3>' +
-            (pos ? '<p class="lm-gate-pos">' + pos + '</p>' : '') +
-          '</div>' +
-          '<div class="lm-gate-body">' +
             (desc ? '<p class="lm-gate-desc">' + esc(desc) + '</p>' : '') +
-            '<ul class="lm-gate-perks">' +
-              '<li>' + chkSvg + '<span>Every interactive lesson, live R check, and simulator in <b>' + esc(courseTitle || 'this course') + '</b></span></li>' +
-              '<li>' + chkSvg + '<span>Saved roadmap progress, graded exercises, and verified track certificates</span></li>' +
-              '<li>' + chkSvg + '<span>14-day full refund guarantee, cancel anytime</span></li>' +
-            '</ul>' +
             '<div class="lm-gate-plans" role="radiogroup" aria-label="Choose a Pro plan">' +
               '<button type="button" class="lm-gate-plan on" data-gate-plan="allaccess" role="radio" aria-checked="true">' +
-                '<span class="lm-gp-top"><span class="lm-gp-name">All-Access</span><span class="lm-gp-tag">Best value</span></span>' +
-                '<span class="lm-gp-price" data-plan-price="allaccess"><b>$128</b><span>/ year</span></span>' +
-                '<span class="lm-gp-sub">Every track, course &amp; certificate</span>' +
+                '<span class="lm-gp-radio" aria-hidden="true"></span>' +
+                '<span class="lm-gp-info">' +
+                  '<span class="lm-gp-top"><span class="lm-gp-name">All-Access</span><span class="lm-gp-tag">Best value</span></span>' +
+                  '<span class="lm-gp-sub">Every track, interactive course &amp; certificate</span>' +
+                '</span>' +
+                '<span class="lm-gp-price" data-plan-price="allaccess"><b>$128</b><span>/yr</span></span>' +
               '</button>' +
               '<button type="button" class="lm-gate-plan" data-gate-plan="single" role="radio" aria-checked="false">' +
-                '<span class="lm-gp-top"><span class="lm-gp-name">Single Track</span></span>' +
-                '<span class="lm-gp-price" data-plan-price="single"><b>$65</b><span>/ year</span></span>' +
-                '<span class="lm-gp-sub">Full access to this track</span>' +
+                '<span class="lm-gp-radio" aria-hidden="true"></span>' +
+                '<span class="lm-gp-info">' +
+                  '<span class="lm-gp-top"><span class="lm-gp-name">Single Track</span></span>' +
+                  '<span class="lm-gp-sub">Full access to ' + esc(courseTitle ? 'this track' : 'one track') + '</span>' +
+                '</span>' +
+                '<span class="lm-gp-price" data-plan-price="single"><b>$65</b><span>/yr</span></span>' +
               '</button>' +
             '</div>' +
             '<button type="button" class="lm-gate-cta" data-gate-cta data-gate-buy="allaccess">' +
-              (isProUser ? 'Upgrade to All-Access &rarr;' : 'Unlock with All-Access &rarr;') +
+              (isProUser ? 'Upgrade to All-Access &rarr;' : 'Unlock All-Access &rarr;') +
             '</button>' +
             '<p class="lm-gate-price" hidden></p>' +
-            '<p class="lm-gate-signin-row"' + (isSignedIn ? ' hidden' : '') + '>Already have an account? <a class="lm-gate-signin" href="/signin.html?next=' + nextSignin + '">Sign in</a></p>' +
-            '<p class="lm-gate-fine"><a href="/pricing.html">Compare all plans &amp; monthly billing</a></p>' +
-            '<div class="lm-gate-links">' +
-              '<a class="lm-gate-free" data-gate-free hidden>Try the free lessons in this course &rarr;</a>' +
-              '<a class="lm-gate-back" href="' + esc(exitTarget()) + '">&larr; Back to ' + esc(exitLabel()) + '</a>' +
-            '</div>' +
-            ((prevHref || nextHref)
-              ? '<div class="lm-gate-nav">' +
-                  (prevHref ? '<a href="' + esc(prevHref) + '">&larr; Previous lesson</a>' : '<span></span>') +
-                  (nextHref ? '<a href="' + esc(nextHref) + '">Next lesson &rarr;</a>' : '<span></span>') +
-                '</div>'
-              : '') +
+            '<p class="lm-gate-fine">14-day refund guarantee · Cancel anytime · <a href="/pricing.html">All plans</a></p>' +
+          '</div>' +
+          '<div class="lm-gate-foot">' +
+            '<span class="lm-gate-signin-row"' + (isSignedIn ? ' hidden' : '') + '>Have an account? <a class="lm-gate-signin" href="/signin.html?next=' + nextSignin + '">Sign in</a></span>' +
+            '<a class="lm-gate-free" data-gate-free hidden>Try a free lesson &rarr;</a>' +
           '</div>' +
           '</div>';
         stage.appendChild(g);
@@ -1453,7 +1616,7 @@
               ctaBtn.setAttribute('data-gate-buy', gatePlan);
               ctaBtn.innerHTML = gatePlan === 'single'
                 ? 'Unlock Single Track &rarr;'
-                : (isProUser ? 'Upgrade to All-Access &rarr;' : 'Unlock with All-Access &rarr;');
+                : (isProUser ? 'Upgrade to All-Access &rarr;' : 'Unlock All-Access &rarr;');
             }
             return;
           }
@@ -1520,8 +1683,16 @@
       var sw = stage.querySelector('.lm-signin'); if (sw) sw.style.display = 'none';
       if (showingPaywall) { var p = stage.querySelector('.lm-paywall'); if (p) p.style.display = 'none'; showingPaywall = false; }
       steps.forEach(function (s, k) { s.classList.toggle('on', k === i); });
-      segEls.forEach(function (e, k) { e.className = k < i ? 'done' : (k === i ? 'cur' : ''); });
+      segEls.forEach(function (e, k) {
+        var cls = k < i ? 'done' : (k === i ? 'cur' : '');
+        if (e.hasAttribute('data-practice') && (state.passed[k] || (steps[k] && steps[k].classList.contains('passed')))) {
+          cls = (cls ? cls + ' ' : '') + 'solved';
+        }
+        e.className = cls;
+      });
       curEl.textContent = i + 1;
+      var stepChanged = i !== lastRenderedStep;
+      lastRenderedStep = i;
       if (i !== lastStepTracked) {
         lastStepTracked = i;
         try { if (typeof gtag === 'function') gtag('event', 'lesson_step_shown', { lesson: curSlug, step: i + 1, total: total }); } catch (e) {}
@@ -1536,8 +1707,11 @@
       contBtn.disabled = gated(i);
       if (i > state.furthest) { state.furthest = i; save(); }
       if (window.LessonWidgets) window.LessonWidgets.mountAll(steps[i]);
+      if (stepChanged) {
+        checkStepMilestone(i, false);
+        stage.scrollTop = 0;
+      }
       if (last) { if (courseId) markCourseLessonDone(curSlug); showCompleteActions(); }   // last step = done + next-actions
-      stage.scrollTop = 0;
     }
 
     function go(delta) {
@@ -2367,6 +2541,16 @@
       state.stars = Math.max(state.stars || 0, stars);
       save();
       launchCelebration();
+      lmSound.complete(stars);
+      var mom = recordDailyMomentum(curSlug);
+      var flameSvg = '<svg class="lm-mom-flame" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.7 2.4c.3 3.2-1.9 5.2-3.4 7-1.2 1.4-2.1 2.8-2.1 4.8a5.8 5.8 0 0 0 11.6 0c0-3.2-2-6.2-4.2-8.2-.4 1.6-1.1 2.7-2.2 3.4.5-2.3.9-4.5.3-7z"/></svg>';
+      var chkCircleSvg = '<svg class="lm-mom-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="8.5 12.5 11 15 15.5 9.5"/></svg>';
+      var momentumHtml = '<div class="lm-momentum">' +
+        '<span class="lm-mom-item">' + flameSvg + '<b>Day ' + mom.streakDays + '</b> streak</span>' +
+        '<span class="lm-mom-sep" aria-hidden="true"></span>' +
+        '<span class="lm-mom-item">' + chkCircleSvg + '<b>' + mom.todayCount + '</b> lesson' + (mom.todayCount === 1 ? '' : 's') + ' finished today</span>' +
+        (mom.todayCount === 1 && nextHref ? '<span class="lm-mom-pull">One more lesson makes it a 2-lesson day.</span>' : '') +
+      '</div>';
 
       var starSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l2.95 6.08 6.72.92-4.88 4.68 1.18 6.66L12 17.34l-5.97 3.2 1.18-6.66-4.88-4.68 6.72-.92z"/></svg>';
       var starRow =
@@ -2446,6 +2630,7 @@
           '</div>' +
         '</div>' +
         prog +
+        momentumHtml +
         '<div class="lm-ca-btns">' + primary +
           '<div class="lm-ca-subbtns">' +
             '<button type="button" class="lm-ca-replay">' + (stars === 3 ? 'Replay lesson' : 'Replay for 3 stars') + '</button>' +
