@@ -21,236 +21,277 @@ keywords: "maximum likelihood estimation, MLE in R, log-likelihood, optimize R, 
 === step === cover
 ## Maximum Likelihood Estimation
 
-<img src="www/lesson-scenes/Maximum-Likelihood-from-the-Curve-Up.svg" alt="Flat vector illustration of a kraft seed packet, an ochre watering can, and a 10-cell seed tray holding 3 emerald sprouts" class="lesson-scene-img">
+<img src="www/lesson-scenes/Maximum-Likelihood-from-the-Curve-Up.svg" alt="Flat vector illustration of a terracotta seed tray with seven green tomato seedlings and three unsprouted seeds, a watering can, and a blank wooden plant tag" class="lesson-scene-img">
 
-You plant 10 tomato seeds from a new packet, and 3 sprout. What true sprout rate `p` best explains that tray?
+A community garden plants 10 heirloom tomato seeds in a test tray, and 7 sprout. You want to estimate `p`, the true chance that any single seed sprouts.
 
-Guessing 0.5, 0.3, or 0.7 by gut gives you no way to compare candidates fairly. **Maximum likelihood** scores every possible `p` against the tray you saw, then picks the tallest score.
+Two everyday questions turn that tray count into an estimate:
+
+- If `p` were `0.2`, `0.5`, or `0.9`, how plausible is seeing 7 sprouts out of 10?
+- Which candidate value of `p` makes those exact 7 sprouts *most* plausible?
+
+Checking how plausible your 7-sprout tray looks under each guess, and picking the rate that makes it most likely, is **maximum likelihood estimation**.
 
 === step === concept
-## Flip what stays fixed
+## Flipping Probability Into Likelihood
 
-You already know `dbinom(k, size = 10, prob = p)`. One small shift flips that formula into a tool for estimating `p`:
+Normally, you fix the parameter and ask which outcomes might happen. If `p = 0.50` is known, `dbinom(0:10, size = 10, prob = 0.5)` lists the chance of every possible sprout count, and those probabilities sum to 1.
 
-- **Probability** holds the parameter `p` fixed (say `p = 0.5`) and lets the sprout count `k` vary from 0 to 10. All bars sum to 1.
-- **Likelihood** holds your observed data fixed (`k = 3` sprouts) and lets the candidate parameter `p` vary from 0 to 1. The curve does not need to sum to 1.
+**Likelihood** flips the question around. Now the sprout count `k = 7` is fixed in front of you, and you vary candidate values of `p` to see which rate explains the tray best.
 
-<img src="www/lesson-diagrams/Maximum-Likelihood-from-the-Curve-Up/prob-vs-likelihood.svg" alt="Two panels comparing Probability (p = 0.5 fixed, bars over k = 0 to 10 summing to 1) with Likelihood (k = 3 fixed, smooth curve over p peaking at 0.30)" class="lesson-diagram">
+<img src="www/lesson-diagrams/Maximum-Likelihood-from-the-Curve-Up/prob-vs-likelihood.svg" alt="Side-by-side comparison showing binomial probability bars for k = 0 to 10 with p fixed at 0.50 summing to 1, next to a likelihood curve across p from 0 to 1 with k fixed at 7 peaking at p = 0.70" class="lesson-diagram">
 
-The curve simply asks: *if the true rate were `p`, how plausible would 3 sprouts in 10 seeds be?* The rate sitting at the peak is the **maximum likelihood estimate (MLE)**.
+Notice that the amber bar (`k = 7` when `p = 0.50`) and the amber dot (`p = 0.50` when `k = 7`) share the exact same number, `0.117`. The curve does **not** give probabilities of `p`, and its heights do not need to sum to 1.
+
+Run the same `dbinom()` function in both directions to see the flip:
+
+```r
+# Compare fixed-p probabilities with fixed-k likelihoods
+round(dbinom(0:10, size = 10, prob = 0.5), 4)
+#>  [1] 0.0010 0.0098 0.0439 0.1172 0.2051 0.2461 0.2051 0.1172 0.0439 0.0098
+#> [11] 0.0010
+sum(dbinom(0:10, size = 10, prob = 0.5))
+#> [1] 1
+
+p_vals <- c(0.2, 0.5, 0.7, 0.9)
+liks <- dbinom(7, size = 10, prob = p_vals)
+data.frame(p = p_vals, likelihood = round(liks, 4))
+#>     p likelihood
+#> 1 0.2     0.0008
+#> 2 0.5     0.1172
+#> 3 0.7     0.2668
+#> 4 0.9     0.0574
+round(sum(dbinom(7, size = 10, prob = seq(0.05, 0.95, by = 0.05))), 3)
+#> [1] 1.818
+```
+
+At `p = 0.5`, the likelihood (`0.1172`) matches the amber `k = 7` probability bar, and `p = 0.7` scores highest (`0.2668`). Summing 19 candidate rates already reaches `1.818`, proving likelihood heights do not sum to `1`.
 
 === step === quiz
-## Probability or likelihood?
+## Check: Probability vs Likelihood
 
-::fill-blank {"gate":true, "prompt":"When computing ___, the parameter is fixed and the data vary; when computing ___, the observed data are fixed and the parameter varies.", "blanks":["probability", "likelihood"], "bank":["likelihood", "the sample size", "probability", "the sprout count"], "ok":"Exact match. Probability predicts varying outcomes from a known p, while likelihood scores varying candidate p values against fixed data.", "no":"Look back at which quantity stays frozen: a known p produces a bar chart of outcomes, while observed data score candidate values of p."}
-::hint Probability asks what outcomes k you might see if you already know p.
-::hint Likelihood freezes k = 3 sprouts and sweeps across candidate values of p.
+Fill each slot to capture how the two viewpoints differ.
+
+::fill-blank {"gate":true, "prompt":"A ___ curve holds the parameter fixed so outcomes sum to 1. A ___ curve holds the observed data fixed and peaks at the ___.", "blanks":["probability","likelihood","best parameter"], "bank":["probability","likelihood","best parameter","zero line","sample size"], "ok":"Exactly right. Probability varies outcomes under a fixed parameter; likelihood varies the parameter against fixed data.", "no":"Think about which curve forces all outcomes to sum to 1 and which curve searches across candidate parameters."}
+::hint Ask which quantity sits along the horizontal axis when you have already observed 7 sprouts.
+::hint Only one of the two curves is required to sum to 1 across its horizontal axis.
 
 === step === concept
-## Score three candidates in R
+## Multiplying Independent Observations
 
-Test `p = 0.2`, `0.3`, and `0.7` on the 3-out-of-10 seed tray. Because `dbinom()` accepts a vector of `prob` values, one call scores all three candidates together.
+Real datasets usually record one row per observation instead of one total count, so let's see how each seed contributes.
+
+Suppose the garden logs each seed individually on a 4-seed row: `c(1, 0, 1, 1)`, where `1` means sprouted and `0` means bare soil.
+
+Assuming independent seeds, the chance of that exact row is `p * (1 - p) * p * p`. Treating that product as a function of `p` defines the **likelihood function**.
+
+Read the three pieces in the code below:
+
+- `size = 1` gives each seed `p` (for `1`) or `1 - p` (for `0`), and `prod()` multiplies those 4 chances together.
+- `sapply()` runs a small `function(p)` once for each candidate rate, building the row-by-row likelihood (`joint`).
+- `grouped` computes the total-count likelihood (`3` of `4`) right alongside `joint`.
 
 ```r
-# Score three candidate germination rates on 3 sprouts out of 10 seeds
-k <- 3
-n <- 10
-rates <- c(0.2, 0.3, 0.7)
-lik <- dbinom(k, size = n, prob = rates)
-round(lik, 3)
-#> [1] 0.201 0.267 0.009
+# Score candidate germination rates on a 4-seed row and compare grouped counts
+seeds <- c(1, 0, 1, 1)
+cand <- c(0.25, 0.50, 0.75, 0.90)
+joint <- sapply(cand, function(p) {
+  prod(dbinom(seeds, size = 1, prob = p))
+})
+grouped <- dbinom(3, size = 4, prob = cand)
+data.frame(p = cand, joint = round(joint, 4), grouped = round(grouped, 4))
+#>      p  joint grouped
+#> 1 0.25 0.0117  0.0469
+#> 2 0.50 0.0625  0.2500
+#> 3 0.75 0.1055  0.4219
+#> 4 0.90 0.0729  0.2916
 ```
 
-A rate of `0.3` gives `0.267`, beating `0.2` (`0.201`) and far ahead of `0.7` (`0.009`). Those three heights sit directly on the likelihood curve you just saw.
+Three sprouts in 4 slots can happen in `4` ways, so `grouped` equals `4 * joint` before rounding and `p = 0.75` still wins.
+
+For our 10-seed tray, `choose(10, 7) = 120` counts the ways to arrange 7 sprouts in 10 slots, stretching the curve vertically without moving the peak.
 
 === step === quiz
-## Scale up to 1,500 seeds
+## Predict What Happens at 1,500 Seeds
 
-Scoring 10 seeds was easy, so what happens on a commercial batch of 1,500 seeds?
+Next season, the garden scales up to 1,500 seeds: 1,050 sprout and 450 do not. Even at the best value `p = 0.7`, predict what `prod()` returns.
 
-Suppose that batch produces 450 sprouts and 1,050 un-sprouted seeds. Testing candidate rate `p = 0.3` (so `1 - p = 0.7` for each un-sprouted seed), multiplying 450 copies of `0.3` and 1,050 copies of `0.7` scores that exact sequence.
-
-That product drops the constant `choose(1500, 450)` multiplier inside `dbinom()`, which does not depend on `p` and never moves the peak.
-
-::predict {"correct":2, "gate":true, "code":"0.3^450 * 0.7^1050", "ok":"Exactly right. Standard double-precision numbers cannot store a value near 10^-398, so R rounds the raw product straight to 0 (underflow).", "no":"Try estimating how small 0.3 multiplied by itself 450 times becomes before multiplying by 0.7 another 1,050 times."}
-- About 0.267
-- Exactly 0 (it underflows)
-- A negative number
-::hint Multiplying numbers smaller than 1 over and over shrinks the result exponentially.
-::hint Computer decimals hit zero around 10^-308.
+::predict {"correct":3, "gate":true, "code":"big_tray <- c(rep(1, 1050), rep(0, 450))\nprod(dbinom(big_tray, size = 1, prob = 0.7))", "ok":"Spot on. Multiplying 1,500 numbers below 1 produces a value far smaller than R can store, so it collapses to 0.", "no":"Remember that prod() multiplies 1,500 numbers that are each either 0.7 or 0.3."}
+- About 0.70, matching the fraction of sprouted seeds
+- About 0.02, a small positive probability
+- Exactly 0, because R rounds the tiny product to zero
+::hint Every seed multiplies the running product by either 0.7 or 0.3.
+::hint A computer rounds any positive number smaller than about 5e-324 down to zero.
 
 === step === concept
-## Why Log-Likelihood Saves You From Underflow
+## Why We Take the Log-Likelihood
 
-A raw product collapsing to `0` wipes out the likelihood curve `L(p)` (the score at candidate rate `p`). Taking `log()` fixes that in two ways:
+That collapse to zero is **underflow**, and it ruins any search for a peak because every candidate rate looks tied at 0. Taking the natural logarithm (`log()`) solves it completely:
 
-- **Products become sums:** multiplying 1,500 seed probabilities turns into adding 1,500 manageable negative numbers.
-- **The peak never moves:** `log()` always rises as its input rises, so the highest score stays at the same `p`.
+- Logarithms turn fragile products into stable sums: `log(a * b) = log(a) + log(b)`.
+- Because `log()` climbs steadily from left to right, it never changes which candidate wins. The **log-likelihood** peaks at the exact same `p` as the raw likelihood.
 
-<img src="www/lesson-diagrams/Maximum-Likelihood-from-the-Curve-Up/lik-vs-loglik.svg" alt="Raw likelihood L(p) peaking at p = 0.30 (0.267) beside log-likelihood log L(p) peaking at the exact same p = 0.30 (-1.321) for 3 sprouts in 10 seeds" class="lesson-diagram">
+<img src="www/lesson-diagrams/Maximum-Likelihood-from-the-Curve-Up/likelihood-vs-loglik.svg" alt="Two curves for 10 individual seeds with 7 sprouted: raw likelihood peaks at 0.70 with tiny height 0.0022, while log-likelihood peaks at the same 0.70 with value -6.11 and stays finite at -916.3 for 1,500 seeds" class="lesson-diagram">
 
-That sum is the **log-likelihood**. The diagram shows `log()` keeping the 10-seed peak at the exact same `p = 0.30` (`-1.321`).
+The diagram shows 10 individual seeds: one ordering of 7 sprouts and 3 duds has raw likelihood `0.7^7 * 0.3^3 = 0.0022` (times `120` orderings gives `0.2668`) and log-likelihood `-6.11`.
+
+Notice both curves peak at the exact same `p = 0.70`. On the next slide, you will verify in R that the same log-likelihood sum stays safely finite even for the 1,500-seed tray (1,050 sprouts and 450 duds), landing at `-916.3` when `p = 0.70`.
 
 === step === concept
-## Watch Log-Likelihood Rescue 1,500 Seeds
-::prose-only compares raw product underflow against finite log-likelihood directly in R
+## Avoiding Underflow in R With log = TRUE
 
-Now return to the 1,500-seed batch (`450` sprouts at `p = 0.3` and `1,050` un-sprouted seeds at `0.7`). Below, `rep()` repeats each probability and `prod()` multiplies them all together:
+Now test that fix on the 1,500-seed tray. Always pass `log = TRUE` straight into `dbinom()` so R computes the log directly instead of rounding a tiny probability to `0` first:
 
 ```r
-# Compare raw multiplication (underflow) with the log-likelihood sum
-seeds <- c(rep(0.3, 450), rep(0.7, 1050))
-raw_product <- prod(seeds)
-log_sum <- sum(log(seeds))
-c(raw_product = raw_product, log_sum = round(log_sum, 2))
-#> raw_product     log_sum
-#>         0.0      -916.3
+# Grouped count: raw underflows, log = TRUE stays finite on the grouped scale
+log(dbinom(1050, size = 1500, prob = 0.2))
+#> [1] -Inf
+round(dbinom(1050, size = 1500, prob = 0.2, log = TRUE), 1)
+#> [1] -877.8
+round(dbinom(1050, size = 1500, prob = 0.7, log = TRUE), 1)
+#> [1] -3.8
+
+# Individual rows: prod() underflows, sum(..., log = TRUE) stays finite
+big_tray <- c(rep(1, 1050), rep(0, 450))
+prod(dbinom(big_tray, size = 1, prob = 0.7))
+#> [1] 0
+sum(dbinom(big_tray, size = 1, prob = 0.7, log = TRUE))
+#> [1] -916.2965
+sum(dbinom(big_tray, size = 1, prob = 0.5, log = TRUE))
+#> [1] -1039.721
 ```
 
-Here `raw_product = 0.0` shows underflow wiping out the score, while `log_sum = -916.3` gives the clean finite sum of 1,500 negative logs.
+Wrapping `log()` around `dbinom(1050, 1500, 0.2)` returns `-Inf` because `dbinom()` underflows to `0` first, while `log = TRUE` stays finite (`-877.8` versus `-3.8` at `p = 0.7`).
 
-=== step === concept
-## Using log = TRUE in R
+Log-likelihoods are negative because the log of any probability below `1` is negative, so higher (less negative) values win: `-3.8` beats `-877.8` on the grouped scale, and `-916.3` beats `-1039.7` on the individual scale.
 
-For the 10-seed tray (`3` sprouts in `10` seeds), R saves you a step. Pass `log = TRUE` to compute the log-likelihood directly in log space:
+Why is `-3.8` higher than `-916.3`? Multiplying raw likelihood by the arrangement count `choose(1500, 1050)` becomes adding a constant `log(choose(1500, 1050)) = +912.5` after taking `log()`, lifting every grouped score together without moving the peak.
 
-```r
-# Compare log(dbinom(...)) with dbinom(..., log = TRUE) at p = 0.3
-log_after <- log(dbinom(3, size = 10, prob = 0.3))
-log_inside <- dbinom(3, size = 10, prob = 0.3, log = TRUE)
-round(c(log_after = log_after, log_inside = log_inside), 3)
-#>  log_after log_inside
-#>     -1.321     -1.321
-```
+=== step === quiz
+## Check: What Taking the Log Changes
 
-Both return `-1.321`, skipping fragile raw multiplication. Log-likelihoods are negative because probabilities sit between 0 and 1, so the **least negative** value (`-1.321`) is the tallest peak.
+Which statements hold when you switch from raw likelihood to log-likelihood?
+
+::multi-select {"correct":[1,2], "gate":true, "ok":"Yes. Taking the log keeps the peak in the exact same spot and replaces products with stable sums.", "no":"Check whether log-probabilities stay positive, and remember why log = TRUE beats wrapping log() around dbinom()."}
+- The parameter value where the peak lands stays the same.
+- Multiplying individual probabilities becomes summing log-probabilities.
+- The curve values stay positive and sum to 1.
+- Calling `log(dbinom(1050, 1500, p))` is just as safe as `dbinom(1050, 1500, p, log = TRUE)`.
+::hint Remember what `log()` of a number between 0 and 1 looks like.
+::hint If `dbinom()` rounds down to 0 first, what does `log(0)` return?
 
 === step === widget
-## Read the peak from the curve
+## Inspect the Log-Likelihood Curve Interactively
 
-Your first way to find an MLE is reading the peak off the curve. Below are 19 candidate rates from `p = 0.05` to `0.95` for `3` sprouts in `10` seeds.
+Now that log-likelihood stays finite, plot the curve across candidate sprout rates for our 7-of-10 tomato tray to inspect its shape interactively.
 
-Click **Run this chart** to draw the curve with a dashed line at the peak. Notice the highest point sits at `p = 0.30` (`-1.32`), while `p = 0.95` drops to `-16.34`.
+These heights come from grouped `dbinom(7, 10, p, log = TRUE)`, which shifts the 10-seed individual curve (peaking at `-6.11`) up by `log(120) = 4.787` (for the `choose(10, 7) = 120` ways to arrange 7 sprouts in 10 slots) without moving its peak.
 
-::widget chart-plotter {"data":[{"x":0.05,"y":-4.56},{"x":0.1,"y":-2.86},{"x":0.15,"y":-2.04},{"x":0.2,"y":-1.6},{"x":0.25,"y":-1.39},{"x":0.3,"y":-1.32},{"x":0.35,"y":-1.38},{"x":0.4,"y":-1.54},{"x":0.45,"y":-1.79},{"x":0.5,"y":-2.14},{"x":0.55,"y":-2.6},{"x":0.6,"y":-3.16},{"x":0.65,"y":-3.85},{"x":0.7,"y":-4.71},{"x":0.75,"y":-5.78},{"x":0.8,"y":-7.15},{"x":0.85,"y":-8.98},{"x":0.9,"y":-11.65},{"x":0.95,"y":-16.34}],"geoms":["line"],"x":"p","y":"log_lik","code":{"line":"ggplot(df, aes(p, log_lik)) +\n  geom_line() +\n  geom_point() +\n  geom_vline(xintercept = 0.3, linetype = \"dashed\") +\n  labs(x = \"Candidate sprout rate (p)\", y = \"Log-likelihood\")"}}
+Toggle between `line` and `point`, then click **Run** to compare `p = 0.7` (`-1.321`) against its neighbors `p = 0.6` (`-1.537`) and `p = 0.8` (`-1.603`).
 
-=== step === quiz
-## Lock in the peak
+::widget chart-plotter {"data":[{"x":0.1,"y":-11.647},{"x":0.2,"y":-7.148},{"x":0.3,"y":-4.71},{"x":0.4,"y":-3.159},{"x":0.5,"y":-2.144},{"x":0.6,"y":-1.537},{"x":0.7,"y":-1.321},{"x":0.8,"y":-1.603},{"x":0.9,"y":-2.858}],"geoms":["line","point"],"x":"p","y":"log_lik"}
 
-A different tomato variety sprouts `12` times in `20` seeds (`size = 20`). Before running R, slide to the candidate sprout rate `p` that maximizes `dbinom(12, 20, p, log = TRUE)`.
-
-::slider-guess {"gate":true, "min":0.10, "max":0.90, "step":0.05, "start":0.30, "answer":0.60, "tol":0.05, "label":"MLE sprout rate p for 12 sprouts in 20 seeds:", "unit":"", "ok":"Spot on. Just as 3 sprouts in 10 seeds peaked at p = 0.30, 12 sprouts in 20 seeds puts the peak at p = 0.60.", "no":"Compare the observed sprout fraction (12 divided by 20) to the 10-seed tray, where 3 out of 10 peaked at 0.30."}
-::hint What fraction of the 20 planted seeds actually sprouted?
-::hint Divide 12 sprouts by 20 total seeds to locate the peak candidate rate p.
+Notice the gentle curve near `p = 0.7` and the steeper drop on the left tail (`-11.647` at `p = 0.1` versus `-2.858` at `p = 0.9`): very low sprout rates explain 7 sprouts far worse than very high ones.
 
 === step === concept
-## Find the peak by grid search
+## Finding the Peak With a Grid Search
 
-Reading a chart gives a visual answer. Your second way to find an MLE in R is **grid search**: evaluate the log-likelihood across a dense list of candidate rates and pick the winner with `which.max()`.
+To compute a **maximum likelihood estimate** (MLE) in R, start with the simplest method, a **grid search**:
 
-```r
-# Grid search for the MLE germination rate of 3 sprouts in 10 seeds
-ll_binom <- function(p) dbinom(3, size = 10, prob = p, log = TRUE)
-p_grid <- seq(0.01, 0.99, by = 0.01)
-scores <- ll_binom(p_grid)
-best_idx <- which.max(scores)
-c(mle_p = p_grid[best_idx], max_ll = round(scores[best_idx], 3))
-#>  mle_p max_ll
-#>  0.300 -1.321
-```
+- Write a function that returns the log-likelihood for any candidate parameter.
+- Build an evenly spaced vector of candidate values with `seq()`.
+- Score every candidate with `sapply()`, then call `which.max(scores)` to get the **position** of the tallest score so `p_grid[which.max(scores)]` looks up the winning candidate `p`.
 
-Remember: `which.max(scores)` returns the *position* of the tallest score inside `scores`, not the rate itself. Indexing `p_grid[best_idx]` pulls out `0.300`, with peak log-likelihood `-1.321`.
-
-A grid only inspects points you typed in `seq(...)`. To reach four decimal places you would need 10,000 guesses, which is why numeric search helps next.
-
-=== step === concept
-## Find the peak with optimize()
-
-Your third way skips the manual grid altogether. Base R provides `optimize()` to search a one-parameter curve smoothly until it pins down the peak.
+Try it on a new raised bed where 7 out of 11 seeds sprout. For binomial counts of `k` sprouts out of `n` seeds, the exact peak always lands at the sample fraction `k / n`, here `7 / 11 = 0.6364`:
 
 ```r
-# Find the exact peak on (0.001, 0.999) without building a grid
-ll_binom <- function(p) dbinom(3, size = 10, prob = p, log = TRUE)
-fit <- optimize(ll_binom, interval = c(0.001, 0.999), maximum = TRUE)
-c(mle_p = round(fit$maximum, 4), max_ll = round(fit$objective, 3))
-#>  mle_p max_ll
-#>  0.300 -1.321
+# Grid search for the MLE when 7 of 11 seeds sprout
+ll <- function(p) dbinom(7, size = 11, prob = p, log = TRUE)
+p_grid <- seq(0.05, 0.95, by = 0.05)
+scores <- sapply(p_grid, ll)
+p_hat <- p_grid[which.max(scores)]
+c(grid_best = p_hat, exact_ratio = round(7 / 11, 4))
+#>   grid_best exact_ratio 
+#>      0.6500      0.6364 
 ```
 
-The output prints `0.300` (the winning sprout-rate MLE) and `-1.321` (its peak log-likelihood, matching grid search). Three arguments matter every time:
-
-- `interval = c(0.001, 0.999)` keeps `p` strictly inside `(0, 1)` so `dbinom(..., log = TRUE)` stays finite instead of hitting `-Inf` at `p = 0` or `p = 1`.
-- `maximum = TRUE` flips the search upward because `optimize()` looks for a **minimum** by default.
-- `fit$maximum` returns the winning parameter (the MLE), and `fit$objective` returns the peak log-likelihood height.
+The coarse grid stops at `0.65`, because `0.6364` sits between two grid points. A finer grid gets closer, at the cost of checking more values.
 
 === step === quiz
-## Put the optimization workflow in order
+## Estimate the Peak by Eye
 
-::reorder {"gate":true, "prompt":"Arrange these four actions from first to last to find a one-parameter MLE with optimize():", "ok":"Clean workflow. Freeze the data in a log-likelihood function, bound the search safely, maximize upward, and pull out $maximum.", "no":"Think about what optimize() needs before it can run, and which field holds the estimate after it finishes."}
-- Keep the observed data fixed inside a log-likelihood function
-- Choose a safe search interval where the log-likelihood stays finite
-- Call optimize(..., maximum = TRUE) to climb to the peak
-- Extract the winning parameter from the $maximum field
-::hint You cannot call optimize() before writing the function it will climb.
-::hint Reading $maximum only makes sense after optimize() finishes.
+A neighbor plants 12 bell pepper seeds and 3 sprout. Before running any R code, slide to the candidate rate `p` where the log-likelihood curve peaks.
+
+::slider-guess {"gate":true, "min":0, "max":1, "step":0.01, "start":0.5, "answer":0.25, "tol":0.03, "label":"Best estimate of p when 3 of 12 seeds sprout:", "ok":"Right on the peak. 3 / 12 = 0.25 maximizes the chance of seeing 3 sprouts in 12 seeds.", "no":"Look at the fraction of seeds that sprouted out of 12, then slide closer."}
+::hint What simple fraction matches 3 sprouts out of 12 planted seeds?
 
 === step === concept
-## Same recipe for Poisson counts
+## Zooming Straight to the Peak With optimize()
 
-The exact same three-line workflow handles count data too. At the weekend greenhouse stand, you log herb-pot orders across 5 independent hours: `2, 4, 3, 5, 1`.
+Rather than evaluating a huge grid, R's built-in `optimize()` searches automatically inside a one-parameter interval and returns the peak in `$maximum` (along with its height in `$objective`).
 
-Because the 5 hours are independent, the total log-likelihood is the `sum()` of each hour's `dpois(..., log = TRUE)`. Here the candidate rate `lambda` must stay positive, so the search starts at `0.01`.
+Keep two habits in mind whenever you call `optimize()`:
+
+- Always pass `maximum = TRUE`, because `optimize()` searches for a *minimum* by default.
+- Stay just inside valid parameter boundaries, like `c(0.001, 0.999)` for a probability, so `log(0)` never appears.
 
 ```r
-# Find the Poisson rate MLE for 5 hourly herb-pot order counts
-orders <- c(2, 4, 3, 5, 1)
-ll_pois <- function(rate) sum(dpois(orders, lambda = rate, log = TRUE))
-pois_fit <- optimize(ll_pois, interval = c(0.01, 20), maximum = TRUE)
-c(mle_rate = round(pois_fit$maximum, 4), sample_mean = mean(orders))
-#>    mle_rate sample_mean
-#>           3           3
+# Find the continuous MLE with optimize()
+ll <- function(p) dbinom(7, size = 11, prob = p, log = TRUE)
+fit <- optimize(ll, interval = c(0.001, 0.999), maximum = TRUE)
+c(mle = round(fit$maximum, 5), log_lik = round(fit$objective, 5))
+#>      mle  log_lik 
+#>  0.63637 -1.41121 
 ```
 
-The log-likelihood peaks right at `3` orders per hour, matching the sample mean `mean(orders)`. One curve-climbing recipe found the MLE for both Binomial proportions and Poisson rates.
+Without building a grid, `optimize()` hits `0.63637` (matching `7 / 11` cleanly), with a peak log-likelihood of `log_lik = -1.41121`.
 
 === step === quiz
-## Spot the default trap
+## Spot the optimize() Trap
 
-A teammate runs `optimize(ll_pois, interval = c(0.01, 20))` on `orders <- c(2, 4, 3, 5, 1)` and gets `19.9999` (the upper edge) instead of `3`. What went wrong?
+For the same 7-of-11 raised bed, a teammate runs `optimize(ll, interval = c(0.001, 0.999))` and gets `$minimum` equal to `0.00107` instead of `0.63637`. What went wrong?
 
-::quiz {"correct":2, "gate":true, "retry":true}
-- `dpois()` returns probabilities, so it cannot score candidate rates. ::no When `orders` is fixed and `rate` varies, `dpois(orders, lambda = rate, log = TRUE)` is the exact per-hour log-likelihood.
-- `optimize()` minimizes by default when `maximum = TRUE` is left out. ::ok Right. Without `maximum = TRUE`, `optimize()` walks downhill away from the peak at 3 until it slams into the edge at `19.9999`.
-- `sum()` should be replaced by `prod()` inside `ll_pois()`. ::no Log-likelihoods add with `sum()`. Only raw likelihoods multiply with `prod()`.
-::hint Check the default direction of optimize() when you omit maximum = TRUE.
-::hint Remember that the peak at 3 is the highest point, not the lowest.
+::quiz {"correct":2, "gate":true, "retry":true, "no":"Look at the returned field name ($minimum) and recall what optimize() searches for by default."}
+- The interval `c(0.001, 0.999)` is too wide for a binomial probability.
+- `optimize()` minimizes by default because `maximum = TRUE` was omitted. ::ok Spot on. As p approaches 0, the log-likelihood plunges downward toward negative infinity, so minimizing sends the search straight to the left edge.
+- `dbinom()` must use `log = FALSE` inside `optimize()`.
+- `optimize()` only works on Poisson counts, not binomial counts.
+::hint Look closely at the name of the returned field: `$minimum` instead of `$maximum`.
 
 === step === tryit
-## Your turn: estimate Saturday's order rate
+## Your Turn: Estimate the Bee-Visit Rate
 
-On a busy Saturday, the greenhouse stand records 5 new hourly seed-packet orders: `counts <- c(4, 6, 5, 3, 7)`.
+Now apply that exact `sum(..., log = TRUE)` and `optimize()` recipe to a new count model. Volunteers watch the tomato patch for five 10-minute blocks and count bee visits: `c(2, 5, 3, 6, 4)`. Model the counts with a Poisson distribution (`dpois()`), which uses a single average rate parameter `lambda`.
 
-Build the Poisson log-likelihood function using `sum()` and `dpois(..., log = TRUE)` on `counts`. Then call `optimize(..., interval = c(0.1, 15), maximum = TRUE)` and inspect `$maximum`.
+Complete the starter code to:
+
+- Fill in `ll_bees(lambda)` so it returns the `sum()` of `dpois()` values for `visits` using `log = TRUE`.
+- Call `optimize()` on `ll_bees` over `interval = c(0.1, 15)` with `maximum = TRUE` and print `$maximum`.
 
 ```r
-# Estimate the Poisson order rate MLE for Saturday's 5 hourly counts
-counts <- c(4, 6, 5, 3, 7)
-# Add your log-likelihood function and optimizer call below
+# Estimate the average bee visits per 10-minute watch
+visits <- c(2, 5, 3, 6, 4)
 
+ll_bees <- function(lambda) {
+  # Sum the Poisson log-probabilities for visits
+}
+
+# Call optimize() with maximum = TRUE and print the peak
 ```
 
-::check {"regex":"^(?=[\\s\\S]*\\bsum\\s*[(])(?=[\\s\\S]*\\bdpois\\s*[(]\\s*(?:(?:x\\s*=\\s*)?counts\\b|lambda\\s*=\\s*[^,)]+,\\s*x\\s*=\\s*counts\\b))(?=[\\s\\S]*(?:\\blog\\s*=\\s*(?:TRUE|T)\\b|\\blog\\s*[(]\\s*dpois\\b))(?=[\\s\\S]*\\boptimi[zs]e\\s*[(])(?=[\\s\\S]*\\bmaximum\\s*=\\s*(?:TRUE|T)\\b)", "gate":true, "ok":"Nice work. You built the Poisson log-likelihood sum on counts and climbed to the MLE peak (5 orders per hour) with optimize().", "no":"Make sure your code calls sum() around dpois(counts, ..., log = TRUE) and uses optimize(..., maximum = TRUE)."}
-::hint Wrap sum(dpois(counts, lambda = ..., log = TRUE)) inside function(rate) and save it to a variable.
-::hint Pass that function name to optimize(..., interval = c(0.1, 15), maximum = TRUE) and read $maximum.
+::check {"regex":"^(?![\\s\\S]*(?:#>|(?:^|\\n)[ \\t]*>[ \\t]))(?![\\s\\S]*(?:^|\\n)[^#\\n]*(?<![\\w.])dbinom(?![\\w.]))(?![\\s\\S]*(?:^|\\n)[^#\\n]*(?<![\\w.])dpois\\s*[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])log\\s*=\\s*F(?:ALSE)?(?![\\w.]))(?![\\s\\S]*(?:^|\\n)[^#\\n]*(?<![\\w.])dpois\\s*[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])size\\s*=(?!=))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?<![\\w.])ll_bees\\s*(?:<-|=)(?!=)(?:\\s|#[^\\n]*\\n){0,40}function\\s*[(]\\s*lambda\\s*[)](?:\\s|#[^\\n]*\\n){0,40}(?:\\{(?:[^}#]|#[^\\n]*\\n){0,350}(?:(?:sum\\s*[(](?:\\s|[(]|#[^\\n]*\\n){0,30}dpois\\s*[(](?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])visits(?![\\w.])(?!\\s*=(?!=)))(?=(?:[^()#]|#[^\\n]*\\n|[(](?!\\s*[(]*\\s*lambda(?![\\w.])\\s*[)])[^()#]{0,40}[)]){0,160}(?<![\\w.])(?:[(]\\s*){0,2}(?<![\\w.])lambda(?![\\w.])(?!\\s*=(?!=)))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])log\\s*=\\s*T(?:RUE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])log\\s*=\\s*F(?:ALSE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])size\\s*=(?!=))(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}[)]|dpois\\s*[(](?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])visits(?![\\w.])(?!\\s*=(?!=)))(?=(?:[^()#]|#[^\\n]*\\n|[(](?!\\s*[(]*\\s*lambda(?![\\w.])\\s*[)])[^()#]{0,40}[)]){0,160}(?<![\\w.])(?:[(]\\s*){0,2}(?<![\\w.])lambda(?![\\w.])(?!\\s*=(?!=)))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])log\\s*=\\s*T(?:RUE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])log\\s*=\\s*F(?:ALSE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])size\\s*=(?!=))(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}[)](?:\\s|[)]|#[^\\n]*\\n){0,30}\\|>(?:\\s|#[^\\n]*\\n){0,40}sum\\s*[(])|(?<pv>[A-Za-z.][\\w.]*)\\s*(?:<-|=)(?!=)(?:\\s|#[^\\n]*\\n){0,40}dpois\\s*[(](?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])visits(?![\\w.])(?!\\s*=(?!=)))(?=(?:[^()#]|#[^\\n]*\\n|[(](?!\\s*[(]*\\s*lambda(?![\\w.])\\s*[)])[^()#]{0,40}[)]){0,160}(?<![\\w.])(?:[(]\\s*){0,2}(?<![\\w.])lambda(?![\\w.])(?!\\s*=(?!=)))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])log\\s*=\\s*T(?:RUE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])log\\s*=\\s*F(?:ALSE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])size\\s*=(?!=))(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}[)](?:[^}#]|#[^\\n]*\\n){0,350}(?:sum\\s*[(](?:[^()#]|#[^\\n]*\\n){0,40}(?<![\\w.])\\k<pv>(?![\\w.])|(?<![\\w.])\\k<pv>(?![\\w.])(?:\\s|#[^\\n]*\\n){0,40}\\|>(?:\\s|#[^\\n]*\\n){0,40}sum\\s*[(]))|(?:(?:sum\\s*[(](?:\\s|[(]|#[^\\n]*\\n){0,30}dpois\\s*[(](?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])visits(?![\\w.])(?!\\s*=(?!=)))(?=(?:[^()#]|#[^\\n]*\\n|[(](?!\\s*[(]*\\s*lambda(?![\\w.])\\s*[)])[^()#]{0,40}[)]){0,160}(?<![\\w.])(?:[(]\\s*){0,2}(?<![\\w.])lambda(?![\\w.])(?!\\s*=(?!=)))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])log\\s*=\\s*T(?:RUE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])log\\s*=\\s*F(?:ALSE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])size\\s*=(?!=))(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}[)]|dpois\\s*[(](?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])visits(?![\\w.])(?!\\s*=(?!=)))(?=(?:[^()#]|#[^\\n]*\\n|[(](?!\\s*[(]*\\s*lambda(?![\\w.])\\s*[)])[^()#]{0,40}[)]){0,160}(?<![\\w.])(?:[(]\\s*){0,2}(?<![\\w.])lambda(?![\\w.])(?!\\s*=(?!=)))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])log\\s*=\\s*T(?:RUE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])log\\s*=\\s*F(?:ALSE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])size\\s*=(?!=))(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}[)](?:\\s|[)]|#[^\\n]*\\n){0,30}\\|>(?:\\s|#[^\\n]*\\n){0,40}sum\\s*[(])|(?<pv2>[A-Za-z.][\\w.]*)\\s*(?:<-|=)(?!=)(?:\\s|#[^\\n]*\\n){0,40}dpois\\s*[(](?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])visits(?![\\w.])(?!\\s*=(?!=)))(?=(?:[^()#]|#[^\\n]*\\n|[(](?!\\s*[(]*\\s*lambda(?![\\w.])\\s*[)])[^()#]{0,40}[)]){0,160}(?<![\\w.])(?:[(]\\s*){0,2}(?<![\\w.])lambda(?![\\w.])(?!\\s*=(?!=)))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])log\\s*=\\s*T(?:RUE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])log\\s*=\\s*F(?:ALSE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}(?<![\\w.])size\\s*=(?!=))(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,180}[)](?:[^}#]|#[^\\n]*\\n){0,350}(?:sum\\s*[(](?:[^()#]|#[^\\n]*\\n){0,40}(?<![\\w.])\\k<pv2>(?![\\w.])|(?<![\\w.])\\k<pv2>(?![\\w.])(?:\\s|#[^\\n]*\\n){0,40}\\|>(?:\\s|#[^\\n]*\\n){0,40}sum\\s*[(]))))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:(?:(?:ll_bees(?:\\s|#[^\\n]*\\n){0,40}\\|>(?:\\s|#[^\\n]*\\n){0,40}optimi[sz]e\\s*[(]|optimi[sz]e\\s*[(](?=(?:\\s|#[^\\n]*\\n){0,40}(?:f\\s*=\\s*)?ll_bees(?![\\w.])|(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])f\\s*=\\s*ll_bees(?![\\w.])|(?:(?:\\s|#[^\\n]*\\n){0,40}(?:interval|lower|upper|maximum|tol)\\s*=(?:[^,()]|[(][^()]*[)]){1,60},){1,2}(?:\\s|#[^\\n]*\\n){0,40}(?:f\\s*=\\s*)?ll_bees(?![\\w.])))(?:(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?:c\\s*[(]\\s*(?<![-\\d.])(?:(?:(?:\\d+(?:\\.\\d*)?|\\.\\d+)e-\\d+|[0-3](?:\\.\\d*)?|\\.\\d+)|min\\s*[(]\\s*visits\\s*[)])(?![\\d.eE])\\s*,\\s*(?<![-\\d.])(?:(?:4\\.\\d*[1-9]\\d*|[5-9](?:\\.\\d*)?|[1-9]\\d+(?:\\.\\d*)?|[1-9]\\d*(?:\\.\\d*)?e\\+?[1-9]\\d*)|max\\s*[(]\\s*visits\\s*[)])(?![\\d.eE])\\s*[)]|range\\s*[(]\\s*visits\\s*[)]))|(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])lower\\s*=\\s*(?<![-\\d.])(?:(?:(?:\\d+(?:\\.\\d*)?|\\.\\d+)e-\\d+|[0-3](?:\\.\\d*)?|\\.\\d+)|min\\s*[(]\\s*visits\\s*[)])(?![\\d.eE]))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])upper\\s*=\\s*(?<![-\\d.])(?:(?:4\\.\\d*[1-9]\\d*|[5-9](?:\\.\\d*)?|[1-9]\\d+(?:\\.\\d*)?|[1-9]\\d*(?:\\.\\d*)?e\\+?[1-9]\\d*)|max\\s*[(]\\s*visits\\s*[)])(?![\\d.eE])))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])maximum\\s*=\\s*T(?:RUE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])maximum\\s*=\\s*F(?:ALSE)?(?![\\w.]))(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}[)](?:\\s|[)]|#[^\\n]*\\n){0,20}(?:\\|>(?:\\s|#[^\\n]*\\n){0,40}_(?:\\s|#[^\\n]*\\n){0,40})?(?:\\$\\s*maximum(?![\\w.])|\\x5b\\x5b\\s*(?:\"maximum\"|\\x27maximum\\x27)\\s*\\x5d\\x5d)|(?<![\\w.])(?<fv1>[A-Za-z.][\\w.]*)\\s*(?:<-|=)(?!=)(?:\\s|#[^\\n]*\\n){0,40}[(]?(?:\\s|#[^\\n]*\\n){0,40}(?:ll_bees(?:\\s|#[^\\n]*\\n){0,40}\\|>(?:\\s|#[^\\n]*\\n){0,40}optimi[sz]e\\s*[(]|optimi[sz]e\\s*[(](?=(?:\\s|#[^\\n]*\\n){0,40}(?:f\\s*=\\s*)?ll_bees(?![\\w.])|(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])f\\s*=\\s*ll_bees(?![\\w.])|(?:(?:\\s|#[^\\n]*\\n){0,40}(?:interval|lower|upper|maximum|tol)\\s*=(?:[^,()]|[(][^()]*[)]){1,60},){1,2}(?:\\s|#[^\\n]*\\n){0,40}(?:f\\s*=\\s*)?ll_bees(?![\\w.])))(?:(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?:c\\s*[(]\\s*(?<![-\\d.])(?:(?:(?:\\d+(?:\\.\\d*)?|\\.\\d+)e-\\d+|[0-3](?:\\.\\d*)?|\\.\\d+)|min\\s*[(]\\s*visits\\s*[)])(?![\\d.eE])\\s*,\\s*(?<![-\\d.])(?:(?:4\\.\\d*[1-9]\\d*|[5-9](?:\\.\\d*)?|[1-9]\\d+(?:\\.\\d*)?|[1-9]\\d*(?:\\.\\d*)?e\\+?[1-9]\\d*)|max\\s*[(]\\s*visits\\s*[)])(?![\\d.eE])\\s*[)]|range\\s*[(]\\s*visits\\s*[)]))|(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])lower\\s*=\\s*(?<![-\\d.])(?:(?:(?:\\d+(?:\\.\\d*)?|\\.\\d+)e-\\d+|[0-3](?:\\.\\d*)?|\\.\\d+)|min\\s*[(]\\s*visits\\s*[)])(?![\\d.eE]))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])upper\\s*=\\s*(?<![-\\d.])(?:(?:4\\.\\d*[1-9]\\d*|[5-9](?:\\.\\d*)?|[1-9]\\d+(?:\\.\\d*)?|[1-9]\\d*(?:\\.\\d*)?e\\+?[1-9]\\d*)|max\\s*[(]\\s*visits\\s*[)])(?![\\d.eE])))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])maximum\\s*=\\s*T(?:RUE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])maximum\\s*=\\s*F(?:ALSE)?(?![\\w.]))(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}[)][)]?(?:[^#]|#[^\\n]*\\n){0,300}(?<![\\w.])\\k<fv1>(?:\\s|#[^\\n]*\\n){0,40}(?:\\$\\s*maximum(?![\\w.])|\\x5b\\x5b\\s*(?:\"maximum\"|\\x27maximum\\x27)\\s*\\x5d\\x5d))|(?<![\\w.])(?<iv>[A-Za-z.][\\w.]*)\\s*(?:<-|=)(?!=)(?:\\s|#[^\\n]*\\n){0,40}(?:c\\s*[(]\\s*(?<![-\\d.])(?:(?:(?:\\d+(?:\\.\\d*)?|\\.\\d+)e-\\d+|[0-3](?:\\.\\d*)?|\\.\\d+)|min\\s*[(]\\s*visits\\s*[)])(?![\\d.eE])\\s*,\\s*(?<![-\\d.])(?:(?:4\\.\\d*[1-9]\\d*|[5-9](?:\\.\\d*)?|[1-9]\\d+(?:\\.\\d*)?|[1-9]\\d*(?:\\.\\d*)?e\\+?[1-9]\\d*)|max\\s*[(]\\s*visits\\s*[)])(?![\\d.eE])\\s*[)]|range\\s*[(]\\s*visits\\s*[)])(?:[^#]|#[^\\n]*\\n){0,300}(?:(?:ll_bees(?:\\s|#[^\\n]*\\n){0,40}\\|>(?:\\s|#[^\\n]*\\n){0,40}optimi[sz]e\\s*[(]|optimi[sz]e\\s*[(](?=(?:\\s|#[^\\n]*\\n){0,40}(?:f\\s*=\\s*)?ll_bees(?![\\w.])|(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])f\\s*=\\s*ll_bees(?![\\w.])|(?:(?:\\s|#[^\\n]*\\n){0,40}(?:interval|lower|upper|maximum|tol)\\s*=(?:[^,()]|[(][^()]*[)]){1,60},){1,2}(?:\\s|#[^\\n]*\\n){0,40}(?:f\\s*=\\s*)?ll_bees(?![\\w.])))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?:(?<![\\w.])interval\\s*=\\s*)?(?<![\\w.])\\k<iv>(?![\\w.]))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])maximum\\s*=\\s*T(?:RUE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])maximum\\s*=\\s*F(?:ALSE)?(?![\\w.]))(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}[)](?:\\s|[)]|#[^\\n]*\\n){0,20}(?:\\|>(?:\\s|#[^\\n]*\\n){0,40}_(?:\\s|#[^\\n]*\\n){0,40})?(?:\\$\\s*maximum(?![\\w.])|\\x5b\\x5b\\s*(?:\"maximum\"|\\x27maximum\\x27)\\s*\\x5d\\x5d)|(?<![\\w.])(?<fv2>[A-Za-z.][\\w.]*)\\s*(?:<-|=)(?!=)(?:\\s|#[^\\n]*\\n){0,40}[(]?(?:\\s|#[^\\n]*\\n){0,40}(?:ll_bees(?:\\s|#[^\\n]*\\n){0,40}\\|>(?:\\s|#[^\\n]*\\n){0,40}optimi[sz]e\\s*[(]|optimi[sz]e\\s*[(](?=(?:\\s|#[^\\n]*\\n){0,40}(?:f\\s*=\\s*)?ll_bees(?![\\w.])|(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])f\\s*=\\s*ll_bees(?![\\w.])|(?:(?:\\s|#[^\\n]*\\n){0,40}(?:interval|lower|upper|maximum|tol)\\s*=(?:[^,()]|[(][^()]*[)]){1,60},){1,2}(?:\\s|#[^\\n]*\\n){0,40}(?:f\\s*=\\s*)?ll_bees(?![\\w.])))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?:(?<![\\w.])interval\\s*=\\s*)?(?<![\\w.])\\k<iv>(?![\\w.]))(?=(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])maximum\\s*=\\s*T(?:RUE)?(?![\\w.]))(?!(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}(?<![\\w.])maximum\\s*=\\s*F(?:ALSE)?(?![\\w.]))(?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n|[(](?:[^()#]|#[^\\n]*\\n){0,30}[)]){0,40}[)]){0,220}[)][)]?(?:[^#]|#[^\\n]*\\n){0,300}(?<![\\w.])\\k<fv2>(?:\\s|#[^\\n]*\\n){0,40}(?:\\$\\s*maximum(?![\\w.])|\\x5b\\x5b\\s*(?:\"maximum\"|\\x27maximum\\x27)\\s*\\x5d\\x5d))))","gate":true,"ok":"Nice work. optimize() returns about 4.000, matching the sample mean of c(2, 5, 3, 6, 4).","no":"Check that ll_bees sums the Poisson log-probabilities with log = TRUE, and that optimize() receives both an interval and maximum = TRUE."}
+::hint Inside `ll_bees`, wrap `dpois()` around `visits` and `lambda`, pass `log = TRUE`, and sum the vector.
+::hint Pass your function, `interval = c(0.1, 15)`, and `maximum = TRUE` to `optimize()`, then read `$maximum`.
 ::solution
 ```r
-# Estimate the Poisson order rate MLE for Saturday's 5 hourly counts
-counts <- c(4, 6, 5, 3, 7)
-ll_sat <- function(rate) sum(dpois(counts, lambda = rate, log = TRUE))
-sat_fit <- optimize(ll_sat, interval = c(0.1, 15), maximum = TRUE)
-c(mle_rate = round(sat_fit$maximum, 4), sample_mean = mean(counts))
-#>    mle_rate sample_mean
-#>           5           5
+# Estimate the average bee visits per 10-minute watch
+visits <- c(2, 5, 3, 6, 4)
+
+ll_bees <- function(lambda) {
+  sum(dpois(visits, lambda, log = TRUE))
+}
+
+optimize(ll_bees, interval = c(0.1, 15), maximum = TRUE)$maximum
 ```
 
 === step === concept
@@ -258,14 +299,14 @@ c(mle_rate = round(sat_fit$maximum, 4), sample_mean = mean(counts))
 
 ::prose-only the sources are text, not a visual
 
-- [R Documentation: One-Dimensional Optimization (`optimize`)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/optimize.html)
-- [R Documentation: The Binomial Distribution (`dbinom`)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Binomial.html)
-- [R Documentation: The Poisson Distribution (`dpois`)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Poisson.html)
-- [Penn State STAT 415: Maximum Likelihood Estimation](https://online.stat.psu.edu/stat415/lesson/1/1.2)
+- [R documentation: Binomial distribution (dbinom)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Binomial.html)
+- [R documentation: Poisson distribution (dpois)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Poisson.html)
+- [R documentation: One-dimensional optimization (optimize)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/optimize.html)
+- [PennState STAT 415: Maximum Likelihood Estimation](https://online.stat.psu.edu/stat415/lesson/4/4.1)
 
 === step === complete
-## You can read and find an MLE
+## You Can Now Find an MLE From the Curve Up
 
-You now know how likelihood flips probability around: hold the observed data fixed, score every candidate parameter, and sum log-likelihoods so large datasets never collapse to zero.
+You can now separate probability (fixed parameter, varying outcomes) from likelihood (fixed data, varying parameter) and explain why `log = TRUE` keeps the exact same peak without underflow.
 
-And you can find the peak three ways in R: read it straight off the log-likelihood curve, sweep candidates with `which.max()`, or climb straight to it with `optimize(..., maximum = TRUE)`.
+You can also compute maximum likelihood estimates directly in R using either a grid search or `optimize(..., maximum = TRUE)` for binomial and Poisson data. Next in the course, you will estimate parameters a second way by matching sample moments directly.
