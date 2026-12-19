@@ -1,254 +1,278 @@
 ---
 title: "Confidence Intervals and P-Values Lesson 4: Interval Coverage and Calibration"
-catalog_blurb: "Measure how often your interval recipe actually contains the truth, not just the label."
-description: "A confidence interval's 95% is a claim about the recipe that built it, not about one interval. Simulate thousands of samples to check whether that holds."
-keywords: "confidence interval, coverage, coverage probability, z interval, t interval, percentile bootstrap, skewed population, sample size, simulation, standard error, R"
+description: "Check whether a 95% confidence interval actually traps the true mean 95% of the time on skewed data using z, t, and percentile bootstrap simulations."
+catalog_blurb: "Simulate repeated intervals on skewed data to verify actual 95% coverage."
 post_type: "LESSON"
 curriculum_id: "4.30.4"
-webr: true
-mathjax: false
-lesson_access: "pro"
 course_id: "res-inference"
 course_title: "Confidence Intervals and P-Values"
 course_lesson: "4"
-course_total: "6"
+course_total: "7"
+lesson_access: "pro"
 course_landing: "Confidence-Intervals-and-P-Values-Course.html"
-course_next: "Standard-Errors-You-Can-Trust.html"
 course_prev: "Inference-by-Simulation-Instead-of-Formula.html"
+course_next: "Standard-Errors-You-Can-Trust.html"
+target_minutes: "6"
+webr: true
+mathjax: false
 ---
 
 === step === cover
 ## Interval Coverage and Calibration
 
-Today let's check whether a 95% confidence interval covers the truth 95% of the time, as its label says.
+<img src="www/lesson-scenes/Checking-That-Your-Intervals-Actually-Cover.svg" alt="Kraft parcel box, stopwatch, and packing tape roll on a bench" class="lesson-scene-img">
 
-Picture a clinic's walk-in desk, where every patient's wait gets logged in minutes. Most patients wait only a few minutes, but a few wait much longer. That long tail pulls the wait times hard to the right, so they are skewed. Across every patient who could ever walk through that door, the true average wait is 4 minutes.
+An online bookstore times how long staff take to pack each parcel. Most paperback orders wrap up in a few minutes, while rare multi-box gift orders stretch past 30 minutes.
 
-In real work you would never know that true average ahead of time, and that is why you reach for a confidence interval. But to check whether the 95% label is honest, you need to know the true answer before you build anything.
+A manager pulls 10 orders and prints a 95% confidence interval for the true average packing time. Two questions matter before trusting that range:
 
-Draw a small sample of 5 wait times, and build the usual 95% interval for the average wait from it. Now repeat that 60 times, so you have 60 fresh samples of 5 wait times each and 60 intervals. If the 95% label means what it says, only about 3 of those 60 intervals should miss the true average.
-
-Below are 60 such intervals, drawn from a population with the same skew as the clinic's wait times.
-
-::widget ci-coverage {"method":"z","parent":"skew","n":5}
-
-50 of those 60 touch the true value marked on the chart, and 10 miss it. All 60 use the same 95% formula, applied the same honest way. So why did those 10 miss? That is the question you are going to answer.
+- Does a 95% recipe actually catch the true average 95 times out of 100?
+- When it falls short, what goes wrong inside the data?
 
 === step === concept
-## One sample, one interval, and no way to tell if it covers
+## What 95% Confidence Actually Promises
 
-Some of those sixty intervals missed. Before you ask why, build one confidence interval the usual way, from one sample of the clinic's wait times, so you have something concrete to examine.
+Take a bookstore where the true average packing time is known to be 8.0 minutes. Suppose we draw four batches of 10 parcels and build a 95% confidence interval for each batch.
 
-```r
-# Draw one sample of 5 clinic wait times and build its 95% interval
-set.seed(42)
-clinic_sample5 <- rexp(5, rate = 0.25)
-round(clinic_sample5, 2)
+| Batch | Sample mean (min) | 95% interval (min) | Covers 8.0? |
+| --- | --- | --- | --- |
+| A | 6.7 | [2.0, 11.5] | Yes |
+| B | 10.7 | [4.0, 17.4] | Yes |
+| C | 8.6 | [1.6, 15.5] | Yes |
+| D | 5.1 | [2.3, 7.9] | No |
 
-xbar <- mean(clinic_sample5)
-se   <- sd(clinic_sample5) / sqrt(5)
-ci   <- xbar + c(-1, 1) * qnorm(0.975) * se
+Each finished interval either traps 8.0 or misses it. Three of these four batches catch 8.0, a 75% hit rate on a tiny test.
 
-round(c(xbar = xbar, se = se, lower = ci[1], upper = ci[2]), 2)
-#> [1] 0.79 2.64 1.13 0.15 1.89
-#>  xbar    se lower upper 
-#>  1.32  0.43  0.47  2.17 
-```
+Across thousands of fresh batches, that hit rate is called **coverage**. **Calibration** means actual coverage matches the 95% label on the printout.
 
-Five wait times came back: 0.79, 2.64, 1.13, 0.15, 1.89 minutes. `xbar`, the sample mean, is their average: 1.32 minutes. `se`, the standard error, is how much that average would move around if you kept drawing fresh samples of 5 and recomputing the mean each time: 0.43 here.
+=== step === quiz
+## Check Your Intuition on Coverage
 
-To build the interval, you take the sample mean, then add and subtract a margin of error. That margin is `qnorm(0.975)`, the normal distribution's cutoff that leaves 2.5% in each tail, multiplied by the standard error. Because the margin comes from the normal distribution, this kind of interval is called a z interval. Its two ends, 0.47 and 2.17, are `xbar` minus and plus that margin.
+A team simulates 1,000 batches from a population whose true mean is 8 minutes. Their 95% interval recipe traps 8 in 870 batches and misses in 130 batches.
 
-Look at where that interval sits: 0.47 to 2.17. The true average wait is 4 minutes, and 4 is well outside that range. You built this interval the honest way, with the correct formula, and it still missed.
+What does that result show?
 
-[NOTE]
-In a real analysis you would never know the true average wait is 4 minutes, which is why you build the interval. So you would never see this miss. The interval 0.47 to 2.17 looks no different from one that does contain the truth.
-
-So one interval cannot tell you whether the recipe behind it is trustworthy. Even an honest recipe misses sometimes, and one interval is only one outcome. You need a way to check the recipe itself.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Correct. Actual coverage of 87% falls 8 points short of the 95% label, so the recipe is overconfident here.", "no":"Focus on the gap between 870 out of 1,000 (87%) and the promised 95%. A single batch never carries an 87% probability, and the true mean was fixed at 8."}
+- Each individual interval carries an 87% chance of being right, and nothing is broken.
+- The recipe is undercovering and is poorly calibrated for this batch size and shape.
+- The 130 missed intervals prove the true mean is no longer 8 minutes.
+::hint Compare 870 out of 1,000 with the 950 hits that a well-calibrated 95% recipe should produce.
 
 === step === concept
-## Measuring a recipe instead of trusting its label
+## Meet the Skewed Packing Times
 
-One miss proves nothing, because even an honest 95% recipe is allowed to miss sometimes. The question is how often. To answer it, run the same recipe thousands of times against the clinic's known true average, and count how many of the intervals contain that average.
+To test interval recipes honestly, start by seeing the shape of the data. Here are 30 realistic parcel packing times in minutes from our bookstore bench (mean 8.06, median 5.85, range 1.2 to 43.9).
+
+Switch between **histogram** and **boxplot** below to compare the pileup of fast orders against the long upper tail.
+
+::widget chart-plotter {"data":[{"x":"parcels","y":4.2},{"x":"parcels","y":8.8},{"x":"parcels","y":3.1},{"x":"parcels","y":3.1},{"x":"parcels","y":6.6},{"x":"parcels","y":20.9},{"x":"parcels","y":5.8},{"x":"parcels","y":4.9},{"x":"parcels","y":25.1},{"x":"parcels","y":5.9},{"x":"parcels","y":1.9},{"x":"parcels","y":3.1},{"x":"parcels","y":14.8},{"x":"parcels","y":7.2},{"x":"parcels","y":11},{"x":"parcels","y":8.3},{"x":"parcels","y":1.5},{"x":"parcels","y":7.8},{"x":"parcels","y":8.6},{"x":"parcels","y":1.2},{"x":"parcels","y":2.3},{"x":"parcels","y":43.9},{"x":"parcels","y":3.6},{"x":"parcels","y":3.9},{"x":"parcels","y":9.4},{"x":"parcels","y":7.7},{"x":"parcels","y":2.7},{"x":"parcels","y":6.5},{"x":"parcels","y":3.9},{"x":"parcels","y":4.1}],"geoms":["histogram","boxplot"],"x":"group","y":"minutes","code":{"histogram":"ggplot(df, aes(minutes)) +\n  geom_histogram(bins = 8)","boxplot":"ggplot(df, aes(group, minutes)) +\n  geom_boxplot()"}}
+
+Click Run to render the full ggplot2 chart, where the boxplot draws the three slowest parcels (20.9, 25.1, and 43.9 minutes) as standalone outlier dots.
+
+That long upper stretch is **right skew**. In a small sample of 5 or 10 parcels, most draws miss those rare orders of 25 to 44 minutes. That pulls the sample mean down and shrinks its spread.
+
+=== step === concept
+## Three Interval Recipes on One Scoreboard
+
+Now let us line up three standard recipes that all promise 95% coverage for a population mean. First, `SE` is the standard error, `sd(x) / sqrt(n)`, measuring how much the sample mean bounces.
+
+For sample size `n`, `df = n - 1` is the degrees of freedom. At `n = 5` (`df = 4`), `z` uses `1.96` while `t` uses `2.78`, making the `t` interval 42% wider.
+
+A two-sided 95% interval leaves 2.5% in each tail, so `qt(0.975, df = n - 1)` returns the 97.5th percentile (cumulative probability 0.975) of the `t` curve.
+
+| Recipe | How it builds the 95% range | Key assumption or blind spot |
+| --- | --- | --- |
+| `z` interval | Mean plus or minus `1.96 * SE` | Assumes bell-shaped means and known spread |
+| `t` interval | Mean plus or minus `qt(0.975, df = n - 1) * SE` | Widens for estimated spread, still assumes bell-shaped data |
+| Percentile bootstrap | 2.5th to 97.5th percentiles of resampled means | No bell-curve formula, yet relies on the sample containing the tail |
+
+Notice that all three carry the exact same 95% label. Next, we compare their actual coverage on skewed packing times at `n = 10`.
+
+=== step === widget
+## Compare All Three Recipes at n = 10
+
+Below is the long-run 95% coverage of all three recipes on right-skewed packing times (mean 8 minutes, batches of `n = 10`), alongside the 95% nominal target.
+
+Inspect the bar heights: all three fall short of 95%, with `t` closest and `Bootstrap` lowest. Click **Run** to see exact ggplot2 axes and the dashed 95% line.
+
+::widget chart-plotter {"data":[{"x":"Nominal 95%","y":95.0},{"x":"t interval","y":90.4},{"x":"z interval","y":87.1},{"x":"Bootstrap","y":85.9}],"geoms":["bar"],"x":"recipe","y":"coverage","code":{"bar":"ggplot(df, aes(factor(recipe, levels = recipe), coverage)) +\n  geom_col(fill = \"#1f7a55\") +\n  geom_hline(yintercept = 95, linetype = \"dashed\") +\n  labs(x = \"recipe\", y = \"coverage (%)\")"}}
+
+Those long-run percentages come from 10,000 simulated batches for `z` and `t`, and 4,000 batches (500 resamples each) for percentile bootstrap.
+
+=== step === quiz
+## Spot Why Only the Recipe Moved
+
+On those right-skewed packing times at `n = 10`, **t interval** hit **90.4%**, **z interval** hit **87.1%**, and **Bootstrap** hit **85.9%** against the **95%** target.
+
+Which two statements follow directly from that comparison?
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Spot on. Comparing against the same skewed population proves the shortfall belongs to the recipes, and the t cutoff widens for estimated spread.", "no":"Look again at the bar heights against the 95% target. Bootstrap was lowest at 85.9%, and no single interval reveals whether the recipe is undercovering."}
+- All three recipes fall short of 95% on the same skewed population at n = 10, showing the shortfall belongs to the recipes.
+- Percentile bootstrap guarantees 95% coverage even on small skewed samples of size 10.
+- At n = 10, the t interval beats the z interval because its wider cutoff accounts for estimating spread.
+- One printed confidence interval tells you when actual coverage has dropped to 87.1%.
+::hint One true choice compares all three bars against 95%; the other compares the z and t cutoffs.
+
+=== step === concept
+## Check Coverage at Scale in R
+
+The chart shows the long-run scoreboard, and you can verify `z` and `t` coverage yourself in just a few lines of R across 2,000 batches of `n = 10`.
+
+Three quick R details appear below:
+
+- `rexp(n, rate = 1 / mu)` draws right-skewed times with mean `mu = 8`, because `rexp()` takes the rate (1 divided by the mean).
+- `&&` checks that both ends hold, and `mean(hit)` counts `TRUE` as `1` and `FALSE` as `0`.
+- `|>` passes the result into `round(3)`.
 
 ```r
-# Measure how often an interval recipe actually covers mu, over many repeated samples
-coverage <- function(n, reps, method, mu = 4, rate = 0.25, B = 1000) {
-  hits <- replicate(reps, {
-    x <- rexp(n, rate = rate)
-    xbar <- mean(x)
+# Compare actual 95% z and t coverage over 2,000 skewed samples (n = 10)
+set.seed(2026)
+n <- 10
+mu <- 8
+sim_cover <- function(cutoff) {
+  hit <- replicate(2000, {
+    x <- rexp(n, rate = 1 / mu)
     se <- sd(x) / sqrt(n)
-    if (method == "z") {
-      lower <- xbar - qnorm(0.975) * se
-      upper <- xbar + qnorm(0.975) * se
-    } else if (method == "t") {
-      lower <- xbar - qt(0.975, df = n - 1) * se
-      upper <- xbar + qt(0.975, df = n - 1) * se
-    } else if (method == "boot") {
-      boot_means <- colMeans(matrix(sample(x, n * B, replace = TRUE), nrow = n))
-      bounds <- quantile(boot_means, c(0.025, 0.975))
-      lower <- bounds[1]
-      upper <- bounds[2]
-    }
-    (mu >= lower) && (mu <= upper)
+    lo <- mean(x) - cutoff * se
+    hi <- mean(x) + cutoff * se
+    lo <= mu && mu <= hi
   })
-  mean(hits)
+  mean(hit)
 }
-
-set.seed(1)
-round(coverage(5, 10000, "z"), 3)
-
-set.seed(1)
-round(coverage(80, 10000, "z"), 3)
-#> [1] 0.809
-#> [1] 0.935
+c(z = sim_cover(1.96), t = sim_cover(qt(0.975, df = n - 1))) |> round(3)
+#>     z     t
+#> 0.868 0.901
 ```
 
-`coverage()` repeats one recipe `reps` times. Each pass draws a fresh sample of size `n`, builds an interval the way `method` says to, and records `TRUE` in `hits` if the true value `mu` falls between that interval's `lower` and `upper` bound. `mean(hits)` at the end is the share of passes that hit, which is the fraction of intervals that contained the truth.
-
-That fraction is called the recipe's coverage: how often, across many repeated samples, the interval it builds contains the true value.
-
-Run `coverage()` on the z recipe at n = 5, the same recipe and sample size as the single interval from a moment ago, and it covers only 80.9% of the time, not 95%. Push the sample size up to n = 80, and coverage climbs to 93.5%, better, but still short of the label.
-
-[KEY INSIGHT]
-A 95% on an interval's label is a claim about its recipe, not a fact you can take on faith. Coverage is how you check that claim: run the recipe many times against a truth you already know, and count the hits. That habit matters more than any single formula.
-
-=== step === widget
-## Watching a recipe fail, sixty intervals at a time
-
-Now drive the same kind of widget you saw at the very top: switch the recipe, the population, or the sample size, and watch the count move.
-
-::widget ci-coverage {"method":"z","parent":"skew","n":5}
-
-[NOTE]
-The skewed population built into this widget has a true average of 1, not 4, to keep its numbers small. But this population and the clinic's wait times are both exponential, and an exponential distribution keeps the same skew at every scale. Multiply every value by 4, and the mean becomes 4, the margin of error multiplies by 4 too, and whether the true value sits inside the interval does not change. So a hit on the widget's population of mean 1 is a hit on the clinic's wait times of mean 4 as well, and the count carries over exactly.
-
-With the z recipe, the skewed population and n = 5, the count reads 50 of 60, or 83%, short of the 95% the label claims. Switch the top toggle to the bootstrap, keep the same population and n = 5, and the count drops to 48 of 60, or 80%, so the bootstrap does no better than z.
-
-Both counts come from the same sixty samples, read through two different recipes. Neither recipe reaches 95% on samples this small from a skewed population.
-
-=== step === quiz
-## Quick check: what does the 95% actually refer to?
-
-You have now seen misses from the interval you built by hand and from the widget just above, where only 50 of 60 intervals covered. Which sentence says what that 95% means?
-
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- If the recipe above were run many times on fresh samples, about 95% of the intervals it produced would contain the true value. ::ok Right. The 95% belongs to the recipe run many times, not to any one interval the recipe produces. The widget's sixty intervals and your coverage() counts both show that.
-- There is a 95% probability that this particular interval, 0.47 to 2.17, contains the true value. ::no
-- A wider interval means more confidence that it contains the true value. ::no Both of these miss it. Once you compute an interval's two endpoints from one sample, they are fixed numbers. The true value is either between them or not, so you have no probability left to attach to that one interval. Width is not coverage either: a wider interval is not automatically more trustworthy. Only its hit rate over many repeats tells you that, which is what the widget and coverage() measured.
+On 2,000 fresh batches, the `z` interval covers only **86.8%** (about 8 points below 95%). The `t` interval improves to **90.1%**, yet it still falls nearly 5 points short.
 
 === step === concept
-## Why the t interval and the bootstrap do not fully rescue skew
+## Why Skewed Intervals Miss on One Side
 
-The z interval is not your only recipe. Run the same `coverage()` function on the t interval and on the percentile bootstrap, at the same n = 5, and compare all three side by side.
+Total coverage only tells half the story. Next, compare *which side* of 8 minutes the `t` interval misses on when we draw 10,000 batches of `n = 10` from a bell-shaped versus a skewed population.
 
-```r
-# Compare the z, t and bootstrap recipes at n = 5, using the same coverage() function
-set.seed(1)
-z_n5 <- coverage(5, 10000, "z")
+<img src="www/lesson-diagrams/Checking-That-Your-Intervals-Actually-Cover/asymmetric-misses.svg" alt="Bar chart comparing total coverage and miss direction at n equals 10 for bell-shaped versus skewed data" class="lesson-diagram">
 
-set.seed(2)
-t_n5 <- coverage(5, 10000, "t")
+On bell-shaped data, misses split almost evenly: **2.7%** end below 8 and **2.6%** start above 8, giving **94.7%** coverage.
 
-set.seed(3)
-boot_n5 <- coverage(5, 2000, "boot")
+A 10-parcel batch of all quick orders averages 5.1 minutes with small spread, giving [2.3, 7.9] - ending below 8.0 so 8.0 sits above. A batch holding one 30-minute order stretches well past 8.0.
 
-round(c(z = z_n5, t = t_n5, boot = boot_n5), 3)
-#>     z     t  boot 
-#> 0.809 0.882 0.772 
-```
+On skewed packing times, **9.2%** end below 8 (8 sits above) while only **0.4%** start above 8, leaving **90.4%** coverage across 10,000 runs (right beside the 90.1% we saw across 2,000 runs).
 
-The t interval uses the same recipe as z, but takes its margin from the t-distribution instead of the normal. That gives a wider cutoff, which pays for estimating the standard error from the sample instead of knowing it in advance. The percentile bootstrap works differently: you resample the one sample with replacement 1,000 times, recompute the mean on each resample, and take the middle 95% of those 1,000 resampled means as the interval.
-
-Read the three numbers. The t interval reaches 88.2%, better than z's 80.9%, because its wider margin helps. But the percentile bootstrap covers only 77.2%, worse than z.
-
-Why does the bootstrap do worse here? It can only resample the five points you already have. Five points from a population with a long right tail rarely include enough of that tail, and resampling those five cannot rebuild a shape they never captured.
-
-[KEY INSIGHT]
-Fixing one broken assumption does not fix an unrelated one. The t interval's wider margin solves the problem of not knowing the standard error in advance. It was never built to solve skew, and it only partly helps with skew by accident. The bootstrap has a separate weakness on samples this small from a skewed population, and neither recipe closes the gap to 95% on its own.
-
-=== step === widget
-## Watching coverage climb back toward 95% as the sample grows
-
-You compared the three recipes at a sample of only 5. Does a bigger sample fix the shortfall? Run the z recipe's `coverage()` at five different sample sizes and plot the result.
-
-::widget chart-plotter {"data":[{"x":5,"y":0.809,"fill":"z interval"},{"x":10,"y":0.869,"fill":"z interval"},{"x":20,"y":0.905,"fill":"z interval"},{"x":40,"y":0.928,"fill":"z interval"},{"x":80,"y":0.935,"fill":"z interval"}],"x":"n","y":"coverage","geoms":["point","line"]}
-
-Coverage goes from 80.9% at n = 5 to 86.9% at n = 10, 90.5% at n = 20, 92.8% at n = 40 and 93.5% at n = 80, each from `coverage()` run 10,000 times at that sample size.
-
-The climb is real. But even at n = 80, a sample size most practitioners would call plenty, coverage is still short of the 95% on the label.
-
-That is because the normal approximation behind the z interval improves gradually as the sample grows, not all at once at some fixed size. When the population is skewed, the sample mean is slow to look normal, so coverage recovers slowly too. What counts as "large enough" depends on how skewed the population is, so you cannot rely on one round number.
+Because skewed samples often miss those rare long orders, both their mean and spread drop together, leaving the upper end too short.
 
 === step === quiz
-## Quick check: reading a coverage result like a practitioner
+## Predict the Bell-Shaped z Shortcut
 
-::quiz {"correct": 2, "gate": true, "difficulty": "advanced"}
-- n = 80 is always enough, since the Central Limit Theorem guarantees the sampling distribution of the mean is close to normal by then. ::no
-- At n = 80 the z interval still covers only 93.5%, so check coverage on data shaped like your own population instead of assuming any one sample size is automatically safe. ::ok Right. The climb from 80.9% at n = 5 to 93.5% at n = 80 is real progress, but even the largest sample size here falls short of 95%. That is why you check coverage on data shaped like your own population instead of trusting a round sample size.
-- The 1.5-point gap between 93.5% and 95% means there is an arithmetic error somewhere in the coverage() function. ::no Both of these miss it. The Central Limit Theorem does make the z interval's coverage improve as n grows, but the speed depends on how skewed the population is, so no single sample size is "always enough" for every population. The gap is not an arithmetic error either. The 93.5% comes from running the z recipe 10,000 times, and the shortfall appears because the recipe meets a population shape it was not built for.
+Now leave skew aside for one moment. Suppose packing times truly follow a **bell-shaped** normal curve with mean 8 and standard deviation 2, and we draw tiny batches of `n = 5`.
+
+Here `rnorm()` draws bell-shaped times, and single `&` checks each of the 10,000 batches at once. Predict what coverage the `z` interval (`1.96`) achieves over many runs.
+
+::predict {"correct":2, "gate":true, "code":"mean(lo_z <= 8 & 8 <= hi_z)  # rnorm(5, mean = 8, sd = 2)", "ok":"Right! With n = 5, the sample spread bounces wildly, so a fixed 1.96 cutoff leaves z coverage around 88% (87.8% exact) even on perfectly bell-shaped data.", "no":"Think about using 1.96 when the sample spread is estimated from only 5 points. The true t cutoff qt(0.975, df = 4) = 2.78 is much wider than 1.96."}
+- About 95%, because the population is perfectly bell-shaped.
+- About 88%, because 1.96 ignores the uncertainty in estimating spread from 5 points.
+- About 99%, because small samples always make intervals extra wide.
+::hint At n = 5 (df = 4), the true t cutoff is 2.78, far wider than the fixed 1.96 that z uses.
+
+=== step === concept
+## Test the Percentile Bootstrap Too
+
+With `z` and `t` both falling short on skewed packing times, you might hope resampling fixes the gap. Let us test the percentile bootstrap across 500 batches of `n = 10` parcels with `200` resamples per batch.
+
+In each batch, `sample(x, 10, replace = TRUE)` draws a resample, and `quantile(..., c(0.025, 0.975))` takes the middle 95%.
+
+Because `replicate()` stacks each batch's 3 results as a column, `rowMeans(res)` averages each row across all 500 batches.
+
+```r
+# Measure percentile bootstrap coverage and miss directions (n = 10, skewed)
+set.seed(2026)
+res <- replicate(500, {
+  x <- rexp(10, rate = 1 / 8)
+  bmeans <- replicate(200, mean(sample(x, 10, replace = TRUE)))
+  qs <- quantile(bmeans, c(0.025, 0.975), names = FALSE)
+  c(cover = qs[1] <= 8 && 8 <= qs[2], below = qs[2] < 8, above = qs[1] > 8)
+})
+rowMeans(res) |> round(3)
+#> cover below above
+#> 0.830 0.138 0.032
+```
+
+Here coverage is **83.0%**, with **13.8%** ending below 8 versus just **3.2%** starting above 8. Over 4,000 runs with 500 resamples each (plotted next), coverage settles at **85.9%**.
+
+Resampling can only draw from the 10 parcels you already have. If those 10 missed the rare 30-minute tail, every resample misses it too.
+
+=== step === concept
+## Watch Larger Samples Close the Coverage Gap
+
+All three recipes undercover at `n = 5` and `n = 10` on skewed packing times. The chart below tracks actual coverage as sample size doubles from `5` to `80` against the dashed 95% promise.
+
+<img src="www/lesson-diagrams/Checking-That-Your-Intervals-Actually-Cover/coverage-vs-n.svg" alt="Line chart showing actual 95 percent interval coverage climbing from around 80 to 88 percent at n equals 5 up to 93.5 to 94.0 percent at n equals 80" class="lesson-diagram">
+
+At `n = 5`, coverage sits far below target (`79.7%` bootstrap, `81.2%` `z`, `88.0%` `t`). By `n = 10`, every recipe improves yet stays under `91%`.
+
+By `n = 80`, all three converge between **93.5% and 94.0%**, close to the 95% line. Larger batches capture the long tail reliably and pull the distribution of sample means closer to a bell curve.
+
+=== step === quiz
+## Match Each Recipe to Its Blind Spot
+
+Match each interval recipe to the exact reason it undercovers at `n = 5` on right-skewed parcel packing times.
+
+::match {"gate":true, "prompt":"Connect each recipe to its main failure mode on tiny skewed samples.", "pairs":[["z interval","Uses 1.96 without widening for estimated spread or skew"],["t interval","Widens for estimated spread, yet assumes bell-shaped data"],["Percentile bootstrap","Resamples only a tiny draw that often lacks the long tail"]], "ok":"Exactly right. Knowing why each recipe falls short tells you when to trust a 95% label and when to test it.", "no":"Check which ingredient each recipe ignores: z ignores both spread estimation and skew, t accounts for spread estimation only, and bootstrap depends on what landed in your sample."}
+::hint Remember which recipe uses a fixed 1.96 cutoff, which uses a t cutoff, and which draws repeatedly from the sample in hand.
 
 === step === tryit
-## Your turn: measure a recipe's coverage yourself
+## Measure t-Interval Coverage Yourself
 
-You have now run `coverage()` on the z recipe, the t recipe and the bootstrap, each at n = 5. Below is a simplified version built for the bootstrap alone, at a new sample size, n = 10. One line is left as a placeholder for you: the same hit test `coverage()` has used every time so far.
+Now test a larger batch size yourself. The starter code below measures 95% **z**-interval coverage on `2,000` right-skewed samples of `n = 20` packing times (true mean `8` minutes); the starter prints `0.904`.
+
+Replace `1.96` in `k` with the matching 95% **t** cutoff using `qt()` and degrees of freedom `n - 1`, then run the code.
 
 ```r
-# Finish the hit test: replace NA with TRUE when mu sits between the interval's lower and upper bound
-coverage <- function(n, reps, mu = 4, rate = 0.25, B = 1000) {
-  hits <- replicate(reps, {
-    x <- rexp(n, rate = rate)
-    boot_means <- colMeans(matrix(sample(x, n * B, replace = TRUE), nrow = n))
-    bounds <- quantile(boot_means, c(0.025, 0.975))
-    lower <- bounds[1]
-    upper <- bounds[2]
-    NA
-  })
-  mean(hits)
-}
-
-set.seed(4)
-round(coverage(10, 2000), 3)
+# Replace 1.96 with the 95% t cutoff using qt() and df = n - 1
+set.seed(2026)
+n <- 20
+mu <- 8
+k <- 1.96
+hit <- replicate(2000, {
+  x <- rexp(n, rate = 1 / mu)
+  se <- sd(x) / sqrt(n)
+  mean(x) - k * se <= mu && mu <= mean(x) + k * se
+})
+round(mean(hit), 3)
 ```
-::check {"regex": "mu\\s*>=\\s*lower\\s*[)]?\\s*&&\\s*[(]?\\s*mu\\s*<=\\s*upper", "gate": true, "difficulty": "intermediate", "ok": "Right: 0.854. That beats the 77.2% the percentile bootstrap covered at n = 5, for the same reason a bigger sample helps the z and t recipes: more data pins the sample closer to the true shape it was drawn from.", "no": "Replace NA with the same hit test coverage() has used every time so far: mu >= lower and mu <= upper, joined with &&."}
+
+::check {"regex":"(?:^|[;\\r\\n])[ \\t]*k[ \\t]*(?:<<?-|=)[ \\t]*(?:qt[ \\t]*[(][ \\t]*(?:(?:p[ \\t]*=[ \\t]*)?(?:0?[.]9750*|1[ \\t]*-[ \\t]*(?:0?[.]05[ \\t]*/[ \\t]*2|0?[.]0250*)|0?[.]95[ \\t]*[+][ \\t]*(?:0?[.]0250*|0?[.]05[ \\t]*/[ \\t]*2)|[(][ \\t]*1[ \\t]*[+][ \\t]*0?[.]95[ \\t]*[)][ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:n[ \\t]*-[ \\t]*1|20[ \\t]*-[ \\t]*1|19)(?:[ \\t]*,[ \\t]*(?:lower[.]tail[ \\t]*=[ \\t]*)?(?:TRUE|T))?|df[ \\t]*=[ \\t]*(?:n[ \\t]*-[ \\t]*1|20[ \\t]*-[ \\t]*1|19)[ \\t]*,[ \\t]*(?:p[ \\t]*=[ \\t]*)?(?:0?[.]9750*|1[ \\t]*-[ \\t]*(?:0?[.]05[ \\t]*/[ \\t]*2|0?[.]0250*)|0?[.]95[ \\t]*[+][ \\t]*(?:0?[.]0250*|0?[.]05[ \\t]*/[ \\t]*2)|[(][ \\t]*1[ \\t]*[+][ \\t]*0?[.]95[ \\t]*[)][ \\t]*/[ \\t]*2)(?:[ \\t]*,[ \\t]*(?:lower[.]tail[ \\t]*=[ \\t]*)?(?:TRUE|T))?|(?:p[ \\t]*=[ \\t]*)?(?:0?[.]0250*|0?[.]05[ \\t]*/[ \\t]*2|1[ \\t]*-[ \\t]*0?[.]9750*|[(][ \\t]*1[ \\t]*-[ \\t]*0?[.]95[ \\t]*[)][ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:n[ \\t]*-[ \\t]*1|20[ \\t]*-[ \\t]*1|19)[ \\t]*,[ \\t]*(?:lower[.]tail[ \\t]*=[ \\t]*)?(?:FALSE|F)|df[ \\t]*=[ \\t]*(?:n[ \\t]*-[ \\t]*1|20[ \\t]*-[ \\t]*1|19)[ \\t]*,[ \\t]*(?:p[ \\t]*=[ \\t]*)?(?:0?[.]0250*|0?[.]05[ \\t]*/[ \\t]*2|1[ \\t]*-[ \\t]*0?[.]9750*|[(][ \\t]*1[ \\t]*-[ \\t]*0?[.]95[ \\t]*[)][ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:lower[.]tail[ \\t]*=[ \\t]*)?(?:FALSE|F))[ \\t]*[)]|abs[ \\t]*[(][ \\t]*qt[ \\t]*[(][ \\t]*(?:(?:p[ \\t]*=[ \\t]*)?(?:0?[.]0250*|0?[.]05[ \\t]*/[ \\t]*2|1[ \\t]*-[ \\t]*0?[.]9750*|[(][ \\t]*1[ \\t]*-[ \\t]*0?[.]95[ \\t]*[)][ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:n[ \\t]*-[ \\t]*1|20[ \\t]*-[ \\t]*1|19)(?:[ \\t]*,[ \\t]*(?:lower[.]tail[ \\t]*=[ \\t]*)?(?:TRUE|T))?|df[ \\t]*=[ \\t]*(?:n[ \\t]*-[ \\t]*1|20[ \\t]*-[ \\t]*1|19)[ \\t]*,[ \\t]*(?:p[ \\t]*=[ \\t]*)?(?:0?[.]0250*|0?[.]05[ \\t]*/[ \\t]*2|1[ \\t]*-[ \\t]*0?[.]9750*|[(][ \\t]*1[ \\t]*-[ \\t]*0?[.]95[ \\t]*[)][ \\t]*/[ \\t]*2)(?:[ \\t]*,[ \\t]*(?:lower[.]tail[ \\t]*=[ \\t]*)?(?:TRUE|T))?|(?:p[ \\t]*=[ \\t]*)?(?:0?[.]9750*|1[ \\t]*-[ \\t]*(?:0?[.]05[ \\t]*/[ \\t]*2|0?[.]0250*)|0?[.]95[ \\t]*[+][ \\t]*(?:0?[.]0250*|0?[.]05[ \\t]*/[ \\t]*2)|[(][ \\t]*1[ \\t]*[+][ \\t]*0?[.]95[ \\t]*[)][ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:n[ \\t]*-[ \\t]*1|20[ \\t]*-[ \\t]*1|19)[ \\t]*,[ \\t]*(?:lower[.]tail[ \\t]*=[ \\t]*)?(?:FALSE|F)|df[ \\t]*=[ \\t]*(?:n[ \\t]*-[ \\t]*1|20[ \\t]*-[ \\t]*1|19)[ \\t]*,[ \\t]*(?:p[ \\t]*=[ \\t]*)?(?:0?[.]9750*|1[ \\t]*-[ \\t]*(?:0?[.]05[ \\t]*/[ \\t]*2|0?[.]0250*)|0?[.]95[ \\t]*[+][ \\t]*(?:0?[.]0250*|0?[.]05[ \\t]*/[ \\t]*2)|[(][ \\t]*1[ \\t]*[+][ \\t]*0?[.]95[ \\t]*[)][ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:lower[.]tail[ \\t]*=[ \\t]*)?(?:FALSE|F))[ \\t]*[)][ \\t]*[)]|-[ \\t]*qt[ \\t]*[(][ \\t]*(?:(?:p[ \\t]*=[ \\t]*)?(?:0?[.]0250*|0?[.]05[ \\t]*/[ \\t]*2|1[ \\t]*-[ \\t]*0?[.]9750*|[(][ \\t]*1[ \\t]*-[ \\t]*0?[.]95[ \\t]*[)][ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:n[ \\t]*-[ \\t]*1|20[ \\t]*-[ \\t]*1|19)(?:[ \\t]*,[ \\t]*(?:lower[.]tail[ \\t]*=[ \\t]*)?(?:TRUE|T))?|df[ \\t]*=[ \\t]*(?:n[ \\t]*-[ \\t]*1|20[ \\t]*-[ \\t]*1|19)[ \\t]*,[ \\t]*(?:p[ \\t]*=[ \\t]*)?(?:0?[.]0250*|0?[.]05[ \\t]*/[ \\t]*2|1[ \\t]*-[ \\t]*0?[.]9750*|[(][ \\t]*1[ \\t]*-[ \\t]*0?[.]95[ \\t]*[)][ \\t]*/[ \\t]*2)(?:[ \\t]*,[ \\t]*(?:lower[.]tail[ \\t]*=[ \\t]*)?(?:TRUE|T))?|(?:p[ \\t]*=[ \\t]*)?(?:0?[.]9750*|1[ \\t]*-[ \\t]*(?:0?[.]05[ \\t]*/[ \\t]*2|0?[.]0250*)|0?[.]95[ \\t]*[+][ \\t]*(?:0?[.]0250*|0?[.]05[ \\t]*/[ \\t]*2)|[(][ \\t]*1[ \\t]*[+][ \\t]*0?[.]95[ \\t]*[)][ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:n[ \\t]*-[ \\t]*1|20[ \\t]*-[ \\t]*1|19)[ \\t]*,[ \\t]*(?:lower[.]tail[ \\t]*=[ \\t]*)?(?:FALSE|F)|df[ \\t]*=[ \\t]*(?:n[ \\t]*-[ \\t]*1|20[ \\t]*-[ \\t]*1|19)[ \\t]*,[ \\t]*(?:p[ \\t]*=[ \\t]*)?(?:0?[.]9750*|1[ \\t]*-[ \\t]*(?:0?[.]05[ \\t]*/[ \\t]*2|0?[.]0250*)|0?[.]95[ \\t]*[+][ \\t]*(?:0?[.]0250*|0?[.]05[ \\t]*/[ \\t]*2)|[(][ \\t]*1[ \\t]*[+][ \\t]*0?[.]95[ \\t]*[)][ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:lower[.]tail[ \\t]*=[ \\t]*)?(?:FALSE|F))[ \\t]*[)])(?=[ \\t]*(?:;|#[^\\n]*|\\r?\\n|$))(?![\\s\\S]*(?:;|\\r?\\n)[ \\t]*k[ \\t]*(?:<<?-|=)(?!=))", "gate":true, "ok":"Nice work! Switching to qt(0.975, df = n - 1) lifts coverage at n = 20 from 0.904 to 0.918, still about 3 points below 95% because skew lingers.", "no":"Update k using qt() with cumulative (lower-tail) probability 0.975 (leaving 2.5% in each tail) and degrees of freedom n - 1 (which equals 19 here). Keep the rest of the loop intact."}
+::hint For a two-sided 95% interval, leave 2.5% in each tail, so pass 0.975 as the first argument to qt().
+::hint Set df = n - 1 inside qt(), which evaluates to 19 when n is 20.
 ::solution
 ```r
-# Percentile-bootstrap coverage at n = 10, hit test filled in
-coverage <- function(n, reps, mu = 4, rate = 0.25, B = 1000) {
-  hits <- replicate(reps, {
-    x <- rexp(n, rate = rate)
-    boot_means <- colMeans(matrix(sample(x, n * B, replace = TRUE), nrow = n))
-    bounds <- quantile(boot_means, c(0.025, 0.975))
-    lower <- bounds[1]
-    upper <- bounds[2]
-    mu >= lower && mu <= upper
-  })
-  mean(hits)
-}
-
-set.seed(4)
-round(coverage(10, 2000), 3)
-#> [1] 0.854
+# Compute 95% t-interval coverage over 2,000 skewed samples (n = 20)
+set.seed(2026)
+n <- 20
+mu <- 8
+k <- qt(0.975, df = n - 1)
+hit <- replicate(2000, {
+  x <- rexp(n, rate = 1 / mu)
+  se <- sd(x) / sqrt(n)
+  mean(x) - k * se <= mu && mu <= mean(x) + k * se
+})
+round(mean(hit), 3)
+#> [1] 0.918
 ```
 
-0.854 is better than the 77.2% the same bootstrap recipe covered at n = 5. Ten points carry more of a skewed population's long right tail than five do, so the resampled intervals land closer to the truth. A bigger sample helps the z and t recipes for the same reason.
-
 === step === concept
-::prose-only the sources are text, not a visual
 ## References
 
-- [What teachers should know about the bootstrap: resampling in the undergraduate statistics curriculum](https://doi.org/10.1080/00031305.2015.1089789). Hesterberg, T. (2015), The American Statistician, 69(4), 371-386. Treats coverage as the standard way to judge whether an interval recipe, bootstrap or otherwise, is trustworthy.
-- [An Introduction to the Bootstrap](https://doi.org/10.1201/9780429246593). Efron, B. and Tibshirani, R. (1993), Chapman and Hall/CRC. The source of the percentile interval you checked for coverage.
-- [Bootstrap Confidence Intervals](https://doi.org/10.1214/ss/1032280214). DiCiccio, T. and Efron, B. (1996), Statistical Science, 11(3), 189-228. Compares the percentile interval against other bootstrap recipes built to correct for exactly the kind of shortfall you measured.
-- [All of Statistics](https://doi.org/10.1007/978-0-387-21736-9). Wasserman, L. (2004), Springer, Chapter 6 (confidence intervals) and Chapter 8 (the bootstrap). The formal treatment behind every recipe you compared.
+::prose-only the sources are text, not a visual
+
+- [R Documentation: The Student t Distribution (qt)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TDist.html)
+- [R Documentation: The Exponential Distribution (rexp)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Exponential.html)
+- [Hesterberg (2015), What Teachers Should Know About the Bootstrap, The American Statistician](https://doi.org/10.1080/00031305.2015.1089789)
+- [Hesterberg (2014), Open-Access Preprint on arXiv](https://arxiv.org/abs/1411.5279)
 
 === step === complete
-## The habit, and what to do with it
+## Ready to Audit Your Intervals
 
-Every coverage check you ran used the same three ingredients: a recipe for building an interval, a population with a known true value to simulate from, and a count of how often the interval contained that value over many repeats.
+You can now test whether a 95% interval recipe keeps its promise by simulating repeated samples from a known distribution and counting hits against the true mean.
 
-Here is what those three ingredients showed on the clinic's wait times. The z recipe covered only 80.9% of the time at a sample of 5, far short of its 95% label. The t recipe reached 88.2%, only a partial fix, because its wider margin pays for not knowing the standard error in advance, which is a separate problem from skew. The percentile bootstrap covered only 77.2%, worse than z, because five points from a long right tail rarely carry enough of that tail to rebuild it by resampling. Growing the sample helped the most: the z recipe climbed to 93.5% at n = 80, and even that fell short of 95%.
-
-One rule comes out of those four numbers. Skew costs a small sample more coverage than switching to any single textbook recipe can win back, and the bootstrap is not an automatic cure. To know whether a recipe is trustworthy on data shaped like yours, build it, run it against a known truth thousands of times, and count the hits.
-
-In the next lesson, you will learn what to do when the standard error itself, not just the interval recipe, cannot be trusted.
+You also saw why right skew pushes `z`, `t`, and percentile bootstrap intervals below 95% at small `n`, mostly by ending below the truth, and how larger samples close that gap.

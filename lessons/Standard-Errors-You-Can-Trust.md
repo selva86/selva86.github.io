@@ -1,409 +1,353 @@
 ---
-title: "Confidence Intervals and P-Values Lesson 5: Robust and Cluster-Robust Standard Errors"
-catalog_blurb: "When the default standard error is wrong, and what actually fixes it."
-description: "Heteroskedasticity and clustered data both break the ordinary standard error, but in different ways. Simulate both and measure which fix actually works."
-keywords: "standard error, heteroskedasticity, robust standard error, cluster-robust standard error, clustered data, intraclass correlation, design effect, White HC estimator, regression, R"
-post_type: "LESSON"
-curriculum_id: "4.30.5"
-webr: true
+title: "Confidence Intervals and P-Values Lesson 5: Robust Standard Errors for Unequal Variance"
+description: "When error spread grows with the predictor, default lm() standard errors fail. Build Huber-White HC0 and HC3 sandwich standard errors in base R and verify coverage."
+keywords: "robust standard errors, heteroskedasticity, sandwich estimator, HC0, HC3, Huber-White, base R"
 mathjax: false
-lesson_access: "pro"
+webr: true
+curriculum_id: "4.30.5"
+post_type: LESSON
 course_id: "res-inference"
 course_title: "Confidence Intervals and P-Values"
 course_lesson: "5"
-course_total: "6"
+course_total: "7"
 course_landing: "Confidence-Intervals-and-P-Values-Course.html"
-course_next: "Reporting-Uncertainty-Without-Overclaiming.html"
 course_prev: "Checking-That-Your-Intervals-Actually-Cover.html"
+course_next: "Cluster-Robust-Standard-Errors.html"
+lesson_access: "pro"
+target_minutes: "6"
+catalog_blurb: "Fix default standard errors when error spread grows with the predictor."
 ---
 
 === step === cover
-## Robust and Cluster-Robust Standard Errors
+## Robust Standard Errors for Unequal Variance
 
-Today let's look at a standard error that can quietly fall far short of the truth, and learn when to trust it and when not to.
+<img src="www/lesson-scenes/Standard-Errors-You-Can-Trust.svg" alt="Flat illustration of a wireframe laptop, stacked website page cards, and a wooden ruler representing freelance web-design quotes by page count" class="lesson-scene-img">
 
-Picture a regional retail chain that rolls out a new price-tag display to half of its stores and tracks the daily transaction value, in dollars, at every one of them. Fit the usual regression to measure the display's effect, and R hands back a standard error of 1.61. That number is supposed to say how much the estimate would bounce around if the chain ran this exact study again.
+You run a web-design studio and price builds by page count.
 
-So run it again. Not once, but 2,000 times over, each time with a fresh batch of stores and days. The estimate actually swings by 9.83, about six times wider than what the formula reported.
+Two-page sites cluster near $2,000. Twenty-page builds swing from $7,500 to nearly $12,000.
 
-The formula was not making an arithmetic mistake. It was built on a condition this data does not meet: that every row is an independent, equally noisy observation.
-
-Two very ordinary situations break that condition, each in its own way. One is when the scatter of the noise changes with the size of the thing you're measuring. The other is when individual rows are not actually independent, because they share something in common, like several days from the same store.
-
-Here is that gap, the formula's number against the real one.
-
-::widget chart-plotter {"data":[{"x":"what the formula reports, on average","y":1.61}, {"x":"what repeating the study 2000 times shows","y":9.83}],"x":"comparison", "y":"standard error","geoms":["bar"]}
-
-Six times wider is not a rounding error. It is the gap this lesson exists to close.
+- Does your price per extra page stay accurate?
+- Can you trust its default uncertainty bar?
+- How do you fix that standard error in base R?
 
 === step === concept
-## What the standard error formula actually assumes
-::prose-only the idea is two named assumptions behind a formula; the two cases that break them get their own worked visuals in the next two steps
+## One Pooled Ruler vs. Growing Spread
 
-Start with what a standard error even measures, since everything else here leans on it.
+Default `lm()` fits **ordinary least squares (OLS)** and pools one average spread across every **residual** (actual minus fitted fee).
 
-Fit a regression once, on one sample of data, and you get one estimate: a slope, a treatment effect, whatever number you're after. Run the exact same study again, on a fresh sample collected the same way, and you get a slightly different estimate. Do that over and over, and those estimates spread out into their own distribution. The standard error is just the spread of that distribution: how far a fresh estimate from a fresh sample would typically land from the last one.
+<img src="www/lesson-diagrams/Standard-Errors-You-Can-Trust/constant-vs-fan-spread.svg" alt="Side by side residual plots comparing equal spread across all page counts with fan shaped spread from 18 web design quotes" class="lesson-diagram">
 
-You almost never get to actually repeat a study thousands of times. So the ordinary least squares (OLS) formula for the standard error is a shortcut: it looks at the one sample you collected and works out, by formula, what that spread should be. But a formula is only as good as the conditions it was built on, and the ordinary formula leans on two of them.
+Left: even scatter from 2 to 20 pages, called **homoskedasticity**.
 
-The first is that every row's noise has the same spread. A transaction at a tiny store and a transaction at a huge one are assumed to wander away from their true average by about the same number of dollars. Statisticians call this **homoskedasticity**: equal scatter, no matter the input.
-
-The second is that the rows are independent. What happened at row 1 is assumed to carry no information about row 2. Each row is a fresh, unrelated piece of evidence.
-
-Break either assumption and the formula keeps producing a number. It just stops being the right number.
-
-Here is the same retail chain, caught breaking each assumption in turn. First, the chain regresses a store's size against its daily transaction value, and the scatter of the noise grows with the store's size: that breaks equal spread. Then the chain rolls out a price-tag display to some of its stores and tracks results for several days at each one: days from the same store share something in common, and that breaks independence.
-
-=== step === concept
-## Case 1: when the spread of the mistakes changes with x
-
-Here is the chain's first regression. Every one of 300 stores reports its size, in thousand square feet, and its average daily transaction value, in dollars. Build it and fit the usual regression of transaction value on store size.
-
-```r
-# Build 300 stores and fit transaction value against store size
-set.seed(1)
-store_size <- runif(300, min = 2, max = 15)
-noise_sd <- 15 + 2.5 * store_size
-
-set.seed(11)
-transaction_value <- 150 + 18 * store_size + rnorm(300, mean = 0, sd = noise_sd)
-size_fit <- lm(transaction_value ~ store_size)
-round(coef(summary(size_fit))["store_size", c("Estimate", "Std. Error")], 3)
-#>   Estimate Std. Error 
-#>     18.374      0.576
-```
-
-R reports a slope of 18.374: each extra thousand square feet of store size is associated with about $18.37 more in daily transaction value. The standard error on that slope, from the ordinary formula, is 0.576.
-
-Before trusting that 0.576, look at what the regression left behind: the residuals, the gap between each store's actual transaction value and what the line predicts for its size.
-
-```r
-# Plot residuals against store size: does the leftover noise fan out?
-plot(store_size, residuals(size_fit),
-     xlab = "store size (thousand sqft)", ylab = "residual ($)",
-     main = "Residuals fan out as stores get bigger")
-abline(h = 0, lty = 2)
-```
-
-The residuals fan out as store size grows. Small stores cluster tightly around zero. Large stores scatter much further in both directions.
-
-Nothing in the regression's own formula accounts for that growing spread. The only place it shows up is in the residuals, and this is not an accident of one draw: this data was built with a noise standard deviation that grows with store size, from about $20 at the smallest stores to about $52.50 at the largest.
-
-That widening fan is **heteroskedasticity**: the noise's spread is not constant, it changes with the size of the input. It is exactly the equal-scatter assumption breaking in the data.
-
-The ordinary formula assumes one shared noise spread for every row. When the real spread is not shared like that, the formula's number stops being trustworthy. The fix is a standard error that does not assume a shared spread at all. It is often called a **robust standard error**, or the **White** or **HC** (heteroskedasticity-consistent) standard error, after the statistician who proposed it.
-
-The idea: instead of pooling every row's residual into one shared variance, weight each row by its own squared residual. A row that happened to land far from the line gets to count that distance on its own account, rather than being averaged in with every other row.
-
-```r
-# Build the robust standard error by hand: weight each row by its own
-# squared residual instead of one shared variance
-hc0_se <- function(fit) {
-  X <- model.matrix(fit)
-  e <- residuals(fit)
-  bread <- solve(t(X) %*% X)
-  meat <- t(X) %*% diag(e^2) %*% X
-  sqrt(diag(bread %*% meat %*% bread))
-}
-round(unname(hc0_se(size_fit)["store_size"]), 3)
-#> [1] 0.594
-```
-
-For this one fit, the robust standard error comes out to 0.594, close to the ordinary 0.576, but built without the equal-spread assumption.
-
-One fit does not tell you which number to trust. The only way to know is to repeat the whole study, build a fresh 300 stores with fresh noise each time, and watch how far the slope estimate actually wanders.
-
-```r
-# Repeat the study 2000 times and compare the slope's real spread
-# against what each formula claims, on average
-set.seed(11)
-reps <- replicate(2000, {
-  y <- 150 + 18 * store_size + rnorm(300, mean = 0, sd = noise_sd)
-  fit <- lm(y ~ store_size)
-  c(slope = unname(coef(fit)["store_size"]),
-    ordinary_se = unname(coef(summary(fit))["store_size", "Std. Error"]),
-    robust_se = unname(hc0_se(fit)["store_size"]))
-})
-true_slope_se <- sd(reps["slope", ])
-round(true_slope_se, 3)
-#> [1] 0.648
-round(mean(reps["ordinary_se", ]), 3)
-#> [1] 0.599
-round(mean(reps["robust_se", ]), 3)
-#> [1] 0.625
-round(100 * (1 - mean(reps["ordinary_se", ]) / true_slope_se), 0)
-#> [1] 8
-round(100 * (1 - mean(reps["robust_se", ]) / true_slope_se), 0)
-#> [1] 4
-```
-
-Over 2,000 repeats, the slope's real standard deviation is 0.648. That is the true answer, the number a standard error is supposed to estimate. The ordinary formula averages 0.599 across those same repeats, 8% too small. The hand-rolled robust standard error averages 0.625, within 4% of the truth.
-
-So, on this heteroskedastic data, the robust standard error is not a cosmetic fix. It closes most of the gap the ordinary formula leaves open.
+Right: large quotes fan out nearly ten times wider, called **heteroskedasticity**.
 
 === step === quiz
-## Quick check: what a robust standard error actually repairs
+## Predict What Breaks First
 
-::quiz {"correct": 1, "gate": true, "difficulty": "beginner"}
-- It corrects the standard error for unequal variance across rows, without changing the slope estimate itself. ::ok Right. It reweights each row by its own squared residual, so unequal spread stops fooling the standard error. The slope stays 18.374 either way; only the measure of uncertainty around it changes.
-- It also corrects for rows that are correlated with each other, such as repeated visits to the same store. ::no
-- It makes the slope estimate itself more accurate. ::no A standard error never touches the estimate, only how much that estimate would bounce around if the study repeated. And a robust (HC) standard error still assumes every row is independent of every other row, so it was built to fix unequal variance, not correlated rows, which is the different problem that a cluster-robust standard error exists to fix.
+Across those 18 quotes, small sites (2 to 8 pages) have a residual spread (SD) of about $187, while large sites (14 to 20 pages) have a residual SD of about $1,750.
 
-=== step === concept
-## Case 2: when rows are not actually independent
+What happens to `lm()` when error spread fans out like this?
 
-Store size broke the first assumption. Here is a different study from the same chain that breaks the second.
-
-The chain picks 40 stores and installs a new price-tag display in half of them, chosen at random. For 10 days at every store, it records that day's transaction value. That is 400 rows in total: 40 stores times 10 days each.
-
-```r
-# Build a 40-store price-tag rollout: half get the display, 10 days each
-set.seed(101)
-store40 <- rep(1:40, each = 10)
-arm40 <- rep(0:1, length.out = 40)
-treat40 <- arm40[store40]
-rollout_value40 <- 220 + 15 * treat40 + rnorm(40, 0, 12)[store40] + rnorm(400, 0, 12)
-rollout_fit40 <- lm(rollout_value40 ~ treat40)
-round(unname(coef(rollout_fit40)["treat40"]), 2)
-#> [1] 11.17
-round(unname(coef(summary(rollout_fit40))["treat40", "Std. Error"]), 2)
-#> [1] 1.53
-```
-
-The display's estimated effect on daily transaction value comes out to $11.17, with an ordinary standard error of 1.53. Run the same hand-rolled robust standard error on this fit.
-
-```r
-# Reuse the robust standard error function, hc0_se(), on this new fit
-round(unname(hc0_se(rollout_fit40)["treat40"]), 2)
-#> [1] 1.52
-```
-
-The robust standard error comes out to 1.52, almost exactly the ordinary 1.53. Something is wrong, because this data does break an assumption, just not the one the robust standard error was built to catch.
-
-The problem here is not that noise varies with store size. It is that every day at the same store shares something that day's regression treats as 10 separate, independent pieces of evidence. If a store happens to run a slightly chatty cashier, or sits on a slightly busier street corner that month, that quirk shows up in all 10 of its days, not just one. The days are not independent, they are **clustered** by store.
-
-How clustered? Measure it with the **intraclass correlation (ICC)**: the share of the total variance that sits between stores rather than between days inside the same store. In this study, both the store-to-store variance and the day-to-day variance within a store were built with a standard deviation of $12, so each contributes a variance of 144.
-
-The ICC is 144 divided by the total 288, which is 0.5. Half of the total spread in this data comes from which store you are looking at, not which day.
-
-A robust standard error still assumes independent rows. It reweights each row by its own residual, but it has no mechanism that accounts for which store a row came from, so a cluster of 10 correlated days still gets treated as 10 independent pieces of evidence. What is needed instead is a **cluster-robust standard error**: instead of squaring each row's residual on its own, sum the residuals inside each store first, and only then square that sum. A store whose 10 days all lean the same direction contributes one large squared number, not 10 small ones treated as if they were independent.
-
-```r
-# Build the cluster-robust standard error by hand: sum residuals inside
-# each store before squaring, instead of row by row
-cluster_robust_se <- function(y, treat, cluster) {
-  n <- length(y)
-  k <- length(unique(cluster))
-  fit <- lm(y ~ treat)
-  e <- residuals(fit)
-  cluster_sum <- tapply(e, cluster, sum)
-  cluster_arm <- tapply(treat, cluster, max)
-  nT <- sum(treat == 1); nC <- sum(treat == 0)
-  g_treated <- sum(cluster_sum[cluster_arm == 1]^2)
-  g_control <- sum(cluster_sum[cluster_arm == 0]^2)
-  correction <- (k / (k - 1)) * ((n - 1) / (n - 2))
-  sqrt(correction * (g_treated / nT^2 + g_control / nC^2))
-}
-round(cluster_robust_se(rollout_value40, treat40, store40), 2)
-#> [1] 3.32
-```
-
-For this fit, the cluster-robust number comes out to 3.32, more than double the ordinary and robust numbers. But like before, one fit does not settle anything. Repeat the whole 40-store study 2,000 times and watch how far the display's effect truly wanders.
-
-```r
-# Repeat the 40-store rollout 2000 times and compare all three standard
-# errors against the effect's real spread
-set.seed(102)
-reps40 <- replicate(2000, {
-  y <- 220 + 15 * treat40 + rnorm(40, 0, 12)[store40] + rnorm(400, 0, 12)
-  fit <- lm(y ~ treat40)
-  c(slope = unname(coef(fit)["treat40"]),
-    ordinary = unname(coef(summary(fit))["treat40", "Std. Error"]),
-    robust = unname(hc0_se(fit)["treat40"]),
-    cluster = cluster_robust_se(y, treat40, store40))
-})
-round(sd(reps40["slope", ]), 2)
-#> [1] 3.97
-round(mean(reps40["ordinary", ]), 2)
-#> [1] 1.67
-round(mean(reps40["robust", ]), 2)
-#> [1] 1.67
-round(mean(reps40["cluster", ]), 2)
-#> [1] 3.9
-```
-
-The display effect's real standard deviation across those 2,000 repeats is 3.97. The ordinary formula averages 1.67. The robust formula also averages 1.67, confirming it carries no correction for the clustering at all. Only the cluster-robust standard error gets close, averaging 3.90, within 2% of the truth.
-
-[KEY INSIGHT]
-A robust (HC) standard error and a cluster-robust standard error fix two different problems. Robust fixes unequal variance across rows. Cluster-robust fixes rows that share an unobserved quirk, like all of one store's days. Here the first problem was absent and the second was severe, which is why robust did nothing and cluster-robust closed nearly all of a 58% shortfall: 1.67 against a true 3.97.
-
-The widget below runs the same comparison, with a slider that raises the ICC from 0 (truly independent days) up to 0.5 (this chain's actual data), and tracks four standard errors for the same estimate as that correlation rises.
-
-::widget cluster-icc-sim {"k":40,"m":10,"tau":0.88,"iccMax":0.5,"levels":11,"seed":23}
-
-Push the slider to its highest setting, an ICC of 0.5, the same correlation this chain's data actually has. The ordinary and robust bars barely move from where they started at zero. Only the cluster-robust bar, and the fourth number next to it, labelled cluster means, climb to track the dashed line marking how much the estimate truly varies. That fourth number is what a mixed-effects model, one built with a random intercept for each store, would report for this exact design: a different route to the same destination as the cluster-robust formula.
+::quiz {"correct":2, "gate":true, "retry":true, "no":"Separate the line center from its spread. Positive and negative misses still average out."}
+- Both the slope and default standard error become badly biased.
+- The slope stays centered on the truth, while the default standard error turns unreliable. ::ok Exact. Even with uneven spread, the slope stays unbiased (centered on the truth). Only the default SE breaks because it assumes one flat spread.
+- The default standard error stays exact, while only the slope shifts upward.
+::hint Separate where the line sits from how wide its error bars are.
+::hint Ask which piece of `lm()` assumes one flat spread.
 
 === step === concept
-## Case 3: too few clusters to trust even the fix
+## Fit the Line on 18 Web Quotes
 
-The cluster-robust standard error just closed nearly all of the gap at 40 stores. Does it hold up just as well with fewer stores?
-
-Run the identical rollout, same $15 display effect, same ICC of 0.5 (store sd and day sd both still $12), but now on only 6 stores, tracked for 60 days each. That is 360 rows of data, not far short of the 40-store study's 400, just carved from far fewer stores.
+Fit `lm(fee ~ pages)` and compare the pooled residual SD with small and large sites.
 
 ```r
-# Build the same rollout on only 6 stores, 60 days each
-set.seed(201)
-store6 <- rep(1:6, each = 60)
-arm6 <- rep(0:1, length.out = 6)
-treat6 <- arm6[store6]
-rollout_value6 <- 220 + 15 * treat6 + rnorm(6, 0, 12)[store6] + rnorm(360, 0, 12)
-rollout_fit6 <- lm(rollout_value6 ~ treat6)
-round(unname(coef(summary(rollout_fit6))["treat6", "Std. Error"]), 2)
-#> [1] 1.64
-round(unname(hc0_se(rollout_fit6)["treat6"]), 2)
-#> [1] 1.64
-round(cluster_robust_se(rollout_value6, treat6, store6), 2)
-#> [1] 8.42
+# Fit a line to 18 web-design quotes and compare residual spread by site size
+pages <- c(2, 2, 3, 4, 4, 5, 6, 7, 8, 10, 11, 12, 14, 15, 16, 18, 19, 20)
+fee <- c(1950, 2100, 2350, 2850, 2600, 3250, 3600, 4200, 4150, 5650,
+         4900, 6800, 5850, 8100, 6650, 10900, 7450, 11800)
+fit <- lm(fee ~ pages)
+round(summary(fit)$coefficients[, 1:2], 1)
+#>             Estimate Std. Error
+#> (Intercept)    894.0      467.8
+#> pages          449.2       40.9
+e <- resid(fit)
+round(c(pooled_sd = summary(fit)$sigma,
+        small_sd  = sd(e[pages <= 8]),
+        large_sd  = sd(e[pages >= 14])), 1)
+#> pooled_sd  small_sd  large_sd
+#>    1026.8     186.7    1749.9
 ```
 
-Ordinary and robust standard errors land near 1.6 again, the same story as the 40-store case: both miss the clustering entirely. Run the cluster-robust formula on this one fit and it jumps to 8.42, clearly reacting to the clustering this time.
+Each extra page adds **$449.2** (default SE **$40.9**), keeping the slope **unbiased** (centered on the truth).
 
-So has the fix solved the problem the same way it did before? Repeat the whole 6-store study 2,000 times to find out.
+Yet the pooled SD (**$1,026.8**) is over five times too wide for small sites (**$186.7**) and too narrow for large ones (**$1,749.9**).
 
-```r
-# Repeat the 6-store rollout 2000 times
-set.seed(202)
-reps6 <- replicate(2000, {
-  y <- 220 + 15 * treat6 + rnorm(6, 0, 12)[store6] + rnorm(360, 0, 12)
-  fit <- lm(y ~ treat6)
-  c(slope = unname(coef(fit)["treat6"]),
-    ordinary = unname(coef(summary(fit))["treat6", "Std. Error"]),
-    cluster = cluster_robust_se(y, treat6, store6))
-})
-round(sd(reps6["slope", ]), 2)
-#> [1] 9.83
-round(mean(reps6["ordinary", ]), 2)
-#> [1] 1.61
-round(mean(reps6["cluster", ]), 2)
-#> [1] 8.25
-```
+=== step === widget
+## Watch Coverage Drop While R-Squared Stays Calm
 
-The display effect's real standard deviation jumps to 9.83, more than double what it was with 40 stores, because 6 stores is a much smaller, much noisier sample of store-level quirks than 40 was. The ordinary formula still averages only 1.61. But the cluster-robust formula, which closed nearly all of the gap at 40 stores, now averages only 8.25, 16% short of the truth, worse than the 40-store study's 2%.
+See what uneven spread does to 95% intervals across 2,000 simulated studies (`n = 60`).
 
-Why does the same formula get worse as the design gets smaller? Look at the **design effect**: 1 plus (days per store minus 1) times the ICC. At 40 stores with 10 days each, that was 1 + 9 x 0.5 = 5.5.
+Drag the slider from `none` to `severe`. Watch dashed blue `R-squared`, solid orange `Interval coverage`, and the miss count across 24 sample intervals.
 
-Here, with 60 days per store, it is 1 + 59 x 0.5 = 30.5. Divide the 360 rows by that design effect and this study carries the information of only about 12 independent observations, not 360. A cluster-robust standard error is built from one summed number per store, so with only 6 stores it is doing the same thing as computing a standard deviation from just 6 numbers: a correct formula with too little to average over, which is why it runs optimistic.
+::widget assumption-dial {"assumption":"heteroskedasticity","start":0,"bars":24,"seed":17}
 
-This is the same widget, now set to this 6-store, 60-day design.
+At severe fan-out, `R-squared` barely moves, yet default 95% intervals miss far more than promised.
 
-::widget cluster-icc-sim {"k":6,"m":60,"tau":0.88,"iccMax":0.5,"levels":11,"seed":23}
+=== step === concept
+## Why Pooling Fails (And Can Go Either Way)
 
-Push the slider to the same ICC of 0.5 as before. The cluster-robust bar climbs, same as it did at 40 stores, but this time it stops short of the dashed line marking the true spread. At 40 stores that same bar reached the marker. At 6 stores it does not, because six is not enough stores for the cluster sum to average out reliably.
+Default `lm()` ignores **which** `pages` values carry big noise.
+
+Raising one 20-page quote by $2,000 tilts the slope sharply (+$32.5/page), while lifting a middle 11-page quote by $2,000 mostly raises the line (+$3.9/page).
+
+| Noise pattern | What pooling does | Default `lm()` SE |
+| --- | --- | --- |
+| Constant spread | Matches every `x` | Accurate (~95%) |
+| Widest at the edges | Quiet middle pulls SD down | Too small (overconfident) |
+| Widest in the middle | Noisy middle inflates SD | Too large (conservative) |
+
+Unequal variance breaks your SE in whichever direction the noisy rows sit.
 
 === step === quiz
-## Quick check: choosing a standard error for clustered data
+## Diagnose the Pooled Variance Bias
 
-A different research team fits a similar model: 8 clinics, 200 patients each, 1,600 rows in total, testing whether a new intake script changes how long a visit takes. The ordinary standard error and the robust (HC) standard error come out small and nearly identical. The cluster-robust standard error comes out three times larger than either one.
+Recall the fan-out quotes: small 2-to-8-page sites stay quiet while large 14-to-20-page sites swing widely.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Trust the ordinary number, since two of the three standard errors agree with each other. ::no
-- The outcome is probably correlated within clinics, and with only 8 clusters even that larger cluster-robust number may still understate how much the estimate truly varies. ::ok Right. Two numbers agreeing says nothing when both were built on the same broken assumption, independent rows. The cluster-robust number reacting that strongly is the real signal that visits inside a clinic share something the model does not see. And with only 8 clusters, treat even that number as a floor, the same way the 6-store rollout's cluster-robust number ran 16% short of its own true spread.
-- Enrolling more patients per clinic would close the gap between the three numbers. ::no More patients per clinic raises the rows inside each cluster, not the number of clusters itself. A design effect that grows with days per cluster, not with the number of clusters, is what decides whether a cluster-robust correction can be trusted, and 8 clinics is a small number of clusters no matter how many patients each one holds.
+::fill-blank {"gate":true, "prompt":"When error spread fans out at the edges of x, the slope stays ___ on average, while the default SE is usually too ___.", "blanks":["unbiased","small"], "bank":["unbiased","small","biased","large"], "ok":"Right. Quiet small sites drag the pooled variance down, even though noisy edge rows swing the slope harder.", "no":"Check both blanks: the line still hits the true average trend, and quiet sites pull the pooled variance down."}
+::hint Do positive and negative errors still cancel around the true line?
+::hint Quiet small sites pull the pooled variance down below the noisy edge sites.
+
+=== step === concept
+## Replace One Pool With Each Row's Own Error
+
+Replace the pooled variance with each row's squared residual `e_i^2`. Three rows show why:
+
+| Pages | Quote | Fitted fee | Residual `e` | `e^2` |
+| --- | --- | --- | --- | --- |
+| 2 | $1,950 | $1,792 | +$158 | 24,850 |
+| 10 | $5,650 | $5,386 | +$264 | 69,732 |
+| 20 | $11,800 | $9,878 | +$1,922 | 3,694,482 |
+
+The 20-page quote carries nearly **150 times** the weight of the 2-page quote. This gives the **Huber-White (HC0)** SE (heteroskedasticity-consistent, version 0 with no small-sample adjustment).
+
+Here `X` holds `1`s for the intercept and `pages`, `'` transposes (flips rows and columns), `^(-1)` inverts, and `diag(e^2)` puts `e_i^2` on a diagonal:
+
+- **Bread:** `(X'X)^(-1)` captures `pages` spread.
+- **Meat:** `X' diag(e^2) X` weights rows by `e_i^2`.
+- **Sandwich:** `V = bread x meat x bread` (R uses `%*%` on the next slide), a 2-by-2 matrix holding intercept and slope variances on its diagonal. `sqrt(diag(V))` extracts both SEs.
+
+=== step === concept
+## Build the Sandwich in Base R (HC0)
+
+Three base R helpers start it: `model.matrix()` pulls `X`, `crossprod(X)` computes `t(X) %*% X`, `crossprod(X, B)` computes `t(X) %*% B`, and `solve()` inverts a matrix.
+
+Here `t()` transposes and `%*%` multiplies matrices, unlike elementwise `X * e^2`, which scales row `i` of `X` by `e[i]^2`.
+
+```r
+# Build Huber-White (HC0) sandwich standard errors in base R
+pages <- c(2, 2, 3, 4, 4, 5, 6, 7, 8, 10, 11, 12, 14, 15, 16, 18, 19, 20)
+fee <- c(1950, 2100, 2350, 2850, 2600, 3250, 3600, 4200, 4150, 5650,
+         4900, 6800, 5850, 8100, 6650, 10900, 7450, 11800)
+fit <- lm(fee ~ pages)
+X <- model.matrix(fit)
+e <- resid(fit)
+bread <- solve(crossprod(X))
+meat_hc0 <- crossprod(X, X * e^2)
+V <- bread %*% meat_hc0 %*% bread
+se_hc0 <- sqrt(diag(V))
+se_ols <- summary(fit)$coefficients[, "Std. Error"]
+round(cbind(OLS_SE = se_ols, HC0_SE = se_hc0), 1)
+#>             OLS_SE HC0_SE
+#> (Intercept)  467.8  316.4
+#> pages         40.9   52.7
+```
+
+The intercept SE (at 0 pages, where quotes stay tight) drops from **$467.8** to **$316.4**, while the slope SE jumps from **$40.9** to **$52.7** (+29%).
+
+=== step === quiz
+## Match Each Sandwich Piece to Its Job
+
+Connect each base R expression to its role in the HC0 sandwich.
+
+::match {"gate":true, "prompt":"Match each expression with what it computes:", "pairs":[["model.matrix(fit)","Builds X with a column of 1s and predictor values"],["solve(crossprod(X))","Computes the bread using predictor spread"],["crossprod(X, X * e^2)","Computes the meat weighted by squared residuals"],["sqrt(diag(V))","Extracts one standard error per coefficient from the variance matrix V"]], "ok":"All four pieces locked in: bread times meat times bread builds the variance matrix V, and sqrt(diag(V)) pulls its SEs.", "no":"Recheck the roles: model.matrix builds X, solve(crossprod(X)) is the bread, X * e^2 weights the meat, and sqrt(diag(V)) reads off V."}
+::hint The bread uses only X, not residuals e.
+::hint Matrix V holds variances on its diagonal. Square roots turn them into SEs.
+
+=== step === concept
+## Why Small Samples Need HC3
+
+With 18 quotes, HC0 still understates uncertainty: edge points pull the line **toward themselves**, shrinking residual `e_i`.
+
+**Leverage** (`h_i`, via `hatvalues(fit)`) runs `0` to `1`. At `h = 0.22`, a $2,000 true error shrinks to about $1,560 (`2,000 * (1 - 0.22)`).
+
+| Pages | Role | Leverage `h` | HC3 multiplier `1 / (1 - h)^2` |
+| --- | --- | --- | --- |
+| 10 | Middle | 0.06 | 1.12 |
+| 2 | Low edge | 0.15 | 1.39 |
+| 20 | Far high edge | 0.22 | 1.65 |
+
+**HC3** repairs that with `(e / (1 - h))^2`: 20-page quotes get a 65% boost, while middle quotes barely move.
+
+=== step === concept
+## Compute HC3 and Compare All Three Intervals
+
+Add `h <- hatvalues(fit)` to compare 95% t-intervals for the slope (**$449.2**/page, `df.residual(fit) = 16`).
+
+```r
+# Compute HC3 robust standard errors and 95% slope intervals
+pages <- c(2, 2, 3, 4, 4, 5, 6, 7, 8, 10, 11, 12, 14, 15, 16, 18, 19, 20)
+fee <- c(1950, 2100, 2350, 2850, 2600, 3250, 3600, 4200, 4150, 5650,
+         4900, 6800, 5850, 8100, 6650, 10900, 7450, 11800)
+fit <- lm(fee ~ pages)
+X <- model.matrix(fit)
+e <- resid(fit)
+h <- hatvalues(fit)
+bread <- solve(crossprod(X))
+se <- c(OLS = summary(fit)$coefficients["pages", "Std. Error"],
+        HC0 = sqrt(diag(bread %*% crossprod(X, X * e^2) %*% bread))[["pages"]],
+        HC3 = sqrt(diag(bread %*% crossprod(X, X * (e / (1 - h))^2) %*% bread))[["pages"]])
+tc <- qt(0.975, df.residual(fit))
+b1 <- coef(fit)[["pages"]]
+round(data.frame(SE = se, low = b1 - tc * se, high = b1 + tc * se), 1)
+#>       SE   low  high
+#> OLS 40.9 362.4 536.0
+#> HC0 52.7 337.6 560.8
+#> HC3 64.9 311.7 586.7
+```
+
+The slope (**$449.2**) never changes. Only the 95% interval widens: OLS `[$362.4, $536.0]`, HC0 `[$337.6, $560.8]`, and HC3 `[$311.7, $586.7]`.
 
 === step === tryit
-## Your turn: judge a new rollout's standard error
+## Your Turn: Compute HC3 for Logo Design Quotes
 
-The chain tries this rollout once more, this time on 10 stores, 20 days each, 200 rows total, the same $15 effect and the same ICC of 0.5.
+Try the HC3 sandwich on 10 logo quotes, where small jobs stay tight and long jobs scatter widely.
 
-Below is the same cluster-robust formula built by hand for the 40-store and 6-store rollouts, with one line blanked: the line that sums each store's residuals before squaring them, instead of squaring every row on its own. Fill it in and press Check.
+Extract `X`, residuals `e`, and leverage `h`, then compute the bread, HC3 meat, and robust SEs using `model.matrix()`, `resid()`, `hatvalues()`, `crossprod()`, `solve()`, `sqrt()`, and `diag()`.
 
 ```r
-# Build the cluster-robust standard error by hand for a 10-store, 20-day rollout
-set.seed(301)
-store10 <- rep(1:10, each = 20)
-arm10 <- rep(0:1, length.out = 10)
-treat10 <- arm10[store10]
-rollout_value10 <- 220 + 15 * treat10 + rnorm(10, 0, 12)[store10] + rnorm(200, 0, 12)
-rollout_fit10 <- lm(rollout_value10 ~ treat10)
-resid10 <- residuals(rollout_fit10)
+# Starter: fit 10 custom logo quotes, then compute HC3 standard errors
+hours <- c(4, 5, 6, 8, 10, 14, 18, 22, 26, 30)
+bill <- c(420, 480, 560, 710, 880, 1450, 1320, 2250, 1680, 2850)
+fit <- lm(bill ~ hours)
+# Complete the HC3 sandwich calculation below
 
-n <- length(rollout_value10)
-k <- length(unique(store10))
-nT <- sum(treat10 == 1)
-nC <- sum(treat10 == 0)
-
-# Finish this line: sum the residuals inside each store first, with tapply()
-cluster_sum <- resid10
-cluster_arm <- tapply(treat10, store10, max)
-
-g_treated <- sum(cluster_sum[cluster_arm == 1]^2)
-g_control <- sum(cluster_sum[cluster_arm == 0]^2)
-correction <- (k / (k - 1)) * ((n - 1) / (n - 2))
-
-round(sqrt(correction * (g_treated / nT^2 + g_control / nC^2)), 2)
-round(coef(summary(rollout_fit10))["treat10", "Std. Error"], 2)
 ```
-::check {"regex": "cluster_sum\\s*<-\\s*tapply[(]\\s*resid10\\s*,\\s*store10\\s*,\\s*sum\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: summing the residuals inside each store before squaring is exactly what makes this correction cluster-robust instead of row-robust.", "no": "Sum the residuals inside each store first, with tapply(resid10, store10, sum), the same move used to build the cluster-robust formula by hand."}
+
+::check {"regex":"(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*(?:(?:as\\.numeric|as\\.vector|as\\.matrix|unname|c)[ \\t]*[(][ \\t]*)?model\\.matrix[ \\t]*[(][^#\\n)]*[)][)]?)(?=^(?:[^\\n]*\\n)*?[^#\\n]*\\b(?:resid(?:uals)?[ \\t]*[(][^#\\n)]*[)]|[A-Za-z.][\\w.]*\\$[ \\t]*residuals\\b))(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*(?:(?:as\\.numeric|as\\.vector|as\\.matrix|unname|c)[ \\t]*[(][ \\t]*)?[(]?[ \\t]*(?:resid(?:uals)?[ \\t]*[(][^#\\n)]*[)]|[A-Za-z.][\\w.]*\\$[ \\t]*residuals\\b)|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?=[A-Za-z.])\\1(?![\\w.])(?:[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*,[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?=[A-Za-z.])\\1(?![\\w.]))?[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*[)]|(?:t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])|[(][ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|[(][ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*[)]))|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*solve[ \\t]*[(][ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?:(?:crossprod[ \\t]*[(][ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?=[A-Za-z.])\\1(?![\\w.])(?:[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*,[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?=[A-Za-z.])\\1(?![\\w.]))?[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*[)]|(?:t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])|[(][ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|[(][ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*[)]))|(?=[A-Za-z.])\\3(?![\\w.])|crossprod[ \\t]*[(][ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*model\\.matrix[ \\t]*[(][^#\\n)]*[)][ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*[)])[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*[)]|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*\\bsolve[ \\t]*[(][ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?:(?:crossprod[ \\t]*[(][ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?=[A-Za-z.])\\1(?![\\w.])(?:[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*,[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?=[A-Za-z.])\\1(?![\\w.]))?[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*[)]|(?:t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])|[(][ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|[(][ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*[)]))|(?=[A-Za-z.])\\3(?![\\w.])|crossprod[ \\t]*[(][ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*model\\.matrix[ \\t]*[(][^#\\n)]*[)][ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*[)])[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*[)])(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*%[*]%[ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)]|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*(?:(?:as\\.numeric|as\\.vector|as\\.matrix|unname|c)[ \\t]*[(][ \\t]*)?(?:hatvalues[ \\t]*[(][^#\\n)]*[)]|diag[ \\t]*[(](?:(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*%[*]%[ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)]|(?=[A-Za-z.])\\5(?![\\w.]))[)])|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*\\b(?:hatvalues[ \\t]*[(][^#\\n)]*[)]|diag[ \\t]*[(](?:(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*%[*]%[ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)]|(?=[A-Za-z.])\\5(?![\\w.]))[)]))(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*[(]?[ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)]?(?![ \\t]*[\\^*])|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*[)]?(?![ \\t]*[\\^*])|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*[(]?[ \\t]*(?:(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*[*][ \\t]*(?:1[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*(?:[(]-1[)]|-1(?![0-9.])))|(?:1[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*(?:[(]-1[)]|-1(?![0-9.])))[ \\t]*[*][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)]))[ \\t]*[)]?(?![ \\t]*[\\^*])|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*[(]?[ \\t]*(?:(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])))|[(]?[ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*[)]?[ \\t]*[*][ \\t]*(?:[(]?[ \\t]*1[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))[ \\t]*[)]?|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*(?:[(]-2[)]|-2(?![0-9.])))|(?:[(]?[ \\t]*1[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))[ \\t]*[)]?|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*(?:[(]-2[)]|-2(?![0-9.])))[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*[)]?)[ \\t]*[)]?(?![ \\t]*[\\^*])|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\11(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*(?:(?:(?=[A-Za-z.])\\9(?![\\w.])|[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)]))|(?:(?=[A-Za-z.])\\9(?![\\w.])|[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)])[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)]?(?![ \\t]*[\\^*])|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)]?(?![ \\t]*[\\^*])|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*diag[ \\t]*[(](?:(?:as\\.numeric|as\\.vector|as\\.matrix|unname|c)[ \\t]*[(][ \\t]*)?(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])))|[(]?[ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*[)]?[ \\t]*[*][ \\t]*(?:[(]?[ \\t]*1[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))[ \\t]*[)]?|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*(?:[(]-2[)]|-2(?![0-9.])))|(?:[(]?[ \\t]*1[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))[ \\t]*[)]?|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*(?:[(]-2[)]|-2(?![0-9.])))[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*[)]?))[)]?[)]|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?:(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*,[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?:(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|(?:(?=[A-Za-z.])\\13(?![\\w.])|diag[ \\t]*[(](?:(?:as\\.numeric|as\\.vector|as\\.matrix|unname|c)[ \\t]*[(][ \\t]*)?(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[)]?[)])[ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*,[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?=[A-Za-z.])\\1(?![\\w.])|(?:(?=[A-Za-z.])\\11(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*(?:(?:(?=[A-Za-z.])\\9(?![\\w.])|[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)]))|(?:(?=[A-Za-z.])\\9(?![\\w.])|[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)])[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))(?:[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*,[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?:(?=[A-Za-z.])\\11(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*(?:(?:(?=[A-Za-z.])\\9(?![\\w.])|[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)]))|(?:(?=[A-Za-z.])\\9(?![\\w.])|[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)])[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])))?)[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*[)]|crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*,[ \\t]*(?=[A-Za-z.])\\13(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])|[(][ \\t]*t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\13(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])|(?:t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\13(?![\\w.])|diag[ \\t]*[(](?:(?:as\\.numeric|as\\.vector|as\\.matrix|unname|c)[ \\t]*[(][ \\t]*)?(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[)]?[)])[ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])|(?=[A-Za-z.])\\12(?![\\w.])|[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)])|[(][ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\13(?![\\w.])|diag[ \\t]*[(](?:(?:as\\.numeric|as\\.vector|as\\.matrix|unname|c)[ \\t]*[(][ \\t]*)?(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[)]?[)])[ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])|(?=[A-Za-z.])\\12(?![\\w.])|[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)])[ \\t]*[)]|t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|[(][ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*[)])|t[ \\t]*[(](?:(?=[A-Za-z.])\\11(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*(?:(?:(?=[A-Za-z.])\\9(?![\\w.])|[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)]))|(?:(?=[A-Za-z.])\\9(?![\\w.])|[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)])[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[)][ \\t]*%[*]%[ \\t]*(?:(?=[A-Za-z.])\\11(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*(?:(?:(?=[A-Za-z.])\\9(?![\\w.])|[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)]))|(?:(?=[A-Za-z.])\\9(?![\\w.])|[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)])[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|t[ \\t]*[(](?=[A-Za-z.])\\12(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))(?![ \\t]*[\\^*])|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*%[*]%[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?=[A-Za-z.])\\14(?![\\w.])[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*%[*]%[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|[(][ \\t]*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\14(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*%[*]%[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\14(?![\\w.])[ \\t]*%[*]%[ \\t]*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*[)])|(?:(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*%[*]%[ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?:(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*,[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])))))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])))))[ \\t]*[)])|(?=[A-Za-z.])\\11(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*(?:(?=[A-Za-z.])\\9(?![\\w.])|[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)]))[ \\t]*[)]|(?:t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?=[A-Za-z.])\\13(?![\\w.])|diag[ \\t]*[(](?:(?:as\\.numeric|as\\.vector|as\\.matrix|unname|c)[ \\t]*[(][ \\t]*)?(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[)]?[)])[ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])|[(][ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?=[A-Za-z.])\\13(?![\\w.])|diag[ \\t]*[(](?:(?:as\\.numeric|as\\.vector|as\\.matrix|unname|c)[ \\t]*[(][ \\t]*)?(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[)]?[)])[ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|[(][ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*[)]))[ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)]))(?![ \\t]*%[*]%)|)(?=^(?:[^\\n]*\\n)*?[^#\\n]*(?:\\bsqrt[ \\t]*[(][ \\t]*diag[ \\t]*[(][ \\t]*(?:(?=[A-Za-z.])\\15(?![\\w.])|(?:(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*%[*]%[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?=[A-Za-z.])\\14(?![\\w.])[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*%[*]%[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|[(][ \\t]*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\14(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*%[*]%[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\14(?![\\w.])[ \\t]*%[*]%[ \\t]*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*[)])|(?:(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*%[*]%[ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?:(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*,[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])))))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])))))[ \\t]*[)])|(?=[A-Za-z.])\\11(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*(?:(?=[A-Za-z.])\\9(?![\\w.])|[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)]))[ \\t]*[)]|(?:t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?=[A-Za-z.])\\13(?![\\w.])|diag[ \\t]*[(](?:(?:as\\.numeric|as\\.vector|as\\.matrix|unname|c)[ \\t]*[(][ \\t]*)?(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[)]?[)])[ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])|[(][ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?=[A-Za-z.])\\13(?![\\w.])|diag[ \\t]*[(](?:(?:as\\.numeric|as\\.vector|as\\.matrix|unname|c)[ \\t]*[(][ \\t]*)?(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[)]?[)])[ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|[(][ \\t]*t[ \\t]*[(](?=[A-Za-z.])\\1(?![\\w.])[)][ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))|[(][ \\t]*(?:(?=[A-Za-z.])\\12(?![\\w.])|(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[*][ \\t]*[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?|[(]?[ \\t]*(?:(?=[A-Za-z.])\\10(?![\\w.])|(?:[(][ \\t]*(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?=[A-Za-z.])\\9(?![\\w.])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])|(?:(?=[A-Za-z.])\\2(?![\\w.])|resid(?:uals)?[ \\t]*[(][^#\\n)]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.])[ \\t]*/[ \\t]*(?:(?=[A-Za-z.])\\8(?![\\w.])|(?:(?=[A-Za-z.])\\7(?![\\w.])|[(][ \\t]*1[ \\t]*-[ \\t]*(?:(?=[A-Za-z.])\\6(?![\\w.])|hatvalues[ \\t]*[(][^#\\n)]*[)])[ \\t]*[)])[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?![0-9.]))))[ \\t]*[)]?[ \\t]*[*][ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*[)]))[ \\t]*%[*]%[ \\t]*(?:(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)]))[ \\t]*[)][ \\t]*[)]|\\bdiag[ \\t]*[(][ \\t]*(?:(?=[A-Za-z.])\\15(?![\\w.])|(?:(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*%[*]%[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?=[A-Za-z.])\\14(?![\\w.])[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*%[*]%[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|[(][ \\t]*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\14(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*%[*]%[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\14(?![\\w.])[ \\t]*%[*]%[ \\t]*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*[)]))[ \\t]*[)][ \\t]*[|]>[ \\t]*sqrt[ \\t]*[(][ \\t]*[)]|(?:^|[^\\w.])(?=[A-Za-z.])\\15(?![\\w.])[ \\t]*[|]>[ \\t]*diag[ \\t]*[(][ \\t]*[)][ \\t]*[|]>[ \\t]*sqrt[ \\t]*[(][ \\t]*[)]|(?<![\\w.])([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*diag[ \\t]*[(][ \\t]*(?:(?=[A-Za-z.])\\15(?![\\w.])|(?:(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*%[*]%[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?=[A-Za-z.])\\14(?![\\w.])[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*%[*]%[ \\t]*(?:\\n(?:[ \\t]*#[^\\n]*)?[ \\t]*)*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|[(][ \\t]*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\14(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])|(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*%[*]%[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\14(?![\\w.])[ \\t]*%[*]%[ \\t]*(?:(?=[A-Za-z.])\\4(?![\\w.])|t[ \\t]*[(](?=[A-Za-z.])\\4(?![\\w.])[)]|solve[ \\t]*[(][ \\t]*(?:crossprod[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\1(?![\\w.])[ \\t]*[)][ \\t]*%[*]%[ \\t]*(?=[A-Za-z.])\\1(?![\\w.]))[ \\t]*[)])[ \\t]*[)]))[ \\t]*[)](?:[^#\\n]*;[ \\t]*[^#\\n]*|[^\\n]*\\n(?:[^\\n]*\\n)*?[^#\\n]*)\\bsqrt[ \\t]*[(][ \\t]*(?=[A-Za-z.])\\16(?![\\w.])[ \\t]*[)]))","gate":true,"ok":"Clean HC3 build. On these 10 logo quotes, the slope SE jumps from $10.0 (OLS) to $15.8 (HC3).","no":"Use `model.matrix()`, `resid()`, `hatvalues()`, `solve()` wrapping `crossprod(X)` or `t(X) %*% X`, the HC3 meat scaling `X` by squared `(e / (1 - h))`, the full `bread %*% meat %*% bread` sandwich, and `sqrt(diag(...))`."}
+::hint Store `X`, `e`, and `h` with `model.matrix()`, `resid()`, and `hatvalues()`, then invert `crossprod(X)` for `bread`.
+::hint Weight `X` inside `crossprod()` by the squared residual divided by `1 - h`, form the full `bread %*% meat %*% bread` sandwich, and finish with `sqrt()` and `diag()`.
 ::solution
 ```r
-# Sum the residuals inside each store first, then square those sums
-cluster_sum <- tapply(resid10, store10, sum)
-cluster_arm <- tapply(treat10, store10, max)
-
-g_treated <- sum(cluster_sum[cluster_arm == 1]^2)
-g_control <- sum(cluster_sum[cluster_arm == 0]^2)
-correction <- (k / (k - 1)) * ((n - 1) / (n - 2))
-
-round(sqrt(correction * (g_treated / nT^2 + g_control / nC^2)), 2)
-#> [1] 8.58
-round(coef(summary(rollout_fit10))["treat10", "Std. Error"], 2)
-#> [1] 2.48
+# Compute HC3 standard errors for 10 custom logo quotes
+hours <- c(4, 5, 6, 8, 10, 14, 18, 22, 26, 30)
+bill <- c(420, 480, 560, 710, 880, 1450, 1320, 2250, 1680, 2850)
+fit <- lm(bill ~ hours)
+X <- model.matrix(fit)
+e <- resid(fit)
+h <- hatvalues(fit)
+bread <- solve(crossprod(X))
+meat_hc3 <- crossprod(X, X * (e / (1 - h))^2)
+V <- bread %*% meat_hc3 %*% bread
+se_hc3 <- sqrt(diag(V))
+round(c(OLS = summary(fit)$coefficients["hours", "Std. Error"], HC3 = se_hc3[["hours"]]), 1)
 ```
 
-The cluster-robust standard error comes out to 8.58, more than three times the ordinary formula's 2.48.
+=== step === concept
+## Set Up the 60-Quote Simulation
 
-Repeat this exact 10-store design 2,000 times, the same way as the 40-store and 6-store rollouts, and see where the true spread lands this time.
+One dataset cannot prove 95%. Simulate 2,000 fixed 60-quote portfolios: `45` small/mid (SD `$200`) and `15` large (SD `$2,000`).
+
+`rep(c(16, 20), c(8, 7))` puts 8 quotes at 16 pages and 7 at 20. `cbind(1, p)` builds `X`, and `diag(X %*% bread %*% t(X))` computes leverage `h` (the hat-matrix diagonal).
 
 ```r
-# Repeat the 10-store rollout 2000 times and compare the true spread
-# against the cluster-robust average
-set.seed(302)
-reps10 <- replicate(2000, {
-  y <- 220 + 15 * treat10 + rnorm(10, 0, 12)[store10] + rnorm(200, 0, 12)
-  fit <- lm(y ~ treat10)
-  e <- residuals(fit)
-  cl_sum <- tapply(e, store10, sum)
-  g_treated <- sum(cl_sum[cluster_arm == 1]^2)
-  g_control <- sum(cl_sum[cluster_arm == 0]^2)
-  c(slope = unname(coef(fit)["treat10"]),
-    cluster = sqrt(correction * (g_treated / nT^2 + g_control / nC^2)))
-})
-round(sd(reps10["slope", ]), 2)
-#> [1] 7.83
-round(mean(reps10["cluster", ]), 2)
-#> [1] 7.09
+# Build the fixed 60-quote portfolio design and inspect leverage h
+p <- c(rep(c(2, 4, 6, 8, 10), each = 9), rep(c(16, 20), c(8, 7)))
+X <- cbind(1, p)
+bread <- solve(crossprod(X))
+h <- diag(X %*% bread %*% t(X))
+round(c(n = length(p), min_h = min(h), max_h = max(h)), 3)
+#>      n  min_h  max_h
+#> 60.000  0.017  0.077
 ```
 
-The display effect's real standard deviation across those 2,000 repeats is 7.83. The cluster-robust formula averages 7.09, 9% short of the truth: worse than the 40-store study's 2%, better than the 6-store study's 16%, which is exactly where 10 clusters belongs between those two.
+Leverage spans **0.017** to **0.077**.
 
-Notice something else. This one run gave a cluster-robust number of 8.58, actually a bit above the 2,000-repeat average of 7.09. A single run, like this one, can land on either side of that average. That is exactly why trustworthiness here comes from the many repeats, not from any one run, including this one.
+=== step === concept
+## Prove It: 2,000 Simulated Portfolios
+
+Run 2,000 fresh portfolios (intercept **$1,200**, true slope **$450**, `df = 60 - 2 = 58`) to compare OLS, HC0, and HC3 side by side.
+
+In each draw, `y` holds simulated fees, and `b` (`as.numeric(bread %*% crossprod(X, y))`) holds the intercept and slope like `coef(lm(y ~ p))`. `bread[2, 2]` picks the slope slot.
+
+Vector `s` holds OLS, HC0, and HC3 SEs, and `abs(b[2] - 450) <= qt(0.975, 58) * s` checks coverage.
+
+In `sim`, row 1 = slope, rows 2:4 = SEs, and rows 5:7 = coverage flags. `rowMeans()` averages `TRUE`/`FALSE` flags as `1`/`0`.
+
+```r
+# Simulate 2,000 60-quote portfolios (large sites vary 10x more)
+set.seed(42)
+p <- c(rep(c(2, 4, 6, 8, 10), each = 9), rep(c(16, 20), c(8, 7)))
+X <- cbind(1, p)
+bread <- solve(crossprod(X))
+h <- diag(X %*% bread %*% t(X))
+se_of <- function(w) sqrt((bread %*% crossprod(X, X * w) %*% bread)[2, 2])
+sim <- replicate(2000, {
+  y <- 1200 + 450 * p + rnorm(60, 0, ifelse(p <= 10, 200, 2000))
+  b <- as.numeric(bread %*% crossprod(X, y))
+  e <- y - as.numeric(X %*% b)
+  s <- c(sqrt(sum(e^2) / 58 * bread[2, 2]), se_of(e^2), se_of((e / (1 - h))^2))
+  c(b[2], s, abs(b[2] - 450) <= qt(0.975, 58) * s)
+})
+round(data.frame(avg_SE = rowMeans(sim[2:4, ]), cov_pct = 100 * rowMeans(sim[5:7, ]),
+                 row.names = c("OLS", "HC0", "HC3")), 1)
+#>     avg_SE cov_pct
+#> OLS   22.1    78.6
+#> HC0   33.5    92.8
+#> HC3   35.9    94.5
+round(c(mean_slope = mean(sim[1, ]), true_SD = sd(sim[1, ])), 1)
+#> mean_slope    true_SD
+#>      449.4       35.2
+```
+
+<img src="www/lesson-diagrams/Standard-Errors-You-Can-Trust/ols-vs-hc-coverage.svg" alt="Bar charts showing OLS, HC0, and HC3 average standard errors against true slope SD of 35.2 dollars and 95 percent CI coverage across 2000 simulated portfolios" class="lesson-diagram">
+
+Mean slope **$449.4** (truth **$450**), true slope SD **$35.2**.
+
+- **OLS:** **$22.1** SE, **78.6%** coverage (too narrow).
+- **HC0:** **$33.5** SE, **92.8%** coverage (slightly low).
+- **HC3:** **$35.9** SE, **94.5%** coverage (on target).
+
+When error spread truly is constant, HC3 pays almost no penalty and still matches OLS near 95% coverage.
+
+=== step === quiz
+## Check What Robust SEs Do (and Do Not) Fix
+
+Select every true statement about HC0 and HC3 standard errors.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Spot on. Sandwich SEs keep the slope identical to lm(), and HC3 divides residuals by (1 - h) before squaring to protect small samples.", "no":"Recheck: the slope stays identical to lm(), HC3 divides by (1 - h) before squaring, and intervals widen when outer points are noisier."}
+- They keep the slope identical to default lm() while replacing its SE.
+- They shrink the slope so noisy large quotes get smaller weights.
+- HC3 divides residuals by (1 - h) before squaring to offset leverage shrinkage.
+- They always narrow 95% intervals when error spread fans out.
+::hint In the 18-quote fit, the slope stayed $449.2 across OLS, HC0, and HC3.
+::hint Recall whether intervals narrowed or widened when 20-page sites were loudest.
 
 === step === concept
 ## References
 
-- [A Heteroskedasticity-Consistent Covariance Matrix Estimator and a Direct Test for Heteroskedasticity](https://doi.org/10.2307/1912934). White, H. (1980), Econometrica, 48(4), 817-838. The original paper behind the robust standard error built in this lesson.
-- [Random Group Effects and the Precision of Regression Estimates](https://doi.org/10.1016/0304-4076(86)90021-7). Moulton, B.R. (1986), Journal of Econometrics, 32(3), 385-397. Shows how ignoring group structure, like the store-level clustering here, understates standard errors.
-- [A Practitioner's Guide to Cluster-Robust Inference](https://doi.org/10.3368/jhr.50.2.317). Cameron, A.C. and Miller, D.L. (2015), Journal of Human Resources, 50(2), 317-372. The cluster-robust formula built by hand in this lesson, including the few-clusters warning from Case 3.
-- [Bias Reduction in Standard Errors for Linear Regression with Multi-Stage Samples](https://www150.statcan.gc.ca/n1/en/pub/12-001-x/2002002/article/9058-eng.pdf). Bell, R.M. and McCaffrey, D.F. (2002), Survey Methodology, 28(2), 169-179. The small-sample correction behind the k/(k-1) term in the cluster-robust formula.
-- [Mostly Harmless Econometrics: An Empiricist's Companion](https://doi.org/10.1515/9781400829828). Angrist, J.D. and Pischke, J.S. (2009), Princeton University Press, Chapter 8. A fuller treatment of the clustering problem this lesson builds from scratch.
+::prose-only the sources are text, not a visual
+
+- [White (1980), A Heteroskedasticity-Consistent Covariance Matrix Estimator](https://www.jstor.org/stable/1912934): original Econometrica paper introducing HC0.
+- [Long and Ervin (2000), Using Heteroscedasticity Consistent Standard Errors](https://www.tandfonline.com/doi/abs/10.1080/00031305.2000.10474549): simulation evidence favoring HC3 in small samples.
+- [Zeileis (2004), Econometric Computing with HC and HAC Covariance Matrix Estimators](https://cran.r-project.org/web/packages/sandwich/vignettes/sandwich.pdf): HC0 to HC4 implementations in R.
+- [CRAN sandwich package](https://cran.r-project.org/web/packages/sandwich/index.html): drop-in `vcovHC()` robust variance matrices.
 
 === step === complete
-## The decision rule, earned by three numbers
+## You Can Compute Trustworthy Standard Errors
 
-Three simulations, three numbers, one rule.
+You can now spot when fan-shaped spread breaks default `lm()` SEs without biasing the slope.
 
-- Heteroskedasticity, the spread of the mistakes changing with store size, cost the ordinary formula 8%. A robust (HC) standard error, built by weighting each row's own squared residual, closed that gap to within 4%.
-- Clustering, 10 correlated days inside each of 40 stores, cost both the ordinary and the robust formula far more: both averaged 1.67 against a true spread of 3.97, more than half the truth missing. Only the cluster-robust standard error, built by summing residuals inside each store before squaring, closed nearly all of that gap, averaging 3.90.
-- The same fix, run on only 6 stores instead of 40, averaged just 8.25 against a true spread of 9.83, 16% short. The cluster-robust number itself was not a mistake. It was simply built from too few stores to average out reliably.
+You built HC0 and HC3 sandwich SEs in base R and saw HC3 restore near-95% coverage in simulation.
 
-So, the rule this lesson was built to earn: reach for the ordinary standard error only when the rows are genuinely independent and equally noisy. Reach for a robust (HC) standard error when only the equal-variance assumption is shaky. Reach for a cluster-robust standard error whenever rows inside a group, a store, a clinic, a patient tracked over time, can share some quirk the model never measures. And below a few dozen clusters, treat even that cluster-robust number as a floor on the truth, not the truth itself.
+Next comes correlated groups of rows, which need a different SE fix.
