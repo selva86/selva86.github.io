@@ -119,11 +119,16 @@
           (showCounter ? ' <span>&middot; Lesson ' + esc(ds.courseLesson) + ' of ' + esc(ds.courseTotal) + '</span>' : '') +
         '</span>' +
         '<div class="lm-top-right">' +
-          '<span class="lm-xp-chip' + (state.xp > 0 ? ' has-xp' : '') + '" aria-label="Session XP" aria-live="polite">' +
-            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4.5 13.5h6.2L9.8 22l9.7-12h-6.4L13 2z"/></svg>' +
-            '<b class="lm-xp-val">' + (state.xp || 0) + '</b> XP</span>' +
-          '<span class="lm-timer" aria-label="Lesson time">' + fmtTime(state.elapsed_s) + '</span>' +
-          '<span class="lm-stepn"><span class="lm-stepw">Step </span><b class="lm-cur">1</b> / ' + total + '</span>' +
+          '<div class="lm-meta-bar" aria-label="Lesson progress metrics">' +
+            '<span class="lm-xp-chip' + (state.xp > 0 ? ' has-xp' : '') + '" aria-label="Session XP" aria-live="polite">' +
+              '<b class="lm-xp-val">' + (state.xp || 0) + '</b><span class="lm-xp-unit"> XP</span></span>' +
+            '<span class="lm-meta-sep" aria-hidden="true"></span>' +
+            '<span class="lm-timer" aria-label="Lesson time">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>' +
+              '<span class="lm-timer-val">' + fmtTime(state.elapsed_s) + '</span></span>' +
+            '<span class="lm-meta-sep" aria-hidden="true"></span>' +
+            '<span class="lm-stepn"><span class="lm-stepw">Step </span><b class="lm-cur">1</b> / ' + total + '</span>' +
+          '</div>' +
           '<button class="lm-fs" type="button" aria-label="Toggle fullscreen">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>' +
           '<a class="lm-cert" href="/pricing.html">Get certified</a>' +
@@ -215,7 +220,7 @@
     var xpChipEl = app.querySelector('.lm-xp-chip');
     var xpValEl = app.querySelector('.lm-xp-val');
     var lastClientXpAt = 0;
-    var timerEl = app.querySelector('.lm-timer');
+    var timerEl = app.querySelector('.lm-timer-val') || app.querySelector('.lm-timer');
     var curEl = app.querySelector('.lm-cur');
     var midEl = app.querySelector('.lm-mid');
     var backBtn = app.querySelector('.lm-back');
@@ -292,6 +297,7 @@
       var me = e.detail && e.detail.me;
       meState = me || null;
       passState = (me && me.pass) || null;
+      if (me && me.user) signedIn = true;
       if (me && me.user && !me.pro && locked) upgradeGateForMember();
       if (passState && passState.active && locked && !stripped) {
         locked = false;
@@ -299,6 +305,7 @@
       }
       if (passState && passState.claimed && !passState.active) updateGatePassCopy();
       renderPassChip();
+      renderRail();
       if (me && me.pro && locked) {
         if (stripped) {
           // The locked steps are not in this response. auth-hydrate has just
@@ -313,6 +320,7 @@
       if (me && me.user && accountLocked) { accountLocked = false; signedIn = true; render(); }
       if (gateHold) { gateHold = false; if (locked) render(); }
       hydrateSolved();
+      maybeResumeGateCheckout();
     });
 
     /* ---- grading ---- */
@@ -1241,45 +1249,107 @@
        Paddle, and the pass coupon applied when one exists. Anonymous visitors
        keep the sign-in path; the pricing page stays one link away. */
     var gateUpgraded = false;
+    var gatePlan = 'allaccess';
+    var gateCheckoutResumed = false;
     function gateCoupon() { return (passState && passState.coupon && passState.coupon.code) ? passState.coupon : null; }
+    function loadCheckoutScript(onReady) {
+      if (window.rsCheckout) { if (onReady) window.rsCheckout.ready(onReady); return; }
+      var existing = document.getElementById('rs-checkout-js');
+      if (existing) {
+        existing.addEventListener('load', function () { if (window.rsCheckout && onReady) window.rsCheckout.ready(onReady); });
+        return;
+      }
+      var sc = document.createElement('script');
+      sc.id = 'rs-checkout-js';
+      sc.src = '/www/checkout.js?v=1';
+      sc.defer = true;
+      sc.onload = function () { if (window.rsCheckout && onReady) window.rsCheckout.ready(onReady); };
+      document.head.appendChild(sc);
+    }
+    function syncGatePrices(g) {
+      if (!g) return;
+      loadCheckoutScript(function (p) {
+        var aaY = p.price('allaccess', 'year');
+        var aaM = p.price('allaccess', 'month');
+        var stY = p.price('single', 'year');
+        var aaEl = g.querySelector('[data-plan-price="allaccess"]');
+        var stEl = g.querySelector('[data-plan-price="single"]');
+        if (aaEl && aaY) aaEl.innerHTML = '<b>' + esc(aaY) + '</b><span>/ year</span>';
+        if (stEl && stY) stEl.innerHTML = '<b>' + esc(stY) + '</b><span>/ year</span>';
+        var note = g.querySelector('.lm-gate-price');
+        var c = gateCoupon();
+        if (note && c) {
+          var cPct = (String(c.code).match(/^(?:PASS|PRO|SAVE|BACK)(\d{1,2})/) || [0, '23'])[1];
+          note.textContent = 'Your ' + cPct + '% code ' + c.code + ' applies automatically at checkout.';
+          note.hidden = false;
+        } else if (note && aaM) {
+          note.textContent = 'Or from ' + aaM + '/month on flexible billing.';
+          note.hidden = false;
+        }
+      });
+    }
+    function launchGateCheckout(plan) {
+      plan = plan || gatePlan || 'allaccess';
+      var cp = gateCoupon();
+      var rm = curRoadmap();
+      var trk = (rm && rm.track) || '';
+      try { if (typeof gtag === 'function') gtag('event', 'pro_gate_cta', { target: 'checkout', plan: plan, lesson: curSlug }); } catch (e) {}
+      if (!hasAuthToken()) {
+        var sep = location.search ? '&' : '?';
+        var nextUrl = location.pathname + location.search + (location.search.indexOf('checkout=') === -1 ? sep + 'checkout=' + encodeURIComponent(plan) : '');
+        location.href = '/signin.html?next=' + encodeURIComponent(nextUrl);
+        return;
+      }
+      if (window.rsCheckout) {
+        window.rsCheckout.open(plan, { term: 'year', track: trk || undefined, code: cp ? cp.code : null });
+      } else {
+        loadCheckoutScript(function () {
+          if (window.rsCheckout) window.rsCheckout.open(plan, { term: 'year', track: trk || undefined, code: cp ? cp.code : null });
+          else location.href = '/pricing.html';
+        });
+      }
+    }
+    function maybeResumeGateCheckout() {
+      if (gateCheckoutResumed || !locked || !hasAuthToken()) return;
+      try {
+        var qs = new URLSearchParams(location.search);
+        var wanted = qs.get('checkout');
+        if (wanted === 'allaccess' || wanted === 'single') {
+          gateCheckoutResumed = true;
+          gatePlan = wanted;
+          if (history && history.replaceState) {
+            qs.delete('checkout');
+            var clean = location.pathname + (qs.toString() ? '?' + qs.toString() : '') + location.hash;
+            history.replaceState(null, '', clean);
+          }
+          launchGateCheckout(wanted);
+        }
+      } catch (e) {}
+    }
     function upgradeGateForMember() {
       var g = stage.querySelector('.lm-gate');
       if (!g || gateUpgraded || body.classList.contains('pro')) return;
       gateUpgraded = true;
       var title = (document.querySelector('h1') || {}).textContent || document.title || curSlug;
       rsSignal('pro_wall_hit', (courseId ? courseId + ':' + lessonOrder : '') + '|' + String(title).replace(/\s+/g, ' ').trim().slice(0, 120));
-      var cta = g.querySelector('[data-gate-cta]');
-      if (cta) {
-        cta.textContent = 'Unlock with All-Access';
-        cta.setAttribute('href', '#');
-        cta.setAttribute('data-gate-buy', 'allaccess');
-        var alt = document.createElement('a');
-        alt.className = 'lm-gate-alt'; alt.href = '/pricing.html'; alt.textContent = 'All plans, Single Track from $65 a year';
-        cta.insertAdjacentElement('afterend', alt);
-      }
+      var si = g.querySelector('.lm-gate-signin-row');
+      if (si) si.hidden = true;
       var price = g.querySelector('.lm-gate-price');
       var fine = g.querySelector('.lm-gate-fine');
       var c = gateCoupon();
-      /* Read the percent out of the code rather than hardcoding it. The pass
-         coupon and the price-alert code are set in two different files, and a
-         wall that says 23% over a code worth something else is a broken promise
-         printed in the one place somebody is about to pay. */
       var cPct = c ? (String(c.code).match(/^(?:PASS|PRO|SAVE|BACK)(\d{1,2})/) || [0, '23'])[1] : '';
-      if (price) price.textContent = c ? 'Your ' + cPct + '% code ' + c.code + ' is applied at checkout.' : '$128 a year, or $27 a month.';
-      if (fine) fine.textContent = '14-day full refund, no questions asked. Cancel anytime.';
-      /* THE WALL MAY ASK, IT MAY NOT BROADCAST (2026-10-19). This is the highest
-         intent surface on the site: somebody wanted one specific locked lesson.
-         It still gets no countdown and no code of its own. It offers the email
-         route, and only when the visitor has no coupon already and the server
-         says this person may be told about a discount at all, which is never
-         true of somebody who already pays. */
-      if (!c && fine) {
+      if (price && c) {
+        price.textContent = 'Your ' + cPct + '% code ' + c.code + ' applies automatically at checkout.';
+        price.hidden = false;
+      }
+      if (!c && fine && !g.querySelector('[data-gate-offer]')) {
         fetch('/api/offer', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (d) {
             if (!d || !d.enabled || !d.percent) return;
             var ask = document.createElement('a');
             ask.className = 'lm-gate-alt';
+            ask.setAttribute('data-gate-offer', '1');
             ask.href = '/pricing.html?ask=price#deciding';
             ask.textContent = 'Is the price the problem? I will email you a ' + d.percent
               + '% code for the annual plans';
@@ -1287,14 +1357,7 @@
           })
           .catch(function () {});
       }
-      if (!document.getElementById('rs-checkout-js')) {
-        var sc = document.createElement('script'); sc.id = 'rs-checkout-js'; sc.src = '/www/checkout.js?v=1'; sc.defer = true;
-        sc.onload = function () { if (window.rsCheckout) window.rsCheckout.ready(function (p) {
-          var y = p.price('allaccess', 'year'), m = p.price('allaccess', 'month');
-          if (price && y) price.textContent = (c ? 'Your ' + cPct + '% code ' + c.code + ' comes off ' : '') + y + ' a year' + (m ? ', or ' + m + ' a month' : '') + (c ? ' at checkout.' : '.');
-        }); };
-        document.head.appendChild(sc);
-      }
+      syncGatePrices(g);
     }
     function renderProGate() {
       steps.forEach(function (s) { s.classList.remove('on'); });
@@ -1309,6 +1372,7 @@
       var g = stage.querySelector('.lm-gate');
       if (!g) {
         var isProUser = body.classList.contains('pro');
+        var isSignedIn = hasAuthToken();
         var desc = '';
         try {
           var m = document.querySelector('meta[name="Description"]') || document.querySelector('meta[name="description"]');
@@ -1317,43 +1381,92 @@
         var pos = (ds.courseLesson && ds.courseTotal)
           ? 'Lesson ' + esc(ds.courseLesson) + ' of ' + esc(ds.courseTotal) + (courseTitle ? ' · ' + esc(courseTitle) : '') + ' · ' + total + ' steps'
           : esc(courseTitle || '');
+        var nextSignin = encodeURIComponent(location.pathname + location.search);
+        var chkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+        var heading = isProUser
+          ? 'This lesson is in a different track'
+          : (passState && passState.claimed && !passState.active
+              ? 'Your 30-day Data Analyst pass has ended'
+              : 'Unlock this lesson & the full course');
         g = document.createElement('div');
         g.className = 'lm-gate';
         // tex2jax_ignore: MathJax runs on lesson pages and would otherwise
-        // treat the two $ signs in the price line as inline-math delimiters
-        // (eating them and collapsing the spaces between).
+        // treat the $ signs in the price cards as inline-math delimiters.
         g.innerHTML = '<div class="lm-gate-card tex2jax_ignore">' +
-          '<div class="lm-gate-lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg></div>' +
-          '<h3>' + (isProUser ? 'This lesson is in a different track'
-            : (passState && passState.claimed && !passState.active ? 'Your 30-day Data Analyst pass has ended' : 'Continue this lesson with Pro')) + '</h3>' +
-          (pos ? '<p class="lm-gate-pos">' + pos + '</p>' : '') +
-          (desc ? '<p class="lm-gate-desc">' + esc(desc) + '</p>' : '') +
-          '<a class="lm-gate-cta" href="/pricing.html" data-gate-cta>' + (isProUser ? 'Upgrade to All-Access &rarr;' : 'Unlock with Pro &rarr;') + '</a>' +
-          '<p class="lm-gate-price">From $12/month, or $65 for a full year</p>' +
-          '<p class="lm-gate-fine">14-day money-back guarantee · cancel anytime</p>' +
-          '<a class="lm-gate-free" data-gate-free hidden>The first lessons of this course are free &rarr;</a><br>' +
-          '<a class="lm-gate-back" href="' + esc(exitTarget()) + '">&larr; Back to ' + esc(exitLabel()) + '</a>' +
-          ((prevHref || nextHref)
-            ? '<div class="lm-gate-nav">' +
-                (prevHref ? '<a href="' + esc(prevHref) + '">&larr; Previous lesson</a>' : '<span></span>') +
-                (nextHref ? '<a href="' + esc(nextHref) + '">Next lesson &rarr;</a>' : '<span></span>') +
-              '</div>'
-            : '') +
+          '<div class="lm-gate-head">' +
+            '<div class="lm-gate-eyebrow">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>' +
+              '<span>Pro Lesson' + (ds.courseLesson && ds.courseTotal ? ' · ' + esc(ds.courseLesson) + ' of ' + esc(ds.courseTotal) : '') + '</span>' +
+            '</div>' +
+            '<h3>' + heading + '</h3>' +
+            (pos ? '<p class="lm-gate-pos">' + pos + '</p>' : '') +
+          '</div>' +
+          '<div class="lm-gate-body">' +
+            (desc ? '<p class="lm-gate-desc">' + esc(desc) + '</p>' : '') +
+            '<ul class="lm-gate-perks">' +
+              '<li>' + chkSvg + '<span>Every interactive lesson, live R check, and simulator in <b>' + esc(courseTitle || 'this course') + '</b></span></li>' +
+              '<li>' + chkSvg + '<span>Saved roadmap progress, graded exercises, and verified track certificates</span></li>' +
+              '<li>' + chkSvg + '<span>14-day full refund guarantee, cancel anytime</span></li>' +
+            '</ul>' +
+            '<div class="lm-gate-plans" role="radiogroup" aria-label="Choose a Pro plan">' +
+              '<button type="button" class="lm-gate-plan on" data-gate-plan="allaccess" role="radio" aria-checked="true">' +
+                '<span class="lm-gp-top"><span class="lm-gp-name">All-Access</span><span class="lm-gp-tag">Best value</span></span>' +
+                '<span class="lm-gp-price" data-plan-price="allaccess"><b>$128</b><span>/ year</span></span>' +
+                '<span class="lm-gp-sub">Every track, course &amp; certificate</span>' +
+              '</button>' +
+              '<button type="button" class="lm-gate-plan" data-gate-plan="single" role="radio" aria-checked="false">' +
+                '<span class="lm-gp-top"><span class="lm-gp-name">Single Track</span></span>' +
+                '<span class="lm-gp-price" data-plan-price="single"><b>$65</b><span>/ year</span></span>' +
+                '<span class="lm-gp-sub">Full access to this track</span>' +
+              '</button>' +
+            '</div>' +
+            '<button type="button" class="lm-gate-cta" data-gate-cta data-gate-buy="allaccess">' +
+              (isProUser ? 'Upgrade to All-Access &rarr;' : 'Unlock with All-Access &rarr;') +
+            '</button>' +
+            '<p class="lm-gate-price" hidden></p>' +
+            '<p class="lm-gate-signin-row"' + (isSignedIn ? ' hidden' : '') + '>Already have an account? <a class="lm-gate-signin" href="/signin.html?next=' + nextSignin + '">Sign in</a></p>' +
+            '<p class="lm-gate-fine"><a href="/pricing.html">Compare all plans &amp; monthly billing</a></p>' +
+            '<div class="lm-gate-links">' +
+              '<a class="lm-gate-free" data-gate-free hidden>Try the free lessons in this course &rarr;</a>' +
+              '<a class="lm-gate-back" href="' + esc(exitTarget()) + '">&larr; Back to ' + esc(exitLabel()) + '</a>' +
+            '</div>' +
+            ((prevHref || nextHref)
+              ? '<div class="lm-gate-nav">' +
+                  (prevHref ? '<a href="' + esc(prevHref) + '">&larr; Previous lesson</a>' : '<span></span>') +
+                  (nextHref ? '<a href="' + esc(nextHref) + '">Next lesson &rarr;</a>' : '<span></span>') +
+                '</div>'
+              : '') +
+          '</div>' +
           '</div>';
         stage.appendChild(g);
         g.addEventListener('click', function (ev) {
+          var planBtn = ev.target.closest && ev.target.closest('[data-gate-plan]');
+          if (planBtn) {
+            gatePlan = planBtn.getAttribute('data-gate-plan') || 'allaccess';
+            g.querySelectorAll('[data-gate-plan]').forEach(function (b) {
+              var on = b === planBtn;
+              b.classList.toggle('on', on);
+              b.setAttribute('aria-checked', on ? 'true' : 'false');
+            });
+            var ctaBtn = g.querySelector('[data-gate-cta]');
+            if (ctaBtn) {
+              ctaBtn.setAttribute('data-gate-buy', gatePlan);
+              ctaBtn.innerHTML = gatePlan === 'single'
+                ? 'Unlock Single Track &rarr;'
+                : (isProUser ? 'Upgrade to All-Access &rarr;' : 'Unlock with All-Access &rarr;');
+            }
+            return;
+          }
           var t = ev.target.closest && ev.target.closest('[data-gate-cta],[data-gate-free]');
           if (!t) return;
           if (t.hasAttribute('data-gate-buy')) {
             ev.preventDefault();
-            var cp = gateCoupon();
-            try { if (typeof gtag === 'function') gtag('event', 'pro_gate_cta', { target: 'checkout', lesson: curSlug }); } catch (e) {}
-            if (window.rsCheckout) window.rsCheckout.open(t.getAttribute('data-gate-buy'), { term: 'year', code: cp ? cp.code : null });
-            else location.href = '/pricing.html';
+            launchGateCheckout(t.getAttribute('data-gate-buy') || gatePlan);
             return;
           }
-          try { if (typeof gtag === 'function') gtag('event', 'pro_gate_cta', { target: t.hasAttribute('data-gate-cta') ? 'pricing' : 'free-lesson', lesson: curSlug }); } catch (e) {}
+          try { if (typeof gtag === 'function') gtag('event', 'pro_gate_cta', { target: 'free-lesson', lesson: curSlug }); } catch (e) {}
         });
+        syncGatePrices(g);
         try { if (typeof gtag === 'function') gtag('event', 'pro_gate_view', { lesson: curSlug, course: courseId || '' }); } catch (e) {}
       } else { g.style.display = ''; }
       if (passState && passState.claimed && !passState.active) updateGatePassCopy();
@@ -1488,6 +1601,7 @@
       return idx;
     }
     function sectionNums() { return Object.keys(trackIndex.sections).map(Number).sort(function (a, b) { return a - b; }); }
+    var RAIL_LOCK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
     function railLessonRows(course, done, pro) {
       var h = '';
       (course.lessons || []).forEach(function (l) {
@@ -1496,7 +1610,7 @@
         var soon = l.built === false;
         var cls = 'lm-rail-item' + (cur ? ' current' : '') + (isDone ? ' done' : '') + (lk ? ' locked' : '') + (soon ? ' soon' : '');
         var mk = isDone ? '<span class="lm-rail-mk done">&#10003;</span>' : '<span class="lm-rail-mk">' + (l.order || '') + '</span>';
-        var badge = soon ? '<span class="lm-rail-badge">soon</span>' : (lk ? '<span class="lm-rail-badge">Pro</span>' : '');
+        var badge = soon ? '<span class="lm-rail-badge">soon</span>' : (lk ? '<span class="lm-rail-lock" title="Pro lesson" aria-label="Pro lesson">' + RAIL_LOCK_SVG + '</span>' : '');
         var inner = mk + '<span class="lm-rail-tx">' + esc(l.title) + '</span>' + badge;
         if (cur || soon) h += '<li><span class="' + cls + '"' + (cur ? ' aria-current="step"' : '') + '>' + inner + '</span></li>';
         else h += '<li><a class="' + cls + '" href="/' + esc(l.slug) + '.html">' + inner + '</a></li>';
@@ -1550,7 +1664,7 @@
       var rail = app.querySelector('.lm-rail');
       if (!rail || !railCourse || !railCourse.lessons) return;
       app.classList.add('lm-has-rail');
-      var st = courseState(), done = st.completed || {}, pro = body.classList.contains('pro');
+      var st = courseState(), done = st.completed || {}, pro = body.classList.contains('pro') || !!(passState && passState.active);
       if (!curRoadmap() || !trackIndex) { rail.innerHTML = renderLessonsLevel(done, pro, false); return; }
       if (railLevel === 'track') rail.innerHTML = renderTrackLevel(done, pro);
       else if (railLevel === 'section') rail.innerHTML = renderSectionLevel(done, pro);
