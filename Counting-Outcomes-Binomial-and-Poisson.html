@@ -3,8 +3,8 @@
   <head>
     <title>Probability and Estimation Lesson 4: Binomial and Poisson Distributions</title>
     <meta charset="utf-8">
-    <meta name="Description" content="A binomial counts fixed trials, a Poisson counts open-ended events. Learn dbinom, dpois, their mean and variance, and when real counts break equidispersion.">
-    <meta name="Keywords" content="binomial distribution, Poisson distribution, dbinom, dpois, probability mass function, equidispersion, overdispersion, R">
+    <meta name="Description" content="Tell fixed-trial Binomial counts from open-ended Poisson counts, compute exact and tail probabilities in R, and spot overdispersion when variance exceeds the mean.">
+    <meta name="Keywords" content="binomial distribution R, poisson distribution R, dbinom, pbinom, dpois, ppois, equidispersion, overdispersion">
     <meta name="Distribution" content="Global">
     <meta name="Author" content="Selva Prabhakaran">
     <meta name="Robots" content="index, follow">
@@ -663,14 +663,14 @@
     </style>
     <!-- Open Graph -->
     <meta property="og:title" content="Probability and Estimation Lesson 4: Binomial and Poisson Distributions">
-    <meta property="og:description" content="A binomial counts fixed trials, a Poisson counts open-ended events. Learn dbinom, dpois, their mean and variance, and when real counts break equidispersion.">
+    <meta property="og:description" content="Tell fixed-trial Binomial counts from open-ended Poisson counts, compute exact and tail probabilities in R, and spot overdispersion when variance exceeds the mean.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://r-statistics.co/Counting-Outcomes-Binomial-and-Poisson.html">
     <meta property="og:site_name" content="r-statistics.co">
     <meta property="og:image" content="https://r-statistics.co/screenshots/og/Counting-Outcomes-Binomial-and-Poisson.png">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Probability and Estimation Lesson 4: Binomial and Poisson Distributions">
-    <meta name="twitter:description" content="A binomial counts fixed trials, a Poisson counts open-ended events. Learn dbinom, dpois, their mean and variance, and when real counts break equidispersion.">
+    <meta name="twitter:description" content="Tell fixed-trial Binomial counts from open-ended Poisson counts, compute exact and tail probabilities in R, and spot overdispersion when variance exceeds the mean.">
     <meta name="twitter:image" content="https://r-statistics.co/screenshots/og/Counting-Outcomes-Binomial-and-Poisson.png">
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
@@ -678,7 +678,7 @@
       "@context": "https://schema.org",
       "@type": ["TechArticle", "LearningResource"],
       "headline": "Probability and Estimation Lesson 4: Binomial and Poisson Distributions",
-      "description": "A binomial counts fixed trials, a Poisson counts open-ended events. Learn dbinom, dpois, their mean and variance, and when real counts break equidispersion.",
+      "description": "Tell fixed-trial Binomial counts from open-ended Poisson counts, compute exact and tail probabilities in R, and spot overdispersion when variance exceeds the mean.",
       "author": {"@type": "Person", "name": "Selva Prabhakaran", "url": "https://r-statistics.co/about/", "jobTitle": "Data Scientist"},
       "publisher": {"@type": "Organization", "name": "r-statistics.co", "url": "https://r-statistics.co/", "logo": {"@type": "ImageObject", "url": "https://r-statistics.co/icon-512.png"}},
       "url": "https://r-statistics.co/Counting-Outcomes-Binomial-and-Poisson.html",
@@ -783,244 +783,125 @@
           <nav class="breadcrumb-nav" aria-label="Breadcrumb"><a href="/">Home</a> <span class="breadcrumb-sep">&rsaquo;</span> <span class="breadcrumb-current">Probability and Estimation Lesson 4: Binomial and Poisson Distributions</span></nav>
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="6" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Binomial and Poisson Distributions</h2>
 
-<p>Suppose you run Lindero, a small online store, and every hour you track two counts. At checkout, 20 customers reach the payment page, and some of them buy. In the support inbox, emails arrive throughout the day with no cap on how many can land in a single hour.</p>
+<img src="www/lesson-scenes/Counting-Outcomes-Binomial-and-Poisson.svg" alt="Kraft pastry box with emerald ribbon, minimalist counter clock, ochre service bell, and three flat tally tiles" class="lesson-scene-img">
 
-<p>Both produce whole-number counts, yet they behave differently because one has a hard ceiling and the other does not. Below is one full day of Lindero's support-inbox email counts, hour by hour, showing how an uncapped count rises and falls across the day.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":1,"y":2},{"x":2,"y":3},{"x":3,"y":4},{"x":4,"y":3},{"x":5,"y":5},{"x":6,"y":4},{"x":7,"y":3},{"x":8,"y":9},{"x":9,"y":10},{"x":10,"y":8},{"x":11,"y":6},{"x":12,"y":4},{"x":13,"y":3},{"x":14,"y":2},{"x":15,"y":3},{"x":16,"y":4},{"x":17,"y":5},{"x":18,"y":9},{"x":19,"y":10},{"x":20,"y":8},{"x":21,"y":4},{"x":22,"y":3},{"x":23,"y":2},{"x":24,"y":3}],"geoms":["bar"],"x":"hour","y":"emails","code":{"bar":"ggplot(df, aes(factor(hour), emails)) +\n  geom_col()"}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>At checkout, you always start with 20 visitors, so the buyer count can never exceed 20. In the inbox, you can get zero emails or fifty. A count from a fixed number of tries is called binomial; an open-ended count with no fixed ceiling is called Poisson.</p>
-
-<p>Run the code below to see both probability charts side by side for Lindero. Do not worry about <code>dbinom()</code>, <code>dpois()</code>, or <code>lambda</code> yet; just notice where each chart ends.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># A first look at Lindero&#39;s two counters: checkout and the support inbox</span></span>
-<span class="cl">n <span class="o">&lt;-</span> <span class="m">20</span>; p <span class="o">&lt;-</span> <span class="m">0.3</span>; lambda <span class="o">&lt;-</span> <span class="m">4</span></span>
-<span class="cl"><span class="nf">par</span>(mfrow <span class="o">=</span> <span class="nf">c</span>(<span class="m">1</span>, <span class="m">2</span>))</span>
-<span class="cl"><span class="nf">barplot</span>(<span class="nf">dbinom</span>(<span class="m">0</span><span class="o">:</span>n, n, p), names.arg <span class="o">=</span> <span class="m">0</span><span class="o">:</span>n, col <span class="o">=</span> <span class="s">&quot;steelblue&quot;</span>,</span>
-<span class="cl">        main <span class="o">=</span> <span class="s">&quot;Checkout: buyers per hour&quot;</span>, xlab <span class="o">=</span> <span class="s">&quot;buyers out of 20&quot;</span>, ylab <span class="o">=</span> <span class="s">&quot;probability&quot;</span>)</span>
-<span class="cl"><span class="nf">barplot</span>(<span class="nf">dpois</span>(<span class="m">0</span><span class="o">:</span><span class="m">12</span>, lambda), names.arg <span class="o">=</span> <span class="m">0</span><span class="o">:</span><span class="m">12</span>, col <span class="o">=</span> <span class="s">&quot;darkorange&quot;</span>,</span>
-<span class="cl">        main <span class="o">=</span> <span class="s">&quot;Inbox: emails per hour&quot;</span>, xlab <span class="o">=</span> <span class="s">&quot;emails&quot;</span>, ylab <span class="o">=</span> <span class="s">&quot;probability&quot;</span>)</span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The left chart stops at 20 because checkout cannot produce more buyers than its 20 visitors. The right chart only displays counts up to 12, even though higher email counts remain possible. Because one count has a hard ceiling and the other has none, they require two different probability distributions.</p>
-</section>
-
-<section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>A trial with a fixed count: the binomial setup</h2>
-
-<p>Start with checkout, where the count has a fixed ceiling.</p>
-
-<p>Every hour, exactly 20 customers reach Lindero's payment page, a count set before anyone clicks buy. Each of those 20 customers either buys or does not, with no middle outcome. From past orders, each customer buys with probability 0.3, and one customer's choice does not influence the next customer.</p>
-
-<p>Those facts match the four conditions a binomial distribution requires:</p>
+<p>Picture a busy Saturday at a small neighborhood bakery. Two counting questions sit side by side on the clipboard, and both have an average of <code>3</code>:</p>
 
 <ul>
 
-<li>A fixed number of trials, n. Here n = 20.</li>
+<li>Out of <code>12</code> pre-ordered pastry boxes, how many go unclaimed (no-shows), if each buyer forgets independently <code>25%</code> of the time?</li>
 
-<li>Each trial has exactly two outcomes: buy, or do not buy.</li>
-
-<li>Each trial carries the same probability of success, p. Here p = 0.3.</li>
-
-<li>The trials are independent, so one customer's decision does not change the next customer's chance of buying.</li>
+<li>Between <code>2:00 PM</code> and <code>3:00 PM</code>, how many unscheduled catering calls ring the counter phone when the shop averages <code>3</code> calls an hour?</li>
 
 </ul>
 
-<p>When all four conditions hold, the count of successes X follows a binomial distribution, written <code>X ~ Binomial(20, 0.3)</code>.</p>
-
-<p>The code below plots the probability for every possible buyer count. You will unpack <code>dbinom()</code> next; for now, watch where the bars peak and where they stop.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Plot every possible count of buyers out of 20 checkouts, each with its probability</span></span>
-<span class="cl">n <span class="o">&lt;-</span> <span class="m">20</span></span>
-<span class="cl">p <span class="o">&lt;-</span> <span class="m">0.3</span></span>
-<span class="cl">buyers <span class="o">&lt;-</span> <span class="m">0</span><span class="o">:</span>n</span>
-<span class="cl">prob_buyers <span class="o">&lt;-</span> <span class="nf">dbinom</span>(buyers, n, p)</span>
-<span class="cl"><span class="nf">barplot</span>(prob_buyers, names.arg <span class="o">=</span> buyers, col <span class="o">=</span> <span class="s">&quot;steelblue&quot;</span>,</span>
-<span class="cl">        xlab <span class="o">=</span> <span class="s">&quot;number of buyers out of 20&quot;</span>, ylab <span class="o">=</span> <span class="s">&quot;probability&quot;</span>,</span>
-<span class="cl">        main <span class="o">=</span> <span class="s">&quot;Binomial(20, 0.3): buyers per hour at Lindero&#39;s checkout&quot;</span>)</span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>This bar chart shows the full <code>Binomial(20, 0.3)</code> distribution for Lindero's checkout. The bars peak around 6 buyers, taper off on both sides, and stop at 20, the maximum number of buyers 20 visitors can produce.</p>
+<p>Both averages are <code>3</code>. Yet these two counts behave differently, especially when you ask how often a spike of <code>6</code> or more happens.</p>
 </section>
 
-<section class="lesson-step" data-step="3" data-step-type="concept">
-<h2>dbinom(): the exact probability of one count</h2>
+<section class="lesson-step" data-step="2" data-step-type="concept">
+<h2>One Count Has a Ceiling, the Other Does Not</h2>
 
-<p>That chart displays 21 separate probabilities, one for each possible buyer count from 0 to 20.</p>
+<p>Before naming any formula, compare what is actually being counted in each bakery question.</p>
 
-<p>R calculates any single bar for you with <code>dbinom(x, n, p)</code>, which returns the probability of getting exactly x successes in n trials when each trial has probability p. Run the code below to highlight the bar for 6 buyers in red and print its exact probability.</p>
+<img src="www/lesson-diagrams/Counting-Outcomes-Binomial-and-Poisson/fixed-vs-open-counts.svg" alt="Side-by-side comparison of 12 fixed pastry pre-order slots with a hard wall at 12 versus an open 1-hour timeline for catering calls with no upper cap" class="lesson-diagram">
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Highlight the exactly-6-buyers bar on the same chart, and read its probability</span></span>
-<span class="cl">n <span class="o">&lt;-</span> <span class="m">20</span></span>
-<span class="cl">p <span class="o">&lt;-</span> <span class="m">0.3</span></span>
-<span class="cl">buyers <span class="o">&lt;-</span> <span class="m">0</span><span class="o">:</span>n</span>
-<span class="cl">prob_buyers <span class="o">&lt;-</span> <span class="nf">dbinom</span>(buyers, n, p)</span>
-<span class="cl">bar_colors <span class="o">&lt;-</span> <span class="nf">ifelse</span>(buyers <span class="o">==</span> <span class="m">6</span>, <span class="s">&quot;firebrick&quot;</span>, <span class="s">&quot;steelblue&quot;</span>)</span>
-<span class="cl"><span class="nf">barplot</span>(prob_buyers, names.arg <span class="o">=</span> buyers, col <span class="o">=</span> bar_colors,</span>
-<span class="cl">        xlab <span class="o">=</span> <span class="s">&quot;number of buyers out of 20&quot;</span>, ylab <span class="o">=</span> <span class="s">&quot;probability&quot;</span>)</span>
-<span class="cl"></span>
-<span class="cl">p_exactly_6 <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">dbinom</span>(<span class="m">6</span>, n, p), <span class="m">4</span>)</span>
-<span class="cl">p_exactly_6</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.1916</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+<p>On the left, you hold <code>12</code> paper slips. Each slip ends as picked up or no-show, so the count can never reach <code>13</code>.</p>
 
-<p>In a given hour, there is about a 19.2% chance that exactly 6 of the 20 customers buy, making 6 the single most likely outcome.</p>
+<p>On the right, no roster caps the phone line. You just watch the clock from <code>2:00</code> to <code>3:00</code> and tally every call that rings in.</p>
 
-<p>Because one of those 21 outcomes from 0 to 20 must happen every hour, adding all 21 probabilities together must give 1. Check that sum in R.</p>
+<p>Those two shapes give us two core count models:</p>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Add up every possible count&#39;s probability and confirm it totals 1</span></span>
-<span class="cl">total_prob <span class="o">&lt;-</span> <span class="nf">sum</span>(<span class="nf">dbinom</span>(<span class="m">0</span><span class="o">:</span>n, n, p))</span>
-<span class="cl">total_prob</span>
-<span class="cl"><span class="c1">#&gt; [1] 1</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+<ul>
 
-<p>Whenever you verify a probability distribution, summing every possible outcome's probability to 1 confirms you have accounted for all cases.</p>
+<li><strong>Binomial distribution</strong>: counts yes/no outcomes across a fixed number of independent trials <code>n</code>, each with the same chance <code>p</code>.</li>
 
-<p>Instead of asking about one exact count like 6, you often want the probability of a range of counts, such as 6 or more buyers. Rather than adding bars with a formula, you can watch that share emerge by simulating 20 independent checkout visits over and over, each buying with probability 0.3.</p>
-<div class="lesson-widget" data-widget-type="luck-simulator" data-widget-config='{"trials":20,"p":0.3,"observed":6,"unit":"buyers"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>After a few thousand simulated hours, the share with 6 or more buyers settles near 58.4%, which matches adding up <code>dbinom(6:20, n, p)</code> from 6 buyers through 20.</p>
+<li><strong>Poisson distribution</strong>: counts independent events arriving across a fixed window (time, space, or area) at an average rate <code>lambda</code>, with no hard upper ceiling.</li>
+
+</ul>
+
+<p>On any new dataset, one question tells them apart: is there a fixed cap <code>n</code>? Then two shared checks confirm either basic model applies: are outcomes independent, and does <code>p</code> (or <code>lambda</code>) stay steady?</p>
 </section>
 
-<section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>The mean and variance of a binomial</h2>
+<section class="lesson-step" data-step="3" data-step-type="quiz" data-gate="1">
+<h2>Spot the Counting Rule</h2>
 
-<p>The bars in the checkout chart pile up around 6 buyers. You can check whether 6 is the exact average by multiplying the number of trials by the success probability, <code>n * p</code>.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute the expected number of buyers two ways</span></span>
-<span class="cl">n <span class="o">&lt;-</span> <span class="m">20</span></span>
-<span class="cl">p <span class="o">&lt;-</span> <span class="m">0.3</span></span>
-<span class="cl">buyers <span class="o">&lt;-</span> <span class="m">0</span><span class="o">:</span>n</span>
-<span class="cl">mean_formula <span class="o">&lt;-</span> n <span class="o">*</span> p</span>
-<span class="cl">mean_formula</span>
-<span class="cl"><span class="c1">#&gt; [1] 6</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>That gives 6 buyers on average. You get the same number the long way by multiplying each possible buyer count by its probability and summing the products, the general way to find the mean of a probability distribution.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute the same expected count by weighting every value by its own probability</span></span>
-<span class="cl">mean_weighted <span class="o">&lt;-</span> <span class="nf">sum</span>(buyers <span class="o">*</span> <span class="nf">dbinom</span>(buyers, n, p))</span>
-<span class="cl">mean_weighted</span>
-<span class="cl"><span class="c1">#&gt; [1] 6</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Both routes return 6 because <code>n * p</code> is an algebraic shortcut for that weighted sum.</p>
-
-<p>To measure how far hourly counts typically spread around 6, use the binomial variance formula: n times p times (1 minus p). When p is near zero or one, almost every customer makes the same choice so the count varies little; when p sits between them, outcomes vary more, and multiplying across n independent trials gives the total spread.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute the variance of the number of buyers out of 20</span></span>
-<span class="cl">variance <span class="o">&lt;-</span> n <span class="o">*</span> p <span class="o">*</span> (<span class="m">1</span> <span class="o">-</span> p)</span>
-<span class="cl">variance</span>
-<span class="cl"><span class="c1">#&gt; [1] 4.2</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Lindero's checkout averages 6 buyers an hour with a variance of 4.2. Together, <code>n * p</code> and <code>n * p * (1 - p)</code> summarize the centre and spread of any binomial count.</p>
+<p>Which of the counts below follow a <strong>Binomial</strong> setup (fixed number of independent yes/no trials, each with the same chance)?</p>
+<section class="exercise" data-exercise-id="Counting-Outcomes-Binomial-and-Poisson-step3" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Ask: could you write down the exact maximum possible count before you start looking?</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Open-ended arrivals over an hour or a page belong to the Poisson family, not Binomial.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Number of defective bulbs in a sealed box of 20 independent bulbs</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Number of emergency calls reaching a clinic desk between noon and 1 PM</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Number of heads in 8 flips of a fair coin</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Number of typos appearing on a random magazine page</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on. A sealed box of 20 bulbs and 8 coin flips both have a fixed trial cap n and a yes/no result on every trial.</div><div class="lesson-qfb lesson-qfb-no">Check for a fixed number of trials n. Calls in an hour and typos on a page arrive across an open window with no fixed cap.</div></div>
+</section>
 </section>
 
-<section class="lesson-step" data-step="5" data-step-type="quiz" data-gate="1">
-<h2>Quick check: binomial or not?</h2>
+<section class="lesson-step" data-step="4" data-step-type="widget">
+<h2>Watch Fixed Trials Pile Up</h2>
 
-<p>Before looking at Lindero's support inbox, check which scenario meets all four binomial conditions.</p>
-<section class="exercise" data-exercise-id="Counting-Outcomes-Binomial-and-Poisson-step5" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Lindero's checkout, the way it runs every hour: 20 customers reach the checkout page, and each one independently buys with the same 0.3 probability, whatever the customers before them did.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Lindero's support inbox over a full day, where the number of emails that arrive has no upper limit, anywhere from zero to fifty or more.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Pulling 5 customer reviews without replacement from a folder of 20 reviews, 6 of which are five-star, and counting how many five-star reviews come out.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Asking the 8 people on Lindero's support team, sitting together in one meeting, whether they back a new response-time target, right after the team lead says which way they are leaning.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. All four conditions hold: n = 20 is fixed before the hour starts, every visit ends in buy or does not buy, each one carries the same 0.3 probability, and one customer's decision never changes another's. That is exactly Binomial(20, 0.3).</div><div class="lesson-qfb lesson-qfb-no">None of the other options fits a binomial. The support inbox has no fixed number of trials n. Pulling reviews without replacement changes the probability of a five-star review on every draw as the remaining mix in the folder shifts. And polling a team after the lead states a preference breaks independence because teammates may sway one another. Only Lindero's checkout keeps a fixed n, two outcomes per trial, a constant probability p, and independent trials.</div></div>
+<p>Before computing exact formulas, watch the <code>12</code> Saturday pre-orders play out by pure chance.</p>
+
+<p>Each run simulates one Saturday morning: <code>12</code> independent reservations, each becoming a no-show <code>25%</code> of the time. Amber bars mark <strong>6 or more</strong> no-shows.</p>
+<div class="lesson-widget" data-widget-type="luck-simulator" data-widget-config='{"trials":12,"p":0.25,"observed":6,"unit":"no-shows","seed":42}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Click <strong>Run 1,000</strong> once or twice. Notice the pile peaks near <code>3</code>, and watch the share of Saturdays with <code>6 or more</code> no-shows hover around <code>5%</code> to <code>7%</code> as random sampling settles.</p>
 </section>
+
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>Exact Binomial Chances in R</h2>
+
+<p>Running 1,000 simulated Saturdays gives a rough estimate. R computes the exact probability for any count <code>k</code> using <code>dbinom(k, size, prob)</code>.</p>
+
+<p>Here <code>d</code> gives the exact probability of landing on one whole number, <code>size</code> is the fixed trial count <code>n</code>, and <code>prob</code> is the single-trial chance <code>p</code>.</p>
+
+<p>Run this block to check the exact probabilities for <code>0</code>, <code>1</code>, <code>2</code>, <code>3</code>, <code>6</code>, and <code>13</code> no-shows:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Exact probabilities for 0, 1, 2, 3, 6, and 13 no-shows out of 12 pre-orders</span></span>
+<span class="cl">probs <span class="o">&lt;-</span> <span class="nf">dbinom</span>(<span class="nf">c</span>(<span class="m">0</span>, <span class="m">1</span>, <span class="m">2</span>, <span class="m">3</span>, <span class="m">6</span>, <span class="m">13</span>), size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.25</span>)</span>
+<span class="cl"><span class="nf">names</span>(probs) <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="s">&quot;k=0&quot;</span>, <span class="s">&quot;k=1&quot;</span>, <span class="s">&quot;k=2&quot;</span>, <span class="s">&quot;k=3&quot;</span>, <span class="s">&quot;k=6&quot;</span>, <span class="s">&quot;k=13&quot;</span>)</span>
+<span class="cl"><span class="nf">round</span>(probs, <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt;    k=0    k=1    k=2    k=3    k=6   k=13 </span></span>
+<span class="cl"><span class="c1">#&gt; 0.0317 0.1267 0.2323 0.2581 0.0401 0.0000 </span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The peak sits right at <code>k = 3</code> (<code>25.8%</code>), and <code>k = 13</code> returns exactly <code>0</code> because you cannot lose more boxes than were reserved.</p>
 </section>
 
 <section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>A count with no fixed ceiling: the Poisson setup</h2>
+<h2>Tail Probabilities Without Off-by-One Errors</h2>
 
-<p>Now look at Lindero's support inbox.</p>
+<p>Asking for a single value like <code>k = 6</code> rarely answers a baking or waste question. The baker wants the chance of <strong>6 or more</strong> no-shows, which matches every amber bar from <code>6</code> through <code>12</code>.</p>
 
-<p>Unlike checkout, there is no fixed number of trials n. Nobody decides ahead of time how many emails might arrive this hour. You could get zero emails or fifty, with no built-in ceiling like checkout's 20 visitors.</p>
+<p><code>pbinom(q, size, prob)</code>, where <code>p</code> gives cumulative probability, returns <code>P(X &lt;= q)</code>, meaning <code>q</code> or fewer.</p>
 
-<p>What Lindero knows from past records is the average arrival rate: 4 emails per hour. When a count has no upper limit, events arrive at a steady average rate, and each arrival is independent of the others, the count follows a Poisson distribution. You write <code>Y ~ Poisson(4)</code>, where Y is the hourly email count and lambda = 4 is that average rate.</p>
+<p>Setting <code>lower.tail = FALSE</code> flips it to <code>P(X &gt; q)</code>, meaning <strong>strictly greater than</strong> <code>q</code>. Because counts are whole numbers, "6 or more" (<code>&gt;= 6</code>) is the same as "strictly more than 5" (<code>&gt; 5</code>), so pass <code>q = 5</code>, not <code>6</code>.</p>
 
-<p>Run the code below to plot the probabilities for counts up to 12 emails. You will look closely at <code>dpois()</code> next; for now, notice where the bars peak and how they tail off.</p>
+<p>Verify that in R against adding up the bars from <code>6</code> to <code>12</code>:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Plot every possible count of emails in an hour, each with its probability</span></span>
-<span class="cl">lambda <span class="o">&lt;-</span> <span class="m">4</span></span>
-<span class="cl">emails <span class="o">&lt;-</span> <span class="m">0</span><span class="o">:</span><span class="m">12</span></span>
-<span class="cl">prob_emails <span class="o">&lt;-</span> <span class="nf">dpois</span>(emails, lambda)</span>
-<span class="cl"><span class="nf">barplot</span>(prob_emails, names.arg <span class="o">=</span> emails, col <span class="o">=</span> <span class="s">&quot;darkorange&quot;</span>,</span>
-<span class="cl">        xlab <span class="o">=</span> <span class="s">&quot;number of emails in an hour&quot;</span>, ylab <span class="o">=</span> <span class="s">&quot;probability&quot;</span>,</span>
-<span class="cl">        main <span class="o">=</span> <span class="s">&quot;Poisson(4): emails per hour at Lindero&#39;s support inbox&quot;</span>)</span></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare P(X &gt;= 6) via pbinom() with the sum of exact bars and the off-by-one trap</span></span>
+<span class="cl"><span class="nf">c</span>(</span>
+<span class="cl">  at_least_6 <span class="o">=</span> <span class="nf">round</span>(<span class="nf">pbinom</span>(<span class="m">5</span>, size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.25</span>, lower.tail <span class="o">=</span> <span class="kc">FALSE</span>), <span class="m">4</span>),</span>
+<span class="cl">  sum_6_to_12 <span class="o">=</span> <span class="nf">round</span>(<span class="nf">sum</span>(<span class="nf">dbinom</span>(<span class="m">6</span><span class="o">:</span><span class="m">12</span>, size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.25</span>)), <span class="m">4</span>),</span>
+<span class="cl">  wrong_q_6 <span class="o">=</span> <span class="nf">round</span>(<span class="nf">pbinom</span>(<span class="m">6</span>, size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.25</span>, lower.tail <span class="o">=</span> <span class="kc">FALSE</span>), <span class="m">4</span>)</span>
+<span class="cl">)</span>
+<span class="cl"><span class="c1">#&gt;  at_least_6 sum_6_to_12   wrong_q_6 </span></span>
+<span class="cl"><span class="c1">#&gt;      0.0544      0.0544      0.0143 </span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -1030,85 +911,43 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>The chart peaks near the average rate of 4 emails and tapers off to the right. It only shows counts up to 12 because bars beyond that point are too small to see, not because 13 or more emails are impossible.</p>
+<p>Both <code>at_least_6</code> and <code>sum_6_to_12</code> agree at <code>0.0544</code> (<code>5.4%</code>). Passing <code>q = 6</code> drops the <code>k = 6</code> bar (<code>0.0544 - 0.0143 = 0.0401</code>) completely and reports <code>1.4%</code> instead.</p>
 </section>
 
-<section class="lesson-step" data-step="7" data-step-type="concept">
-<h2>dpois(): the exact probability of one count, with no ceiling</h2>
+<section class="lesson-step" data-step="7" data-step-type="quiz" data-gate="1">
+<h2>Catch the Off-by-One Cutoff</h2>
 
-<p>Just as <code>dbinom()</code> returns the exact probability of one binomial count, <code>dpois(x, lambda)</code> returns the exact probability of getting x events from a Poisson distribution with average rate lambda.</p>
-
-<p>The code below plots the hourly email probabilities, highlights 4 emails in red and 0 emails in green, and prints the exact probability of getting 4 emails.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Highlight the exactly-4 and exactly-0 bars, and read their probabilities</span></span>
-<span class="cl">lambda <span class="o">&lt;-</span> <span class="m">4</span></span>
-<span class="cl">emails <span class="o">&lt;-</span> <span class="m">0</span><span class="o">:</span><span class="m">12</span></span>
-<span class="cl">prob_emails <span class="o">&lt;-</span> <span class="nf">dpois</span>(emails, lambda)</span>
-<span class="cl">bar_colors <span class="o">&lt;-</span> <span class="nf">ifelse</span>(emails <span class="o">==</span> <span class="m">4</span>, <span class="s">&quot;firebrick&quot;</span>, <span class="nf">ifelse</span>(emails <span class="o">==</span> <span class="m">0</span>, <span class="s">&quot;forestgreen&quot;</span>, <span class="s">&quot;darkorange&quot;</span>))</span>
-<span class="cl"><span class="nf">barplot</span>(prob_emails, names.arg <span class="o">=</span> emails, col <span class="o">=</span> bar_colors,</span>
-<span class="cl">        xlab <span class="o">=</span> <span class="s">&quot;number of emails in an hour&quot;</span>, ylab <span class="o">=</span> <span class="s">&quot;probability&quot;</span>)</span>
-<span class="cl"></span>
-<span class="cl">p_exactly_4 <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">dpois</span>(<span class="m">4</span>, lambda), <span class="m">4</span>)</span>
-<span class="cl">p_exactly_4</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.1954</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Even though 4 is the hourly average, there is only about a 19.5% chance of seeing exactly 4 emails in a given hour because the probability is spread across many possible counts.</p>
-
-<p>Next, check the green bar: the chance of a quiet hour with zero emails.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute the chance of a totally quiet hour, zero emails</span></span>
-<span class="cl">p_zero <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">dpois</span>(<span class="m">0</span>, lambda), <span class="m">4</span>)</span>
-<span class="cl">p_zero</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.0183</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>At about 1.8%, a zero-email hour is rare, happening roughly once every 55 hours.</p>
-
-<p>That reveals the key difference from <code>dbinom()</code>. With 20 visitors at checkout, a 21st buyer cannot happen, so <code>dbinom(x, 20, 0.3)</code> assigns zero probability to x = 21. With <code>dpois()</code>, there is no upper wall: <code>dpois(50, 4)</code> and <code>dpois(100, 4)</code> still return tiny, nonzero probabilities because a Poisson count can take any value 0, 1, 2, 3, and upward without limit.</p>
+<p>Suppose your bakery can only resell <code>4</code> unclaimed pre-ordered boxes to afternoon walk-ins, so <code>5</code> or more no-shows means wasted pastry. Which call computes the probability of <strong>5 or more</strong> no-shows out of <code>12</code> pre-orders (<code>prob = 0.25</code>)?</p>
+<section class="exercise" data-exercise-id="Counting-Outcomes-Binomial-and-Poisson-step7" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Remember that <code>lower.tail = FALSE</code> excludes the cutoff <code>q</code> itself.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Rewrite "5 or more" as "strictly greater than ___" before choosing <code>q</code>.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx"><code>pbinom(5, size = 12, prob = 0.25, lower.tail = FALSE)</code></span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx"><code>pbinom(4, size = 12, prob = 0.25, lower.tail = FALSE)</code></span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx"><code>pbinom(5, size = 12, prob = 0.25)</code></span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx"><code>dbinom(5, size = 12, prob = 0.25)</code></span></button>
+<div class="lesson-qfb lesson-qfb-ok">Correct. With whole-number counts, 5 or more equals strictly greater than 4, so q = 4 with lower.tail = FALSE gives 0.1576 (15.8%).</div><div class="lesson-qfb lesson-qfb-no">Watch both the tail and the cutoff: omitting lower.tail = FALSE gives P(X <= 5), setting lower.tail = FALSE gives P(X > q) rather than P(X >= q), and dbinom() returns just one exact count.</div></div>
+</section>
 </section>
 
 <section class="lesson-step" data-step="8" data-step-type="concept">
-<h2>The mean and variance of a Poisson</h2>
+<h2>Now Drop the Ceiling: Poisson Counts</h2>
 
-<p>For a binomial count, you needed two separate formulas: <code>n * p</code> for the centre and <code>n * p * (1 - p)</code> for the spread. A Poisson distribution ties both to one number.</p>
+<p>Now switch from the pre-order clipboard to the counter bell between <code>2:00 PM</code> and <code>3:00 PM</code>. There is no fixed roster of callers, just a steady average rate of <code>lambda = 3</code> catering calls per hour.</p>
 
-<p>Its mean is lambda, which is 4 emails per hour for Lindero's inbox because lambda is defined as the average rate. Its variance is also lambda, so 4 sets both the centre and the spread at once.</p>
+<p>R mirrors the Binomial naming pattern with <code>dpois(k, lambda)</code> for an exact count and <code>ppois(q, lambda)</code> for a cumulative count. The exact same <code>lower.tail = FALSE</code> rule applies (<code>P(X &gt; q)</code>).</p>
 
-<p>Verify both numbers the same way you checked the binomial mean earlier, by weighting the counts in the code below by their Poisson probabilities.</p>
+<p>Check <code>3</code> calls, <code>6 or more</code> calls, and <code>13</code> calls at <code>lambda = 3</code>:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute the Poisson&#39;s mean and variance by weighting every count by its probability</span></span>
-<span class="cl">lambda <span class="o">&lt;-</span> <span class="m">4</span></span>
-<span class="cl">mean_pois <span class="o">&lt;-</span> <span class="nf">sum</span>(<span class="m">0</span><span class="o">:</span><span class="m">30</span> <span class="o">*</span> <span class="nf">dpois</span>(<span class="m">0</span><span class="o">:</span><span class="m">30</span>, lambda))</span>
-<span class="cl">mean_pois</span>
-<span class="cl"><span class="c1">#&gt; [1] 4</span></span>
-<span class="cl"></span>
-<span class="cl">var_pois <span class="o">&lt;-</span> <span class="nf">sum</span>((<span class="m">0</span><span class="o">:</span><span class="m">30</span> <span class="o">-</span> lambda)<span class="o">^</span><span class="m">2</span> <span class="o">*</span> <span class="nf">dpois</span>(<span class="m">0</span><span class="o">:</span><span class="m">30</span>, lambda))</span>
-<span class="cl">var_pois</span>
-<span class="cl"><span class="c1">#&gt; [1] 4</span></span></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Exact and upper-tail probabilities for catering calls averaging 3 per hour</span></span>
+<span class="cl"><span class="nf">c</span>(</span>
+<span class="cl">  exact_3 <span class="o">=</span> <span class="nf">round</span>(<span class="nf">dpois</span>(<span class="m">3</span>, lambda <span class="o">=</span> <span class="m">3</span>), <span class="m">4</span>),</span>
+<span class="cl">  at_least_6 <span class="o">=</span> <span class="nf">round</span>(<span class="nf">ppois</span>(<span class="m">5</span>, lambda <span class="o">=</span> <span class="m">3</span>, lower.tail <span class="o">=</span> <span class="kc">FALSE</span>), <span class="m">4</span>),</span>
+<span class="cl">  exact_13 <span class="o">=</span> <span class="nf">round</span>(<span class="nf">dpois</span>(<span class="m">13</span>, lambda <span class="o">=</span> <span class="m">3</span>), <span class="m">5</span>)</span>
+<span class="cl">)</span>
+<span class="cl"><span class="c1">#&gt;    exact_3 at_least_6   exact_13 </span></span>
+<span class="cl"><span class="c1">#&gt;    0.22400    0.08390    0.00001 </span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -1118,53 +957,25 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Both calculations return 4. When a distribution's variance equals its mean, that property is called equidispersion. Because a Poisson distribution locks its variance to its mean, real count data with far more spread than its mean signals that a simple Poisson model misses something.</p>
+<p>Reading across the output: there is a <code>22.4%</code> chance of exactly <code>3</code> calls, an <code>8.4%</code> chance of <code>6 or more</code>, and a tiny non-zero <code>0.00001</code> at <code>13</code> because nothing stops a 13th caller from dialing in.</p>
 </section>
 
 <section class="lesson-step" data-step="9" data-step-type="concept">
-<h2>Why the Poisson is the binomial's large-n, small-p limit</h2>
+<h2>Why Binomial Variance Stays Below the Mean</h2>
 
-<p>If the binomial needs a fixed n and the Poisson does not, how are the two related?</p>
+<p>Before putting the two bakery counts side by side, check how much each one spreads around its average of <code>3</code>.</p>
 
-<p>You can connect them by slicing time into tiny slots. Take Lindero's inbox, averaging 4 emails an hour, and split that hour into 3600 one-second intervals. If at most one email arrives in any single second, each second is a trial with two outcomes: an email arrives, or it does not.</p>
+<p>For our <code>12</code> pre-orders (<code>p = 0.25</code>), the average is <code>12 * 0.25 = 3.00</code>, and the variance multiplies that average by the non-event chance <code>1 - 0.25 = 0.75</code>, giving <code>12 * 0.25 * 0.75 = 2.25</code>.</p>
 
-<p>That gives a fixed n = 3600 trials. Spreading an average of 4 emails evenly across 3600 seconds gives each second a tiny arrival probability of <code>p = 4 / 3600</code>, forming Binomial(3600, 4/3600) out of the same inbox.</p>
-
-<p>Run the code below to plot <code>Binomial(3600, 4/3600)</code> against <code>Poisson(4)</code> and print their probabilities side by side for counts 0 through 8.</p>
+<p>In general, any Binomial count has <code>mean = n * p</code> and <code>variance = n * p * (1 - p)</code>. If <code>p = 0</code> or <code>p = 1</code>, every day is identical so variance is <code>0</code>; anywhere in between, <code>(1 - p)</code> is less than <code>1</code> and keeps variance below the mean.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare the fine-grained binomial to the Poisson across k = 0 to 8</span></span>
-<span class="cl">lambda <span class="o">&lt;-</span> <span class="m">4</span></span>
-<span class="cl">n_big <span class="o">&lt;-</span> <span class="m">3600</span></span>
-<span class="cl">p_small <span class="o">&lt;-</span> lambda <span class="o">/</span> n_big</span>
-<span class="cl">k <span class="o">&lt;-</span> <span class="m">0</span><span class="o">:</span><span class="m">8</span></span>
-<span class="cl">binom_probs <span class="o">&lt;-</span> <span class="nf">dbinom</span>(k, n_big, p_small)</span>
-<span class="cl">pois_probs <span class="o">&lt;-</span> <span class="nf">dpois</span>(k, lambda)</span>
-<span class="cl"></span>
-<span class="cl"><span class="nf">plot</span>(k, pois_probs, type <span class="o">=</span> <span class="s">&quot;b&quot;</span>, pch <span class="o">=</span> <span class="m">16</span>, col <span class="o">=</span> <span class="s">&quot;darkorange&quot;</span>, lwd <span class="o">=</span> <span class="m">2</span>,</span>
-<span class="cl">     xlab <span class="o">=</span> <span class="s">&quot;k&quot;</span>, ylab <span class="o">=</span> <span class="s">&quot;probability&quot;</span>, main <span class="o">=</span> <span class="s">&quot;Binomial(3600, 4/3600) vs Poisson(4)&quot;</span>)</span>
-<span class="cl"><span class="nf">lines</span>(k, binom_probs, type <span class="o">=</span> <span class="s">&quot;b&quot;</span>, pch <span class="o">=</span> <span class="m">1</span>, col <span class="o">=</span> <span class="s">&quot;steelblue&quot;</span>, lwd <span class="o">=</span> <span class="m">2</span>, lty <span class="o">=</span> <span class="m">2</span>)</span>
-<span class="cl"><span class="nf">legend</span>(<span class="s">&quot;topright&quot;</span>, legend <span class="o">=</span> <span class="nf">c</span>(<span class="s">&quot;Poisson(4)&quot;</span>, <span class="s">&quot;Binomial(3600, 4/3600)&quot;</span>),</span>
-<span class="cl">       col <span class="o">=</span> <span class="nf">c</span>(<span class="s">&quot;darkorange&quot;</span>, <span class="s">&quot;steelblue&quot;</span>), pch <span class="o">=</span> <span class="nf">c</span>(<span class="m">16</span>, <span class="m">1</span>), lty <span class="o">=</span> <span class="nf">c</span>(<span class="m">1</span>, <span class="m">2</span>))</span>
-<span class="cl"></span>
-<span class="cl">comparison <span class="o">&lt;-</span> <span class="nf">data.frame</span>(</span>
-<span class="cl">  k <span class="o">=</span> k,</span>
-<span class="cl">  binomial <span class="o">=</span> <span class="nf">round</span>(binom_probs, <span class="m">5</span>),</span>
-<span class="cl">  poisson  <span class="o">=</span> <span class="nf">round</span>(pois_probs, <span class="m">5</span>)</span>
-<span class="cl">)</span>
-<span class="cl"><span class="nf">print</span>(comparison, row.names <span class="o">=</span> <span class="kc">FALSE</span>)</span>
-<span class="cl"><span class="c1">#&gt;  k binomial poisson</span></span>
-<span class="cl"><span class="c1">#&gt;  0  0.01827 0.01832</span></span>
-<span class="cl"><span class="c1">#&gt;  1  0.07318 0.07326</span></span>
-<span class="cl"><span class="c1">#&gt;  2  0.14648 0.14653</span></span>
-<span class="cl"><span class="c1">#&gt;  3  0.19542 0.19537</span></span>
-<span class="cl"><span class="c1">#&gt;  4  0.19548 0.19537</span></span>
-<span class="cl"><span class="c1">#&gt;  5  0.15638 0.15629</span></span>
-<span class="cl"><span class="c1">#&gt;  6  0.10422 0.10420</span></span>
-<span class="cl"><span class="c1">#&gt;  7  0.05952 0.05954</span></span>
-<span class="cl"><span class="c1">#&gt;  8  0.02974 0.02977</span></span></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Mean and variance for 12 pre-orders with a 25% no-show chance</span></span>
+<span class="cl"><span class="nf">c</span>(mean <span class="o">=</span> <span class="m">12</span> <span class="o">*</span> <span class="m">0.25</span>, variance <span class="o">=</span> <span class="m">12</span> <span class="o">*</span> <span class="m">0.25</span> <span class="o">*</span> (<span class="m">1</span> <span class="o">-</span> <span class="m">0.25</span>))</span>
+<span class="cl"><span class="c1">#&gt;     mean variance </span></span>
+<span class="cl"><span class="c1">#&gt;     3.00     2.25 </span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -1174,32 +985,31 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>In the k = 4 row, the binomial gives 0.19548 and the Poisson gives 0.19537, a difference of about 0.0001. Every count from 0 to 8 agrees to within roughly 0.0002, and the two curves nearly overlap.</p>
-
-<p>You can see why in the variance formula. As n grows and p shrinks while keeping <code>n * p</code> fixed at lambda, the factor (1 - p) moves closer and closer to 1. That pulls the binomial variance <code>n * p * (1 - p)</code> toward <code>n * p</code>, giving the Poisson's equidispersion where variance equals mean.</p>
-
-<p>In short, the Poisson is the large-n, small-p limit of the binomial, appearing when individual trials are too numerous and rare to track separately and only their average rate <code>n * p</code> matters.</p>
+<p>That <code>2.25</code> variance is noticeably smaller than the mean of <code>3.00</code>. Now compare it with the uncapped hourly phone line.</p>
 </section>
 
-<section class="lesson-step" data-step="10" data-step-type="widget">
-<h2>When variance stops matching the mean: overdispersion</h2>
+<section class="lesson-step" data-step="10" data-step-type="concept">
+<h2>Same Mean of 3, Different Tails</h2>
 
-<p>Equidispersion works neatly in theory, where a Poisson model's variance equals its mean. Real count data often breaks that rule.</p>
+<p>Put the bakery's two counting problems side by side on the same axis. Both average <code>3.0</code>, yet the Poisson bars spread wider and spill past <code>12</code>.</p>
 
-<p>Compute the sample mean and sample variance for the 24 hourly email counts logged from Lindero's support inbox.</p>
+<img src="www/lesson-diagrams/Counting-Outcomes-Binomial-and-Poisson/binomial-vs-poisson-mean3.svg" alt="Grouped bar chart showing Binomial(12, 0.25) and Poisson(3) probabilities for k = 0 through 12, with the 6-or-more tail shaded" class="lesson-diagram">
+
+<p>The fixed <code>12</code> pre-orders (<code>p = 0.25</code>) had Binomial variance <code>2.25</code>, while a Poisson count averaging <code>3</code> has variance <code>3.00</code>. To see why, think of the hour as <code>n = 1,000</code> tiny slots, each with call chance <code>p = 0.003</code>.</p>
+
+<p>Because <code>1 - p = 0.997</code> is almost <code>1</code>, <code>n * p * (1 - p) = 2.991</code> barely shrinks below <code>3</code>. As those slots get smaller while keeping the average at <code>3</code>, variance lands right on the mean (<code>mean = lambda</code>, <code>variance = lambda</code>), a balance called <strong>equidispersion</strong>.</p>
+
+<p>Check the exact ratio of those two shaded <code>6 or more</code> tails in R:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Check whether Lindero&#39;s real hourly counts still look Poisson</span></span>
-<span class="cl">lindero_hours <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">2</span>,<span class="m">3</span>,<span class="m">4</span>,<span class="m">3</span>,<span class="m">5</span>,<span class="m">4</span>,<span class="m">3</span>,<span class="m">9</span>,<span class="m">10</span>,<span class="m">8</span>,<span class="m">6</span>,<span class="m">4</span>,<span class="m">3</span>,<span class="m">2</span>,<span class="m">3</span>,<span class="m">4</span>,<span class="m">5</span>,<span class="m">9</span>,<span class="m">10</span>,<span class="m">8</span>,<span class="m">4</span>,<span class="m">3</span>,<span class="m">2</span>,<span class="m">3</span>)</span>
-<span class="cl">sample_mean <span class="o">&lt;-</span> <span class="nf">mean</span>(lindero_hours)</span>
-<span class="cl">sample_mean</span>
-<span class="cl"><span class="c1">#&gt; [1] 4.875</span></span>
-<span class="cl"></span>
-<span class="cl">sample_var <span class="o">&lt;-</span> <span class="nf">var</span>(lindero_hours)</span>
-<span class="cl">sample_var</span>
-<span class="cl"><span class="c1">#&gt; [1] 6.983696</span></span></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare the chance of 6 or more events when both distributions share mean 3</span></span>
+<span class="cl">b_tail <span class="o">&lt;-</span> <span class="nf">pbinom</span>(<span class="m">5</span>, size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.25</span>, lower.tail <span class="o">=</span> <span class="kc">FALSE</span>)</span>
+<span class="cl">p_tail <span class="o">&lt;-</span> <span class="nf">ppois</span>(<span class="m">5</span>, lambda <span class="o">=</span> <span class="m">3</span>, lower.tail <span class="o">=</span> <span class="kc">FALSE</span>)</span>
+<span class="cl"><span class="nf">c</span>(binomial <span class="o">=</span> <span class="nf">round</span>(b_tail, <span class="m">4</span>), poisson <span class="o">=</span> <span class="nf">round</span>(p_tail, <span class="m">4</span>), ratio <span class="o">=</span> <span class="nf">round</span>(p_tail <span class="o">/</span> b_tail, <span class="m">2</span>))</span>
+<span class="cl"><span class="c1">#&gt; binomial  poisson    ratio </span></span>
+<span class="cl"><span class="c1">#&gt;   0.0544   0.0839   1.5400 </span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -1209,93 +1019,152 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>The sample mean of 4.875 emails per hour sits near the lambda = 4 rate used earlier, yet the sample variance is 6.98. Under a steady Poisson rate, the variance matches the mean, so you would expect the sample variance to sit near 4.875 rather than climbing well above it.</p>
-
-<p>Divide the variance by the mean to measure how much wider the spread is.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Express the variance as a multiple of the mean</span></span>
-<span class="cl">dispersion_ratio <span class="o">&lt;-</span> <span class="nf">round</span>(sample_var <span class="o">/</span> sample_mean, <span class="m">2</span>)</span>
-<span class="cl">dispersion_ratio</span>
-<span class="cl"><span class="c1">#&gt; [1] 1.43</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The variance is 1.43 times the mean. When observed counts show more spread than their mean, that pattern is called overdispersion. In Lindero's 24-hour log, quiet mornings mix with busy bursts of complaints, so the arrival rate is not constant across the day.</p>
-
-<p>Use equidispersion as a diagnostic check: always compare the sample variance to the sample mean before relying on a Poisson model.</p>
-
-<p>Explore the same pattern on a simulated support inbox below.</p>
-<div class="lesson-widget" data-widget-type="count-dist" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>On the Poisson tab, the grey bars show the simulated inbox counts and the orange line shows what a Poisson model with the same mean predicts. Because the data is overdispersed, the bars sit higher at zero and stretch farther into the right tail than the orange Poisson curve expects.</p>
+<p>Same mean of <code>3</code>, yet a surge of <code>6 or more</code> happens <code>8.4%</code> of the time under Poisson versus <code>5.4%</code> under Binomial: <strong>1.54 times</strong> as likely when there is no cap at <code>12</code>. Picking the right counting family matters most in the extremes.</p>
 </section>
 
 <section class="lesson-step" data-step="11" data-step-type="quiz" data-gate="1">
-<h2>Practice: pick the distribution, then its variance</h2>
+<h2>Match the R Function to the Question</h2>
 
-<p>Lindero opens a 30-minute daily live-chat window. Each day, exactly 40 chats come through that window, and Lindero logs how many get escalated to a manager, each escalating independently with probability 0.05. Which distribution does that daily escalation count follow, and does its variance have to equal its mean?</p>
-<section class="exercise" data-exercise-id="Counting-Outcomes-Binomial-and-Poisson-step11" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">This is a binomial: 40 is fixed before the window opens, and each of those 40 chats escalates independently with the same 0.05 probability. Its mean is <code>40 * 0.05</code> = 2 and its variance is <code>40 * 0.05 * 0.95</code> = 1.9, and those two do not have to match.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">This is a Poisson, because an escalation is rare: with only a 0.05 chance per chat, most days will see very few, which is exactly the shape a Poisson produces.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Whichever distribution this is, its variance has to equal its mean of 2, the way the Poisson's equidispersion worked out earlier.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. Because n = 40 is fixed, p = 0.05 is constant, and each chat escalates independently, the count follows Binomial(40, 0.05). Its mean is <code>40 * 0.05</code> = 2 and its variance is <code>40 * 0.05 * 0.95</code> = 1.9, which do not have to match.</div><div class="lesson-qfb lesson-qfb-no">Neither of those fits. A small probability per chat does not turn a fixed-n count into a Poisson: with n = 40 fixed before the window opens and constant p = 0.05, the exact distribution is Binomial(40, 0.05), even though Poisson(2) approximates it closely. Its exact variance is <code>40 * 0.05 * 0.95</code> = 1.9, not its mean <code>40 * 0.05</code> = 2. Equidispersion applies to the Poisson, not to every count distribution.</div></div>
+<p>Pair each R expression on the left with the exact bakery question it answers on the right.</p>
+<section class="exercise" data-exercise-id="Counting-Outcomes-Binomial-and-Poisson-step11" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each R call to its plain-English probability:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> <code>dbinom</code> and <code>pbinom</code> belong to the fixed <code>12</code> pre-orders; <code>dpois</code> and <code>ppois</code> belong to the hourly calls.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> <code>ppois(2, lambda = 3, lower.tail = FALSE)</code> means strictly more than <code>2</code>, which starts at <code>3</code>.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>dbinom(2, 12, 0.25)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>pbinom(2, 12, 0.25)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>dpois(2, lambda = 3)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>ppois(2, lambda = 3, lower.tail = FALSE)</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Exactly 2 of 12 pre-orders are no-shows</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>At most 2 of 12 pre-orders are no-shows</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Exactly 2 catering calls arrive in an hour</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>3 or more catering calls arrive in an hour</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Every match is right. Prefix d gives one exact count, p gives at most q, and lower.tail = FALSE flips to strictly above q.</div><div class="lesson-qfb lesson-qfb-no">Look at the prefix (d for exact, p for cumulative) and whether the tail is upper (lower.tail = FALSE means strictly greater than 2, so 3 or more).</div></div>
 </section>
 </section>
 
 <section class="lesson-step" data-step="12" data-step-type="tryit" data-gate="1">
-<h2>Your turn: the chance of at least one email</h2>
+<h2>Compute an Upper-Tail Probability in R</h2>
 
-<p>Lindero's inbox still averages lambda = 4 emails an hour. What is the probability that at least one email arrives in a given hour?</p>
+<p>On a busy holiday Saturday afternoon, catering calls jump to an average of <code>lambda = 5</code> per hour. Your staff can comfortably handle <code>7</code> calls an hour.</p>
 
-<p>Every hour either receives zero emails or receives at least one, so those two possibilities add up to 1. Subtract the zero-email probability <code>dpois(0, lambda)</code> from 1 to get the answer.</p>
+<p>Using <code>ppois()</code>, compute the probability of getting <strong>8 or more</strong> catering calls (<code>P(X &gt;= 8)</code>).</p>
 <section class="exercise" data-exercise-id="Counting-Outcomes-Binomial-and-Poisson-step12" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-tryit" data-check-regex="(?:^|[^0-9.])1\s*-\s*dpois[(]\s*0\s*,\s*(lambda|4)\s*[)](?:\s*[,)\n#]|\s*$)"><textarea class="lesson-tryit-input" spellcheck="false"># lambda is still 4, Lindero's inbox average emails per hour.
-# Write the chance of at least one email: 1 minus the chance of
-# zero emails, using dpois(0, lambda).
-# One line. Press Check when you have it.</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: about 0.9817. With an average of 4 emails per hour, a zero-email hour is rare, so getting at least one email is almost certain.</span><span class="lesson-tryit-fb lesson-tryit-no">Subtract the zero-email probability from 1: <code>1 - dpois(0, lambda)</code>.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># At least one email arrives whenever &quot;zero emails&quot; does not happen
-p_at_least_one &lt;- round(1 - dpois(0, lambda), 4)
-p_at_least_one
-#&gt; [1] 0.9817</code></pre></details></div>
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![ \t]*&gt;[ \t])(?![\s\S]*\n[ \t]*&gt;[ \t])(?:[ \t]*(?:#[^\n]*)?\n)*[ \t]*(?=[A-Za-z.1])(?:([A-Za-z.][A-Za-z0-9_.]*)[ \t]*(?:&lt;-|=)[ \t]*)?(?:(?:round[(]\s*(?:(?:x\s*=\s*)?(?:ppois[(]\s*(?:(?:q\s*=\s*)?(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])\s*,\s*(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.])|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*lambda\s*=\s*5(?:[.]0+)?(?![0-9.]))|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*(?:q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.])|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.]))|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*(?:q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*lambda\s*=\s*5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])))(?:\s*,\s*(?:log[.]p\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]|1(?:[.]0+)?\s*-\s*(?:ppois[(]\s*(?:(?:q\s*=\s*)?(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.]))(?:\s*,\s*(?:(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:TRUE|T)(?![A-Za-z0-9_.])(?:\s*,\s*(?:log[.]p\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?|log[.]p\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])))?\s*[)]|sum[(]\s*dpois[(]\s*(?:(?:x\s*=\s*)?0(?:[.]0+)?[ \t]*:[ \t]*7(?:[.]0+)?(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*0(?:[.]0+)?[ \t]*:[ \t]*7(?:[.]0+)?(?![0-9.]))(?:\s*,\s*(?:log\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]\s*[)])|sum[(]\s*dpois[(]\s*(?:(?:x\s*=\s*)?8(?:[.]0+)?[ \t]*:[ \t]*(?:[3-9][0-9]|[1-9][0-9]{2,})(?:[.]0+)?(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*8(?:[.]0+)?[ \t]*:[ \t]*(?:[3-9][0-9]|[1-9][0-9]{2,})(?:[.]0+)?(?![0-9.]))(?:\s*,\s*(?:log\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]\s*[)])\s*,\s*(?:digits\s*=\s*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])|digits\s*=\s*(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*(?:ppois[(]\s*(?:(?:q\s*=\s*)?(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])\s*,\s*(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.])|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*lambda\s*=\s*5(?:[.]0+)?(?![0-9.]))|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*(?:q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.])|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.]))|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*(?:q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*lambda\s*=\s*5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])))(?:\s*,\s*(?:log[.]p\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]|1(?:[.]0+)?\s*-\s*(?:ppois[(]\s*(?:(?:q\s*=\s*)?(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.]))(?:\s*,\s*(?:(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:TRUE|T)(?![A-Za-z0-9_.])(?:\s*,\s*(?:log[.]p\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?|log[.]p\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])))?\s*[)]|sum[(]\s*dpois[(]\s*(?:(?:x\s*=\s*)?0(?:[.]0+)?[ \t]*:[ \t]*7(?:[.]0+)?(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*0(?:[.]0+)?[ \t]*:[ \t]*7(?:[.]0+)?(?![0-9.]))(?:\s*,\s*(?:log\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]\s*[)])|sum[(]\s*dpois[(]\s*(?:(?:x\s*=\s*)?8(?:[.]0+)?[ \t]*:[ \t]*(?:[3-9][0-9]|[1-9][0-9]{2,})(?:[.]0+)?(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*8(?:[.]0+)?[ \t]*:[ \t]*(?:[3-9][0-9]|[1-9][0-9]{2,})(?:[.]0+)?(?![0-9.]))(?:\s*,\s*(?:log\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]\s*[)]))\s*[)]|(?:ppois[(]\s*(?:(?:q\s*=\s*)?(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])\s*,\s*(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.])|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*lambda\s*=\s*5(?:[.]0+)?(?![0-9.]))|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*(?:q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.])|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.]))|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*(?:q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*lambda\s*=\s*5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])))(?:\s*,\s*(?:log[.]p\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]|1(?:[.]0+)?\s*-\s*(?:ppois[(]\s*(?:(?:q\s*=\s*)?(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.]))(?:\s*,\s*(?:(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:TRUE|T)(?![A-Za-z0-9_.])(?:\s*,\s*(?:log[.]p\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?|log[.]p\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])))?\s*[)]|sum[(]\s*dpois[(]\s*(?:(?:x\s*=\s*)?0(?:[.]0+)?[ \t]*:[ \t]*7(?:[.]0+)?(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*0(?:[.]0+)?[ \t]*:[ \t]*7(?:[.]0+)?(?![0-9.]))(?:\s*,\s*(?:log\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]\s*[)])|sum[(]\s*dpois[(]\s*(?:(?:x\s*=\s*)?8(?:[.]0+)?[ \t]*:[ \t]*(?:[3-9][0-9]|[1-9][0-9]{2,})(?:[.]0+)?(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*8(?:[.]0+)?[ \t]*:[ \t]*(?:[3-9][0-9]|[1-9][0-9]{2,})(?:[.]0+)?(?![0-9.]))(?:\s*,\s*(?:log\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]\s*[)])(?:\s*[|]&gt;\s*round[(]\s*(?:digits\s*=\s*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])\s*[)])?)(?:\s*[|]&gt;\s*print[(]\s*[)])?|print[(]\s*(?:x\s*=\s*)?(?:round[(]\s*(?:(?:x\s*=\s*)?(?:ppois[(]\s*(?:(?:q\s*=\s*)?(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])\s*,\s*(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.])|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*lambda\s*=\s*5(?:[.]0+)?(?![0-9.]))|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*(?:q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.])|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.]))|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*(?:q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*lambda\s*=\s*5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])))(?:\s*,\s*(?:log[.]p\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]|1(?:[.]0+)?\s*-\s*(?:ppois[(]\s*(?:(?:q\s*=\s*)?(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.]))(?:\s*,\s*(?:(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:TRUE|T)(?![A-Za-z0-9_.])(?:\s*,\s*(?:log[.]p\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?|log[.]p\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])))?\s*[)]|sum[(]\s*dpois[(]\s*(?:(?:x\s*=\s*)?0(?:[.]0+)?[ \t]*:[ \t]*7(?:[.]0+)?(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*0(?:[.]0+)?[ \t]*:[ \t]*7(?:[.]0+)?(?![0-9.]))(?:\s*,\s*(?:log\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]\s*[)])|sum[(]\s*dpois[(]\s*(?:(?:x\s*=\s*)?8(?:[.]0+)?[ \t]*:[ \t]*(?:[3-9][0-9]|[1-9][0-9]{2,})(?:[.]0+)?(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*8(?:[.]0+)?[ \t]*:[ \t]*(?:[3-9][0-9]|[1-9][0-9]{2,})(?:[.]0+)?(?![0-9.]))(?:\s*,\s*(?:log\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]\s*[)])\s*,\s*(?:digits\s*=\s*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])|digits\s*=\s*(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*(?:ppois[(]\s*(?:(?:q\s*=\s*)?(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])\s*,\s*(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.])|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*lambda\s*=\s*5(?:[.]0+)?(?![0-9.]))|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*(?:q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.])|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.]))|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*(?:q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*lambda\s*=\s*5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])))(?:\s*,\s*(?:log[.]p\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]|1(?:[.]0+)?\s*-\s*(?:ppois[(]\s*(?:(?:q\s*=\s*)?(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.]))(?:\s*,\s*(?:(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:TRUE|T)(?![A-Za-z0-9_.])(?:\s*,\s*(?:log[.]p\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?|log[.]p\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])))?\s*[)]|sum[(]\s*dpois[(]\s*(?:(?:x\s*=\s*)?0(?:[.]0+)?[ \t]*:[ \t]*7(?:[.]0+)?(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*0(?:[.]0+)?[ \t]*:[ \t]*7(?:[.]0+)?(?![0-9.]))(?:\s*,\s*(?:log\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]\s*[)])|sum[(]\s*dpois[(]\s*(?:(?:x\s*=\s*)?8(?:[.]0+)?[ \t]*:[ \t]*(?:[3-9][0-9]|[1-9][0-9]{2,})(?:[.]0+)?(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*8(?:[.]0+)?[ \t]*:[ \t]*(?:[3-9][0-9]|[1-9][0-9]{2,})(?:[.]0+)?(?![0-9.]))(?:\s*,\s*(?:log\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]\s*[)]))\s*[)]|(?:ppois[(]\s*(?:(?:q\s*=\s*)?(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])\s*,\s*(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.])|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*lambda\s*=\s*5(?:[.]0+)?(?![0-9.]))|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*(?:q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.])|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.]))|lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])\s*,\s*(?:q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*lambda\s*=\s*5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])))(?:\s*,\s*(?:log[.]p\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]|1(?:[.]0+)?\s*-\s*(?:ppois[(]\s*(?:(?:q\s*=\s*)?(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*q\s*=\s*(?:7(?:[.]0+)?|8[ \t]*-[ \t]*1)(?![0-9.]))(?:\s*,\s*(?:(?:lower[.]t(?:a(?:i(?:l)?)?)?\s*=\s*)?(?:TRUE|T)(?![A-Za-z0-9_.])(?:\s*,\s*(?:log[.]p\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?|log[.]p\s*=\s*(?:FALSE|F)(?![A-Za-z0-9_.])))?\s*[)]|sum[(]\s*dpois[(]\s*(?:(?:x\s*=\s*)?0(?:[.]0+)?[ \t]*:[ \t]*7(?:[.]0+)?(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*0(?:[.]0+)?[ \t]*:[ \t]*7(?:[.]0+)?(?![0-9.]))(?:\s*,\s*(?:log\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]\s*[)])|sum[(]\s*dpois[(]\s*(?:(?:x\s*=\s*)?8(?:[.]0+)?[ \t]*:[ \t]*(?:[3-9][0-9]|[1-9][0-9]{2,})(?:[.]0+)?(?![0-9.])\s*,\s*(?:lambda\s*=\s*)?5(?:[.]0+)?(?![0-9.])|lambda\s*=\s*5(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*8(?:[.]0+)?[ \t]*:[ \t]*(?:[3-9][0-9]|[1-9][0-9]{2,})(?:[.]0+)?(?![0-9.]))(?:\s*,\s*(?:log\s*=\s*)?(?:FALSE|F)(?![A-Za-z0-9_.]))?\s*[)]\s*[)])(?:\s*[|]&gt;\s*round[(]\s*(?:digits\s*=\s*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])\s*[)])?)\s*[)])(?:(?:[ \t]*;[ \t]*|[ \t]*(?:#[^\n]*)?\n(?:[ \t]*(?:#[^\n]*)?\n)*[ \t]*)(?:(?=[A-Za-z.])\1(?![A-Za-z0-9_.])(?:\s*[|]&gt;\s*round[(]\s*(?:digits\s*=\s*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])\s*[)])?(?:\s*[|]&gt;\s*print[(]\s*[)])?|print[(]\s*(?:x\s*=\s*)?(?=[A-Za-z.])\1(?![A-Za-z0-9_.])(?:\s*[|]&gt;\s*round[(]\s*(?:digits\s*=\s*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])\s*[)])?\s*[)]|round[(]\s*(?:(?:x\s*=\s*)?(?=[A-Za-z.])\1(?![A-Za-z0-9_.])\s*,\s*(?:digits\s*=\s*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])|digits\s*=\s*(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])\s*,\s*x\s*=\s*(?=[A-Za-z.])\1(?![A-Za-z0-9_.]))\s*[)](?:\s*[|]&gt;\s*print[(]\s*[)])?))?[ \t]*(?:#[^\n]*)?(?:\n[ \t]*(?:#[^\n]*)?)*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Whole-number counts mean "8 or more" is identical to "strictly greater than 7".</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Either pass <code>lower.tail = FALSE</code> to <code>ppois(7, 5, ...)</code> or compute <code>1 - ppois(7, 5)</code>.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute the probability of 8 or more calls when lambda = 5
+</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right on: because counts are whole numbers, 8 or more means strictly greater than 7, giving 0.1334 (13.3%).</span><span class="lesson-tryit-fb lesson-tryit-no">Use ppois() with lambda = 5 and the strict greater-than cutoff q = 7 (with lower.tail = FALSE, or 1 - ppois(7, 5)).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Exact probability of 8 or more catering calls when lambda = 5
+ppois(7, lambda = 5, lower.tail = FALSE)
+#&gt; [1] 0.1333717</code></pre></details></div>
 </section>
-<p>About 98.2% of hours bring at least one email, matching the 0.0183 chance of a zero-email hour.</p>
 </section>
 
 <section class="lesson-step" data-step="13" data-step-type="concept">
+<h2>When Real Counts Refuse to Match the Mean</h2>
+
+<p>A pure Poisson model assumes every hour shares the exact same arrival rate, so variance stays tied to the mean. Real bakery records are rarely that calm.</p>
+
+<p>Suppose half your hours are rainy and quiet (<code>lambda = 0.5</code>) and half hit an office-party rush (<code>lambda = 5.5</code>), so their combined average is still <code>(0.5 + 5.5) / 2 = 3</code>.</p>
+
+<p>Below, <code>set.seed(2026)</code> locks the random draw so your output matches ours, and <code>rpois()</code> draws random Poisson counts:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare 400 steady Poisson(3) hours against 400 mixed hours (200 quiet + 200 rush)</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">2026</span>)</span>
+<span class="cl">steady <span class="o">&lt;-</span> <span class="nf">rpois</span>(<span class="m">400</span>, lambda <span class="o">=</span> <span class="m">3</span>)</span>
+<span class="cl">mixed <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="nf">rpois</span>(<span class="m">200</span>, lambda <span class="o">=</span> <span class="m">0.5</span>), <span class="nf">rpois</span>(<span class="m">200</span>, lambda <span class="o">=</span> <span class="m">5.5</span>))</span>
+<span class="cl"><span class="nf">data.frame</span>(</span>
+<span class="cl">  schedule <span class="o">=</span> <span class="nf">c</span>(<span class="s">&quot;steady&quot;</span>, <span class="s">&quot;mixed&quot;</span>),</span>
+<span class="cl">  mean <span class="o">=</span> <span class="nf">round</span>(<span class="nf">c</span>(<span class="nf">mean</span>(steady), <span class="nf">mean</span>(mixed)), <span class="m">2</span>),</span>
+<span class="cl">  variance <span class="o">=</span> <span class="nf">round</span>(<span class="nf">c</span>(<span class="nf">var</span>(steady), <span class="nf">var</span>(mixed)), <span class="m">2</span>),</span>
+<span class="cl">  ratio <span class="o">=</span> <span class="nf">round</span>(<span class="nf">c</span>(<span class="nf">var</span>(steady) <span class="o">/</span> <span class="nf">mean</span>(steady), <span class="nf">var</span>(mixed) <span class="o">/</span> <span class="nf">mean</span>(mixed)), <span class="m">2</span>)</span>
+<span class="cl">)</span>
+<span class="cl"><span class="c1">#&gt;   schedule mean variance ratio</span></span>
+<span class="cl"><span class="c1">#&gt; 1   steady 2.89     2.85  0.99</span></span>
+<span class="cl"><span class="c1">#&gt; 2    mixed 2.90     9.08  3.13</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Both schedules average about <code>2.9</code> calls an hour, yet <code>steady</code> sits at a variance-to-mean ratio of <code>0.99</code> (right near <code>1.0</code>) while <code>mixed</code> leaps to <code>3.13</code> (more than <code>3x</code>).</p>
+
+<p>When a count column's variance runs noticeably higher than its mean, you have <strong>overdispersion</strong>. Hidden shifts between quiet and rush hours widen the spread far beyond what a single-rate Poisson allows.</p>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="concept">
+<h2>What Overdispersion Does to Zeros and Spikes</h2>
+
+<p>How does that <code>3x</code> variance jump change quiet zero-call hours and <code>8+</code> rush spikes?</p>
+
+<img src="www/lesson-diagrams/Counting-Outcomes-Binomial-and-Poisson/overdispersed-calls.svg" alt="Bar chart of 400 mixed bakery call hours overlaid with a Poisson curve sharing the same mean of 2.905, highlighting far more zeros and 8-or-more spikes than Poisson predicts" class="lesson-diagram">
+
+<p>Notice the plain Poisson curve fails at both ends at once: it sits far below the tall <code>0</code> bar and drops too quickly across <code>8</code> and <code>9+</code>.</p>
+
+<p>In R, logical tests turn <code>TRUE</code> into <code>1</code> and <code>FALSE</code> into <code>0</code>, so <code>mean(mixed == 0)</code> gives the share of empty hours and <code>mean(mixed &gt;= 8)</code> gives the share of <code>8+</code> rush hours.</p>
+
+<p>Compare <code>mixed</code> directly against a plain Poisson using <code>mean(mixed)</code> (<code>2.905</code> exact, displayed as <code>2.90</code> under R's 2-decimal rounding on the previous slide):</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare mixed hours against a plain Poisson sharing the exact same mean (2.905)</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">2026</span>)</span>
+<span class="cl">steady <span class="o">&lt;-</span> <span class="nf">rpois</span>(<span class="m">400</span>, lambda <span class="o">=</span> <span class="m">3</span>) <span class="c1"># re-run so &#39;mixed&#39; gets the exact same random draw as the previous slide</span></span>
+<span class="cl">mixed <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="nf">rpois</span>(<span class="m">200</span>, lambda <span class="o">=</span> <span class="m">0.5</span>), <span class="nf">rpois</span>(<span class="m">200</span>, lambda <span class="o">=</span> <span class="m">5.5</span>))</span>
+<span class="cl"><span class="nf">c</span>(</span>
+<span class="cl">  mixed_mean <span class="o">=</span> <span class="nf">round</span>(<span class="nf">mean</span>(mixed), <span class="m">3</span>),</span>
+<span class="cl">  mixed_zero <span class="o">=</span> <span class="nf">round</span>(<span class="nf">mean</span>(mixed <span class="o">==</span> <span class="m">0</span>), <span class="m">4</span>),</span>
+<span class="cl">  pois_zero <span class="o">=</span> <span class="nf">round</span>(<span class="nf">dpois</span>(<span class="m">0</span>, <span class="nf">mean</span>(mixed)), <span class="m">4</span>),</span>
+<span class="cl">  mixed_8plus <span class="o">=</span> <span class="nf">round</span>(<span class="nf">mean</span>(mixed <span class="o">&gt;=</span> <span class="m">8</span>), <span class="m">4</span>),</span>
+<span class="cl">  pois_8plus <span class="o">=</span> <span class="nf">round</span>(<span class="nf">ppois</span>(<span class="m">7</span>, <span class="nf">mean</span>(mixed), lower.tail <span class="o">=</span> <span class="kc">FALSE</span>), <span class="m">4</span>)</span>
+<span class="cl">)</span>
+<span class="cl"><span class="c1">#&gt;  mixed_mean  mixed_zero   pois_zero mixed_8plus  pois_8plus </span></span>
+<span class="cl"><span class="c1">#&gt;      2.9050      0.3200      0.0547      0.0925      0.0100 </span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>A plain Poisson fitted to <code>2.905</code> expects just <code>5.5%</code> empty hours instead of <code>32.0%</code>, and only <code>1.0%</code> rush hours of <code>8+</code> instead of <code>9.25%</code>. When variance beats the mean, stop trusting plain Poisson tail probabilities and flag the data as overdispersed.</p>
+</section>
+
+<section class="lesson-step" data-step="15" data-step-type="quiz" data-gate="1">
+<h2>Quick Overdispersion Check</h2>
+
+<p>Fill in the three blanks to lock in the diagnostic check you should run on any real count column.</p>
+<section class="exercise" data-exercise-id="Counting-Outcomes-Binomial-and-Poisson-step15" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Equidispersion means variance equals the mean; overdispersion means variance runs larger than the mean.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Remember the mixed shop had <code>9.25%</code> rush hours of <code>8+</code>, while a plain Poisson expected only <code>1.0%</code>.</div></div></div><div class="lesson-fill-sent">A Poisson model locks variance equal to the <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="mean">___</button>. When real counts swing between quiet and rush hours, their variance climbs above the mean, a pattern called <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="overdispersion">___</button>. A plain Poisson then <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="understates">___</button> the chance of extreme spikes.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="mean">mean</button><button type="button" class="lesson-chip" data-chip="1" data-val="ceiling">ceiling</button><button type="button" class="lesson-chip" data-chip="2" data-val="overdispersion">overdispersion</button><button type="button" class="lesson-chip" data-chip="3" data-val="equidispersion">equidispersion</button><button type="button" class="lesson-chip" data-chip="4" data-val="understates">understates</button><button type="button" class="lesson-chip" data-chip="5" data-val="overstates">overstates</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right. Hidden rate swings push variance above the mean, leaving too little probability in both the zero bar and the upper tail.</div><div class="lesson-qfb lesson-qfb-no">Check the three slots: what does Poisson force variance to equal, what is variance above the mean called, and does a plain Poisson understate or overstate extremes?</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="16" data-step-type="concept">
 <h2>References</h2>
 
 <ul>
 
-<li><a href="https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036">Casella, G. and Berger, R., <em>Statistical Inference</em> (2nd ed., Chapman and Hall/CRC), Chapter 3, Common Families of Distributions, covering the binomial and Poisson</a></li>
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Binomial.html">R Documentation: The Binomial Distribution</a> - Reference for dbinom, pbinom, qbinom, and rbinom in base R.</li>
 
-<li><a href="https://www.pearson.com/en-us/subject-catalog/p/first-course-in-probability-a/P200000006334">Ross, S., <em>A First Course in Probability</em> (10th ed., Pearson)</a> - the Poisson distribution derived as a limit of the binomial.</li>
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Poisson.html">R Documentation: The Poisson Distribution</a> - Reference for dpois, ppois, qpois, and rpois in base R.</li>
 
-<li><a href="https://doi.org/10.1007/978-0-387-21736-9">Wasserman, L., <em>All of Statistics</em> (Springer), Chapter 2, Random Variables</a> - the standard discrete distributions and their moments.</li>
+<li><a href="https://online.stat.psu.edu/stat414/lesson/10">Penn State STAT 414, Lesson 10: Binomial Distribution</a> - Fixed-trial assumptions, mean, and variance derivations.</li>
 
-<li><a href="https://search.r-project.org/CRAN/refmans/stats/html/Binomial.html">R documentation for the binomial family</a> - R Core Team, the <code>dbinom()</code> reference page, which links onward to the matching <code>dpois()</code> page for the Poisson family.</li>
-
-<li><a href="https://www.cambridge.org/core/books/regression-analysis-of-count-data/2AB83B406C5798030F7C91ECC99B1BE4">Cameron, A.C. and Trivedi, P.K., <em>Regression Analysis of Count Data</em> (2nd ed., Cambridge University Press), Chapter 2</a> - overdispersion and the variance-to-mean ratio in real count data.</li>
+<li><a href="https://online.stat.psu.edu/stat414/lesson/12">Penn State STAT 414, Lesson 12: Poisson Distribution</a> - Arrival-rate setup, mean-equals-variance property, and tail calculations.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="14" data-step-type="complete">
-<h2>Reading a count before you model it</h2>
+<section class="lesson-step" data-step="17" data-step-type="complete">
+<h2>You Can Model Counts and Spot When Poisson Falls Short</h2>
 
-<p>Look back at Lindero's two counters.</p>
+<p>You can now tell a fixed-trial Binomial problem from an open-ended Poisson arrival count, and compute exact and upper-tail probabilities in R without falling for the <code>lower.tail = FALSE</code> off-by-one trap.</p>
 
-<p>Checkout gave you a binomial count: a fixed n, a constant p, and two separate formulas, <code>n * p</code> for the mean and <code>n * p * (1 - p)</code> for the variance, which do not have to match. The support inbox gave you a Poisson count: no fixed ceiling, with one parameter lambda serving as both the mean and the variance, a property called equidispersion. Splitting an hour into 3600 one-second slots showed that the Poisson is the large-n, small-p limit of the binomial as <code>n * p</code> settles on a steady rate.</p>
-
-<p>Use two checks before you model any count. First, ask whether the process has a fixed number of trials n with constant p (binomial) or an open-ended count arriving at a steady rate (Poisson). Second, when you suspect a Poisson count, compare the sample variance to the sample mean instead of assuming equidispersion, just as Lindero's 24-hour log showed overdispersion with a variance of 6.98 against a mean of 4.875.</p>
-
-<p>Once you know which count you have, <code>dbinom()</code> or <code>dpois()</code> gives you the exact probability for any single value in one line of R.</p>
+<p>Whenever you inspect real count data, compare <code>var(x)</code> to <code>mean(x)</code> before trusting a plain Poisson tail probability. Next, you will see what happens when you average repeated draws from whole-number counts like these.</p>
 </section>
 
 
