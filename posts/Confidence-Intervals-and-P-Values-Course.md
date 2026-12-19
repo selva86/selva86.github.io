@@ -1,7 +1,7 @@
 ---
 title: "Confidence Intervals and P-Values in R: An Interactive Course"
 slug: "Confidence-Intervals-and-P-Values-Course"
-description: "Learn statistical inference in R across six interactive lessons: what a confidence interval promises, what a p-value is and is not, permutation tests, measuring interval coverage, robust and clustered standard errors, and reporting uncertainty honestly."
+description: "Learn statistical inference in R across seven interactive lessons: what a confidence interval promises, what a p-value is and is not, permutation tests, measuring interval coverage, robust standard errors for unequal variance, cluster-robust standard errors, and reporting uncertainty honestly."
 keywords: "confidence interval in R, p-value in R, interval coverage simulation, permutation test in R, simulation based inference, robust standard errors in R, cluster robust standard errors, heteroskedasticity, reporting statistical results, misinterpreting p-values"
 mathjax: true
 webr: false
@@ -15,7 +15,7 @@ sidebar_order: "34"
 
 # Confidence Intervals and P-Values in R: A Hands-On Interactive Course
 
-<p class="lead">Two numbers carry almost every quantitative claim ever published, and both are routinely described in ways their own definitions do not support. This six-lesson interactive course rebuilds the confidence interval and the p-value from the ground up, so that what each one promises becomes a thing you can count rather than a phrase you repeat.</p>
+<p class="lead">Two numbers carry almost every quantitative claim ever published, and both are routinely described in ways their own definitions do not support. This seven-lesson interactive course rebuilds the confidence interval and the p-value from the ground up, so that what each one promises becomes a thing you can count rather than a phrase you repeat.</p>
 
 The previous course produced estimates and standard errors. This one is about what you are entitled to say once you have them. You will draw sixty intervals from sixty samples and count how many contain the truth, simulate a null distribution before the word p-value is used, shuffle group labels to get a p-value where no formula exists, and measure the real coverage of interval recipes whose labels claim 95%.
 
@@ -49,17 +49,23 @@ Coverage as something you measure rather than assume. Build an interval recipe, 
 
 [Start Lesson 4: Interval Coverage and Calibration](Checking-That-Your-Intervals-Actually-Cover.html)
 
-### Lesson 5: Robust and Cluster-Robust Standard Errors
+### Lesson 5: Robust Standard Errors for Unequal Variance
 
-When the default standard error is wrong, and what to do about it. Three cases, each simulated so the damage is measured rather than asserted: unequal variance, where robust standard errors fix it; clustered data, where they do not and a cluster-robust estimator is needed; and the small-cluster case, where even that is optimistic. The decision rule at the end is short, and it is earned by the simulations above it instead of handed down as advice.
+When residual spread fans out with the predictor, ordinary regression keeps the slope unbiased, but its default pooled standard error can fail badly. See why unequal variance breaks the default uncertainty bar, build Huber-White HC0 and HC3 sandwich standard errors from scratch in base R, and verify by simulation that HC3 restores 95% coverage.
 
-[Start Lesson 5: Robust and Cluster-Robust Standard Errors](Standard-Errors-You-Can-Trust.html)
+[Start Lesson 5: Robust Standard Errors for Unequal Variance](Standard-Errors-You-Can-Trust.html)
 
-### Lesson 6: Reporting Estimates and Uncertainty
+### Lesson 6: Cluster-Robust Standard Errors
 
-The write-up. One result reported four ways, from a bare claim of significance to an estimate with an interval and a stated assumption, and the demonstration that all four describe the same analysis. Which numbers belong in a sentence, how to phrase an interval so a careful reader cannot misread it, what to say about a result that did not reach significance without pretending it did or pretending it is nothing, and the sentence to write when the assumption behind your interval is one you could not check.
+When observations sit inside groups that share unobserved shocks, intraclass correlation shrinks your effective sample size and breaks both ordinary and row-level robust standard errors. Measure the design effect, sum residuals within each cluster before squaring to build base-R cluster-robust standard errors, and see why cluster count sets your true precision.
 
-[Start Lesson 6: Reporting Estimates and Uncertainty](Reporting-Uncertainty-Without-Overclaiming.html)
+[Start Lesson 6: Cluster-Robust Standard Errors](Cluster-Robust-Standard-Errors.html)
+
+### Lesson 7: Reporting Estimates and Uncertainty
+
+The write-up. One result reported four ways, from a bare claim of significance to an estimate with an interval, effect size, and meaningful threshold, showing how all four describe the same analysis. Which numbers belong in a sentence, how to separate statistical significance from practical importance, and what to say about a non-significant result without overclaiming.
+
+[Start Lesson 7: Reporting Estimates and Uncertainty](Reporting-Uncertainty-Without-Overclaiming.html)
 
 ## Who this is for
 
