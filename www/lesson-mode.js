@@ -1384,7 +1384,8 @@
         n.textContent = cpn
           ? 'Everything you finished stays on your profile. Your 23% code ' + cpn.code + ' works until ' + new Date(cpn.expires_at * 1000).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }) + '.'
           : 'Everything you finished stays on your profile, and every section still starts with a free lesson.';
-        if (h && h.parentNode) h.parentNode.insertBefore(n, h.nextSibling);
+        var anchor = g.querySelector('.lm-gate-headrow') || h;
+        if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(n, anchor.nextSibling);
       }
     }
 
@@ -1537,47 +1538,36 @@
       if (!g) {
         var isProUser = body.classList.contains('pro');
         var isSignedIn = hasAuthToken();
-        var desc = '';
-        try {
-          var m = document.querySelector('meta[name="Description"]') || document.querySelector('meta[name="description"]');
-          desc = (m && m.getAttribute('content')) || '';
-        } catch (e) {}
-        var pos = 'Pro lesson'
-          + (ds.courseLesson && ds.courseTotal ? ' · ' + esc(ds.courseLesson) + ' of ' + esc(ds.courseTotal) : '')
-          + (total ? ' · ' + total + ' steps' : '');
-        var coverH2 = steps[0] && steps[0].querySelector('h2');
-        var lessonName = '';
-        if (coverH2) {
-          var h2Clone = coverH2.cloneNode(true);
-          h2Clone.querySelectorAll('a, .anchorjs-link, .headerlink').forEach(function (a) { a.remove(); });
-          lessonName = (h2Clone.textContent || '').replace(/^\s*#+\s*/, '').replace(/\s*#+\s*$/, '').trim();
-        }
         var nextSignin = encodeURIComponent(location.pathname + location.search);
         var heading = isProUser
-          ? 'This lesson is in a different track'
+          ? 'This lesson is in another track'
           : (passState && passState.claimed && !passState.active
-              ? 'Your 30-day Data Analyst pass has ended'
-              : (lessonName ? 'Unlock ' + esc(lessonName) : 'Unlock this Pro lesson'));
+              ? 'Your 30-day Data Analyst pass ended'
+              : 'Unlock Pro Access');
+        var chkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
         g = document.createElement('div');
         g.className = 'lm-gate';
         // tex2jax_ignore: MathJax runs on lesson pages and would otherwise
         // treat the $ signs in the price cards as inline-math delimiters.
         g.innerHTML = '<div class="lm-gate-card tex2jax_ignore">' +
           '<div class="lm-gate-body">' +
-            '<div class="lm-gate-top">' +
+            '<div class="lm-gate-headrow">' +
               '<span class="lm-gate-ic" aria-hidden="true">' +
                 '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>' +
               '</span>' +
-              '<p class="lm-gate-pos">' + pos + '</p>' +
+              '<h3>' + heading + '</h3>' +
             '</div>' +
-            '<h3>' + heading + '</h3>' +
-            (desc ? '<p class="lm-gate-desc">' + esc(desc) + '</p>' : '') +
+            '<ul class="lm-gate-facts">' +
+              '<li>' + chkSvg + '<span>600+ interactive lessons &amp; live R checks</span></li>' +
+              '<li>' + chkSvg + '<span>All career tracks &amp; verified certificates</span></li>' +
+              '<li>' + chkSvg + '<span>14-day full refund · Cancel anytime</span></li>' +
+            '</ul>' +
             '<div class="lm-gate-plans" role="radiogroup" aria-label="Choose a Pro plan">' +
               '<button type="button" class="lm-gate-plan on" data-gate-plan="allaccess" role="radio" aria-checked="true">' +
                 '<span class="lm-gp-radio" aria-hidden="true"></span>' +
                 '<span class="lm-gp-info">' +
                   '<span class="lm-gp-top"><span class="lm-gp-name">All-Access</span><span class="lm-gp-tag">Best value</span></span>' +
-                  '<span class="lm-gp-sub">Every track, interactive course &amp; certificate</span>' +
+                  '<span class="lm-gp-sub">All tracks &amp; certificates</span>' +
                 '</span>' +
                 '<span class="lm-gp-price" data-plan-price="allaccess"><b>$128</b><span>/yr</span></span>' +
               '</button>' +
@@ -1585,7 +1575,7 @@
                 '<span class="lm-gp-radio" aria-hidden="true"></span>' +
                 '<span class="lm-gp-info">' +
                   '<span class="lm-gp-top"><span class="lm-gp-name">Single Track</span></span>' +
-                  '<span class="lm-gp-sub">Full access to ' + esc(courseTitle ? 'this track' : 'one track') + '</span>' +
+                  '<span class="lm-gp-sub">One track of your choice</span>' +
                 '</span>' +
                 '<span class="lm-gp-price" data-plan-price="single"><b>$65</b><span>/yr</span></span>' +
               '</button>' +
@@ -1594,7 +1584,7 @@
               (isProUser ? 'Upgrade to All-Access &rarr;' : 'Unlock All-Access &rarr;') +
             '</button>' +
             '<p class="lm-gate-price" hidden></p>' +
-            '<p class="lm-gate-fine">14-day refund guarantee · Cancel anytime · <a href="/pricing.html">All plans</a></p>' +
+            '<p class="lm-gate-fine"><a href="/pricing.html">Compare monthly &amp; annual plans</a></p>' +
           '</div>' +
           '<div class="lm-gate-foot">' +
             '<span class="lm-gate-signin-row"' + (isSignedIn ? ' hidden' : '') + '>Have an account? <a class="lm-gate-signin" href="/signin.html?next=' + nextSignin + '">Sign in</a></span>' +
