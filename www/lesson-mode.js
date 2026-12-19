@@ -73,17 +73,20 @@
     var metaEl = content.querySelector('.lm-meta');
     var targetMinutes = parseFloat((metaEl && metaEl.getAttribute('data-target-minutes')) || '7') || 7;
     var targetSeconds = Math.round(targetMinutes * 60);
-    var state = { furthest: 0, passed: {}, solvedBlocks: {}, elapsed_s: 0, wrong: 0, hints: 0, stars: 0, feedback: null };
+    var state = { furthest: 0, passed: {}, solvedBlocks: {}, missedBlocks: {}, elapsed_s: 0, wrong: 0, hints: 0, stars: 0, xp: 0, streak: 0, feedback: null };
     try {
       var saved = JSON.parse(localStorage.getItem(RESUME_KEY));
       if (saved && typeof saved === 'object') {
         state.furthest = saved.furthest || 0;
         state.passed = saved.passed || {};
         if (saved.solvedBlocks && typeof saved.solvedBlocks === 'object') state.solvedBlocks = saved.solvedBlocks;
+        if (saved.missedBlocks && typeof saved.missedBlocks === 'object') state.missedBlocks = saved.missedBlocks;
         if (typeof saved.elapsed_s === 'number' && saved.elapsed_s >= 0) state.elapsed_s = saved.elapsed_s;
         if (typeof saved.wrong === 'number' && saved.wrong >= 0) state.wrong = saved.wrong;
         if (typeof saved.hints === 'number' && saved.hints >= 0) state.hints = saved.hints;
         if (typeof saved.stars === 'number' && saved.stars >= 0) state.stars = saved.stars;
+        if (typeof saved.xp === 'number' && saved.xp >= 0) state.xp = saved.xp;
+        if (typeof saved.streak === 'number' && saved.streak >= 0) state.streak = saved.streak;
         if (saved.feedback && typeof saved.feedback === 'object') state.feedback = saved.feedback;
         if (saved.code && typeof saved.code === 'object') state.code = saved.code;   // passing try-it answers
       }
@@ -116,6 +119,9 @@
           (showCounter ? ' <span>&middot; Lesson ' + esc(ds.courseLesson) + ' of ' + esc(ds.courseTotal) + '</span>' : '') +
         '</span>' +
         '<div class="lm-top-right">' +
+          '<span class="lm-xp-chip' + (state.xp > 0 ? ' has-xp' : '') + '" aria-label="Session XP" aria-live="polite">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4.5 13.5h6.2L9.8 22l9.7-12h-6.4L13 2z"/></svg>' +
+            '<b class="lm-xp-val">' + (state.xp || 0) + '</b> XP</span>' +
           '<span class="lm-timer" aria-label="Lesson time">' + fmtTime(state.elapsed_s) + '</span>' +
           '<span class="lm-stepn"><span class="lm-stepw">Step </span><b class="lm-cur">1</b> / ' + total + '</span>' +
           '<button class="lm-fs" type="button" aria-label="Toggle fullscreen">' +
@@ -206,6 +212,9 @@
       }
     });
     var lastStepTracked = -1;
+    var xpChipEl = app.querySelector('.lm-xp-chip');
+    var xpValEl = app.querySelector('.lm-xp-val');
+    var lastClientXpAt = 0;
     var timerEl = app.querySelector('.lm-timer');
     var curEl = app.querySelector('.lm-cur');
     var midEl = app.querySelector('.lm-mid');
@@ -344,22 +353,120 @@
       var all = Array.prototype.slice.call(step.querySelectorAll(INTERACTIVE_SEL));
       return idx + ':' + all.indexOf(el);
     }
+    function prefersReducedMotion() {
+      try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+    }
+    function updateXpChip(bump) {
+      if (!xpChipEl || !xpValEl) return;
+      xpValEl.textContent = String(state.xp || 0);
+      xpChipEl.classList.toggle('has-xp', (state.xp || 0) > 0);
+      if (bump && !prefersReducedMotion()) {
+        xpChipEl.classList.remove('lm-xp-bump');
+        void xpChipEl.offsetWidth;
+        xpChipEl.classList.add('lm-xp-bump');
+      }
+    }
+    function celebrateBlockSolve(el, award, streak, firstTry) {
+      try {
+        var reduced = prefersReducedMotion();
+        var pulseTarget = el;
+        if (el.classList.contains('lesson-quiz') || el.classList.contains('lesson-predict')) {
+          pulseTarget = el.querySelector('.lesson-opt.correct') || el;
+        }
+        if (pulseTarget && !reduced) {
+          pulseTarget.classList.remove('lm-celebrate-pulse');
+          void pulseTarget.offsetWidth;
+          pulseTarget.classList.add('lm-celebrate-pulse');
+          setTimeout(function () { pulseTarget.classList.remove('lm-celebrate-pulse'); }, 620);
+        }
+        var anchor = (el.classList.contains('lesson-quiz') || el.classList.contains('lesson-predict'))
+          ? (el.querySelector('.lesson-opt.correct') || el)
+          : (el.querySelector('.lesson-check-btn, .lesson-tryit-check') || el);
+        var rect = anchor.getBoundingClientRect();
+        var appRect = app.getBoundingClientRect();
+        var cx = rect.left + Math.min(rect.width * 0.5, 220) - appRect.left;
+        var cy = rect.top - appRect.top;
+        cx = Math.max(76, Math.min(cx, appRect.width - 96));
+        cy = Math.max(66, Math.min(cy, appRect.height - 90));
+
+        var pill = document.createElement('div');
+        pill.className = 'lm-xp-float' + (firstTry && streak >= 2 ? ' is-streak' : '');
+        pill.setAttribute('aria-hidden', 'true');
+        pill.textContent = '+' + award + ' XP' + (firstTry && streak >= 2 ? ' \u00b7 ' + streak + ' in a row' : '');
+        pill.style.left = cx + 'px';
+        pill.style.top = cy + 'px';
+        app.appendChild(pill);
+        setTimeout(function () { pill.remove(); }, 1250);
+
+        if (firstTry && !reduced) {
+          var burst = document.createElement('div');
+          burst.className = 'lm-spark-burst';
+          burst.setAttribute('aria-hidden', 'true');
+          burst.style.left = cx + 'px';
+          burst.style.top = (cy + 10) + 'px';
+          var palette = ['#1f7a55', '#10b981', '#f59e0b', '#34d399', '#fbbf24', '#059669', '#2563eb', '#10b981'];
+          for (var k = 0; k < 8; k++) {
+            var ang = (Math.PI * 2 * k) / 8 + (k % 2 ? 0.18 : -0.14);
+            var dist = 28 + (k % 3) * 10;
+            var dot = document.createElement('i');
+            dot.className = 'lm-spark';
+            dot.style.setProperty('--dx', Math.round(Math.cos(ang) * dist) + 'px');
+            dot.style.setProperty('--dy', Math.round(Math.sin(ang) * dist - 6) + 'px');
+            dot.style.background = palette[k % palette.length];
+            burst.appendChild(dot);
+          }
+          app.appendChild(burst);
+          setTimeout(function () { burst.remove(); }, 650);
+        }
+      } catch (e) {}
+    }
+    var nudgeTimer = null;
+    function nudgeContinue() {
+      if (!contBtn || contBtn.disabled || prefersReducedMotion()) return;
+      if (nudgeTimer) { clearTimeout(nudgeTimer); nudgeTimer = null; }
+      contBtn.classList.remove('lm-nudge');
+      void contBtn.offsetWidth;
+      contBtn.classList.add('lm-nudge');
+      nudgeTimer = setTimeout(function () { contBtn.classList.remove('lm-nudge'); nudgeTimer = null; }, 1100);
+    }
     function markBlockSolved(step, el, solved) {
       var idx = steps.indexOf(step);
+      var key = blockKey(step, el);
+      var wasSolved = !!(state.solvedBlocks[key] || el.classList.contains('lm-solved'));
+      var wasGated = step.hasAttribute('data-gate') && !step.classList.contains('passed');
       el.classList.add('lm-solved');
-      state.solvedBlocks[blockKey(step, el)] = true;
+      state.solvedBlocks[key] = true;
+      var earnXp = solved !== false && !wasSolved;
+      var award = 0;
+      var firstTry = false;
+      if (earnXp) {
+        firstTry = !(state.missedBlocks && state.missedBlocks[key]);
+        award = firstTry ? (el.classList.contains('lesson-tryit') ? 15 : 10) : 5;
+        state.xp = (state.xp || 0) + award;
+        state.streak = firstTry ? ((state.streak || 0) + 1) : 0;
+        lastClientXpAt = Date.now();
+      }
       var all = Array.prototype.slice.call(step.querySelectorAll(INTERACTIVE_SEL));
       var allDone = all.every(function (b) { return b.classList.contains('lm-solved'); });
       if (allDone) {
         step.classList.add('passed');
         markPassed(idx, solved !== false);
-      } else {
-        save();
       }
+      save();
       render();
+      if (earnXp) {
+        updateXpChip(true);
+        celebrateBlockSolve(el, award, state.streak, firstTry);
+      }
+      if (wasGated && allDone) nudgeContinue();
     }
-    function recordMiss() {
+    function recordMiss(step, el) {
       state.wrong = (state.wrong || 0) + 1;
+      state.streak = 0;
+      if (step && el) {
+        state.missedBlocks = state.missedBlocks || {};
+        state.missedBlocks[blockKey(step, el)] = true;
+      }
       save();
     }
     function detShuffle(arr, seed) {
@@ -422,7 +529,7 @@
           if (!right && retry) {
             if (opt.classList.contains('wrong')) return;
             opt.classList.add('wrong');
-            recordMiss();
+            recordMiss(step, quiz);
             if (noFb) noFb.classList.add('show');
             if (okFb) okFb.classList.remove('show');
             return;
@@ -435,7 +542,7 @@
           opt.classList.remove('dim');
           opt.classList.add(right ? 'correct' : 'wrong');
           if (!right) {
-            recordMiss();
+            recordMiss(step, quiz);
             if (opts[correct - 1]) opts[correct - 1].classList.add('correct');
           }
           if (noFb) noFb.classList.toggle('show', !right);
@@ -485,7 +592,7 @@
           btn.disabled = true;
           markBlockSolved(step, box, true);
         } else {
-          recordMiss();
+          recordMiss(step, box);
           opts.forEach(function (o) {
             var k = parseInt(o.getAttribute('data-i'), 10);
             var sel = o.classList.contains('selected');
@@ -552,7 +659,7 @@
           btn.disabled = true;
           markBlockSolved(step, box, true);
         } else {
-          recordMiss();
+          recordMiss(step, box);
           cur.forEach(function (el, k) {
             var rightPos = parseInt(el.getAttribute('data-order'), 10) === (k + 1);
             el.classList.toggle('correct', rightPos);
@@ -635,7 +742,7 @@
           if (resetBtn) resetBtn.disabled = true;
           markBlockSolved(step, box, true);
         } else {
-          recordMiss();
+          recordMiss(step, box);
           if (noFb) noFb.classList.add('show');
           if (okFb) okFb.classList.remove('show');
         }
@@ -733,7 +840,7 @@
           if (resetBtn) resetBtn.disabled = true;
           markBlockSolved(step, box, true);
         } else {
-          recordMiss();
+          recordMiss(step, box);
           lefts.forEach(function (l, k) {
             var r = pairs[k];
             var ok = !!(r && r.getAttribute('data-pair') === l.getAttribute('data-pair'));
@@ -784,7 +891,7 @@
           btn.disabled = true;
           markBlockSolved(step, box, true);
         } else {
-          recordMiss();
+          recordMiss(step, box);
           var dir = guess < ans ? 'Too low' : 'Too high';
           if (reveal) {
             reveal.hidden = false;
@@ -928,7 +1035,7 @@
           markBlockSolved(step, tryit, true);
           runTryit(tryit, input.value);
         } else {
-          recordMiss();
+          recordMiss(step, tryit);
         }
       });
     });
@@ -1015,7 +1122,7 @@
       if (!res) return;
       try {
         if (typeof res.xp_awarded_now === 'number' && res.xp_awarded_now > 0) {
-          showXpPulse(res.xp_awarded_now);
+          if (Date.now() - lastClientXpAt > 3500) showXpPulse(res.xp_awarded_now);
         }
         if (res.new_badges && res.new_badges.length) {
           showAwardModal(res.new_badges[0]);
@@ -1311,6 +1418,7 @@
         : 'Step ' + (i + 1) + ' of ' + total;
       backBtn.disabled = i === 0;
       var last = i === total - 1;
+      contBtn.classList.remove('lm-nudge');
       contBtn.innerHTML = last ? (nextHref ? 'Next lesson &rarr;' : 'Finish &check;') : 'Continue &rarr;';
       contBtn.disabled = gated(i);
       if (i > state.furthest) { state.furthest = i; save(); }
@@ -2137,30 +2245,51 @@
     /* ---- completion-actions card (content-adjacent, not stranded at the bottom) ---- */
     function showCompleteActions() {
       var step = steps[total - 1];
-      if (!step || step.querySelector('.lm-complete-actions')) return;
+      if (!step) return;
+      step.classList.add('lm-complete-only');
+      if (step.querySelector('.lm-complete-actions')) return;
       nurtureCeremony(step);
       var stars = computeStars();
       state.stars = Math.max(state.stars || 0, stars);
       save();
       launchCelebration();
 
-      var starSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4l2.9 6.1 6.7.9-4.9 4.7 1.2 6.6L12 17.6 6.1 20.7l1.2-6.6-4.9-4.7 6.7-.9z"/></svg>';
-      var starRow = [1, 2, 3].map(function (n) {
-        return '<span class="lm-star' + (n <= stars ? ' lit' : '') + '" style="--d:' + (n * 140) + 'ms">' + starSvg + '</span>';
-      }).join('');
-      var headline = stars === 3 ? '3 / 3 Stars - Crisp Mastery!'
-        : (stars === 2 ? '2 / 3 Stars - Solid Run!' : '1 / 3 Stars - Lesson Complete!');
+      var starSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l2.95 6.08 6.72.92-4.88 4.68 1.18 6.66L12 17.34l-5.97 3.2 1.18-6.66-4.88-4.68 6.72-.92z"/></svg>';
+      var starRow =
+        '<svg class="lm-svg-defs" width="0" height="0" aria-hidden="true">' +
+          '<defs><linearGradient id="lmStarGold" x1="0%" y1="0%" x2="100%" y2="100%">' +
+            '<stop offset="0%" stop-color="#fde047"/>' +
+            '<stop offset="52%" stop-color="#f59e0b"/>' +
+            '<stop offset="100%" stop-color="#d97706"/>' +
+          '</linearGradient></defs>' +
+        '</svg>' +
+        [1, 2, 3].map(function (n) {
+          var lit = n <= stars;
+          var mid = n === 2 ? ' lm-star-mid' : '';
+          var delay = 140 + (n - 1) * 160;
+          return '<span class="lm-star' + mid + (lit ? ' lit' : '') + '" style="--d:' + delay + 'ms">' +
+            starSvg +
+            (lit ? '<span class="lm-star-ring" aria-hidden="true"></span>' : '') +
+          '</span>';
+        }).join('');
+      var headline = stars === 3 ? 'Crisp Mastery'
+        : (stars === 2 ? 'Solid Run' : 'Lesson Complete');
       var sub = stars === 3
-        ? 'Finished within ' + targetMinutes + ' min with sharp accuracy.'
-        : 'Finish within ' + targetMinutes + ' min with at most 1 miss and 1 hint for all 3 stars.';
+        ? '3 of 3 stars · Finished within ' + targetMinutes + ' min with sharp accuracy.'
+        : stars + ' of 3 stars · Finish within ' + targetMinutes + ' min with at most 1 miss and 1 hint for all 3 stars.';
 
       var prog = '';
-      if (railCourse && railCourse.lessons) {
+      if (railCourse && railCourse.lessons && railCourse.lessons.length) {
         var st = courseState(), done = st.completed || {};
         var dn = railCourse.lessons.filter(function (l) { return done[l.slug]; }).length;
+        var pct = Math.min(100, Math.round((dn / railCourse.lessons.length) * 100));
         prog = '<div class="lm-ca-prog">' +
-          (ds.courseLesson && ds.courseTotal ? 'Lesson ' + esc(ds.courseLesson) + ' of ' + esc(ds.courseTotal) + ' complete' : 'Lesson complete') +
-          ' &middot; ' + dn + ' / ' + railCourse.lessons.length + ' done</div>';
+          '<div class="lm-ca-prog-row">' +
+            '<span>' + (ds.courseLesson && ds.courseTotal ? 'Lesson ' + esc(ds.courseLesson) + ' of ' + esc(ds.courseTotal) + ' complete' : 'Lesson complete') + '</span>' +
+            '<b>' + dn + ' / ' + railCourse.lessons.length + ' done</b>' +
+          '</div>' +
+          '<div class="lm-ca-prog-bar"><span style="--p:' + pct + '%"></span></div>' +
+        '</div>';
       }
       var primary = nextHref
         ? '<a class="lm-ca-next" href="' + esc(nextHref) + '">Next lesson &rarr;</a>'
@@ -2180,24 +2309,35 @@
           '<span class="lm-fb-em">' + f.icon + '</span><span class="lm-fb-lbl">' + f.label + '</span></button>';
       }).join('');
 
+      var finalXp = state.xp || 0;
       var card = document.createElement('div');
       card.className = 'lm-complete-actions';
       card.innerHTML =
         '<div class="lm-stars-card">' +
-          '<div class="lm-stars-row" aria-label="' + stars + ' out of 3 stars">' + starRow + '</div>' +
+          '<div class="lm-stars-badge">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>' +
+            'Lesson complete' +
+          '</div>' +
+          '<div class="lm-stars-stage">' +
+            '<div class="lm-stars-halo" aria-hidden="true"></div>' +
+            '<div class="lm-stars-row" aria-label="' + stars + ' out of 3 stars">' + starRow + '</div>' +
+          '</div>' +
           '<div class="lm-stars-head">' + esc(headline) + '</div>' +
           '<div class="lm-stars-sub">' + esc(sub) + '</div>' +
           '<div class="lm-stars-stats">' +
-            '<span class="lm-stat"><b>' + fmtTime(state.elapsed_s) + '</b>Time</span>' +
-            '<span class="lm-stat"><b>' + (state.wrong || 0) + '</b>Misses</span>' +
-            '<span class="lm-stat"><b>' + (state.hints || 0) + '</b>Hints</span>' +
+            '<span class="lm-stat lm-stat-xp" style="--sd:340ms"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4.5 13.5h6.2L9.8 22l9.7-12h-6.4L13 2z"/></svg><span class="lm-stat-xp-n">' + (finalXp > 0 && !prefersReducedMotion() ? '0' : finalXp) + '</span></b>XP Earned</span>' +
+            '<span class="lm-stat" style="--sd:410ms"><b>' + fmtTime(state.elapsed_s) + '</b>Time</span>' +
+            '<span class="lm-stat" style="--sd:480ms"><b>' + (state.wrong || 0) + '</b>Misses</span>' +
+            '<span class="lm-stat" style="--sd:550ms"><b>' + (state.hints || 0) + '</b>Hints</span>' +
           '</div>' +
         '</div>' +
         prog +
         '<div class="lm-ca-btns">' + primary +
-          '<button type="button" class="lm-ca-replay">Replay for 3 stars</button>' +
-          '<button type="button" class="lm-ca-review">Review steps</button>' +
-          '<a class="lm-ca-back" href="' + esc(exitTarget()) + '">&larr; ' + esc(exitLabel()) + '</a>' +
+          '<div class="lm-ca-subbtns">' +
+            '<button type="button" class="lm-ca-replay">' + (stars === 3 ? 'Replay lesson' : 'Replay for 3 stars') + '</button>' +
+            '<button type="button" class="lm-ca-review">Review steps</button>' +
+            '<a class="lm-ca-back" href="' + esc(exitTarget()) + '">&larr; ' + esc(exitLabel()) + '</a>' +
+          '</div>' +
         '</div>' +
         '<div class="lm-fb-card">' +
           '<div class="lm-fb-title">How clear was this lesson?</div>' +
@@ -2209,6 +2349,24 @@
           '<div class="lm-fb-thanks"' + (savedFb && savedFb.sent ? '' : ' hidden') + '>Thank you! Your feedback helps sharpen every lesson.</div>' +
         '</div>';
       step.appendChild(card);
+
+      // Smooth count-up for total session XP earned
+      var xpNumEl = card.querySelector('.lm-stat-xp-n');
+      if (xpNumEl && finalXp > 0 && !prefersReducedMotion()) {
+        setTimeout(function () {
+          var t0 = performance.now ? performance.now() : Date.now();
+          var dur = 680;
+          function tick(now) {
+            var elapsed = (now || Date.now()) - t0;
+            var p = Math.min(1, Math.max(0, elapsed / dur));
+            var eased = 1 - Math.pow(1 - p, 3);
+            xpNumEl.textContent = String(Math.round(finalXp * eased));
+            if (p < 1) requestAnimationFrame(tick);
+            else xpNumEl.textContent = String(finalXp);
+          }
+          requestAnimationFrame(tick);
+        }, 360);
+      }
 
       var rv = card.querySelector('.lm-ca-review');
       if (rv) rv.addEventListener('click', function () { i = 0; render(); });
