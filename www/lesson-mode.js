@@ -73,7 +73,13 @@
     var metaEl = content.querySelector('.lm-meta');
     var targetMinutes = parseFloat((metaEl && metaEl.getAttribute('data-target-minutes')) || '7') || 7;
     var targetSeconds = Math.round(targetMinutes * 60);
-    var state = { furthest: 0, passed: {}, solvedBlocks: {}, missedBlocks: {}, elapsed_s: 0, wrong: 0, hints: 0, stars: 0, xp: 0, streak: 0, feedback: null };
+    var state = {
+      furthest: 0, passed: {}, solvedBlocks: {}, missedBlocks: {},
+      elapsed_s: 0, wrong: 0, hints: 0, stars: 0, xp: 0,
+      baseXp: 0, precXp: 0, questXp: 0, flawXp: 0,
+      streak: 0, shield: false, shieldUsed: false, redeemed: false,
+      feedback: null
+    };
     try {
       var saved = JSON.parse(localStorage.getItem(RESUME_KEY));
       if (saved && typeof saved === 'object') {
@@ -86,11 +92,21 @@
         if (typeof saved.hints === 'number' && saved.hints >= 0) state.hints = saved.hints;
         if (typeof saved.stars === 'number' && saved.stars >= 0) state.stars = saved.stars;
         if (typeof saved.xp === 'number' && saved.xp >= 0) state.xp = saved.xp;
+        if (typeof saved.baseXp === 'number' && saved.baseXp >= 0) state.baseXp = saved.baseXp;
+        if (typeof saved.precXp === 'number' && saved.precXp >= 0) state.precXp = saved.precXp;
+        if (typeof saved.questXp === 'number' && saved.questXp >= 0) state.questXp = saved.questXp;
+        if (typeof saved.flawXp === 'number' && saved.flawXp >= 0) state.flawXp = saved.flawXp;
         if (typeof saved.streak === 'number' && saved.streak >= 0) state.streak = saved.streak;
+        if (typeof saved.shield === 'boolean') state.shield = saved.shield;
+        if (typeof saved.shieldUsed === 'boolean') state.shieldUsed = saved.shieldUsed;
+        if (typeof saved.redeemed === 'boolean') state.redeemed = saved.redeemed;
         if (saved.feedback && typeof saved.feedback === 'object') state.feedback = saved.feedback;
         if (saved.code && typeof saved.code === 'object') state.code = saved.code;   // passing try-it answers
       }
     } catch (e) {}
+    if (state.xp > 0 && (state.baseXp + state.precXp + state.questXp + state.flawXp) === 0) {
+      state.baseXp = state.xp;
+    }
     function save() { try { localStorage.setItem(RESUME_KEY, JSON.stringify(state)); } catch (e) {} }
     function fmtTime(sec) {
       sec = Math.max(0, Math.floor(sec || 0));
@@ -120,8 +136,21 @@
         '</span>' +
         '<div class="lm-top-right">' +
           '<div class="lm-meta-bar" aria-label="Lesson progress metrics">' +
-            '<span class="lm-xp-chip' + (state.xp > 0 ? ' has-xp' : '') + '" aria-label="Session XP" aria-live="polite">' +
-              '<b class="lm-xp-val">' + (state.xp || 0) + '</b><span class="lm-xp-unit"> XP</span></span>' +
+            '<span class="lm-xp-cluster">' +
+              '<span class="lm-xp-chip' + (state.xp > 0 ? ' has-xp' : '') + '" aria-label="Session XP" aria-live="polite">' +
+                '<b class="lm-xp-val">' + (state.xp || 0) + '</b><span class="lm-xp-unit"> XP</span></span>' +
+              '<span class="lm-combo-badge" hidden>x1.5</span>' +
+              '<span class="lm-shield-badge" hidden title="Combo Shield: absorbs 1 miss without resetting your combo">' +
+                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/></svg>Shield</span>' +
+            '</span>' +
+            '<span class="lm-meta-sep" aria-hidden="true"></span>' +
+            '<button class="lm-ring-btn" type="button" aria-label="Daily goal progress" title="Daily Goal Ring">' +
+              '<svg class="lm-ring-svg" viewBox="0 0 24 24" aria-hidden="true">' +
+                '<circle class="lm-ring-bg" cx="12" cy="12" r="9.5"/>' +
+                '<circle class="lm-ring-fg" cx="12" cy="12" r="9.5" stroke-dasharray="59.69" stroke-dashoffset="59.69"/>' +
+              '</svg>' +
+              '<span class="lm-ring-txt"><b class="lm-ring-pct">0%</b></span>' +
+            '</button>' +
             '<span class="lm-meta-sep" aria-hidden="true"></span>' +
             '<span class="lm-timer" aria-label="Lesson time">' +
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>' +
@@ -129,12 +158,43 @@
             '<span class="lm-meta-sep" aria-hidden="true"></span>' +
             '<span class="lm-stepn"><span class="lm-stepw">Step </span><b class="lm-cur">1</b> / ' + total + '</span>' +
           '</div>' +
-          '<button class="lm-sound" type="button" aria-label="Mute lesson sound effects" title="Toggle sound effects">' +
+          '<button class="lm-quest-btn" type="button" aria-label="Today\'s mini-quests" title="Today\'s 3 Mini-Quests">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>' +
+            '<span class="lm-q-count">0/3</span>' +
+            '<span class="lm-q-dot" aria-hidden="true"></span>' +
+          '</button>' +
+          '<button class="lm-sound" type="button" aria-label="Mute lesson sound effects" title="Toggle sound effects (M)">' +
             '<svg class="lm-snd-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>' +
             '<svg class="lm-snd-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg></button>' +
           '<button class="lm-fs" type="button" aria-label="Toggle fullscreen">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>' +
           '<a class="lm-cert" href="/pricing.html">Get certified</a>' +
+        '</div>' +
+        '<div class="lm-popover lm-ring-pop" aria-label="Daily momentum">' +
+          '<div class="lm-pop-h"><b>Daily Momentum</b><span class="lm-rp-status">0 / 100 XP</span></div>' +
+          '<div class="lm-ring-stats">' +
+            '<div class="lm-rs-cell"><b class="lm-rp-xp">0 XP</b><span>Earned today</span></div>' +
+            '<div class="lm-rs-cell"><b class="lm-rp-streak">Day 1</b><span>Active streak</span></div>' +
+          '</div>' +
+          '<div class="lm-rs-foot"><span>Streak Freeze</span><b>1 ready</b></div>' +
+        '</div>' +
+        '<div class="lm-popover lm-quest-pop" aria-label="Today\'s mini-quests">' +
+          '<div class="lm-pop-h"><b>Today\'s 3 Mini-Quests</b><span class="lm-qp-prog">0 of 3 done</span></div>' +
+          '<div class="lm-quest-item" data-q="combo">' +
+            '<span class="lm-quest-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>' +
+            '<span class="lm-quest-lbl">Hit a 3-check streak (unlocks Shield)</span>' +
+            '<span class="lm-quest-xp">+15</span>' +
+          '</div>' +
+          '<div class="lm-quest-item" data-q="precision">' +
+            '<span class="lm-quest-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>' +
+            '<span class="lm-quest-lbl">Land an Exact Bullseye or Clean Code stamp</span>' +
+            '<span class="lm-quest-xp">+15</span>' +
+          '</div>' +
+          '<div class="lm-quest-item" data-q="finish">' +
+            '<span class="lm-quest-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>' +
+            '<span class="lm-quest-lbl">Finish 1 full interactive lesson</span>' +
+            '<span class="lm-quest-xp">+20</span>' +
+          '</div>' +
         '</div>' +
       '</div>' +
       '<div class="lm-body">' +
@@ -161,16 +221,18 @@
     steps.forEach(function (s) { stage.appendChild(s); });   // move steps into the player
     body.appendChild(app);
     body.classList.add('lesson-js-ready');
-    // The site navbar stays visible above the player: measure it so the fixed
-    // .lm-app starts right below it (0 when a page has no navbar).
+    // The site navbar stays visible above the player: measure it synchronously
+    // and track height changes via ResizeObserver (zero 600ms layout jump).
+    var navEl = document.querySelector('body > .container > .sitenav');
     function setNavH() {
-      var nav = document.querySelector('body > .container > .sitenav');
-      var h = nav ? nav.offsetHeight : 0;
+      var h = navEl ? navEl.offsetHeight : 0;
       document.documentElement.style.setProperty('--lm-nav-h', h + 'px');
     }
     setNavH();
     window.addEventListener('resize', setNavH);
-    setTimeout(setNavH, 600);
+    if (navEl && typeof ResizeObserver === 'function') {
+      try { new ResizeObserver(setNavH).observe(navEl); } catch (e) {}
+    }
     document.documentElement.style.overflow = 'hidden';   // the page scroll lives on <html>; locking body alone leaves a stray scrollbar behind the overlay
 
     var segEls = Array.prototype.slice.call(app.querySelectorAll('.lm-segs i'));
@@ -204,13 +266,35 @@
       i = k;
       render();
     });
-    // Keyboard: ArrowRight/Enter continue, ArrowLeft back. Never while typing
-    // in the R editor or a form control, never with a modifier held.
+    // Unified keyboard shortcuts: 1-4 quiz options, Enter/ArrowRight continue,
+    // ArrowLeft back, Ctrl/Cmd+Enter run try-it, M toggle sound, Escape close popovers.
     document.addEventListener('keydown', function (e) {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       var a = document.activeElement;
+      if (a && a.classList && a.classList.contains('lesson-tryit-input')) {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          var ti = a.closest('.lesson-tryit');
+          var chk = ti && ti.querySelector('.lesson-tryit-check');
+          if (chk) { e.preventDefault(); chk.click(); }
+        }
+        return;
+      }
+      if (e.key === 'Escape') { closeTopPopovers(); return; }
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return;
-      if (a && a.closest && a.closest('.webr-editor')) return;
+      if (a && a.closest && a.closest('.webr-container, .webr-editor, .webr-editor-input, [contenteditable="true"]')) return;
+      if (e.key === 'm' || e.key === 'M') {
+        if (soundBtn) { e.preventDefault(); soundBtn.click(); }
+        return;
+      }
+      if (/^[1-4]$/.test(e.key) && !locked && !accountLocked) {
+        var curStep = steps[i];
+        var qBox = curStep && curStep.querySelector('.lesson-quiz:not(.answered), .lesson-predict:not(.answered)');
+        if (qBox) {
+          var qOpts = qBox.querySelectorAll('.lesson-opt');
+          var pick = qOpts[parseInt(e.key, 10) - 1];
+          if (pick) { e.preventDefault(); pick.click(); return; }
+        }
+      }
       if (e.key === 'ArrowRight' || e.key === 'Enter') {
         if (a && a.tagName === 'BUTTON' && a !== contBtn) return;
         if (a && a.tagName === 'A') return;
@@ -221,8 +305,19 @@
     });
     var lastStepTracked = -1;
     var lastRenderedStep = -1;
+    var hintsAtStepStart = state.hints || 0;
     var xpChipEl = app.querySelector('.lm-xp-chip');
     var xpValEl = app.querySelector('.lm-xp-val');
+    var comboBadgeEl = app.querySelector('.lm-combo-badge');
+    var shieldBadgeEl = app.querySelector('.lm-shield-badge');
+    var ringBtnEl = app.querySelector('.lm-ring-btn');
+    var ringFgEl = app.querySelector('.lm-ring-fg');
+    var ringPctEl = app.querySelector('.lm-ring-pct');
+    var ringPopEl = app.querySelector('.lm-ring-pop');
+    var questBtnEl = app.querySelector('.lm-quest-btn');
+    var questPopEl = app.querySelector('.lm-quest-pop');
+    var qCountEl = app.querySelector('.lm-q-count');
+    var qDotEl = app.querySelector('.lm-q-dot');
     var lastClientXpAt = 0;
     var timerEl = app.querySelector('.lm-timer-val') || app.querySelector('.lm-timer');
     var curEl = app.querySelector('.lm-cur');
@@ -232,6 +327,42 @@
     var soundBtn = app.querySelector('.lm-sound');
     var celebrated = false;
     var timerTicks = 0;
+    var toastStack = document.createElement('div');
+    toastStack.className = 'lm-toast-stack';
+    toastStack.setAttribute('aria-live', 'polite');
+    app.appendChild(toastStack);
+
+    function closeTopPopovers() {
+      if (ringPopEl) ringPopEl.classList.remove('open');
+      if (questPopEl) questPopEl.classList.remove('open');
+      if (ringBtnEl) ringBtnEl.classList.remove('active');
+      if (questBtnEl) questBtnEl.classList.remove('active');
+    }
+    if (ringBtnEl && ringPopEl) {
+      ringBtnEl.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var open = !ringPopEl.classList.contains('open');
+        closeTopPopovers();
+        if (open) { ringPopEl.classList.add('open'); ringBtnEl.classList.add('active'); }
+      });
+    }
+    if (questBtnEl && questPopEl) {
+      questBtnEl.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var open = !questPopEl.classList.contains('open');
+        closeTopPopovers();
+        if (open) {
+          questPopEl.classList.add('open');
+          questBtnEl.classList.add('active');
+          if (qDotEl) qDotEl.classList.remove('on');
+        }
+      });
+    }
+    document.addEventListener('click', function (ev) {
+      if (ringPopEl && ringPopEl.contains(ev.target)) return;
+      if (questPopEl && questPopEl.contains(ev.target)) return;
+      closeTopPopovers();
+    });
 
     /* ---- tactile Web Audio chimes (escalating pentatonic combo, zero external audio) ---- */
     var SOUND_KEY = 'rsc-lm-sound';
@@ -278,6 +409,18 @@
         playTone(392.0, 0, 0.16, 0.06, 'sine');
         playTone(493.88, 0.06, 0.2, 0.06, 'sine');
       },
+      bullseye: function () {
+        playTone(783.99, 0, 0.15, 0.085, 'triangle');
+        playTone(1046.5, 0.055, 0.2, 0.08, 'sine');
+        playTone(1318.5, 0.11, 0.28, 0.065, 'sine');
+      },
+      shield: function () {
+        playTone(440.0, 0, 0.11, 0.065, 'triangle');
+        playTone(659.25, 0.05, 0.16, 0.065, 'sine');
+      },
+      tick: function (idx) {
+        playTone(460 + (idx || 0) * 85, 0, 0.09, 0.05, 'triangle');
+      },
       miss: function () {
         playTone(196.0, 0, 0.11, 0.055, 'triangle');
         playTone(164.81, 0.055, 0.13, 0.045, 'triangle');
@@ -305,27 +448,35 @@
       if (!soundMuted) lmSound.checkOk(1);
     });
 
-    /* ---- halfway & almost-there milestone micro-toasts ---- */
+    /* ---- single-slot bottom-right toast queue + milestones ---- */
     var milestoneShown = { half: false, almost: false };
-    var mileToastTimer = null;
-    function showMilestoneToast(text) {
+    var toastQueue = [];
+    var toastBusy = false;
+    function drainToastQueue() {
+      if (toastBusy || !toastQueue.length) return;
+      toastBusy = true;
+      var item = toastQueue.shift();
+      toastStack.innerHTML = '';
+      var el = document.createElement('div');
+      el.className = 'lm-mile-toast' + (item.variant ? ' is-' + item.variant : '');
+      el.setAttribute('role', 'status');
+      el.innerHTML = '<span class="lm-mile-dot" aria-hidden="true"></span><span>' + esc(item.text) + '</span>';
+      toastStack.appendChild(el);
+      setTimeout(function () { el.classList.add('on'); }, 24);
+      setTimeout(function () {
+        el.classList.remove('on');
+        setTimeout(function () {
+          el.remove();
+          toastBusy = false;
+          drainToastQueue();
+        }, 250);
+      }, 1900);
+    }
+    function showMilestoneToast(text, variant) {
       if (!text) return;
       try {
-        var old = app.querySelector('.lm-mile-toast');
-        if (old) old.remove();
-        if (mileToastTimer) { clearTimeout(mileToastTimer); mileToastTimer = null; }
-        var el = document.createElement('div');
-        el.className = 'lm-mile-toast';
-        el.setAttribute('role', 'status');
-        el.setAttribute('aria-live', 'polite');
-        el.innerHTML = '<span class="lm-mile-dot" aria-hidden="true"></span><span>' + esc(text) + '</span>';
-        app.appendChild(el);
-        setTimeout(function () { el.classList.add('on'); }, 24);
-        mileToastTimer = setTimeout(function () {
-          el.classList.remove('on');
-          setTimeout(function () { el.remove(); }, 300);
-          mileToastTimer = null;
-        }, 2800);
+        toastQueue.push({ text: text, variant: variant || '' });
+        drainToastQueue();
       } catch (e) {}
     }
     function checkStepMilestone(idx, fromSolve) {
@@ -357,33 +508,181 @@
       setTimeout(function () { seg.classList.remove('lm-seg-pop'); }, 620);
     }
 
-    /* ---- daily momentum & streak tracker (localStorage, deduped per slug/day) ---- */
+    /* ---- daily momentum, daily goal ring, mini-quests & practitioner rank ---- */
     var MOMENTUM_KEY = 'rsc-daily-momentum';
+    var QUESTS_KEY = 'rsc-daily-quests';
+    var TOTAL_XP_KEY = 'rsc-xp-total';
+    var DAILY_GOAL_XP = 100;
     function localYmd(d) {
       var y = d.getFullYear();
       var m = d.getMonth() + 1;
       var day = d.getDate();
       return y + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
     }
+    function loadMomentum() {
+      var today = localYmd(new Date());
+      var data = { lastDate: '', streakDays: 1, todayDate: today, todaySlugs: [], todayXp: 0, ringClosed: false };
+      try {
+        var raw = JSON.parse(localStorage.getItem(MOMENTUM_KEY));
+        if (raw && typeof raw === 'object') data = Object.assign(data, raw);
+      } catch (e) {}
+      if (data.todayDate !== today) {
+        data.todayDate = today;
+        data.todaySlugs = [];
+        data.todayXp = 0;
+        data.ringClosed = false;
+      }
+      if (!Array.isArray(data.todaySlugs)) data.todaySlugs = [];
+      if (!data.streakDays || data.streakDays < 1) data.streakDays = 1;
+      return data;
+    }
+    function saveMomentum(data) {
+      try { localStorage.setItem(MOMENTUM_KEY, JSON.stringify(data)); } catch (e) {}
+    }
+    function loadQuests() {
+      var today = localYmd(new Date());
+      var q = { date: today, combo: false, precision: false, finish: false };
+      try {
+        var raw = JSON.parse(localStorage.getItem(QUESTS_KEY));
+        if (raw && raw.date === today) q = Object.assign(q, raw);
+      } catch (e) {}
+      return q;
+    }
+    function saveQuests(q) {
+      try { localStorage.setItem(QUESTS_KEY, JSON.stringify(q)); } catch (e) {}
+    }
+    function getTotalXp() {
+      try { return Math.max(state.xp || 0, parseInt(localStorage.getItem(TOTAL_XP_KEY) || '0', 10) || 0); } catch (e) { return state.xp || 0; }
+    }
+    function addXpCounters(delta) {
+      if (!delta || delta <= 0) return;
+      var mom = loadMomentum();
+      var prevClosed = !!mom.ringClosed || (mom.todayXp >= DAILY_GOAL_XP);
+      mom.todayXp = (mom.todayXp || 0) + delta;
+      if (mom.todayXp >= DAILY_GOAL_XP && !prevClosed) {
+        mom.ringClosed = true;
+        showMilestoneToast('Daily Goal Ring closed · 100% today', 'gold');
+      }
+      saveMomentum(mom);
+      try {
+        var curTot = parseInt(localStorage.getItem(TOTAL_XP_KEY) || '0', 10) || 0;
+        localStorage.setItem(TOTAL_XP_KEY, String(curTot + delta));
+      } catch (e) {}
+    }
+    function rankForXp(xp) {
+      var tiers = [
+        { name: 'Apprentice', min: 0, next: 150, nextName: 'Analyst' },
+        { name: 'Analyst', min: 150, next: 400, nextName: 'Modeler' },
+        { name: 'Modeler', min: 400, next: 850, nextName: 'Statistician' },
+        { name: 'Statistician', min: 850, next: 1500, nextName: 'Fellow' },
+        { name: 'Fellow', min: 1500, next: 1500, nextName: 'Max Rank' }
+      ];
+      for (var k = tiers.length - 1; k >= 0; k--) {
+        if (xp >= tiers[k].min) return tiers[k];
+      }
+      return tiers[0];
+    }
+    function comboMult() {
+      var s = state.streak || 0;
+      if (s >= 4) return 2.0;
+      if (s >= 3) return 1.75;
+      if (s >= 2) return 1.5;
+      return 1.0;
+    }
+    function completeDailyQuest(key) {
+      var q = loadQuests();
+      if (q[key]) return 0;
+      q[key] = true;
+      saveQuests(q);
+      var bonus = key === 'finish' ? 20 : 15;
+      state.questXp = (state.questXp || 0) + bonus;
+      state.xp = (state.xp || 0) + bonus;
+      addXpCounters(bonus);
+      save();
+      if (qDotEl) qDotEl.classList.add('on');
+      var labels = {
+        combo: 'Quest complete: 3-check streak (+15 XP)',
+        precision: 'Quest complete: Precision stamp (+15 XP)',
+        finish: 'Quest complete: Finished a lesson (+20 XP)'
+      };
+      showMilestoneToast(labels[key] || ('Quest complete (+' + bonus + ' XP)'), 'gold');
+      updateHud(true);
+      return bonus;
+    }
+    function updateHud(bump) {
+      updateXpChip(bump);
+      var mult = comboMult();
+      if (comboBadgeEl) {
+        if ((state.streak || 0) >= 2) {
+          comboBadgeEl.hidden = false;
+          comboBadgeEl.textContent = 'x' + mult + ' · ' + state.streak + ' streak';
+          comboBadgeEl.classList.toggle('hot', state.streak >= 3);
+          if (bump && !prefersReducedMotion()) {
+            comboBadgeEl.classList.remove('pop');
+            void comboBadgeEl.offsetWidth;
+            comboBadgeEl.classList.add('pop');
+          }
+        } else {
+          comboBadgeEl.hidden = true;
+        }
+      }
+      if (shieldBadgeEl) {
+        shieldBadgeEl.hidden = !state.shield;
+        if (state.shield) shieldBadgeEl.classList.remove('shatter');
+      }
+      var mom = loadMomentum();
+      var pct = Math.min(100, Math.round(((mom.todayXp || 0) / DAILY_GOAL_XP) * 100));
+      if (ringPctEl) ringPctEl.textContent = pct + '%';
+      if (ringFgEl) ringFgEl.style.strokeDashoffset = String(59.69 * (1 - pct / 100));
+      if (ringBtnEl) ringBtnEl.classList.toggle('closed', pct >= 100);
+      if (ringPopEl) {
+        var stEl = ringPopEl.querySelector('.lm-rp-status');
+        var xpEl = ringPopEl.querySelector('.lm-rp-xp');
+        var skEl = ringPopEl.querySelector('.lm-rp-streak');
+        if (stEl) stEl.textContent = (mom.todayXp || 0) + ' / ' + DAILY_GOAL_XP + ' XP';
+        if (xpEl) xpEl.textContent = (mom.todayXp || 0) + ' XP';
+        if (skEl) skEl.textContent = 'Day ' + (mom.streakDays || 1);
+      }
+      var q = loadQuests();
+      var doneN = (q.combo ? 1 : 0) + (q.precision ? 1 : 0) + (q.finish ? 1 : 0);
+      if (qCountEl) qCountEl.textContent = doneN + '/3';
+      if (questPopEl) {
+        var qp = questPopEl.querySelector('.lm-qp-prog');
+        if (qp) qp.textContent = doneN + ' of 3 done';
+        questPopEl.querySelectorAll('.lm-quest-item').forEach(function (it) {
+          it.classList.toggle('done', !!q[it.getAttribute('data-q')]);
+        });
+      }
+    }
     function recordDailyMomentum(slug) {
       var now = new Date();
       var today = localYmd(now);
       var yest = localYmd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
-      var data = { lastDate: '', streakDays: 0, todayDate: today, todaySlugs: [] };
-      try {
-        var raw = JSON.parse(localStorage.getItem(MOMENTUM_KEY));
-        if (raw && typeof raw === 'object') data = raw;
-      } catch (e) {}
-      if (data.todayDate !== today) { data.todayDate = today; data.todaySlugs = []; }
-      if (!Array.isArray(data.todaySlugs)) data.todaySlugs = [];
+      var data = loadMomentum();
       if (slug && data.todaySlugs.indexOf(slug) === -1) data.todaySlugs.push(slug);
       if (data.lastDate !== today) {
         data.streakDays = (data.lastDate === yest) ? ((data.streakDays || 0) + 1) : 1;
         data.lastDate = today;
       }
       if (!data.streakDays || data.streakDays < 1) data.streakDays = 1;
-      try { localStorage.setItem(MOMENTUM_KEY, JSON.stringify(data)); } catch (e) {}
-      return { streakDays: data.streakDays, todayCount: Math.max(1, data.todaySlugs.length) };
+      saveMomentum(data);
+      updateHud(false);
+      return { streakDays: data.streakDays, todayCount: Math.max(1, data.todaySlugs.length), todayXp: data.todayXp || 0 };
+    }
+    function firePrecisionStamp(label) {
+      if (!label) return;
+      if (!prefersReducedMotion()) {
+        app.classList.add('lm-hitstop');
+        setTimeout(function () { app.classList.remove('lm-hitstop'); }, 180);
+      }
+      lmSound.bullseye();
+      var st = document.createElement('div');
+      st.className = 'lm-precision-stamp';
+      st.setAttribute('role', 'status');
+      st.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>' + esc(label) + '</span>';
+      app.appendChild(st);
+      setTimeout(function () { st.remove(); }, 1450);
+      completeDailyQuest('precision');
     }
 
     /* ---- Pro gating ---- */
@@ -409,8 +708,17 @@
     // cookie). auth-hydrate settles it either way - a Pro answer reloads once
     // for the full page, a free answer walls - so the wall never flashes for
     // a paying member. Anonymous visitors still gate instantly.
-    var gateHold = locked && hasAuthToken();
-    if (gateHold) setTimeout(function () { if (gateHold) { gateHold = false; if (locked) render(); } }, stripped ? 2500 : 700);
+    function hasProHint() {
+      try { return sessionStorage.getItem('rsc-pro-hint') === '1'; } catch (e) { return false; }
+    }
+    var gateHold = locked && (hasAuthToken() || hasProHint());
+    if (gateHold) setTimeout(function () {
+      if (gateHold) {
+        gateHold = false;
+        stage.classList.remove('lm-gate-checking');
+        if (locked) render();
+      }
+    }, 3500);
 
     /* ---- account gate (free courses): OFF as of 2026-11-11. It used to open
        the first 2 lessons of a course to anyone and ask for a free account from
@@ -455,10 +763,17 @@
       var me = e.detail && e.detail.me;
       meState = me || null;
       passState = (me && me.pass) || null;
+      var entitled = !!(me && (me.pro || (me.pass && me.pass.active)));
+      try {
+        if (entitled) sessionStorage.setItem('rsc-pro-hint', '1');
+        else sessionStorage.removeItem('rsc-pro-hint');
+      } catch (err) {}
       if (me && me.user) signedIn = true;
       if (me && me.user && !me.pro && locked) upgradeGateForMember();
       if (passState && passState.active && locked && !stripped) {
         locked = false;
+        gateHold = false;
+        stage.classList.remove('lm-gate-checking');
         render();
       }
       if (passState && passState.claimed && !passState.active) updateGatePassCopy();
@@ -473,10 +788,19 @@
             var rk = 'rsc-lm-reload:' + location.pathname;
             if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.reload(); return; }
           } catch (err) {}
-        } else { locked = false; render(); }
+        } else {
+          locked = false;
+          gateHold = false;
+          stage.classList.remove('lm-gate-checking');
+          render();
+        }
       }
       if (me && me.user && accountLocked) { accountLocked = false; signedIn = true; render(); }
-      if (gateHold) { gateHold = false; if (locked) render(); }
+      if (gateHold) {
+        gateHold = false;
+        stage.classList.remove('lm-gate-checking');
+        if (locked) render();
+      }
       hydrateSolved();
       maybeResumeGateCheckout();
     });
@@ -532,7 +856,7 @@
         xpChipEl.classList.add('lm-xp-bump');
       }
     }
-    function celebrateBlockSolve(el, award, streak, firstTry) {
+    function celebrateBlockSolve(el, award, streak, firstTry, mult) {
       try {
         var reduced = prefersReducedMotion();
         var pulseTarget = el;
@@ -552,13 +876,15 @@
         var appRect = app.getBoundingClientRect();
         var cx = rect.left + Math.min(rect.width * 0.5, 220) - appRect.left;
         var cy = rect.top - appRect.top;
-        cx = Math.max(76, Math.min(cx, appRect.width - 96));
+        cx = Math.max(96, Math.min(cx, appRect.width - 110));
         cy = Math.max(66, Math.min(cy, appRect.height - 90));
 
         var pill = document.createElement('div');
-        pill.className = 'lm-xp-float' + (firstTry && streak >= 2 ? ' is-streak' : '');
+        pill.className = 'lm-xp-float' + (firstTry && mult > 1 ? ' is-streak' : '');
         pill.setAttribute('aria-hidden', 'true');
-        pill.textContent = '+' + award + ' XP' + (firstTry && streak >= 2 ? ' \u00b7 ' + streak + ' in a row' : '');
+        pill.textContent = firstTry
+          ? ('+' + award + ' XP' + (mult > 1 ? ' (x' + mult + ')' : ''))
+          : ('Got it on retry \u00b7 +' + award + ' XP');
         pill.style.left = cx + 'px';
         pill.style.top = cy + 'px';
         app.appendChild(pill);
@@ -570,7 +896,7 @@
           burst.setAttribute('aria-hidden', 'true');
           burst.style.left = cx + 'px';
           burst.style.top = (cy + 10) + 'px';
-          var palette = ['#1f7a55', '#10b981', '#f59e0b', '#34d399', '#fbbf24', '#059669', '#2563eb', '#10b981'];
+          var palette = ['#166b48', '#10b981', '#f59e0b', '#0891b2', '#34d399', '#fbbf24', '#2563eb', '#10b981'];
           for (var k = 0; k < 8; k++) {
             var ang = (Math.PI * 2 * k) / 8 + (k % 2 ? 0.18 : -0.14);
             var dist = 28 + (k % 3) * 10;
@@ -595,7 +921,7 @@
       contBtn.classList.add('lm-nudge');
       nudgeTimer = setTimeout(function () { contBtn.classList.remove('lm-nudge'); nudgeTimer = null; }, 1100);
     }
-    function markBlockSolved(step, el, solved) {
+    function markBlockSolved(step, el, solved, precisionLabel) {
       var idx = steps.indexOf(step);
       var key = blockKey(step, el);
       var wasSolved = !!(state.solvedBlocks[key] || el.classList.contains('lm-solved'));
@@ -605,11 +931,29 @@
       var earnXp = solved !== false && !wasSolved;
       var award = 0;
       var firstTry = false;
+      var mult = 1;
+      var precEarned = 0;
       if (earnXp) {
         firstTry = !(state.missedBlocks && state.missedBlocks[key]);
-        award = firstTry ? (el.classList.contains('lesson-tryit') ? 15 : 10) : 5;
-        state.xp = (state.xp || 0) + award;
-        state.streak = firstTry ? ((state.streak || 0) + 1) : 0;
+        if (firstTry) {
+          state.streak = (state.streak || 0) + 1;
+          mult = comboMult();
+          var base = el.classList.contains('lesson-tryit') ? 15 : 10;
+          award = Math.round(base * mult);
+          state.baseXp = (state.baseXp || 0) + award;
+          state.xp = (state.xp || 0) + award;
+          if (precisionLabel) {
+            precEarned = 10;
+            state.precXp = (state.precXp || 0) + precEarned;
+            state.xp = (state.xp || 0) + precEarned;
+          }
+        } else {
+          award = 5;
+          state.baseXp = (state.baseXp || 0) + award;
+          state.xp = (state.xp || 0) + award;
+          state.streak = 0;
+        }
+        addXpCounters(award + precEarned);
         lastClientXpAt = Date.now();
       }
       var all = Array.prototype.slice.call(step.querySelectorAll(INTERACTIVE_SEL));
@@ -621,10 +965,22 @@
       save();
       render();
       if (earnXp) {
-        updateXpChip(true);
-        celebrateBlockSolve(el, award, state.streak, firstTry);
-        if (firstTry) lmSound.checkOk(state.streak);
-        else lmSound.retryOk();
+        updateHud(true);
+        celebrateBlockSolve(el, award, state.streak, firstTry, mult);
+        if (firstTry && precisionLabel) {
+          firePrecisionStamp(precisionLabel);
+        } else if (firstTry) {
+          lmSound.checkOk(state.streak);
+        } else {
+          lmSound.retryOk();
+        }
+        if (firstTry && state.streak === 3 && !state.shield && !state.shieldUsed) {
+          state.shield = true;
+          save();
+          showMilestoneToast('Combo Shield unlocked \u00b7 absorbs 1 miss', 'cyan');
+          completeDailyQuest('combo');
+          updateHud(true);
+        }
       }
       if (allDone) {
         popSegment(idx);
@@ -633,6 +989,20 @@
       if (wasGated && allDone) nudgeContinue();
     }
     function recordMiss(step, el) {
+      if (state.shield) {
+        state.shield = false;
+        state.shieldUsed = true;
+        save();
+        lmSound.shield();
+        if (shieldBadgeEl && !prefersReducedMotion()) {
+          shieldBadgeEl.classList.add('shatter');
+          setTimeout(function () { shieldBadgeEl.hidden = true; shieldBadgeEl.classList.remove('shatter'); }, 450);
+        } else if (shieldBadgeEl) {
+          shieldBadgeEl.hidden = true;
+        }
+        showMilestoneToast('Combo Shield saved your ' + (state.streak || 3) + '-check streak', 'cyan');
+        return true;
+      }
       state.wrong = (state.wrong || 0) + 1;
       state.streak = 0;
       lmSound.miss();
@@ -641,6 +1011,8 @@
         state.missedBlocks[blockKey(step, el)] = true;
       }
       save();
+      updateHud(false);
+      return false;
     }
     function detShuffle(arr, seed) {
       var out = arr.slice();
@@ -1054,15 +1426,17 @@
         var diff = Math.abs(guess - ans);
         var pass = diff <= tol + 1e-9;
         if (pass) {
+          var key = blockKey(step, box);
+          var isBullseye = !(state.missedBlocks && state.missedBlocks[key]) && diff <= Math.max(tol * 0.35, 1e-6);
           if (reveal) {
             reveal.hidden = false;
-            reveal.textContent = 'Your estimate: ' + guess + unit + ' | Exact value: ' + ans + unit;
+            reveal.textContent = 'Your estimate: ' + guess + unit + ' | Exact value: ' + ans + unit + (isBullseye ? ' (Exact Bullseye +10 XP)' : '');
           }
           if (okFb) okFb.classList.add('show');
           if (noFb) noFb.classList.remove('show');
           input.disabled = true;
           btn.disabled = true;
-          markBlockSolved(step, box, true);
+          markBlockSolved(step, box, true, isBullseye ? 'Exact Bullseye !! +10' : null);
         } else {
           recordMiss(step, box);
           var dir = guess < ans ? 'Too low' : 'Too high';
@@ -1193,8 +1567,22 @@
       }
       var input = tryit.querySelector('.lesson-tryit-input');
       var checkBtn = tryit.querySelector('.lesson-tryit-check');
+      var actions = tryit.querySelector('.lesson-tryit-actions');
       var ok = tryit.querySelector('.lesson-tryit-ok');
       var no = tryit.querySelector('.lesson-tryit-no');
+      var starterVal = input ? input.value : '';
+      if (actions && input && !actions.querySelector('.lesson-tryit-reset')) {
+        var resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'lesson-tryit-reset';
+        resetBtn.textContent = 'Reset starter';
+        resetBtn.addEventListener('click', function () {
+          input.value = starterVal;
+          if (no) no.classList.remove('show');
+          input.focus();
+        });
+        actions.appendChild(resetBtn);
+      }
       var re = null;
       try { re = new RegExp(tryit.getAttribute('data-check-regex')); } catch (e) {}
       if (checkBtn) checkBtn.addEventListener('click', function () {
@@ -1202,10 +1590,12 @@
         if (ok) ok.classList.toggle('show', pass);
         if (no) no.classList.toggle('show', !pass);
         if (pass) {
+          var key = blockKey(step, tryit);
+          var cleanCode = !(state.missedBlocks && state.missedBlocks[key]) && (state.hints || 0) <= hintsAtStepStart;
           // keep the passing answer: after a reload the catch-up runs it again for the later steps
           state.code = state.code || {};
           state.code[idx] = input.value;
-          markBlockSolved(step, tryit, true);
+          markBlockSolved(step, tryit, true, cleanCode ? 'Clean Code !! +10' : null);
           runTryit(tryit, input.value);
         } else {
           recordMiss(step, tryit);
@@ -1558,7 +1948,7 @@
               '<h3>' + heading + '</h3>' +
             '</div>' +
             '<ul class="lm-gate-facts">' +
-              '<li>' + chkSvg + '<span>600+ interactive lessons &amp; live R checks</span></li>' +
+              '<li>' + chkSvg + '<span>Interactive lessons, live R code checks &amp; simulators</span></li>' +
               '<li>' + chkSvg + '<span>All career tracks &amp; verified certificates</span></li>' +
               '<li>' + chkSvg + '<span>14-day full refund · Cancel anytime</span></li>' +
             '</ul>' +
@@ -1660,6 +2050,17 @@
 
     function render() {
       if (accountLocked) { renderSignInWall(); return; }
+      // While waiting on auth-hydrate for a stripped Pro page (token/hint exists),
+      // keep stage quietly neutral so neither stale steps nor the Pro modal flashes.
+      if (locked && gateHold && stripped) {
+        teardownGate();
+        stage.classList.add('lm-gate-checking');
+        steps.forEach(function (s) { s.classList.remove('on'); });
+        backBtn.disabled = true;
+        contBtn.disabled = true;
+        return;
+      }
+      stage.classList.remove('lm-gate-checking');
       // Gate v2: locked lessons never render content - the gate over its
       // faded teaser is the entire experience until entitlement unlocks.
       if (locked && !gateHold) { renderProGate(); return; }
@@ -1698,6 +2099,7 @@
       if (i > state.furthest) { state.furthest = i; save(); }
       if (window.LessonWidgets) window.LessonWidgets.mountAll(steps[i]);
       if (stepChanged) {
+        hintsAtStepStart = state.hints || 0;
         checkStepMilestone(i, false);
         stage.scrollTop = 0;
       }
@@ -1721,18 +2123,6 @@
       go(-1);
     });
     contBtn.addEventListener('click', function () { go(1); });
-    document.addEventListener('keydown', function (e) {
-      // Never hijack arrow keys while the reader is typing in a code editor,
-      // input, or any editable field - there the arrows must move the caret.
-      var t = e.target;
-      if (t && (t.isContentEditable ||
-                (t.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) ||
-                (t.closest && t.closest('.webr-container, .webr-editor, .webr-editor-input, [contenteditable="true"]')))) {
-        return;
-      }
-      if (e.key === 'ArrowRight' && !contBtn.disabled) go(1);
-      else if (e.key === 'ArrowLeft' && !backBtn.disabled) go(-1);
-    });
 
     /* ---- course rail (left playlist) + fullscreen ----
        The rail is built from /courses.json (fetched once). It lists the course's
@@ -1827,12 +2217,15 @@
     function renderRail() {
       var rail = app.querySelector('.lm-rail');
       if (!rail || !railCourse || !railCourse.lessons) return;
+      rail.classList.remove('is-reserved');
       app.classList.add('lm-has-rail');
       var st = courseState(), done = st.completed || {}, pro = body.classList.contains('pro') || !!(passState && passState.active);
-      if (!curRoadmap() || !trackIndex) { rail.innerHTML = renderLessonsLevel(done, pro, false); return; }
-      if (railLevel === 'track') rail.innerHTML = renderTrackLevel(done, pro);
-      else if (railLevel === 'section') rail.innerHTML = renderSectionLevel(done, pro);
-      else rail.innerHTML = renderLessonsLevel(done, pro, true);
+      var html;
+      if (!curRoadmap() || !trackIndex) html = renderLessonsLevel(done, pro, false);
+      else if (railLevel === 'track') html = renderTrackLevel(done, pro);
+      else if (railLevel === 'section') html = renderSectionLevel(done, pro);
+      else html = renderLessonsLevel(done, pro, true);
+      if (rail.innerHTML !== html) rail.innerHTML = html;
     }
     function wireRail() {
       if (railWired) return;
@@ -1851,24 +2244,59 @@
         if (sb) { e.preventDefault(); viewSection = parseInt(sb.getAttribute('data-rail-section'), 10); railLevel = 'section'; renderRail(); }
       });
     }
+    var RAIL_CACHE_KEY = courseId ? ('rsc-rail-course:' + courseId) : '';
+    function reserveCourseRail() {
+      if (windowed || !courseId) return;
+      var rail = app.querySelector('.lm-rail');
+      if (!rail) return;
+      app.classList.add('lm-has-rail');
+      rail.classList.add('is-reserved');
+      try {
+        var raw = sessionStorage.getItem(RAIL_CACHE_KEY);
+        if (raw) {
+          var cached = JSON.parse(raw);
+          if (cached && cached.course && cached.course.lessons) {
+            railCourse = cached.course;
+            trackIndex = cached.trackIndex || null;
+            curSection = (railCourse.roadmap && railCourse.roadmap.section) || null;
+            viewSection = curSection;
+            wireRail();
+            renderRail();
+            renderCrumbs();
+          }
+        }
+      } catch (e) {}
+    }
     function buildRail() {
       if (windowed) { buildWindowRail(); return; }   // daily lessons have their own
       if (!courseId) return;
-      fetch('/courses.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (data) {
-        if (!data || !data.courses) return;
+      fetch('/courses.json', { cache: 'default' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (data) {
+        if (!data || !data.courses) {
+          var rail0 = app.querySelector('.lm-rail');
+          if (rail0 && !railCourse) rail0.classList.remove('is-reserved');
+          return;
+        }
         allCourses = data.courses;
         for (var k = 0; k < allCourses.length; k++) { if (allCourses[k].course_id === courseId) { railCourse = allCourses[k]; break; } }
-        if (!railCourse) return;
+        if (!railCourse) {
+          var rail1 = app.querySelector('.lm-rail');
+          if (rail1) rail1.classList.remove('is-reserved');
+          return;
+        }
         trackIndex = buildTrackIndex();
         curSection = (railCourse.roadmap && railCourse.roadmap.section) || null;
         viewSection = curSection;
+        try { sessionStorage.setItem(RAIL_CACHE_KEY, JSON.stringify({ course: railCourse, trackIndex: trackIndex })); } catch (e) {}
         var s = courseState(); s.last = curSlug; courseSave(s);
         wireRail();
         renderRail();
         renderCrumbs();
         fillGateFreeLink();
-        if (i === total - 1) showCompleteActions();   // refresh the card with progress if we're already on the end
-      }).catch(function () {});
+        if (i === total - 1) showCompleteActions(true);   // refresh the card with progress if we're already on the end
+      }).catch(function () {
+        var railErr = app.querySelector('.lm-rail');
+        if (railErr && !railCourse) railErr.classList.remove('is-reserved');
+      });
     }
 
 
@@ -2452,12 +2880,99 @@
     }
 
     function computeStars() {
+      if (state.redeemed) return 3;
       var t = state.elapsed_s || 0;
       var w = state.wrong || 0;
       var h = state.hints || 0;
       if (t <= targetSeconds && w <= 1 && h <= 1) return 3;
       if ((w + h) <= 3 || (w <= 1 && h <= 1)) return 2;
       return 1;
+    }
+
+    function findRedeemableBlock() {
+      var keys = Object.keys(state.missedBlocks || {});
+      for (var k = 0; k < keys.length; k++) {
+        var parts = keys[k].split(':');
+        var sIdx = parseInt(parts[0], 10);
+        var bIdx = parseInt(parts[1], 10);
+        var st = steps[sIdx];
+        if (!st) continue;
+        var all = Array.prototype.slice.call(st.querySelectorAll(INTERACTIVE_SEL));
+        var blk = all[bIdx];
+        if (blk && (blk.classList.contains('lesson-quiz') || blk.classList.contains('lesson-predict'))) {
+          return { stepIdx: sIdx, block: blk, type: 'quiz' };
+        }
+      }
+      if (keys.length) {
+        var p0 = keys[0].split(':');
+        return { stepIdx: parseInt(p0[0], 10) || 0, block: null, type: 'jump' };
+      }
+      return null;
+    }
+
+    function openRedeemModal() {
+      var target = findRedeemableBlock();
+      if (!target) {
+        try { localStorage.removeItem(RESUME_KEY); } catch (e) {}
+        location.reload();
+        return;
+      }
+      if (target.type !== 'quiz' || !target.block) {
+        i = Math.max(0, Math.min(target.stepIdx, total - 2));
+        render();
+        return;
+      }
+      var old = app.querySelector('.lm-redeem-bg');
+      if (old) old.remove();
+      var blk = target.block;
+      var correctIdx = parseInt(blk.getAttribute('data-correct'), 10);
+      var promptEl = blk.querySelector('.lesson-qprompt, .lesson-check-prompt, p');
+      var promptTxt = promptEl ? promptEl.textContent.trim() : 'Answer cleanly to earn your 3rd star.';
+      var optEls = Array.prototype.slice.call(blk.querySelectorAll('.lesson-opt'));
+      var bg = document.createElement('div');
+      bg.className = 'lm-redeem-bg';
+      bg.setAttribute('role', 'dialog');
+      bg.setAttribute('aria-modal', 'true');
+      bg.innerHTML =
+        '<div class="lm-redeem-sheet">' +
+          '<h3>Retry for 3 stars</h3>' +
+          '<p>Answer this missed check cleanly to upgrade your run to 3 stars and unlock the +15 XP mastery bonus.</p>' +
+          '<div class="lm-redeem-q">' + esc(promptTxt) + '</div>' +
+          '<div class="lm-redeem-opts">' +
+            optEls.map(function (o) {
+              var oi = o.getAttribute('data-i') || '';
+              return '<button type="button" class="lm-redeem-opt" data-ri="' + esc(oi) + '">' + esc(o.textContent.trim()) + '</button>';
+            }).join('') +
+          '</div>' +
+          '<div class="lm-redeem-fb"></div>' +
+          '<div class="lm-redeem-actions"><button type="button" class="lm-redeem-close">Close</button></div>' +
+        '</div>';
+      app.appendChild(bg);
+      var fb = bg.querySelector('.lm-redeem-fb');
+      bg.querySelector('.lm-redeem-close').addEventListener('click', function () { bg.remove(); });
+      bg.addEventListener('click', function (ev) { if (ev.target === bg) bg.remove(); });
+      bg.querySelectorAll('.lm-redeem-opt').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var chosen = parseInt(btn.getAttribute('data-ri'), 10);
+          if (chosen === correctIdx) {
+            btn.classList.add('correct');
+            if (fb) { fb.className = 'lm-redeem-fb ok'; fb.textContent = 'Clean redemption. Upgrading to 3 stars + 15 XP...'; }
+            state.redeemed = true;
+            state.stars = 3;
+            celebrated = false;
+            save();
+            lmSound.bullseye();
+            setTimeout(function () {
+              bg.remove();
+              showCompleteActions(true);
+            }, 620);
+          } else {
+            btn.classList.add('wrong');
+            lmSound.miss();
+            if (fb) { fb.className = 'lm-redeem-fb no'; fb.textContent = 'Not quite. Take another look and try again.'; }
+          }
+        });
+      });
     }
 
     function launchCelebration() {
@@ -2520,27 +3035,44 @@
       requestAnimationFrame(frame);
     }
 
-    /* ---- completion-actions card (content-adjacent, not stranded at the bottom) ---- */
-    function showCompleteActions() {
+    /* ---- completion-actions studio card (zero eyebrows, dotted ledger, rank ruler, 5-smiley feedback) ---- */
+    function resolveNextLessonTitle() {
+      if (railCourse && railCourse.lessons && nextHref) {
+        var nextSlug = nextHref.replace(/^\//, '').replace(/\.html?$/i, '').replace(/\/$/, '');
+        for (var k = 0; k < railCourse.lessons.length; k++) {
+          if (railCourse.lessons[k].slug === nextSlug) return railCourse.lessons[k].title || '';
+        }
+      }
+      return '';
+    }
+    var SMILEY_SVGS = {
+      1: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M8.5 16.5c1-1.3 2.1-1.9 3.5-1.9s2.5.6 3.5 1.9"/></svg>',
+      2: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M9 15.8c1-.6 2-.8 3-.6s2 .4 3-.2"/></svg>',
+      3: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/><line x1="9" y1="15.2" x2="15" y2="15.2"/></svg>',
+      4: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M8.5 14.3c.9 1.4 2.1 2.1 3.5 2.1s2.6-.7 3.5-2.1"/></svg>',
+      5: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M8 10.2c.4-.8 1.2-.8 1.6 0"/><path d="M14.4 10.2c.4-.8 1.2-.8 1.6 0"/><path d="M7.8 13.8c.9 2.1 2.4 3.2 4.2 3.2s3.3-1.1 4.2-3.2z" fill="currentColor" fill-opacity=".16"/></svg>'
+    };
+    function showCompleteActions(forceRefresh) {
       var step = steps[total - 1];
       if (!step) return;
       step.classList.add('lm-complete-only');
-      if (step.querySelector('.lm-complete-actions')) return;
+      var existing = step.querySelector('.lm-complete-wrap');
+      if (existing && !forceRefresh) return;
+      if (existing) existing.remove();
       nurtureCeremony(step);
+      completeDailyQuest('finish');
       var stars = computeStars();
+      if (stars === 3 && (state.flawXp || 0) === 0) {
+        state.flawXp = 15;
+        state.xp = (state.xp || 0) + 15;
+        addXpCounters(15);
+      }
       state.stars = Math.max(state.stars || 0, stars);
       save();
-      launchCelebration();
+      updateHud(false);
+      if (!forceRefresh || stars === 3) launchCelebration();
       lmSound.complete(stars);
       var mom = recordDailyMomentum(curSlug);
-      var flameSvg = '<svg class="lm-mom-flame" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.7 2.4c.3 3.2-1.9 5.2-3.4 7-1.2 1.4-2.1 2.8-2.1 4.8a5.8 5.8 0 0 0 11.6 0c0-3.2-2-6.2-4.2-8.2-.4 1.6-1.1 2.7-2.2 3.4.5-2.3.9-4.5.3-7z"/></svg>';
-      var chkCircleSvg = '<svg class="lm-mom-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="8.5 12.5 11 15 15.5 9.5"/></svg>';
-      var momentumHtml = '<div class="lm-momentum">' +
-        '<span class="lm-mom-item">' + flameSvg + '<b>Day ' + mom.streakDays + '</b> streak</span>' +
-        '<span class="lm-mom-sep" aria-hidden="true"></span>' +
-        '<span class="lm-mom-item">' + chkCircleSvg + '<b>' + mom.todayCount + '</b> lesson' + (mom.todayCount === 1 ? '' : 's') + ' finished today</span>' +
-        (mom.todayCount === 1 && nextHref ? '<span class="lm-mom-pull">One more lesson makes it a 2-lesson day.</span>' : '') +
-      '</div>';
 
       var starSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l2.95 6.08 6.72.92-4.88 4.68 1.18 6.66L12 17.34l-5.97 3.2 1.18-6.66-4.88-4.68 6.72-.92z"/></svg>';
       var starRow =
@@ -2554,123 +3086,156 @@
         [1, 2, 3].map(function (n) {
           var lit = n <= stars;
           var mid = n === 2 ? ' lm-star-mid' : '';
-          var delay = 140 + (n - 1) * 160;
+          var delay = 110 + (n - 1) * 150;
           return '<span class="lm-star' + mid + (lit ? ' lit' : '') + '" style="--d:' + delay + 'ms">' +
             starSvg +
             (lit ? '<span class="lm-star-ring" aria-hidden="true"></span>' : '') +
           '</span>';
         }).join('');
-      var headline = stars === 3 ? 'Crisp Mastery'
-        : (stars === 2 ? 'Solid Run' : 'Lesson Complete');
-      var sub = stars === 3
-        ? '3 of 3 stars · Finished within ' + targetMinutes + ' min with sharp accuracy.'
-        : stars + ' of 3 stars · Finish within ' + targetMinutes + ' min with at most 1 miss and 1 hint for all 3 stars.';
+      var headline = stars === 3 ? 'Crisp Mastery' : (stars === 2 ? 'Solid Run' : 'Lesson Finished');
+      var subParts = [stars + ' of 3 stars', fmtTime(state.elapsed_s)];
+      if (!state.redeemed && (state.wrong || 0) > 0) subParts.push(state.wrong + (state.wrong === 1 ? ' miss' : ' misses'));
+      subParts.push('Day ' + mom.streakDays + ' streak');
+      var sub = subParts.join(' \u00b7 ');
 
-      var prog = '';
+      var hasRedeem = stars < 3 && !state.redeemed && !!findRedeemableBlock();
+      var redeemBtnHtml = hasRedeem
+        ? '<button type="button" class="lm-redeem-inline">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>' +
+            'Retry missed check for 3 stars &rarr;</button>'
+        : '';
+
+      var baseXp = state.baseXp || 0;
+      var precXp = state.precXp || 0;
+      var questXp = state.questXp || 0;
+      var flawXp = state.flawXp || 0;
+      var finalXp = state.xp || (baseXp + precXp + questXp + flawXp);
+      var ledgerRows = [
+        '<div class="lm-ledger-row"><span>Checks &amp; combo bonus</span><span class="lm-ledger-dots"></span><b>+' + baseXp + '</b></div>'
+      ];
+      if (precXp > 0) ledgerRows.push('<div class="lm-ledger-row"><span>Precision stamps</span><span class="lm-ledger-dots"></span><b>+' + precXp + '</b></div>');
+      if (questXp > 0) ledgerRows.push('<div class="lm-ledger-row is-bonus"><span>Daily mini-quests</span><span class="lm-ledger-dots"></span><b>+' + questXp + '</b></div>');
+      if (flawXp > 0) ledgerRows.push('<div class="lm-ledger-row is-bonus"><span>3-star mastery bonus</span><span class="lm-ledger-dots"></span><b>+' + flawXp + '</b></div>');
+      ledgerRows.push('<div class="lm-ledger-row is-total"><span>Total earned</span><span class="lm-ledger-dots"></span><b>' + finalXp + ' XP</b></div>');
+
+      var totXp = getTotalXp();
+      var rk = rankForXp(totXp);
+      var span = Math.max(1, rk.next - rk.min);
+      var rpct = rk.name === 'Fellow' ? 100 : Math.min(100, Math.round(((totXp - rk.min) / span) * 100));
+      var tierNames = ['Apprentice', 'Analyst', 'Modeler', 'Statistician', 'Fellow'];
+      var courseCountLabel = '';
       if (railCourse && railCourse.lessons && railCourse.lessons.length) {
         var st = courseState(), done = st.completed || {};
         var dn = railCourse.lessons.filter(function (l) { return done[l.slug]; }).length;
-        var pct = Math.min(100, Math.round((dn / railCourse.lessons.length) * 100));
-        prog = '<div class="lm-ca-prog">' +
-          '<div class="lm-ca-prog-row">' +
-            '<span>' + (ds.courseLesson && ds.courseTotal ? 'Lesson ' + esc(ds.courseLesson) + ' of ' + esc(ds.courseTotal) + ' complete' : 'Lesson complete') + '</span>' +
-            '<b>' + dn + ' / ' + railCourse.lessons.length + ' done</b>' +
-          '</div>' +
-          '<div class="lm-ca-prog-bar"><span style="--p:' + pct + '%"></span></div>' +
-        '</div>';
+        courseCountLabel = dn + ' of ' + railCourse.lessons.length + ' done';
       }
+
+      var nextTitle = resolveNextLessonTitle() || (nextHref ? 'Continue ' + courseTitle : 'Return to ' + exitLabel());
+      var nextMeta = nextHref
+        ? ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + (mom.todayCount === 1 ? 'One more makes it a 2-lesson day' : mom.todayCount + ' lessons finished today'))
+        : ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + mom.todayCount + ' lesson' + (mom.todayCount === 1 ? '' : 's') + ' finished today');
       var primary = nextHref
         ? '<a class="lm-ca-next" href="' + esc(nextHref) + '">Next lesson &rarr;</a>'
         : '<a class="lm-ca-next" href="' + esc(exitTarget()) + '">Finish &check;</a>';
 
       var faces = [
-        { v: 1, icon: '&#128543;', label: 'Confusing' },
-        { v: 2, icon: '&#128533;', label: 'Tricky' },
-        { v: 3, icon: '&#128528;', label: 'Okay' },
-        { v: 4, icon: '&#128578;', label: 'Clear' },
-        { v: 5, icon: '&#129321;', label: 'Loved it' }
+        { v: 1, label: 'Confusing' },
+        { v: 2, label: 'Tricky' },
+        { v: 3, label: 'Okay' },
+        { v: 4, label: 'Clear' },
+        { v: 5, label: 'Loved it' }
       ];
       var savedFb = state.feedback || null;
       var facesHtml = faces.map(function (f) {
         var on = savedFb && savedFb.rating === f.v ? ' on' : '';
         return '<button type="button" class="lm-fb-face' + on + '" data-rating="' + f.v + '" aria-label="' + f.label + '">' +
-          '<span class="lm-fb-em">' + f.icon + '</span><span class="lm-fb-lbl">' + f.label + '</span></button>';
+          '<span class="lm-fb-em">' + SMILEY_SVGS[f.v] + '</span><span class="lm-fb-lbl">' + f.label + '</span></button>';
       }).join('');
 
-      var finalXp = state.xp || 0;
-      var card = document.createElement('div');
-      card.className = 'lm-complete-actions';
-      card.innerHTML =
-        '<div class="lm-stars-card">' +
-          '<div class="lm-stars-badge">' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>' +
-            'Lesson complete' +
+      var wrap = document.createElement('div');
+      wrap.className = 'lm-complete-wrap';
+      wrap.innerHTML =
+        '<div class="lm-complete-actions">' +
+          '<div class="lm-comp-top">' +
+            '<div class="lm-stars-stage">' +
+              '<div class="lm-stars-halo" aria-hidden="true"></div>' +
+              '<div class="lm-stars-row" aria-label="' + stars + ' out of 3 stars">' + starRow + '</div>' +
+            '</div>' +
+            '<div class="lm-stars-head">' + esc(headline) + '</div>' +
+            '<div class="lm-stars-sub">' + esc(sub) + '</div>' +
+            redeemBtnHtml +
           '</div>' +
-          '<div class="lm-stars-stage">' +
-            '<div class="lm-stars-halo" aria-hidden="true"></div>' +
-            '<div class="lm-stars-row" aria-label="' + stars + ' out of 3 stars">' + starRow + '</div>' +
+          '<div class="lm-ledger">' + ledgerRows.join('') + '</div>' +
+          '<div class="lm-rank-sec">' +
+            '<div class="lm-rank-top"><b>' + esc(rk.name) + '</b><span>' +
+              (rk.name === 'Fellow' ? 'Top rank reached' : Math.max(0, rk.next - totXp) + ' XP to ' + esc(rk.nextName)) +
+            '</span></div>' +
+            '<div class="lm-rank-track"><div class="lm-rank-fill"></div></div>' +
+            '<div class="lm-rank-tiers">' + tierNames.map(function (tn) {
+              return '<span' + (tn === rk.name ? ' class="cur"' : '') + '>' + tn + '</span>';
+            }).join('') + '</div>' +
           '</div>' +
-          '<div class="lm-stars-head">' + esc(headline) + '</div>' +
-          '<div class="lm-stars-sub">' + esc(sub) + '</div>' +
-          '<div class="lm-stars-stats">' +
-            '<span class="lm-stat lm-stat-xp" style="--sd:340ms"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4.5 13.5h6.2L9.8 22l9.7-12h-6.4L13 2z"/></svg><span class="lm-stat-xp-n">' + (finalXp > 0 && !prefersReducedMotion() ? '0' : finalXp) + '</span></b>XP Earned</span>' +
-            '<span class="lm-stat" style="--sd:410ms"><b>' + fmtTime(state.elapsed_s) + '</b>Time</span>' +
-            '<span class="lm-stat" style="--sd:480ms"><b>' + (state.wrong || 0) + '</b>Misses</span>' +
-            '<span class="lm-stat" style="--sd:550ms"><b>' + (state.hints || 0) + '</b>Hints</span>' +
-          '</div>' +
-        '</div>' +
-        prog +
-        momentumHtml +
-        '<div class="lm-ca-btns">' + primary +
-          '<div class="lm-ca-subbtns">' +
-            '<button type="button" class="lm-ca-replay">' + (stars === 3 ? 'Replay lesson' : 'Replay for 3 stars') + '</button>' +
-            '<button type="button" class="lm-ca-review">Review steps</button>' +
-            '<a class="lm-ca-back" href="' + esc(exitTarget()) + '">&larr; ' + esc(exitLabel()) + '</a>' +
+          '<div class="lm-comp-foot">' +
+            '<div class="lm-next-info"><div class="lm-next-t">' + esc(nextTitle) + '</div><div class="lm-next-m">' + esc(nextMeta) + '</div></div>' +
+            primary +
           '</div>' +
         '</div>' +
         '<div class="lm-fb-card">' +
-          '<div class="lm-fb-title">How clear was this lesson?</div>' +
+          '<div class="lm-fb-head">' +
+            '<div class="lm-fb-title">How clear was this lesson?</div>' +
+            '<div class="lm-fb-hint">1 click helps us sharpen this lesson</div>' +
+          '</div>' +
           '<div class="lm-fb-row">' + facesHtml + '</div>' +
           '<div class="lm-fb-note-wrap"' + (savedFb ? '' : ' hidden') + '>' +
             '<input type="text" class="lm-fb-note" maxlength="160" placeholder="Optional 1-line note (what clicked or felt unclear?)" value="' + esc((savedFb && savedFb.note) || '') + '">' +
-            '<button type="button" class="lm-fb-send">' + (savedFb && savedFb.sent ? 'Saved' : 'Send feedback') + '</button>' +
+            '<button type="button" class="lm-fb-send">' + (savedFb && savedFb.sent ? 'Saved' : 'Send note') + '</button>' +
           '</div>' +
           '<div class="lm-fb-thanks"' + (savedFb && savedFb.sent ? '' : ' hidden') + '>Thank you! Your feedback helps sharpen every lesson.</div>' +
+        '</div>' +
+        '<div class="lm-ca-util">' +
+          '<button type="button" class="lm-ca-replay">' + (stars === 3 ? 'Replay lesson' : 'Replay for 3 stars') + '</button>' +
+          '<span class="lm-ca-util-dot" aria-hidden="true"></span>' +
+          '<button type="button" class="lm-ca-review">Review steps</button>' +
+          '<span class="lm-ca-util-dot" aria-hidden="true"></span>' +
+          '<a class="lm-ca-back" href="' + esc(exitTarget()) + '">&larr; ' + esc(exitLabel()) + '</a>' +
         '</div>';
-      step.appendChild(card);
+      step.appendChild(wrap);
 
-      // Smooth count-up for total session XP earned
-      var xpNumEl = card.querySelector('.lm-stat-xp-n');
-      if (xpNumEl && finalXp > 0 && !prefersReducedMotion()) {
+      var card = wrap.querySelector('.lm-complete-actions');
+      var rows = Array.prototype.slice.call(wrap.querySelectorAll('.lm-ledger-row'));
+      if (prefersReducedMotion()) {
+        rows.forEach(function (r) { r.classList.add('show'); });
+        var rf0 = wrap.querySelector('.lm-rank-fill');
+        if (rf0) rf0.style.width = rpct + '%';
+      } else {
+        rows.forEach(function (r, idx) {
+          setTimeout(function () {
+            r.classList.add('show');
+            lmSound.tick(idx);
+          }, 180 + idx * 165);
+        });
         setTimeout(function () {
-          var t0 = performance.now ? performance.now() : Date.now();
-          var dur = 680;
-          function tick(now) {
-            var elapsed = (now || Date.now()) - t0;
-            var p = Math.min(1, Math.max(0, elapsed / dur));
-            var eased = 1 - Math.pow(1 - p, 3);
-            xpNumEl.textContent = String(Math.round(finalXp * eased));
-            if (p < 1) requestAnimationFrame(tick);
-            else xpNumEl.textContent = String(finalXp);
-          }
-          requestAnimationFrame(tick);
+          var rf = wrap.querySelector('.lm-rank-fill');
+          if (rf) rf.style.width = rpct + '%';
         }, 360);
       }
 
-      var rv = card.querySelector('.lm-ca-review');
+      var rdm = wrap.querySelector('.lm-redeem-inline');
+      if (rdm) rdm.addEventListener('click', openRedeemModal);
+      var rv = wrap.querySelector('.lm-ca-review');
       if (rv) rv.addEventListener('click', function () { i = 0; render(); });
-      var rp = card.querySelector('.lm-ca-replay');
+      var rp = wrap.querySelector('.lm-ca-replay');
       if (rp) rp.addEventListener('click', function () {
         try { localStorage.removeItem(RESUME_KEY); } catch (e) {}
         location.reload();
       });
 
       var pickedRating = savedFb ? savedFb.rating : 0;
-      var faceBtns = Array.prototype.slice.call(card.querySelectorAll('.lm-fb-face'));
-      var noteWrap = card.querySelector('.lm-fb-note-wrap');
-      var noteInp = card.querySelector('.lm-fb-note');
-      var sendBtn = card.querySelector('.lm-fb-send');
-      var thanks = card.querySelector('.lm-fb-thanks');
+      var faceBtns = Array.prototype.slice.call(wrap.querySelectorAll('.lm-fb-face'));
+      var noteWrap = wrap.querySelector('.lm-fb-note-wrap');
+      var noteInp = wrap.querySelector('.lm-fb-note');
+      var sendBtn = wrap.querySelector('.lm-fb-send');
+      var thanks = wrap.querySelector('.lm-fb-thanks');
       faceBtns.forEach(function (fbBtn) {
         fbBtn.addEventListener('click', function () {
           pickedRating = parseInt(fbBtn.getAttribute('data-rating'), 10);
@@ -2678,7 +3243,9 @@
           if (noteWrap) noteWrap.hidden = false;
           state.feedback = { rating: pickedRating, note: (noteInp && noteInp.value) || '', sent: false };
           save();
-          if (sendBtn) sendBtn.textContent = 'Send feedback';
+          lmSound.checkOk(1);
+          showMilestoneToast('Rating saved \u00b7 thank you');
+          if (sendBtn) sendBtn.textContent = 'Send note';
         });
       });
       if (sendBtn) sendBtn.addEventListener('click', function () {
@@ -2794,7 +3361,9 @@
     var fsBtn = app.querySelector('.lm-fs');
     if (fsBtn) fsBtn.addEventListener('click', toggleFs);
     if (windowed) winReserve();      // before anything is fetched, so nothing moves
+    else reserveCourseRail();        // synchronously reserve/hydrate course rail before removing lm-boot (zero layout shift!)
     buildRail();
+    updateHud(false);
     // auth-hydrate stamps body.pro after its /api/me call returns, which can
     // land after the rail has drawn. Repaint once so a Pro member never sees a
     // countdown they have paid to be rid of. Windowed lessons only.
