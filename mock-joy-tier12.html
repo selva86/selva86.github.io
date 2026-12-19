@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Interactive Gamification Prototype (Tier 1 + Tier 2) · r-statistics.co</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #eef2f7; --panel: #ffffff; --ink: #0f172a; --body: #334155;
+  --mut: #64748b; --faint: #94a3b8; --line: #dfe5ee; --line2: #edf1f7;
+  --accent: #166b48; --accent2: #10b981; --amber: #d97706; --amber-bg: #fffbeb;
+  --cyan: #0891b2; --cyan-bg: #ecfeff; --bad: #c2410c; --navy: #08203d;
+  --serif: "IBM Plex Serif", Georgia, serif;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--body); font-family: var(--sans); font-size: 16px; line-height: 1.65; }
+
+.app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+/* ---- Top Bar ---- */
+.topbar {
+  flex: none; height: 56px; display: flex; align-items: center; gap: 14px;
+  padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line);
+  position: relative; z-index: 20;
+}
+.brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14px; color: var(--ink); text-decoration: none; }
+.brand-mark { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: #fff; font-family: var(--serif); font-size: 15px; display: inline-flex; align-items: center; justify-content: center; }
+.crumb { font-size: 13px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.crumb b { color: var(--ink); font-weight: 600; }
+.mock-tag {
+  font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--cyan); background: var(--cyan-bg); border: 1px solid rgba(8, 145, 178, .22);
+  padding: 2px 7px; border-radius: 5px; white-space: nowrap;
+}
+
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 12px; flex: none; }
+.meta-bar { display: inline-flex; align-items: center; gap: 10px; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sep { width: 1px; height: 14px; background: var(--line); flex: none; }
+
+/* XP + Combo + Shield cluster */
+.xp-cluster { display: inline-flex; align-items: center; gap: 6px; }
+.xp-val { font-weight: 700; color: var(--ink); transition: color .2s; }
+.xp-cluster.has-xp .xp-val { color: var(--accent); }
+.xp-unit { font-size: 11px; color: var(--faint); letter-spacing: .04em; margin-left: 1px; }
+.xp-cluster.bump { animation: pop .34s cubic-bezier(.22, 1.45, .36, 1); }
+
+.combo-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-family: var(--mono); font-size: 11px; font-weight: 700;
+  padding: 1.5px 7px; border-radius: 6px;
+  color: #b45309; background: #fef3c7; border: 1px solid rgba(217, 119, 6, .28);
+  transition: transform .2s, background .2s, color .2s;
+}
+.combo-badge.hot { color: #fff; background: linear-gradient(135deg, #d97706, #ea580c); border-color: transparent; box-shadow: 0 2px 8px rgba(234, 88, 12, .28); }
+.combo-badge[hidden] { display: none; }
+.combo-badge.pop { animation: pop .38s cubic-bezier(.22, 1.5, .36, 1); }
+
+.shield-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+  padding: 1.5px 6px; border-radius: 6px;
+  color: #0e7490; background: #ecfeff; border: 1px solid rgba(8, 145, 178, .28);
+}
+.shield-badge svg { width: 12px; height: 12px; }
+.shield-badge[hidden] { display: none; }
+.shield-badge.shatter { animation: shieldBreak .48s ease-out forwards; }
+@keyframes shieldBreak {
+  0% { transform: scale(1); opacity: 1; }
+  35% { transform: scale(1.28) rotate(-8deg); background: #cffafe; }
+  100% { transform: scale(.5) rotate(14deg); opacity: 0; }
+}
+
+/* Daily Goal Ring (Tier 1.4) */
+.ring-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: none; border: 1px solid transparent; border-radius: 8px; padding: 3px 7px 3px 4px;
+  cursor: pointer; font: inherit; font-size: 12px; color: var(--mut);
+  transition: background .15s, border-color .15s;
+}
+.ring-btn:hover { background: var(--line2); border-color: var(--line); color: var(--ink); }
+.ring-svg { width: 22px; height: 22px; transform: rotate(-90deg); display: block; }
+.ring-bg { fill: none; stroke: #e2e8f0; stroke-width: 2.6; }
+.ring-fg { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; transition: stroke-dashoffset .55s cubic-bezier(.22, 1.1, .36, 1), stroke .3s; }
+.ring-btn.closed .ring-fg { stroke: var(--amber); }
+.ring-btn.closed { animation: ringSnap .6s cubic-bezier(.22, 1.4, .36, 1); }
+@keyframes ringSnap { 0% { transform: scale(1); } 45% { transform: scale(1.16); } 100% { transform: scale(1); } }
+.ring-txt b { color: var(--ink); font-weight: 600; }
+
+/* Micro-Quests Popover Button (Tier 2.7) */
+.icon-btn {
+  position: relative; background: none; border: 1px solid transparent; border-radius: 7px;
+  padding: 5px 7px; display: inline-flex; align-items: center; gap: 5px;
+  cursor: pointer; color: var(--mut); font: inherit; font-size: 12px; font-weight: 600;
+  transition: background .14s, color .14s, border-color .14s;
+}
+.icon-btn:hover { background: var(--line2); color: var(--ink); border-color: var(--line); }
+.icon-btn svg { width: 16px; height: 16px; }
+.icon-btn svg[hidden] { display: none; }
+.q-count { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+.q-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); display: none; }
+.q-dot.on { display: block; }
+
+/* Rank chip (Tier 2.6) */
+.rank-pill {
+  font-family: var(--mono); font-size: 11px; font-weight: 600;
+  color: var(--ink); background: var(--line2); border: 1px solid var(--line);
+  padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+}
+
+/* Quests Popover */
+.quest-pop {
+  position: absolute; top: 52px; right: 20px; width: 300px; z-index: 60;
+  background: #fff; border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 18px 44px -12px rgba(15, 23, 42, .22);
+  padding: 14px 16px; display: none;
+}
+.quest-pop.open { display: block; animation: fadeIn .18s ease-out; }
+.quest-pop-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.quest-pop-h b { font-size: 13px; color: var(--ink); }
+.quest-pop-h span { font-family: var(--mono); font-size: 11px; color: var(--mut); }
+.quest-item {
+  display: flex; align-items: center; gap: 10px; padding: 8px 0;
+  border-top: 1px solid var(--line2); font-size: 12.5px;
+}
+.quest-ic {
+  width: 20px; height: 20px; border-radius: 50%; flex: none;
+  border: 1.5px solid #cbd5e1; display: inline-flex; align-items: center; justify-content: center;
+  color: transparent; transition: all .2s;
+}
+.quest-item.done .quest-ic { background: var(--accent); border-color: var(--accent); color: #fff; }
+.quest-ic svg { width: 12px; height: 12px; }
+.quest-lbl { flex: 1; color: var(--body); }
+.quest-item.done .quest-lbl { color: var(--ink); font-weight: 600; }
+.quest-xp { font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--accent); }
+
+/* ---- Body Layout ---- */
+.body-wrap { flex: 1; display: flex; min-height: 0; position: relative; }
+.rail {
+  flex: 0 0 248px; background: var(--navy); color: #c6d5e8; overflow-y: auto;
+  padding: 16px 12px; display: flex; flex-direction: column; gap: 4px;
+}
+.rail-h { font-family: var(--serif); font-size: 14px; font-weight: 600; color: #f8fafc; padding: 2px 8px 10px; border-bottom: 1px solid rgba(255,255,255,.1); margin-bottom: 6px; }
+.rail-sub { display: block; font-family: var(--mono); font-size: 10.5px; color: #8ea5c2; font-weight: 500; margin-top: 3px; }
+.rail-item {
+  display: flex; align-items: center; gap: 9px; padding: 8px 9px; border-radius: 8px;
+  font-size: 13px; color: #b7c9df; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; font-family: inherit;
+}
+.rail-item:hover { background: rgba(255,255,255,.06); color: #fff; }
+.rail-item.cur { background: rgba(70, 192, 138, .22); color: #fff; font-weight: 600; }
+.rail-mk {
+  width: 20px; height: 20px; border-radius: 50%; flex: none;
+  border: 1.5px solid rgba(255,255,255,.22); display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--mono); font-size: 10.5px; color: #94aac4;
+}
+.rail-item.done .rail-mk { background: #34d399; border-color: #34d399; color: #052e16; font-weight: 700; }
+.rail-item.cur .rail-mk { border-color: #46c08a; color: #46c08a; }
+.rail-lock { margin-left: auto; opacity: .55; width: 12px; height: 12px; }
+
+.rail-legend {
+  margin-top: auto; padding: 12px 10px 4px; border-top: 1px solid rgba(255,255,255,.1);
+  font-size: 11.5px; color: #90a6c2; line-height: 1.45;
+}
+.rail-legend b { display: block; color: #e2ecf8; font-size: 11.5px; margin-bottom: 5px; }
+.rail-legend ul { margin: 0; padding-left: 15px; display: grid; gap: 3px; }
+
+/* ---- Main Pane ---- */
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.segs { flex: none; display: flex; gap: 5px; padding: 4px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.segs i {
+  flex: 1; height: 5px; box-sizing: content-box; border-top: 5px solid transparent; border-bottom: 5px solid transparent;
+  background-clip: padding-box; border-radius: 99px; background-color: var(--line);
+  transition: background-color .3s; cursor: pointer;
+}
+.segs i[data-practice] { background-color: #e8dbb0; }
+.segs i.done { background-color: var(--accent); }
+.segs i[data-practice].solved { background-color: var(--accent); }
+.segs i.cur { position: relative; overflow: hidden; }
+.segs i.cur::after { content: ""; position: absolute; inset: 0; width: 55%; background-color: var(--accent); border-radius: 99px; }
+.segs i[data-practice].solved.cur::after { width: 100%; }
+.segs i.seg-pop { position: relative; overflow: hidden; animation: segBounce .46s cubic-bezier(.22, 1.45, .36, 1); }
+.segs i.seg-pop::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.8), transparent); animation: shimmer .55s ease-out 1; }
+@keyframes segBounce { 0% { transform: scaleY(1); } 45% { transform: scaleY(1.85); } 100% { transform: scaleY(1); } }
+@keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(120%); } }
+
+.stage { flex: 1; overflow-y: auto; padding: 28px 24px 92px; display: flex; flex-direction: column; align-items: center; }
+.step { display: none; width: 100%; max-width: 680px; }
+.step.on { display: block; animation: fadeIn .32s cubic-bezier(.2, .8, .3, 1); }
+.step h2 { font-family: var(--serif); font-size: 27px; line-height: 1.25; color: var(--ink); margin: 0 0 12px; letter-spacing: -.015em; }
+.step p { margin: 0 0 14px; font-size: 16px; color: var(--body); }
+
+/* Interactive Cards */
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  padding: 20px 22px; box-shadow: 0 1px 3px rgba(15,23,42,.04); margin-top: 12px;
+}
+.card-tag {
+  display: inline-block; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .06em; color: var(--accent);
+  background: #edf8f2; padding: 2px 8px; border-radius: 5px; margin-bottom: 10px;
+}
+.opt-list { display: grid; gap: 9px; margin-top: 12px; }
+.opt {
+  display: flex; align-items: center; gap: 11px; width: 100%; padding: 12px 14px;
+  border-radius: 10px; border: 1.5px solid var(--line); background: #fff;
+  cursor: pointer; text-align: left; font: inherit; font-size: 15px; color: var(--ink);
+  transition: border-color .14s, background .14s, transform .1s;
+}
+.opt:hover:not(:disabled) { border-color: #94a3b8; background: #fafcff; }
+.opt-k {
+  width: 24px; height: 24px; border-radius: 6px; flex: none;
+  background: var(--line2); color: var(--mut); font-family: var(--mono); font-size: 12px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.opt.correct { border-color: var(--accent); background: #f0faf5; }
+.opt.correct .opt-k { background: var(--accent); color: #fff; }
+.opt.wrong { border-color: var(--bad); background: #fff7ed; animation: shake .32s ease; }
+.opt.wrong .opt-k { background: var(--bad); color: #fff; }
+.opt.dim { opacity: .48; }
+@keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+.fb { margin-top: 12px; padding: 11px 14px; border-radius: 9px; font-size: 14px; line-height: 1.5; display: none; }
+.fb.ok { display: block; background: #edf8f2; border: 1px solid rgba(22,107,72,.25); color: #114b33; }
+.fb.no { display: block; background: #fff7ed; border: 1px solid rgba(194,65,12,.25); color: #7c2d12; }
+.fb.shield { display: block; background: #ecfeff; border: 1px solid rgba(8,145,178,.3); color: #155e75; }
+
+/* Code Box & Tryit */
+.code-pre {
+  background: #0d1117; color: #e6edf3; font-family: var(--mono); font-size: 13.5px; line-height: 1.55;
+  padding: 13px 15px; border-radius: 10px; overflow-x: auto; margin: 10px 0 12px;
+}
+.tryit-area {
+  width: 100%; min-height: 82px; font-family: var(--mono); font-size: 13.5px; line-height: 1.55;
+  padding: 12px 14px; border-radius: 10px; border: 1.5px solid #30363d; background: #0d1117; color: #e6edf3;
+  resize: vertical; outline: none;
+}
+.tryit-area:focus { border-color: var(--accent2); }
+.btn-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.btn {
+  border: 0; border-radius: 9px; padding: 9px 17px; font: inherit; font-size: 14px; font-weight: 600;
+  cursor: pointer; transition: background .14s, transform .12s, box-shadow .14s;
+}
+.btn-pri { background: var(--accent); color: #fff; }
+.btn-pri:hover:not(:disabled) { background: #12583b; transform: translateY(-1px); }
+.btn-sec { background: var(--line2); color: var(--ink); border: 1px solid var(--line); }
+.btn-sec:hover { background: #e2e8f0; }
+
+/* Slider */
+.slider-wrap { margin: 14px 0; }
+.slider-readout { font-family: var(--mono); font-size: 26px; font-weight: 700; color: var(--ink); margin-bottom: 6px; }
+.slider-in { width: 100%; accent-color: var(--accent); height: 6px; cursor: pointer; }
+.slider-scale { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--faint); margin-top: 4px; }
+
+/* ---- Hitstop + Chess.com Precision Stamp (Tier 1.2) ---- */
+.app.hitstop .stage { transition: filter .12s; filter: brightness(.95); }
+.precision-stamp {
+  position: fixed; left: 50%; top: 34%; z-index: 120; pointer-events: none;
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 10px 20px; border-radius: 12px;
+  background: linear-gradient(135deg, #0e7490, #0891b2); color: #fff;
+  font-family: var(--mono); font-size: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  box-shadow: 0 18px 44px -8px rgba(8, 145, 178, .55), 0 0 0 3px rgba(255,255,255,.85);
+  transform: translate(-50%, -50%) scale(.4) rotate(-4deg); opacity: 0;
+  animation: stampSlam 1.45s cubic-bezier(.18, 1.38, .32, 1) forwards;
+}
+.precision-stamp svg { width: 18px; height: 18px; }
+@keyframes stampSlam {
+  0% { transform: translate(-50%, -50%) scale(.35) rotate(-5deg); opacity: 0; }
+  16% { transform: translate(-50%, -50%) scale(1.08) rotate(1.5deg); opacity: 1; }
+  26% { transform: translate(-50%, -50%) scale(1) rotate(0); opacity: 1; }
+  78% { transform: translate(-50%, -54%) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -68%) scale(.94); opacity: 0; }
+}
+
+/* Floating XP + Sparks */
+.xp-float {
+  position: fixed; z-index: 110; pointer-events: none;
+  padding: 5px 12px; border-radius: 999px; background: var(--accent); color: #fff;
+  font-family: var(--mono); font-size: 12.5px; font-weight: 700;
+  box-shadow: 0 8px 20px rgba(22,107,72,.35);
+  animation: floatUp 1.15s cubic-bezier(.2, .85, .3, 1) forwards;
+}
+.xp-float.combo { background: linear-gradient(135deg, #d97706, #ea580c); box-shadow: 0 8px 20px rgba(234,88,12,.36); }
+@keyframes floatUp {
+  0% { transform: translate(-50%, 0) scale(.8); opacity: 0; }
+  18% { transform: translate(-50%, -12px) scale(1.06); opacity: 1; }
+  100% { transform: translate(-50%, -52px) scale(.96); opacity: 0; }
+}
+.spark { position: fixed; z-index: 109; width: 6px; height: 6px; border-radius: 50%; pointer-events: none; animation: sparkFly .62s ease-out forwards; }
+@keyframes sparkFly { 0% { transform: translate(0, 0) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; } }
+
+/* Toasts (Milestone / Quest / Ring) */
+.toast-stack { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 95; display: flex; flex-direction: column; gap: 7px; align-items: center; pointer-events: none; }
+.toast {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px; border-radius: 999px;
+  background: #0f172a; color: #f8fafc; font-size: 12.5px; font-weight: 500;
+  box-shadow: 0 12px 28px -8px rgba(15,23,42,.42);
+  opacity: 0; transform: translateY(10px) scale(.96); transition: all .24s cubic-bezier(.22, 1.2, .36, 1);
+  white-space: nowrap;
+}
+.toast.on { opacity: 1; transform: translateY(0) scale(1); }
+.toast-dot { width: 7px; height: 7px; border-radius: 50%; background: #34d399; flex: none; }
+.toast.gold .toast-dot { background: #fbbf24; }
+.toast.cyan .toast-dot { background: #22d3ee; }
+
+/* ---- Completion Hero Card (Balatro Tally + Redemption + Rank + Teaser) ---- */
+.complete-card {
+  width: 100%; max-width: 560px; margin: 0 auto; background: #fff; border: 1px solid var(--line);
+  border-radius: 18px; padding: 22px 24px 20px; text-align: center; position: relative; overflow: hidden;
+  box-shadow: 0 22px 54px -20px rgba(15, 23, 42, .22);
+}
+.complete-card::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px;
+  background: linear-gradient(90deg, #166b48, #10b981, #f59e0b, #fbbf24);
+}
+.stars-row { display: flex; justify-content: center; align-items: flex-end; gap: 12px; margin: 8px 0 6px; }
+.star { width: 42px; height: 42px; color: #dbe2ea; display: inline-flex; transition: color .2s; }
+.star.mid { width: 52px; height: 52px; transform: translateY(-6px); }
+.star.lit { color: #f59e0b; filter: drop-shadow(0 5px 10px rgba(217, 119, 6, .32)); animation: pop .52s cubic-bezier(.22, 1.5, .36, 1) both; }
+.star svg { width: 100%; height: 100%; fill: currentColor; }
+.comp-head { font-family: var(--serif); font-size: 24px; font-weight: 700; color: var(--ink); margin: 2px 0 4px; }
+.comp-sub { font-size: 13px; color: var(--mut); margin: 0 0 14px; }
+
+/* Balatro Sequential Score Tally (Tier 1.1) */
+.tally-box {
+  background: #f8fafc; border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px 15px; text-align: left; margin-bottom: 12px;
+}
+.tally-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 4px 0; font-size: 13px; color: var(--body);
+  opacity: 0; transform: translateY(6px); transition: all .28s ease-out;
+}
+.tally-row.show { opacity: 1; transform: translateY(0); }
+.tally-row b { font-family: var(--mono); color: var(--accent); font-weight: 700; }
+.tally-row.bonus b { color: #d97706; }
+.tally-row.total {
+  margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line);
+  font-weight: 700; color: var(--ink); font-size: 14.5px;
+}
+.tally-row.total b { font-size: 18px; color: var(--accent); }
+
+/* Mistake Recovery Redemption Banner (Tier 1.3) */
+.redeem-box {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 11px 14px; border-radius: 11px; margin-bottom: 12px; text-align: left;
+  background: #fffbeb; border: 1px solid rgba(217, 119, 6, .35); font-size: 13px;
+}
+.redeem-box[hidden] { display: none; }
+.redeem-box b { display: block; color: #92400e; font-size: 13px; }
+.redeem-box span { color: #b45309; font-size: 12px; }
+.redeem-btn {
+  flex: none; background: #d97706; color: #fff; border: 0; border-radius: 8px;
+  padding: 7px 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.redeem-btn:hover { background: #b45309; }
+
+/* Practitioner Rank Ladder (Tier 2.6) */
+.rank-box {
+  padding: 11px 14px; border-radius: 11px; border: 1px solid var(--line); background: #fff;
+  text-align: left; margin-bottom: 12px;
+}
+.rank-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; margin-bottom: 6px; }
+.rank-top b { color: var(--ink); font-weight: 700; }
+.rank-top span { font-family: var(--mono); font-size: 11.5px; color: var(--accent); font-weight: 600; }
+.rank-bar { height: 7px; border-radius: 99px; background: var(--line2); overflow: hidden; }
+.rank-fill { height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, #166b48, #10b981); transition: width .85s cubic-bezier(.2, .9, .25, 1); }
+.rank-tiers { display: flex; justify-content: space-between; margin-top: 6px; font-family: var(--mono); font-size: 10px; color: var(--faint); }
+.rank-tiers span.cur { color: var(--ink); font-weight: 700; }
+
+/* Next-Lesson Teaser (Tier 2.5) */
+.teaser-box {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 11px 14px; border-radius: 11px; background: #f4fbf7;
+  border: 1px solid rgba(22, 107, 72, .22); text-align: left; margin-bottom: 14px;
+}
+.teaser-k { font-family: var(--mono); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+.teaser-t { font-weight: 700; font-size: 14px; color: var(--ink); }
+.teaser-m { font-size: 12px; color: var(--mut); }
+
+/* Redemption Modal Sheet */
+.modal-bg { position: fixed; inset: 0; z-index: 130; background: rgba(15, 23, 42, .48); backdrop-filter: blur(2px); display: none; align-items: center; justify-content: center; padding: 16px; }
+.modal-bg.open { display: flex; }
+.modal-sheet { width: 100%; max-width: 480px; background: #fff; border-radius: 14px; padding: 22px 24px; box-shadow: 0 24px 60px rgba(15,23,42,.3); }
+.modal-sheet h3 { font-family: var(--serif); font-size: 19px; margin: 0 0 6px; color: var(--ink); }
+.modal-sheet p { font-size: 14px; color: var(--mut); margin: 0 0 12px; }
+
+/* Bottom Stepper */
+.stepper {
+  flex: none; height: 60px; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 24px; background: var(--panel); border-top: 1px solid var(--line);
+}
+.cont-btn {
+  background: var(--accent); color: #fff; border: 0; border-radius: 9px; padding: 9px 20px;
+  font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; transition: all .15s;
+}
+.cont-btn:disabled { opacity: .4; cursor: not-allowed; }
+.cont-btn.nudge { animation: nudgeGlow 1s ease; }
+@keyframes nudgeGlow { 0% { box-shadow: 0 0 0 0 rgba(22,107,72,.5); } 60% { box-shadow: 0 0 0 10px rgba(22,107,72,0); } 100% { box-shadow: 0 0 0 0 rgba(22,107,72,0); } }
+.back-btn { background: none; border: 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--mut); cursor: pointer; }
+.back-btn:disabled { opacity: .35; cursor: not-allowed; }
+.step-mid { font-size: 13px; color: var(--mut); font-variant-numeric: tabular-nums; }
+
+/* Demo Control Dock (cleanly inside bottom of left rail) */
+.demo-dock {
+  margin-top: auto;
+  background: rgba(255,255,255,.05); color: #e2e8f0; border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.12);
+  font-size: 12px; overflow: hidden;
+}
+.demo-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 11px; cursor: pointer; font-family: var(--mono); font-size: 11px; font-weight: 600; color: #38bdf8;
+}
+.demo-body { padding: 4px 10px 10px; display: grid; gap: 5px; border-top: 1px solid rgba(255,255,255,.08); }
+.demo-dock.min .demo-body { display: none; }
+.demo-btn {
+  background: rgba(255,255,255,.07); color: #f1f5f9; border: 1px solid rgba(255,255,255,.1);
+  border-radius: 7px; padding: 6px 9px; text-align: left; font: inherit; font-size: 11.5px; cursor: pointer;
+}
+.demo-btn:hover { background: rgba(255,255,255,.14); }
+
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 140; }
+
+@keyframes pop { 0% { transform: scale(.86); } 50% { transform: scale(1.16); } 100% { transform: scale(1); } }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (max-width: 820px) { .rail { display: none; } .crumb, .rank-pill { display: none; } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <canvas class="confetti" id="confetti"></canvas>
+
+  <!-- Top Bar -->
+  <header class="topbar">
+    <span class="brand"><span class="brand-mark">R</span> r-statistics.co</span>
+    <span class="mock-tag">Tier 1 + 2 Mock</span>
+    <span class="crumb">Probability &amp; Sampling &rsaquo; <b>Normal &amp; t Distributions</b></span>
+
+    <div class="top-right">
+      <div class="meta-bar">
+        <span class="xp-cluster" id="xpCluster">
+          <b class="xp-val" id="xpVal">0</b><span class="xp-unit">XP</span>
+          <span class="combo-badge" id="comboBadge" hidden>x1.5</span>
+          <span class="shield-badge" id="shieldBadge" hidden title="Combo Shield: absorbs 1 miss without resetting your combo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/></svg>
+            Shield
+          </span>
+        </span>
+        <span class="sep"></span>
+        <button class="ring-btn" id="ringBtn" type="button" title="Daily goal: 100 XP or 1 lesson">
+          <svg class="ring-svg" viewBox="0 0 24 24">
+            <circle class="ring-bg" cx="12" cy="12" r="9.5"/>
+            <circle class="ring-fg" id="ringFg" cx="12" cy="12" r="9.5" stroke-dasharray="59.69" stroke-dashoffset="59.69"/>
+          </svg>
+          <span class="ring-txt"><b id="ringPct">0%</b> goal</span>
+        </button>
+        <span class="sep"></span>
+        <span class="rank-pill" id="rankPill">Apprentice</span>
+      </div>
+
+      <button class="icon-btn" id="questBtn" type="button" title="Today's 3 Mini-Quests">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span class="q-count" id="qCount">0/3</span>
+        <span class="q-dot" id="qDot"></span>
+      </button>
+
+      <button class="icon-btn" id="soundBtn" type="button" title="Toggle Web Audio chimes" aria-pressed="false">
+        <svg id="sndOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+        <svg id="sndOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" hidden><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
+      </button>
+    </div>
+
+    <!-- Micro-Quests Popover (Tier 2.7) -->
+    <div class="quest-pop" id="questPop">
+      <div class="quest-pop-h"><b>Today's 3 Mini-Quests</b><span id="qPopProg">0 of 3 done</span></div>
+      <div class="quest-item" data-q="combo">
+        <span class="quest-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>
+        <span class="quest-lbl">Hit a 3-check streak (unlocks Shield)</span>
+        <span class="quest-xp">+15</span>
+      </div>
+      <div class="quest-item" data-q="precision">
+        <span class="quest-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>
+        <span class="quest-lbl">Land an Exact Bullseye or Clean Code stamp</span>
+        <span class="quest-xp">+15</span>
+      </div>
+      <div class="quest-item" data-q="finish">
+        <span class="quest-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>
+        <span class="quest-lbl">Finish 1 full interactive lesson</span>
+        <span class="quest-xp">+20</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="body-wrap">
+    <!-- Left Rail -->
+    <aside class="rail">
+      <div class="rail-h">Interactive Gamification Lab<span class="rail-sub">6 quick steps · test all 8 mechanics</span></div>
+      <button class="rail-item cur" data-go="0"><span class="rail-mk">1</span>Cover &amp; Setup</button>
+      <button class="rail-item" data-go="1"><span class="rail-mk">2</span>Quick Quiz (Combo #1)</button>
+      <button class="rail-item" data-go="2"><span class="rail-mk">3</span>Predict R Output (Combo #2)</button>
+      <button class="rail-item" data-go="3"><span class="rail-mk">4</span>Slider Bullseye (Combo #3 + Shield)</button>
+      <button class="rail-item" data-go="4"><span class="rail-mk">5</span>First-Try R Code (Clean Code !!)</button>
+      <button class="rail-item" data-go="5"><span class="rail-mk">6</span>Balatro Tally, Rank &amp; Redemption</button>
+
+      <div class="demo-dock" id="demoDock">
+        <div class="demo-head" id="demoToggle"><span>DEMO CONTROLS</span><span id="demoArrow">&#9662;</span></div>
+        <div class="demo-body">
+          <button class="demo-btn" id="dShield">1. Trigger 3x Combo + Shield</button>
+          <button class="demo-btn" id="dPrecision">2. Fire Precision Stamp + Hitstop</button>
+          <button class="demo-btn" id="dRedeem">3. Jump to 2-Star Redemption</button>
+          <button class="demo-btn" id="dPerfect">4. Jump to 3-Star Balatro Tally</button>
+          <button class="demo-btn" id="dReset">Reset Mock</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Stage -->
+    <main class="main">
+      <div class="segs" id="segs">
+        <i data-idx="0" class="cur"></i>
+        <i data-idx="1" data-practice=""></i>
+        <i data-idx="2" data-practice=""></i>
+        <i data-idx="3" data-practice=""></i>
+        <i data-idx="4" data-practice=""></i>
+        <i data-idx="5"></i>
+      </div>
+
+      <div class="stage" id="stage">
+        <!-- Step 0: Cover -->
+        <section class="step on" data-step="0">
+          <h2>Test Every Tier 1 + Tier 2 Mechanic in 45 Seconds</h2>
+          <p>Walk through 4 fast, real statistics checks below to feel the full <b>Duolingo + Balatro + Chess.com + Brilliant</b> reward loop adapted cleanly for <code>r-statistics.co</code>.</p>
+          <div class="card">
+            <span class="card-tag">What to watch for as you click</span>
+            <p style="margin-bottom:8px;font-size:14.5px"><b>1. Steps 2 to 4:</b> Answer cleanly to watch your <b>Combo Multiplier</b> climb (<code>x1.0 -> x1.5 -> x2.0</code>), hear the ascending pentatonic pitch, and unlock a <b>Combo Shield</b> at 3 in a row.</p>
+            <p style="margin-bottom:8px;font-size:14.5px"><b>2. Step 4 (Slider):</b> Land on <code>0.75</code> for a Chess.com-style <b>Exact Bullseye !!</b> stamp with a 180ms hitstop micro-pause.</p>
+            <p style="margin-bottom:0;font-size:14.5px"><b>3. Step 5 &amp; 6:</b> Nail the R snippet on try 1 for <b>Clean Code !!</b>, then watch the <b>Balatro sequential score tally</b>, <b>Daily Goal Ring</b> snap shut, <b>Practitioner Rank bar</b> fill, and try the <b>Mistake Redemption</b> shortcut in the bottom-left Demo Controls.</p>
+          </div>
+        </section>
+
+        <!-- Step 1: Quiz 1 -->
+        <section class="step" data-step="1" data-gate="1">
+          <h2>Quick Check: When Does t Beat Normal?</h2>
+          <p>You weigh <b>10 espresso shots</b> and estimate the spread from that small sample alone (true population standard deviation is unknown).</p>
+          <div class="card" id="q1Card">
+            <span class="card-tag">Combo Builder · +10 Base XP</span>
+            <p style="margin:0;font-weight:600;color:var(--ink)">Which cutoff gives the honest 95% margin for a 10-shot sample?</p>
+            <div class="opt-list">
+              <button class="opt" data-q="1" data-ok="0"><span class="opt-k">1</span>Normal z-cutoff (1.96), because 10 is close enough</button>
+              <button class="opt" data-q="1" data-ok="1"><span class="opt-k">2</span>t-cutoff with df = 9 (2.26), with heavier tails for extra uncertainty</button>
+              <button class="opt" data-q="1" data-ok="0"><span class="opt-k">3</span>Chi-squared cutoff, because we are testing a single mean</button>
+            </div>
+            <div class="fb" id="fb1"></div>
+          </div>
+        </section>
+
+        <!-- Step 2: Predict -->
+        <section class="step" data-step="2" data-gate="1">
+          <h2>Predict the R Output</h2>
+          <p>Keep your streak climbing to hit <b>x1.5 Combo</b> and watch the pitch rise one step on the pentatonic scale.</p>
+          <div class="card" id="q2Card">
+            <span class="card-tag">Predict · x1.5 Combo Ready</span>
+            <pre class="code-pre"># Lower tail probability of a standard normal at z = 0
+pnorm(0, mean = 0, sd = 1)</pre>
+            <div class="opt-list">
+              <button class="opt" data-q="2" data-ok="0"><span class="opt-k">1</span>0.00, because zero is at the center</button>
+              <button class="opt" data-q="2" data-ok="1"><span class="opt-k">2</span>0.50, because half the symmetric bell sits below 0</button>
+              <button class="opt" data-q="2" data-ok="0"><span class="opt-k">3</span>0.95, matching a 95% confidence interval</button>
+            </div>
+            <div class="fb" id="fb2"></div>
+          </div>
+        </section>
+
+        <!-- Step 3: Slider Bullseye (Precision Stamp + Unlocks Shield!) -->
+        <section class="step" data-step="3" data-gate="1">
+          <h2>Bullseye Estimate: Unlock Your Combo Shield</h2>
+          <p>A bottling line tests <b>12 seals</b> and <b>9 pass</b>. Slide right onto the maximum likelihood seal rate (<code>9 / 12</code>). Land within <code>±0.01</code> for a Chess.com <b>EXACT BULLSEYE !!</b> stamp.</p>
+          <div class="card" id="q3Card">
+            <span class="card-tag">Slider Precision Check · Unlocks 3-Combo Shield</span>
+            <div class="slider-wrap">
+              <div class="slider-readout" id="sliderVal">0.50</div>
+              <input class="slider-in" id="sliderIn" type="range" min="0.10" max="0.95" step="0.01" value="0.50">
+              <div class="slider-scale"><span>0.10</span><span>0.50</span><span>0.75 (target)</span><span>0.95</span></div>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-pri" id="sliderCheck" type="button">Check estimate</button>
+              <button class="btn btn-sec" id="sliderMissBtn" type="button" title="Test how Combo Shield or gentle miss feedback behaves">Test a wrong guess (0.30)</button>
+            </div>
+            <div class="fb" id="fb3"></div>
+          </div>
+        </section>
+
+        <!-- Step 4: Tryit R Code (Clean Code Stamp + Test Shield!) -->
+        <section class="step" data-step="4" data-gate="1">
+          <h2>Hands-On R Check: Clean Code Stamp</h2>
+          <p>Compute the exact probability of seeing <b>3 leaking tubes out of 12</b> when each tube has leak chance <code>0.20</code> using <code>dbinom()</code>. Pass on your first try for <b>CLEAN CODE !!</b> (or submit broken code while holding your Shield to watch the Shield absorb the miss!).</p>
+          <div class="card" id="q4Card">
+            <span class="card-tag">R Code Check · +15 Base XP</span>
+            <textarea class="tryit-area" id="tryitArea" spellcheck="false"># Compute P(X = 3) for n = 12, p = 0.20
+dbinom(3, size = 12, prob = 0.20)</textarea>
+            <div class="btn-row">
+              <button class="btn btn-pri" id="tryitCheck" type="button">Run &amp; Check</button>
+              <button class="btn btn-sec" id="tryitBadBtn" type="button">Test Shield (submit wrong code)</button>
+            </div>
+            <div class="fb" id="fb4"></div>
+          </div>
+        </section>
+
+        <!-- Step 5: Completion Hero Card -->
+        <section class="step" data-step="5">
+          <div class="complete-card" id="completeCard">
+            <div class="stars-row" id="starsRow">
+              <span class="star" data-s="1"><svg viewBox="0 0 24 24"><path d="M12 2.2l2.95 6.08 6.72.92-4.88 4.68 1.18 6.66L12 17.34l-5.97 3.2 1.18-6.66-4.88-4.68 6.72-.92z"/></svg></span>
+              <span class="star mid" data-s="2"><svg viewBox="0 0 24 24"><path d="M12 2.2l2.95 6.08 6.72.92-4.88 4.68 1.18 6.66L12 17.34l-5.97 3.2 1.18-6.66-4.88-4.68 6.72-.92z"/></svg></span>
+              <span class="star" data-s="3"><svg viewBox="0 0 24 24"><path d="M12 2.2l2.95 6.08 6.72.92-4.88 4.68 1.18 6.66L12 17.34l-5.97 3.2 1.18-6.66-4.88-4.68 6.72-.92z"/></svg></span>
+            </div>
+            <div class="comp-head" id="compHead">Crisp Mastery</div>
+            <div class="comp-sub" id="compSub">3 of 3 stars · All Tier 1 + Tier 2 loops active</div>
+
+            <!-- Tier 1.1: Balatro Sequential Score Tally -->
+            <div class="tally-box" id="tallyBox">
+              <div class="tally-row" data-tr="base"><span>Check XP + Combo Multipliers</span><b id="tBase">+0 XP</b></div>
+              <div class="tally-row bonus" data-tr="prec"><span>Precision Stamps (Bullseye / Clean Code)</span><b id="tPrec">+0 XP</b></div>
+              <div class="tally-row bonus" data-tr="quest"><span>Daily Micro-Quest Bonuses</span><b id="tQuest">+0 XP</b></div>
+              <div class="tally-row bonus" data-tr="flaw"><span>Flawless Mastery Bonus</span><b id="tFlaw">+0 XP</b></div>
+              <div class="tally-row total" data-tr="tot"><span>Total Session XP</span><b id="tTot">0 XP</b></div>
+            </div>
+
+            <!-- Tier 1.3: Mistake Recovery Redemption -->
+            <div class="redeem-box" id="redeemBox" hidden>
+              <div>
+                <b>1 missed check kept you at 2 stars</b>
+                <span>Redeem it in 10 seconds to unlock Star #3 and +15 XP.</span>
+              </div>
+              <button class="redeem-btn" id="openRedeemBtn" type="button">Redeem for 3&#9733;</button>
+            </div>
+
+            <!-- Tier 2.6: Practitioner Mastery Rank Ladder -->
+            <div class="rank-box">
+              <div class="rank-top">
+                <b id="rankTitle">Rank: Apprentice</b>
+                <span id="rankNext">35 XP to Analyst</span>
+              </div>
+              <div class="rank-bar"><div class="rank-fill" id="rankFill"></div></div>
+              <div class="rank-tiers" id="rankTiers">
+                <span class="cur">Apprentice</span><span>Analyst</span><span>Modeler</span><span>Statistician</span><span>Fellow</span>
+              </div>
+            </div>
+
+            <!-- Tier 2.5: Next-Lesson Teaser -->
+            <div class="teaser-box">
+              <div>
+                <div class="teaser-k">Up Next · Keep Your Streak Hot</div>
+                <div class="teaser-t">Chi-Squared and F Distributions</div>
+                <div class="teaser-m">6 min · 5 checks · +75 XP available</div>
+              </div>
+              <button class="btn btn-pri" id="replayBtn" type="button">Replay Demo &rarr;</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="stepper">
+        <button class="back-btn" id="backBtn" disabled>&larr; Back</button>
+        <span class="step-mid" id="stepMid">Step 1 of 6</span>
+        <button class="cont-btn" id="contBtn">Start Demo &rarr;</button>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Toast Stack (single-slot clean queue) -->
+  <div class="toast-stack" id="toastStack"></div>
+
+  <!-- Redemption Modal (Tier 1.3) -->
+  <div class="modal-bg" id="redeemModal">
+    <div class="modal-sheet">
+      <span class="card-tag" style="background:#fffbeb;color:#b45309">Second-Chance Redemption</span>
+      <h3>Nail this check to upgrade to 3 Stars</h3>
+      <p>For a 10-shot sample with unknown population spread, which cutoff accounts for the extra uncertainty?</p>
+      <div class="opt-list">
+        <button class="opt" data-redeem="0"><span class="opt-k">1</span>Normal z-cutoff (1.96)</button>
+        <button class="opt" data-redeem="1"><span class="opt-k">2</span>t-cutoff with df = 9 (2.26)</button>
+      </div>
+      <div class="fb" id="redeemFb"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var state = {
+    step: 0, xp: 0, baseXp: 0, precXp: 0, questXp: 0, flawXp: 0,
+    streak: 0, shield: false, shieldUsed: false, misses: 0, redeemed: false,
+    solved: {}, quests: { combo: false, precision: false, finish: false },
+    muted: false, ringClosed: false, goalXp: 100
+  };
+
+  /* ---- Web Audio Synthesizer ---- */
+  var actx = null;
+  function getCtx() {
+    if (state.muted) return null;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!actx) actx = new AC();
+    if (actx.state === 'suspended') actx.resume().catch(function () {});
+    return actx;
+  }
+  function tone(f, delay, dur, vol, type) {
+    var c = getCtx(); if (!c) return;
+    var t = c.currentTime + (delay || 0);
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol || 0.08, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + (dur || 0.2));
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + (dur || 0.2) + 0.02);
+  }
+  var sfx = {
+    ok: function (st) {
+      var sc = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+      var f = sc[Math.min(sc.length - 1, Math.max(0, (st || 1) - 1))];
+      tone(f, 0, 0.2, 0.085, 'sine'); tone(f * 1.25, 0.05, 0.24, 0.055, 'triangle');
+    },
+    bullseye: function () {
+      tone(783.99, 0, 0.16, 0.09, 'triangle'); tone(1046.5, 0.06, 0.22, 0.08, 'sine'); tone(1318.5, 0.12, 0.3, 0.07, 'sine');
+    },
+    shield: function () {
+      tone(440, 0, 0.12, 0.07, 'triangle'); tone(659.25, 0.05, 0.18, 0.07, 'sine');
+    },
+    miss: function () {
+      tone(196, 0, 0.11, 0.06, 'triangle'); tone(164.8, 0.055, 0.12, 0.05, 'triangle');
+    },
+    tick: function (i) { tone(440 + i * 95, 0, 0.1, 0.055, 'triangle'); },
+    fanfare: function (stars) {
+      var ns = stars >= 3 ? [523.25, 659.25, 783.99, 987.77, 1174.66] : [523.25, 659.25, 783.99];
+      ns.forEach(function (n, idx) { tone(n, 0.05 + idx * 0.08, 0.34, 0.08, idx === ns.length - 1 ? 'triangle' : 'sine'); });
+    }
+  };
+
+  /* ---- DOM Refs ---- */
+  var app = document.getElementById('app');
+  var steps = Array.from(document.querySelectorAll('.step'));
+  var segs = Array.from(document.querySelectorAll('#segs i'));
+  var railItems = Array.from(document.querySelectorAll('.rail-item'));
+  var xpCluster = document.getElementById('xpCluster');
+  var xpVal = document.getElementById('xpVal');
+  var comboBadge = document.getElementById('comboBadge');
+  var shieldBadge = document.getElementById('shieldBadge');
+  var ringBtn = document.getElementById('ringBtn');
+  var ringFg = document.getElementById('ringFg');
+  var ringPct = document.getElementById('ringPct');
+  var rankPill = document.getElementById('rankPill');
+  var questBtn = document.getElementById('questBtn');
+  var questPop = document.getElementById('questPop');
+  var qCount = document.getElementById('qCount');
+  var qDot = document.getElementById('qDot');
+  var qPopProg = document.getElementById('qPopProg');
+  var backBtn = document.getElementById('backBtn');
+  var contBtn = document.getElementById('contBtn');
+  var stepMid = document.getElementById('stepMid');
+  var toastStack = document.getElementById('toastStack');
+
+  function comboMult() {
+    if (state.streak >= 4) return 2.0;
+    if (state.streak >= 3) return 1.75;
+    if (state.streak >= 2) return 1.5;
+    return 1.0;
+  }
+
+  function rankFor(xp) {
+    var tiers = [
+      { name: 'Apprentice', min: 0, next: 90, nextName: 'Analyst' },
+      { name: 'Analyst', min: 90, next: 200, nextName: 'Modeler' },
+      { name: 'Modeler', min: 200, next: 400, nextName: 'Statistician' },
+      { name: 'Statistician', min: 400, next: 700, nextName: 'Fellow' },
+      { name: 'Fellow', min: 700, next: 700, nextName: 'Max Rank' }
+    ];
+    for (var k = tiers.length - 1; k >= 0; k--) if (xp >= tiers[k].min) return tiers[k];
+    return tiers[0];
+  }
+
+  var toastQueue = [];
+  var toastBusy = false;
+  function drainToast() {
+    if (toastBusy || !toastQueue.length) return;
+    toastBusy = true;
+    var item = toastQueue.shift();
+    toastStack.innerHTML = '';
+    var el = document.createElement('div');
+    el.className = 'toast' + (item.variant ? ' ' + item.variant : '');
+    el.innerHTML = '<span class="toast-dot"></span><span>' + item.text + '</span>';
+    toastStack.appendChild(el);
+    setTimeout(function () { el.classList.add('on'); }, 20);
+    setTimeout(function () {
+      el.classList.remove('on');
+      setTimeout(function () { el.remove(); toastBusy = false; drainToast(); }, 260);
+    }, 1850);
+  }
+  function toast(text, variant) {
+    toastQueue.push({ text: text, variant: variant });
+    drainToast();
+  }
+
+  function floatXp(anchor, text, isCombo) {
+    var r = anchor.getBoundingClientRect();
+    var el = document.createElement('div');
+    el.className = 'xp-float' + (isCombo ? ' combo' : '');
+    el.textContent = text;
+    el.style.left = Math.min(window.innerWidth - 90, Math.max(90, r.left + r.width / 2)) + 'px';
+    el.style.top = Math.max(70, r.top - 4) + 'px';
+    document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 1200);
+    var cols = ['#166b48', '#10b981', '#f59e0b', '#0891b2', '#34d399', '#fbbf24'];
+    for (var k = 0; k < 8; k++) {
+      var a = (Math.PI * 2 * k) / 8;
+      var d = 28 + (k % 3) * 10;
+      var sp = document.createElement('i');
+      sp.className = 'spark';
+      sp.style.left = (r.left + r.width / 2) + 'px';
+      sp.style.top = (r.top + 8) + 'px';
+      sp.style.background = cols[k % cols.length];
+      sp.style.setProperty('--dx', Math.round(Math.cos(a) * d) + 'px');
+      sp.style.setProperty('--dy', Math.round(Math.sin(a) * d) + 'px');
+      document.body.appendChild(sp);
+      setTimeout((function (n) { return function () { n.remove(); }; })(sp), 650);
+    }
+  }
+
+  function firePrecisionStamp(label) {
+    app.classList.add('hitstop');
+    sfx.bullseye();
+    setTimeout(function () { app.classList.remove('hitstop'); }, 180);
+    var st = document.createElement('div');
+    st.className = 'precision-stamp';
+    st.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>' + label + '</span>';
+    document.body.appendChild(st);
+    setTimeout(function () { st.remove(); }, 1500);
+    completeQuest('precision');
+  }
+
+  function updateHud(bump) {
+    xpVal.textContent = String(state.xp);
+    xpCluster.classList.toggle('has-xp', state.xp > 0);
+    if (bump) { xpCluster.classList.remove('bump'); void xpCluster.offsetWidth; xpCluster.classList.add('bump'); }
+
+    var mult = comboMult();
+    if (state.streak >= 2) {
+      comboBadge.hidden = false;
+      comboBadge.textContent = 'x' + mult + ' · ' + state.streak + ' streak';
+      comboBadge.classList.toggle('hot', state.streak >= 3);
+      comboBadge.classList.remove('pop'); void comboBadge.offsetWidth; comboBadge.classList.add('pop');
+    } else {
+      comboBadge.hidden = true;
+    }
+
+    shieldBadge.hidden = !state.shield;
+    shieldBadge.classList.remove('shatter');
+
+    var pct = Math.min(100, Math.round((state.xp / state.goalXp) * 100));
+    ringPct.textContent = pct + '%';
+    ringFg.style.strokeDashoffset = String(59.69 * (1 - pct / 100));
+    if (pct >= 100 && !state.ringClosed) {
+      state.ringClosed = true;
+      ringBtn.classList.add('closed');
+      toast('Daily Goal Ring closed · 100% today', 'gold');
+    }
+
+    var rk = rankFor(state.xp);
+    rankPill.textContent = rk.name;
+
+    var qDone = Object.keys(state.quests).filter(function (k) { return state.quests[k]; }).length;
+    qCount.textContent = qDone + '/3';
+    qPopProg.textContent = qDone + ' of 3 done';
+    document.querySelectorAll('.quest-item').forEach(function (it) {
+      it.classList.toggle('done', !!state.quests[it.getAttribute('data-q')]);
+    });
+  }
+
+  function completeQuest(key) {
+    if (state.quests[key]) return;
+    state.quests[key] = true;
+    var bonus = key === 'finish' ? 20 : 15;
+    state.questXp += bonus;
+    state.xp += bonus;
+    qDot.classList.add('on');
+    var labels = { combo: 'Quest complete: 3-check combo (+15 XP)', precision: 'Quest complete: Precision stamp (+15 XP)', finish: 'Quest complete: Finished a lesson (+20 XP)' };
+    toast(labels[key], 'gold');
+    updateHud(true);
+  }
+
+  function awardCheck(stepIdx, anchor, baseAmt, precisionLabel) {
+    if (state.solved[stepIdx]) return;
+    state.solved[stepIdx] = true;
+    state.streak += 1;
+    var mult = comboMult();
+    var earned = Math.round(baseAmt * mult);
+    state.baseXp += earned;
+    state.xp += earned;
+
+    if (precisionLabel) {
+      state.precXp += 10;
+      state.xp += 10;
+      firePrecisionStamp(precisionLabel);
+    } else {
+      sfx.ok(state.streak);
+    }
+
+    floatXp(anchor, '+' + earned + ' XP' + (mult > 1 ? ' (x' + mult + ')' : ''), mult > 1);
+
+    if (state.streak === 3 && !state.shield && !state.shieldUsed) {
+      state.shield = true;
+      toast('3-check combo! Combo Shield unlocked (absorbs 1 miss)', 'cyan');
+      completeQuest('combo');
+    }
+
+    var seg = segs[stepIdx];
+    if (seg) { seg.classList.add('solved', 'seg-pop'); setTimeout(function () { seg.classList.remove('seg-pop'); }, 620); }
+    updateHud(true);
+    render(false);
+    contBtn.classList.remove('nudge'); void contBtn.offsetWidth; contBtn.classList.add('nudge');
+  }
+
+  function handleMiss(fbEl, msg) {
+    if (state.shield) {
+      state.shield = false;
+      state.shieldUsed = true;
+      sfx.shield();
+      shieldBadge.classList.add('shatter');
+      setTimeout(function () { shieldBadge.hidden = true; }, 460);
+      fbEl.className = 'fb shield';
+      fbEl.textContent = 'Combo Shield absorbed the miss! Your ' + state.streak + '-check streak stayed intact. Try again: ' + msg;
+      toast('Combo Shield saved your streak!', 'cyan');
+      return;
+    }
+    state.misses += 1;
+    state.streak = 0;
+    sfx.miss();
+    fbEl.className = 'fb no';
+    fbEl.textContent = msg;
+    updateHud(false);
+  }
+
+  function launchConfetti() {
+    var c = document.getElementById('confetti');
+    var ctx = c.getContext('2d');
+    c.width = window.innerWidth; c.height = window.innerHeight;
+    var cols = ['#166b48', '#10b981', '#f59e0b', '#0891b2', '#fbbf24'];
+    var parts = [];
+    for (var k = 0; k < 70; k++) {
+      parts.push({ x: c.width / 2 + (Math.random() - .5) * 160, y: c.height * .32, vx: (Math.random() - .5) * 9, vy: -Math.random() * 8 - 3, r: 4 + Math.random() * 4, col: cols[k % cols.length], a: 1 });
+    }
+    var frames = 0;
+    function frame() {
+      ctx.clearRect(0, 0, c.width, c.height);
+      parts.forEach(function (p) {
+        p.x += p.vx; p.y += p.vy; p.vy += 0.25; p.a -= 0.012;
+        if (p.a > 0) { ctx.globalAlpha = p.a; ctx.fillStyle = p.col; ctx.fillRect(p.x, p.y, p.r, p.r * 1.4); }
+      });
+      frames++;
+      if (frames < 95) requestAnimationFrame(frame); else ctx.clearRect(0, 0, c.width, c.height);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function renderCompletion() {
+    completeQuest('finish');
+    var effMisses = state.redeemed ? 0 : state.misses;
+    var stars = effMisses === 0 ? 3 : (effMisses === 1 ? 2 : 1);
+    if (stars === 3 && state.flawXp === 0) { state.flawXp = 15; state.xp += 15; updateHud(true); }
+
+    document.getElementById('compHead').textContent = stars === 3 ? 'Crisp Mastery' : 'Solid Run';
+    document.getElementById('compSub').textContent = stars === 3
+      ? '3 of 3 stars · Zero unredeemed misses · Full loop completed'
+      : stars + ' of 3 stars · Redeem your missed check below to unlock Star #3';
+
+    document.querySelectorAll('#starsRow .star').forEach(function (s, idx) {
+      s.classList.remove('lit');
+      if (idx < stars) setTimeout(function () { s.classList.add('lit'); }, 120 + idx * 160);
+    });
+    sfx.fanfare(stars);
+    if (stars === 3) launchConfetti();
+
+    document.getElementById('tBase').textContent = '+' + state.baseXp + ' XP';
+    document.getElementById('tPrec').textContent = '+' + state.precXp + ' XP';
+    document.getElementById('tQuest').textContent = '+' + state.questXp + ' XP';
+    document.getElementById('tFlaw').textContent = '+' + state.flawXp + ' XP';
+    document.getElementById('tTot').textContent = state.xp + ' XP';
+
+    // Balatro sequential tally reveal
+    var rows = Array.from(document.querySelectorAll('#tallyBox .tally-row'));
+    rows.forEach(function (r) { r.classList.remove('show'); });
+    rows.forEach(function (r, idx) {
+      setTimeout(function () { r.classList.add('show'); sfx.tick(idx); }, 240 + idx * 210);
+    });
+
+    document.getElementById('redeemBox').hidden = !(stars < 3 && !state.redeemed);
+
+    // Practitioner Rank bar
+    var rk = rankFor(state.xp);
+    var span = Math.max(1, rk.next - rk.min);
+    var rpct = rk.name === 'Fellow' ? 100 : Math.min(100, Math.round(((state.xp - rk.min) / span) * 100));
+    document.getElementById('rankTitle').textContent = 'Rank: ' + rk.name;
+    document.getElementById('rankNext').textContent = rk.name === 'Fellow' ? 'Top rank reached' : Math.max(0, rk.next - state.xp) + ' XP to ' + rk.nextName;
+    document.querySelectorAll('#rankTiers span').forEach(function (sp) { sp.classList.toggle('cur', sp.textContent === rk.name); });
+    setTimeout(function () { document.getElementById('rankFill').style.width = rpct + '%'; }, 420);
+  }
+
+  function render(scrollTop) {
+    steps.forEach(function (s, idx) { s.classList.toggle('on', idx === state.step); });
+    segs.forEach(function (s, idx) {
+      var cls = idx < state.step ? 'done' : (idx === state.step ? 'cur' : '');
+      if (state.solved[idx]) cls += ' solved';
+      s.className = cls.trim();
+    });
+    railItems.forEach(function (r, idx) {
+      r.classList.toggle('cur', idx === state.step);
+      r.classList.toggle('done', idx < state.step || !!state.solved[idx]);
+      r.querySelector('.rail-mk').innerHTML = (idx < state.step || state.solved[idx]) ? '&#10003;' : String(idx + 1);
+    });
+    backBtn.disabled = state.step === 0;
+    var curEl = steps[state.step];
+    var gated = curEl.hasAttribute('data-gate') && !state.solved[state.step];
+    contBtn.disabled = gated;
+    contBtn.innerHTML = state.step === 0 ? 'Start Demo &rarr;' : (state.step === steps.length - 1 ? 'Replay Demo &rarr;' : 'Continue &rarr;');
+    stepMid.textContent = 'Step ' + (state.step + 1) + ' of ' + steps.length;
+    if (scrollTop !== false) document.getElementById('stage').scrollTop = 0;
+    if (state.step === 5) renderCompletion();
+  }
+
+  /* ---- Step Interactions ---- */
+  document.querySelectorAll('.opt[data-q]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var q = parseInt(btn.getAttribute('data-q'), 10);
+      if (state.solved[q]) return;
+      var ok = btn.getAttribute('data-ok') === '1';
+      var fb = document.getElementById('fb' + q);
+      if (ok) {
+        btn.classList.add('correct');
+        btn.parentNode.querySelectorAll('.opt').forEach(function (o) { if (o !== btn) o.classList.add('dim'); });
+        fb.className = 'fb ok';
+        fb.textContent = q === 1
+          ? 'Exact match. With df = 9, the t-cutoff (2.26) widens the interval to absorb sample-spread uncertainty.'
+          : 'Spot on. pnorm(0) = 0.50 because exactly half the standard normal area sits below zero.';
+        awardCheck(q, btn, 10, null);
+      } else {
+        btn.classList.add('wrong');
+        handleMiss(fb, q === 1 ? 'When population spread is unknown on a small sample, use the heavier-tailed t distribution.' : 'Check symmetry around 0 on the standard normal curve.');
+      }
+    });
+  });
+
+  var sliderIn = document.getElementById('sliderIn');
+  var sliderVal = document.getElementById('sliderVal');
+  sliderIn.addEventListener('input', function () { sliderVal.textContent = Number(sliderIn.value).toFixed(2); });
+  document.getElementById('sliderCheck').addEventListener('click', function () {
+    if (state.solved[3]) return;
+    var v = parseFloat(sliderIn.value);
+    var fb = document.getElementById('fb3');
+    if (Math.abs(v - 0.75) <= 0.03) {
+      var bullseye = Math.abs(v - 0.75) <= 0.01;
+      fb.className = 'fb ok';
+      fb.textContent = bullseye
+        ? 'Exact Bullseye! 9 / 12 = 0.75 right on the nose (+10 precision bonus).'
+        : 'Correct! 9 / 12 = 0.75 (slide to exact 0.75 next time for a Bullseye stamp).';
+      awardCheck(3, this, 10, bullseye ? 'Exact Bullseye !! +10' : null);
+    } else {
+      handleMiss(fb, 'Divide 9 passing seals by 12 total seals and slide closer to that fraction.');
+    }
+  });
+  document.getElementById('sliderMissBtn').addEventListener('click', function () {
+    sliderIn.value = '0.30'; sliderVal.textContent = '0.30';
+    document.getElementById('sliderCheck').click();
+  });
+
+  var tryitMissed = false;
+  document.getElementById('tryitCheck').addEventListener('click', function () {
+    if (state.solved[4]) return;
+    var code = document.getElementById('tryitArea').value;
+    var fb = document.getElementById('fb4');
+    var ok = /dbinom\s*\(\s*(?:x\s*=\s*)?3\s*,\s*(?:size\s*=\s*)?12\s*,\s*(?:prob\s*=\s*)?0?\.20?\s*\)/.test(code);
+    if (ok) {
+      fb.className = 'fb ok';
+      fb.textContent = 'Output: 0.2362232. Clean R call using dbinom(3, size = 12, prob = 0.20).';
+      awardCheck(4, this, 15, !tryitMissed ? 'Clean Code !! +10' : null);
+    } else {
+      tryitMissed = true;
+      handleMiss(fb, 'Use dbinom(3, size = 12, prob = 0.20) for an exact binomial probability.');
+    }
+  });
+  document.getElementById('tryitBadBtn').addEventListener('click', function () {
+    document.getElementById('tryitArea').value = 'dpois(3, lambda = 12)';
+    document.getElementById('tryitCheck').click();
+    setTimeout(function () { document.getElementById('tryitArea').value = '# Compute P(X = 3) for n = 12, p = 0.20\ndbinom(3, size = 12, prob = 0.20)'; }, 600);
+  });
+
+  /* ---- Navigation & Popovers ---- */
+  backBtn.addEventListener('click', function () { if (state.step > 0) { state.step--; render(true); } });
+  contBtn.addEventListener('click', function () {
+    if (state.step === steps.length - 1) { location.reload(); return; }
+    state.step++; render(true);
+  });
+  railItems.forEach(function (r) { r.addEventListener('click', function () { state.step = parseInt(r.getAttribute('data-go'), 10); render(true); }); });
+  segs.forEach(function (s) { s.addEventListener('click', function () { state.step = parseInt(s.getAttribute('data-idx'), 10); render(true); }); });
+  document.getElementById('replayBtn').addEventListener('click', function () { location.reload(); });
+
+  questBtn.addEventListener('click', function (e) { e.stopPropagation(); questPop.classList.toggle('open'); qDot.classList.remove('on'); });
+  document.addEventListener('click', function (e) { if (!questPop.contains(e.target) && e.target !== questBtn) questPop.classList.remove('open'); });
+
+  document.getElementById('soundBtn').addEventListener('click', function () {
+    state.muted = !state.muted;
+    this.setAttribute('aria-pressed', state.muted ? 'true' : 'false');
+    document.getElementById('sndOn').hidden = state.muted;
+    document.getElementById('sndOff').hidden = !state.muted;
+    if (!state.muted) sfx.ok(1);
+  });
+
+  /* ---- Redemption Modal (Tier 1.3) ---- */
+  var redeemModal = document.getElementById('redeemModal');
+  document.getElementById('openRedeemBtn').addEventListener('click', function () { redeemModal.classList.add('open'); });
+  redeemModal.addEventListener('click', function (e) { if (e.target === redeemModal) redeemModal.classList.remove('open'); });
+  document.querySelectorAll('[data-redeem]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var fb = document.getElementById('redeemFb');
+      if (b.getAttribute('data-redeem') === '1') {
+        b.classList.add('correct');
+        fb.className = 'fb ok'; fb.textContent = 'Redeemed! Upgrading your run to 3 Stars + 15 XP...';
+        state.redeemed = true;
+        setTimeout(function () { redeemModal.classList.remove('open'); renderCompletion(); }, 700);
+      } else {
+        b.classList.add('wrong'); sfx.miss();
+        fb.className = 'fb no'; fb.textContent = 'Remember: small sample + unknown spread calls for the heavier-tailed t-cutoff.';
+      }
+    });
+  });
+
+  /* ---- Demo Controls ---- */
+  document.getElementById('demoToggle').addEventListener('click', function () {
+    var d = document.getElementById('demoDock');
+    d.classList.toggle('min');
+    document.getElementById('demoArrow').innerHTML = d.classList.contains('min') ? '&#9652;' : '&#9662;';
+  });
+  document.getElementById('dShield').addEventListener('click', function () {
+    state.streak = 3; state.shield = true; state.shieldUsed = false; state.xp += 35; state.baseXp += 35;
+    completeQuest('combo'); updateHud(true); toast('3x Combo + Shield active · try a wrong answer now!', 'cyan');
+  });
+  document.getElementById('dPrecision').addEventListener('click', function () {
+    state.precXp += 10; state.xp += 10; firePrecisionStamp('Exact Bullseye !! +10'); updateHud(true);
+  });
+  document.getElementById('dRedeem').addEventListener('click', function () {
+    state.misses = 1; state.redeemed = false; state.baseXp = 45; state.xp = Math.max(state.xp, 65); state.step = 5; render(true);
+  });
+  document.getElementById('dPerfect').addEventListener('click', function () {
+    state.misses = 0; state.baseXp = 55; state.precXp = 20; state.quests.combo = true; state.quests.precision = true; state.questXp = 30; state.xp = 105; state.step = 5; render(true);
+  });
+  document.getElementById('dReset').addEventListener('click', function () { location.reload(); });
+
+  updateHud(false);
+  render(true);
+})();
+</script>
+</body>
+</html>
