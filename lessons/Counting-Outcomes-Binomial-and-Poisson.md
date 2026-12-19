@@ -20,287 +20,283 @@ keywords: "binomial distribution R, poisson distribution R, dbinom, pbinom, dpoi
 
 === step === cover
 ## Binomial and Poisson Distributions
-<img src="www/lesson-scenes/Counting-Outcomes-Binomial-and-Poisson.svg" alt="Flat textbook illustration of a bicycle wheel, a green valve patch-kit tin, a hanging kraft inspection tag, and an ochre wrench" class="lesson-scene-img">
 
-Saturday starts with two counting jobs at a neighborhood bike shop.
+<img src="www/lesson-scenes/Counting-Outcomes-Binomial-and-Poisson.svg" alt="Flat vector illustration of a trivia clipboard, emerald ceramic coffee mug, tabletop counter bell, and wooden pencil" class="lesson-scene-img">
 
-First, you inspect a box of **10 inner tubes** to count how many valves leak. Second, you stand by the door and count how many **walk-in riders** roll up during one hour.
+It is Friday trivia night at a neighborhood café. Two counting puzzles come up at your table:
 
-Both jobs produce whole numbers: 0, 1, 2, 3. Yet they follow two different probability rules because one count has a hard ceiling and the other does not.
+- A team guesses blindly on **10 bonus questions** (4 choices each). How likely is getting **5 or more right** by pure luck?
+- Walk-in players open the café door at an average of **3 per 5-minute window**. How likely is seeing **7 or more** before the next round starts?
 
-- Tell fixed-trial counts from open-ended counts and compute either one in R.
-- Check whether real count data is too clumpy for a plain Poisson model.
+Both questions ask about whole-number counts (`0, 1, 2, ...`). Yet one count hits a hard wall, and the other has no ceiling at all.
 
 === step === concept
-## Two Ways Counts Happen
+## Fixed ceiling or open window?
 
-Picture the two bike-shop counts side by side before reaching for any formula.
+Start by asking one question: is there a fixed number of tries?
 
-<img src="www/lesson-diagrams/Counting-Outcomes-Binomial-and-Poisson/binomial-vs-poisson.svg" alt="Side-by-side comparison showing 10 fixed tube slots for Binomial on the left and a 60-minute arrival timeline with uncapped counts for Poisson on the right" class="lesson-diagram">
+- On the bonus sheet, you run `n = 10` independent yes/no guesses, each with the same chance of being right (1 in 4, so `p = 0.25`). You cannot score 11. That fixed-trial count follows a **Binomial distribution**, with average count `n * p` (`10 * 0.25 = 2.5`).
+- At the café door, players arrive independently across a 5-minute window with no upper cap. That open-ended count follows a **Poisson distribution**, described by one number: the average count per window, called **lambda** (here `lambda = 3`).
 
-In the tube box, you check a fixed pile of `n = 10` tubes drawn from mixed stock. Each tube independently leaks with probability `p = 0.2`, so one leak does not cause the next.
+<img src="www/lesson-diagrams/Counting-Outcomes-Binomial-and-Poisson/binomial-vs-poisson.svg" alt="Side-by-side probability bar charts comparing Binomial(10, 0.25) with a hard cap at 10 and Poisson(3) with an open-ended axis continuing past 10" class="lesson-diagram">
 
-That fixed-trial yes-or-no count follows a **Binomial** distribution. You can never count 11 leaks in a box of 10 tubes.
-
-At the shop door, walk-in riders arrive independently at an average rate of `lambda = 3` riders per hour. Nothing stops 7 or 12 riders from showing up in a busy hour.
-
-That open-ended arrival count over a fixed window follows a **Poisson** distribution. To choose the right model, ask two questions:
-
-- Is there a fixed number of independent yes-or-no tries `n`? Choose **Binomial**.
-- Are independent events arriving across a stretch of time or space with no hard cap? Choose **Poisson**.
+Notice the dashed wall on the left versus the continuing arrow on the right. Many everyday counts start from one of those two shapes.
 
 === step === quiz
-## Match Each Count to Its Model
+## Which counts are Binomial?
 
-Before seeing any R functions, sort four bike-shop counts by the rule that generated them.
+Remember the two rules for a Binomial count: a fixed number of independent yes/no tries, each with the same probability `p`.
 
-::match {"gate":true, "prompt":"Pair each counting job with its matching model and parameter.", "pairs":[["Leaking valves in a box of 10 tubes","Binomial: n = 10"],["Helmets passing check out of 12","Binomial: n = 12"],["Walk-in repairs in 1 hour (avg 3)","Poisson: lambda = 3"],["Phone calls in 2 hours (avg 8)","Poisson: lambda = 8"]], "ok":"Spot on. Fixed batches of yes-or-no items are Binomial, and open-ended arrivals in a window are Poisson.", "no":"Check whether each count stops at a fixed number of items or happens across an open stretch of time."}
-::hint Ask: could the count exceed the batch size? If not, it is Binomial.
-::hint A count of arrivals during 1 hour or 2 hours has no hard ceiling, so it is Poisson.
-
-=== step === concept
-## Exact Binomial Probabilities in R
-
-Start with the box of `n = 10` inner tubes where each tube leaks with probability `p = 0.2`. Suppose you want the chance of finding **exactly 2** leaking tubes.
-
-In R, `dbinom(x, size, prob)` computes the exact probability of getting `x` hits out of `size` trials at per-trial chance `prob`. The leading `d` stands for the probability at one specific count.
-
-```r
-# Compute exact Binomial probabilities for n = 10 tubes and p = 0.2
-exact_two <- dbinom(2, size = 10, prob = 0.2)
-print(round(exact_two, 4))
-print(round(dbinom(0:5, size = 10, prob = 0.2), 3))
-```
-```
-#> [1] 0.302
-#> [1] 0.107 0.268 0.302 0.201 0.088 0.026
-```
-
-The first line says about **30.2%** of boxes have exactly 2 leaking tubes.
-
-The second line passes `0:5` (counts 0 through 5) to show probabilities rising up to 2 leaks and tapering off.
-
-It stops at 5 just for space. The full set of counts runs from 0 through 10 and sums to 1.
+::multi-select {"correct":[1,3], "gate":true, "ok":"Right! Both have a fixed number of independent tries with a steady yes/no chance. Texts and potholes happen over an open window with no hard cap.", "no":"Look for a hard ceiling on the count: a fixed number of tries where each try is a yes or no."}
+- Number of heads in 12 fair coin flips
+- Text messages arriving during a 10-minute bus ride
+- Free throws made out of 8 independent attempts at a steady 0.70 make rate
+- Potholes counted along a 5-kilometer stretch of city road
+::hint Ask yourself: could the count ever climb past a fixed maximum number of tries?
+::hint Coin flips stop at 12 and free throws stop at 8. Bus-ride texts and road potholes have no built-in ceiling.
 
 === step === widget
-## Watch 4 or More Leaks Happen by Chance
+## Feel the Binomial tail by simulating
 
-Knowing the exact chance of 2 leaks is useful, but shop mechanics usually worry about a range: how often does a box hold **4 or more** leaking tubes just by chance?
+Before computing exact formulas, watch pure guessing play out across hundreds of 10-question bonus rounds. Each simulated game flips 10 independent guesses, each landing right 25% of the time.
 
-Press **Run 1,000** below to simulate 1,000 boxes of 10 tubes with a 20% leak rate. Counts of **4 or more leaking tubes** light up in amber.
+Press **Run 100** or **Run 1,000** below and watch the amber bars (`5 or more right guesses`) settle down.
 
-::widget luck-simulator {"trials":10,"p":0.2,"observed":4,"unit":"leaking tubes","seed":42}
+::widget luck-simulator {"trials":10, "p":0.25, "observed":5, "unit":"right guesses", "seed":42}
 
-Watch the amber share settle right around **12%** of boxes. Even with a normal 20% valve defect rate, roughly 1 in 8 boxes will show 4 or more leaks.
-
-=== step === concept
-## Cumulative Binomial Tails with pbinom()
-
-Simulation gave you about 12%. To compute that tail probability **exactly** without simulating, R offers `pbinom(q, size, prob)`.
-
-The leading `p` stands for a cumulative probability: `pbinom(q, ...)` adds up every count from `0` through `q` ("at most `q`").
-
-To find **4 or more** leaks, subtract "at most 3" from 1. Use `3`, not `4`, because `4` belongs inside "4 or more."
-
-```r
-# Compute P(X <= 3) and P(X >= 4) for Binomial(n = 10, p = 0.2)
-at_most_three <- pbinom(3, size = 10, prob = 0.2)
-four_or_more <- 1 - at_most_three
-print(round(c(at_most_3 = at_most_three, four_or_more = four_or_more), 4))
-print(round(pbinom(3, size = 10, prob = 0.2, lower.tail = FALSE), 4))
-```
-```
-#>    at_most_3 four_or_more 
-#>       0.8791       0.1209 
-#> [1] 0.1209
-```
-
-Both `1 - pbinom(3, ...)` and `pbinom(3, ..., lower.tail = FALSE)` give **0.1209** (12.1%), matching the live simulation closely. Setting `lower.tail = FALSE` directly asks for counts strictly above `q`.
-
-=== step === quiz
-## Predict What This Call Computes
-
-Check the boundary rule before moving on to walk-in riders. What probability does the R expression below compute for a box of 10 tubes?
-
-::predict {"correct":2, "gate":true, "code":"1 - pbinom(4, size = 10, prob = 0.2)", "ok":"Correct. pbinom(4, ...) covers 0 through 4, so subtracting it from 1 leaves 5 through 10.", "no":"Look closely at which counts pbinom(4, ...) includes: it adds 0, 1, 2, 3, and 4."}
-- The chance of at least 4 leaking tubes (4 through 10)
-- The chance of at least 5 leaking tubes (5 through 10)
-- The chance of exactly 4 leaking tubes
-::hint `pbinom(4, ...)` sums every count less than or equal to 4.
-::hint Subtracting `0, 1, 2, 3, 4` from 1 leaves only counts strictly greater than 4.
+Most rounds cluster at 2 or 3 right guesses, right around `n * p = 2.5`. Reaching 5 or more happens only about 8% of the time.
 
 === step === concept
-## Exact and Tail Poisson Probabilities in R
+## Exact Binomial probabilities with dbinom()
 
-Now step away from the tube box and stand by the shop door. Walk-in riders arrive independently at an average rate of `lambda = 3` per hour, with no upper cap.
+Simulation gives a feel for the shape, but R computes the exact height of every bar in one call.
 
-R keeps the exact same `d` and `p` naming pattern for Poisson counts:
+Use `dbinom(k, size, prob)` for the probability of getting **exactly** `k` successes out of `size` independent tries, each with chance `prob`. Think `d` for a single exact **dot** on the chart.
 
-- `dpois(x, lambda)` returns the exact probability of `x` arrivals in one window.
-- `ppois(q, lambda)` returns the cumulative probability of `0` through `q` arrivals ("at most `q`").
-
-Let us compute three shop-door questions: a completely quiet hour (`0`), an exact-average hour (`3`), and a rush hour (`6 or more`).
+Run the block below to get the exact chance of 3 right guesses, then the bar heights from 0 through 5. Passing `0:5` calculates all six bars at once:
 
 ```r
-# Compute exact and upper-tail probabilities for Poisson(lambda = 3)
-zero_riders <- dpois(0, lambda = 3)
-three_riders <- dpois(3, lambda = 3)
-six_or_more <- 1 - ppois(5, lambda = 3)
-print(round(c(zero = zero_riders, three = three_riders, six_plus = six_or_more), 4))
-```
-```
-#>     zero    three six_plus 
-#>   0.0498   0.2240   0.0839 
+# Exact Binomial probabilities for 10 blind guesses (p = 0.25)
+round(dbinom(3, size = 10, prob = 0.25), 3)
+#> [1] 0.25
+
+round(dbinom(0:5, size = 10, prob = 0.25), 3)
+#> [1] 0.056 0.188 0.282 0.250 0.146 0.058
 ```
 
-Even with an average of 3 riders per hour, about **5.0%** of hours see zero riders, **22.4%** see exactly 3, and **8.4%** see 6 or more.
-
-Notice `1 - ppois(5, ...)` uses `5` for the same boundary reason: subtracting 0 through 5 leaves 6 and up.
-
-=== step === quiz
-## Pick the Right Poisson Function
-
-Complete both shop-door R calls using the `d` versus `p` rule.
-
-::fill-blank {"gate":true, "prompt":"To find the exact probability of 4 walk-in riders when lambda = 3, call ___(4, lambda = 3). To find the chance of 4 or fewer, call ___(4, lambda = 3).", "blanks":["dpois","ppois"], "bank":["dpois","ppois","dbinom","pbinom"], "ok":"Exactly right. Walk-in riders are Poisson counts, with dpois for one exact count and ppois for cumulative counts up to q.", "no":"First match the distribution (open-ended riders are Poisson), then match d for exact and p for cumulative."}
-::hint Open-ended arrivals over an hour use the `pois` suffix, not `binom`.
-::hint Use `d` for one exact count and `p` for "at most q."
+The tallest bars sit at 2 (`0.282`) and 3 (`0.250`), matching the average of `2.5`. Getting exactly 5 right happens just `5.8%` of the time.
 
 === step === concept
-## Mean and Variance: Built-In Rules
+## Tail probabilities with pbinom()
 
-Probabilities tell you how likely one count is. Mean and variance tell you the center and spread across many boxes or many hours.
+At trivia night, nobody asks "what is the chance of *exactly* 5 right?" They ask "what is the chance of **5 or more** right?"
 
-Compare our two bike-shop models directly on the same horizontal and vertical scales below.
+Adding `dbinom(5, ...)` through `dbinom(10, ...)` by hand works, yet R gives a shortcut: `pbinom(k, size, prob)`. Think `p` for **pile-up**: it sums every bar from `0` up to `k` (**inclusive**, `<= k`).
 
-<img src="www/lesson-diagrams/Counting-Outcomes-Binomial-and-Poisson/mean-vs-variance.svg" alt="Exact probability bar charts comparing Binomial(10, 0.2) with mean 2.0 and variance 1.6 against Poisson(3) with mean 3.0 and variance 3.0" class="lesson-diagram">
-
-Each model locks its variance to its mean in a different way:
-
-- **Binomial:** mean is `n * p`, and variance is `n * p * (1 - p)`. Whenever `p` is above 0, `(1 - p)` is less than 1, so the variance is always smaller than the mean.
-- **Poisson:** mean is `lambda`, and variance is also `lambda`. That exact match between center and spread is called **equidispersion**.
-
-Check both rules from exact probabilities in R, using Lesson 1's formulas `E[X] = sum(k * probs)` and `Var[X] = sum((k - mean)^2 * probs)`. Counts past 30 add almost no Poisson probability.
+That inclusive rule creates a classic off-by-one trap. To get **5 or more**, subtract everything strictly below 5, which stops at **4**. Setting `lower.tail = FALSE` flips `pbinom(k, ...)` to sum everything strictly **above** `k` (so with `k = 4`, it sums `> 4`, meaning `5` or more):
 
 ```r
-# Verify mean and variance for Binomial(10, 0.2) and Poisson(3)
-kb <- 0:10
-bprobs <- dbinom(kb, size = 10, prob = 0.2)
-bin_mean <- sum(kb * bprobs)
-bin_var <- sum((kb - bin_mean)^2 * bprobs)
-k <- 0:30
-probs <- dpois(k, lambda = 3)
-pois_mean <- sum(k * probs)
-pois_var <- sum((k - pois_mean)^2 * probs)
-print(c(bin_mean = bin_mean, bin_var = bin_var, pois_mean = pois_mean, pois_var = pois_var))
-```
-```
-#>  bin_mean   bin_var pois_mean  pois_var 
-#>       2.0       1.6       3.0       3.0 
+# Cumulative (0 to 4) and upper-tail (5 or more) probabilities
+round(pbinom(4, size = 10, prob = 0.25), 3)
+#> [1] 0.922
+
+round(1 - pbinom(4, size = 10, prob = 0.25), 3)
+#> [1] 0.078
+
+round(pbinom(4, size = 10, prob = 0.25, lower.tail = FALSE), 3)
+#> [1] 0.078
 ```
 
-The probability sums confirm Binomial mean `2.0` and variance `1.6` (matching `n * p` and `n * p * (1 - p)`), and Poisson mean and variance `3.0` (matching `lambda`).
+You have a 92.2% chance of getting 4 or fewer right (`0.922`), leaving 7.8% (`0.078`) for 5 or more under either `1 - pbinom(4, ...)` or `lower.tail = FALSE`, matching the simulation you just ran.
 
 === step === quiz
-## Estimate the Binomial Variance
+## Watch the boundary at 4 vs 5
 
-Suppose a larger crate holds `n = 20` tubes, and each tube leaks independently with `p = 0.5`. Its mean count of leaking tubes is `20 * 0.5 = 10`.
+For the 10-question bonus round (`p = 0.25`), you know `pbinom(4, size = 10, prob = 0.25)` is `0.922` and `dbinom(5, size = 10, prob = 0.25)` is `0.058`.
 
-Slide to the exact **variance** of that Binomial count.
+What does the expression below print?
 
-::slider-guess {"gate":true, "min":0, "max":20, "step":0.5, "start":10, "answer":5, "tol":0.5, "label":"Variance for Binomial(n = 20, p = 0.5)", "unit":"", "ok":"Nice work. Variance is n times p times (1 - p) = 20 times 0.5 times 0.5 = 5, half as large as the mean.", "no":"Do not leave the slider on the mean of 10. Multiply the mean by (1 - p) for a Binomial count."}
-::hint Poisson sets variance equal to the mean, but Binomial shrinks it by `(1 - p)`.
-::hint Compute `10 * (1 - 0.5)`.
+::predict {"correct":2, "gate":true, "code":"round(1 - pbinom(5, size = 10, prob = 0.25), 3)", "ok":"Spot on! pbinom(5, ...) piles up 0 through 5 inclusive (0.922 + 0.058 = 0.980), leaving only 6 through 10 (0.02).", "no":"Remember that pbinom(k, ...) includes k itself. Subtracting pbinom(5, ...) drops the 5 bar too."}
+- 0.078
+- 0.02
+- 0.058
+::hint Add the 0-through-4 pile (0.922) to the exact 5 bar (0.058) to see what pbinom(5, ...) includes.
+::hint Subtract that total from 1. Notice 0.078 was 5 or more, and 0.058 was exactly 5.
 
 === step === concept
-## When Real Counts Break Poisson: Overdispersion
+## Open-ended arrivals with dpois() and ppois()
 
-Equidispersion gives you a fast sanity check on real count logs. Compare two 12-hour bike-shop logs below that share the **exact same mean** of 3.0 riders per hour.
+Now leave the 10-question sheet and step over to the café door. There is no `size` ceiling anymore, only an average rate of `lambda = 3` walk-ins per 5-minute window.
 
-<img src="www/lesson-diagrams/Counting-Outcomes-Binomial-and-Poisson/steady-vs-clumpy.svg" alt="Bar charts of two 12-hour rider logs sharing a mean of 3.0: steady weekday hours with variance 2.73 versus clumpy storm and club hours with variance 14.55" class="lesson-diagram">
+The same `d` and `p` prefixes carry straight over:
 
-The steady weekday hours bounce gently around the dashed mean line. The clumpy hours mix passing storms (mostly zeros) with a Saturday bike-club rush (8, 9, and 10 riders in a row).
+- `dpois(k, lambda)` returns the exact chance of **exactly** `k` arrivals.
+- `ppois(k, lambda)` piles up `0` through `k` (**inclusive**, `<= k`).
 
-Let us compute `mean()` and `var()` for both logs in R.
+Run the block below for three quick café door checks: exactly 3 arrivals, a completely empty window (`0`), and 4 or fewer arrivals:
 
 ```r
-# Compare sample mean and variance for two 12-hour rider logs
-steady_hours <- c(1, 3, 5, 2, 4, 0, 6, 3, 2, 4, 3, 3)
-clumpy_hours <- c(0, 0, 1, 0, 1, 2, 0, 9, 10, 8, 4, 1)
-print(round(c(steady_mean = mean(steady_hours), steady_var = var(steady_hours)), 2))
-print(round(c(clumpy_mean = mean(clumpy_hours), clumpy_var = var(clumpy_hours)), 2))
-```
-```
-#> steady_mean  steady_var 
-#>        3.00        2.73 
-#> clumpy_mean  clumpy_var 
-#>        3.00       14.55 
+# Exact and cumulative Poisson probabilities when lambda = 3 per 5 min
+round(dpois(3, lambda = 3), 3)
+#> [1] 0.224
+
+round(dpois(0, lambda = 3), 3)
+#> [1] 0.05
+
+round(ppois(4, lambda = 3), 3)
+#> [1] 0.815
 ```
 
-The steady log has `var = 2.73`, sitting close to its mean of `3.00`, just as a plain Poisson model expects.
-
-The clumpy log has `var = 14.55` - nearly five times its mean. When real counts have **variance clearly larger than the mean**, that warning sign is called **overdispersion**.
-
-A plain Poisson model assumes `var = mean`, so on clumpy counts it underestimates both the dead zero-rider hours and the biggest rushes.
+Exactly 3 arrivals happens 22.4% of the time (`0.224`), about 1 in 20 windows (`5%`) is completely quiet, and `81.5%` see 4 or fewer people.
 
 === step === quiz
-## Check Every True Statement
+## Pick the right R function
 
-Select every true statement about Binomial and Poisson counts and overdispersion.
+Match each trivia-night question to the R function that answers it directly.
 
-::multi-select {"correct":[1,2,4], "gate":true, "ok":"Right on all three. Binomial variance stays below its mean when p is above 0, Poisson enforces equidispersion, and var = 14 versus mean = 4 signals overdispersion.", "no":"Re-check which statement claims a plain Poisson fits tightly when variance is more than three times the mean."}
-- A Binomial count always has variance smaller than its mean when p is above 0.
-- A plain Poisson model assumes variance equals the mean (equidispersion).
-- If hourly repair counts have mean = 4 and var = 14, a plain Poisson fits them tightly.
-- If hourly repair counts have mean = 4 and var = 14, the data shows overdispersion.
-::hint Remember Binomial variance multiplies the mean by `(1 - p)`, which is under 1 whenever `p > 0`.
-::hint When `var` (14) sits far above `mean` (4), counts are too clumpy for a plain Poisson model.
+::match {"gate":true, "prompt":"Link each counting question on the left with its matching R function on the right:", "pairs":[["Exactly 3 right guesses out of 10","dbinom"],["At most 4 right guesses out of 10","pbinom"],["Exactly 0 walk-in arrivals in 5 minutes","dpois"],["At most 4 walk-in arrivals in 5 minutes","ppois"]], "ok":"Clean match! The prefix picks exact (d) versus cumulative (p), and the root picks fixed-trial (binom) versus open-window (pois).", "no":"Check two clues for each item: fixed cap (binom) vs open window (pois), and exact count (d) vs at most (p)."}
+::hint Use binom for the 10-question sheet and pois for the café door.
+::hint Use d for an exact single count and p for an accumulated "at most" count.
 
 === step === tryit
-## Check a Busy Sunday Log in R
+## Your turn: crowded doorway tail
 
-On a busy Sunday, walk-in riders averaged `lambda = 4` per hour, and you logged 8 hourly counts in `sunday_counts`.
+The café keeps extra chairs stacked by the door and only runs short when **7 or more** players arrive in one 5-minute window (`lambda = 3`).
 
-In the editor below, use `ppois()` (with `lambda = 4`), `mean()`, and `var()` to compute:
-
-- The plain Poisson probability of **7 or more** riders in one hour.
-- The sample mean and variance of `sunday_counts` to check for overdispersion.
+Compute the exact probability of **7 or more** arrivals using `ppois()`.
 
 ```r
-# Compute P(X >= 7) for Poisson(lambda = 4), plus mean and variance of sunday_counts
-sunday_counts <- c(1, 0, 2, 11, 12, 0, 5, 1)
-
-# 1. Probability of 7 or more riders under Poisson(lambda = 4)
-
-
-# 2. Sample mean and variance of sunday_counts
+# Compute the probability of 7 or more arrivals when lambda = 3
 
 ```
 
-::check {"regex":"^(?=[\\s\\S]*(?:(?:^|\\n)[^#\\n]*(?:^|[^\\d.])1\\s*-\\s*ppois\\s*[(]\\s*(?:(?:q\\s*=\\s*)?6(?:\\.0+)?\\s*,\\s*(?:lambda\\s*=\\s*)?4(?:\\.0+)?|(?:lambda\\s*=\\s*)?4(?:\\.0+)?\\s*,\\s*q\\s*=\\s*6(?:\\.0+)?)(?:\\s*,\\s*(?:lower(?:\\.tail)?\\s*=\\s*)?(?:TRUE|T))?\\s*[)]|(?:^|\\n)(?:[^#\\n-]|\\x3c-|-(?!\\s*ppois))*\\bppois\\s*[(]\\s*(?:(?:q\\s*=\\s*)?6(?:\\.0+)?\\s*,\\s*(?:lambda\\s*=\\s*)?4(?:\\.0+)?|lambda\\s*=\\s*4(?:\\.0+)?\\s*,\\s*q\\s*=\\s*6(?:\\.0+)?)\\s*,\\s*(?:lower(?:\\.tail)?\\s*=\\s*)?(?:FALSE|F)\\s*[)]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bmean\\s*[(]\\s*(?:x\\s*=\\s*)?sunday_counts\\s*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bvar\\s*[(]\\s*(?:x\\s*=\\s*)?sunday_counts\\s*[)])", "gate":true, "ok":"Great work. Plain Poisson gives about 0.1107 for 7 or more riders, while sunday_counts has mean 4 and variance 24 - strong overdispersion.", "no":"Use 1 - ppois(6, lambda = 4) (or lower.tail = FALSE) for 7 or more riders, then call mean(sunday_counts) and var(sunday_counts)."}
-::hint For "7 or more," subtract counts 0 through 6 from 1: `1 - ppois(6, lambda = 4)`.
-::hint Check both `mean(sunday_counts)` and `var(sunday_counts)` on their own lines (not commented out).
+::check {"regex":"(?:^|\\r?\\n)[ \\t]*(?![ \\t])(?:([A-Za-z._][A-Za-z0-9._]*)[ \\t]*(?:<-|=)[ \\t]*3(?:[.]0+)?(?![0-9.])(?:[ \\t]*;[ \\t]*(?![ \\t])|[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n[ \\t]*(?![ \\t]))(?:[A-Za-z._][A-Za-z0-9._]*[ \\t]*(?:<-|=)[ \\t]*(?![ \\t]))?(?=(?:print[(][ \\t]*(?:round[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?(?:[(][ \\t]*(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)][ \\t]*[)]|(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)])[ \\t]*,[ \\t]*(?:digits[ \\t]*=[ \\t]*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])[ \\t]*[)]|(?:[(][ \\t]*(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)][ \\t]*[)]|(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)])(?:[ \\t]*\\|[>][ \\t]*round[(][ \\t]*(?:digits[ \\t]*=[ \\t]*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])[ \\t]*[)])?)[ \\t]*[)]|(?:round[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?(?:[(][ \\t]*(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)][ \\t]*[)]|(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)])[ \\t]*,[ \\t]*(?:digits[ \\t]*=[ \\t]*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])[ \\t]*[)]|(?:[(][ \\t]*(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)][ \\t]*[)]|(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)])(?:[ \\t]*\\|[>][ \\t]*round[(][ \\t]*(?:digits[ \\t]*=[ \\t]*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])[ \\t]*[)])?))(?:[ \\t]*->[ \\t]*[A-Za-z._][A-Za-z0-9._]*)?[ \\t]*;?[ \\t]*(?:#[^\\r\\n]*)?(?=\\r?\\n|$))(?:print[(][ \\t]*)?(?:round[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?)?(?:[(][ \\t]*)?(?:1(?:[.]0+)?[ \\t]*-[ \\t]*ppois[(](?:(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:lambda[ \\t]*=[ \\t]*)?\\1(?![A-Za-z0-9._])[ \\t]*[,)])(?!(?:[^)]*,)?[ \\t]*(?![ \\t])\\1(?![A-Za-z0-9._])[ \\t]*,(?:[^)]*,)?[ \\t]*(?![ \\t])(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])(?=[^),]*,[^),]*\\)|(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:TRUE|T)(?![A-Za-z0-9._])|log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._]))[ \\t]*[,)])[^),]*,[^),]*,[^),]*\\)|(?=(?:[^)]*,)?[ \\t]*(?![ \\t])lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:TRUE|T)(?![A-Za-z0-9._])[ \\t]*[,)])(?=(?:[^)]*,)?[ \\t]*(?![ \\t])log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._])[ \\t]*[,)])[^),]*,[^),]*,[^),]*,[^),]*\\))[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?\\1(?![A-Za-z0-9._])|lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:TRUE|T)(?![A-Za-z0-9._])|log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._]))(?:[ \\t]*,[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?\\1(?![A-Za-z0-9._])|lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:TRUE|T)(?![A-Za-z0-9._])|log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._]))){1,3}|(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:lambda[ \\t]*=[ \\t]*)?\\1(?![A-Za-z0-9._])[ \\t]*[,)])(?!(?:[^)]*,)?[ \\t]*(?![ \\t])\\1(?![A-Za-z0-9._])[ \\t]*,(?:[^)]*,)?[ \\t]*(?![ \\t])(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?\\1(?![A-Za-z0-9._]))[ \\t]*,[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?\\1(?![A-Za-z0-9._]))[ \\t]*,[ \\t]*(?:TRUE|T)(?![A-Za-z0-9._])(?:[ \\t]*,[ \\t]*(?:log(?:[.]p)?[ \\t]*=[ \\t]*)?(?:FALSE|F)(?![A-Za-z0-9._]))?)[ \\t]*[)]|ppois[(](?:(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:lambda[ \\t]*=[ \\t]*)?\\1(?![A-Za-z0-9._])[ \\t]*[,)])(?=(?:[^)]*,)?[ \\t]*(?![ \\t])lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._])[ \\t]*[,)])(?!(?:[^)]*,)?[ \\t]*(?![ \\t])\\1(?![A-Za-z0-9._])[ \\t]*,(?:[^)]*,)?[ \\t]*(?![ \\t])(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])(?=[^),]*,[^),]*,[^),]*\\)|(?=(?:[^)]*,)?[ \\t]*(?![ \\t])log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._])[ \\t]*[,)])[^),]*,[^),]*,[^),]*,[^),]*\\))[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?\\1(?![A-Za-z0-9._])|lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._])|log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._]))(?:[ \\t]*,[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?\\1(?![A-Za-z0-9._])|lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._])|log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._]))){2,3}|(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:lambda[ \\t]*=[ \\t]*)?\\1(?![A-Za-z0-9._])[ \\t]*[,)])(?!(?:[^)]*,)?[ \\t]*(?![ \\t])\\1(?![A-Za-z0-9._])[ \\t]*,(?:[^)]*,)?[ \\t]*(?![ \\t])(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?\\1(?![A-Za-z0-9._]))[ \\t]*,[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?\\1(?![A-Za-z0-9._]))[ \\t]*,[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._])(?:[ \\t]*,[ \\t]*(?:log(?:[.]p)?[ \\t]*=[ \\t]*)?(?:FALSE|F)(?![A-Za-z0-9._]))?)[ \\t]*[)])(?:[ \\t]*[)])?(?:[ \\t]*,[ \\t]*(?:digits[ \\t]*=[ \\t]*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])[ \\t]*[)]|[ \\t]*\\|[>][ \\t]*round[(][ \\t]*(?:digits[ \\t]*=[ \\t]*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])[ \\t]*[)])?(?:[ \\t]*[)])?(?:[ \\t]*->[ \\t]*[A-Za-z._][A-Za-z0-9._]*)?[ \\t]*;?[ \\t]*(?:#[^\\r\\n]*)?(?=\\r?\\n|$)|(?:[A-Za-z._][A-Za-z0-9._]*[ \\t]*(?:<-|=)[ \\t]*(?![ \\t]))?(?=(?:print[(][ \\t]*(?:round[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?(?:[(][ \\t]*(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)][ \\t]*[)]|(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)])[ \\t]*,[ \\t]*(?:digits[ \\t]*=[ \\t]*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])[ \\t]*[)]|(?:[(][ \\t]*(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)][ \\t]*[)]|(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)])(?:[ \\t]*\\|[>][ \\t]*round[(][ \\t]*(?:digits[ \\t]*=[ \\t]*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])[ \\t]*[)])?)[ \\t]*[)]|(?:round[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?(?:[(][ \\t]*(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)][ \\t]*[)]|(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)])[ \\t]*,[ \\t]*(?:digits[ \\t]*=[ \\t]*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])[ \\t]*[)]|(?:[(][ \\t]*(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)][ \\t]*[)]|(?:1(?:[.]0+)?[ \\t]*-[ \\t]*)?ppois[(][^)]*[)])(?:[ \\t]*\\|[>][ \\t]*round[(][ \\t]*(?:digits[ \\t]*=[ \\t]*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])[ \\t]*[)])?))(?:[ \\t]*->[ \\t]*[A-Za-z._][A-Za-z0-9._]*)?[ \\t]*;?[ \\t]*(?:#[^\\r\\n]*)?(?=\\r?\\n|$))(?:print[(][ \\t]*)?(?:round[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?)?(?:[(][ \\t]*)?(?:1(?:[.]0+)?[ \\t]*-[ \\t]*ppois[(](?:(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:lambda[ \\t]*=[ \\t]*)?3(?:[.]0+)?(?![0-9.])[ \\t]*[,)])(?!(?:[^)]*,)?[ \\t]*(?![ \\t])3(?:[.]0+)?(?![0-9.])[ \\t]*,(?:[^)]*,)?[ \\t]*(?![ \\t])(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])(?=[^),]*,[^),]*\\)|(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:TRUE|T)(?![A-Za-z0-9._])|log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._]))[ \\t]*[,)])[^),]*,[^),]*,[^),]*\\)|(?=(?:[^)]*,)?[ \\t]*(?![ \\t])lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:TRUE|T)(?![A-Za-z0-9._])[ \\t]*[,)])(?=(?:[^)]*,)?[ \\t]*(?![ \\t])log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._])[ \\t]*[,)])[^),]*,[^),]*,[^),]*,[^),]*\\))[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?3(?:[.]0+)?(?![0-9.])|lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:TRUE|T)(?![A-Za-z0-9._])|log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._]))(?:[ \\t]*,[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?3(?:[.]0+)?(?![0-9.])|lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:TRUE|T)(?![A-Za-z0-9._])|log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._]))){1,3}|(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:lambda[ \\t]*=[ \\t]*)?3(?:[.]0+)?(?![0-9.])[ \\t]*[,)])(?!(?:[^)]*,)?[ \\t]*(?![ \\t])3(?:[.]0+)?(?![0-9.])[ \\t]*,(?:[^)]*,)?[ \\t]*(?![ \\t])(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?3(?:[.]0+)?(?![0-9.]))[ \\t]*,[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?3(?:[.]0+)?(?![0-9.]))[ \\t]*,[ \\t]*(?:TRUE|T)(?![A-Za-z0-9._])(?:[ \\t]*,[ \\t]*(?:log(?:[.]p)?[ \\t]*=[ \\t]*)?(?:FALSE|F)(?![A-Za-z0-9._]))?)[ \\t]*[)]|ppois[(](?:(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:lambda[ \\t]*=[ \\t]*)?3(?:[.]0+)?(?![0-9.])[ \\t]*[,)])(?=(?:[^)]*,)?[ \\t]*(?![ \\t])lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._])[ \\t]*[,)])(?!(?:[^)]*,)?[ \\t]*(?![ \\t])3(?:[.]0+)?(?![0-9.])[ \\t]*,(?:[^)]*,)?[ \\t]*(?![ \\t])(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])(?=[^),]*,[^),]*,[^),]*\\)|(?=(?:[^)]*,)?[ \\t]*(?![ \\t])log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._])[ \\t]*[,)])[^),]*,[^),]*,[^),]*,[^),]*\\))[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?3(?:[.]0+)?(?![0-9.])|lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._])|log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._]))(?:[ \\t]*,[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?3(?:[.]0+)?(?![0-9.])|lower(?:[.](?:tail|tai|ta|t))?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._])|log(?:[.]p)?[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._]))){2,3}|(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])(?=(?:[^)]*,)?[ \\t]*(?![ \\t])(?:lambda[ \\t]*=[ \\t]*)?3(?:[.]0+)?(?![0-9.])[ \\t]*[,)])(?!(?:[^)]*,)?[ \\t]*(?![ \\t])3(?:[.]0+)?(?![0-9.])[ \\t]*,(?:[^)]*,)?[ \\t]*(?![ \\t])(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])[ \\t]*[,)])[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?3(?:[.]0+)?(?![0-9.]))[ \\t]*,[ \\t]*(?:(?:q[ \\t]*=[ \\t]*)?(?:6(?:[.]0+)?|7(?:[.]0+)?[ \\t]*-[ \\t]*1(?:[.]0+)?)(?![0-9.])|(?:lambda[ \\t]*=[ \\t]*)?3(?:[.]0+)?(?![0-9.]))[ \\t]*,[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._])(?:[ \\t]*,[ \\t]*(?:log(?:[.]p)?[ \\t]*=[ \\t]*)?(?:FALSE|F)(?![A-Za-z0-9._]))?)[ \\t]*[)])(?:[ \\t]*[)])?(?:[ \\t]*,[ \\t]*(?:digits[ \\t]*=[ \\t]*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])[ \\t]*[)]|[ \\t]*\\|[>][ \\t]*round[(][ \\t]*(?:digits[ \\t]*=[ \\t]*)?(?:[2-9]|[1-9][0-9]+)(?:[.]0+)?(?![0-9.])[ \\t]*[)])?(?:[ \\t]*[)])?(?:[ \\t]*->[ \\t]*[A-Za-z._][A-Za-z0-9._]*)?[ \\t]*;?[ \\t]*(?:#[^\\r\\n]*)?(?=\\r?\\n|$))","gate":true,"ok":"Nice work! That returns 0.0335 (about 3.4%), meaning a steady Poisson doorway only hits 7 or more arrivals about once every 30 windows.","no":"Remember the off-by-one rule: 7 or more means excluding 0 through 6. Subtract ppois(6, lambda = 3) from 1, or set lower.tail = FALSE."}
+::hint Which integer count sits right below 7? Subtract ppois() up to that count from 1.
+::hint Write either 1 - ppois(6, lambda = 3) or ppois(6, lambda = 3, lower.tail = FALSE).
 ::solution
 ```r
-# Compute P(X >= 7) for Poisson(lambda = 4), plus mean and variance of sunday_counts
-sunday_counts <- c(1, 0, 2, 11, 12, 0, 5, 1)
-rush_prob <- 1 - ppois(6, lambda = 4)
-print(round(rush_prob, 4))
-print(c(mean = mean(sunday_counts), var = var(sunday_counts)))
+# Probability of 7 or more walk-in arrivals when lambda = 3 (0.0335, ~3.4%)
+1 - ppois(6, lambda = 3)
+# Equivalent upper-tail call
+ppois(6, lambda = 3, lower.tail = FALSE)
 ```
+
+=== step === concept
+## Mean equals variance: the Poisson check
+
+Computing `ppois()` takes one line, so the real mistake is trusting a plain Poisson on counts that do not match it. Luckily, both distributions leave a clear fingerprint in their **variance**.
+
+- A **Binomial** count (`n = 10, p = 0.25`) has mean `n * p = 2.5` and variance `n * p * (1 - p) = 1.875`. That multiplies the mean by `1 - p` (here `0.75`), so Binomial variance is always **smaller** than its mean whenever `p > 0`.
+- A **Poisson** count (`lambda = 3`) has no ceiling, and its variance **equals** its mean (`3`). Statisticians call that exact balance **equidispersion**.
+
+Below, `0.75` is `1 - 0.25` for the Binomial variance. Next, `rpois(400, lambda = 3)` draws 400 simulated Poisson windows (`r` for random, matching `d` and `p`), and `set.seed(12)` locks the random draw so your numbers match ours:
+
+```r
+# Compare Binomial mean vs variance with a clean Poisson sample
+c(binom_mean = 10 * 0.25, binom_var = 10 * 0.25 * 0.75)
+#> binom_mean  binom_var 
+#>      2.500      1.875
+
+set.seed(12)
+clean <- rpois(400, lambda = 3)
+round(c(pois_mean = mean(clean), pois_var = var(clean)), 2)
+#> pois_mean  pois_var 
+#>      2.94      2.83
+```
+
+In a true Poisson sample, the mean (`2.94`) and variance (`2.83`) sit right next to each other.
+
+=== step === concept
+## When real counts spread wider: overdispersion
+
+Now look at how a café door behaves across a real month. Roughly 70% of 5-minute windows are quiet (`lambda = 1.5`) as solo walkers trickle in, and 30% are rush waves (`lambda = 6.5`) when carpools and round-break surges hit.
+
+Below, `runif(400)` draws 400 random decimals evenly between `0` and `1`, so `runif(400) < 0.30` flags roughly 30% of the windows as rush waves. Then `ifelse()` chooses a rush draw or a quiet draw for each window. Run it to inspect the mean and variance:
+
+```r
+# Simulate 400 bursty cafe windows (70% quiet, 30% rush waves)
+set.seed(12)
+is_rush <- runif(400) < 0.30
+bursty <- ifelse(is_rush, rpois(400, lambda = 6.5), rpois(400, lambda = 1.5))
+
+round(c(mean = mean(bursty), var = var(bursty)), 2)
+#> mean  var 
+#> 3.03 8.22
+```
+
+The mean barely moved (`3.03`), yet the variance jumped to `8.22` (nearly 3 times the mean). When a real count log has variance much larger than its mean, it has **overdispersion**.
+
+=== step === concept
+## What overdispersion does to the tails
+
+What does that extra spread actually do to quiet spells and sudden rush waves?
+
+In R, `TRUE` counts as `1` and `FALSE` as `0`, so `mean(bursty >= 7)` gives the share of windows with 7 or more arrivals. Run the block below to compare the bursty café windows against a plain Poisson with the same mean (`m = 3.03`):
+
+```r
+# Compare observed tail shares to a plain Poisson at the same mean
+set.seed(12)
+is_rush <- runif(400) < 0.30
+bursty <- ifelse(is_rush, rpois(400, lambda = 6.5), rpois(400, lambda = 1.5))
+m <- mean(bursty)
+
+round(c(obs_zero = mean(bursty == 0), pois_zero = dpois(0, m)), 3)
+#>  obs_zero pois_zero
+#>     0.138     0.048
+
+round(c(obs_7plus = mean(bursty >= 7), pois_7plus = 1 - ppois(6, m)), 3)
+#>  obs_7plus pois_7plus
+#>      0.135      0.035
+
+round(c(obs_10plus = mean(bursty >= 10), pois_10plus = 1 - ppois(9, m)), 3)
+#>  obs_10plus pois_10plus
+#>       0.048       0.001
+```
+
+<img src="www/lesson-diagrams/Counting-Outcomes-Binomial-and-Poisson/poisson-vs-overdispersed.svg" alt="Bar chart of 400 bursty café windows overlaid with a plain Poisson curve at mean 3.03, showing far more empty windows and far more 7+ surges than Poisson predicts" class="lesson-diagram">
+
+Look at all three gaps the green Poisson curve misses:
+
+- **Empty windows:** `13.8%` (`0.138`) in reality versus `4.8%` (`0.048`) predicted.
+- **Rushes of 7 or more:** `13.5%` (`0.135`) in reality versus `3.5%` (`0.035`) predicted.
+- **Surges of 10 or more:** `4.8%` (`0.048`) in reality versus just `0.1%` (`0.001`) predicted.
+
+Relying on `ppois()` alone makes you run out of chairs nearly four times as often as planned.
+
+=== step === quiz
+## Does a plain Poisson fit this log?
+
+Suppose three cafés log their 5-minute walk-in counts across a full month:
+
+| Café | Mean arrivals | Variance |
+| --- | ---: | ---: |
+| A | 2.9 | 3.1 |
+| B | 3.0 | 9.8 |
+| C | 2.5 | 1.9 |
+
+You plan to compute the probability of **7 or more** arrivals with a plain Poisson model. Which conclusion holds?
+
+::quiz {"correct":2, "gate":true, "retry":true, "no":"Compare variance to mean for each café: small wobble (2.9 vs 3.1) is normal, variance below the mean (1.9 vs 2.5) is not overdispersion, and matching the mean alone is never enough. Look for variance far larger than the mean."}
+- Café A is overdispersed because its variance is above its mean by 0.2.
+- Café B is overdispersed, so a plain Poisson model will understate extreme arrival spikes. ::ok Exactly! Variance (9.8) is over three times the mean (3.0), so real quiet stretches and crowded surges will happen far more often than ppois() predicts.
+- Café B fits Poisson best because its mean is exactly 3.0.
+- Café C is overdispersed because its variance is smaller than its mean.
+::hint Compare the variance column directly against the mean column for each café.
+::hint Small wobble (2.9 vs 3.1) is fine. Look for the café where variance is several times the mean.
 
 === step === concept
 ## References
+
 ::prose-only the sources are text, not a visual
 
-- [R Documentation: The Binomial Distribution (dbinom and pbinom)](https://stat.ethz.ch/R-manual/R-patched/library/stats/html/Binomial.html)
-- [R Documentation: The Poisson Distribution (dpois and ppois)](https://stat.ethz.ch/R-manual/R-patched/library/stats/html/Poisson.html)
-- [NIST/SEMATECH e-Handbook: Binomial Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda366i.htm)
-- [NIST/SEMATECH e-Handbook: Poisson Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda366j.htm)
+- [R stats documentation: The Binomial Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Binomial.html) (exact definitions for `dbinom()`, `pbinom()`, and `lower.tail`).
+- [R stats documentation: The Poisson Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Poisson.html) (exact definitions for `dpois()`, `ppois()`, and rate `lambda`).
+- [OpenIntro Statistics](https://www.openintro.org/book/os/) (chapter on discrete distributions covering Binomial and Poisson counts with worked examples).
+- [Penn State STAT 504: Analysis of Discrete Data](https://online.stat.psu.edu/stat504/) (clear treatment of Poisson variance equals mean and what goes wrong under overdispersion).
 
 === step === complete
-## Lesson Complete
+## You can model and check count data
 
-You can now separate fixed-trial **Binomial** counts from open-ended **Poisson** counts and compute exact or tail probabilities for either one using `dbinom()`, `pbinom()`, `dpois()`, and `ppois()`.
+You can now tell a fixed-trial **Binomial** count from an open-ended **Poisson** count before touching R, then compute exact bars (`dbinom()`, `dpois()`) and upper tails (`1 - pbinom(k - 1, ...)`, `1 - ppois(k - 1, ...)`) without the off-by-one mistake.
 
-You also know how each distribution links its mean and variance, and how to spot **overdispersion** whenever `var()` jumps well above `mean()` on real count data.
+Just as important, you now check `mean()` against `var()` before trusting a Poisson tail. When variance sits far above the mean, **overdispersion** is waving a flag that extremes will hit much harder than a plain Poisson warns.
