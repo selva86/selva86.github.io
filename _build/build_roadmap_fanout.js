@@ -679,8 +679,8 @@ function rail(trackKey, onOverview) {
   const totalLessons = builtSecs.reduce((acc, s) => acc + (bySec[s.n] || []).length, 0);
   const totalFree = builtSecs.reduce((acc, s) => acc + (bySec[s.n] || []).filter((l) => !l.pro).length, 0);
   const upTitle = (totalLessons && totalFree === totalLessons)
-    ? 'Unlock certificates & Pro tracks'
-    : ('Unlock ' + (totalLessons ? 'all ' + totalLessons + ' lessons' : 'the full track'));
+    ? 'Unlock certificates &amp; Pro tracks'
+    : 'Unlock the full track';
 
   return '<div class="rmx-rail-scroll">\n' +
     '<div class="rmx-key">' +
