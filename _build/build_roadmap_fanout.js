@@ -599,21 +599,23 @@ function overviewPage(trackKey) {
   const role = meta.role || L.persona || slug;
   const track = '/roadmap/v2/' + slug + '.html';
 
-  const strip = open
-    ? '<section class="ov-strip">' + ICON_CHART +
-      '<p><b>Track your progress.</b> <a href="/signin.html">Sign in</a>' +
-      ', or start with <a href="' + track + '#' + esc(open.slug) + '">' +
-      esc(open.title) + '</a></p></section>'
-    /* Nothing to start yet. Say that, rather than inviting somebody to sign in
-       for a track with no lessons in it. */
-    : '<section class="ov-strip">' + ICON_CHART +
-      '<p><b>This track is being written.</b> The curriculum below is the plan ' +
-      'it is being built to.</p></section>';
-
   const withLessons = secs.filter((s) => (bySec[s.n] || []).length);
-  /* Every section, built or not. A track with nothing built yet still has its
-     curriculum written, and showing it beats showing an empty page. */
   const shown = withLessons.length ? withLessons : secs;
+  const totalLessons = withLessons.reduce((acc, s) => acc + (bySec[s.n] || []).length, 0);
+  const totalFree = withLessons.reduce((acc, s) => acc + (bySec[s.n] || []).filter((l) => !l.pro).length, 0);
+
+  const metaBits = [];
+  metaBits.push('<b>' + shown.length + '</b> sections');
+  if (totalLessons) metaBits.push('<b>' + totalLessons + '</b> interactive lessons');
+  if (totalFree) metaBits.push('<b>' + totalFree + '</b> free to try');
+  if (L.cert) metaBits.push(esc(L.cert));
+
+  const heroCtas = open
+    ? '<div class="ov-ctas">' +
+        '<a class="ov-cta-primary" href="' + track + '#' + esc(open.slug) + '">Start first free lesson &rarr;</a>' +
+        '<a class="ov-cta-sec" href="/pricing.html">Unlock full track</a>' +
+      '</div>'
+    : '<div class="ov-ctas"><span class="ov-soon-tag">Curriculum in active production</span></div>';
 
   const jump = shown.map((s) => {
     const n = (bySec[s.n] || []).length;
@@ -629,16 +631,14 @@ function overviewPage(trackKey) {
     const rows = ls.map((l, i) =>
       '<a class="ov-row ' + (l.pro ? 'is-pro' : 'is-free') + '" ' +
       'href="' + track + '#' + esc(l.slug) + '">' +
-      '<span class="g">' + (l.pro ? ICON_PADLOCK : '') + '</span>' +
-      '<span class="num">' + pad2(s.n) + '.' + pad2(i + 1) + '</span>' +
-      '<span class="t">' + esc(l.title) +
-      (l.subtitle ? '<small>' + esc(l.subtitle) + '</small>' : '') + '</span>' +
-      '<span class="a">' + (l.pro ? ICON_PADLOCK + 'Pro' : 'Free') + '</span></a>'
+      '<span class="ov-num">' + pad2(i + 1) + '</span>' +
+      '<span class="t">' + esc(l.title) + '</span>' +
+      (l.pro
+        ? '<span class="ov-lock-end" title="Pro lesson" aria-label="Pro lesson">' + ICON_PADLOCK + '</span>'
+        : '<span class="ov-free-pill">Free</span>') +
+      '<span class="ov-go" aria-hidden="true">' + ICON_ARROW + '</span></a>'
     ).join('');
 
-    /* Nothing built: the concepts, said plainly as a plan. Not dressed up as
-       a lesson list, because a reader who starts a track and finds nothing
-       there is worse off than one who was told. */
     const body = ls.length
       ? '<div class="ov-rows">' + rows + '</div>'
       : '<div class="ov-rows"><div class="ov-planned">' +
@@ -649,26 +649,26 @@ function overviewPage(trackKey) {
       '<span class="t"><b>' + esc(s.title) + '</b>' +
       (s.outcome ? '<em>' + esc(s.outcome) + '</em>' : '') + '</span>' +
       '<span class="ct">' + (ls.length
-        ? ls.length + (ls.length === 1 ? ' lesson' : ' lessons') + (freeN ? ', ' + freeN + ' free' : '')
-        : 'in the plan') + '</span></div>' + body + '</section>';
+        ? ls.length + (ls.length === 1 ? ' lesson' : ' lessons') + (freeN ? ' \u00b7 ' + freeN + ' free' : '')
+        : 'In the plan') + '</span></div>' + body + '</section>';
   }).join('\n');
 
   const main =
     '<nav class="rmx-crumb"><a href="/">Home</a><span>/</span><a href="/roadmap/">Tracks</a>' +
     '<span>/</span><a href="' + track + '">' + esc(role) + '</a>' +
     '<span>/</span><span>Overview</span></nav>\n' +
-    strip + '\n' +
-    /* The counts sit in the standfirst rather than in a strip of their own,
-       which is how the reference states them, and it puts the size of the
-       track and how much of it is open in the first thing anybody reads. */
-    /* What the track leaves you able to do, not how many files it is made of.
-       The counts said nothing a reader wants at this moment and the page
-       answers them anyway: the grid below gives a count per section and every
-       section header says how many of its lessons are free. */
-    '<div class="ov-headrow"><header class="ov-head"><h1>' + esc(role) + '</h1><p>' +
-    (L.become ? esc(L.become) + ' ' : '') +
-    (L.arrive ? '<b>Finish it and ' + esc(lower1(L.arrive)) + '</b>' : '') +
-    '</p></header>' + cover(trackKey, role) + '</div>\n' +
+    '<div class="ov-hero">' +
+      '<div class="ov-head">' +
+        '<h1>' + esc(role) + '</h1>' +
+        '<p class="ov-desc">' +
+          (L.become ? esc(L.become) + ' ' : '') +
+          (L.arrive ? '<b>Finish it and ' + esc(lower1(L.arrive)) + '</b>' : '') +
+        '</p>' +
+        '<div class="ov-meta-row">' + metaBits.join('<span class="ov-dot" aria-hidden="true">&middot;</span>') + '</div>' +
+        heroCtas +
+      '</div>' +
+      cover(trackKey, role) +
+    '</div>\n' +
     '<div class="ov-struct"><span class="ov-lab">Curriculum structure</span>' +
     '<div class="ov-grid">' + jump + '</div></div>\n' +
     '<div class="ov-div"><span>Full curriculum</span></div>\n' +
