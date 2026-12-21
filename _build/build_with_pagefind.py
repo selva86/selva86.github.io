@@ -43,18 +43,33 @@ def main() -> None:
     # every deploy, or newly published lesson/exercise step ids get rejected.
     run([sys.executable, "_build/build_exercise_manifest.py"])
 
-    # 1b2. Certificate manifest (one certificate per roadmap track). Reads the
-    # exercise manifest just built + courses.json, so a newly published lesson
-    # raises its track's certificate bar on this deploy. Fails the build on a
-    # broken track rather than shipping one.
+    # 1b2. Refresh the public course catalog (/courses.json) from the built
+    # lesson fragments, so the player rail and catalog stay in sync on every
+    # deploy.
+    #
+    # Runs BEFORE the certificate manifest, which is the whole reason it sits
+    # here rather than after gen_sections. build_tracks_manifest.py derives
+    # every track's lesson list and every Course Certificate from courses.json,
+    # and gen_sections reads what that produces. With the tracker running
+    # later, both read the courses.json committed in the PREVIOUS deploy, so a
+    # newly published lesson or a brand new course reached the certificate
+    # manifest only on the deploy after the one that shipped it.
+    #
+    # Safe in this position: it reads nothing the pipeline produces, only the
+    # committed _lessons/*.html fragments, and writes courses.json plus
+    # functions/_data/pro-lessons.json.
+    run([sys.executable, "Scripts/build_lessons_tracker.py"])
+
+    # 1b3. Certificate manifest, both tiers: one flagship Track Certification
+    # per roadmap track, plus one Course Certificate per published course that
+    # carries graded checks. Reads the exercise manifest and the courses.json
+    # refreshed immediately above, so a newly published lesson raises its
+    # track's certificate bar on THIS deploy. Fails the build on a broken
+    # credential rather than shipping one.
     run([sys.executable, "_build/build_tracks_manifest.py"])
 
     # 1c. v3 standalone section pages (certification/tools/tutorials/exercises/roadmap/topic)
     run([sys.executable, "_build/gen_sections.py"])
-
-    # 1c2. Refresh the public course catalog (/courses.json) from built lessons,
-    # so the player rail + catalog stay in sync on every deploy.
-    run([sys.executable, "Scripts/build_lessons_tracker.py"])
 
     # 1c3. Handbook indexes. Runs AFTER build.py so chapter pages exist on disk:
     # the generator links a chapter only when its page is actually present in this
