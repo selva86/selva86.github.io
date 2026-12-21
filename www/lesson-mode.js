@@ -511,13 +511,13 @@
     }
     function checkStepMilestone(idx, fromSolve) {
       if (locked || accountLocked || total < 6) return;
-      var halfIdx = Math.floor(total * 0.45);
-      if (fromSolve && !milestoneShown.half && idx >= halfIdx && idx < total - 3) {
+      var halfIdx = Math.floor(total / 2);
+      if (!fromSolve && !milestoneShown.half && idx >= halfIdx && idx < total - 3) {
         milestoneShown.half = true;
         var stMsg = (state.streak || 0) >= 2
           ? 'Halfway through · ' + state.streak + ' clean checks in a row'
           : 'Halfway through · great momentum';
-        setTimeout(function () { showMilestoneToast(stMsg); }, 420);
+        setTimeout(function () { showMilestoneToast(stMsg); }, 260);
         return;
       }
       if (!fromSolve && !milestoneShown.almost && idx >= total - 4 && idx < total - 1) {
