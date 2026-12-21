@@ -208,6 +208,7 @@
                    (tip ? ' data-tip="' + esc(tip) + '"' : '') + '></i>';
           }).join('') + '</div>' +
           (windowed ? '<div class="lm-win" hidden></div>' : '') +
+          '<div class="lm-daily-strip" hidden></div>' +
           '<div class="lm-stage"></div>' +
           '<div class="lm-stepper">' +
             '<button class="lm-back" disabled>&larr; Back</button>' +
@@ -720,6 +721,36 @@
     // request; the shells remain so step counts stay honest. A stripped page
     // is always treated as locked client-side regardless of any local state.
     var stripped = body.getAttribute('data-stripped') === '1';
+    /* ---- unified flagship daily-email funnel state ----
+       Backend (_middleware.ts) stamps data-daily-state="open|always|expired" and
+       data-daily-closes-at="<unix_sec>" on flagship Pro lessons opened via daily
+       email. ?daily_preview=open|always|expired|complete|cert lets us preview
+       every state live in the browser without mutating localStorage. */
+    var dailyPreview = '';
+    try {
+      var _dp = (new URLSearchParams(location.search).get('daily_preview') || '').toLowerCase();
+      if (_dp === 'open' || _dp === 'always' || _dp === 'expired' || _dp === 'complete' || _dp === 'cert') dailyPreview = _dp;
+    } catch (e) {}
+    var dailyState = dailyPreview
+      ? (dailyPreview === 'complete' || dailyPreview === 'cert' ? 'open' : dailyPreview)
+      : (body.getAttribute('data-daily-state') || '').toLowerCase();
+    var dailyClosesAt = parseInt(body.getAttribute('data-daily-closes-at') || '0', 10) || 0;
+    if (dailyPreview === 'open' || dailyPreview === 'complete' || dailyPreview === 'cert') {
+      dailyClosesAt = Math.floor(Date.now() / 1000) + 38 * 3600;
+    }
+    var dailyCtx = {
+      state: dailyState,           // '', 'open', 'always', 'expired'
+      closesAt: dailyClosesAt,
+      streakDays: dailyPreview ? (dailyPreview === 'always' ? 1 : 3) : 0,
+      active: [],                  // [{ slug, title, closes_at, always_open }]
+      activeMap: {},               // slug -> entry
+      previewDone: null            // in-memory done map for ?daily_preview=complete|cert
+    };
+    var dailyStripEl = app.querySelector('.lm-daily-strip');
+    if (dailyPreview) app.classList.add('lm-daily-preview-mode');
+    var dailyUnlocked = (dailyCtx.state === 'open' || dailyCtx.state === 'always') && (!stripped || !!dailyPreview);
+    var dailyExpiredPreview = dailyCtx.state === 'expired' && (!!dailyPreview || !body.classList.contains('pro'));
+
     // Windowed nurture lessons: the SERVER is the only gate (the middleware
     // 302s expired windows to the expiry page before this code ever runs),
     // so the client never account-walls or pro-walls them.
@@ -727,7 +758,11 @@
     // Mini courses award badges, not certificates: the Get-certified button
     // is the wrong promise here, and the player has its own Pro moments.
     if (windowed) { var certBtn = app.querySelector('.lm-cert'); if (certBtn) certBtn.style.display = 'none'; }
-    var locked = (!windowed && (access === 'pro') && !body.classList.contains('pro')) || stripped;
+    var locked = dailyUnlocked
+      ? false
+      : (dailyExpiredPreview
+          ? true
+          : ((!windowed && (access === 'pro') && !body.classList.contains('pro')) || stripped));
     if (!stripped) { try { sessionStorage.removeItem('rsc-lm-reload:' + location.pathname); } catch (e) {} }
     // Gate v2 hold: a signed-in visitor holding a FULL (unstripped) Pro page
     // was verified Pro at the edge; give auth-hydrate a beat to confirm before
@@ -786,7 +821,7 @@
        account to save their XP/progress and unlock every remaining free lesson.
        Lessons already completed remain open. Signed-in users never see this. */
     var completedInfo = getGlobalCompletedInfo();
-    var accountGated = !windowed && access !== 'pro' && !completedInfo.hasCurrent &&
+    var accountGated = !windowed && !dailyUnlocked && !dailyExpiredPreview && access !== 'pro' && !completedInfo.hasCurrent &&
       (completedInfo.count >= FREE_PREVIEW_LESSONS || lessonOrder > FREE_PREVIEW_LESSONS);
     var accountLocked = accountGated && !signedIn;
 
@@ -836,6 +871,11 @@
       }
       if (passState && passState.claimed && !passState.active) updateGatePassCopy();
       renderPassChip();
+      if (!dailyPreview && me && (me.pro || (me.pass && me.pass.active))) {
+        dailyExpiredPreview = false;
+        if (dailyStripEl) dailyStripEl.hidden = true;
+      }
+      renderDailyStrip();
       renderRail();
       if (me && me.pro && locked) {
         if (stripped) {
@@ -2134,6 +2174,278 @@
       }
       syncGatePrices(g);
     }
+    /* ---- reusable inline Deep Forest Upgrade Modal (rail, daily strip, expired window, binge hook, certificate) ---- */
+    var inlineModalEl = null;
+    function closeInlineUpgradeModal() {
+      if (!inlineModalEl) return;
+      inlineModalEl.remove();
+      inlineModalEl = null;
+    }
+    function openInlineUpgradeModal(opts) {
+      opts = opts || {};
+      closeInlineUpgradeModal();
+      var mode = opts.mode || 'course-upgrade';
+      var isProUser = body.classList.contains('pro');
+      var isSignedIn = hasAuthToken();
+      var nextSignin = encodeURIComponent(location.pathname + location.search);
+      var rm = curRoadmap();
+      var trkName = (rm && rm.trackLabel) || 'this track';
+      var crsTitle = (railCourse && railCourse.title) || courseTitle || 'this course';
+      var heading = 'Unlock Pro Access';
+      var subCopy = '';
+      var dismissLabel = 'Not now';
+      var facts = [
+        'Interactive lessons, live R code checks &amp; simulators',
+        'All career tracks &amp; LinkedIn-verifiable certificates',
+        '14-day full refund · Cancel anytime'
+      ];
+      if (mode === 'daily-expired') {
+        heading = 'Your 48-hour daily window closed';
+        subCopy = 'Reopen this lesson, every past daily lesson, and all 6 career tracks at your own pace. Nothing closes again.';
+        dismissLabel = 'Review Steps 1–2';
+        facts = [
+          'Reopens this lesson &amp; every closed daily email lesson',
+          'Full ' + esc(trkName) + ' track &amp; verified course certificates',
+          '14-day full refund · Cancel anytime'
+        ];
+      } else if (mode === 'binge-next') {
+        heading = 'Keep your momentum going';
+        subCopy = (opts.nextTitle ? 'Unlock <b>' + esc(opts.nextTitle) + '</b> right now and ' : 'Keep going right now and ') +
+          'finish <b>' + esc(crsTitle) + '</b> to earn your verified certificate.';
+        dismissLabel = dailyCtx.state ? 'Wait for next email' : 'Back to summary';
+      } else if (mode === 'cert-upgrade') {
+        heading = 'Unlock your verified certificate';
+        subCopy = 'Complete <b>' + esc(crsTitle) + '</b> and earn LinkedIn-verifiable course and track certificates with Pro.';
+        dismissLabel = 'Keep browsing';
+      } else if (mode === 'daily-upgrade') {
+        heading = 'Go at your own pace with Pro';
+        subCopy = 'No 48-hour clocks and no waiting for tomorrow\'s email. Unlock every lesson in <b>' + esc(trkName) + '</b> right now.';
+        dismissLabel = 'Back to lesson';
+      }
+      var chkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+      var bg = document.createElement('div');
+      bg.className = 'lm-upmodal-bg';
+      bg.setAttribute('role', 'dialog');
+      bg.setAttribute('aria-modal', 'true');
+      bg.setAttribute('aria-label', heading);
+      bg.innerHTML = '<div class="lm-gate-card lm-upmodal-card tex2jax_ignore">' +
+        '<div class="lm-gate-body">' +
+          '<div class="lm-gate-headrow">' +
+            '<span class="lm-gate-ic" aria-hidden="true">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>' +
+            '</span>' +
+            '<h3>' + esc(heading) + '</h3>' +
+            '<button type="button" class="lm-upmodal-x" aria-label="Close">&times;</button>' +
+          '</div>' +
+          (subCopy ? '<p class="lm-upmodal-sub">' + subCopy + '</p>' : '') +
+          '<ul class="lm-gate-facts">' +
+            facts.map(function (f) { return '<li>' + chkSvg + '<span>' + f + '</span></li>'; }).join('') +
+          '</ul>' +
+          '<div class="lm-gate-plans" role="radiogroup" aria-label="Choose a Pro plan">' +
+            '<button type="button" class="lm-gate-plan' + (gatePlan !== 'single' ? ' on' : '') + '" data-gate-plan="allaccess" role="radio" aria-checked="' + (gatePlan !== 'single' ? 'true' : 'false') + '">' +
+              '<span class="lm-gp-radio" aria-hidden="true"></span>' +
+              '<span class="lm-gp-info">' +
+                '<span class="lm-gp-top"><span class="lm-gp-name">All-Access</span><span class="lm-gp-tag">Best value</span></span>' +
+                '<span class="lm-gp-sub">All tracks &amp; certificates</span>' +
+              '</span>' +
+              '<span class="lm-gp-price" data-plan-price="allaccess"><b>$128</b><span>/yr</span></span>' +
+            '</button>' +
+            '<button type="button" class="lm-gate-plan' + (gatePlan === 'single' ? ' on' : '') + '" data-gate-plan="single" role="radio" aria-checked="' + (gatePlan === 'single' ? 'true' : 'false') + '">' +
+              '<span class="lm-gp-radio" aria-hidden="true"></span>' +
+              '<span class="lm-gp-info">' +
+                '<span class="lm-gp-top"><span class="lm-gp-name">Single Track</span></span>' +
+                '<span class="lm-gp-sub">' + esc(trkName) + ' &amp; its certificates</span>' +
+              '</span>' +
+              '<span class="lm-gp-price" data-plan-price="single"><b>$65</b><span>/yr</span></span>' +
+            '</button>' +
+          '</div>' +
+          '<button type="button" class="lm-gate-cta" data-gate-cta data-gate-buy="' + esc(gatePlan || 'allaccess') + '">' +
+            (gatePlan === 'single' ? 'Unlock Single Track &rarr;' : (isProUser ? 'Upgrade to All-Access &rarr;' : 'Unlock All-Access &rarr;')) +
+          '</button>' +
+          '<p class="lm-gate-price" hidden></p>' +
+          '<p class="lm-gate-fine"><a href="/pricing.html">Compare monthly &amp; annual plans</a></p>' +
+        '</div>' +
+        '<div class="lm-gate-foot">' +
+          '<span class="lm-gate-signin-row"' + (isSignedIn ? ' hidden' : '') + '>Have an account? <a class="lm-gate-signin" href="/signin.html?next=' + nextSignin + '">Sign in</a></span>' +
+          '<button type="button" class="lm-upmodal-dismiss">' + esc(dismissLabel) + '</button>' +
+        '</div>' +
+      '</div>';
+      app.appendChild(bg);
+      inlineModalEl = bg;
+      bg.addEventListener('click', function (ev) {
+        if (ev.target === bg || ev.target.closest('.lm-upmodal-x') || ev.target.closest('.lm-upmodal-dismiss')) {
+          closeInlineUpgradeModal();
+          return;
+        }
+        var planBtn = ev.target.closest && ev.target.closest('[data-gate-plan]');
+        if (planBtn) {
+          gatePlan = planBtn.getAttribute('data-gate-plan') || 'allaccess';
+          bg.querySelectorAll('[data-gate-plan]').forEach(function (b) {
+            var on = b === planBtn;
+            b.classList.toggle('on', on);
+            b.setAttribute('aria-checked', on ? 'true' : 'false');
+          });
+          var ctaBtn = bg.querySelector('[data-gate-cta]');
+          if (ctaBtn) {
+            ctaBtn.setAttribute('data-gate-buy', gatePlan);
+            ctaBtn.innerHTML = gatePlan === 'single'
+              ? 'Unlock Single Track &rarr;'
+              : (isProUser ? 'Upgrade to All-Access &rarr;' : 'Unlock All-Access &rarr;');
+          }
+          return;
+        }
+        var buyBtn = ev.target.closest && ev.target.closest('[data-gate-buy]');
+        if (buyBtn) {
+          ev.preventDefault();
+          launchGateCheckout(buyBtn.getAttribute('data-gate-buy') || gatePlan);
+        }
+      });
+      syncGatePrices(bg);
+      try { if (typeof gtag === 'function') gtag('event', 'inline_upgrade_modal_view', { mode: mode, lesson: curSlug }); } catch (e) {}
+    }
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && inlineModalEl) closeInlineUpgradeModal();
+    });
+
+    function fmtDailyHours(closesAt) {
+      var rem = Math.max(0, (closesAt || 0) - Math.floor(Date.now() / 1000));
+      if (rem < 3600) return Math.max(1, Math.round(rem / 60)) + 'm';
+      return Math.max(1, Math.round(rem / 3600)) + 'h';
+    }
+    function renderDailyStrip() {
+      if (!dailyStripEl) return;
+      var isProNow = dailyPreview ? false : (body.classList.contains('pro') || !!(passState && passState.active));
+      if (windowed || isProNow || !dailyCtx.state) {
+        dailyStripEl.hidden = true;
+        dailyStripEl.innerHTML = '';
+        return;
+      }
+      var doneMap = effectiveCourseDone();
+      var curDone = !!doneMap[curSlug] || i === completeStepIdx;
+      var rm = curRoadmap();
+      var courseProg = '';
+      if (railCourse && railCourse.lessons && railCourse.lessons.length) {
+        var dnCount = railCourse.lessons.filter(function (l) { return doneMap[l.slug]; }).length;
+        courseProg = (rm && rm.trackLabel ? esc(rm.trackLabel) + ' &middot; ' : '') + dnCount + ' of ' + railCourse.lessons.length + ' done';
+      }
+      var cls = 'lm-daily-strip';
+      var leftHtml = '', rightHtml = '';
+      if (curDone && dailyCtx.state !== 'expired') {
+        cls += ' is-done';
+        leftHtml = '<span class="lm-ds-dot is-done" aria-hidden="true"></span>' +
+          '<b>Completed</b><span class="lm-ds-sep">&middot;</span><span>Kept unlocked forever on your account</span>';
+        rightHtml = (courseProg ? '<span class="lm-ds-meta">' + courseProg + '</span>' : '') +
+          '<button type="button" class="lm-ds-cta" data-daily-upgrade="daily-upgrade">Unlock full course &rarr;</button>';
+      } else if (dailyCtx.state === 'always') {
+        cls += ' is-open';
+        leftHtml = '<span class="lm-ds-dot" aria-hidden="true"></span>' +
+          '<b>Daily Series Lesson 1</b><span class="lm-ds-sep">&middot;</span><span>Open forever &middot; Finish to start your streak</span>';
+        rightHtml = (courseProg ? '<span class="lm-ds-meta">' + courseProg + '</span>' : '') +
+          '<button type="button" class="lm-ds-cta" data-daily-upgrade="daily-upgrade">Explore full track &rarr;</button>';
+      } else if (dailyCtx.state === 'open') {
+        var hrs = fmtDailyHours(dailyCtx.closesAt);
+        var remSec = Math.max(0, (dailyCtx.closesAt || 0) - Math.floor(Date.now() / 1000));
+        cls += ' is-open' + (remSec < 12 * 3600 ? ' is-soon' : '');
+        leftHtml = '<span class="lm-ds-dot" aria-hidden="true"></span>' +
+          '<b>Daily email unlock</b><span class="lm-ds-sep">&middot;</span><span class="lm-ds-time">' + esc(hrs) + ' left</span>' +
+          '<span class="lm-ds-sep lm-ds-keep-sep">&middot;</span><span class="lm-ds-keep">Finish to keep forever</span>';
+        rightHtml = (courseProg ? '<span class="lm-ds-meta">' + courseProg + '</span>' : '') +
+          '<button type="button" class="lm-ds-cta" data-daily-upgrade="daily-upgrade">Unlock full course &rarr;</button>';
+      } else if (dailyCtx.state === 'expired') {
+        cls += ' is-expired';
+        leftHtml = '<span class="lm-ds-dot is-expired" aria-hidden="true"></span>' +
+          '<b>Your 48-hour daily window closed</b><span class="lm-ds-sep">&middot;</span><span>Playing free preview (Steps 1&ndash;' + Math.min(PREVIEW_STEPS, total) + ' of ' + total + ')</span>';
+        rightHtml = '<button type="button" class="lm-ds-cta is-expired" data-daily-upgrade="daily-expired">Reopen full lesson &rarr;</button>';
+      }
+      dailyStripEl.className = cls;
+      dailyStripEl.innerHTML = '<div class="lm-ds-left">' + leftHtml + '</div><div class="lm-ds-right">' + rightHtml + '</div>';
+      dailyStripEl.hidden = false;
+      var btn = dailyStripEl.querySelector('[data-daily-upgrade]');
+      if (btn) btn.addEventListener('click', function () {
+        openInlineUpgradeModal({ mode: btn.getAttribute('data-daily-upgrade') || 'daily-upgrade' });
+      });
+    }
+
+    function hydrateDailyWindows() {
+      if (windowed || (!dailyPreview && body.classList.contains('pro'))) return;
+      if (dailyPreview && railCourse && railCourse.lessons) {
+        var nowSec = Math.floor(Date.now() / 1000);
+        var activeList = [];
+        var curTitle = (document.querySelector('h1') || {}).textContent || curSlug;
+        var curEntry = null;
+        railCourse.lessons.forEach(function (l) {
+          if (l.slug === curSlug) curEntry = l;
+        });
+        if (dailyPreview === 'always') {
+          activeList.push({ slug: curSlug, title: (curEntry && curEntry.title) || curTitle, always_open: true, closes_at: 0 });
+        } else if (dailyPreview === 'open' || dailyPreview === 'complete' || dailyPreview === 'cert') {
+          activeList.push({ slug: curSlug, title: (curEntry && curEntry.title) || curTitle, always_open: false, closes_at: dailyCtx.closesAt });
+          var nextSlugSkip = nextHref ? nextHref.replace(/^.*\//, '').replace(/\.html.*$/, '') : '';
+          for (var k = 0; k < railCourse.lessons.length; k++) {
+            var cand = railCourse.lessons[k];
+            if (cand.slug !== curSlug && cand.slug !== nextSlugSkip && String(cand.access || '').toLowerCase() === 'pro') {
+              activeList.push({ slug: cand.slug, title: cand.title, always_open: false, closes_at: nowSec + 14 * 3600 });
+              break;
+            }
+          }
+        }
+        dailyCtx.active = activeList;
+        dailyCtx.activeMap = {};
+        activeList.forEach(function (a) { dailyCtx.activeMap[a.slug] = a; });
+        if (dailyPreview === 'open') {
+          var pDone0 = {};
+          if (railCourse.lessons[0] && railCourse.lessons[0].slug !== curSlug) {
+            pDone0[railCourse.lessons[0].slug] = true;
+          }
+          dailyCtx.previewDone = pDone0;
+        } else if (dailyPreview === 'complete') {
+          var pDone = {};
+          var targetCount = Math.max(1, railCourse.lessons.length - 2);
+          pDone[curSlug] = true;
+          for (var k2 = 0; k2 < railCourse.lessons.length && Object.keys(pDone).length < targetCount; k2++) {
+            pDone[railCourse.lessons[k2].slug] = true;
+          }
+          dailyCtx.previewDone = pDone;
+        } else if (dailyPreview === 'cert') {
+          var pAll = {};
+          railCourse.lessons.forEach(function (l) { pAll[l.slug] = true; });
+          dailyCtx.previewDone = pAll;
+        }
+        renderDailyStrip();
+        renderRail();
+        if (dailyPreview === 'complete' || dailyPreview === 'cert') {
+          state.xp = Math.max(state.xp || 0, 85);
+          state.baseXp = Math.max(state.baseXp || 0, 55);
+          state.precXp = Math.max(state.precXp || 0, 15);
+          state.questXp = Math.max(state.questXp || 0, 15);
+          state.elapsed_s = Math.max(state.elapsed_s || 0, 412);
+          i = completeStepIdx;
+          render();
+          showCompleteActions(true);
+        }
+        return;
+      }
+      var linkQs = winLinkParams();
+      var tok = null;
+      try { if (API && API.token) tok = API.token(); } catch (e) {}
+      if (!dailyCtx.state && !linkQs && !tok) return;
+      var endpoint = '/api/me/daily-windows' + (linkQs ? '?' + linkQs : '');
+      var hdrs = { Accept: 'application/json' };
+      if (tok) hdrs.Authorization = 'Bearer ' + tok;
+      fetch(endpoint, { credentials: 'same-origin', headers: hdrs })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d || !Array.isArray(d.active)) return;
+          dailyCtx.active = d.active;
+          dailyCtx.activeMap = {};
+          d.active.forEach(function (a) { if (a && a.slug) dailyCtx.activeMap[a.slug] = a; });
+          if (typeof d.streak_days === 'number') dailyCtx.streakDays = d.streak_days;
+          renderDailyStrip();
+          renderRail();
+        })
+        .catch(function () {});
+    }
+
     function renderProGate() {
       steps.forEach(function (s) { s.classList.remove('on'); });
       var pw = stage.querySelector('.lm-paywall'); if (pw) pw.style.display = 'none';
@@ -2353,9 +2665,13 @@
         return;
       }
       stage.classList.remove('lm-gate-checking');
-      // Gate v2: locked lessons never render content - the gate over its
-      // faded teaser is the entire experience until entitlement unlocks.
-      if (locked && !gateHold) { renderProGate(); return; }
+      // Gate v2: locked lessons never render content - EXCEPT expired 48h daily
+      // email lessons, which let the learner play Steps 1-2 live before opening
+      // the tailored inline Expired-Window Upgrade Modal at Step 3.
+      if (locked && !gateHold && !dailyExpiredPreview) { renderProGate(); return; }
+      if (dailyExpiredPreview && i >= PREVIEW_STEPS) {
+        i = Math.max(0, PREVIEW_STEPS - 1);
+      }
       teardownGate();
       /* The learner is looking at real lesson content: past the Pro gate and
          past the sign-in wall. rsSignal dedupes per session per path, so this
@@ -2408,16 +2724,21 @@
         lastStepTracked = i;
         try { if (typeof gtag === 'function') gtag('event', 'lesson_step_shown', { lesson: curSlug, step: i + 1, total: total }); } catch (e) {}
       }
-      midEl.textContent = locked
-        ? 'Preview · step ' + (i + 1) + ' of ' + total
-        : 'Step ' + (i + 1) + ' of ' + total;
+      midEl.textContent = dailyExpiredPreview
+        ? 'Free preview · Step ' + (i + 1) + ' of ' + Math.min(PREVIEW_STEPS, total)
+        : (locked
+          ? 'Preview · step ' + (i + 1) + ' of ' + total
+          : 'Step ' + (i + 1) + ' of ' + total);
       backBtn.disabled = i === 0;
       var last = i === total - 1;
       contBtn.classList.remove('lm-nudge');
-      contBtn.innerHTML = last
-        ? (nextHref ? 'Next lesson <span class="lm-cont-arrow" aria-hidden="true">&rarr;</span>' : 'Finish &check;')
-        : 'Continue <span class="lm-cont-arrow" aria-hidden="true">&rarr;</span>';
+      contBtn.innerHTML = (dailyExpiredPreview && i >= PREVIEW_STEPS - 1)
+        ? 'Reopen full lesson <span class="lm-cont-arrow" aria-hidden="true">&rarr;</span>'
+        : (last
+          ? (nextHref ? 'Next lesson <span class="lm-cont-arrow" aria-hidden="true">&rarr;</span>' : 'Finish &check;')
+          : 'Continue <span class="lm-cont-arrow" aria-hidden="true">&rarr;</span>');
       contBtn.disabled = gated(i);
+      renderDailyStrip();
       if (window.LessonWidgets) window.LessonWidgets.mountAll(steps[i]);
       if (stepChanged) {
         hintsAtStepStart = state.hints || 0;
@@ -2436,8 +2757,13 @@
         if (target >= total && i === total - 1 && nextHref) { location.href = nextHref; }
         return;
       }
+      // Expired daily lesson preview: Steps 1-2 play cleanly, Step 3 opens inline Upgrade Modal.
+      if (dailyExpiredPreview && target >= PREVIEW_STEPS) {
+        openInlineUpgradeModal({ mode: 'daily-expired' });
+        return;
+      }
       // Gate v2 belt-and-suspenders: no stepping while locked, any direction.
-      if (locked && !gateHold) { renderProGate(); return; }
+      if (locked && !gateHold && !dailyExpiredPreview) { renderProGate(); return; }
       navDir = delta > 0 ? 'fwd' : (delta < 0 ? 'back' : 'none');
       prevStepForSweep = delta > 0 ? i : -1;
       if (delta > 0 && contBtn && !prefersReducedMotion()) {
@@ -2463,11 +2789,15 @@
        matching course, the rail stays empty (CSS hides it) and the player works
        exactly as before via the next/prev already in body.dataset. */
     function courseState() { try { return JSON.parse(localStorage.getItem(COURSE_KEY)) || {}; } catch (e) { return {}; } }
+    function effectiveCourseDone() {
+      if (dailyCtx.previewDone) return dailyCtx.previewDone;
+      return (courseState().completed) || {};
+    }
     function courseSave(s) { try { localStorage.setItem(COURSE_KEY, JSON.stringify(s)); } catch (e) {} }
     function markCourseLessonDone(slug) {
-      if (!slug) return;
+      if (!slug || dailyPreview) return;
       var s = courseState(); s.completed = s.completed || {};
-      if (!s.completed[slug]) { s.completed[slug] = true; s.last = slug; courseSave(s); renderRail(); rsSignal('lesson_complete', courseId ? courseId + ':' + lessonOrder : slug); }
+      if (!s.completed[slug]) { s.completed[slug] = true; s.last = slug; courseSave(s); renderRail(); renderDailyStrip(); rsSignal('lesson_complete', courseId ? courseId + ':' + lessonOrder : slug); }
     }
     /* ---- the drill-up rail: lessons -> section -> track, all from courses.json ----
        Default view is this course's lessons. The up-button climbs to the section
@@ -2488,8 +2818,56 @@
     }
     function sectionNums() { return Object.keys(trackIndex.sections).map(Number).sort(function (a, b) { return a - b; }); }
     var RAIL_LOCK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+    var MINI_DIPLOMA_SVG = '<svg viewBox="0 0 52 35" fill="none" aria-hidden="true" focusable="false">' +
+      '<rect x="1" y="1" width="50" height="33" rx="3.5" fill="#FBF8F1" stroke="#C9A85E" stroke-width="1.35"/>' +
+      '<rect x="4" y="4" width="44" height="27" rx="1.6" stroke="#166B48" stroke-opacity=".35" stroke-width=".9"/>' +
+      '<rect x="14" y="9" width="24" height="2.4" rx="1" fill="#0D281F"/>' +
+      '<rect x="10" y="14.5" width="32" height="1.6" rx=".8" fill="#64748B" fill-opacity=".55"/>' +
+      '<rect x="10" y="19" width="20" height="1.4" rx=".7" fill="#64748B" fill-opacity=".38"/>' +
+      '<circle cx="38" cy="22.5" r="4.6" fill="#C9A85E"/>' +
+      '<circle cx="38" cy="22.5" r="2.5" fill="#0D281F"/>' +
+    '</svg>';
     function hasMultiCourseSection(n) {
       return !!(trackIndex && trackIndex.sections && trackIndex.sections[n] && trackIndex.sections[n].courses && trackIndex.sections[n].courses.length > 1);
+    }
+    function railDailyShelf(done, pro) {
+      if (pro || !dailyCtx.active || !dailyCtx.active.length) return '';
+      var streakTxt = dailyCtx.streakDays > 0 ? '<span class="lm-rd-streak">Day ' + dailyCtx.streakDays + ' streak</span>' : '';
+      var rows = dailyCtx.active.slice(0, 3).map(function (a) {
+        var isCur = a.slug === curSlug;
+        var isDone = !!done[a.slug];
+        var tag = isDone
+          ? '<span class="lm-rd-tag is-done">Kept</span>'
+          : (a.always_open
+              ? '<span class="lm-rd-tag">Open</span>'
+              : '<span class="lm-rd-tag">' + esc(fmtDailyHours(a.closes_at)) + '</span>');
+        var inner = '<span class="lm-rd-t">' + esc(a.title || a.slug) + '</span>' + tag;
+        if (isCur) return '<div class="lm-rd-row current">' + inner + '</div>';
+        return '<a class="lm-rd-row" href="/' + esc(a.slug) + '.html">' + inner + '</a>';
+      }).join('');
+      return '<div class="lm-rd-shelf">' +
+        '<div class="lm-rd-head"><span class="lm-rd-hd"><i class="lm-rd-dot" aria-hidden="true"></i>Daily email unlocks</span>' + streakTxt + '</div>' +
+        '<div class="lm-rd-list">' + rows + '</div>' +
+      '</div>';
+    }
+    function railCertRow(course, done, pro) {
+      if (!course || !course.lessons || !course.lessons.length) return '';
+      var tot = course.lessons.length;
+      var dn = course.lessons.filter(function (l) { return !!done[l.slug]; }).length;
+      var allDone = dn >= tot;
+      var sub = allDone
+        ? (pro ? 'All ' + tot + ' done &middot; Claim certificate &rarr;' : 'All ' + tot + ' done &middot; Unlock with Pro &rarr;')
+        : (dn + ' of ' + tot + ' done' + (pro ? '' : ' &middot; Included with Pro'));
+      if (allDone && pro) {
+        return '<a class="lm-rail-cert is-ready" href="/account-certificates.html">' +
+          '<span class="lm-rc-dip">' + MINI_DIPLOMA_SVG + '</span>' +
+          '<span class="lm-rc-body"><b>Course Certificate</b><span>' + sub + '</span></span>' +
+        '</a>';
+      }
+      return '<button type="button" class="lm-rail-cert' + (allDone ? ' is-ready' : '') + '" data-rail-cert-cta>' +
+        '<span class="lm-rc-dip">' + MINI_DIPLOMA_SVG + '</span>' +
+        '<span class="lm-rc-body"><b>Course Certificate</b><span>' + sub + '</span></span>' +
+      '</button>';
     }
     function railUpgradeFoot(pro) {
       if (pro) return '';
@@ -2499,18 +2877,23 @@
           '<span>Unlock the full track</span>' +
         '</div>' +
         '<p class="lm-rail-upsub">All lessons, graded practice &amp; certificate</p>' +
-        '<a class="lm-rail-upcta" href="/pricing.html">Upgrade to Pro &rarr;</a>' +
+        '<a class="lm-rail-upcta" href="/pricing.html" data-rail-upgrade>Upgrade to Pro &rarr;</a>' +
       '</div></div>';
     }
     function railLessonRows(course, done, pro) {
       var h = '';
       (course.lessons || []).forEach(function (l) {
         var cur = l.slug === curSlug, isDone = !!done[l.slug];
-        var lk = String(l.access || '').toLowerCase() === 'pro' && !pro;
+        var dWin = !pro && dailyCtx.activeMap && dailyCtx.activeMap[l.slug];
+        var lk = String(l.access || '').toLowerCase() === 'pro' && !pro && !dWin && !isDone;
         var soon = l.built === false;
-        var cls = 'lm-rail-item' + (cur ? ' current' : '') + (isDone ? ' done' : '') + (lk ? ' locked' : '') + (soon ? ' soon' : '');
+        var cls = 'lm-rail-item' + (cur ? ' current' : '') + (isDone ? ' done' : '') + (dWin ? ' daily-open' : '') + (lk ? ' locked' : '') + (soon ? ' soon' : '');
         var mk = isDone ? '<span class="lm-rail-mk done">&#10003;</span>' : '<span class="lm-rail-mk">' + (l.order || '') + '</span>';
-        var badge = soon ? '<span class="lm-rail-badge">soon</span>' : (lk ? '<span class="lm-rail-lock" title="Pro lesson" aria-label="Pro lesson">' + RAIL_LOCK_SVG + '</span>' : '');
+        var badge = soon
+          ? '<span class="lm-rail-badge">soon</span>'
+          : (dWin && !isDone
+              ? '<span class="lm-rail-dtag" title="Open from daily email">' + (dWin.always_open ? 'open' : esc(fmtDailyHours(dWin.closes_at))) + '</span>'
+              : (lk ? '<span class="lm-rail-lock" title="Pro lesson" aria-label="Pro lesson">' + RAIL_LOCK_SVG + '</span>' : ''));
         var inner = mk + '<span class="lm-rail-tx">' + esc(l.title) + '</span>' + badge;
         if (cur || soon) h += '<li><span class="' + cls + '"' + (cur ? ' aria-current="step"' : '') + '>' + inner + '</span></li>';
         else h += '<li><a class="' + cls + '" href="/' + esc(l.slug) + '.html">' + inner + '</a></li>';
@@ -2532,15 +2915,18 @@
         : ((trackIndex && trackIndex.trackLabel) || (rm && rm.trackLabel) || 'All sections');
       var up = (hasUp && rm) ? railUp(upLabel) : '';
       return '<div class="lm-rail-scroll">' +
+        railDailyShelf(done, pro) +
         '<div class="lm-rail-head">' + up +
           '<span class="lm-rail-title">' + esc(railCourse.title) + '</span>' +
           '<div class="lm-rail-meta">' +
-            (rm && rm.section ? '<span>Section ' + (rm.section < 10 ? '0' : '') + esc(rm.section) + '</span>' : '<span>Course</span>') +
+            (rm && rm.section ? '<span>Course ' + (rm.section < 10 ? '0' : '') + esc(rm.section) + '</span>' : '<span>Course</span>') +
             '<span class="lm-rail-prog">' + dn + ' / ' + railCourse.lessons.length + ' done</span>' +
           '</div>' +
           '<div class="lm-rail-bar"><i style="width:' + pct + '%"></i></div>' +
         '</div>' +
-        '<ol class="lm-rail-list">' + railLessonRows(railCourse, done, pro) + '</ol></div>' +
+        '<ol class="lm-rail-list">' + railLessonRows(railCourse, done, pro) + '</ol>' +
+        railCertRow(railCourse, done, pro) +
+        '</div>' +
         railUpgradeFoot(pro);
     }
     function renderSectionLevel(done, pro) {
@@ -2599,7 +2985,7 @@
       if (!rail || !railCourse || !railCourse.lessons) return;
       rail.classList.remove('is-reserved');
       app.classList.add('lm-has-rail');
-      var st = courseState(), done = st.completed || {}, pro = body.classList.contains('pro') || !!(passState && passState.active);
+      var done = effectiveCourseDone(), pro = dailyPreview ? false : (body.classList.contains('pro') || !!(passState && passState.active));
       var html;
       if (!curRoadmap() || !trackIndex) html = renderLessonsLevel(done, pro, false);
       else if (railLevel === 'track') html = renderTrackLevel(done, pro);
@@ -2612,6 +2998,17 @@
       var rail = app.querySelector('.lm-rail'); if (!rail) return;
       railWired = true;
       rail.addEventListener('click', function (e) {
+        if (e.target.closest('[data-rail-upgrade]')) {
+          e.preventDefault();
+          openInlineUpgradeModal({ mode: dailyCtx.state ? 'daily-upgrade' : 'course-upgrade' });
+          return;
+        }
+        if (e.target.closest('[data-rail-cert-cta]')) {
+          e.preventDefault();
+          if (body.classList.contains('pro')) location.href = '/account-certificates.html';
+          else openInlineUpgradeModal({ mode: 'cert-upgrade' });
+          return;
+        }
         if (e.target.closest('.lm-rail-up')) {
           e.preventDefault();
           if (railLevel === 'lessons') {
@@ -2650,6 +3047,14 @@
           var cached = JSON.parse(raw);
           if (cached && cached.course && cached.course.lessons) {
             railCourse = cached.course;
+            if (!nextHref && railCourse.lessons) {
+              for (var rci = 0; rci < railCourse.lessons.length - 1; rci++) {
+                if (railCourse.lessons[rci].slug === curSlug && railCourse.lessons[rci + 1].built !== false) {
+                  nextHref = '/' + railCourse.lessons[rci + 1].slug + '.html';
+                  break;
+                }
+              }
+            }
             trackIndex = cached.trackIndex || null;
             curSection = (railCourse.roadmap && railCourse.roadmap.section) || null;
             viewSection = curSection;
@@ -2677,6 +3082,14 @@
           return;
         }
         trackIndex = buildTrackIndex();
+        if (!nextHref && railCourse.lessons) {
+          for (var rci2 = 0; rci2 < railCourse.lessons.length - 1; rci2++) {
+            if (railCourse.lessons[rci2].slug === curSlug && railCourse.lessons[rci2 + 1].built !== false) {
+              nextHref = '/' + railCourse.lessons[rci2 + 1].slug + '.html';
+              break;
+            }
+          }
+        }
         curSection = (railCourse.roadmap && railCourse.roadmap.section) || null;
         viewSection = curSection;
         try { sessionStorage.setItem(RAIL_CACHE_KEY, JSON.stringify({ course: railCourse, trackIndex: trackIndex })); } catch (e) {}
@@ -2685,6 +3098,7 @@
         renderRail();
         renderCrumbs();
         fillGateFreeLink();
+        hydrateDailyWindows();
         if (i === total - 1) showCompleteActions(true);   // refresh the card with progress if we're already on the end
       }).catch(function () {
         var railErr = app.querySelector('.lm-rail');
@@ -3516,11 +3930,38 @@
       var span = Math.max(1, rk.next - rk.min);
       var rpct = rk.name === 'Fellow' ? 100 : Math.min(100, Math.round(((totXp - rk.min) / span) * 100));
       var tierNames = ['Apprentice', 'Analyst', 'Modeler', 'Statistician', 'Fellow'];
-      var courseCountLabel = '';
+      var courseCountLabel = '', certProgHtml = '';
+      var isProUserNow = dailyPreview ? false : (body.classList.contains('pro') || !!(passState && passState.active));
       if (railCourse && railCourse.lessons && railCourse.lessons.length) {
-        var st = courseState(), done = st.completed || {};
-        var dn = railCourse.lessons.filter(function (l) { return done[l.slug]; }).length;
-        courseCountLabel = dn + ' of ' + railCourse.lessons.length + ' done';
+        var doneC = effectiveCourseDone();
+        var dn = railCourse.lessons.filter(function (l) { return doneC[l.slug]; }).length;
+        var totC = railCourse.lessons.length;
+        var leftC = Math.max(0, totC - dn);
+        var cpct = Math.min(100, Math.round((dn / totC) * 100));
+        courseCountLabel = dn + ' of ' + totC + ' done';
+        if (leftC === 0) {
+          certProgHtml =
+            '<div class="lm-cert-prog is-complete">' +
+              '<span class="lm-cp-dip">' + MINI_DIPLOMA_SVG + '</span>' +
+              '<div class="lm-cp-body">' +
+                '<div class="lm-cp-title">Course complete &middot; Certificate ready</div>' +
+                '<div class="lm-cp-sub">All ' + totC + ' lessons finished in ' + esc(railCourse.title || courseTitle) + '</div>' +
+              '</div>' +
+              (isProUserNow
+                ? '<a class="lm-cp-btn" href="/account-certificates.html">Claim certificate &rarr;</a>'
+                : '<button type="button" class="lm-cp-btn" data-comp-cert-cta>Unlock &amp; claim &rarr;</button>') +
+            '</div>';
+        } else {
+          certProgHtml =
+            '<div class="lm-cert-prog">' +
+              '<span class="lm-cp-dip">' + MINI_DIPLOMA_SVG + '</span>' +
+              '<div class="lm-cp-body">' +
+                '<div class="lm-cp-title">Course Certificate &middot; ' + dn + ' of ' + totC + ' complete</div>' +
+                '<div class="lm-cp-sub">' + leftC + ' more ' + (leftC === 1 ? 'lesson' : 'lessons') + ' in ' + esc(railCourse.title || courseTitle) + ' to earn your verified certificate</div>' +
+                '<div class="lm-cp-bar"><i style="width:' + cpct + '%"></i></div>' +
+              '</div>' +
+            '</div>';
+        }
       }
 
       var nextInfo = { title: '', isPro: false };
@@ -3529,21 +3970,22 @@
         for (var k2 = 0; k2 < railCourse.lessons.length; k2++) {
           if (railCourse.lessons[k2].slug === nextSlug2) {
             nextInfo.title = railCourse.lessons[k2].title || '';
-            nextInfo.isPro = String(railCourse.lessons[k2].access || '').toLowerCase() === 'pro' && !body.classList.contains('pro');
+            var nextInDaily = dailyCtx.activeMap && dailyCtx.activeMap[nextSlug2];
+            nextInfo.isPro = String(railCourse.lessons[k2].access || '').toLowerCase() === 'pro' && !isProUserNow && !nextInDaily;
             break;
           }
         }
       }
       var nextTitle = nextInfo.title || resolveNextLessonTitle() || (nextHref ? 'Continue ' + courseTitle : 'Return to ' + exitLabel());
-      var nextTitleHtml = esc(nextTitle) + (nextInfo.isPro ? ' <span class="lm-next-pro-tag">Pro</span>' : '');
+      var nextTitleHtml = esc(nextTitle);
       var nextMeta = nextInfo.isPro
-        ? ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + 'Unlock full track to continue')
+        ? ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + (dailyCtx.state ? 'Keep going now, or wait for your next daily email' : 'Unlock full track to keep going right now'))
         : (nextHref
           ? ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + (mom.todayCount === 1 ? 'One more makes it a 2-lesson day' : mom.todayCount + ' lessons finished today'))
           : ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + mom.todayCount + ' lesson' + (mom.todayCount === 1 ? '' : 's') + ' finished today'));
       var primary = nextHref
         ? (nextInfo.isPro
-          ? '<a class="lm-ca-next is-pro-next" href="' + esc(nextHref) + '"><span class="lm-ca-lock" aria-hidden="true">' + RAIL_LOCK_SVG + '</span>Unlock next lesson &rarr;</a>'
+          ? '<button type="button" class="lm-ca-next is-pro-next" data-binge-unlock="' + esc(nextTitle) + '"><span class="lm-ca-lock" aria-hidden="true">' + RAIL_LOCK_SVG + '</span>Unlock next lesson &rarr;</button>'
           : '<a class="lm-ca-next" href="' + esc(nextHref) + '">Next lesson &rarr;</a>')
         : '<a class="lm-ca-next" href="' + esc(exitTarget()) + '">Finish &check;</a>';
 
@@ -3551,7 +3993,7 @@
       var doneTotal = Math.max(1, ciDone.count);
       var saveNextEnc = encodeURIComponent(location.pathname + location.search);
       var saveSrcEnc = encodeURIComponent(location.pathname);
-      var saveStripHtml = signedIn
+      var saveStripHtml = (signedIn || !!dailyCtx.state)
         ? ''
         : '<div class="lm-save-strip">' +
             '<div class="lm-save-copy">' +
@@ -3603,6 +4045,7 @@
             }).join('') + '</div>' +
           '</div>' +
           saveStripHtml +
+          certProgHtml +
           '<div class="lm-comp-foot">' +
             '<div class="lm-next-info"><div class="lm-next-t">' + nextTitleHtml + '</div><div class="lm-next-m">' + esc(nextMeta) + '</div></div>' +
             primary +
@@ -3650,6 +4093,14 @@
 
       var rdm = wrap.querySelector('.lm-redeem-inline');
       if (rdm) rdm.addEventListener('click', openRedeemModal);
+      var bingeBtn = wrap.querySelector('[data-binge-unlock]');
+      if (bingeBtn) bingeBtn.addEventListener('click', function () {
+        openInlineUpgradeModal({ mode: 'binge-next', nextTitle: bingeBtn.getAttribute('data-binge-unlock') || '' });
+      });
+      var compCertBtn = wrap.querySelector('[data-comp-cert-cta]');
+      if (compCertBtn) compCertBtn.addEventListener('click', function () {
+        openInlineUpgradeModal({ mode: 'cert-upgrade' });
+      });
       var saveForm = wrap.querySelector('.lm-save-form');
       if (saveForm) saveForm.addEventListener('submit', function (ev) {
         ev.preventDefault();
@@ -3714,7 +4165,7 @@
             box.style.cssText = 'margin-top:16px;padding:16px 18px;border:1.5px solid #C9A85E;border-radius:12px;background:#FBF8EF;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px';
             box.innerHTML = '<span style="flex:1 1 220px;line-height:1.45"><b>You have completed the track.</b> ' +
               'Your <b>' + esc(t.name) + '</b> certificate is ready.</span>' +
-              '<button type="button" style="flex:none;background:#0F3F2A;color:#fff;border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer">Claim your certificate</button>';
+              '<button type="button" style="flex:none;background:#0F3F2A;color:#fff;border:0;border-radius:8px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer">Claim your certificate</button>';
             card.appendChild(box);
             var btn = box.querySelector('button');
             btn.addEventListener('click', function () {
@@ -3725,7 +4176,7 @@
                 .then(function (x) {
                   if (x.ok && x.j && x.j.verify_url) {
                     box.innerHTML = '<span style="flex:1 1 220px"><b>Your certificate is issued.</b></span>' +
-                      '<a href="' + esc(x.j.verify_url) + '" style="flex:none;background:#0F3F2A;color:#fff;border-radius:999px;padding:10px 18px;font-weight:700;text-decoration:none">View your certificate &rarr;</a>';
+                      '<a href="' + esc(x.j.verify_url) + '" style="flex:none;background:#0F3F2A;color:#fff;border-radius:8px;padding:10px 18px;font-weight:700;text-decoration:none">View your certificate &rarr;</a>';
                   } else {
                     btn.disabled = false; btn.textContent = 'Claim your certificate';
                     var m = (x.j && x.j.error && x.j.error.message) || 'Could not issue it yet. Please try again.';
@@ -3747,7 +4198,7 @@
     function completionOffer(card) {
       if (body.classList.contains('pro')) return;
       if (windowed && winShelf && winShelf.pro) return;
-      if (card.querySelector('.lm-ca-pro')) return;
+      if (card.querySelector('.lm-ca-pro') || card.querySelector('.lm-cert-prog')) return;
 
       var line = '', cta = 'See what Pro opens';
       if (windowed) {
