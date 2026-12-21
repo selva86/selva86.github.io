@@ -379,10 +379,72 @@ function coverArt(key) {
     d + '</svg></span>';
 }
 
+/* Collector-edition 3D quarter-bound hardcover for Applied Statistician
+   (pilot design pending approval before rolling bespoke plates to all 8 tracks). */
+function coverResearcher3D(role) {
+  const plate =
+    '<svg class="bk-plate" viewBox="0 0 180 112" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+      /* fine archival grid lines */
+      '<g stroke="#0d281f" stroke-opacity="0.09" stroke-width="0.75">' +
+        '<line x1="12" y1="24" x2="168" y2="24"/><line x1="12" y1="48" x2="168" y2="48"/>' +
+        '<line x1="12" y1="72" x2="168" y2="72"/>' +
+        '<line x1="48" y1="12" x2="48" y2="88"/><line x1="90" y1="12" x2="90" y2="88"/>' +
+        '<line x1="132" y1="12" x2="132" y2="88"/>' +
+      '</g>' +
+      /* secondary wider t-distribution curve (subtle emerald-sage) */
+      '<path d="M12 86 C 34 85, 50 72, 64 52 C 74 37, 81 30, 90 30 C 99 30, 106 37, 116 52 C 130 72, 146 85, 168 86" ' +
+        'stroke="#166b48" stroke-opacity="0.45" stroke-width="1.35" stroke-dasharray="3 2.5"/>' +
+      /* shaded soft body under primary sampling curve */
+      '<path d="M12 86 C 38 86, 54 78, 67 48 C 76 26, 82 14, 90 14 C 98 14, 104 26, 113 48 C 126 78, 142 86, 168 86 Z" ' +
+        'fill="#0d281f" fill-opacity="0.06"/>' +
+      /* shaded copper-terracotta upper rejection tail (alpha = 0.05) */
+      '<path d="M126 74 C 136 82, 148 86, 168 86 L 126 86 Z" fill="#c25932" fill-opacity="0.34"/>' +
+      '<line x1="126" y1="74" x2="126" y2="86" stroke="#c25932" stroke-width="1.4"/>' +
+      /* shaded copper lower rejection tail */
+      '<path d="M54 74 C 44 82, 32 86, 12 86 L 54 86 Z" fill="#c25932" fill-opacity="0.22"/>' +
+      '<line x1="54" y1="74" x2="54" y2="86" stroke="#c25932" stroke-width="1.2" stroke-opacity="0.75"/>' +
+      /* primary normal / sampling curve */
+      '<path d="M12 86 C 38 86, 54 78, 67 48 C 76 26, 82 14, 90 14 C 98 14, 104 26, 113 48 C 126 78, 142 86, 168 86" ' +
+        'stroke="#0d281f" stroke-width="2" stroke-linecap="round"/>' +
+      /* center mean reference line + apex point */
+      '<line x1="90" y1="14" x2="90" y2="86" stroke="#0d281f" stroke-opacity="0.35" stroke-width="1" stroke-dasharray="2 2"/>' +
+      '<circle cx="90" cy="14" r="2.6" fill="#c25932"/>' +
+      /* crisp horizontal baseline + ticks */
+      '<line x1="10" y1="86" x2="170" y2="86" stroke="#0d281f" stroke-width="1.2"/>' +
+      /* confidence interval whisker below baseline */
+      '<line x1="54" y1="98" x2="126" y2="98" stroke="#166b48" stroke-width="1.6" stroke-linecap="round"/>' +
+      '<line x1="54" y1="94.5" x2="54" y2="101.5" stroke="#166b48" stroke-width="1.6" stroke-linecap="round"/>' +
+      '<line x1="126" y1="94.5" x2="126" y2="101.5" stroke="#166b48" stroke-width="1.6" stroke-linecap="round"/>' +
+      '<circle cx="90" cy="98" r="2.8" fill="#166b48"/>' +
+    '</svg>';
+
+  return '<div class="ov-book3d-stage" aria-hidden="true">' +
+    '<div class="ov-book3d" style="--bk-accent:#c25932">' +
+      '<div class="bk-pages"></div>' +
+      '<div class="bk-front">' +
+        '<div class="bk-spine">' +
+          '<span class="bk-spine-band"></span>' +
+          '<span class="bk-spine-mark">R</span>' +
+        '</div>' +
+        '<div class="bk-face">' +
+          '<div class="bk-topmeta"><span class="bk-ed">TRACK EDITION</span><span class="bk-accent-dot"></span></div>' +
+          '<div class="bk-artwrap">' + plate + '</div>' +
+          '<div class="bk-titlewrap">' +
+            '<span class="bk-rule"></span>' +
+            '<span class="bk-name">' + esc(role) + '</span>' +
+            '<span class="bk-foot">r-statistics.co</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
 /* The cover tile. Drawn rather than an image: each track already carries a
    colour in roadmap-data.js, so seven covers need no seven assets and cannot
    fall out of step with the track they belong to. */
 function cover(trackKey, role) {
+  if (trackKey === 'researcher') return coverResearcher3D(role);
   const L = level(trackKey);
   const c = L.color || '#1f7a55';
   return '<div class="ov-cover" style="--cv:' + esc(c) + '" aria-hidden="true">' +
