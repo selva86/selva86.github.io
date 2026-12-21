@@ -857,17 +857,35 @@ function overviewPage(trackKey) {
       '<span class="ov-go" aria-hidden="true">' + ICON_ARROW + '</span></a>'
     ).join('');
 
+    const CERT_MINI_SVG =
+      '<svg class="ov-cert-thumb" viewBox="0 0 54 36" fill="none" shape-rendering="geometricPrecision" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+        '<rect x="0.75" y="0.75" width="52.5" height="34.5" rx="3" fill="#FCFBF7" stroke="#CBD5E1" stroke-width="1"/>' +
+        '<path d="M1.25 3.75C1.25 2.37 2.37 1.25 3.75 1.25H16V34.75H3.75C2.37 34.75 1.25 33.63 1.25 32.25V3.75Z" fill="#0D281F"/>' +
+        '<rect x="16" y="1.25" width="1.4" height="33.5" fill="#C9A85E"/>' +
+        '<circle cx="8.8" cy="15.5" r="4.4" fill="#134230" stroke="#D9BE7C" stroke-width="0.95"/>' +
+        '<circle cx="8.8" cy="15.5" r="1.5" fill="#E9D49A"/>' +
+        '<line x1="5.2" y1="24.5" x2="12.4" y2="24.5" stroke="#D9BE7C" stroke-opacity="0.55" stroke-width="1" stroke-linecap="round"/>' +
+        '<line x1="21.5" y1="9.5" x2="36.5" y2="9.5" stroke="#0D281F" stroke-width="1.8" stroke-linecap="round"/>' +
+        '<line x1="21.5" y1="15.5" x2="46" y2="15.5" stroke="#334155" stroke-opacity="0.6" stroke-width="1.3" stroke-linecap="round"/>' +
+        '<line x1="21.5" y1="20" x2="41" y2="20" stroke="#94A3B8" stroke-width="1.1" stroke-linecap="round"/>' +
+        '<line x1="21.5" y1="27.5" x2="31" y2="27.5" stroke="#166B48" stroke-width="1.3" stroke-linecap="round"/>' +
+        '<circle cx="45.5" cy="27.5" r="2.2" fill="#E9F5EF" stroke="#166B48" stroke-width="0.9"/>' +
+      '</svg>';
+
     const courseCertRow = ls.length
       ? '<div class="ov-course-cert"' +
           (courseId ? ' data-cert-course="' + esc(courseId) + '" data-cert-total="' + ls.length + '"' : '') + '>' +
-          '<span class="ov-cc-node" aria-hidden="true">' + ICON_AWARD + '</span>' +
-          '<span class="ov-cc-copy"><b>Course Certificate</b><span class="ov-cc-dot" aria-hidden="true">&middot;</span>' + esc(s.title) + '</span>' +
+          '<span class="ov-cc-emblem" aria-hidden="true">' + CERT_MINI_SVG + '</span>' +
+          '<span class="ov-cc-copy">' +
+            '<span class="ov-cc-title"><b>Course Certificate</b><span class="ov-cc-dot" aria-hidden="true">&middot;</span>' + esc(s.title) + '</span>' +
+            '<span class="ov-cc-sub">Verifiable credential &middot; Shareable on LinkedIn</span>' +
+          '</span>' +
           '<span class="ov-cc-status" data-cert-status>Complete ' + ls.length + (ls.length === 1 ? ' lesson' : ' lessons') + '</span>' +
         '</div>'
       : '';
 
     const body = ls.length
-      ? '<div class="ov-rows">' + rows + courseCertRow + '</div>'
+      ? '<div class="ov-rows">' + rows + '</div>' + courseCertRow
       : '<div class="ov-rows"><div class="ov-planned">' +
         esc((s.items || []).join(' \u00b7 ')) + '</div></div>';
 
@@ -890,10 +908,27 @@ function overviewPage(trackKey) {
       '</div></section>';
   }).join('\n');
 
+  const TRACK_DIPLOMA_SVG =
+    '<svg class="ov-track-diploma" viewBox="0 0 72 48" fill="none" shape-rendering="geometricPrecision" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+      '<rect x="1" y="1" width="70" height="46" rx="4" fill="#FCFBF7" stroke="#D9BE7C" stroke-width="1.3"/>' +
+      '<path d="M1.65 4.8C1.65 3.06 3.06 1.65 4.8 1.65H22.5V46.35H4.8C3.06 46.35 1.65 44.94 1.65 43.2V4.8Z" fill="#0A2119"/>' +
+      '<rect x="22.5" y="1.65" width="2" height="44.7" fill="#C9A85E"/>' +
+      '<circle cx="12.2" cy="21" r="6.4" fill="#123A2B" stroke="#E2C78A" stroke-width="1.2"/>' +
+      '<circle cx="12.2" cy="21" r="4.1" fill="none" stroke="#E2C78A" stroke-opacity="0.55" stroke-width="0.7"/>' +
+      '<text x="12.2" y="23.4" text-anchor="middle" fill="#F6E0A5" font-family="Georgia,serif" font-size="7.5" font-weight="700">R</text>' +
+      '<line x1="7.4" y1="33.5" x2="17" y2="33.5" stroke="#D9BE7C" stroke-opacity="0.65" stroke-width="1.2" stroke-linecap="round"/>' +
+      '<line x1="29.5" y1="12.5" x2="50" y2="12.5" stroke="#0D281F" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<line x1="29.5" y1="20.5" x2="62.5" y2="20.5" stroke="#334155" stroke-opacity="0.65" stroke-width="1.6" stroke-linecap="round"/>' +
+      '<line x1="29.5" y1="26.5" x2="55.5" y2="26.5" stroke="#94A3B8" stroke-width="1.3" stroke-linecap="round"/>' +
+      '<line x1="29.5" y1="36.5" x2="43" y2="36.5" stroke="#166B48" stroke-width="1.6" stroke-linecap="round"/>' +
+      '<circle cx="61" cy="36.5" r="3" fill="#E9F5EF" stroke="#166B48" stroke-width="1.1"/>' +
+    '</svg>';
+
   const certNode = L.cert
     ? '<div class="ov-cert-end" id="track-cert">' +
         '<div class="ov-spine-col" aria-hidden="true"><span class="ov-step-dot is-cert">' + ICON_AWARD + '</span></div>' +
         '<div class="ov-cert-card">' +
+          '<span class="ov-cert-diploma" aria-hidden="true">' + TRACK_DIPLOMA_SVG + '</span>' +
           '<div class="ov-cert-main">' +
             '<b>' + esc(L.cert) + '</b>' +
             '<span>Complete all ' + shown.length + ' courses and pass the graded assessments to earn your verified track certification.</span>' +
