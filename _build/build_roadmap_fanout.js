@@ -844,14 +844,18 @@ function overviewPage(trackKey) {
     const ls = bySec[s.n] || [];
     const n = ls.length;
     const courseId = (ls[0] && ls[0].course) ? ls[0].course : '';
-    return '<a class="ov-toc-link" href="#s' + pad2(s.n) + '"' +
+    return '<a class="ov-chip" href="#s' + pad2(s.n) + '"' +
       (courseId ? ' data-toc-course="' + esc(courseId) + '" data-toc-total="' + n + '"' : '') + '>' +
-      '<span class="ov-toc-n">' + s.n + '</span>' +
-      '<span class="ov-toc-t">' + esc(s.title) + '</span>' +
-      '<span class="ov-toc-c">' + (n ? n + (n === 1 ? ' lesson' : ' lessons') : 'planned') + '</span>' +
-      '<span class="ov-toc-ar" aria-hidden="true">&rarr;</span>' +
+      '<span class="ov-chip-n">' + s.n + '</span>' +
+      '<span class="ov-chip-t">' + esc(s.title) + '</span>' +
       '</a>';
-  }).join('');
+  }).join('') +
+  (L.cert
+    ? '<a class="ov-chip ov-chip-cert" href="#track-cert">' +
+        '<span class="ov-chip-ic">' + ICON_AWARD + '</span>' +
+        '<span class="ov-chip-t">' + esc(L.cert) + '</span>' +
+      '</a>'
+    : '');
 
   const sections = shown.map((s) => {
     const ls = bySec[s.n] || [];
@@ -929,12 +933,12 @@ function overviewPage(trackKey) {
       '</div>' +
       cover(trackKey, role) +
     '</div>\n' +
-    '<div class="ov-toc">' +
-      '<div class="ov-toc-head">' +
-        '<h2>Courses in this track</h2>' +
-        '<span>' + shown.length + ' courses' + (L.cert ? ' &middot; ' + shown.length + ' course certificates' : '') + '</span>' +
+    '<div class="ov-map">' +
+      '<div class="ov-map-head">' +
+        '<h2>Your learning path</h2>' +
+        '<span>Click any course to jump</span>' +
       '</div>' +
-      '<div class="ov-toc-grid">' + jump + '</div>' +
+      '<div class="ov-chips">' + jump + '</div>' +
     '</div>\n' +
     '<div class="ov-path">\n' +
       sections + '\n' +
