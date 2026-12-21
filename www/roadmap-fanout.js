@@ -330,6 +330,13 @@
       if (doneEl) doneEl.textContent = doneCount + ' done';
       var barEl = $('[data-rmx-bar]');
       if (barEl) barEl.style.width = Math.round((doneCount / Math.max(1, rows.length)) * 100) + '%';
+      /* Mirror completion state onto the connected overview spine nodes too */
+      $$('a.ov-row[data-slug]').forEach(function (ovRow) {
+        var isDone = !!completed[ovRow.getAttribute('data-slug')];
+        ovRow.classList.toggle('is-done', isDone);
+        var nd = ovRow.querySelector('.ov-node');
+        if (nd) nd.innerHTML = isDone ? '&#10003;' : '';
+      });
     } catch (e) {}
   }
 
@@ -352,10 +359,14 @@
       if (url.pathname === '/signin.html' || url.pathname === '/signin') {
         e.preventDefault();
         var backNext = location.pathname + (P.slug ? '#' + P.slug : '');
-        if (window.rsSignin && typeof window.rsSignin.open === 'function') {
-          window.rsSignin.open({ next: backNext, trigger: 'track-player-gate' });
+        var trig = url.searchParams.get('trig') || 'track-player-gate';
+        var emailParam = url.searchParams.get('email') || '';
+        var qs = '?next=' + encodeURIComponent(backNext) + '&src=' + encodeURIComponent(location.pathname) + '&trig=' + encodeURIComponent(trig);
+        if (emailParam) qs += '&email=' + encodeURIComponent(emailParam);
+        if (!emailParam && window.rsSignin && typeof window.rsSignin.open === 'function') {
+          window.rsSignin.open({ next: backNext, trigger: trig });
         } else {
-          window.location.href = '/signin.html?next=' + encodeURIComponent(backNext);
+          window.location.href = '/signin.html' + qs;
         }
         return;
       }

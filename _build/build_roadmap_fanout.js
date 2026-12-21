@@ -274,7 +274,7 @@ function railCurriculum(secs, bySec, trackSlug) {
     /* Every section open. The rail is a contents page; a reader scanning for
        a lesson should not have to guess which fold it is behind. */
     return '<details class="rmx-sec" open>' +
-      '<summary><span class="rmx-sn">' + pad2(s.n) + '</span>' +
+      '<summary><span class="rmx-sn">' + s.n + '</span>' +
       '<span class="rmx-st">' + esc(s.title) + '</span>' +
       '<span class="rmx-ct">' + ls.length + '</span></summary>' +
       '<div class="rmx-lsns">' + rows + '</div></details>';
@@ -605,10 +605,10 @@ function overviewPage(trackKey) {
   const totalFree = withLessons.reduce((acc, s) => acc + (bySec[s.n] || []).filter((l) => !l.pro).length, 0);
 
   const metaBits = [];
-  metaBits.push('<b>' + shown.length + '</b> sections');
-  if (totalLessons) metaBits.push('<b>' + totalLessons + '</b> interactive lessons');
-  if (totalFree) metaBits.push('<b>' + totalFree + '</b> free to try');
-  if (L.cert) metaBits.push(esc(L.cert));
+  metaBits.push('<span class="ov-stat"><b>' + shown.length + '</b> sections</span>');
+  if (totalLessons) metaBits.push('<span class="ov-stat"><b>' + totalLessons + '</b> interactive lessons</span>');
+  if (totalFree) metaBits.push('<span class="ov-stat"><b>' + totalFree + '</b> free to start</span>');
+  if (L.cert) metaBits.push('<span class="ov-stat ov-stat-cert">' + esc(L.cert) + '</span>');
 
   const heroCtas = open
     ? '<div class="ov-ctas">' +
@@ -619,19 +619,21 @@ function overviewPage(trackKey) {
 
   const jump = shown.map((s) => {
     const n = (bySec[s.n] || []).length;
-    return '<a href="#s' + pad2(s.n) + '"><span class="n">' + pad2(s.n) + '</span>' +
-      '<span class="t"><b>' + esc(s.title) + '</b>' +
-      '<em>' + (n ? n + (n === 1 ? ' lesson' : ' lessons') : 'in the plan') + '</em></span>' +
-      '<span class="ar">' + ICON_ARROW + '</span></a>';
+    return '<a class="ov-toc-link" href="#s' + pad2(s.n) + '">' +
+      '<span class="ov-toc-n">' + s.n + '.</span>' +
+      '<span class="ov-toc-t">' + esc(s.title) + '</span>' +
+      (n ? '<span class="ov-toc-c">' + n + '</span>' : '') +
+      '</a>';
   }).join('');
 
   const sections = shown.map((s) => {
     const ls = bySec[s.n] || [];
     const freeN = ls.filter((l) => !l.pro).length;
-    const rows = ls.map((l, i) =>
+    const rows = ls.map((l) =>
       '<a class="ov-row ' + (l.pro ? 'is-pro' : 'is-free') + '" ' +
-      'href="' + track + '#' + esc(l.slug) + '">' +
-      '<span class="ov-num">' + pad2(i + 1) + '</span>' +
+      'href="' + track + '#' + esc(l.slug) + '" ' +
+      'data-slug="' + esc(l.slug) + '"' + (l.course ? ' data-course="' + esc(l.course) + '"' : '') + '>' +
+      '<span class="ov-node" aria-hidden="true"></span>' +
       '<span class="t">' + esc(l.title) + '</span>' +
       (l.pro
         ? '<span class="ov-lock-end" title="Pro lesson" aria-label="Pro lesson">' + ICON_PADLOCK + '</span>'
@@ -645,13 +647,31 @@ function overviewPage(trackKey) {
         esc((s.items || []).join(' \u00b7 ')) + '</div></div>';
 
     return '<section class="ov-sec" id="s' + pad2(s.n) + '">' +
-      '<div class="ov-sechead"><span class="n">' + pad2(s.n) + '</span>' +
-      '<span class="t"><b>' + esc(s.title) + '</b>' +
-      (s.outcome ? '<em>' + esc(s.outcome) + '</em>' : '') + '</span>' +
-      '<span class="ct">' + (ls.length
-        ? ls.length + (ls.length === 1 ? ' lesson' : ' lessons') + (freeN ? ' \u00b7 ' + freeN + ' free' : '')
-        : 'In the plan') + '</span></div>' + body + '</section>';
+      '<div class="ov-spine-col" aria-hidden="true"><span class="ov-step-dot">' + s.n + '</span></div>' +
+      '<div class="ov-card">' +
+        '<div class="ov-sechead">' +
+          '<span class="t"><b>' + esc(s.title) + '</b>' +
+          (s.outcome ? '<em>' + esc(s.outcome) + '</em>' : '') + '</span>' +
+          '<span class="ct">' + (ls.length
+            ? ls.length + (ls.length === 1 ? ' lesson' : ' lessons') +
+              (freeN ? '<span class="ct-free"> &middot; ' + freeN + ' free</span>' : '')
+            : 'In the plan') + '</span>' +
+        '</div>' +
+        body +
+      '</div></section>';
   }).join('\n');
+
+  const certNode = L.cert
+    ? '<div class="ov-cert-end">' +
+        '<div class="ov-spine-col" aria-hidden="true"><span class="ov-step-dot is-cert">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/></svg>' +
+        '</span></div>' +
+        '<div class="ov-cert-card">' +
+          '<b>' + esc(L.cert) + '</b>' +
+          '<span>Complete the interactive lessons and graded assessments to earn your verified credential.</span>' +
+        '</div>' +
+      '</div>'
+    : '';
 
   const main =
     '<nav class="rmx-crumb"><a href="/">Home</a><span>/</span><a href="/roadmap/">Tracks</a>' +
@@ -664,15 +684,19 @@ function overviewPage(trackKey) {
           (L.become ? esc(L.become) + ' ' : '') +
           (L.arrive ? '<b>Finish it and ' + esc(lower1(L.arrive)) + '</b>' : '') +
         '</p>' +
-        '<div class="ov-meta-row">' + metaBits.join('<span class="ov-dot" aria-hidden="true">&middot;</span>') + '</div>' +
+        '<div class="ov-meta-row">' + metaBits.join('<span class="ov-sep" aria-hidden="true"></span>') + '</div>' +
         heroCtas +
       '</div>' +
       cover(trackKey, role) +
     '</div>\n' +
-    '<div class="ov-struct"><span class="ov-lab">Curriculum structure</span>' +
-    '<div class="ov-grid">' + jump + '</div></div>\n' +
-    '<div class="ov-div"><span>Full curriculum</span></div>\n' +
-    sections;
+    '<div class="ov-toc">' +
+      '<div class="ov-toc-head"><h2>Track roadmap</h2><span>Jump to any section</span></div>' +
+      '<div class="ov-toc-grid">' + jump + '</div>' +
+    '</div>\n' +
+    '<div class="ov-path">\n' +
+      sections + '\n' +
+      certNode +
+    '\n</div>';
 
   return shell({
     trackKey, slug, view: 'overview', rail: rail(trackKey, true), main,
