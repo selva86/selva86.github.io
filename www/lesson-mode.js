@@ -2493,8 +2493,14 @@
     }
     function railUpgradeFoot(pro) {
       if (pro) return '';
-      return '<div class="lm-rail-upbar"><a class="lm-rail-upcta" href="/pricing.html">' +
-        '<span>Unlock all lessons &amp; certificate</span><b>Upgrade &rarr;</b></a></div>';
+      return '<div class="lm-rail-upbar"><div class="lm-rail-upcard">' +
+        '<div class="lm-rail-uptitle">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>' +
+          '<span>Unlock the full track</span>' +
+        '</div>' +
+        '<p class="lm-rail-upsub">All lessons, graded practice &amp; certificate</p>' +
+        '<a class="lm-rail-upcta" href="/pricing.html">Upgrade to Pro &rarr;</a>' +
+      '</div></div>';
     }
     function railLessonRows(course, done, pro) {
       var h = '';

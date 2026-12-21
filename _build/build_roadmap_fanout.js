@@ -511,8 +511,14 @@ function rail(trackKey, onOverview) {
     '<h2 class="rmx-currhead">Curriculum</h2>\n' +
     railCurriculum(secs, bySec, onOverview ? slug : null) +
     '\n</div>\n' +
-    '<div class="rmx-rail-upbar"><a class="rmx-rail-upcta" href="/pricing.html">' +
-      '<span>Unlock all ' + (totalLessons ? totalLessons + ' lessons' : 'lessons') + ' &amp; certificate</span><b>Upgrade &rarr;</b></a></div>';
+    '<div class="rmx-rail-upbar"><div class="rmx-rail-upcard">' +
+      '<div class="rmx-rail-uptitle">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>' +
+        '<span>Unlock ' + (totalLessons ? 'all ' + totalLessons + ' lessons' : 'the full track') + '</span>' +
+      '</div>' +
+      '<p class="rmx-rail-upsub">All tracks, graded practice &amp; certificate</p>' +
+      '<a class="rmx-rail-upcta" href="/pricing.html">Upgrade to Pro &rarr;</a>' +
+    '</div></div>';
 }
 
 // ------------------------------------------------------- the track page ----
