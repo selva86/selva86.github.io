@@ -372,22 +372,6 @@
           else if (dn > 0) st.textContent = dn + ' of ' + tot + ' done';
         }
       });
-      $$('.ov-path-step[data-toc-course]').forEach(function (tl) {
-        var cid = tl.getAttribute('data-toc-course');
-        var tot = parseInt(tl.getAttribute('data-toc-total') || '0', 10) || 0;
-        var dn = doneByCourse[cid] || 0;
-        var earned = tot > 0 && dn >= tot;
-        tl.classList.toggle('is-done', earned);
-        var num = tl.querySelector('.ov-ps-n');
-        if (num) {
-          if (earned) {
-            if (!num.getAttribute('data-orig-n')) num.setAttribute('data-orig-n', num.textContent || '');
-            num.innerHTML = '&#10003;';
-          } else if (num.getAttribute('data-orig-n')) {
-            num.textContent = num.getAttribute('data-orig-n');
-          }
-        }
-      });
     } catch (e) {}
   }
 

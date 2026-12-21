@@ -841,24 +841,6 @@ function overviewPage(trackKey) {
       '</div>'
     : '<div class="ov-ctas"><span class="ov-soon-tag">Curriculum in active production</span></div>';
 
-  const jump = shown.map((s) => {
-    const ls = bySec[s.n] || [];
-    const n = ls.length;
-    const courseId = (ls[0] && ls[0].course) ? ls[0].course : '';
-    return '<a class="ov-path-step" href="#s' + pad2(s.n) + '"' +
-      (courseId ? ' data-toc-course="' + esc(courseId) + '" data-toc-total="' + n + '"' : '') + '>' +
-      '<span class="ov-ps-n">' + s.n + '</span>' +
-      '<span class="ov-ps-t">' + esc(s.title) + '</span>' +
-      '</a>';
-  }).join('<span class="ov-ps-sep" aria-hidden="true">&rsaquo;</span>') +
-  (L.cert
-    ? '<span class="ov-ps-sep" aria-hidden="true">&rsaquo;</span>' +
-      '<a class="ov-path-step is-cert" href="#track-cert">' +
-        '<span class="ov-ps-ic">' + ICON_AWARD + '</span>' +
-        '<span class="ov-ps-t">' + esc(L.cert) + '</span>' +
-      '</a>'
-    : '');
-
   const sections = shown.map((s) => {
     const ls = bySec[s.n] || [];
     const freeN = ls.filter((l) => !l.pro).length;
@@ -937,10 +919,6 @@ function overviewPage(trackKey) {
         heroCtas +
       '</div>' +
       cover(trackKey, role) +
-    '</div>\n' +
-    '<div class="ov-map">' +
-      '<h2>Your learning path</h2>' +
-      '<div class="ov-path-flow">' + jump + '</div>' +
     '</div>\n' +
     '<div class="ov-path">\n' +
       sections + '\n' +
