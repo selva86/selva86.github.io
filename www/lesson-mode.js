@@ -354,7 +354,7 @@
     var toastStack = document.createElement('div');
     toastStack.className = 'lm-toast-stack';
     toastStack.setAttribute('aria-live', 'polite');
-    app.appendChild(toastStack);
+    (app.querySelector('.lm-main') || app).appendChild(toastStack);
 
     function closeTopPopovers() {
       if (ringPopEl) ringPopEl.classList.remove('open');
@@ -426,8 +426,8 @@
         // Ascending C-major pentatonic staircase (C5, D5, E5, G5, A5, C6) for Duolingo/Balatro combo lift
         var scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
         var f = scale[Math.min(scale.length - 1, Math.max(0, (streak || 1) - 1))];
-        playTone(f, 0, 0.22, 0.085, 'sine');
-        playTone(f * 1.25, 0.055, 0.26, 0.055, 'triangle');
+        playTone(f, 0, 0.24, 0.11, 'sine');
+        playTone(f * 1.25, 0.055, 0.28, 0.075, 'triangle');
       },
       retryOk: function () {
         playTone(392.0, 0, 0.16, 0.06, 'sine');
@@ -476,6 +476,11 @@
     var milestoneShown = { half: false, almost: false };
     var toastQueue = [];
     var toastBusy = false;
+    var TOAST_ICONS = {
+      gold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+      cyan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+      base: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>'
+    };
     function drainToastQueue() {
       if (toastBusy || !toastQueue.length) return;
       toastBusy = true;
@@ -484,7 +489,8 @@
       var el = document.createElement('div');
       el.className = 'lm-mile-toast' + (item.variant ? ' is-' + item.variant : '');
       el.setAttribute('role', 'status');
-      el.innerHTML = '<span class="lm-mile-dot" aria-hidden="true"></span><span>' + esc(item.text) + '</span>';
+      var ic = TOAST_ICONS[item.variant] || TOAST_ICONS.base;
+      el.innerHTML = '<span class="lm-mile-ic" aria-hidden="true">' + ic + '</span><span class="lm-mile-tx">' + esc(item.text) + '</span>';
       toastStack.appendChild(el);
       setTimeout(function () { el.classList.add('on'); }, 24);
       setTimeout(function () {
@@ -493,8 +499,8 @@
           el.remove();
           toastBusy = false;
           drainToastQueue();
-        }, 250);
-      }, 1900);
+        }, 280);
+      }, 3200);
     }
     function showMilestoneToast(text, variant) {
       if (!text) return;
@@ -742,7 +748,7 @@
         stage.classList.remove('lm-gate-checking');
         if (locked) render();
       }
-    }, 3500);
+    }, 5500);
 
     /* ---- account gate (free courses): OFF as of 2026-11-11. It used to open
        the first 2 lessons of a course to anyone and ask for a free account from
@@ -783,8 +789,22 @@
     var passState = null;
 
     var meState = null;
-    document.addEventListener('auth-hydrated', function (e) {
-      var me = e.detail && e.detail.me;
+    function reloadForFullPageOnce() {
+      try {
+        var rk = 'rsc-lm-reload:' + location.pathname;
+        var prev = parseInt(sessionStorage.getItem(rk) || '0', 10) || 0;
+        // Cooldown of 15s (instead of a permanent tab-lifetime flag) so a fresh
+        // sign-in later in the same tab still reloads cleanly, while an unentitled
+        // edge response can never enter a reload loop.
+        if (!prev || (Date.now() - prev) > 15000) {
+          sessionStorage.setItem(rk, String(Date.now()));
+          location.reload();
+          return true;
+        }
+      } catch (err) {}
+      return false;
+    }
+    function onAuthHydrated(me) {
       meState = me || null;
       passState = (me && me.pass) || null;
       var entitled = !!(me && (me.pro || (me.pass && me.pass.active)));
@@ -805,13 +825,10 @@
       renderRail();
       if (me && me.pro && locked) {
         if (stripped) {
-          // The locked steps are not in this response. auth-hydrate has just
-          // synced the auth cookie, so one reload serves the full page
-          // server-side. Guarded so a stale entitlement can never loop.
-          try {
-            var rk = 'rsc-lm-reload:' + location.pathname;
-            if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.reload(); return; }
-          } catch (err) {}
+          // The locked steps are not in this response. /api/me has just synced
+          // the httpOnly `rsc-id` cookie, so one guarded reload serves the full
+          // page from the edge.
+          if (reloadForFullPageOnce()) return;
         } else {
           locked = false;
           gateHold = false;
@@ -827,6 +844,9 @@
       }
       hydrateSolved();
       maybeResumeGateCheckout();
+    }
+    document.addEventListener('auth-hydrated', function (e) {
+      onAuthHydrated(e && e.detail ? e.detail.me : null);
     });
 
     /* ---- grading ---- */
@@ -903,54 +923,61 @@
           pulseTarget.classList.remove('lm-celebrate-pulse');
           void pulseTarget.offsetWidth;
           pulseTarget.classList.add('lm-celebrate-pulse');
-          setTimeout(function () { pulseTarget.classList.remove('lm-celebrate-pulse'); }, 620);
+          setTimeout(function () { pulseTarget.classList.remove('lm-celebrate-pulse'); }, 760);
         }
         var anchor = (el.classList.contains('lesson-quiz') || el.classList.contains('lesson-predict'))
           ? (el.querySelector('.lesson-opt.correct') || el)
           : (el.querySelector('.lesson-check-btn, .lesson-tryit-check') || el);
         var rect = anchor.getBoundingClientRect();
         var appRect = app.getBoundingClientRect();
-        var cx = rect.left + Math.min(rect.width * 0.5, 220) - appRect.left;
+        var cx = rect.left + Math.min(rect.width * 0.5, 240) - appRect.left;
         var cy = rect.top - appRect.top;
-        cx = Math.max(96, Math.min(cx, appRect.width - 110));
-        cy = Math.max(66, Math.min(cy, appRect.height - 90));
+        cx = Math.max(110, Math.min(cx, appRect.width - 120));
+        cy = Math.max(72, Math.min(cy, appRect.height - 96));
 
         var pill = document.createElement('div');
         pill.className = 'lm-xp-float' + (firstTry && mult > 1 ? ' is-streak' : '');
         pill.setAttribute('aria-hidden', 'true');
         pill.textContent = isReplay
-          ? (firstTry ? ('Spot on' + (streak >= 2 ? ' \u00b7 ' + streak + ' in a row' : '')) : 'Got it on retry')
+          ? (firstTry ? ('Spot on!' + (streak >= 2 ? ' \u00b7 ' + streak + ' in a row' : '')) : 'Got it on retry')
           : (firstTry
-              ? ('+' + award + ' XP' + (mult > 1 ? ' (x' + mult + ')' : ''))
+              ? ('+' + award + ' XP' + (mult > 1 ? ' \u00b7 x' + mult + ' combo' : ''))
               : ('Got it on retry \u00b7 +' + award + ' XP'));
         pill.style.left = cx + 'px';
         pill.style.top = cy + 'px';
         app.appendChild(pill);
-        setTimeout(function () { pill.remove(); }, 1250);
+        setTimeout(function () { pill.remove(); }, 1650);
 
         if (firstTry && !reduced) {
           var burst = document.createElement('div');
           burst.className = 'lm-spark-burst';
           burst.setAttribute('aria-hidden', 'true');
           burst.style.left = cx + 'px';
-          burst.style.top = (cy + 10) + 'px';
-          var palette = ['#166b48', '#10b981', '#f59e0b', '#0891b2', '#34d399', '#fbbf24', '#2563eb', '#10b981'];
-          var count = 14;
+          burst.style.top = (cy + 12) + 'px';
+          var palette = ['#166b48', '#10b981', '#f59e0b', '#0891b2', '#34d399', '#fbbf24', '#2563eb', '#ec4899'];
+          var count = 22;
           for (var k = 0; k < count; k++) {
-            var ang = (Math.PI * 2 * k) / count + (k % 2 ? 0.16 : -0.14);
-            var dist = 30 + (k % 4) * 9;
+            var ang = (Math.PI * 2 * k) / count + (k % 2 ? 0.14 : -0.12);
+            var dist = 48 + (k % 5) * 15;
             var dot = document.createElement('i');
-            dot.className = 'lm-spark';
+            var isRibbon = (k % 2 === 0);
+            dot.className = 'lm-spark' + (isRibbon ? ' is-ribbon' : '');
             dot.style.setProperty('--dx', Math.round(Math.cos(ang) * dist) + 'px');
-            dot.style.setProperty('--dy', Math.round(Math.sin(ang) * dist - 12) + 'px');
+            dot.style.setProperty('--dy', Math.round(Math.sin(ang) * dist - 22) + 'px');
+            dot.style.setProperty('--rot', ((k % 2 ? 1 : -1) * (110 + (k % 4) * 55)) + 'deg');
             dot.style.background = palette[k % palette.length];
-            var sz = (k % 3 === 0) ? 8 : (k % 2 === 0 ? 6 : 5);
-            dot.style.width = sz + 'px';
-            dot.style.height = sz + 'px';
+            if (isRibbon) {
+              dot.style.width = (8 + (k % 3) * 2) + 'px';
+              dot.style.height = (4 + (k % 2)) + 'px';
+            } else {
+              var sz = (k % 3 === 0) ? 8 : 6;
+              dot.style.width = sz + 'px';
+              dot.style.height = sz + 'px';
+            }
             burst.appendChild(dot);
           }
           app.appendChild(burst);
-          setTimeout(function () { burst.remove(); }, 720);
+          setTimeout(function () { burst.remove(); }, 920);
         }
       } catch (e) {}
     }
@@ -1123,6 +1150,9 @@
           lmSound.checkOk(state.streak);
         } else {
           lmSound.retryOk();
+        }
+        if (firstTry && state.streak === 2) {
+          showMilestoneToast('2 clean checks in a row \u00b7 x1.5 XP combo active', 'gold');
         }
         if (firstTry && state.streak === 3 && !state.shield && !state.shieldUsed) {
           state.shield = true;
@@ -3595,6 +3625,12 @@
     if (locked && i >= PREVIEW_STEPS) i = PREVIEW_STEPS - 1;
     render();
     document.documentElement.classList.remove('lm-boot');   // overlay built + first step shown: reveal without flashing the raw document
+    // Catch-up if auth-hydrate.js already finished /api/me before lesson-mode.js booted.
+    if (window.__auth && window.__auth.isHydrated && window.__auth.isHydrated()) {
+      onAuthHydrated(window.__auth.getLastMe());
+    } else if (stripped && body.classList.contains('pro')) {
+      reloadForFullPageOnce();
+    }
     if (API && API.token && API.token()) hydrateSolved();
   });
 
