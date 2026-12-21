@@ -10,7 +10,7 @@
   'use strict';
   if (window.__roadmapNav) return; window.__roadmapNav = 1;
 
-  var CSS_V = 4;
+  var CSS_V = 5;
   var R = '/roadmap/';
   var V2 = R + 'v2/';
   var ARR = ' &rarr;';
@@ -19,27 +19,28 @@
   var T = [
     { id: 'newr', track: 'foundations', name: 'New to R', href: V2 + 'new-to-r.html', cert: 'Certified R Fundamentals',
       desc: 'From your first line of R to writing clean functions. Free in full, no experience needed.',
+      short: 'First lines of R, vectors, and functions',
       b: 'free', bl: 'Free', sf: 1, icon: 'M5 8l4 4-4 4M12 16h7' },
     { id: 'da', track: 'analyst', name: 'Data Analyst', href: V2 + 'data-analyst.html', cert: 'Certified R Data Analyst',
-      desc: 'Wrangle with dplyr, visualize with ggplot2, and build publication-ready reports.',
+      desc: 'Wrangle with dplyr, visualize with ggplot2, and build clear reports.',
       b: 'pro', bl: 'Pro', sf: 1, icon: 'M4 20h16M6 20v-6M10 20V9M14 20v-8M18 20V5' },
     { id: 'ds', track: 'ds', name: 'Data Scientist', href: V2 + 'data-scientist.html', cert: 'Certified R Data Scientist',
-      desc: 'Supervised learning, tidymodels, validation, and model deployment.',
+      desc: 'Machine learning, tidymodels, and deployment.',
       b: 'pro', bl: 'Pro', sf: 1, icon: 'M8 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0M20 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0M14 17a2 2 0 1 1-4 0a2 2 0 1 1 4 0M8 7h8M7 9l4 6M17 9l-4 6' },
     { id: 'rs', track: 'researcher', name: 'Applied Statistician', href: V2 + 'researcher.html', cert: 'Certified R Statistician',
-      desc: 'Inference, mixed models, Bayesian analysis, survival, and causal methods.',
+      desc: 'Inference, mixed models, Bayesian, and survival.',
       b: 'pro', bl: 'Pro', sf: 1, icon: 'M3 19h18M4 18c3 0 4-11 8-11s5 11 8 11' },
     { id: 'fc', track: 'ts', name: 'Forecaster', href: V2 + 'forecaster.html', cert: 'Certified R Forecaster',
-      desc: 'ETS, ARIMA, state space, and deep forecasting with honest intervals.',
+      desc: 'ETS, ARIMA, state space, and deep forecasting.',
       b: 'pro', bl: 'Pro', sf: 1, icon: 'M3 17l5-5 4 3 6-7M14 8h4v4' },
     { id: 'pd', track: 'product-ds', name: 'Product Data Scientist', href: V2 + 'product-data-scientist.html', cert: 'Certified R Product Data Scientist',
-      desc: 'Metric design, A/B experimentation, and causal product decisions.',
+      desc: 'Metrics, A/B testing, and causal decisions.',
       b: 'pro', bl: 'Pro', sf: 1, icon: 'M4 19V9m5 10V5m5 14v-7m5 7V8' },
     { id: 'rd', track: 'developer', name: 'R Developer', href: V2 + 'r-developer-overview.html', cert: 'Certified R Developer',
-      desc: 'Packages, testing, performance profiling, and production Shiny.',
+      desc: 'Packages, performance, and production Shiny.',
       b: 'soon', bl: 'Planned', soon: 1, icon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9' },
     { id: 'ml', track: 'mleng', name: 'ML Engineer', href: V2 + 'ml-engineer-overview.html', cert: 'ML Engineering with R',
-      desc: 'Pipelines, API serving, monitoring, and MLOps in production.',
+      desc: 'Pipelines, API serving, and MLOps.',
       b: 'soon', bl: 'Planned', soon: 1, icon: 'M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01' }
   ];
   var BY = {}; T.forEach(function (t) { if (t.track) BY[t.track] = t; });
@@ -68,7 +69,6 @@
           tag(t) +
         '</span>' +
         '<span class="cm-desc">' + t.desc + '</span>' +
-        '<span class="cm-cert">' + AWARD_SVG + '<span>' + t.cert + '</span></span>' +
       '</span>' +
       '<span class="cm-go" aria-hidden="true">&rarr;</span>' +
     '</a>';
@@ -220,7 +220,7 @@
       tile(t, 18) +
       '<span class="cm-st">' +
         '<span class="cm-sn">' + t.name + '</span>' +
-        '<span class="cm-sc">' + t.cert + '</span>' +
+        '<span class="cm-sc">' + (t.short || t.desc) + '</span>' +
       '</span>' +
       tag(t) +
     '</a>';
