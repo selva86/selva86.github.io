@@ -100,6 +100,11 @@ const ICON_STAR =
   '<svg class="rmx-star" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
   '<path d="M12 2.6l2.6 6.3 6.8.5-5.2 4.4 1.6 6.6L12 16.9l-5.8 3.5 1.6-6.6-5.2-4.4 6.8-.5z"/></svg>';
 
+const ICON_PADLOCK =
+  '<svg class="rmx-plock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+
 const ICON_BACK =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
   'stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/>' +
@@ -252,16 +257,19 @@ function railCurriculum(secs, bySec, trackSlug) {
        tab the way any link should. The script intercepts a plain click and
        loads the lesson into the player instead, which is what keeps a reader
        on this page. */
-    const rows = ls.map((l) => {
+    const rows = ls.map((l, idx) => {
       const href = trackSlug
         ? '/roadmap/v2/' + trackSlug + '.html#' + esc(l.slug)
         : '/' + esc(l.slug) + '.html';
       const hook = trackSlug
-        ? ''
-        : ' data-rmx-lesson="' + esc(l.slug) + '"' + (l.pro ? ' data-pro="1"' : '');
+        ? ' data-slug="' + esc(l.slug) + '"' + (l.course ? ' data-course="' + esc(l.course) + '"' : '')
+        : ' data-rmx-lesson="' + esc(l.slug) + '" data-slug="' + esc(l.slug) + '"' +
+          (l.course ? ' data-course="' + esc(l.course) + '"' : '') +
+          (l.pro ? ' data-pro="1"' : '');
       return '<a class="rmx-l" href="' + href + '"' + hook + '>' +
+        '<span class="rmx-mk">' + (idx + 1) + '</span>' +
         '<span class="rmx-lt">' + esc(l.title) + '</span>' +
-        (l.pro ? ICON_STAR : '') + '</a>';
+        (l.pro ? ICON_PADLOCK : '') + '</a>';
     }).join('');
     /* Every section open. The rail is a contents page; a reader scanning for
        a lesson should not have to guess which fold it is behind. */
@@ -450,7 +458,7 @@ function shell(o) {
     '<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon.svg" type="image/svg+xml">\n' +
     '<meta name="theme-color" content="#1F6B4A">\n' +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n' +
-    '<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700;800;900&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">\n' +
+    '<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700;800;900&family=Inter:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">\n' +
     '<link rel="stylesheet" href="/www/site-nav.css?v=19">\n' +
     /* The base sheet: the canonical navbar, the body font and half the design
        tokens are defined here. Without it the page renders as unstyled serif
@@ -459,7 +467,7 @@ function shell(o) {
     '<link rel="stylesheet" href="/www/roadmap-role.css?v=25">\n' +
     '<link rel="stylesheet" href="/www/roadmap-fanout.css?h=' + CSS_H + '">\n' +
     chrome.navcss + chrome.ga + '\n' +
-    '</head>\n<body data-page="rmx" data-role="' + o.trackKey + '">\n' +
+    '</head>\n<body data-page="rmx" data-role="' + o.trackKey + '" data-rmx-view="' + esc(o.view || 'track') + '">\n' +
     chrome.nav + '\n' +
     '<div class="rmx">\n' +
     '<aside class="rmx-rail">\n' + o.rail + '\n</aside>\n' +
@@ -485,21 +493,26 @@ function rail(trackKey, onOverview) {
   const secs = (RM2.sections || {})[trackKey] || [];
   const bySec = lessonsBySection(trackKey);
   const role = meta.role || L.persona || slug;
+  const builtSecs = secs.filter((s) => (bySec[s.n] || []).length);
+  const totalLessons = builtSecs.reduce((acc, s) => acc + (bySec[s.n] || []).length, 0);
 
-  /* Only the legend. The lesson count and the time estimate were stating the
-     obvious twice: the curriculum is right underneath with every lesson in
-     it, and the overview's standfirst carries the counts for anyone who wants
-     the number. The legend stays because the star needs explaining once. */
-  const facts = '<li class="leg">' + ICON_STAR + 'marks a Pro lesson</li>';
-
-  return '<a class="rmx-back" href="/roadmap/">' + ICON_BACK + 'All tracks</a>\n' +
-    '<div class="rmx-key"><h1>' + esc(role) + '</h1>' +
-    (L.cert ? '<span class="rmx-cert">' + esc(L.cert) + '</span>' : '') +
-    '<ul class="rmx-facts">' + facts + '</ul></div>\n' +
+  return '<div class="rmx-rail-scroll">\n' +
+    '<div class="rmx-key">' +
+      '<a class="rmx-back" href="/roadmap/">' + ICON_BACK + 'All tracks</a>' +
+      '<h1>' + esc(role) + '</h1>' +
+      (L.cert ? '<span class="rmx-cert">' + esc(L.cert) + '</span>' : '') +
+      (totalLessons
+        ? '<div class="rmx-rail-meta"><span>' + builtSecs.length + ' sections &middot; ' + totalLessons + ' lessons</span><span data-rmx-done>0 done</span></div>' +
+          '<div class="rmx-rail-bar"><i data-rmx-bar style="width:0%"></i></div>'
+        : '') +
+    '</div>\n' +
     '<a class="rmx-ovlink" href="/roadmap/v2/' + slug + '-overview.html"' +
-    (onOverview ? ' aria-current="page"' : '') + '>' + ICON_LIST + 'Course overview</a>\n' +
+    (onOverview ? ' aria-current="page"' : '') + '>' + ICON_LIST + 'Track syllabus &amp; overview</a>\n' +
     '<h2 class="rmx-currhead">Curriculum</h2>\n' +
-    railCurriculum(secs, bySec, onOverview ? slug : null);
+    railCurriculum(secs, bySec, onOverview ? slug : null) +
+    '\n</div>\n' +
+    '<div class="rmx-rail-upbar"><a class="rmx-rail-upcta" href="/pricing.html">' +
+      '<span>Unlock all ' + (totalLessons ? totalLessons + ' lessons' : 'lessons') + ' &amp; certificate</span><b>Upgrade &rarr;</b></a></div>';
 }
 
 // ------------------------------------------------------- the track page ----
@@ -551,13 +564,11 @@ function page(trackKey) {
       'See the plan &rarr;</a></div>';
 
   const main =
-    '<nav class="rmx-crumb"><a href="/">Home</a><span>/</span><a href="/roadmap/">Tracks</a>' +
-    '<span>/</span><span>' + esc(role) + '</span></nav>\n' +
     player + '\n' +
     proPanel(L, trackChips());
 
   return shell({
-    trackKey, slug, rail: rail(trackKey, false), main,
+    trackKey, slug, view: 'track', rail: rail(trackKey, false), main,
     /* This page has the Pro panel, which sells the quarterly plan and so has
        to be able to open a checkout. */
     buy: true,
@@ -618,11 +629,11 @@ function overviewPage(trackKey) {
     const rows = ls.map((l, i) =>
       '<a class="ov-row ' + (l.pro ? 'is-pro' : 'is-free') + '" ' +
       'href="' + track + '#' + esc(l.slug) + '">' +
-      '<span class="g">' + (l.pro ? ICON_STAR : '') + '</span>' +
+      '<span class="g">' + (l.pro ? ICON_PADLOCK : '') + '</span>' +
       '<span class="num">' + pad2(s.n) + '.' + pad2(i + 1) + '</span>' +
       '<span class="t">' + esc(l.title) +
       (l.subtitle ? '<small>' + esc(l.subtitle) + '</small>' : '') + '</span>' +
-      '<span class="a">' + (l.pro ? ICON_STAR + 'Pro' : 'Free') + '</span></a>'
+      '<span class="a">' + (l.pro ? ICON_PADLOCK + 'Pro' : 'Free') + '</span></a>'
     ).join('');
 
     /* Nothing built: the concepts, said plainly as a plan. Not dressed up as
@@ -664,7 +675,7 @@ function overviewPage(trackKey) {
     sections;
 
   return shell({
-    trackKey, slug, rail: rail(trackKey, true), main,
+    trackKey, slug, view: 'overview', rail: rail(trackKey, true), main,
     canon: '/roadmap/v2/' + slug + '-overview.html',
     title: role + ' course overview',
     desc: 'The whole ' + role + ' curriculum on one page: every section, every lesson, ' +

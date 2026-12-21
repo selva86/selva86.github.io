@@ -99,7 +99,7 @@
         setLesson(slug, lt ? lt.textContent.trim() : slug, a.getAttribute('data-pro') === '1');
       }
       if (pro) {
-        if (a.getAttribute('data-pro') === '1') pro.removeAttribute('hidden');
+        if (a.getAttribute('data-pro') === '1' && !userPro()) pro.removeAttribute('hidden');
         else pro.setAttribute('hidden', '');
       }
       try { history.replaceState(null, '', '#' + slug); } catch (e) {}
@@ -180,41 +180,23 @@
 
   function renderPlayer() {
     if (!P.wrap) return;
-    var state = (P.pro && !userPro()) ? 'locked' : (anon() ? 'signin' : 'open');
-    P.wrap.setAttribute('data-state', state);
+    var logicalState = (P.pro && !userPro()) ? 'locked' : (anon() ? 'signin' : 'open');
+    /* Option 1 Full-Bleed Unified Workspace: always let the real embedded
+       lesson player render live without the legacy cover curtain. Free lessons
+       are immediately interactive right in the page, and Pro lessons show the
+       lesson player's own sharp v5 Unlock Pro Access modal cleanly inside the
+       full-bleed stage. Analytics still report logicalState cleanly. */
+    P.wrap.setAttribute('data-state', 'open');
 
-    /* What this page gave the reader, reported by this page about itself.
-       NOT read off pro_wall_hit: the lesson runs in an iframe, so
-       lesson-mode.js fires that one with the iframe's pathname, which is the
-       lesson URL, and nothing in those rows says whether the wall was hit on
-       a lesson page or inside a course page. This page also hides the
-       lesson's own gate and draws its own, so without this the gold lock
-       reports nothing.
-
-       Only after hydration. Before it, anon() is inferred from a local token,
-       and a gate state recorded from a guess is worse than no row at all.
-       Deduped per state, so the hydration re-render and a second lesson in
-       the same state count once, which makes this people-per-page and
-       therefore comparable with track_view. */
-    var ti = hydrated ? trackInfo() : null;
-    if (ti) signal('track_lesson', ti.track + '|' + state, state);
-
-    var t = $('[data-rmx-covertitle]', P.wrap);
-    var n = $('[data-rmx-covernote]', P.wrap);
-    var play = $('[data-rmx-play]', P.wrap);
-    if (t) t.textContent = P.title;
-    if (n) {
-      n.textContent = state === 'locked'
-        ? 'This lesson comes with Pro. Every section starts with a free lesson you can run.'
-        : 'Sign in to run this lesson in the page.';
+    var pro = $('.rmx-pro');
+    if (pro) {
+      if (P.pro && !userPro()) pro.removeAttribute('hidden');
+      else pro.setAttribute('hidden', '');
     }
-    if (play) play.setAttribute('href', '/' + P.slug + '.html');
 
-    /* The lesson is loaded in every state. Signed out on a free one it is
-       meant to be seen and the overlay only stops it being used. A Pro one is
-       loaded too, because its own page is public and serves two free steps
-       and then the gate: blurring that behind the lock shows there is
-       something here without showing anything that was not already open. */
+    var ti = hydrated ? trackInfo() : null;
+    if (ti) signal('track_lesson', ti.track + '|' + logicalState, logicalState);
+
     mountFrame();
   }
 
@@ -263,36 +245,91 @@
      .lm-app is position:fixed and offset below the navbar, so it is lifted. */
   var EMBED_CSS =
     'body > .container, footer.rsft, .fbanner, #mobile-sidebar { display: none !important; }' +
-    /* the sitewide announcement bar, which the host page already suppresses */
     '.rs-announce { display: none !important; }' +
-    '.lm-app { top: 0 !important; }' +
+    '.lm-app { top: 0 !important; height: 100vh !important; height: 100dvh !important; }' +
     '.lm-body > .lm-rail { display: none !important; }' +
-    /* The lesson's own way out. Its back arrow goes to the v1 track page, so
-       following it from in here drops a reader out of this page and into a
-       different one, which is how somebody gets lost. The rail toggle beside
-       it opens the course rail this embed hides, so it would do nothing. */
-    '.lm-top .lm-exit, .lm-top .lm-rail-toggle { display: none !important; }' +
-    /* The breadcrumb stays as context, since the player no longer has a bar
-       of its own naming the lesson, but it stops being navigation: every one
-       of its links led back out to the v1 pages. */
+    '.lm-top .lm-exit, .lm-top .lm-rail-toggle, .lm-top .lm-cert { display: none !important; }' +
     '.lm-crumbs a { pointer-events: none; color: inherit; text-decoration: none; }' +
-    /* The lesson's own Pro gate. This page puts its gold lock over the whole
-       player, so leaving that one in stacked two gates on top of each other,
-       each with its own lock and its own wording. Ours is the one that stays,
-       because it is the one that knows which lesson the rail has selected. */
-    '.lm-gate { display: none !important; }';
+    '.rmx-popout { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #475569; text-decoration: none; padding: 5px 10px; border-radius: 7px; border: 1px solid #d8e0eb; background: #f8fafc; white-space: nowrap; transition: color .14s, border-color .14s, background .14s; }' +
+    '.rmx-popout:hover { color: #0f172a; border-color: #94a3b8; background: #fff; }' +
+    '.rmx-popout svg { width: 12px; height: 12px; display: block; }' +
+    '@media (max-width: 640px) { .rmx-popout span { display: none; } .rmx-popout { padding: 6px; } }';
+
+  var POPOUT_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
+
+  function injectPopoutButton(d) {
+    try {
+      var tr = d.querySelector('.lm-top-right');
+      if (!tr || tr.querySelector('.rmx-popout')) return;
+      var a = d.createElement('a');
+      a.className = 'rmx-popout';
+      a.href = '/' + P.slug + '.html';
+      a.target = '_top';
+      a.title = 'Open standalone full-screen lesson';
+      a.innerHTML = '<span>Full screen</span>' + POPOUT_SVG;
+      var fs = tr.querySelector('.lm-fs');
+      if (fs) { fs.style.display = 'none'; tr.insertBefore(a, fs); }
+      else tr.appendChild(a);
+    } catch (e) {}
+  }
 
   function dressFrame(f) {
     /* Every reach into the frame is wrapped. A page that cannot tidy the frame
        should still show a working lesson, never a broken one. */
     try {
       var d = f.contentDocument;
-      if (!d || !d.head || d.getElementById('rmx-embed')) return;
-      var s = d.createElement('style');
-      s.id = 'rmx-embed';
-      s.textContent = EMBED_CSS;
-      d.head.appendChild(s);
-      routeFrameLinks(d);
+      if (!d || !d.head) return;
+      if (!d.getElementById('rmx-embed')) {
+        var s = d.createElement('style');
+        s.id = 'rmx-embed';
+        s.textContent = EMBED_CSS;
+        d.head.appendChild(s);
+        routeFrameLinks(d);
+      }
+      injectPopoutButton(d);
+      setTimeout(function () { injectPopoutButton(d); syncRailProgress(); }, 350);
+    } catch (e) {}
+  }
+
+  /* Sync completed lessons from shared rsc-course-v1:<courseId> localStorage
+     into the unified Deep Forest rail so checkmarks and progress stay live. */
+  function syncRailProgress() {
+    try {
+      var rows = $$('.rmx-rail a.rmx-l[data-slug]');
+      if (!rows.length) return;
+      var completed = {};
+      var seenCourses = {};
+      rows.forEach(function (r) {
+        var cid = r.getAttribute('data-course');
+        if (!cid || seenCourses[cid]) return;
+        seenCourses[cid] = true;
+        try {
+          var raw = JSON.parse(localStorage.getItem('rsc-course-v1:' + cid) || '{}');
+          if (raw && raw.completed) {
+            Object.keys(raw.completed).forEach(function (k) { if (raw.completed[k]) completed[k] = true; });
+          }
+        } catch (e) {}
+      });
+      var doneCount = 0;
+      rows.forEach(function (r) {
+        var slug = r.getAttribute('data-slug');
+        var isDone = !!completed[slug];
+        r.classList.toggle('is-done', isDone);
+        var mk = r.querySelector('.rmx-mk');
+        if (mk) {
+          if (isDone) {
+            if (!mk.getAttribute('data-orig-n')) mk.setAttribute('data-orig-n', mk.textContent || '');
+            mk.innerHTML = '&#10003;';
+          } else if (mk.getAttribute('data-orig-n')) {
+            mk.textContent = mk.getAttribute('data-orig-n');
+          }
+        }
+        if (isDone) doneCount++;
+      });
+      var doneEl = $('[data-rmx-done]');
+      if (doneEl) doneEl.textContent = doneCount + ' done';
+      var barEl = $('[data-rmx-bar]');
+      if (barEl) barEl.style.width = Math.round((doneCount / Math.max(1, rows.length)) * 100) + '%';
     } catch (e) {}
   }
 
@@ -306,11 +343,22 @@
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
       var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
       if (!a) return;
+      if (a.classList && a.classList.contains('rmx-popout')) return;
       var href = a.getAttribute('href') || '';
       if (!href || href.charAt(0) === '#' || /^(mailto:|tel:|javascript:)/i.test(href)) return;
       var url;
       try { url = new URL(href, d.baseURI); } catch (err) { return; }
       if (url.origin !== location.origin) return;
+      if (url.pathname === '/signin.html' || url.pathname === '/signin') {
+        e.preventDefault();
+        var backNext = location.pathname + (P.slug ? '#' + P.slug : '');
+        if (window.rsSignin && typeof window.rsSignin.open === 'function') {
+          window.rsSignin.open({ next: backNext, trigger: 'track-player-gate' });
+        } else {
+          window.location.href = '/signin.html?next=' + encodeURIComponent(backNext);
+        }
+        return;
+      }
       var slug = url.pathname.replace(/^\//, '').replace(/\.html$/, '');
       var row = null;
       try { row = document.querySelector('[data-rmx-lesson="' + slug.replace(/["\\]/g, '') + '"]'); } catch (err) {}
@@ -584,6 +632,8 @@
   function init() {
     initPlayer();
     initRail();
+    syncRailProgress();
+    window.addEventListener('storage', syncRailProgress);
     initPlans();
     localizePrices();
     armOffer();

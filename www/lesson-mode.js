@@ -2399,6 +2399,14 @@
     }
     function sectionNums() { return Object.keys(trackIndex.sections).map(Number).sort(function (a, b) { return a - b; }); }
     var RAIL_LOCK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+    function hasMultiCourseSection(n) {
+      return !!(trackIndex && trackIndex.sections && trackIndex.sections[n] && trackIndex.sections[n].courses && trackIndex.sections[n].courses.length > 1);
+    }
+    function railUpgradeFoot(pro) {
+      if (pro) return '';
+      return '<div class="lm-rail-upbar"><a class="lm-rail-upcta" href="/pricing.html">' +
+        '<span>Unlock all lessons &amp; certificate</span><b>Upgrade &rarr;</b></a></div>';
+    }
     function railLessonRows(course, done, pro) {
       var h = '';
       (course.lessons || []).forEach(function (l) {
@@ -2416,46 +2424,80 @@
     }
     function railUp(label) {
       return '<button type="button" class="lm-rail-up" data-rail-up>' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>' +
         '<span>' + esc(label) + '</span></button>';
     }
     function renderLessonsLevel(done, pro, hasUp) {
       var dn = railCourse.lessons.filter(function (l) { return done[l.slug]; }).length;
+      var tot = Math.max(1, railCourse.lessons.length);
+      var pct = Math.round((dn / tot) * 100);
       var rm = curRoadmap();
-      var up = (hasUp && rm) ? railUp(rm.sectionLabel || 'This section') : '';
-      return '<div class="lm-rail-head">' + up +
-        '<span class="lm-rail-title">' + esc(railCourse.title) + '</span>' +
-        '<span class="lm-rail-prog">' + dn + ' / ' + railCourse.lessons.length + ' done</span></div>' +
-        '<ol class="lm-rail-list">' + railLessonRows(railCourse, done, pro) + '</ol>';
+      var upLabel = hasMultiCourseSection(curSection)
+        ? ((rm && rm.sectionLabel) || 'This section')
+        : ((trackIndex && trackIndex.trackLabel) || (rm && rm.trackLabel) || 'All sections');
+      var up = (hasUp && rm) ? railUp(upLabel) : '';
+      return '<div class="lm-rail-scroll">' +
+        '<div class="lm-rail-head">' + up +
+          '<span class="lm-rail-title">' + esc(railCourse.title) + '</span>' +
+          '<div class="lm-rail-meta">' +
+            (rm && rm.section ? '<span>Section ' + (rm.section < 10 ? '0' : '') + esc(rm.section) + '</span>' : '<span>Course</span>') +
+            '<span class="lm-rail-prog">' + dn + ' / ' + railCourse.lessons.length + ' done</span>' +
+          '</div>' +
+          '<div class="lm-rail-bar"><i style="width:' + pct + '%"></i></div>' +
+        '</div>' +
+        '<ol class="lm-rail-list">' + railLessonRows(railCourse, done, pro) + '</ol></div>' +
+        railUpgradeFoot(pro);
     }
     function renderSectionLevel(done, pro) {
       var sec = trackIndex.sections[viewSection];
       if (!sec) return renderLessonsLevel(done, pro, true);
-      var h = '<div class="lm-rail-head">' + railUp(trackIndex.trackLabel) +
-        '<span class="lm-rail-eyebrow">Section ' + esc(sec.n) + '</span>' +
+      var single = sec.courses.length === 1;
+      var bodyHtml = '';
+      if (single) {
+        var c0 = sec.courses[0];
+        var cdn0 = (c0.lessons || []).filter(function (l) { return done[l.slug]; }).length;
+        var pct0 = Math.round((cdn0 / Math.max(1, (c0.lessons || []).length)) * 100);
+        return '<div class="lm-rail-scroll">' +
+          '<div class="lm-rail-head">' + railUp(trackIndex.trackLabel) +
+            '<span class="lm-rail-title">' + esc(sec.label) + '</span>' +
+            '<div class="lm-rail-meta"><span>Section ' + (sec.n < 10 ? '0' : '') + esc(sec.n) + '</span>' +
+            '<span class="lm-rail-prog">' + cdn0 + ' / ' + (c0.lessons || []).length + ' done</span></div>' +
+            '<div class="lm-rail-bar"><i style="width:' + pct0 + '%"></i></div>' +
+          '</div>' +
+          '<ol class="lm-rail-list">' + railLessonRows(c0, done, pro) + '</ol></div>' +
+          railUpgradeFoot(pro);
+      }
+      var h = '<div class="lm-rail-scroll"><div class="lm-rail-head">' + railUp(trackIndex.trackLabel) +
+        '<span class="lm-rail-eyebrow">Section ' + (sec.n < 10 ? '0' : '') + esc(sec.n) + '</span>' +
         '<span class="lm-rail-title">' + esc(sec.label) + '</span></div>';
       sec.courses.forEach(function (c) {
         var isCur = c.course_id === courseId;
         var cdn = (c.lessons || []).filter(function (l) { return done[l.slug]; }).length;
-        h += '<div class="lm-rail-course' + (isCur ? ' current' : '') + '">' +
+        bodyHtml += '<div class="lm-rail-course' + (isCur ? ' current' : '') + '">' +
           '<div class="lm-rail-csub">' + esc(c.title) + '<span>' + cdn + ' / ' + (c.lessons || []).length + '</span></div>' +
           '<ol class="lm-rail-list">' + railLessonRows(c, done, pro) + '</ol></div>';
       });
-      return h;
+      return h + bodyHtml + '</div>' + railUpgradeFoot(pro);
     }
     function renderTrackLevel(done, pro) {
-      var h = '<div class="lm-rail-head">' + railUp('The roadmap') +
-        '<span class="lm-rail-eyebrow">Track</span>' +
-        '<span class="lm-rail-title">' + esc(trackIndex.trackLabel) + '</span></div><ol class="lm-rail-list">';
-      sectionNums().forEach(function (n) {
+      var nums = sectionNums();
+      var totalLes = nums.reduce(function (acc, n) {
+        return acc + trackIndex.sections[n].courses.reduce(function (a, c) { return a + (c.lessons || []).length; }, 0);
+      }, 0);
+      var h = '<div class="lm-rail-scroll"><div class="lm-rail-head">' + railUp('Full track workspace') +
+        '<span class="lm-rail-title">' + esc(trackIndex.trackLabel) + '</span>' +
+        '<div class="lm-rail-meta"><span>' + nums.length + ' sections</span><span>' + totalLes + ' lessons</span></div>' +
+        '</div><ol class="lm-rail-list">';
+      nums.forEach(function (n) {
         var sec = trackIndex.sections[n], isCur = n === curSection;
         var nLes = sec.courses.reduce(function (a, c) { return a + (c.lessons || []).length; }, 0);
         h += '<li><button type="button" class="lm-rail-item lm-rail-secrow' + (isCur ? ' current' : '') + '" data-rail-section="' + esc(n) + '">' +
-          '<span class="lm-rail-mk">' + esc(n) + '</span>' +
+          '<span class="lm-rail-mk">' + (n < 10 ? '0' : '') + esc(n) + '</span>' +
           '<span class="lm-rail-tx">' + esc(sec.label) + '<span class="lm-rail-sub">' + nLes + ' lesson' + (nLes === 1 ? '' : 's') + '</span></span>' +
           '<svg class="lm-rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 6 15 12 9 18"/></svg></button></li>';
       });
-      return h + '</ol><a class="lm-rail-foot" href="' + roadmapTrackUrl(curRoadmap()) + '">Full ' + esc(trackIndex.trackLabel) + ' roadmap &rarr;</a>';
+      return h + '</ol><a class="lm-rail-foot" href="' + roadmapTrackUrl(curRoadmap()) + '">Open ' + esc(trackIndex.trackLabel) + ' workspace &rarr;</a></div>' +
+        railUpgradeFoot(pro);
     }
     function renderRail() {
       var rail = app.querySelector('.lm-rail');
@@ -2477,14 +2519,27 @@
       rail.addEventListener('click', function (e) {
         if (e.target.closest('.lm-rail-up')) {
           e.preventDefault();
-          if (railLevel === 'lessons') { viewSection = curSection; railLevel = 'section'; }
-          else if (railLevel === 'section') { railLevel = 'track'; }
-          else { location.href = roadmapTrackUrl(curRoadmap()); return; }
+          if (railLevel === 'lessons') {
+            if (hasMultiCourseSection(curSection)) { viewSection = curSection; railLevel = 'section'; }
+            else { railLevel = 'track'; }
+          } else if (railLevel === 'section') {
+            railLevel = 'track';
+          } else {
+            location.href = roadmapTrackUrl(curRoadmap());
+            return;
+          }
           renderRail();
           return;
         }
         var sb = e.target.closest('[data-rail-section]');
-        if (sb) { e.preventDefault(); viewSection = parseInt(sb.getAttribute('data-rail-section'), 10); railLevel = 'section'; renderRail(); }
+        if (sb) {
+          e.preventDefault();
+          var targetSec = parseInt(sb.getAttribute('data-rail-section'), 10);
+          viewSection = targetSec;
+          if (targetSec === curSection && !hasMultiCourseSection(targetSec)) railLevel = 'lessons';
+          else railLevel = 'section';
+          renderRail();
+        }
       });
     }
     var RAIL_CACHE_KEY = courseId ? ('rsc-rail-course:' + courseId) : '';
@@ -3010,8 +3065,8 @@
        /roadmap/ instead of its own page: degraded rather than broken, and
        silent, so every new track has to be added here. */
     var ROADMAP_PAGES = { foundations: 'new-to-r', analyst: 'data-analyst', ds: 'data-scientist', ts: 'forecaster', researcher: 'researcher', developer: 'r-developer', 'product-ds': 'product-data-scientist' };
-    function roadmapTrackUrl(rm) { var p = rm && ROADMAP_PAGES[rm.track]; return p ? '/roadmap/' + p + '.html' : '/roadmap/'; }
-    function roadmapSectionUrl(rm) { var b = roadmapTrackUrl(rm); return (rm && rm.section && b !== '/roadmap/') ? b + '#rm-s' + rm.section : b; }
+    function roadmapTrackUrl(rm) { var p = rm && ROADMAP_PAGES[rm.track]; return p ? '/roadmap/v2/' + p + '.html' : '/roadmap/'; }
+    function roadmapSectionUrl(rm) { var b = roadmapTrackUrl(rm); return (b !== '/roadmap/' && curSlug) ? b + '#' + curSlug : b; }
     function exitTarget() {
       return (railCourse && railCourse.roadmap && railCourse.roadmap.track) ? roadmapSectionUrl(railCourse.roadmap) : landing;
     }
