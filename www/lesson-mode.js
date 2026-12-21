@@ -263,6 +263,8 @@
       var k = segEls.indexOf(t);
       if (k < 0 || k === i || k > (state.furthest || 0)) return;
       if (locked && !gateHold) { renderProGate(); return; }
+      navDir = k > i ? 'fwd' : 'back';
+      prevStepForSweep = k > i ? i : -1;
       i = k;
       render();
     });
@@ -305,6 +307,28 @@
     });
     var lastStepTracked = -1;
     var lastRenderedStep = -1;
+    var navDir = 'none';
+    var prevStepForSweep = -1;
+    var completeStepIdx = -1;
+    for (var ci = steps.length - 1; ci >= 0; ci--) {
+      if (steps[ci].getAttribute('data-step-type') === 'complete') { completeStepIdx = ci; break; }
+    }
+    if (completeStepIdx < 0) completeStepIdx = total - 1;
+    var FRESH_KEY = 'rsc-lm-fresh:' + curSlug;
+    var isFreshReplay = false;
+    try {
+      if (sessionStorage.getItem(FRESH_KEY) === '1') {
+        isFreshReplay = true;
+        sessionStorage.removeItem(FRESH_KEY);
+      }
+    } catch (e) {}
+    function startFreshReplay() {
+      try {
+        sessionStorage.setItem(FRESH_KEY, '1');
+        localStorage.removeItem(RESUME_KEY);
+      } catch (e) {}
+      location.reload();
+    }
     var hintsAtStepStart = state.hints || 0;
     var xpChipEl = app.querySelector('.lm-xp-chip');
     var xpValEl = app.querySelector('.lm-xp-val');
@@ -821,17 +845,29 @@
       if (API && id) API.reportSolve(hub, id, 0).then(handleAttemptExtras);
     }
     function hydrateSolved() {
-      if (!API) return;
+      if (!API || isFreshReplay) return;
       API.fetchSolved(hub).then(function (ids) {
         if (!ids || !ids.length) return;
+        var changed = false;
         steps.forEach(function (step, idx) {
           var id = exerciseId(step);
-          if (id && ids.indexOf(id) !== -1 && !state.passed[idx]) {
-            state.passed[idx] = true;
-            step.classList.add('passed');
+          if (id && ids.indexOf(id) !== -1) {
+            if (!state.passed[idx]) {
+              state.passed[idx] = true;
+              step.classList.add('passed');
+              changed = true;
+            }
+            step.querySelectorAll(INTERACTIVE_SEL).forEach(function (blk) {
+              var k = blockKey(step, blk);
+              if (!sessionSolved[k] && !blk.classList.contains('lm-retrying')) {
+                state.solvedBlocks[k] = true;
+                blk.classList.add('lm-solved');
+                applyPriorSolvedVisual(step, blk, idx);
+              }
+            });
           }
         });
-        save();
+        if (changed) save();
         render();
       });
     }
@@ -899,20 +935,121 @@
           burst.style.left = cx + 'px';
           burst.style.top = (cy + 10) + 'px';
           var palette = ['#166b48', '#10b981', '#f59e0b', '#0891b2', '#34d399', '#fbbf24', '#2563eb', '#10b981'];
-          for (var k = 0; k < 8; k++) {
-            var ang = (Math.PI * 2 * k) / 8 + (k % 2 ? 0.18 : -0.14);
-            var dist = 28 + (k % 3) * 10;
+          var count = 14;
+          for (var k = 0; k < count; k++) {
+            var ang = (Math.PI * 2 * k) / count + (k % 2 ? 0.16 : -0.14);
+            var dist = 30 + (k % 4) * 9;
             var dot = document.createElement('i');
             dot.className = 'lm-spark';
             dot.style.setProperty('--dx', Math.round(Math.cos(ang) * dist) + 'px');
-            dot.style.setProperty('--dy', Math.round(Math.sin(ang) * dist - 6) + 'px');
+            dot.style.setProperty('--dy', Math.round(Math.sin(ang) * dist - 12) + 'px');
             dot.style.background = palette[k % palette.length];
+            var sz = (k % 3 === 0) ? 8 : (k % 2 === 0 ? 6 : 5);
+            dot.style.width = sz + 'px';
+            dot.style.height = sz + 'px';
             burst.appendChild(dot);
           }
           app.appendChild(burst);
-          setTimeout(function () { burst.remove(); }, 650);
+          setTimeout(function () { burst.remove(); }, 720);
         }
       } catch (e) {}
+    }
+    var SOLVED_CHK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+    function ensureSolvedBar(el, onRetry) {
+      if (!el || el.querySelector('.lm-solved-bar')) return;
+      var bar = document.createElement('div');
+      bar.className = 'lm-solved-bar';
+      bar.innerHTML =
+        '<span class="lm-solved-tag">' + SOLVED_CHK_SVG + '<span>Completed earlier</span></span>' +
+        '<button type="button" class="lm-solved-retry">Try again</button>';
+      el.insertBefore(bar, el.firstChild);
+      var btn = bar.querySelector('.lm-solved-retry');
+      if (btn && onRetry) {
+        btn.addEventListener('click', function () {
+          bar.remove();
+          onRetry();
+        });
+      }
+    }
+    function applyPriorSolvedVisual(step, el, idx) {
+      if (!el || el.classList.contains('lm-retrying')) return;
+      var key = blockKey(step, el);
+      if (sessionSolved[key]) return;
+      if (el.classList.contains('lesson-quiz') || el.classList.contains('lesson-predict')) {
+        var correct = parseInt(el.getAttribute('data-correct'), 10);
+        var opts = Array.prototype.slice.call(el.querySelectorAll('.lesson-opt'));
+        var okFb = el.querySelector('.lesson-qfb-ok');
+        var noFb = el.querySelector('.lesson-qfb-no');
+        el.classList.add('answered', 'lm-prior-solved');
+        opts.forEach(function (o, j) {
+          o.classList.remove('wrong');
+          if ((j + 1) === correct) { o.classList.add('correct'); o.classList.remove('dim'); }
+          else { o.classList.add('dim'); o.classList.remove('correct'); }
+        });
+        if (okFb) okFb.classList.add('show');
+        if (noFb) noFb.classList.remove('show');
+        ensureSolvedBar(el, function () {
+          el.classList.remove('answered', 'lm-prior-solved');
+          el.classList.add('lm-retrying');
+          delete sessionSolved[key];
+          if (state.missedBlocks) delete state.missedBlocks[key];
+          opts.forEach(function (o) { o.classList.remove('correct', 'wrong', 'dim'); });
+          if (okFb) okFb.classList.remove('show');
+          if (noFb) noFb.classList.remove('show');
+        });
+      } else if (el.classList.contains('lesson-multi')) {
+        var expected = (el.getAttribute('data-correct') || '').split(',').filter(Boolean).map(Number);
+        var mopts = Array.prototype.slice.call(el.querySelectorAll('.lesson-mopt'));
+        var mbtn = el.querySelector('.lesson-check-btn');
+        var mok = el.querySelector('.lesson-qfb-ok');
+        var mno = el.querySelector('.lesson-qfb-no');
+        el.classList.add('lm-prior-solved');
+        mopts.forEach(function (o) {
+          var k = parseInt(o.getAttribute('data-i'), 10);
+          var isRight = expected.indexOf(k) !== -1;
+          o.classList.toggle('selected', isRight);
+          o.classList.toggle('correct', isRight);
+          o.classList.toggle('dim', !isRight);
+          o.classList.remove('wrong');
+          o.setAttribute('aria-pressed', isRight ? 'true' : 'false');
+        });
+        if (mok) mok.classList.add('show');
+        if (mno) mno.classList.remove('show');
+        if (mbtn) mbtn.disabled = true;
+        ensureSolvedBar(el, function () {
+          el.classList.remove('lm-prior-solved');
+          el.classList.add('lm-retrying');
+          delete sessionSolved[key];
+          mopts.forEach(function (o) { o.classList.remove('selected', 'correct', 'wrong', 'dim'); o.setAttribute('aria-pressed', 'false'); });
+          if (mok) mok.classList.remove('show');
+          if (mno) mno.classList.remove('show');
+          if (mbtn) mbtn.disabled = false;
+        });
+      } else if (el.classList.contains('lesson-tryit')) {
+        var inp = el.querySelector('.lesson-tryit-input');
+        var tok = el.querySelector('.lesson-tryit-ok');
+        var tno = el.querySelector('.lesson-tryit-no');
+        el.classList.add('lm-prior-solved');
+        if (inp && state.code && state.code[idx]) inp.value = state.code[idx];
+        if (tok) tok.classList.add('show');
+        if (tno) tno.classList.remove('show');
+        ensureSolvedBar(el, function () {
+          el.classList.remove('lm-prior-solved');
+          el.classList.add('lm-retrying');
+          delete sessionSolved[key];
+          var resetBtn = el.querySelector('.lesson-tryit-reset');
+          if (resetBtn) resetBtn.click();
+          if (tok) tok.classList.remove('show');
+          if (tno) tno.classList.remove('show');
+        });
+      } else {
+        el.classList.add('lm-prior-solved');
+        ensureSolvedBar(el, function () {
+          el.classList.remove('lm-prior-solved');
+          el.classList.add('lm-retrying');
+          delete sessionSolved[key];
+        });
+      }
     }
     var nudgeTimer = null;
     function nudgeContinue() {
@@ -995,6 +1132,8 @@
           updateHud(true);
         }
       } else if (celebrateReplay) {
+        el.classList.remove('lm-retrying');
+        updateXpChip(true);
         celebrateBlockSolve(el, 0, sessionStreak, firstTry, 1, true);
         if (firstTry && precisionLabel) {
           firePrecisionStamp(precisionLabel.replace(/\s*\+\d+$/, ''));
@@ -1087,6 +1226,7 @@
       if (state.passed[idx] || state.solvedBlocks[blockKey(step, quiz)]) {
         quiz.classList.add('lm-solved');
         if (state.passed[idx]) step.classList.add('passed');
+        applyPriorSolvedVisual(step, quiz, idx);
       }
       opts.forEach(function (opt) {
         opt.addEventListener('click', function () {
@@ -1131,6 +1271,7 @@
       if (state.passed[idx] || state.solvedBlocks[blockKey(step, box)]) {
         box.classList.add('lm-solved');
         if (state.passed[idx]) step.classList.add('passed');
+        applyPriorSolvedVisual(step, box, idx);
       }
       opts.forEach(function (opt) {
         opt.addEventListener('click', function () {
@@ -1333,6 +1474,7 @@
       if (state.passed[idx] || state.solvedBlocks[blockKey(step, box)]) {
         box.classList.add('lm-solved');
         if (state.passed[idx]) step.classList.add('passed');
+        applyPriorSolvedVisual(step, box, idx);
       }
       function paintPairs() {
         lefts.forEach(function (l, k) {
@@ -1436,6 +1578,7 @@
       if (state.passed[idx] || state.solvedBlocks[blockKey(step, box)]) {
         box.classList.add('lm-solved');
         if (state.passed[idx]) step.classList.add('passed');
+        applyPriorSolvedVisual(step, box, idx);
       }
       if (input && valEl) {
         input.addEventListener('input', function () {
@@ -1583,10 +1726,6 @@
     app.querySelectorAll('.lesson-tryit').forEach(function (tryit) {
       var step = tryit.closest('.lesson-step');
       var idx = steps.indexOf(step);
-      if (state.passed[idx] || state.solvedBlocks[blockKey(step, tryit)]) {
-        tryit.classList.add('lm-solved');
-        if (state.passed[idx]) step.classList.add('passed');
-      }
       var input = tryit.querySelector('.lesson-tryit-input');
       var checkBtn = tryit.querySelector('.lesson-tryit-check');
       var actions = tryit.querySelector('.lesson-tryit-actions');
@@ -1604,6 +1743,11 @@
           input.focus();
         });
         actions.appendChild(resetBtn);
+      }
+      if (state.passed[idx] || state.solvedBlocks[blockKey(step, tryit)]) {
+        tryit.classList.add('lm-solved');
+        if (state.passed[idx]) step.classList.add('passed');
+        applyPriorSolvedVisual(step, tryit, idx);
       }
       var re = null;
       try { re = new RegExp(tryit.getAttribute('data-check-regex')); } catch (e) {}
@@ -1627,9 +1771,19 @@
 
     /* ---- navigation ---- */
     // Resume: an in-progress lesson reopens where you left off; a COMPLETED lesson
-    // reopens at step 1 (review mode) so a finished lesson is never a dead-end.
-    var completedLesson = (state.furthest || 0) >= total - 1;
+    // reopens at step 1 (review mode) with a clear 1-click "Replay fresh run" option.
+    var completedLesson = !isFreshReplay && (state.furthest || 0) >= completeStepIdx;
     var i = completedLesson ? 0 : Math.min(state.furthest || 0, total - 1);
+    if (completedLesson && steps[0] && !steps[0].querySelector('.lm-revisit-bar')) {
+      var rbar = document.createElement('div');
+      rbar.className = 'lm-revisit-bar';
+      rbar.innerHTML =
+        '<span class="lm-revisit-tx">' + SOLVED_CHK_SVG + '<span><b>Completed earlier</b> &middot; Reviewing solved checks</span></span>' +
+        '<button type="button" class="lm-revisit-replay">Replay fresh run</button>';
+      steps[0].insertBefore(rbar, steps[0].firstChild);
+      var rbtn = rbar.querySelector('.lm-revisit-replay');
+      if (rbtn) rbtn.addEventListener('click', startFreshReplay);
+    }
     if (!completedLesson && i > 0) {
       showNudgeToast('Picked up where you left off: step ' + (i + 1) + ' of ' + total + '.');
     }
@@ -2095,16 +2249,44 @@
       rsSignal('lesson_start', courseId ? courseId + ':' + lessonOrder : curSlug);
       var sw = stage.querySelector('.lm-signin'); if (sw) sw.style.display = 'none';
       if (showingPaywall) { var p = stage.querySelector('.lm-paywall'); if (p) p.style.display = 'none'; showingPaywall = false; }
-      steps.forEach(function (s, k) { s.classList.toggle('on', k === i); });
+      var stepChanged = i !== lastRenderedStep;
+      var moveDir = stepChanged ? navDir : 'none';
+      var sweepPrev = stepChanged ? prevStepForSweep : -1;
+      navDir = 'none';
+      prevStepForSweep = -1;
+      if (i > state.furthest) { state.furthest = i; save(); }
+      var furthest = Math.max(state.furthest || 0, i);
+      steps.forEach(function (s, k) {
+        s.classList.toggle('on', k === i);
+        if (stepChanged) s.classList.remove('lm-step-fwd', 'lm-step-back');
+      });
+      if (stepChanged && steps[i] && i !== completeStepIdx && !prefersReducedMotion()) {
+        if (moveDir === 'fwd') {
+          void steps[i].offsetWidth;
+          steps[i].classList.add('lm-step-fwd');
+        } else if (moveDir === 'back') {
+          void steps[i].offsetWidth;
+          steps[i].classList.add('lm-step-back');
+        }
+      }
       segEls.forEach(function (e, k) {
-        var cls = k < i ? 'done' : (k === i ? 'cur' : '');
+        var cls = k < i ? 'done' : (k === i ? 'cur' : (k <= furthest ? 'visited' : ''));
         if (e.hasAttribute('data-practice') && (state.passed[k] || (steps[k] && steps[k].classList.contains('passed')))) {
           cls = (cls ? cls + ' ' : '') + 'solved';
         }
         e.className = cls;
       });
+      if (stepChanged && moveDir === 'fwd' && !prefersReducedMotion()) {
+        if (sweepPrev >= 0 && segEls[sweepPrev]) {
+          segEls[sweepPrev].classList.add('lm-seg-sweep');
+          (function (el) { setTimeout(function () { el.classList.remove('lm-seg-sweep'); }, 420); })(segEls[sweepPrev]);
+        }
+        if (segEls[i]) {
+          segEls[i].classList.add('lm-seg-enter');
+          (function (el) { setTimeout(function () { el.classList.remove('lm-seg-enter'); }, 420); })(segEls[i]);
+        }
+      }
       curEl.textContent = i + 1;
-      var stepChanged = i !== lastRenderedStep;
       lastRenderedStep = i;
       if (i !== lastStepTracked) {
         lastStepTracked = i;
@@ -2116,16 +2298,17 @@
       backBtn.disabled = i === 0;
       var last = i === total - 1;
       contBtn.classList.remove('lm-nudge');
-      contBtn.innerHTML = last ? (nextHref ? 'Next lesson &rarr;' : 'Finish &check;') : 'Continue &rarr;';
+      contBtn.innerHTML = last
+        ? (nextHref ? 'Next lesson <span class="lm-cont-arrow" aria-hidden="true">&rarr;</span>' : 'Finish &check;')
+        : 'Continue <span class="lm-cont-arrow" aria-hidden="true">&rarr;</span>';
       contBtn.disabled = gated(i);
-      if (i > state.furthest) { state.furthest = i; save(); }
       if (window.LessonWidgets) window.LessonWidgets.mountAll(steps[i]);
       if (stepChanged) {
         hintsAtStepStart = state.hints || 0;
         checkStepMilestone(i, false);
         stage.scrollTop = 0;
       }
-      if (last) { if (courseId) markCourseLessonDone(curSlug); showCompleteActions(); }   // last step = done + next-actions
+      if (i === completeStepIdx) { if (courseId) markCourseLessonDone(curSlug); showCompleteActions(); }   // complete step = done + next-actions
     }
 
     function go(delta) {
@@ -2136,6 +2319,14 @@
       }
       // Gate v2 belt-and-suspenders: no stepping while locked, any direction.
       if (locked && !gateHold) { renderProGate(); return; }
+      navDir = delta > 0 ? 'fwd' : (delta < 0 ? 'back' : 'none');
+      prevStepForSweep = delta > 0 ? i : -1;
+      if (delta > 0 && contBtn && !prefersReducedMotion()) {
+        contBtn.classList.remove('lm-cont-go');
+        void contBtn.offsetWidth;
+        contBtn.classList.add('lm-cont-go');
+        setTimeout(function () { contBtn.classList.remove('lm-cont-go'); }, 300);
+      }
       i = target;
       render();
     }
@@ -3075,7 +3266,7 @@
       5: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M8 10.2c.4-.8 1.2-.8 1.6 0"/><path d="M14.4 10.2c.4-.8 1.2-.8 1.6 0"/><path d="M7.8 13.8c.9 2.1 2.4 3.2 4.2 3.2s3.3-1.1 4.2-3.2z" fill="currentColor" fill-opacity=".16"/></svg>'
     };
     function showCompleteActions(forceRefresh) {
-      var step = steps[total - 1];
+      var step = steps[completeStepIdx];
       if (!step) return;
       step.classList.add('lm-complete-only');
       var existing = step.querySelector('.lm-complete-wrap');
@@ -3247,10 +3438,7 @@
       var rv = wrap.querySelector('.lm-ca-review');
       if (rv) rv.addEventListener('click', function () { i = 0; render(); });
       var rp = wrap.querySelector('.lm-ca-replay');
-      if (rp) rp.addEventListener('click', function () {
-        try { localStorage.removeItem(RESUME_KEY); } catch (e) {}
-        location.reload();
-      });
+      if (rp) rp.addEventListener('click', startFreshReplay);
 
       var pickedRating = savedFb ? savedFb.rating : 0;
       var faceBtns = Array.prototype.slice.call(wrap.querySelectorAll('.lm-fb-face'));
@@ -3396,7 +3584,7 @@
 
     // Live timer: ticks once per second while lesson is active and tab is visible.
     setInterval(function () {
-      if (document.hidden || locked || accountLocked || i >= total - 1) return;
+      if (document.hidden || locked || accountLocked || i >= completeStepIdx) return;
       state.elapsed_s = (state.elapsed_s || 0) + 1;
       if (timerEl) timerEl.textContent = fmtTime(state.elapsed_s);
       timerTicks += 1;
