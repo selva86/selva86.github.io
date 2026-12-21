@@ -379,47 +379,182 @@ function coverArt(key) {
     d + '</svg></span>';
 }
 
-/* Collector-edition 3D quarter-bound hardcover for Applied Statistician
-   (pilot design pending approval before rolling bespoke plates to all 8 tracks). */
-function coverResearcher3D(role) {
-  const plate =
-    '<svg class="bk-plate" viewBox="0 0 180 112" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
-      /* fine archival grid lines */
-      '<g stroke="#0d281f" stroke-opacity="0.09" stroke-width="0.75">' +
-        '<line x1="12" y1="24" x2="168" y2="24"/><line x1="12" y1="48" x2="168" y2="48"/>' +
-        '<line x1="12" y1="72" x2="168" y2="72"/>' +
-        '<line x1="48" y1="12" x2="48" y2="88"/><line x1="90" y1="12" x2="90" y2="88"/>' +
-        '<line x1="132" y1="12" x2="132" y2="88"/>' +
-      '</g>' +
-      /* secondary wider t-distribution curve (subtle emerald-sage) */
-      '<path d="M12 86 C 34 85, 50 72, 64 52 C 74 37, 81 30, 90 30 C 99 30, 106 37, 116 52 C 130 72, 146 85, 168 86" ' +
-        'stroke="#166b48" stroke-opacity="0.45" stroke-width="1.35" stroke-dasharray="3 2.5"/>' +
-      /* shaded soft body under primary sampling curve */
-      '<path d="M12 86 C 38 86, 54 78, 67 48 C 76 26, 82 14, 90 14 C 98 14, 104 26, 113 48 C 126 78, 142 86, 168 86 Z" ' +
-        'fill="#0d281f" fill-opacity="0.06"/>' +
-      /* shaded copper-terracotta upper rejection tail (alpha = 0.05) */
+/* Bespoke multi-layer scientific editorial plates + jewel-tone accents for
+   all 8 tracks in the r-statistics.co Collector's Edition 3D hardcover series. */
+const BOOK_GRID =
+  '<g stroke="#0d281f" stroke-opacity="0.085" stroke-width="0.75">' +
+    '<line x1="12" y1="24" x2="168" y2="24"/><line x1="12" y1="48" x2="168" y2="48"/>' +
+    '<line x1="12" y1="72" x2="168" y2="72"/>' +
+    '<line x1="48" y1="12" x2="48" y2="88"/><line x1="90" y1="12" x2="90" y2="88"/>' +
+    '<line x1="132" y1="12" x2="132" y2="88"/>' +
+  '</g>';
+
+const BOOK_SPECS = {
+  researcher: {
+    accent: '#c25932',
+    plate:
+      BOOK_GRID +
+      '<path d="M12 86 C 34 85, 50 72, 64 52 C 74 37, 81 30, 90 30 C 99 30, 106 37, 116 52 C 130 72, 146 85, 168 86" stroke="#166b48" stroke-opacity="0.45" stroke-width="1.35" stroke-dasharray="3 2.5"/>' +
+      '<path d="M12 86 C 38 86, 54 78, 67 48 C 76 26, 82 14, 90 14 C 98 14, 104 26, 113 48 C 126 78, 142 86, 168 86 Z" fill="#0d281f" fill-opacity="0.06"/>' +
       '<path d="M126 74 C 136 82, 148 86, 168 86 L 126 86 Z" fill="#c25932" fill-opacity="0.34"/>' +
       '<line x1="126" y1="74" x2="126" y2="86" stroke="#c25932" stroke-width="1.4"/>' +
-      /* shaded copper lower rejection tail */
       '<path d="M54 74 C 44 82, 32 86, 12 86 L 54 86 Z" fill="#c25932" fill-opacity="0.22"/>' +
       '<line x1="54" y1="74" x2="54" y2="86" stroke="#c25932" stroke-width="1.2" stroke-opacity="0.75"/>' +
-      /* primary normal / sampling curve */
-      '<path d="M12 86 C 38 86, 54 78, 67 48 C 76 26, 82 14, 90 14 C 98 14, 104 26, 113 48 C 126 78, 142 86, 168 86" ' +
-        'stroke="#0d281f" stroke-width="2" stroke-linecap="round"/>' +
-      /* center mean reference line + apex point */
+      '<path d="M12 86 C 38 86, 54 78, 67 48 C 76 26, 82 14, 90 14 C 98 14, 104 26, 113 48 C 126 78, 142 86, 168 86" stroke="#0d281f" stroke-width="2" stroke-linecap="round"/>' +
       '<line x1="90" y1="14" x2="90" y2="86" stroke="#0d281f" stroke-opacity="0.35" stroke-width="1" stroke-dasharray="2 2"/>' +
       '<circle cx="90" cy="14" r="2.6" fill="#c25932"/>' +
-      /* crisp horizontal baseline + ticks */
       '<line x1="10" y1="86" x2="170" y2="86" stroke="#0d281f" stroke-width="1.2"/>' +
-      /* confidence interval whisker below baseline */
       '<line x1="54" y1="98" x2="126" y2="98" stroke="#166b48" stroke-width="1.6" stroke-linecap="round"/>' +
       '<line x1="54" y1="94.5" x2="54" y2="101.5" stroke="#166b48" stroke-width="1.6" stroke-linecap="round"/>' +
       '<line x1="126" y1="94.5" x2="126" y2="101.5" stroke="#166b48" stroke-width="1.6" stroke-linecap="round"/>' +
-      '<circle cx="90" cy="98" r="2.8" fill="#166b48"/>' +
+      '<circle cx="90" cy="98" r="2.8" fill="#166b48"/>',
+  },
+  ds: {
+    accent: '#2563eb',
+    plate:
+      BOOK_GRID +
+      /* confidence ribbon around fitted curve */
+      '<path d="M18 74 C 54 70, 92 48, 162 16 L 162 34 C 98 62, 58 84, 18 86 Z" fill="#2563eb" fill-opacity="0.14"/>' +
+      /* residual stems */
+      '<g stroke="#2563eb" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="2 1.8">' +
+        '<line x1="34" y1="68" x2="34" y2="79"/><line x1="68" y1="68" x2="68" y2="57"/>' +
+        '<line x1="106" y1="42" x2="106" y2="53"/><line x1="140" y1="38" x2="140" y2="27"/>' +
+      '</g>' +
+      /* fitted regression spline */
+      '<path d="M18 80 C 56 77, 94 55, 162 25" stroke="#0d281f" stroke-width="2" stroke-linecap="round"/>' +
+      /* scatter observations */
+      '<g fill="#0d281f">' +
+        '<circle cx="26" cy="83" r="2.4"/><circle cx="34" cy="68" r="2.8" fill="#2563eb"/>' +
+        '<circle cx="52" cy="76" r="2.4"/><circle cx="68" cy="57" r="2.8" fill="#2563eb"/>' +
+        '<circle cx="84" cy="63" r="2.4"/><circle cx="96" cy="49" r="2.4"/>' +
+        '<circle cx="106" cy="53" r="2.8" fill="#166b48"/><circle cx="122" cy="41" r="2.4"/>' +
+        '<circle cx="140" cy="38" r="2.8" fill="#2563eb"/><circle cx="154" cy="24" r="2.6" fill="#166b48"/>' +
+      '</g>' +
+      '<line x1="12" y1="90" x2="168" y2="90" stroke="#0d281f" stroke-width="1.2"/>' +
+      '<line x1="12" y1="14" x2="12" y2="90" stroke="#0d281f" stroke-width="1.2"/>',
+  },
+  ts: {
+    accent: '#c27803',
+    plate:
+      BOOK_GRID +
+      /* 95% and 80% nested forecast fan */
+      '<path d="M98 48 L 166 16 L 166 80 Z" fill="#c27803" fill-opacity="0.16"/>' +
+      '<path d="M98 48 L 166 28 L 166 64 Z" fill="#c27803" fill-opacity="0.26"/>' +
+      /* forecast horizon vertical split */
+      '<line x1="98" y1="14" x2="98" y2="90" stroke="#0d281f" stroke-opacity="0.38" stroke-width="1.1" stroke-dasharray="3 2.5"/>' +
+      /* observed historical series */
+      '<path d="M14 74 L 28 60 L 40 68 L 54 46 L 68 58 L 82 38 L 98 48" stroke="#0d281f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      /* central point forecast */
+      '<path d="M98 48 L 116 42 L 132 46 L 148 36 L 166 40" stroke="#c27803" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3"/>' +
+      '<circle cx="98" cy="48" r="3" fill="#c27803"/>' +
+      '<circle cx="166" cy="40" r="2.8" fill="#166b48"/>' +
+      '<line x1="12" y1="90" x2="168" y2="90" stroke="#0d281f" stroke-width="1.2"/>',
+  },
+  analyst: {
+    accent: '#166b48',
+    plate:
+      BOOK_GRID +
+      /* crisp ranked vertical bars */
+      '<rect x="22" y="64" width="18" height="24" rx="2" fill="#0d281f" fill-opacity="0.18"/>' +
+      '<rect x="48" y="48" width="18" height="40" rx="2" fill="#0d281f" fill-opacity="0.28"/>' +
+      '<rect x="74" y="54" width="18" height="34" rx="2" fill="#0d281f" fill-opacity="0.22"/>' +
+      '<rect x="100" y="34" width="18" height="54" rx="2" fill="#166b48" fill-opacity="0.72"/>' +
+      '<rect x="126" y="22" width="18" height="66" rx="2" fill="#0d281f" fill-opacity="0.86"/>' +
+      /* benchmark target line */
+      '<line x1="14" y1="42" x2="166" y2="42" stroke="#166b48" stroke-width="1.15" stroke-dasharray="3 2.5"/>' +
+      /* trend overlay */
+      '<path d="M31 60 L 57 44 L 83 50 L 109 30 L 135 18" stroke="#166b48" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<circle cx="135" cy="18" r="3.2" fill="#166b48"/>' +
+      '<line x1="12" y1="88" x2="168" y2="88" stroke="#0d281f" stroke-width="1.2"/>',
+  },
+  foundations: {
+    accent: '#0f766e',
+    plate:
+      BOOK_GRID +
+      /* stepped R pipeline: vector -> tibble -> plot */
+      '<rect x="18" y="66" width="38" height="18" rx="3" fill="#0f766e" fill-opacity="0.18" stroke="#0f766e" stroke-width="1.4"/>' +
+      '<line x1="30" y1="66" x2="30" y2="84" stroke="#0f766e" stroke-opacity="0.45" stroke-width="1"/>' +
+      '<line x1="43" y1="66" x2="43" y2="84" stroke="#0f766e" stroke-opacity="0.45" stroke-width="1"/>' +
+      '<path d="M56 75 H 70 V 50 H 74" stroke="#0d281f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<rect x="74" y="38" width="40" height="24" rx="3" fill="#0d281f" fill-opacity="0.10" stroke="#0d281f" stroke-width="1.5"/>' +
+      '<line x1="74" y1="46" x2="114" y2="46" stroke="#0d281f" stroke-width="1.2"/>' +
+      '<line x1="94" y1="46" x2="94" y2="62" stroke="#0d281f" stroke-opacity="0.35" stroke-width="1"/>' +
+      '<path d="M114 50 H 126 V 28 H 130" stroke="#0d281f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<rect x="130" y="16" width="34" height="26" rx="3" fill="#166b48" fill-opacity="0.14" stroke="#166b48" stroke-width="1.5"/>' +
+      '<path d="M136 36 L 144 28 L 151 31 L 159 22" stroke="#0f766e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<circle cx="159" cy="22" r="2.4" fill="#0f766e"/>' +
+      '<line x1="12" y1="92" x2="168" y2="92" stroke="#0d281f" stroke-opacity="0.4" stroke-width="1"/>',
+  },
+  developer: {
+    accent: '#4f46e5',
+    plate:
+      BOOK_GRID +
+      /* architectural curly braces framing modular AST/package nodes */
+      '<path d="M44 18 C 30 18, 34 46, 20 52 C 34 58, 30 86, 44 86" stroke="#0d281f" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<path d="M136 18 C 150 18, 146 46, 160 52 C 146 58, 150 86, 136 86" stroke="#0d281f" stroke-width="2.2" stroke-linecap="round"/>' +
+      /* dependency / AST graph inside braces */
+      '<path d="M90 28 L 68 54 M90 28 L 112 54 M68 54 L 90 76 M112 54 L 90 76" stroke="#4f46e5" stroke-opacity="0.55" stroke-width="1.5"/>' +
+      '<circle cx="90" cy="28" r="5" fill="#4f46e5"/>' +
+      '<circle cx="68" cy="54" r="4.5" fill="#fbf8f1" stroke="#0d281f" stroke-width="1.8"/>' +
+      '<circle cx="112" cy="54" r="4.5" fill="#fbf8f1" stroke="#0d281f" stroke-width="1.8"/>' +
+      '<circle cx="90" cy="76" r="5.5" fill="#166b48"/>' +
+      '<path d="M87.5 76 L 89.3 77.8 L 93 74" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  },
+  mleng: {
+    accent: '#7c3aed',
+    plate:
+      BOOK_GRID +
+      /* 3-layer neural / production inference network */
+      '<g stroke="#7c3aed" stroke-opacity="0.34" stroke-width="1.2">' +
+        '<line x1="34" y1="26" x2="90" y2="20"/><line x1="34" y1="26" x2="90" y2="52"/><line x1="34" y1="26" x2="90" y2="84"/>' +
+        '<line x1="34" y1="52" x2="90" y2="20"/><line x1="34" y1="52" x2="90" y2="52"/><line x1="34" y1="52" x2="90" y2="84"/>' +
+        '<line x1="34" y1="78" x2="90" y2="20"/><line x1="34" y1="78" x2="90" y2="52"/><line x1="34" y1="78" x2="90" y2="84"/>' +
+        '<line x1="90" y1="20" x2="146" y2="38"/><line x1="90" y1="52" x2="146" y2="38"/><line x1="90" y1="84" x2="146" y2="68"/>' +
+        '<line x1="90" y1="52" x2="146" y2="68"/>' +
+      '</g>' +
+      /* highlighted active inference path */
+      '<path d="M34 52 L 90 20 L 146 38" stroke="#7c3aed" stroke-width="2" stroke-linecap="round"/>' +
+      '<g fill="#fbf8f1" stroke="#0d281f" stroke-width="1.8">' +
+        '<circle cx="34" cy="26" r="4.5"/><circle cx="34" cy="52" r="4.8" fill="#7c3aed" stroke="#7c3aed"/><circle cx="34" cy="78" r="4.5"/>' +
+        '<circle cx="90" cy="20" r="5" fill="#7c3aed" stroke="#7c3aed"/><circle cx="90" cy="52" r="4.5"/><circle cx="90" cy="84" r="4.5"/>' +
+        '<circle cx="146" cy="38" r="5.5" fill="#166b48" stroke="#166b48"/><circle cx="146" cy="68" r="4.5"/>' +
+      '</g>',
+  },
+  'product-ds': {
+    accent: '#be123c',
+    plate:
+      BOOK_GRID +
+      /* control vs treatment A/B lift curves */
+      '<path d="M14 86 C 34 86, 46 66, 62 34 C 70 20, 76 20, 84 34 C 98 62, 110 86, 132 86 Z" fill="#0d281f" fill-opacity="0.08"/>' +
+      '<path d="M14 86 C 34 86, 46 66, 62 34 C 70 20, 76 20, 84 34 C 98 62, 110 86, 132 86" stroke="#0d281f" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="3 2.5"/>' +
+      '<path d="M46 86 C 68 86, 82 64, 98 28 C 106 14, 112 14, 120 28 C 134 60, 148 86, 168 86 Z" fill="#be123c" fill-opacity="0.16"/>' +
+      '<path d="M46 86 C 68 86, 82 64, 98 28 C 106 14, 112 14, 120 28 C 134 60, 148 86, 168 86" stroke="#be123c" stroke-width="2" stroke-linecap="round"/>' +
+      /* delta lift arrow between peaks */
+      '<line x1="73" y1="22" x2="109" y2="22" stroke="#166b48" stroke-width="1.6"/>' +
+      '<polyline points="104 18.5 109 22 104 25.5" stroke="#166b48" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<circle cx="73" cy="22" r="2.4" fill="#0d281f"/>' +
+      '<circle cx="109" cy="14" r="2.6" fill="#be123c"/>' +
+      '<line x1="10" y1="86" x2="170" y2="86" stroke="#0d281f" stroke-width="1.2"/>' +
+      /* compact conversion step bar at bottom */
+      '<rect x="26" y="95" width="128" height="5" rx="2.5" fill="#0d281f" fill-opacity="0.12"/>' +
+      '<rect x="26" y="95" width="84" height="5" rx="2.5" fill="#166b48"/>',
+  },
+};
+
+/* Tactile 3D quarter-bound collector hardcover for every track */
+function cover(trackKey, role) {
+  const L = level(trackKey);
+  const spec = BOOK_SPECS[trackKey] || {
+    accent: L.color || '#166b48',
+    plate: BOOK_SPECS.researcher.plate,
+  };
+  const plate =
+    '<svg class="bk-plate" viewBox="0 0 180 112" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+      spec.plate +
     '</svg>';
 
   return '<div class="ov-book3d-stage" aria-hidden="true">' +
-    '<div class="ov-book3d" style="--bk-accent:#c25932">' +
+    '<div class="ov-book3d" style="--bk-accent:' + esc(spec.accent) + '">' +
       '<div class="bk-pages"></div>' +
       '<div class="bk-front">' +
         '<div class="bk-spine">' +
@@ -438,21 +573,6 @@ function coverResearcher3D(role) {
       '</div>' +
     '</div>' +
   '</div>';
-}
-
-/* The cover tile. Drawn rather than an image: each track already carries a
-   colour in roadmap-data.js, so seven covers need no seven assets and cannot
-   fall out of step with the track they belong to. */
-function cover(trackKey, role) {
-  if (trackKey === 'researcher') return coverResearcher3D(role);
-  const L = level(trackKey);
-  const c = L.color || '#1f7a55';
-  return '<div class="ov-cover" style="--cv:' + esc(c) + '" aria-hidden="true">' +
-    '<i class="cv-tab"></i>' +
-    coverArt(trackKey) +
-    '<span class="cv-body"><span class="cv-rule"></span>' +
-    '<span class="cv-name">' + esc(role) + '</span>' +
-    '<span class="cv-foot">r-statistics.co</span></span></div>';
 }
 
 const ICON_ARROW =
@@ -557,6 +677,10 @@ function rail(trackKey, onOverview) {
   const role = meta.role || L.persona || slug;
   const builtSecs = secs.filter((s) => (bySec[s.n] || []).length);
   const totalLessons = builtSecs.reduce((acc, s) => acc + (bySec[s.n] || []).length, 0);
+  const totalFree = builtSecs.reduce((acc, s) => acc + (bySec[s.n] || []).filter((l) => !l.pro).length, 0);
+  const upTitle = (totalLessons && totalFree === totalLessons)
+    ? 'Unlock certificates & Pro tracks'
+    : ('Unlock ' + (totalLessons ? 'all ' + totalLessons + ' lessons' : 'the full track'));
 
   return '<div class="rmx-rail-scroll">\n' +
     '<div class="rmx-key">' +
@@ -564,7 +688,7 @@ function rail(trackKey, onOverview) {
       '<h1>' + esc(role) + '</h1>' +
       (L.cert ? '<span class="rmx-cert">' + esc(L.cert) + '</span>' : '') +
       (totalLessons
-        ? '<div class="rmx-rail-meta"><span>' + builtSecs.length + ' sections &middot; ' + totalLessons + ' lessons</span><span data-rmx-done>0 done</span></div>' +
+        ? '<div class="rmx-rail-meta"><span>' + builtSecs.length + ' courses &middot; ' + totalLessons + ' lessons</span><span data-rmx-done>0 done</span></div>' +
           '<div class="rmx-rail-bar"><i data-rmx-bar style="width:0%"></i></div>'
         : '') +
     '</div>\n' +
@@ -576,7 +700,7 @@ function rail(trackKey, onOverview) {
     '<div class="rmx-rail-upbar"><div class="rmx-rail-upcard">' +
       '<div class="rmx-rail-uptitle">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>' +
-        '<span>Unlock ' + (totalLessons ? 'all ' + totalLessons + ' lessons' : 'the full track') + '</span>' +
+        '<span>' + upTitle + '</span>' +
       '</div>' +
       '<p class="rmx-rail-upsub">All tracks, graded practice &amp; certificate</p>' +
       '<a class="rmx-rail-upcta" href="/pricing.html">Upgrade to Pro &rarr;</a>' +
@@ -672,11 +796,24 @@ function overviewPage(trackKey) {
   const totalLessons = withLessons.reduce((acc, s) => acc + (bySec[s.n] || []).length, 0);
   const totalFree = withLessons.reduce((acc, s) => acc + (bySec[s.n] || []).filter((l) => !l.pro).length, 0);
 
+  const ICON_AWARD =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<circle cx="12" cy="8.5" r="5.5"/><path d="M8.5 13.5L7 22l5-2.8L17 22l-1.5-8.5"/>' +
+    '</svg>';
+
   const metaBits = [];
-  metaBits.push('<span class="ov-stat"><b>' + shown.length + '</b> sections</span>');
+  metaBits.push('<span class="ov-stat"><b>' + shown.length + '</b> ' + (shown.length === 1 ? 'course' : 'courses') + '</span>');
   if (totalLessons) metaBits.push('<span class="ov-stat"><b>' + totalLessons + '</b> interactive lessons</span>');
   if (totalFree) metaBits.push('<span class="ov-stat"><b>' + totalFree + '</b> free to start</span>');
-  if (L.cert) metaBits.push('<span class="ov-stat ov-stat-cert">' + esc(L.cert) + '</span>');
+
+  const certBadge = L.cert
+    ? '<a class="ov-cert-badge" href="#track-cert">' +
+        '<span class="ov-cert-ic">' + ICON_AWARD + '</span>' +
+        '<span>Includes <b>' + esc(L.cert) + '</b> certificate' +
+        (shown.length > 1 ? '<span class="ov-cert-plus"> &middot; + ' + shown.length + ' course certificates</span>' : '') +
+        '</span>' +
+      '</a>'
+    : '';
 
   const heroCtas = open
     ? '<div class="ov-ctas">' +
@@ -686,17 +823,22 @@ function overviewPage(trackKey) {
     : '<div class="ov-ctas"><span class="ov-soon-tag">Curriculum in active production</span></div>';
 
   const jump = shown.map((s) => {
-    const n = (bySec[s.n] || []).length;
-    return '<a class="ov-toc-link" href="#s' + pad2(s.n) + '">' +
-      '<span class="ov-toc-n">' + s.n + '.</span>' +
+    const ls = bySec[s.n] || [];
+    const n = ls.length;
+    const courseId = (ls[0] && ls[0].course) ? ls[0].course : '';
+    return '<a class="ov-toc-link" href="#s' + pad2(s.n) + '"' +
+      (courseId ? ' data-toc-course="' + esc(courseId) + '" data-toc-total="' + n + '"' : '') + '>' +
+      '<span class="ov-toc-n">' + s.n + '</span>' +
       '<span class="ov-toc-t">' + esc(s.title) + '</span>' +
-      (n ? '<span class="ov-toc-c">' + n + '</span>' : '') +
+      '<span class="ov-toc-c">' + (n ? n + (n === 1 ? ' lesson' : ' lessons') : 'planned') + '</span>' +
+      '<span class="ov-toc-ar" aria-hidden="true">&rarr;</span>' +
       '</a>';
   }).join('');
 
   const sections = shown.map((s) => {
     const ls = bySec[s.n] || [];
     const freeN = ls.filter((l) => !l.pro).length;
+    const courseId = (ls[0] && ls[0].course) ? ls[0].course : '';
     const rows = ls.map((l) =>
       '<a class="ov-row ' + (l.pro ? 'is-pro' : 'is-free') + '" ' +
       'href="' + track + '#' + esc(l.slug) + '" ' +
@@ -709,8 +851,17 @@ function overviewPage(trackKey) {
       '<span class="ov-go" aria-hidden="true">' + ICON_ARROW + '</span></a>'
     ).join('');
 
+    const courseCertRow = ls.length
+      ? '<div class="ov-course-cert"' +
+          (courseId ? ' data-cert-course="' + esc(courseId) + '" data-cert-total="' + ls.length + '"' : '') + '>' +
+          '<span class="ov-cc-node" aria-hidden="true">' + ICON_AWARD + '</span>' +
+          '<span class="ov-cc-copy"><b>Course Certificate</b><span class="ov-cc-dot" aria-hidden="true">&middot;</span>' + esc(s.title) + '</span>' +
+          '<span class="ov-cc-status" data-cert-status>Complete ' + ls.length + (ls.length === 1 ? ' lesson' : ' lessons') + '</span>' +
+        '</div>'
+      : '';
+
     const body = ls.length
-      ? '<div class="ov-rows">' + rows + '</div>'
+      ? '<div class="ov-rows">' + rows + courseCertRow + '</div>'
       : '<div class="ov-rows"><div class="ov-planned">' +
         esc((s.items || []).join(' \u00b7 ')) + '</div></div>';
 
@@ -718,7 +869,7 @@ function overviewPage(trackKey) {
       '<div class="ov-spine-col" aria-hidden="true"><span class="ov-step-dot">' + s.n + '</span></div>' +
       '<div class="ov-card">' +
         '<div class="ov-sechead">' +
-          '<span class="t"><b>' + esc(s.title) + '</b>' +
+          '<span class="t"><span class="ov-course-kicker">Course ' + s.n + '</span><b>' + esc(s.title) + '</b>' +
           (s.outcome ? '<em>' + esc(s.outcome) + '</em>' : '') + '</span>' +
           '<span class="ct">' + (ls.length
             ? ls.length + (ls.length === 1 ? ' lesson' : ' lessons') +
@@ -730,13 +881,15 @@ function overviewPage(trackKey) {
   }).join('\n');
 
   const certNode = L.cert
-    ? '<div class="ov-cert-end">' +
-        '<div class="ov-spine-col" aria-hidden="true"><span class="ov-step-dot is-cert">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/></svg>' +
-        '</span></div>' +
+    ? '<div class="ov-cert-end" id="track-cert">' +
+        '<div class="ov-spine-col" aria-hidden="true"><span class="ov-step-dot is-cert">' + ICON_AWARD + '</span></div>' +
         '<div class="ov-cert-card">' +
-          '<b>' + esc(L.cert) + '</b>' +
-          '<span>Complete the interactive lessons and graded assessments to earn your verified credential.</span>' +
+          '<div class="ov-cert-main">' +
+            '<span class="ov-cert-kicker">Track Certification</span>' +
+            '<b>' + esc(L.cert) + '</b>' +
+            '<span>Complete all ' + shown.length + ' courses and pass the graded assessments to earn your verified credential.</span>' +
+          '</div>' +
+          '<a class="ov-cert-cta" href="/pricing.html">Included with Pro &rarr;</a>' +
         '</div>' +
       '</div>'
     : '';
@@ -748,6 +901,7 @@ function overviewPage(trackKey) {
     '<div class="ov-hero">' +
       '<div class="ov-head">' +
         '<h1>' + esc(role) + '</h1>' +
+        certBadge +
         '<p class="ov-desc">' +
           (L.become ? esc(L.become) + ' ' : '') +
           (L.arrive ? '<b>Finish it and ' + esc(lower1(L.arrive)) + '</b>' : '') +
@@ -758,7 +912,10 @@ function overviewPage(trackKey) {
       cover(trackKey, role) +
     '</div>\n' +
     '<div class="ov-toc">' +
-      '<div class="ov-toc-head"><h2>Track roadmap</h2><span>Jump to any section</span></div>' +
+      '<div class="ov-toc-head">' +
+        '<h2>Courses in this track</h2>' +
+        '<span>' + shown.length + ' courses' + (L.cert ? ' &middot; ' + shown.length + ' course certificates' : '') + '</span>' +
+      '</div>' +
       '<div class="ov-toc-grid">' + jump + '</div>' +
     '</div>\n' +
     '<div class="ov-path">\n' +

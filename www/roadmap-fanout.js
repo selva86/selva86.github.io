@@ -330,12 +330,45 @@
       if (doneEl) doneEl.textContent = doneCount + ' done';
       var barEl = $('[data-rmx-bar]');
       if (barEl) barEl.style.width = Math.round((doneCount / Math.max(1, rows.length)) * 100) + '%';
-      /* Mirror completion state onto the connected overview spine nodes too */
+      /* Mirror completion state onto the connected overview spine nodes,
+         course certificate rows, and roadmap course index */
+      var doneByCourse = {};
       $$('a.ov-row[data-slug]').forEach(function (ovRow) {
-        var isDone = !!completed[ovRow.getAttribute('data-slug')];
+        var slug = ovRow.getAttribute('data-slug');
+        var cid = ovRow.getAttribute('data-course') || '';
+        var isDone = !!completed[slug];
         ovRow.classList.toggle('is-done', isDone);
         var nd = ovRow.querySelector('.ov-node');
         if (nd) nd.innerHTML = isDone ? '&#10003;' : '';
+        if (cid && isDone) doneByCourse[cid] = (doneByCourse[cid] || 0) + 1;
+      });
+      $$('.ov-course-cert[data-cert-course]').forEach(function (cc) {
+        var cid = cc.getAttribute('data-cert-course');
+        var tot = parseInt(cc.getAttribute('data-cert-total') || '0', 10) || 0;
+        var dn = doneByCourse[cid] || 0;
+        var earned = tot > 0 && dn >= tot;
+        cc.classList.toggle('is-earned', earned);
+        var st = cc.querySelector('[data-cert-status]');
+        if (st) {
+          if (earned) st.textContent = 'Earned';
+          else if (dn > 0) st.textContent = dn + ' of ' + tot + ' done';
+        }
+      });
+      $$('.ov-toc-link[data-toc-course]').forEach(function (tl) {
+        var cid = tl.getAttribute('data-toc-course');
+        var tot = parseInt(tl.getAttribute('data-toc-total') || '0', 10) || 0;
+        var dn = doneByCourse[cid] || 0;
+        var earned = tot > 0 && dn >= tot;
+        tl.classList.toggle('is-done', earned);
+        var num = tl.querySelector('.ov-toc-n');
+        if (num) {
+          if (earned) {
+            if (!num.getAttribute('data-orig-n')) num.setAttribute('data-orig-n', num.textContent || '');
+            num.innerHTML = '&#10003;';
+          } else if (num.getAttribute('data-orig-n')) {
+            num.textContent = num.getAttribute('data-orig-n');
+          }
+        }
       });
     } catch (e) {}
   }
