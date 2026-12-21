@@ -342,6 +342,24 @@
         if (nd) nd.innerHTML = isDone ? '&#10003;' : '';
         if (cid && isDone) doneByCourse[cid] = (doneByCourse[cid] || 0) + 1;
       });
+      $$('.ov-sec[data-sec-course]').forEach(function (sec) {
+        var cid = sec.getAttribute('data-sec-course');
+        var tot = parseInt(sec.getAttribute('data-sec-total') || '0', 10) || 0;
+        var dn = doneByCourse[cid] || 0;
+        var earned = tot > 0 && dn >= tot;
+        sec.classList.toggle('is-done', earned);
+        var bar = sec.querySelector('[data-sec-bar]');
+        if (bar) bar.style.width = (tot > 0 ? Math.round((dn / tot) * 100) : 0) + '%';
+        var dot = sec.querySelector('.ov-step-dot');
+        if (dot) {
+          if (earned) {
+            if (!dot.getAttribute('data-orig-n')) dot.setAttribute('data-orig-n', dot.textContent || '');
+            dot.innerHTML = '&#10003;';
+          } else if (dot.getAttribute('data-orig-n')) {
+            dot.textContent = dot.getAttribute('data-orig-n');
+          }
+        }
+      });
       $$('.ov-course-cert[data-cert-course]').forEach(function (cc) {
         var cid = cc.getAttribute('data-cert-course');
         var tot = parseInt(cc.getAttribute('data-cert-total') || '0', 10) || 0;

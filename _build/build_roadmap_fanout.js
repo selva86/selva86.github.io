@@ -889,16 +889,20 @@ function overviewPage(trackKey) {
       : '<div class="ov-rows"><div class="ov-planned">' +
         esc((s.items || []).join(' \u00b7 ')) + '</div></div>';
 
-    return '<section class="ov-sec" id="s' + pad2(s.n) + '">' +
+    return '<section class="ov-sec" id="s' + pad2(s.n) + '"' +
+      (courseId ? ' data-sec-course="' + esc(courseId) + '" data-sec-total="' + ls.length + '"' : '') + '>' +
       '<div class="ov-spine-col" aria-hidden="true"><span class="ov-step-dot">' + s.n + '</span></div>' +
       '<div class="ov-card">' +
         '<div class="ov-sechead">' +
           '<span class="t"><b>' + esc(s.title) + '</b>' +
           (s.outcome ? '<em>' + esc(s.outcome) + '</em>' : '') + '</span>' +
-          '<span class="ct">' + (ls.length
-            ? ls.length + (ls.length === 1 ? ' lesson' : ' lessons') +
-              (freeN ? '<span class="ct-free"> &middot; ' + freeN + ' free</span>' : '')
-            : 'In the plan') + '</span>' +
+          '<span class="ov-sechead-r">' +
+            '<span class="ct">' + (ls.length
+              ? ls.length + (ls.length === 1 ? ' lesson' : ' lessons') +
+                (freeN ? '<span class="ct-free"> &middot; ' + freeN + ' free</span>' : '')
+              : 'In the plan') + '</span>' +
+            (ls.length ? '<span class="ov-sec-prog" aria-hidden="true"><i data-sec-bar style="width:0%"></i></span>' : '') +
+          '</span>' +
         '</div>' +
         body +
       '</div></section>';
