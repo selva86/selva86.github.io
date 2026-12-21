@@ -825,11 +825,12 @@ function overviewPage(trackKey) {
   ];
 
   const certBadge = L.cert
-    ? '<a class="ov-cert-badge" href="#track-cert">' +
+    ? '<a class="ov-cert-strip" href="#track-cert">' +
         '<span class="ov-cert-ic">' + ICON_AWARD + '</span>' +
-        '<span>Includes <b>' + esc(L.cert) + '</b> certificate' +
-        (shown.length > 1 ? '<span class="ov-cert-plus"> &middot; + ' + shown.length + ' course certificates</span>' : '') +
+        '<span class="ov-cert-tx"><b>' + esc(L.cert) + '</b> credential included' +
+        (shown.length > 1 ? '<span class="ov-cert-plus"> &middot; plus ' + shown.length + ' course certificates</span>' : '') +
         '</span>' +
+        '<span class="ov-cert-ar" aria-hidden="true">&rarr;</span>' +
       '</a>'
     : '';
 
@@ -869,7 +870,7 @@ function overviewPage(trackKey) {
       '<span class="t">' + esc(l.title) + '</span>' +
       (l.pro
         ? '<span class="ov-lock-end" title="Pro lesson" aria-label="Pro lesson">' + ICON_PADLOCK + '</span>'
-        : '<span class="ov-free-pill">Free</span>') +
+        : '<span class="ov-free-tag">Free</span>') +
       '<span class="ov-go" aria-hidden="true">' + ICON_ARROW + '</span></a>'
     ).join('');
 
@@ -891,7 +892,7 @@ function overviewPage(trackKey) {
       '<div class="ov-spine-col" aria-hidden="true"><span class="ov-step-dot">' + s.n + '</span></div>' +
       '<div class="ov-card">' +
         '<div class="ov-sechead">' +
-          '<span class="t"><span class="ov-course-kicker">Course ' + s.n + '</span><b>' + esc(s.title) + '</b>' +
+          '<span class="t"><b>' + esc(s.title) + '</b>' +
           (s.outcome ? '<em>' + esc(s.outcome) + '</em>' : '') + '</span>' +
           '<span class="ct">' + (ls.length
             ? ls.length + (ls.length === 1 ? ' lesson' : ' lessons') +
@@ -907,9 +908,8 @@ function overviewPage(trackKey) {
         '<div class="ov-spine-col" aria-hidden="true"><span class="ov-step-dot is-cert">' + ICON_AWARD + '</span></div>' +
         '<div class="ov-cert-card">' +
           '<div class="ov-cert-main">' +
-            '<span class="ov-cert-kicker">Track Certification</span>' +
             '<b>' + esc(L.cert) + '</b>' +
-            '<span>Complete all ' + shown.length + ' courses and pass the graded assessments to earn your verified credential.</span>' +
+            '<span>Complete all ' + shown.length + ' courses and pass the graded assessments to earn your verified track certification.</span>' +
           '</div>' +
           '<a class="ov-cert-cta" href="/pricing.html">Included with Pro &rarr;</a>' +
         '</div>' +

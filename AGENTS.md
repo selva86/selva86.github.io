@@ -78,12 +78,18 @@ added to a content source, a merge conflict marker, and a staged `.env`.
 Each refusal prints the override to use when the hook is wrong. Do not reach
 for `--no-verify`.
 
-## 3. Writing
+## 3. Writing and UI design
 
 - **No em-dashes anywhere.** Comma, colon, or a new sentence. ENFORCED.
 - **Never write "WebR"** in anything a reader sees. Say "interactive R" or
   "run the code in the page". ENFORCED in `lessons/*.md` and `posts/*.md`.
-- No emoji, no eyebrow labels, no stat-triplet marketing copy.
+- **No eyebrow text ever, anywhere on the site.** Never place micro-labels,
+  uppercase kickers, or category eyebrows above headings, cards, or modals.
+- **No pills design ever, anywhere on the site.** Never use rounded capsule
+  pills (`border-radius: 999px`) for tags, badges, statuses, or metadata
+  strips. Use crisp architectural accents, clean inline typography, or sharp
+  rectangular frames instead.
+- No emoji, no stat-triplet marketing copy.
 - Do not publish a testimonial, a price or a deadline that you cannot trace
   to a source in this repo.
 
