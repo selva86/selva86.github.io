@@ -3,6 +3,32 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+  /* Move ?email= out of the URL before any third party can read it.
+
+     The XP-save strip in www/lesson-mode.js forwards an anonymous learner's
+     address as ?email=, and this page loads GA4 and the Cloudflare Insights
+     beacon. GA4's automatic page_view reports page_location as the entire
+     URL, query string included, so leaving the address in the bar hands it
+     to Google. This block runs while the head is still parsing, before
+     either of those scripts is fetched, so what they report is a URL with no
+     address in it.
+
+     The value travels on in sessionStorage instead: same origin, sent
+     nowhere, read once and dropped below, and still validated at the point
+     of use. Wrapped in try/catch so a browser with storage blocked signs in
+     exactly as before. */
+  (function () {
+    try {
+      if (window.location.search.indexOf('email=') === -1) return;
+      var u = new URL(window.location.href);
+      var e = u.searchParams.get('email');
+      if (e) { try { sessionStorage.setItem('rsc-prefill-email', e); } catch (_) {} }
+      u.searchParams.delete('email');
+      window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+    } catch (_) {}
+  })();
+  </script>
   <title>Sign in &middot; r-statistics.co</title>
   <meta name="description" content="Sign in to your r-statistics.co account.">
   <meta name="robots" content="noindex, nofollow">
@@ -399,7 +425,13 @@ async function mintEdgeSessionAndRedirect(session, targetUrl) {
 
   // Surface session-revocation outcomes from /account.
   const params = new URLSearchParams(window.location.search);
-  const prefillEmail = (params.get('email') || '').trim();
+  // Handed over by the head-of-document scrub above, never read from the URL,
+  // so the address is not in location.search when GA4 reports page_location.
+  let prefillEmail = '';
+  try {
+    prefillEmail = (sessionStorage.getItem('rsc-prefill-email') || '').trim();
+    if (prefillEmail) sessionStorage.removeItem('rsc-prefill-email');
+  } catch (_) {}
   if (prefillEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(prefillEmail)) {
     const emailInput = document.getElementById('email');
     if (emailInput) {
