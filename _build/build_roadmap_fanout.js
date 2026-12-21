@@ -801,10 +801,28 @@ function overviewPage(trackKey) {
       '<circle cx="12" cy="8.5" r="5.5"/><path d="M8.5 13.5L7 22l5-2.8L17 22l-1.5-8.5"/>' +
     '</svg>';
 
-  const metaBits = [];
-  metaBits.push('<span class="ov-stat"><b>' + shown.length + '</b> ' + (shown.length === 1 ? 'course' : 'courses') + '</span>');
-  if (totalLessons) metaBits.push('<span class="ov-stat"><b>' + totalLessons + '</b> interactive lessons</span>');
-  if (totalFree) metaBits.push('<span class="ov-stat"><b>' + totalFree + '</b> free to start</span>');
+  const ICON_LAYERS =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>' +
+    '</svg>';
+  const ICON_TERM =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>' +
+    '</svg>';
+  const ICON_SHIELD =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/>' +
+    '</svg>';
+
+  const scopeCopy = totalLessons
+    ? '<b>' + shown.length + ' ' + (shown.length === 1 ? 'course' : 'courses') + '</b> &middot; ' + totalLessons + ' hands-on lessons'
+    : '<b>' + shown.length + ' courses</b> in curriculum';
+
+  const metaBits = [
+    '<span class="ov-proof">' + ICON_LAYERS + '<span>' + scopeCopy + '</span></span>',
+    '<span class="ov-proof">' + ICON_TERM + '<span><b>Live R</b> in browser, zero setup</span></span>',
+    '<span class="ov-proof">' + ICON_SHIELD + '<span><b>Graded</b> code checks &amp; exams</span></span>',
+  ];
 
   const certBadge = L.cert
     ? '<a class="ov-cert-badge" href="#track-cert">' +
@@ -906,7 +924,7 @@ function overviewPage(trackKey) {
           (L.become ? esc(L.become) + ' ' : '') +
           (L.arrive ? '<b>Finish it and ' + esc(lower1(L.arrive)) + '</b>' : '') +
         '</p>' +
-        '<div class="ov-meta-row">' + metaBits.join('<span class="ov-sep" aria-hidden="true"></span>') + '</div>' +
+        '<div class="ov-meta-row">' + metaBits.join('') + '</div>' +
         heroCtas +
       '</div>' +
       cover(trackKey, role) +
