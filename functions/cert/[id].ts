@@ -13,7 +13,7 @@
 
 import type { Env, RequestData } from "../_middleware";
 import { getCertificateByPublicId } from "../_lib/db";
-import { getTrack, getIssuer, isValidPublicId } from "../_lib/tracks";
+import { getCredential, getIssuer, isValidPublicId } from "../_lib/tracks";
 import { CERT_CSS, CERT_FIT_JS, CERT_FONTS_HREF, certMeta, fmtCertDate, renderCertificateHtml } from "../_lib/cert-design";
 
 function escapeHtml(s: string): string {
@@ -68,7 +68,9 @@ export const onRequestGet: PagesFunction<Env, "id", RequestData> = async (contex
   const cert = await getCertificateByPublicId(context.env.DB, publicId);
   if (!cert || cert.status !== "active") return htmlResponse(notFoundHtml(), 404);
 
-  const track = getTrack(cert.track);
+  // Either tier. A course certificate is stored as track = "course:<course_id>",
+  // so getTrack() alone would 404 every one of them.
+  const track = getCredential(cert.track);
   const issuer = getIssuer();
   if (!track) return htmlResponse(notFoundHtml(), 404);
 
@@ -120,6 +122,8 @@ export const onRequestGet: PagesFunction<Env, "id", RequestData> = async (contex
     issuedAt: cert.issued_at,
     score: cert.score ?? null,
     credId: cert.public_id || "",
+    kind: track.kind || "track",
+    parentTrackName: track.parent_track_name,
   });
 
   const skillChips = skills.map(s => {

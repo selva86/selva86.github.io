@@ -5,7 +5,7 @@
 import type { Env, RequestData } from "../../_middleware";
 import { ensureProfileColumns } from "../../_lib/profile";
 import { certMeta, renderCertificateSvg } from "../../_lib/cert-design";
-import { getTrack } from "../../_lib/tracks";
+import { getCredential } from "../../_lib/tracks";
 import type { User } from "../../_lib/db";
 
 export const onRequestGet: PagesFunction<Env, "handle", RequestData> = async (context) => {
@@ -29,7 +29,11 @@ export const onRequestGet: PagesFunction<Env, "handle", RequestData> = async (co
   if (!cert) return notFound;
 
   const trackName = cert.track_name || "r-statistics.co certificate";
-  const meta = certMeta(cert.track, trackName, getTrack(cert.track));
+  // getCredential, not getTrack: a course certificate resolved by getTrack
+  // returns null, and certMeta then guesses a seal code from the title instead
+  // of using the parent track's real one (RS, DA, DS...).
+  const cred = getCredential(cert.track);
+  const meta = certMeta(cert.track, trackName, cred);
   const svg = renderCertificateSvg({
     holder: cert.recipient_name || u.display_name || "R learner",
     title: trackName,
@@ -38,6 +42,8 @@ export const onRequestGet: PagesFunction<Env, "handle", RequestData> = async (co
     issuedAt: cert.issued_at,
     score: cert.score,
     credId: cert.public_id,
+    kind: cred?.kind || "track",
+    parentTrackName: cred?.parent_track_name,
   });
   return new Response(svg, {
     status: 200,

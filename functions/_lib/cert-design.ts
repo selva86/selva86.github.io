@@ -30,6 +30,11 @@ export interface CertData {
   issuedAt: number;      // unix seconds
   score: number | null;  // percent, or null when the record has none
   credId: string;
+  // ---- two-tier. Both optional, and both absent means the flagship Track
+  // Certification, whose markup is byte-for-byte what it was before the course
+  // tier existed. Only a credential that sets kind "course" renders differently.
+  kind?: "track" | "course";
+  parentTrackName?: string;  // e.g. "Applied Statistician", shown under the label
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -90,14 +95,30 @@ export const CERT_CSS = `
 .rsc-dv{font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-weight:700;font-size:26px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .rsc-v{margin-top:20px;font-size:20px;color:#59605C}
 .rsc-v b{color:#1F6B4A;font-weight:600}
+
+/* ---- Course Certificate variant. The flagship keeps the gold rule and the
+   gold-on-forest seal; a course swaps the single widest gold element, the 6px
+   rule, for brand emerald and adds one plain line naming its parent track. The
+   seal, the forest panel and the whole right-hand page are untouched, so the
+   two read as one family with a clear rank between them. No capsule shapes and
+   no uppercase kicker beyond the label the flagship already carries
+   (AGENTS.md section 3). */
+.rsc.is-course .rsc-r{border-left-color:#1F6B4A}
+.rsc-k3{font-size:18px;color:#8FC7A8;letter-spacing:.01em}
 `;
 
 export function renderCertificateHtml(d: CertData): string {
   const year = new Date(d.issuedAt * 1000).getUTCFullYear();
   const hasScore = d.score != null && isFinite(d.score);
-  return `<div class="rsc-frame"><div class="rsc" role="img" aria-label="${esc(`${d.title} certificate awarded to ${d.holder}`)}">` +
+  const isCourse = d.kind === "course";
+  // The flagship branch below must stay exactly as it was: same class list,
+  // same label, same child order. A course adds one class and one line.
+  const label = isCourse ? "Course Certificate" : "Professional Certificate";
+  const parentLine = isCourse && d.parentTrackName
+    ? `<span class="rsc-k3">${esc(d.parentTrackName)} Track</span>` : "";
+  return `<div class="rsc-frame"><div class="rsc${isCourse ? " is-course" : ""}" role="img" aria-label="${esc(`${d.title} ${isCourse ? "course certificate" : "certificate"} awarded to ${d.holder}`)}">` +
     `<div class="rsc-l">${sealSvg(d.code, year, "", 290)}` +
-    `<div class="rsc-lt"><span class="rsc-k1">Professional Certificate</span><span class="rsc-k2">Code-graded · verifiable</span></div></div>` +
+    `<div class="rsc-lt"><span class="rsc-k1">${esc(label)}</span>${parentLine}<span class="rsc-k2">Code-graded · verifiable</span></div></div>` +
     `<div class="rsc-r">` +
     `<div class="rsc-hd"><b>r-statistics.co</b><span>Certification Authority</span></div>` +
     `<div class="rsc-b"><span class="rsc-this">This certifies that</span>` +
@@ -181,9 +202,9 @@ export function renderCertificateSvg(d: CertData): string {
     `<clipPath id="lp"><rect width="380" height="800"/></clipPath>` +
     `<rect width="380" height="800" fill="#0F3F2A"/><g clip-path="url(#lp)">${rings.join("")}</g>` +
     `<g transform="translate(45 199) scale(1.8125)">${sealSvg(d.code, year, "S", 160).replace(/^<svg[^>]*>|<\/svg>$/g, "")}</g>` +
-    `<text text-anchor="middle" ${J} font-size="17" font-weight="700" letter-spacing="3.4" fill="#D9BE7C"><tspan x="190" y="540">PROFESSIONAL</tspan><tspan x="190" y="562">CERTIFICATE</tspan></text>` +
+    `<text text-anchor="middle" ${J} font-size="17" font-weight="700" letter-spacing="3.4" fill="#D9BE7C"><tspan x="190" y="540">${d.kind === "course" ? "COURSE" : "PROFESSIONAL"}</tspan><tspan x="190" y="562">CERTIFICATE</tspan></text>` +
     `<text x="190" y="595" text-anchor="middle" ${S} font-size="19" fill="#BFE3CF">Code-graded · verifiable</text>` +
-    `<rect x="380" width="6" height="800" fill="#C9A85E"/>` +
+    `<rect x="380" width="6" height="800" fill="${d.kind === "course" ? "#1F6B4A" : "#C9A85E"}"/>` +
     `<text x="${X}" y="93" ${J} font-size="30" font-weight="800" fill="#0F3F2A">r-statistics.co</text>` +
     `<text x="${X + MAXW}" y="93" text-anchor="end" ${S} font-size="20" fill="#59605C">Certification Authority</text>` +
     `<text x="${X}" y="${(top + 31).toFixed(1)}" ${C} font-style="italic" font-weight="500" font-size="34" fill="#59605C">This certifies that</text>` +

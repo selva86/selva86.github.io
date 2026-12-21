@@ -14,7 +14,7 @@ import type { Env, RequestData } from "../../../_middleware";
 import { json, jsonError } from "../../../_lib/errors";
 import { getCertificateByPublicId } from "../../../_lib/db";
 import {
-  getTrack, getIssuer, isValidPublicId,
+  getCredential, getIssuer, isValidPublicId,
 } from "../../../_lib/tracks";
 
 interface OBSkill {
@@ -34,7 +34,8 @@ export const onRequestGet: PagesFunction<Env, "id", RequestData> = async (contex
   }
 
   const issuer = getIssuer();
-  const track = getTrack(cert.track);
+  // Open Badges for both tiers; a course credential is keyed "course:<id>".
+  const track = getCredential(cert.track);
   const origin = new URL(context.request.url).origin;
   const verifyUrl = `${origin}/cert/${cert.public_id}`;
   const issuedAtIso = new Date(cert.issued_at * 1000).toISOString();
@@ -92,12 +93,17 @@ export const onRequestGet: PagesFunction<Env, "id", RequestData> = async (contex
         id: `${issuer.url}/certifications#${cert.track}`,
         type: ["Achievement"],
         name: cert.track_name,
-        description: track?.description || "",
+        description: track?.description
+          || (track?.kind === "course" && track?.parent_track_name
+              ? `A course credential from the ${track.parent_track_name} track on r-statistics.co.`
+              : ""),
         criteria: {
+          // "track" would read wrongly on a course credential, which measures
+          // one course rather than a whole track.
           narrative:
             `Recipient solved at least ${Math.ceil((track?.threshold || 0.8) * 100)}% of ` +
             `the exercises across the curated set of hubs that define the ` +
-            `${cert.track_name} track on r-statistics.co.`,
+            `${cert.track_name} ${track?.kind === "course" ? "course" : "track"} on r-statistics.co.`,
         },
         ...(skills.length ? {
           tag: skills.map(s => s.name),

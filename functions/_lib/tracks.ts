@@ -5,7 +5,9 @@
 // (derived). Bundled into the function — no runtime fetch.
 //
 // The runtime exposes:
-//   - getAllTracks() / getTrack(id)         : manifest access
+//   - getAllTracks() / getTrack(id)         : flagship track manifest access
+//   - getAllCourseCerts() / getCourseCert(id): per-course credential access
+//   - getCredential(id)                     : either tier, by id
 //   - computeEligibility(solvedSet, track)  : pure progress calculation
 //   - generatePublicId()                    : RST-YYYY-XXXXXX format
 //   - getIssuer()                           : issuer metadata for Open Badges
@@ -32,6 +34,14 @@ export interface TrackHub {
 }
 
 export interface Track {
+  // ---- two-tier fields. Absent on a flagship Track Certification, which is
+  // why they are all optional: `kind` undefined means "track". A Course
+  // Certificate carries kind "course" and is keyed "course:<course_id>".
+  kind?: "track" | "course";
+  course_id?: string;        // the courses.json course_id, course tier only
+  section?: number;          // roadmap section the course sits in
+  parent_track_id?: string;  // the flagship track this course rolls up to
+  parent_track_name?: string;// that track as the roadmap shows it, e.g. "Applied Statistician"
   free?: boolean;          // mintable without Pro (flag:free-foundations-cert)
   open?: boolean;          // claimable now; false while the track is still being published
   roadmap_track?: string;  // roadmap key the track maps to (foundations, analyst, ds, ts, researcher, developer)
@@ -69,6 +79,11 @@ interface ManifestShape {
   threshold_default: number;
   xp_award: number;
   tracks: Track[];
+  // Sibling array, not folded into tracks[]: getAllTracks() has callers that
+  // render one card per row, and handing them ~83 extra rows would break every
+  // one of them. Optional so a deploy carrying an older tracks.json still boots.
+  courses?: Track[];
+  course_xp_award?: number;
 }
 
 const manifest = tracksJson as ManifestShape;
@@ -79,6 +94,31 @@ export function getAllTracks(): Track[] {
 
 export function getTrack(trackId: string): Track | null {
   return manifest.tracks.find(t => t.id === trackId) || null;
+}
+
+// Course Certificates. Separate accessors so nothing that wants the 7 flagship
+// tracks can pick these up by accident.
+export function getAllCourseCerts(): Track[] {
+  return manifest.courses || [];
+}
+
+export function getCourseCert(id: string): Track | null {
+  return (manifest.courses || []).find(c => c.id === id) || null;
+}
+
+// Either tier, by id. This is what every certificate-reading surface should
+// call: /api/cert/mint, /cert/<id>, the Open Badges endpoint and the profile
+// share card all take an id out of the database and cannot know which tier it
+// came from. getTrack() is checked first so a flagship id can never be
+// shadowed, and the "course:" prefix keeps the two id spaces disjoint anyway.
+export function getCredential(id: string): Track | null {
+  return getTrack(id) || getCourseCert(id);
+}
+
+// True for a credential minted from the course tier. Reads the field rather
+// than the id prefix so a row is judged by what the manifest says it is.
+export function isCourseCert(cred: Track | null | undefined): boolean {
+  return !!cred && cred.kind === "course";
 }
 
 export function getIssuer(): Issuer {

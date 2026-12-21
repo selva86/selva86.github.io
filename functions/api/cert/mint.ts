@@ -1,7 +1,15 @@
 // POST /api/cert/mint
 //
-// Mints a certificate for an eligible track. Idempotent: a second call for
+// Mints a certificate for an eligible credential. Idempotent: a second call for
 // the same (user, track) returns the existing public_id with newly_minted=false.
+//
+// Two tiers, one code path. `track_id` is either a flagship track id
+// ("researcher") or a Course Certificate id ("course:res-probability"), and
+// getCredential() resolves both. Everything after that is shared: the same
+// certAccess() / claimBlock() gate, the same progress maths, the same
+// idempotent mintCertificate(), the same XP ledger and the same email. The
+// only per-tier difference is xp_award (200 vs 50) and which social image the
+// email points at.
 //
 // Body: { track_id: string }
 // Response: {
@@ -10,7 +18,7 @@
 //
 // Gates (in order):
 //   1. Auth (Bearer JWT)
-//   2. Track exists in the manifest
+//   2. The credential exists in the manifest (track or course tier)
 //   3. Track is open and the user's plan covers it (_lib/cert-access.ts):
 //      free track (New to R) for anyone; otherwise a paid plan whose scope
 //      covers the track. There is no free-for-all switch any more.
@@ -25,7 +33,7 @@ import { json, err401, jsonError } from "../../_lib/errors";
 import { getSolvedByHub, mintCertificate, getStats } from "../../_lib/db";
 import { certAccess, claimBlock } from "../../_lib/cert-access";
 import {
-  getTrack, computeTrackProgress, generatePublicId, getIssuer,
+  getCredential, isCourseCert, computeTrackProgress, generatePublicId, getIssuer,
 } from "../../_lib/tracks";
 import { sendCertificateEmail } from "../../_lib/email";
 
@@ -50,8 +58,12 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (con
   const trackId = typeof body.track_id === "string" ? body.track_id : "";
   if (!trackId) return jsonError(400, "bad_body", "track_id required");
 
-  const track = getTrack(trackId);
-  if (!track) return jsonError(400, "unknown_track", "Unknown track");
+  // Resolves a flagship track id or a "course:<course_id>" id. claimBlock()
+  // below reads only open/free/roadmap_track, which a course row carries too,
+  // so the paywall check needs no tier-specific branch: a course certificate
+  // inherits its parent track's scope automatically.
+  const track = getCredential(trackId);
+  if (!track) return jsonError(400, "unknown_track", "Unknown credential");
 
   // An existing certificate is always handed back (mintCertificate is
   // idempotent), even if the plan has lapsed or new lessons have since raised
@@ -126,7 +138,12 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (con
             trackName: cert.track_name || track.name,
             verifyUrl,
             publicId: cert.public_id as string,
-            imageUrl: `${origin}/screenshots/og-cert-${track.id}.png?v=3`,
+            // Scripts/gen_cert_og.mjs renders one image per flagship track, so a
+            // course certificate borrows its parent track's image. Without this
+            // the email would hotlink og-cert-course:res-probability.png and 404.
+            imageUrl: `${origin}/screenshots/og-cert-${
+              isCourseCert(track) ? (track.parent_track_id || track.roadmap_track) : track.id
+            }.png?v=3`,
           });
           if (result.ok) {
             await context.env.DB
@@ -148,6 +165,8 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (con
     recipient_name: cert.recipient_name,
     track_name: cert.track_name,
     issuer: getIssuer().name,
+    kind: track.kind || "track",
+    parent_track_name: track.parent_track_name || null,
     newly_minted,
     xp_awarded_now: newly_minted ? track.xp_award : 0,
     total_xp: stats.total_xp,
