@@ -35,8 +35,10 @@
   }
   document.body.classList.add(hasLocalSupabaseToken() ? 'state-pro' : 'state-anon');
 
-  const ME_TIMEOUT_MS = 3000;
+  const ME_TIMEOUT_MS = 5000;
   let cachedAccessToken = null;
+  let lastMe = null;
+  let hydratedOnce = false;
   let cssInjected = false;
 
   // ===== Standardized avatar + dropdown HTML =====
@@ -182,7 +184,7 @@
     try {
       const headers = { 'Accept': 'application/json' };
       if (token) headers['Authorization'] = 'Bearer ' + token;
-      const resp = await fetch('/api/me', { headers, signal: controller.signal });
+      const resp = await fetch('/api/me', { headers, credentials: 'same-origin', signal: controller.signal });
       if (!resp.ok) return null;
       return await resp.json();
     } catch (_) {
@@ -477,6 +479,8 @@
     // case fillAuthUser replaced the dropdown contents with a fresh tree.
     rewriteSigninLinks();
     if (stats) paintStats(stats);
+    lastMe = me;
+    hydratedOnce = true;
     document.dispatchEvent(new CustomEvent('auth-hydrated', { detail: { me, token } }));
   }
 
@@ -488,6 +492,8 @@
 
   window.__auth = {
     getAccessToken: () => cachedAccessToken,
+    getLastMe: () => lastMe,
+    isHydrated: () => hydratedOnce,
     rehydrate: hydrate,
     signOut: signOut,
   };

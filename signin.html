@@ -291,7 +291,65 @@ function showMsg(kind, text) {
   m.classList.remove('hidden');
 }
 
+// Parse any Supabase auth error in the URL hash BEFORE createClient() runs.
+// When a user clicks an already-used or expired magic link, Supabase redirects
+// to /signin.html?next=...#error=access_denied&error_code=otp_expired&...
+// Leaving that error hash in location.hash makes detectSessionInUrl fail
+// getSession() even if the user ALREADY has a valid session in localStorage.
+function consumeHashError() {
+  try {
+    const raw = (window.location.hash || '').replace(/^#/, '');
+    if (!raw || raw.indexOf('error=') === -1) return null;
+    const hp = new URLSearchParams(raw);
+    const err = hp.get('error');
+    const code = hp.get('error_code') || '';
+    const desc = hp.get('error_description') || '';
+    if (!err) return null;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    return { error: err, code, description: desc };
+  } catch (_) {
+    return null;
+  }
+}
+
+// Mint the httpOnly `rsc-id` edge identity cookie via /api/me BEFORE leaving
+// signin.html so the very next navigation to a Pro lesson arrives authenticated
+// at the Cloudflare edge (serving the full unstripped lesson with zero lock
+// modal flash and zero reload). Bounded at 4s so a network blip never traps.
+async function mintEdgeSessionAndRedirect(session, targetUrl) {
+  postSignupContextNow(session);
+  if (session && session.access_token) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const resp = await fetch('/api/me', {
+        headers: { 'Authorization': 'Bearer ' + session.access_token, 'Accept': 'application/json' },
+        credentials: 'same-origin',
+        signal: ctrl.signal,
+      });
+      if (resp.ok) {
+        const me = await resp.json().catch(() => null);
+        if (me && (me.pro || (me.pass && me.pass.active))) {
+          try { sessionStorage.setItem('rsc-pro-hint', '1'); } catch (_) {}
+        }
+        try {
+          for (let k = sessionStorage.length - 1; k >= 0; k--) {
+            const key = sessionStorage.key(k);
+            if (key && key.indexOf('rsc-lm-reload:') === 0) sessionStorage.removeItem(key);
+          }
+        } catch (_) {}
+      }
+    } catch (_) {
+      // Non-blocking: lesson-mode.js still retries hydration if /api/me timed out.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  window.location.replace(targetUrl);
+}
+
 (async function init() {
+  const hashErr = consumeHashError();
   // Fetch the public Supabase config from our edge endpoint so we don't
   // hardcode the URL/anon-key in HTML (avoids manual-paste drift).
   let cfg;
@@ -319,17 +377,25 @@ function showMsg(kind, text) {
     },
   });
 
-  // Already signed in? Skip the form.
+  // Already signed in (either from a fresh #access_token hash OR an existing
+  // session in localStorage after clicking an already-used magic link)?
+  // Mint the httpOnly edge cookie first, then forward straight to the target.
   const { data: { session } } = await supa.auth.getSession();
   if (session) {
-    postSignupContextNow(session);
-    window.location.replace(REDIRECT_AFTER_AUTH);
+    await mintEdgeSessionAndRedirect(session, REDIRECT_AFTER_AUTH);
     return;
   }
 
   // Reveal the UI.
   document.getElementById('booting').classList.add('hidden');
   document.getElementById('ui').classList.remove('hidden');
+
+  if (hashErr) {
+    const isExpired = hashErr.code === 'otp_expired' || /expired|invalid/i.test(hashErr.description || '');
+    showMsg('info', isExpired
+      ? 'This sign-in link has already been used or expired. Enter your email below for a fresh link.'
+      : (hashErr.description || 'Could not complete sign-in from that link. Please try again below.'));
+  }
 
   // Surface session-revocation outcomes from /account.
   const params = new URLSearchParams(window.location.search);
@@ -399,11 +465,12 @@ function showMsg(kind, text) {
         getSupabase: () => Promise.resolve(supa),
         onBeforeSignIn: () => { if (wantsNewsletter()) recordOptinSignal(); },
         onSuccess: async () => {
+          let s2 = null;
           try {
-            const { data: { session: s2 } } = await supa.auth.getSession();
-            postSignupContextNow(s2);
+            const { data } = await supa.auth.getSession();
+            s2 = data && data.session;
           } catch (e) {}
-          window.location.replace(REDIRECT_AFTER_AUTH);
+          await mintEdgeSessionAndRedirect(s2, REDIRECT_AFTER_AUTH);
         },
         onError: (m) => showMsg('error', m),
       }).then(ok => {

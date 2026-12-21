@@ -279,6 +279,21 @@
       });
   }
 
+  // Ensure the httpOnly `rsc-id` edge cookie is minted before forwarding to any
+  // Pro lesson (covers sign-in paths like Google One-Tap in signin-modal.js that
+  // land here directly without passing through signin.html). Runs in parallel
+  // with email-optin check and never blocks failure paths.
+  var edgeCookieReady = fetch('/api/me', {
+    headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json' },
+    credentials: 'same-origin'
+  }).then(function(r){
+    return r.ok ? r.json().catch(function(){ return null; }) : null;
+  }).then(function(me){
+    if (me && (me.pro || (me.pass && me.pass.active))) {
+      try { sessionStorage.setItem('rsc-pro-hint', '1'); } catch (e) {}
+    }
+  }).catch(function(){});
+
   fetch('/api/me/email-optin?claim=1', { headers: { Authorization: 'Bearer ' + tok } })
     .then(function(r){
       if (r.status === 401){ location.replace('/signin.html?next=' + encodeURIComponent(next)); throw AUTH; }
@@ -287,7 +302,8 @@
     })
     .then(function(s){
       if (!s) return;
-      return s.bar_pending ? claimBar(s) : decide(s);
+      return Promise.race([edgeCookieReady, new Promise(function(res){ setTimeout(res, 2000); })])
+        .then(function(){ return s.bar_pending ? claimBar(s) : decide(s); });
     })
     .catch(function(err){ if (err !== AUTH) location.replace(next); });
 

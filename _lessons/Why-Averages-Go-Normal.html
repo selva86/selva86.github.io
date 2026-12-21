@@ -1,7 +1,7 @@
 ---
 title: "Probability and Estimation Lesson 5: The Central Limit Theorem"
-description: "Learn why sample averages turn bell shaped as sample size grows, how standard error shrinks as sigma divided by sqrt(n), and when heavy tails break the rule."
-keywords: "central limit theorem, sampling distribution of the mean, standard error, skewed distribution, cauchy distribution, r simulation"
+description: "See why sample averages become bell shaped as sample size grows, verify the sigma over square root of n rule in R, and catch when heavy tails break it."
+keywords: "central limit theorem, CLT, sampling distribution, sample mean, standard error, sigma over sqrt n, replicate in R, Cauchy distribution, finite variance, heavy tails"
 mathjax: false
 webr: true
 curriculum_id: "4.10.4"
@@ -25,119 +25,132 @@ target_minutes: "6"
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>The Central Limit Theorem</h2>
 
-<img src="www/lesson-scenes/Why-Averages-Go-Normal.svg" alt="A kraft bakery bag with a round loaf, a brass service bell, and a plain stopwatch illustrating checkout wait times" class="lesson-scene-img">
+<img src="www/lesson-scenes/Why-Averages-Go-Normal.svg" alt="A kraft shipping parcel, an analog stopwatch, and a card showing a symmetric bell-shaped histogram" class="lesson-scene-img">
 
-<p>Picture a corner bakery counter during the morning rush. Most shoppers pay and leave in under a minute.</p>
+<p>Picture a small parcel-packing bench. Most small mailers go out in under a minute, while the occasional jammed tape gun or tangled bubble-wrap roll stretches one order to 3 or 4 minutes.</p>
 
-<p>Every so often, a huge gift-box order stalls the line for four or five minutes. Single waits are wildly uneven.</p>
+<p>Individual pack times are sharply right-skewed, with a true long-run average of 1 minute. At shift handoff, the floor lead wants to know two things about batch averages:</p>
 
 <ul>
 
-<li>What happens to that lopsided pattern when you average batches of shoppers instead?</li>
+<li>If single orders are lopsided, what shape do averages of 25 orders take?</li>
 
-<li>And is there any case where averaging stops helping altogether?</li>
+<li>How tightly do those averages cluster around 1 minute as batch size grows?</li>
 
 </ul>
+
+<p>Knowing how repeated averages behave lets you spot a genuinely slow shift instead of chasing ordinary packing luck.</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>Single waits are lopsided</h2>
+<h2>One Order vs One Batch Average</h2>
 
-<p>Start with four real checkout waits in minutes: <code>0.2</code>, <code>0.5</code>, <code>0.6</code>, and <code>2.7</code>. Their average is <code>1.0</code> minute, yet three of the four waits sit well below <code>1.0</code>.</p>
+<p>Start with real numbers before naming any rule. In R, <code>rexp(4, rate = 1)</code> draws 4 right-skewed pack times from an <strong>exponential</strong> distribution (<code>Exp(rate = 1)</code>), where <code>rate = 1</code> sets both the true average and the true standard deviation to 1 minute.</p>
 
-<p>Most values crowd near zero, while a few slow orders stretch far to the right. Statisticians call that shape <strong>right-skewed</strong>.</p>
+<p>Here are two small 4-order batches, followed by the average of each batch with <code>mean()</code>:</p>
 
-<p>Because rare long delays pull the average up, a right-skewed shape has a <strong>mean</strong> noticeably above its <strong>median</strong> (middle value).</p>
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Draw two 4-order batches of right-skewed pack times (minutes)
+set.seed(291)  # set.seed() makes random draws repeatable
+batch_a &lt;- round(rexp(4, rate = 1), 2)
+batch_b &lt;- round(rexp(4, rate = 1), 2)
+batch_a
+#&gt; [1] 3.56 0.31 0.30 0.30
+mean(batch_a)
+#&gt; [1] 1.1175
+batch_b
+#&gt; [1] 2.27 1.08 0.47 0.59
+mean(batch_b)
+#&gt; [1] 1.1025</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
 
-<p>Statisticians often model wait times like these with an <strong>exponential distribution</strong>. Here the true population mean (<code>mu</code>) is <code>1</code> minute and the true standard deviation (<code>sigma</code>) is <code>1</code> minute.</p>
+<p>Look at the contrast. Single orders swing more than eleven-fold, from 0.30 minutes to 3.56 minutes. Yet inside each batch, the quick mailers cancel much of the delay, pulling both averages near 1.1 minutes.</p>
+
+<p>That splits the world into two distinct distributions:</p>
+
+<ul>
+
+<li>The <strong>raw data distribution</strong> tracks individual observations (one pack time per observation).</li>
+
+<li>The <strong>sampling distribution of the sample mean</strong> tracks the average from repeated batches of the same size <code>n</code> (one average per batch).</li>
+
+</ul>
 </section>
 
 <section class="lesson-step" data-step="3" data-step-type="concept">
-<h2>Simulate 1,000 single waits in R</h2>
+<h2>Two Very Different Pictures</h2>
 
-<p>In R, <code>rexp(1000, rate = 1)</code> draws 1,000 random waits from that exponential model, where <code>rate = 1</code> means 1 shopper per minute on average (<code>mu = 1 / rate = 1</code>, <code>sigma = 1</code>). Here <code>set.seed(42)</code> locks the random draws so everyone gets the same numbers.</p>
+<p>Plot 2,000 raw pack times beside 2,000 averages of 25 orders. Both panels share the exact same horizontal scale from 0 to 5 minutes, so the narrowing you see is real rather than a zoom trick.</p>
 
-<p>Below, <code>c()</code> bundles named summaries, <code>round(..., 2)</code> keeps two decimals, and <code>waits &gt; 3</code> turns each wait into <code>TRUE</code> or <code>FALSE</code> so <code>sum()</code> counts every wait past three minutes.</p>
+<img src="www/lesson-diagrams/Why-Averages-Go-Normal/raw-vs-means.svg" alt="Side-by-side histograms comparing skewed single parcel pack times with bell-shaped averages of 25 orders centered near 1.0 minute" class="lesson-diagram">
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Simulate 1,000 single bakery checkout waits (mean 1 min)
-set.seed(42)
-waits &lt;- rexp(1000, rate = 1)
-round(c(
-  mean = mean(waits),
-  sd = sd(waits),
-  median = median(waits),
-  over_3 = sum(waits &gt; 3),
-  max = max(waits)
-), 2)
-#&gt;   mean     sd median over_3    max 
-#&gt;   1.08   1.08   0.76  63.00   8.46 </div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+<p>The left panel piles up near zero with a long right tail past 5 minutes. The right panel stacks into a symmetric bell centered at 1.0 minute, squeezed into 0.48 to 1.73 minutes.</p>
 
-<p>The mean (<code>1.08</code>) sits well above the median (<code>0.76</code>), showing clear right skew. The sample spread (<code>sd = 1.08</code>) matches the model, <code>63</code> shoppers waited past three minutes, and the longest hit <code>8.46</code> minutes.</p>
+<p>That shift has a name: the <strong>Central Limit Theorem</strong> (CLT). As <code>n</code> grows, the sampling distribution of sample means turns roughly bell-shaped (normal), even for skewed or flat (uniform) data.</p>
+
+<p>It relies on two guardrails: independent orders (one does not drag the next) and finite variance (no wild infinite-tail spikes). We unpack both soon.</p>
 </section>
 
 <section class="lesson-step" data-step="4" data-step-type="quiz" data-gate="1">
-<h2>Predict the shape of batch averages</h2>
+<h2>Predict What Bigger Batches Do</h2>
 
-<p>Now stop tracking one shopper at a time. Instead, group shoppers into batches of <code>5</code> and record each batch's average wait.</p>
+<p>Suppose the packing bench keeps the exact same skewed order times, averaging 1 minute each. You stop tracking 5-order batches and start tracking 30-order batches instead.</p>
 
-<p>Before you run the simulation, predict what the shape of 1,000 five-wait averages will look like.</p>
+<p>How does the sampling distribution of the batch averages change?</p>
 <section class="exercise" data-exercise-id="Why-Averages-Go-Normal-step4" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Ask how likely it is to draw five slow 4-minute orders in a row.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Inside a batch of five, high waits cancel out against typical short waits.</div></div></div><pre class="lesson-predict-code"><code>replicate(1000, mean(rexp(5, rate = 1)))</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The same sharp spike at zero with a long tail past 8 minutes</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">A much rounder mound centered near 1 minute with far fewer extremes</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">A flat bar where every average between 0 and 4 is equally likely</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Yes! Inside a batch of five, one slow order gets diluted by four typical quick orders, so the pile shifts into a rounder mound near 1.</div><div class="lesson-qfb lesson-qfb-no">Think about how rare it is for all five shoppers in one batch to hit a long delay at the same time.</div></div>
+<div class="lesson-quiz" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Imagine averaging one 4-minute jammed parcel with 29 fast mailers instead of with 4.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">It stays sharply right-skewed with the same spread as individual orders.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">It flattens out because there are more orders in every batch.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">It turns more bell-shaped and clusters more tightly around 1 minute.</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Its center drifts upward because bigger batches catch more slow orders.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. Larger independent batches dilute each rare slow order across more typical mailers, so the distribution of batch averages turns more bell-shaped and squeezes tighter around 1 minute.</div><div class="lesson-qfb lesson-qfb-no">Focus on what happens to one 4-minute delay inside a batch. Individual orders remain skewed, yet averaging 30 of them pulls extreme delays closer to the true average of 1 minute.</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="5" data-step-type="concept">
-<h2>Averaging pulls extremes toward the center</h2>
+<section class="lesson-step" data-step="5" data-step-type="widget">
+<h2>Watch Averages Turn Bell-Shaped</h2>
 
-<p>Remember our four waits: <code>0.2</code>, <code>0.5</code>, <code>0.6</code>, and <code>2.7</code>. The <code>2.7</code>-minute outlier looked huge alone, yet averaged with three quick orders it dropped to <code>1.0</code>.</p>
+<p>Test that prediction directly. The widget below opens on the <strong>Skewed</strong> population at <code>n = 1</code>, where the right panel simply echoes the raw orders.</p>
 
-<p>To pull a whole batch average far above <code>1.0</code>, nearly every shopper in that batch must be slow. As batch size <code>n</code> (waits per average) grows, the pile turns symmetric and bell-shaped.</p>
+<p>Drag the sample size slider upward. Each tab keeps a locked horizontal axis, so you can watch the right panel narrow and match the green normal curve.</p>
+<div class="lesson-widget" data-widget-type="clt-sampler" data-widget-config='{"parent":"skew","n":1}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Try all four population shapes:</p>
 
-<p>That reliable shift is <strong>the Central Limit Theorem (CLT)</strong>: averages of <strong>independent</strong> draws with <strong>finite variance</strong> approach a normal (bell) curve centered at <code>mu</code>.</p>
+<ul>
 
-<p>Here <strong>independent</strong> means one shopper's wait does not affect the next. <strong>Finite variance</strong> means spread squared (<code>sd^2</code>) stays bounded instead of blowing up to infinity.</p>
+<li>On <strong>Skewed</strong>, slide <code>n</code> from 1 up to 30 and 100 to watch the long tail melt into a tight bell.</li>
 
-<img src="www/lesson-diagrams/Why-Averages-Go-Normal/clt-averaging-stages.svg" alt="Three side-by-side curves on a pinned 0 to 4 minute axis showing Exp(1) waits turning from sharply right-skewed at n=1 to a tight symmetric bell matching a dashed normal curve at n=30" class="lesson-diagram">
+<li>Switch to <strong>Flat</strong> and <strong>Two humps</strong>: neither raw shape looks remotely normal, yet their sample means still turn bell-shaped once <code>n</code> reaches 10 to 30.</li>
 
-<p>The x-axis stays pinned from <code>0</code> to <code>4</code> minutes across all three panels. By <code>n = 30</code>, the exact curve hugs the <strong>dashed orange normal curve</strong>, while SD shrinks from <code>1.00</code> to <code>0.45</code> to <code>0.18</code>.</p>
+<li>Click <strong>Heavy tail</strong> last and push <code>n</code> to 100: the green curve disappears and the middle-half (50%) spread refuses to shrink. We unpack why in a few moments.</li>
+
+</ul>
 </section>
 
 <section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>Check the diagram with simulated batches</h2>
+<h2>Simulating Repeated Averages in R</h2>
 
-<p>Let us compare simulated batches against those theoretical numbers in R. We will simulate 2,000 batches at <code>n = 1</code>, <code>n = 5</code>, and <code>n = 30</code>.</p>
+<p>One real shift gives you a single batch average, not the whole sampling distribution. To see how averages behave in R, you repeat the sampling thousands of times.</p>
 
-<p><code>replicate(2000, ...)</code> repeats the same batch average 2,000 times, and <code>c()</code> bundles labeled results into one neat row.</p>
+<p>The <code>replicate(reps, expr)</code> function runs an expression <code>reps</code> times and collects every result into a vector. Below, with seed <code>123</code>, <code>replicate()</code> builds 2,000 averages of 25 pack times each, and <code>sd()</code> measures how widely those 2,000 averages spread out:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Compare batch averages of 1, 5, and 30 bakery waits
-set.seed(42)
-m1  &lt;- replicate(2000, mean(rexp(1, rate = 1)))
-m5  &lt;- replicate(2000, mean(rexp(5, rate = 1)))
-m30 &lt;- replicate(2000, mean(rexp(30, rate = 1)))
-round(c(mean_1 = mean(m1), mean_5 = mean(m5), mean_30 = mean(m30)), 2)
-round(c(sd_1 = sd(m1), sd_5 = sd(m5), sd_30 = sd(m30)), 2)
-#&gt;  mean_1  mean_5 mean_30 
-#&gt;    1.04    1.00    0.99 
-#&gt;  sd_1  sd_5 sd_30 
-#&gt;  1.02  0.45  0.18</div>
+    <div class="webr-editor" data-language="r"># Simulate 2,000 batch averages of 25 pack times each
+set.seed(123)
+means_25 &lt;- replicate(2000, mean(rexp(25, rate = 1)))
+round(c(mean = mean(means_25), sd = sd(means_25), min = min(means_25), max = max(means_25)), 3)
+#&gt;  mean    sd   min   max 
+#&gt; 1.003 0.198 0.481 1.731</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -147,105 +160,137 @@ round(c(sd_1 = sd(m1), sd_5 = sd(m5), sd_30 = sd(m30)), 2)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>The simulated means stay near <code>1.00</code> (<code>1.04</code>, <code>1.00</code>, and <code>0.99</code> minutes). The spreads drop from <code>1.02</code> at <code>n = 1</code> to <code>0.45</code> at <code>n = 5</code> and <code>0.18</code> at <code>n = 30</code>, closely matching the diagram.</p>
+<p>The average of the batch means lands at 1.003 minutes, right on the true population mean of 1.0.</p>
+
+<p>The spread drops from 1.0 minute for single orders down to 0.198 minutes for 25-order averages. The range (<code>min = 0.481</code>, <code>max = 1.731</code>) matches the earlier 25-order histogram, which stayed between 0.48 and 1.73.</p>
 </section>
 
 <section class="lesson-step" data-step="7" data-step-type="concept">
-<h2>How fast the spread shrinks</h2>
+<h2>Why the Square Root Appears</h2>
 
-<p>Look back at those three spreads: <code>1.02</code>, <code>0.45</code>, and <code>0.18</code>. Going from <code>n = 1</code> to <code>n = 30</code> did not shrink the spread by a factor of <code>30</code>.</p>
+<p>Averaging 25 orders shrank the spread from 1.0 to roughly 0.2, which is 1 divided by 5 (<code>sqrt(25) = 5</code>). Why does the spread shrink by <code>sqrt(n)</code> instead of <code>n</code>?</p>
 
-<p>Instead, the spread of sample averages shrinks with the <strong>square root of n</strong>. We call that spread the <strong>standard error</strong>, written <code>SE = sigma / sqrt(n)</code>, where <code>sigma</code> is the population standard deviation.</p>
+<p>Take 4 independent orders, each with variance 1 (standard deviation squared, so <code>1^2 = 1</code>). Because variances add for independent orders, the sum of all 4 orders has variance 4.</p>
 
-<p>For our bakery waits (<code>sigma = 1</code> minute), three batch sizes make the rule easy to feel:</p>
+<p>To average those 4 orders, divide that sum by 4. Because variance is measured in squared units, dividing by 4 shrinks variance by <code>4^2 = 16</code>, down to <code>4 / 16 = 1/4</code>.</p>
 
-<ul>
-
-<li>At <code>n = 4</code>, <code>SE = 1 / sqrt(4) = 0.50</code> minutes.</li>
-
-<li>At <code>n = 16</code>, <code>SE = 1 / sqrt(16) = 0.25</code> minutes.</li>
-
-<li>At <code>n = 100</code>, <code>SE = 1 / sqrt(100) = 0.10</code> minutes.</li>
-
-</ul>
-
-<img src="www/lesson-diagrams/Why-Averages-Go-Normal/se-sqrt-curve.svg" alt="Curve plotting standard error 1 divided by sqrt(n) from n=1 to 100 with labeled points at n=1, 4, 16, 25, and 100 and a dashed callout showing 4x batch size halves SE from 0.50 to 0.25" class="lesson-diagram">
-
-<p>That square-root curve carries a practical price tag: to cut the standard error in half, you must collect <strong>4 times</strong> as many waits per batch.</p>
+<p>Taking the square root gives a standard deviation of <code>sqrt(1/4) = 1/2</code>, half of one order's spread (matching <code>1 / sqrt(4)</code>).</p>
 </section>
 
-<section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
-<h2>Estimate the standard error</h2>
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>Testing 1 / sqrt(n) in R</h2>
 
-<p>Now picture a busier lunch rush where single waits have <code>sigma = 2</code> minutes. You average batches of <code>n = 16</code> shoppers.</p>
+<p>For our pack times (<code>rexp(n, rate = 1)</code>, where population standard deviation <code>sigma = 1</code> minute), test <code>1 / sqrt(n)</code> across four batch sizes that quadruple each step (<code>n = 1, 4, 16, 64</code>).</p>
 
-<p>Slide to the standard error (<code>SE = sigma / sqrt(n)</code>) when <code>sigma = 2</code> minutes and <code>n = 16</code>.</p>
-<section class="exercise" data-exercise-id="Why-Averages-Go-Normal-step8" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-slider" data-min="0.1" data-max="2.0" data-step="0.05" data-answer="0.5" data-tol="0.05" data-unit=" min"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Standard error (min) for sigma = 2, n = 16:</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">1.0 min</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Use the formula SE = sigma / sqrt(n) with sigma = 2 and n = 16.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> The square root of 16 is 4, so compute 2 divided by 4.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0.1" max="2.0" step="0.05" value="1.0"><div class="lesson-slider-ticks"><span>0.1 min</span><span>2.0 min</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on! 2 divided by sqrt(16) is 2 / 4 = 0.50 minutes.</div><div class="lesson-qfb lesson-qfb-no">Divide sigma = 2 by the square root of 16 (which is 4), not by 16 itself.</div></div>
+<p>Below, <code>sapply(ns, function(n) { ... })</code> uses a small placeholder <code>function(n)</code> to run the simulation once for each batch size <code>n</code> in <code>ns</code>:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compare simulated spread of sample means with 1 / sqrt(n)
+set.seed(2026)
+ns &lt;- c(1, 4, 16, 64)
+sim_sd &lt;- sapply(ns, function(n) {
+  means &lt;- replicate(4000, mean(rexp(n, rate = 1)))
+  sd(means)
+})
+data.frame(n = ns, sim_sd = round(sim_sd, 3), formula = round(1 / sqrt(ns), 3))
+#&gt;    n sim_sd formula
+#&gt; 1  1  1.029   1.000
+#&gt; 2  4  0.504   0.500
+#&gt; 3 16  0.252   0.250
+#&gt; 4 64  0.126   0.125</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Every batch size tracks <code>1 / sqrt(n)</code> tightly: <code>n = 1</code> gives 1.029 vs 1.000 (small simulation noise), <code>n = 4</code> drops to 0.504 vs 0.500, <code>n = 16</code> hits 0.252 vs 0.250, and <code>n = 64</code> hits 0.126 vs 0.125.</p>
+
+<p>The standard deviation of the sampling distribution of the sample mean is called the <strong>standard error</strong> (SE).</p>
+
+<p>For independent observations from any population with finite standard deviation <code>sigma</code>, it equals <code>sigma / sqrt(n)</code>. Above it simplified to <code>1 / sqrt(n)</code> because <code>sigma = 1</code>, and it scales up linearly when individual spread is larger.</p>
 </section>
-</section>
 
-<section class="lesson-step" data-step="9" data-step-type="widget">
-<h2>Explore four populations live</h2>
+<section class="lesson-step" data-step="9" data-step-type="concept">
+<h2>The 4x Tradeoff</h2>
 
-<p>So far you tested one right-skewed shape. Does averaging also turn a flat bar or a two-hump mixture into a bell?</p>
+<img src="www/lesson-diagrams/Why-Averages-Go-Normal/se-shrinking.svg" alt="Curve showing standard error dropping from 1.00 at n equals 1 to 0.50 at n equals 4, 0.25 at n equals 16, and 0.125 at n equals 64" class="lesson-diagram">
 
-<p>Use the switches below to test all four shapes while keeping the x-axis fixed across both panels:</p>
+<p>That square root brings a steep tradeoff in practice. <strong>Cutting standard error in half requires 4 times as many observations.</strong></p>
 
-<ul>
-
-<li><strong>Flat</strong>: every value equally likely.</li>
-
-<li><strong>Skewed</strong>: our bakery waits (<code>mu = 1</code>, <code>sigma = 1</code>).</li>
-
-<li><strong>Two humps</strong>: a split mixture with two peaks.</li>
-
-<li><strong>Heavy tail</strong>: extreme outliers (peek here last; we unpack why it breaks shortly).</li>
-
-</ul>
-
-<p>Drag <strong>sample size n</strong> from <code>1</code> up to <code>30</code> and <code>100</code> on the first three shapes (<strong>Flat</strong>, <strong>Skewed</strong>, and <strong>Two humps</strong>). Watch the green normal curve snap onto the bars, and see the spread match <code>sigma / sqrt(n)</code>.</p>
-<div class="lesson-widget" data-widget-type="clt-sampler" data-widget-config='{"parent":"skew","n":1}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>The button inside the widget also runs a quick R preview comparing skewed waits to that extreme heavy tail.</p>
+<p>Jumping from 4 to 16 orders adds 12 orders and trims 0.250 minutes of spread. Trimming another 0.125 minutes requires 48 extra orders, jumping from 16 to 64.</p>
 </section>
 
 <section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
-<h2>Complete the core promise</h2>
+<h2>Estimate the Standard Error</h2>
 
-<p>Fill in the three blanks to lock in what the Central Limit Theorem promises whenever a population has finite variance.</p>
+<p>A second packing line handles larger fragile boxes, so its individual pack times have population standard deviation <code>sigma = 12</code> minutes (still right-skewed).</p>
+
+<p>If the floor lead averages batches of <code>n = 16</code> independent boxes, what is the standard error of the batch mean?</p>
 <section class="exercise" data-exercise-id="Why-Averages-Go-Normal-step10" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Averaging smooths out skew and aims at the average of the population, not the middle value.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Remember that quadrupling n only cuts the spread in half.</div></div></div><div class="lesson-fill-sent">As batch size n grows, sample averages from a population with finite variance settle into a <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="normal">___</button> shape centered at the population <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="mean">___</button>, with standard error equal to sigma divided by <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="sqrt(n)">___</button>.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="normal">normal</button><button type="button" class="lesson-chip" data-chip="1" data-val="mean">mean</button><button type="button" class="lesson-chip" data-chip="2" data-val="sqrt(n)">sqrt(n)</button><button type="button" class="lesson-chip" data-chip="3" data-val="skewed">skewed</button><button type="button" class="lesson-chip" data-chip="4" data-val="median">median</button><button type="button" class="lesson-chip" data-chip="5" data-val="n">n</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right: bell-shaped (normal), centered at the population mean, with spread sigma / sqrt(n).</div><div class="lesson-qfb lesson-qfb-no">Check all three pieces: the shape of the curve, its center, and the square-root denominator for standard error.</div></div>
+<div class="lesson-slider" data-min="0" data-max="12" data-step="0.5" data-answer="3" data-tol="0.5" data-unit=" min"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Standard error for sigma = 12 and n = 16:</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">6 min</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Take the square root of 16 first, then divide 12 by that number.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0" max="12" step="0.5" value="6"><div class="lesson-slider-ticks"><span>0 min</span><span>12 min</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on. The square root of 16 is 4, so sigma / sqrt(n) = 12 / 4 = 3 minutes.</div><div class="lesson-qfb lesson-qfb-no">Divide sigma by the square root of n, not by n itself. Here sqrt(16) = 4.</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="11" data-step-type="concept">
-<h2>When the theorem needs a bigger n</h2>
+<section class="lesson-step" data-step="11" data-step-type="quiz" data-gate="1">
+<h2>Predict the 4x Rule in R</h2>
 
-<p>In the explorer, <strong>Flat</strong> turned bell-shaped almost right away, while <strong>Skewed</strong> still leaned right at <code>n = 5</code>. That reveals a key trap: <code>n = 30</code> is <strong>not</strong> a magic switch.</p>
+<p>Now apply the shrinking rule to simulated R output before running it. Remember that <code>rexp(n, rate = 1)</code> has <code>sigma = 1</code>, and the second simulation uses 4 times as many orders per batch as the first (<code>n = 40</code> vs <code>n = 10</code>).</p>
+<section class="exercise" data-exercise-id="Why-Averages-Go-Normal-step11" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Estimate sqrt(10) first (just above 3), so 1 / sqrt(10) sits near 0.32.</div></div></div><pre class="lesson-predict-code"><code>set.seed(42)
+m10 &lt;- replicate(5000, mean(rexp(10, rate = 1)))
+m40 &lt;- replicate(5000, mean(rexp(40, rate = 1)))
+round(c(sd(m10), sd(m40)), 2)</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx"><code>0.10  0.02</code></span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx"><code>0.32  0.16</code></span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx"><code>0.32  0.08</code></span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx"><code>0.50  0.25</code></span></button>
+<div class="lesson-qfb lesson-qfb-ok">Exact match. Because 1 / sqrt(10) is about 0.316 and 40 is four times 10, the second spread is half as wide: 0.32 and 0.16.</div><div class="lesson-qfb lesson-qfb-no">Quadrupling n cuts standard error in half, not to one quarter. Compute 1 / sqrt(10) first, then halve it for n = 40.</div></div>
+</section>
+</section>
 
-<p>Squaring each wait (<code>rexp(30, rate = 1)^2</code>) barely moves short waits (<code>0.5^2 = 0.25</code>) but explodes long ones (<code>4^2 = 16</code>), pulling the true mean up from <code>1.00</code> to <code>2.00</code>.</p>
+<section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>When the Theorem Breaks: Heavy Tails</h2>
 
-<p>Compare 30-wait averages for ordinary versus squared waits, then try <code>n = 100</code>.</p>
+<p>Remember the <strong>Heavy tail</strong> tab that broke earlier? Every statistical rule has conditions, and the Central Limit Theorem needs <strong>finite variance</strong>.</p>
+
+<p>Flat (uniform) and two-hump data stay bounded, and even exponential (our right-skewed pack times) data produce extremes rarely enough for typical draws to drown them out.</p>
+
+<p>A <strong>Cauchy distribution</strong> (generated in R with <code>rcauchy(n)</code>) is different: its tails drop off so slowly that a single massive spike can overwhelm 999 typical draws.</p>
+
+<p>It has infinite variance, so a finite <code>sigma</code> does not exist. There is no defined mean to center on either, because the running average never settles on a fixed number.</p>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="concept">
+<h2>Watching Cauchy Averages Refuse to Shrink</h2>
+
+<p>Now test Cauchy batch means from <code>n = 1</code> to <code>n = 1,000</code> in R using <code>replicate()</code>.</p>
+
+<p>Because <code>sd()</code> is meaningless when variance is infinite, we report <code>IQR()</code> (the interquartile range, or middle-50% spread) and <code>max(abs(...))</code> (the single biggest swing, where <code>abs()</code> drops minus signs so huge positive and negative spikes both register):</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Compare moderate (n = 30) vs stronger right skew (n = 30, 100)
+    <div class="webr-editor" data-language="r"># Simulate sample means from a heavy-tailed Cauchy distribution
 set.seed(7)
-mod30 &lt;- replicate(2000, mean(rexp(30, rate = 1)))
-sq30  &lt;- replicate(2000, mean(rexp(30, rate = 1)^2))
-sq100 &lt;- replicate(2000, mean(rexp(100, rate = 1)^2))
-round(c(mod_mean = mean(mod30), mod_med = median(mod30), mod_max = max(mod30)), 2)
-round(c(sq_mean = mean(sq30), sq_med = median(sq30), sq_max = max(sq30)), 2)
-round(c(sq100_mean = mean(sq100), sq100_med = median(sq100), sq100_max = max(sq100)), 2)
-#&gt; mod_mean  mod_med  mod_max 
-#&gt;     1.00     1.00     1.75 
-#&gt; sq_mean  sq_med  sq_max 
-#&gt;    1.99    1.84    8.18 
-#&gt; sq100_mean  sq100_med  sq100_max 
-#&gt;       2.01       1.96       3.93</div>
+m1    &lt;- replicate(4000, mean(rcauchy(1)))
+m10   &lt;- replicate(4000, mean(rcauchy(10)))
+m100  &lt;- replicate(4000, mean(rcauchy(100)))
+m1000 &lt;- replicate(4000, mean(rcauchy(1000)))
+data.frame(
+  n = c(1, 10, 100, 1000),
+  IQR = round(c(IQR(m1), IQR(m10), IQR(m100), IQR(m1000)), 2),
+  max_abs = round(c(max(abs(m1)), max(abs(m10)), max(abs(m100)), max(abs(m1000))), 1)
+)
+#&gt;      n  IQR max_abs
+#&gt; 1    1 2.00 11115.1
+#&gt; 2   10 1.96  1264.0
+#&gt; 3  100 2.03  2184.3
+#&gt; 4 1000 1.99  1825.2</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -255,142 +300,94 @@ round(c(sq100_mean = mean(sq100), sq100_med = median(sq100), sq100_max = max(sq1
   <div class="webr-plot-output"></div>
 </div>
 
-<p>At <code>n = 30</code>, ordinary waits are balanced (<code>mod_mean = 1.00</code>, <code>mod_med = 1.00</code>, <code>mod_max = 1.75</code>). Squared waits still lean right: <code>sq_mean</code> (<code>1.99</code>) sits above <code>sq_med</code> (<code>1.84</code>) because rare long delays pull the mean up, with <code>sq_max</code> spiking to <code>8.18</code>.</p>
+<p>Even at <code>n = 1,000</code>, the middle half stays stuck right around 2.00, and <code>max_abs</code> jumps erratically (11,115 at <code>n = 1</code>, 1,264 at <code>n = 10</code>, back up to 2,184 at <code>n = 100</code>, still 1,825 at <code>n = 1,000</code>) instead of shrinking smoothly.</p>
 
-<p>At <code>n = 100</code>, squared waits rebalance (<code>sq100_mean = 2.01</code>, <code>sq100_med = 1.96</code>), cutting the max spike from <code>8.18</code> down to <code>3.93</code> (<code>sq100_max</code>).</p>
+<p>In fact, an average of <code>n</code> independent Cauchy draws keeps the exact same Cauchy distribution as one single draw. Averaging buys you zero stability here.</p>
+</section>
 
-<p>That contrast explains how big <code>n</code> needs to be:</p>
+<section class="lesson-step" data-step="14" data-step-type="concept">
+<h2>When the Theorem Breaks: Dependent Orders</h2>
+
+<p>Finite variance is only half the contract. The other requirement is <strong>independence</strong>.</p>
+
+<p>Why did averaging cut the spread by <code>sqrt(n)</code> at the packing bench? Because a slow parcel on order 12 had nothing to do with order 13, so highs and lows cancelled across the batch.</p>
+
+<p>Now imagine the tape dispenser jams or the loading dock backs up for an hour. Every parcel packed during that hour runs slow together, so knowing order 12 was delayed tells you order 13 is probably delayed too.</p>
+
+<p>Say you average 30 back-to-back orders from that hour: they behave like a small handful of shared events instead of 30 separate chances to cancel out.</p>
+
+<p>One 30-order batch catches an all-slow hour while another catches an all-smooth hour, so the true spread stays much wider than <code>sigma / sqrt(n)</code> promises.</p>
+
+<p>Before leaning on the Central Limit Theorem in practice, check both guardrails:</p>
 
 <ul>
 
-<li><strong>Symmetric or flat shapes</strong> often look bell-shaped by <code>n = 5</code> to <code>10</code>.</li>
+<li><strong>Independence:</strong> observations should not move together in streaks, clusters, or shared slowdowns.</li>
 
-<li><strong>Moderately skewed waits</strong> (like <code>rexp(n, rate = 1)</code>) look fairly bell-shaped around <code>n = 30</code>.</li>
-
-<li><strong>Strongly skewed waits</strong> can still trail out at <code>n = 30</code> and need <code>n = 100</code> or more.</li>
+<li><strong>Finite variance:</strong> the tail should not produce wild extremes that regularly hijack the entire average (as with Cauchy).</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="12" data-step-type="tryit" data-gate="1">
-<h2>Simulate batch averages yourself</h2>
-
-<p>Before we look at the one case where averaging breaks completely, put your simulation skills to work on ordinary bakery waits to verify the standard error rule.</p>
-
-<p>Here each wait still uses <code>rate = 1</code> (<code>sigma = 1</code> minute), so the target standard error for <code>n = 25</code> is <code>1 / sqrt(25) = 0.20</code>.</p>
-
-<ol>
-
-<li>Use <code>replicate()</code>, <code>mean()</code>, and <code>rexp()</code> to simulate <code>1000</code> sample averages of <code>25</code> waits each.</li>
-
-<li>Print the standard deviation (<code>sd()</code>) of those <code>1000</code> averages to check it against <code>1 / sqrt(25) = 0.20</code>.</li>
-
-</ol>
-
-<p>You can name your vector anything you like. Adding <code>set.seed(42)</code> keeps your run repeatable, though it is optional.</p>
-<section class="exercise" data-exercise-id="Why-Averages-Go-Normal-step12" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-tryit" data-check-regex="^(?=[\s\S]*(?:^|\n)[^#\n]*\breplicate\s*[(]\s*(?:(?:n\s*=\s*)?(?:1000|1[eE]\+?0*3)(?![0-9.eE])\s*,|expr\s*=\s*(?:[^()#]|[(](?:[^()#]|[(][^()#]*[)])*[)])*,\s*n\s*=\s*(?:1000|1[eE]\+?0*3)(?![0-9.eE])\s*[,)]))(?=[\s\S]*(?:^|\n)[^#\n]*\brexp\s*[(]\s*(?:(?:n\s*=\s*)?25(?![0-9.eE])\s*(?:,\s*(?:rate\s*=\s*)?1(?:\.0+)?(?![0-9.eE])\s*)?[)]|rate\s*=\s*1(?:\.0+)?(?![0-9.eE])\s*,\s*(?:n\s*=\s*)?25(?![0-9.eE])\s*[)]))(?=[\s\S]*(?:^|\n)[^#\n]*\bmean\s*[(])(?=[\s\S]*(?:^|\n)[^#\n]*\bsd\s*[(])"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Build the simulation with replicate(1000, mean(rexp(25, rate = 1))) and save it to a vector.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Pass that vector into sd() (and mean() if you want to check the center too).</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Simulate 1,000 averages of 25 bakery waits (rate = 1) and check sd()
-</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work! Your simulated spread should sit right around 0.20 minutes, matching 1 / sqrt(25).</span><span class="lesson-tryit-fb lesson-tryit-no">Make sure your code calls replicate(1000, ...), averages rexp(25, rate = 1) with mean(), and measures the spread with sd().</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Simulate 1,000 averages of 25 bakery waits
-set.seed(42)
-batch_means &lt;- replicate(1000, mean(rexp(25, rate = 1)))
-round(mean(batch_means), 3)
-round(sd(batch_means), 3)
-#&gt; [1] 1.01
-#&gt; [1] 0.198</code></pre></details></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="13" data-step-type="concept">
-<h2>When averaging never settles: Cauchy</h2>
-
-<p>Remember the <strong>Heavy tail</strong> tab in the explorer? Every rule has a boundary, and for the Central Limit Theorem that boundary is <strong>finite variance</strong>.</p>
-
-<p>Consider four draws: <code>0.2</code>, <code>0.5</code>, <code>-0.3</code>, and <code>1000</code>. One monster value sends their average straight to <code>250.1</code>. Adding more ordinary values never reliably dilutes shocks thousands of times bigger.</p>
-
-<p>In R, <code>rcauchy(n)</code> draws from the <strong>Cauchy</strong> distribution, centered symmetrically around <code>0</code> with infinite variance. Since Cauchy has no real <code>sd()</code>, we track the middle 50% width using <code>IQR()</code> (the <strong>interquartile range</strong>).</p>
-
-<p>Below, <code>abs()</code> takes distance from zero regardless of sign, so <code>max(abs(...))</code> catches the largest swing in either direction.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Compare middle-50% spread (IQR) and largest swing for Cauchy averages
-set.seed(42)
-c1   &lt;- replicate(2000, mean(rcauchy(1)))
-c10  &lt;- replicate(2000, mean(rcauchy(10)))
-c100 &lt;- replicate(2000, mean(rcauchy(100)))
-round(c(iqr_1 = IQR(c1), iqr_10 = IQR(c10), iqr_100 = IQR(c100)), 2)
-round(c(max_1 = max(abs(c1)), max_10 = max(abs(c10)), max_100 = max(abs(c100))), 1)
-#&gt;   iqr_1  iqr_10 iqr_100 
-#&gt;    1.88    1.95    2.06 
-#&gt;   max_1  max_10 max_100 
-#&gt; 12685.5   482.5  4864.9</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The middle-50% width (<code>IQR()</code>) refuses to shrink: <code>1.88</code> at <code>n = 1</code>, <code>1.95</code> at <code>n = 10</code>, and <code>2.06</code> at <code>n = 100</code>.</p>
-
-<p>The largest distance from zero swings wildly: <code>12,685.5</code> at <code>n = 1</code>, <code>482.5</code> at <code>n = 10</code>, and <code>4,864.9</code> units from zero at <code>n = 100</code>.</p>
-</section>
-
-<section class="lesson-step" data-step="14" data-step-type="quiz" data-gate="1">
-<h2>Match each population to its average</h2>
-
-<p>Match each starting population on the left with how its batch averages behave as <code>n</code> grows.</p>
-<section class="exercise" data-exercise-id="Why-Averages-Go-Normal-step14" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Pair each population shape with the behavior of its sample mean.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Which population is symmetric from the start?</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Only one of these three has no finite variance.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>Flat (every value equally likely)</span></button>
-<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>Right-skewed bakery waits</span></button>
-<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>Heavy-tailed Cauchy draws</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Turns bell-shaped fast, often by n = 5 to 10</span></button>
-<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Looks bell-shaped around n = 30</span></button>
-<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Never settles, spread stays wide at any n</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Clean sweep! Symmetry speeds up the bell, skew slows it down, and infinite variance breaks it completely.</div><div class="lesson-qfb lesson-qfb-no">Compare the three shapes: flat is already symmetric, bakery waits are skewed but finite, and Cauchy has infinite variance.</div></div>
-</section>
-</section>
-
 <section class="lesson-step" data-step="15" data-step-type="quiz" data-gate="1">
-<h2>Spot why the theorem fails</h2>
+<h2>Match Each Case to What Happens</h2>
 
-<p>A teammate takes <code>n = 500</code> draws from <code>rcauchy()</code> (centered symmetrically at <code>0</code>) and assumes <code>mean()</code> must now sit tightly near <code>0</code> with a tiny standard error. What actually goes wrong?</p>
+<p>Sort four situations based on whether the Central Limit Theorem holds and what happens to the repeated sample means.</p>
 <section class="exercise" data-exercise-id="Why-Averages-Go-Normal-step15" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="1" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Recall whether Cauchy satisfies the finite-variance condition behind the CLT.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Ask what happened to IQR() when n jumped from 1 to 100 in the simulation.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Cauchy has infinite variance, so rare extreme draws keep hijacking the average even at n = 500.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">A sample size of 500 is slightly too small; pushing n to 1,000 makes the spread shrink like 1 / sqrt(n).</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Cauchy is right-skewed like bakery waits, so its averages drift steadily above zero.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right! Without finite variance, averaging 500 draws never shrinks the spread.</div><div class="lesson-qfb lesson-qfb-no">Cauchy is symmetric around zero; the failure comes from extreme heavy tails and infinite variance, not right skew.</div></div>
+<div class="lesson-match"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each data situation with what happens to its sample means:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Flat or right-skewed populations still yield bell-shaped means when draws are independent and variance is finite.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>Uniform times between 0 and 1, independent draws</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>Right-skewed parcel times, independent batches of 40</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>Cauchy distribution draws with infinite variance</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>Consecutive orders packed during a dock slowdown</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Flat shape turns bell-shaped, with standard error shrinking as sigma / sqrt(n)</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Skew fades away and averages cluster tightly near the true mean</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Wild extremes keep swamping the average and spread never shrinks</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>Dependent streaks fail to cancel, so spread stays wider than predicted</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">All four matched. Shape alone rarely defeats the CLT; infinite-variance heavy tails and dependent streaks are the two conditions that break it.</div><div class="lesson-qfb lesson-qfb-no">Check both guardrails for each case: are the draws independent, and does the population have finite variance?</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="16" data-step-type="concept">
+<section class="lesson-step" data-step="16" data-step-type="tryit" data-gate="1">
+<h2>Hands-On: Verify sigma / sqrt(n) in R</h2>
+
+<p>Now run your own simulation for batches of size <code>n = 36</code> from the right-skewed parcel population <code>rexp(n, rate = 1)</code>, where <code>sigma = 1</code>.</p>
+
+<p>Replace <code>c(0, 0)</code> with a <code>replicate()</code> call that generates 2,000 sample means of size <code>n</code> from <code>rexp(n, rate = 1)</code>. Keep <code>sd(means)</code> at the bottom to print the simulated standard error, and check how closely it lands next to <code>1 / sqrt(36) = 0.167</code>.</p>
+<section class="exercise" data-exercise-id="Why-Averages-Go-Normal-step16" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![ \t]*&gt;[ \t])(?![\s\S]*\n[ \t]*&gt;[ \t])(?![\s\S]*(?:^|[\n;])[ \t]*n[ \t]*(?:&lt;-|=)(?![ \t]*36L?[ \t]*(?=\r?\n|;|#|$)))(?![\s\S]*(?:^|[\n;])[ \t]*means[ \t]*(?:&lt;-|=)(?![ \t]*replicate[ \t]*[(][ \t]*(?:n[ \t]*=[ \t]*)?(?:2000L?|2[eE]\+?3)[ \t]*,[ \t]*(?:expr[ \t]*=[ \t]*)?(?:[{]\s*(?:mean[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?rexp[ \t]*[(][ \t]*(?:(?:n[ \t]*=[ \t]*)?(?:n|36L?)(?:[ \t]*,[ \t]*(?:rate[ \t]*=[ \t]*)?1(?:\.0+)?)?|rate[ \t]*=[ \t]*1(?:\.0+)?[ \t]*,[ \t]*n[ \t]*=[ \t]*(?:n|36L?))[ \t]*[)](?:[ \t]*,[ \t]*(?:na\.rm[ \t]*=[ \t]*)?(?:TRUE|T))?[ \t]*[)]|rexp[ \t]*[(][ \t]*(?:(?:n[ \t]*=[ \t]*)?(?:n|36L?)(?:[ \t]*,[ \t]*(?:rate[ \t]*=[ \t]*)?1(?:\.0+)?)?|rate[ \t]*=[ \t]*1(?:\.0+)?[ \t]*,[ \t]*n[ \t]*=[ \t]*(?:n|36L?))[ \t]*[)][ \t]*[|]&gt;[ \t]*mean[ \t]*[(][ \t]*[)])\s*[}]|(?:mean[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?rexp[ \t]*[(][ \t]*(?:(?:n[ \t]*=[ \t]*)?(?:n|36L?)(?:[ \t]*,[ \t]*(?:rate[ \t]*=[ \t]*)?1(?:\.0+)?)?|rate[ \t]*=[ \t]*1(?:\.0+)?[ \t]*,[ \t]*n[ \t]*=[ \t]*(?:n|36L?))[ \t]*[)](?:[ \t]*,[ \t]*(?:na\.rm[ \t]*=[ \t]*)?(?:TRUE|T))?[ \t]*[)]|rexp[ \t]*[(][ \t]*(?:(?:n[ \t]*=[ \t]*)?(?:n|36L?)(?:[ \t]*,[ \t]*(?:rate[ \t]*=[ \t]*)?1(?:\.0+)?)?|rate[ \t]*=[ \t]*1(?:\.0+)?[ \t]*,[ \t]*n[ \t]*=[ \t]*(?:n|36L?))[ \t]*[)][ \t]*[|]&gt;[ \t]*mean[ \t]*[(][ \t]*[)]))[ \t]*[)][ \t]*(?=\r?\n|;|#|$)))(?=[\s\S]*(?:^|\n)(?:[^#\n&quot;\x27]*;)?[ \t]*(?:(?:[a-zA-Z_.][\w.]*[ \t]*(?:&lt;-|=)[ \t]*)?(?:sd[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?means(?:[ \t]*,[ \t]*(?:na\.rm[ \t]*=[ \t]*)?(?:TRUE|T))?[ \t]*[)]|round[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?sd[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?means(?:[ \t]*,[ \t]*(?:na\.rm[ \t]*=[ \t]*)?(?:TRUE|T))?[ \t]*[)](?:[ \t]*,[ \t]*(?:digits[ \t]*=[ \t]*)?\d+)?[ \t]*[)])|print[ \t]*[(][ \t]*(?:sd[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?means(?:[ \t]*,[ \t]*(?:na\.rm[ \t]*=[ \t]*)?(?:TRUE|T))?[ \t]*[)]|round[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?sd[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?means(?:[ \t]*,[ \t]*(?:na\.rm[ \t]*=[ \t]*)?(?:TRUE|T))?[ \t]*[)](?:[ \t]*,[ \t]*(?:digits[ \t]*=[ \t]*)?\d+)?[ \t]*[)])[ \t]*[)]|cat[ \t]*[(][ \t]*(?:[&quot;\x27][^&quot;\x27\n]*[&quot;\x27][ \t]*,[ \t]*)?(?:sd[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?means(?:[ \t]*,[ \t]*(?:na\.rm[ \t]*=[ \t]*)?(?:TRUE|T))?[ \t]*[)]|round[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?sd[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?means(?:[ \t]*,[ \t]*(?:na\.rm[ \t]*=[ \t]*)?(?:TRUE|T))?[ \t]*[)](?:[ \t]*,[ \t]*(?:digits[ \t]*=[ \t]*)?\d+)?[ \t]*[)])(?:[ \t]*,[ \t]*[&quot;\x27]\\n[&quot;\x27])?[ \t]*[)])[ \t]*(?=\r?\n|;|#|$))(?=[\s\S]*(?:(?:^|\n)(?:[^#\n&quot;\x27]*;)?[ \t]*n[ \t]*(?:&lt;-|=)[ \t]*36L?[ \t]*(?=\r?\n|;|#|$)(?:;(?:[^#\n&quot;\x27]*;)?|[\s\S]*?(?:^|\n)(?:[^#\n&quot;\x27]*;)?)[ \t]*means[ \t]*(?:&lt;-|=)[ \t]*replicate[ \t]*[(][ \t]*(?:n[ \t]*=[ \t]*)?(?:2000L?|2[eE]\+?3)[ \t]*,[ \t]*(?:expr[ \t]*=[ \t]*)?(?:[{]\s*(?:mean[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?rexp[ \t]*[(][ \t]*(?:(?:n[ \t]*=[ \t]*)?(?:n|36L?)(?:[ \t]*,[ \t]*(?:rate[ \t]*=[ \t]*)?1(?:\.0+)?)?|rate[ \t]*=[ \t]*1(?:\.0+)?[ \t]*,[ \t]*n[ \t]*=[ \t]*(?:n|36L?))[ \t]*[)](?:[ \t]*,[ \t]*(?:na\.rm[ \t]*=[ \t]*)?(?:TRUE|T))?[ \t]*[)]|rexp[ \t]*[(][ \t]*(?:(?:n[ \t]*=[ \t]*)?(?:n|36L?)(?:[ \t]*,[ \t]*(?:rate[ \t]*=[ \t]*)?1(?:\.0+)?)?|rate[ \t]*=[ \t]*1(?:\.0+)?[ \t]*,[ \t]*n[ \t]*=[ \t]*(?:n|36L?))[ \t]*[)][ \t]*[|]&gt;[ \t]*mean[ \t]*[(][ \t]*[)])\s*[}]|(?:mean[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?rexp[ \t]*[(][ \t]*(?:(?:n[ \t]*=[ \t]*)?(?:n|36L?)(?:[ \t]*,[ \t]*(?:rate[ \t]*=[ \t]*)?1(?:\.0+)?)?|rate[ \t]*=[ \t]*1(?:\.0+)?[ \t]*,[ \t]*n[ \t]*=[ \t]*(?:n|36L?))[ \t]*[)](?:[ \t]*,[ \t]*(?:na\.rm[ \t]*=[ \t]*)?(?:TRUE|T))?[ \t]*[)]|rexp[ \t]*[(][ \t]*(?:(?:n[ \t]*=[ \t]*)?(?:n|36L?)(?:[ \t]*,[ \t]*(?:rate[ \t]*=[ \t]*)?1(?:\.0+)?)?|rate[ \t]*=[ \t]*1(?:\.0+)?[ \t]*,[ \t]*n[ \t]*=[ \t]*(?:n|36L?))[ \t]*[)][ \t]*[|]&gt;[ \t]*mean[ \t]*[(][ \t]*[)]))[ \t]*[)][ \t]*(?=\r?\n|;|#|$)|(?:^|\n)(?:[^#\n&quot;\x27]*;)?[ \t]*means[ \t]*(?:&lt;-|=)[ \t]*replicate[ \t]*[(][ \t]*(?:n[ \t]*=[ \t]*)?(?:2000L?|2[eE]\+?3)[ \t]*,[ \t]*(?:expr[ \t]*=[ \t]*)?(?:[{]\s*(?:mean[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?rexp[ \t]*[(][ \t]*(?:(?:n[ \t]*=[ \t]*)?36L?(?:[ \t]*,[ \t]*(?:rate[ \t]*=[ \t]*)?1(?:\.0+)?)?|rate[ \t]*=[ \t]*1(?:\.0+)?[ \t]*,[ \t]*n[ \t]*=[ \t]*36L?)[ \t]*[)](?:[ \t]*,[ \t]*(?:na\.rm[ \t]*=[ \t]*)?(?:TRUE|T))?[ \t]*[)]|rexp[ \t]*[(][ \t]*(?:(?:n[ \t]*=[ \t]*)?36L?(?:[ \t]*,[ \t]*(?:rate[ \t]*=[ \t]*)?1(?:\.0+)?)?|rate[ \t]*=[ \t]*1(?:\.0+)?[ \t]*,[ \t]*n[ \t]*=[ \t]*36L?)[ \t]*[)][ \t]*[|]&gt;[ \t]*mean[ \t]*[(][ \t]*[)])\s*[}]|(?:mean[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?rexp[ \t]*[(][ \t]*(?:(?:n[ \t]*=[ \t]*)?36L?(?:[ \t]*,[ \t]*(?:rate[ \t]*=[ \t]*)?1(?:\.0+)?)?|rate[ \t]*=[ \t]*1(?:\.0+)?[ \t]*,[ \t]*n[ \t]*=[ \t]*36L?)[ \t]*[)](?:[ \t]*,[ \t]*(?:na\.rm[ \t]*=[ \t]*)?(?:TRUE|T))?[ \t]*[)]|rexp[ \t]*[(][ \t]*(?:(?:n[ \t]*=[ \t]*)?36L?(?:[ \t]*,[ \t]*(?:rate[ \t]*=[ \t]*)?1(?:\.0+)?)?|rate[ \t]*=[ \t]*1(?:\.0+)?[ \t]*,[ \t]*n[ \t]*=[ \t]*36L?)[ \t]*[)][ \t]*[|]&gt;[ \t]*mean[ \t]*[(][ \t]*[)]))[ \t]*[)][ \t]*(?=\r?\n|;|#|$)))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Pass 2000 as the first argument to replicate(), and compute the mean of one exponential sample of size n (rate = 1) as the second.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Keep set.seed(42) and n <- 36, then finish with sd(means) so you can compare the output to 0.167.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Simulate 2000 sample means of size 36 from Exp(rate = 1)
+set.seed(42)
+n &lt;- 36
+means &lt;- c(0, 0)
+sd(means)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nailed it. With seed 42, sd(means) lands at 0.1670, right on top of the theoretical 1 / sqrt(36) = 0.167.</span><span class="lesson-tryit-fb lesson-tryit-no">Use replicate() with 2000 repetitions and mean() around rexp() for n = 36 (rate = 1), assign the result to means, then call sd(means).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Simulate 2000 sample means of size 36 from Exp(rate = 1)
+set.seed(42)
+n &lt;- 36
+means &lt;- replicate(2000, mean(rexp(n, rate = 1)))
+sd(means)</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="17" data-step-type="concept">
 <h2>References</h2>
 
 <ul>
 
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Exponential.html">R Documentation: The Exponential Distribution</a> - reference for <code>rexp()</code> and the rate parameter.</li>
+<li><a href="https://openintro-ims.netlify.app/">OpenIntro: Introduction to Modern Statistics</a></li>
 
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Cauchy.html">R Documentation: The Cauchy Distribution</a> - reference for <code>rcauchy()</code>.</li>
+<li><a href="https://seeing-theory.brown.edu/">Seeing Theory: Visual Probability and Distributions</a></li>
 
-<li><a href="https://seeing-theory.brown.edu/probability-distributions/index.html">Seeing Theory: Probability Distributions</a> - interactive visual introduction to probability distributions and averages.</li>
+<li><a href="https://stat.ethz.ch/R-manual/R-patched/library/base/html/replicate.html">R Documentation: replicate Function</a></li>
 
-<li><a href="https://en.wikipedia.org/wiki/Central_limit_theorem">Wikipedia: Central Limit Theorem</a> - statement, conditions, and finite-variance requirement.</li>
+<li><a href="https://stat.ethz.ch/R-manual/R-patched/library/stats/html/Cauchy.html">R Documentation: Cauchy Distribution</a></li>
 
-<li><a href="https://en.wikipedia.org/wiki/Cauchy_distribution">Wikipedia: Cauchy Distribution</a> - why the mean and variance are undefined.</li>
+<li><a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3661.htm">NIST Engineering Statistics Handbook: Normal Distribution</a></li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="17" data-step-type="complete">
-<h2>You can now spot when averages go normal</h2>
+<section class="lesson-step" data-step="18" data-step-type="complete">
+<h2>You Can Now Read Averages Honestly</h2>
 
-<p>You simulated right-skewed bakery waits and saw batch averages settle into a symmetric bell centered at the population mean, with spread shrinking as <code>sigma / sqrt(n)</code>.</p>
+<p>You can now separate raw observations from the sampling distribution of the sample mean, simulate repeated averages in R with <code>replicate()</code>, and compute how fast spread shrinks with <code>sigma / sqrt(n)</code>.</p>
 
-<p>You also learned why strong skew asks for a larger <code>n</code> than <code>30</code>, and why infinite-variance heavy tails like <code>rcauchy()</code> break averaging altogether. Next up in Lesson 6, you will generalize this idea to other statistics like medians, maxima, and proportions.</p>
+<p>You also know the two conditions that make that bell shape hold: independent observations and finite variance. Whenever you meet heavy tails like Cauchy or streaked, dependent data, you know to check the assumptions before trusting an average.</p>
 </section>
 
 {% endraw %}
