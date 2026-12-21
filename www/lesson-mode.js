@@ -856,7 +856,7 @@
         xpChipEl.classList.add('lm-xp-bump');
       }
     }
-    function celebrateBlockSolve(el, award, streak, firstTry, mult) {
+    function celebrateBlockSolve(el, award, streak, firstTry, mult, isReplay) {
       try {
         var reduced = prefersReducedMotion();
         var pulseTarget = el;
@@ -882,9 +882,11 @@
         var pill = document.createElement('div');
         pill.className = 'lm-xp-float' + (firstTry && mult > 1 ? ' is-streak' : '');
         pill.setAttribute('aria-hidden', 'true');
-        pill.textContent = firstTry
-          ? ('+' + award + ' XP' + (mult > 1 ? ' (x' + mult + ')' : ''))
-          : ('Got it on retry \u00b7 +' + award + ' XP');
+        pill.textContent = isReplay
+          ? (firstTry ? ('Spot on' + (streak >= 2 ? ' \u00b7 ' + streak + ' in a row' : '')) : 'Got it on retry')
+          : (firstTry
+              ? ('+' + award + ' XP' + (mult > 1 ? ' (x' + mult + ')' : ''))
+              : ('Got it on retry \u00b7 +' + award + ' XP'));
         pill.style.left = cx + 'px';
         pill.style.top = cy + 'px';
         app.appendChild(pill);
@@ -921,22 +923,30 @@
       contBtn.classList.add('lm-nudge');
       nudgeTimer = setTimeout(function () { contBtn.classList.remove('lm-nudge'); nudgeTimer = null; }, 1100);
     }
+    function blockLocked(step, el) {
+      return el.classList.contains('lm-solved') && !!sessionSolved[blockKey(step, el)];
+    }
+    var sessionSolved = {};
+    var sessionStreak = 0;
     function markBlockSolved(step, el, solved, precisionLabel) {
       var idx = steps.indexOf(step);
       var key = blockKey(step, el);
       var wasSolved = !!(state.solvedBlocks[key] || el.classList.contains('lm-solved'));
+      var wasSolvedThisVisit = !!sessionSolved[key];
       var wasGated = step.hasAttribute('data-gate') && !step.classList.contains('passed');
       el.classList.add('lm-solved');
       state.solvedBlocks[key] = true;
+      sessionSolved[key] = true;
       var earnXp = solved !== false && !wasSolved;
+      var celebrateReplay = solved !== false && wasSolved && !wasSolvedThisVisit;
       var award = 0;
-      var firstTry = false;
+      var firstTry = !(state.missedBlocks && state.missedBlocks[key]);
       var mult = 1;
       var precEarned = 0;
       if (earnXp) {
-        firstTry = !(state.missedBlocks && state.missedBlocks[key]);
         if (firstTry) {
           state.streak = (state.streak || 0) + 1;
+          sessionStreak = state.streak;
           mult = comboMult();
           var base = el.classList.contains('lesson-tryit') ? 15 : 10;
           award = Math.round(base * mult);
@@ -952,9 +962,12 @@
           state.baseXp = (state.baseXp || 0) + award;
           state.xp = (state.xp || 0) + award;
           state.streak = 0;
+          sessionStreak = 0;
         }
         addXpCounters(award + precEarned);
         lastClientXpAt = Date.now();
+      } else if (celebrateReplay) {
+        sessionStreak = firstTry ? (sessionStreak + 1) : 0;
       }
       var all = Array.prototype.slice.call(step.querySelectorAll(INTERACTIVE_SEL));
       var allDone = all.every(function (b) { return b.classList.contains('lm-solved'); });
@@ -966,7 +979,7 @@
       render();
       if (earnXp) {
         updateHud(true);
-        celebrateBlockSolve(el, award, state.streak, firstTry, mult);
+        celebrateBlockSolve(el, award, state.streak, firstTry, mult, false);
         if (firstTry && precisionLabel) {
           firePrecisionStamp(precisionLabel);
         } else if (firstTry) {
@@ -981,12 +994,21 @@
           completeDailyQuest('combo');
           updateHud(true);
         }
+      } else if (celebrateReplay) {
+        celebrateBlockSolve(el, 0, sessionStreak, firstTry, 1, true);
+        if (firstTry && precisionLabel) {
+          firePrecisionStamp(precisionLabel.replace(/\s*\+\d+$/, ''));
+        } else if (firstTry) {
+          lmSound.checkOk(sessionStreak || 1);
+        } else {
+          lmSound.retryOk();
+        }
       }
       if (allDone) {
         popSegment(idx);
         checkStepMilestone(idx, true);
       }
-      if (wasGated && allDone) nudgeContinue();
+      if ((wasGated || celebrateReplay) && allDone) nudgeContinue();
     }
     function recordMiss(step, el) {
       if (state.shield) {
@@ -1112,7 +1134,7 @@
       }
       opts.forEach(function (opt) {
         opt.addEventListener('click', function () {
-          if (box.classList.contains('lm-solved')) return;
+          if (blockLocked(step, box)) return;
           var on = !opt.classList.contains('selected');
           opt.classList.toggle('selected', on);
           opt.classList.remove('wrong');
@@ -1120,7 +1142,7 @@
         });
       });
       if (btn) btn.addEventListener('click', function () {
-        if (box.classList.contains('lm-solved')) return;
+        if (blockLocked(step, box)) return;
         var picked = opts.filter(function (o) { return o.classList.contains('selected'); })
           .map(function (o) { return parseInt(o.getAttribute('data-i'), 10); })
           .sort(function (a, b) { return a - b; });
@@ -1167,7 +1189,7 @@
       }
       var dragged = null;
       list.addEventListener('dragstart', function (e) {
-        if (box.classList.contains('lm-solved')) { e.preventDefault(); return; }
+        if (blockLocked(step, box)) { e.preventDefault(); return; }
         dragged = e.target.closest('.lesson-ro-item');
         if (dragged) dragged.classList.add('dragging');
       });
@@ -1185,7 +1207,7 @@
         else list.insertBefore(dragged, target.nextSibling);
       });
       list.addEventListener('click', function (e) {
-        if (box.classList.contains('lm-solved')) return;
+        if (blockLocked(step, box)) return;
         var up = e.target.closest('.lesson-ro-up');
         var dn = e.target.closest('.lesson-ro-dn');
         var item = e.target.closest('.lesson-ro-item');
@@ -1194,7 +1216,7 @@
         else if (dn && item.nextElementSibling) list.insertBefore(item.nextElementSibling, item);
       });
       if (btn) btn.addEventListener('click', function () {
-        if (box.classList.contains('lm-solved')) return;
+        if (blockLocked(step, box)) return;
         var cur = Array.prototype.slice.call(list.querySelectorAll('.lesson-ro-item'));
         var pass = cur.every(function (el, k) { return parseInt(el.getAttribute('data-order'), 10) === (k + 1); });
         if (pass) {
@@ -1346,7 +1368,7 @@
       }
       lefts.forEach(function (l, k) {
         l.addEventListener('click', function () {
-          if (box.classList.contains('lm-solved')) return;
+          if (blockLocked(step, box)) return;
           if (pairs[k]) { delete pairs[k]; activeLeft = l; paintPairs(); return; }
           activeLeft = (activeLeft === l) ? null : l;
           paintPairs();
@@ -1354,7 +1376,7 @@
       });
       rights.forEach(function (r) {
         r.addEventListener('click', function () {
-          if (box.classList.contains('lm-solved')) return;
+          if (blockLocked(step, box)) return;
           // Remove any existing link pointing to this right card
           Object.keys(pairs).forEach(function (k) { if (pairs[k] === r) delete pairs[k]; });
           if (activeLeft) {
@@ -1366,12 +1388,12 @@
         });
       });
       if (resetBtn) resetBtn.addEventListener('click', function () {
-        if (box.classList.contains('lm-solved')) return;
+        if (blockLocked(step, box)) return;
         pairs = {}; activeLeft = null; paintPairs();
         if (noFb) noFb.classList.remove('show');
       });
       if (checkBtn) checkBtn.addEventListener('click', function () {
-        if (box.classList.contains('lm-solved')) return;
+        if (blockLocked(step, box)) return;
         var allRight = lefts.every(function (l, k) {
           var r = pairs[k];
           return r && r.getAttribute('data-pair') === l.getAttribute('data-pair');
@@ -1421,7 +1443,7 @@
         });
       }
       if (btn && input) btn.addEventListener('click', function () {
-        if (box.classList.contains('lm-solved')) return;
+        if (box.classList.contains('lm-solved') && sessionSolved[blockKey(step, box)]) return;
         var guess = parseFloat(input.value);
         var diff = Math.abs(guess - ans);
         var pass = diff <= tol + 1e-9;
