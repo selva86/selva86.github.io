@@ -762,22 +762,32 @@
       try { for (var n = 0; n < localStorage.length; n++) { var k = localStorage.key(n); if (k && k.indexOf('sb-') === 0 && k.indexOf('-auth-token') > 0) return true; } } catch (e) {}
       return body.classList.contains('state-pro');
     }
+    function getGlobalCompletedInfo() {
+      var slugs = {};
+      try {
+        for (var k = 0; k < localStorage.length; k++) {
+          var key = localStorage.key(k);
+          if (!key || key.indexOf('rsc-course-v1:') !== 0) continue;
+          var d = JSON.parse(localStorage.getItem(key) || '{}');
+          if (d && d.completed) {
+            Object.keys(d.completed).forEach(function (s) { if (d.completed[s]) slugs[s] = true; });
+          }
+        }
+      } catch (e) {}
+      var list = Object.keys(slugs);
+      return { count: list.length, hasCurrent: !!(curSlug && slugs[curSlug]) };
+    }
     var signedIn = hasAuthToken();
-    /* A free lesson is readable without an account. Phase 3: gate what needs
-       state, never what can be read. Progress, graded exercises, the practice
-       studio and certificates all still require signing in, which is where the
-       account earns its keep; the prose and the verified output do not.
-
-       After the regating this only ever affected New to R, because every other
-       free lesson is now lesson 1 of its section and was never gated here. 27
-       New to R lessons were behind this, and New to R is the on-ramp that
-       matches the Install R traffic, so it is the last place to put a wall.
-
-       One line to revert: restore the lessonOrder test below. The thing to
-       watch is signups, which the wall was converting at 2,198 hits to 1,383
-       accounts. FREE_PREVIEW_LESSONS is kept so that revert is a one-word
-       change. */
-    var accountGated = false && lessonOrder > FREE_PREVIEW_LESSONS;
+    /* Free-lesson #3 sign-in gate:
+       Lessons 1 & 2 stay 100% open with zero wall so every cold visitor gets
+       immediate interactive proof. Once an anonymous learner completes 2 free
+       lessons anywhere on the site and opens a 3rd free lesson (or jumps past
+       lesson 2 in a multi-free-lesson course like New to R), ask for a free
+       account to save their XP/progress and unlock every remaining free lesson.
+       Lessons already completed remain open. Signed-in users never see this. */
+    var completedInfo = getGlobalCompletedInfo();
+    var accountGated = !windowed && access !== 'pro' && !completedInfo.hasCurrent &&
+      (completedInfo.count >= FREE_PREVIEW_LESSONS || lessonOrder > FREE_PREVIEW_LESSONS);
     var accountLocked = accountGated && !signedIn;
 
     /* ---- Data Analyst 30-day pass (plan s5) ---- */
@@ -812,7 +822,11 @@
         if (entitled) sessionStorage.setItem('rsc-pro-hint', '1');
         else sessionStorage.removeItem('rsc-pro-hint');
       } catch (err) {}
-      if (me && me.user) signedIn = true;
+      if (me && me.user) {
+        signedIn = true;
+        var saveStrip = stage.querySelector('.lm-save-strip');
+        if (saveStrip) saveStrip.hidden = true;
+      }
       if (me && me.user && !me.pro && locked) upgradeGateForMember();
       if (passState && passState.active && locked && !stripped) {
         locked = false;
@@ -2231,19 +2245,63 @@
       stage.scrollTop = 0;
     }
 
+    function navigateToSignin(trigger, emailVal) {
+      var backNext = location.pathname + location.search;
+      var srcPath = location.pathname;
+      var targetWin = window;
+      try {
+        if (window.top && window.top !== window && window.top.location && window.top.location.origin === location.origin) {
+          backNext = window.top.location.pathname + (window.top.location.hash || '');
+          srcPath = window.top.location.pathname;
+          targetWin = window.top;
+        }
+      } catch (e) {}
+      var qs = '?next=' + encodeURIComponent(backNext) +
+        '&src=' + encodeURIComponent(srcPath) +
+        '&trig=' + encodeURIComponent(trigger || 'lesson-signin');
+      if (emailVal) qs += '&email=' + encodeURIComponent(emailVal);
+      targetWin.location.href = '/signin.html' + qs;
+    }
+
     function renderSignInWall() {
-      rsSignal('signin_wall_hit', courseId ? courseId + ':' + lessonOrder : '');
+      rsSignal('signin_wall_hit', courseId ? courseId + ':' + lessonOrder : curSlug);
       steps.forEach(function (s) { s.classList.remove('on'); });
       var w = stage.querySelector('.lm-signin');
       if (!w) {
-        var next = encodeURIComponent(location.pathname + location.search);
+        var ci = getGlobalCompletedInfo();
+        var totXpNow = getTotalXp();
+        var nextEnc = encodeURIComponent(location.pathname + location.search);
+        var srcEnc = encodeURIComponent(location.pathname);
+        var oauthHref = '/signin.html?next=' + nextEnc + '&src=' + srcEnc + '&trig=free-lesson-3-gate';
+        var progressLine = ci.count > 0
+          ? 'You have completed <b>' + ci.count + (ci.count === 1 ? ' lesson' : ' lessons') + '</b>' +
+            (totXpNow > 0 ? ' and earned <b>' + totXpNow + ' XP</b>' : '') +
+            ' on this browser. Create a free account to save your progress and keep going.'
+          : 'You are entering Lesson ' + (lessonOrder || 3) + ' of <b>' + esc(courseTitle) + '</b>. Create a free account in 10 seconds to save your progress and unlock every free lesson across all tracks.';
         w = document.createElement('div');
         w.className = 'lm-signin';
-        w.innerHTML = '<h3>Create a free account to keep going</h3>' +
-          '<p>You have started <b>' + esc(courseTitle) + '</b>. It is free to continue: a free account unlocks the rest of this course, saves your progress, and lets you pick up on any device.</p>' +
-          '<a class="lm-signin-cta" href="/signin.html?next=' + next + '">Sign in to continue &rarr;</a>' +
-          '<p class="lm-signin-fine">Free account, no card. Your first two lessons stay open.</p>' +
+        w.innerHTML =
+          '<div class="lm-signin-ic" aria-hidden="true">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>' +
+          '</div>' +
+          '<h3>Create a free account to keep going</h3>' +
+          '<p>' + progressLine + '</p>' +
+          '<form class="lm-signin-form" novalidate>' +
+            '<input type="email" class="lm-signin-email" autocomplete="email" placeholder="you@example.com" aria-label="Email address" required>' +
+            '<button type="submit" class="lm-signin-cta">Continue free &rarr;</button>' +
+          '</form>' +
+          '<div class="lm-signin-alt">' +
+            '<a class="lm-signin-oauth" href="' + oauthHref + '">Or sign in with Google / GitHub &rarr;</a>' +
+          '</div>' +
+          '<p class="lm-signin-fine">Free forever &middot; No card required &middot; Syncs XP &amp; streaks across devices</p>' +
           '<a class="lm-signin-back" href="' + esc(exitTarget()) + '">&larr; Back to ' + esc(exitLabel()) + '</a>';
+        var fm = w.querySelector('.lm-signin-form');
+        var inp = w.querySelector('.lm-signin-email');
+        if (fm) fm.addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          var em = (inp && inp.value || '').trim();
+          navigateToSignin('free-lesson-3-gate', em);
+        });
         stage.appendChild(w);
       } else { w.style.display = ''; }
       segEls.forEach(function (e) { e.className = ''; });
@@ -2252,6 +2310,34 @@
       backBtn.disabled = true;
       contBtn.disabled = true;
       stage.scrollTop = 0;
+    }
+
+    /* ---- one-time Continue button nudge for first-time learners ---- */
+    var CONT_NUDGE_KEY = 'rsc-lm-cont-nudge-v1';
+    var contNudgeTimer = null;
+    function dismissContinueNudge(persist) {
+      if (contNudgeTimer) { clearTimeout(contNudgeTimer); contNudgeTimer = null; }
+      if (contBtn) contBtn.classList.remove('lm-cont-first-pulse');
+      var tip = app.querySelector('.lm-cont-tip');
+      if (tip) tip.remove();
+      if (persist) { try { localStorage.setItem(CONT_NUDGE_KEY, '1'); } catch (e) {} }
+    }
+    function maybeShowContinueNudge() {
+      dismissContinueNudge(false);
+      if (i !== 0 || locked || accountLocked || showingPaywall || gated(0)) return;
+      try { if (localStorage.getItem(CONT_NUDGE_KEY) === '1') return; } catch (e) {}
+      contNudgeTimer = setTimeout(function () {
+        if (i !== 0 || locked || accountLocked || showingPaywall || !contBtn || contBtn.disabled) return;
+        contBtn.classList.add('lm-cont-first-pulse');
+        var bar = contBtn.parentNode;
+        if (!bar || bar.querySelector('.lm-cont-tip')) return;
+        var tip = document.createElement('div');
+        tip.className = 'lm-cont-tip';
+        tip.setAttribute('role', 'status');
+        tip.innerHTML = '<span>Click <b>Continue</b> or press <kbd>&rarr;</kbd> to advance</span>';
+        bar.appendChild(tip);
+        requestAnimationFrame(function () { tip.classList.add('on'); });
+      }, 1600);
     }
 
     function render() {
@@ -2338,10 +2424,13 @@
         checkStepMilestone(i, false);
         stage.scrollTop = 0;
       }
+      if (i === 0) maybeShowContinueNudge();
+      else dismissContinueNudge(true);
       if (i === completeStepIdx) { if (courseId) markCourseLessonDone(curSlug); showCompleteActions(); }   // complete step = done + next-actions
     }
 
     function go(delta) {
+      if (delta > 0) dismissContinueNudge(true);
       var target = i + delta;
       if (target < 0 || target >= total) {
         if (target >= total && i === total - 1 && nextHref) { location.href = nextHref; }
@@ -2399,6 +2488,20 @@
     }
     function sectionNums() { return Object.keys(trackIndex.sections).map(Number).sort(function (a, b) { return a - b; }); }
     var RAIL_LOCK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+    function hasMultiCourseSection(n) {
+      return !!(trackIndex && trackIndex.sections && trackIndex.sections[n] && trackIndex.sections[n].courses && trackIndex.sections[n].courses.length > 1);
+    }
+    function railUpgradeFoot(pro) {
+      if (pro) return '';
+      return '<div class="lm-rail-upbar"><div class="lm-rail-upcard">' +
+        '<div class="lm-rail-uptitle">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>' +
+          '<span>Unlock the full track</span>' +
+        '</div>' +
+        '<p class="lm-rail-upsub">All lessons, graded practice &amp; certificate</p>' +
+        '<a class="lm-rail-upcta" href="/pricing.html">Upgrade to Pro &rarr;</a>' +
+      '</div></div>';
+    }
     function railLessonRows(course, done, pro) {
       var h = '';
       (course.lessons || []).forEach(function (l) {
@@ -2416,46 +2519,80 @@
     }
     function railUp(label) {
       return '<button type="button" class="lm-rail-up" data-rail-up>' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>' +
         '<span>' + esc(label) + '</span></button>';
     }
     function renderLessonsLevel(done, pro, hasUp) {
       var dn = railCourse.lessons.filter(function (l) { return done[l.slug]; }).length;
+      var tot = Math.max(1, railCourse.lessons.length);
+      var pct = Math.round((dn / tot) * 100);
       var rm = curRoadmap();
-      var up = (hasUp && rm) ? railUp(rm.sectionLabel || 'This section') : '';
-      return '<div class="lm-rail-head">' + up +
-        '<span class="lm-rail-title">' + esc(railCourse.title) + '</span>' +
-        '<span class="lm-rail-prog">' + dn + ' / ' + railCourse.lessons.length + ' done</span></div>' +
-        '<ol class="lm-rail-list">' + railLessonRows(railCourse, done, pro) + '</ol>';
+      var upLabel = hasMultiCourseSection(curSection)
+        ? ((rm && rm.sectionLabel) || 'This section')
+        : ((trackIndex && trackIndex.trackLabel) || (rm && rm.trackLabel) || 'All sections');
+      var up = (hasUp && rm) ? railUp(upLabel) : '';
+      return '<div class="lm-rail-scroll">' +
+        '<div class="lm-rail-head">' + up +
+          '<span class="lm-rail-title">' + esc(railCourse.title) + '</span>' +
+          '<div class="lm-rail-meta">' +
+            (rm && rm.section ? '<span>Section ' + (rm.section < 10 ? '0' : '') + esc(rm.section) + '</span>' : '<span>Course</span>') +
+            '<span class="lm-rail-prog">' + dn + ' / ' + railCourse.lessons.length + ' done</span>' +
+          '</div>' +
+          '<div class="lm-rail-bar"><i style="width:' + pct + '%"></i></div>' +
+        '</div>' +
+        '<ol class="lm-rail-list">' + railLessonRows(railCourse, done, pro) + '</ol></div>' +
+        railUpgradeFoot(pro);
     }
     function renderSectionLevel(done, pro) {
       var sec = trackIndex.sections[viewSection];
       if (!sec) return renderLessonsLevel(done, pro, true);
-      var h = '<div class="lm-rail-head">' + railUp(trackIndex.trackLabel) +
-        '<span class="lm-rail-eyebrow">Section ' + esc(sec.n) + '</span>' +
+      var single = sec.courses.length === 1;
+      var bodyHtml = '';
+      if (single) {
+        var c0 = sec.courses[0];
+        var cdn0 = (c0.lessons || []).filter(function (l) { return done[l.slug]; }).length;
+        var pct0 = Math.round((cdn0 / Math.max(1, (c0.lessons || []).length)) * 100);
+        return '<div class="lm-rail-scroll">' +
+          '<div class="lm-rail-head">' + railUp(trackIndex.trackLabel) +
+            '<span class="lm-rail-title">' + esc(sec.label) + '</span>' +
+            '<div class="lm-rail-meta"><span>Section ' + (sec.n < 10 ? '0' : '') + esc(sec.n) + '</span>' +
+            '<span class="lm-rail-prog">' + cdn0 + ' / ' + (c0.lessons || []).length + ' done</span></div>' +
+            '<div class="lm-rail-bar"><i style="width:' + pct0 + '%"></i></div>' +
+          '</div>' +
+          '<ol class="lm-rail-list">' + railLessonRows(c0, done, pro) + '</ol></div>' +
+          railUpgradeFoot(pro);
+      }
+      var h = '<div class="lm-rail-scroll"><div class="lm-rail-head">' + railUp(trackIndex.trackLabel) +
+        '<span class="lm-rail-eyebrow">Section ' + (sec.n < 10 ? '0' : '') + esc(sec.n) + '</span>' +
         '<span class="lm-rail-title">' + esc(sec.label) + '</span></div>';
       sec.courses.forEach(function (c) {
         var isCur = c.course_id === courseId;
         var cdn = (c.lessons || []).filter(function (l) { return done[l.slug]; }).length;
-        h += '<div class="lm-rail-course' + (isCur ? ' current' : '') + '">' +
+        bodyHtml += '<div class="lm-rail-course' + (isCur ? ' current' : '') + '">' +
           '<div class="lm-rail-csub">' + esc(c.title) + '<span>' + cdn + ' / ' + (c.lessons || []).length + '</span></div>' +
           '<ol class="lm-rail-list">' + railLessonRows(c, done, pro) + '</ol></div>';
       });
-      return h;
+      return h + bodyHtml + '</div>' + railUpgradeFoot(pro);
     }
     function renderTrackLevel(done, pro) {
-      var h = '<div class="lm-rail-head">' + railUp('The roadmap') +
-        '<span class="lm-rail-eyebrow">Track</span>' +
-        '<span class="lm-rail-title">' + esc(trackIndex.trackLabel) + '</span></div><ol class="lm-rail-list">';
-      sectionNums().forEach(function (n) {
+      var nums = sectionNums();
+      var totalLes = nums.reduce(function (acc, n) {
+        return acc + trackIndex.sections[n].courses.reduce(function (a, c) { return a + (c.lessons || []).length; }, 0);
+      }, 0);
+      var h = '<div class="lm-rail-scroll"><div class="lm-rail-head">' + railUp('Full track workspace') +
+        '<span class="lm-rail-title">' + esc(trackIndex.trackLabel) + '</span>' +
+        '<div class="lm-rail-meta"><span>' + nums.length + ' sections</span><span>' + totalLes + ' lessons</span></div>' +
+        '</div><ol class="lm-rail-list">';
+      nums.forEach(function (n) {
         var sec = trackIndex.sections[n], isCur = n === curSection;
         var nLes = sec.courses.reduce(function (a, c) { return a + (c.lessons || []).length; }, 0);
         h += '<li><button type="button" class="lm-rail-item lm-rail-secrow' + (isCur ? ' current' : '') + '" data-rail-section="' + esc(n) + '">' +
-          '<span class="lm-rail-mk">' + esc(n) + '</span>' +
+          '<span class="lm-rail-mk">' + (n < 10 ? '0' : '') + esc(n) + '</span>' +
           '<span class="lm-rail-tx">' + esc(sec.label) + '<span class="lm-rail-sub">' + nLes + ' lesson' + (nLes === 1 ? '' : 's') + '</span></span>' +
           '<svg class="lm-rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 6 15 12 9 18"/></svg></button></li>';
       });
-      return h + '</ol><a class="lm-rail-foot" href="' + roadmapTrackUrl(curRoadmap()) + '">Full ' + esc(trackIndex.trackLabel) + ' roadmap &rarr;</a>';
+      return h + '</ol><a class="lm-rail-foot" href="' + roadmapTrackUrl(curRoadmap()) + '">Open ' + esc(trackIndex.trackLabel) + ' workspace &rarr;</a></div>' +
+        railUpgradeFoot(pro);
     }
     function renderRail() {
       var rail = app.querySelector('.lm-rail');
@@ -2477,14 +2614,27 @@
       rail.addEventListener('click', function (e) {
         if (e.target.closest('.lm-rail-up')) {
           e.preventDefault();
-          if (railLevel === 'lessons') { viewSection = curSection; railLevel = 'section'; }
-          else if (railLevel === 'section') { railLevel = 'track'; }
-          else { location.href = roadmapTrackUrl(curRoadmap()); return; }
+          if (railLevel === 'lessons') {
+            if (hasMultiCourseSection(curSection)) { viewSection = curSection; railLevel = 'section'; }
+            else { railLevel = 'track'; }
+          } else if (railLevel === 'section') {
+            railLevel = 'track';
+          } else {
+            location.href = roadmapTrackUrl(curRoadmap());
+            return;
+          }
           renderRail();
           return;
         }
         var sb = e.target.closest('[data-rail-section]');
-        if (sb) { e.preventDefault(); viewSection = parseInt(sb.getAttribute('data-rail-section'), 10); railLevel = 'section'; renderRail(); }
+        if (sb) {
+          e.preventDefault();
+          var targetSec = parseInt(sb.getAttribute('data-rail-section'), 10);
+          viewSection = targetSec;
+          if (targetSec === curSection && !hasMultiCourseSection(targetSec)) railLevel = 'lessons';
+          else railLevel = 'section';
+          renderRail();
+        }
       });
     }
     var RAIL_CACHE_KEY = courseId ? ('rsc-rail-course:' + courseId) : '';
@@ -3010,8 +3160,8 @@
        /roadmap/ instead of its own page: degraded rather than broken, and
        silent, so every new track has to be added here. */
     var ROADMAP_PAGES = { foundations: 'new-to-r', analyst: 'data-analyst', ds: 'data-scientist', ts: 'forecaster', researcher: 'researcher', developer: 'r-developer', 'product-ds': 'product-data-scientist' };
-    function roadmapTrackUrl(rm) { var p = rm && ROADMAP_PAGES[rm.track]; return p ? '/roadmap/' + p + '.html' : '/roadmap/'; }
-    function roadmapSectionUrl(rm) { var b = roadmapTrackUrl(rm); return (rm && rm.section && b !== '/roadmap/') ? b + '#rm-s' + rm.section : b; }
+    function roadmapTrackUrl(rm) { var p = rm && ROADMAP_PAGES[rm.track]; return p ? '/roadmap/v2/' + p + '.html' : '/roadmap/'; }
+    function roadmapSectionUrl(rm) { var b = roadmapTrackUrl(rm); return (b !== '/roadmap/' && curSlug) ? b + '#' + curSlug : b; }
     function exitTarget() {
       return (railCourse && railCourse.roadmap && railCourse.roadmap.track) ? roadmapSectionUrl(railCourse.roadmap) : landing;
     }
@@ -3373,13 +3523,47 @@
         courseCountLabel = dn + ' of ' + railCourse.lessons.length + ' done';
       }
 
-      var nextTitle = resolveNextLessonTitle() || (nextHref ? 'Continue ' + courseTitle : 'Return to ' + exitLabel());
-      var nextMeta = nextHref
-        ? ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + (mom.todayCount === 1 ? 'One more makes it a 2-lesson day' : mom.todayCount + ' lessons finished today'))
-        : ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + mom.todayCount + ' lesson' + (mom.todayCount === 1 ? '' : 's') + ' finished today');
+      var nextInfo = { title: '', isPro: false };
+      if (nextHref && railCourse && railCourse.lessons) {
+        var nextSlug2 = nextHref.replace(/^.*\//, '').replace(/\.html.*$/, '');
+        for (var k2 = 0; k2 < railCourse.lessons.length; k2++) {
+          if (railCourse.lessons[k2].slug === nextSlug2) {
+            nextInfo.title = railCourse.lessons[k2].title || '';
+            nextInfo.isPro = String(railCourse.lessons[k2].access || '').toLowerCase() === 'pro' && !body.classList.contains('pro');
+            break;
+          }
+        }
+      }
+      var nextTitle = nextInfo.title || resolveNextLessonTitle() || (nextHref ? 'Continue ' + courseTitle : 'Return to ' + exitLabel());
+      var nextTitleHtml = esc(nextTitle) + (nextInfo.isPro ? ' <span class="lm-next-pro-tag">Pro</span>' : '');
+      var nextMeta = nextInfo.isPro
+        ? ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + 'Unlock full track to continue')
+        : (nextHref
+          ? ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + (mom.todayCount === 1 ? 'One more makes it a 2-lesson day' : mom.todayCount + ' lessons finished today'))
+          : ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + mom.todayCount + ' lesson' + (mom.todayCount === 1 ? '' : 's') + ' finished today'));
       var primary = nextHref
-        ? '<a class="lm-ca-next" href="' + esc(nextHref) + '">Next lesson &rarr;</a>'
+        ? (nextInfo.isPro
+          ? '<a class="lm-ca-next is-pro-next" href="' + esc(nextHref) + '"><span class="lm-ca-lock" aria-hidden="true">' + RAIL_LOCK_SVG + '</span>Unlock next lesson &rarr;</a>'
+          : '<a class="lm-ca-next" href="' + esc(nextHref) + '">Next lesson &rarr;</a>')
         : '<a class="lm-ca-next" href="' + esc(exitTarget()) + '">Finish &check;</a>';
+
+      var ciDone = getGlobalCompletedInfo();
+      var doneTotal = Math.max(1, ciDone.count);
+      var saveNextEnc = encodeURIComponent(location.pathname + location.search);
+      var saveSrcEnc = encodeURIComponent(location.pathname);
+      var saveStripHtml = signedIn
+        ? ''
+        : '<div class="lm-save-strip">' +
+            '<div class="lm-save-copy">' +
+              '<b>Save your ' + totXp + ' XP &amp; Day ' + mom.streakDays + ' streak</b>' +
+              '<span>Your ' + doneTotal + (doneTotal === 1 ? ' completed lesson' : ' completed lessons') + ' and XP sync automatically when you sign in. Free forever.</span>' +
+            '</div>' +
+            '<form class="lm-save-form" novalidate>' +
+              '<input type="email" class="lm-save-email" autocomplete="email" placeholder="you@example.com" aria-label="Email address" required>' +
+              '<button type="submit" class="lm-save-btn">Save free &rarr;</button>' +
+            '</form>' +
+            '<div class="lm-save-alt"><a href="/signin.html?next=' + saveNextEnc + '&src=' + saveSrcEnc + '&trig=save-xp">Or continue with Google / GitHub</a></div>' +
+          '</div>';
 
       var faces = [
         { v: 1, label: 'Confusing' },
@@ -3418,8 +3602,9 @@
               return '<span' + (tn === rk.name ? ' class="cur"' : '') + '>' + tn + '</span>';
             }).join('') + '</div>' +
           '</div>' +
+          saveStripHtml +
           '<div class="lm-comp-foot">' +
-            '<div class="lm-next-info"><div class="lm-next-t">' + esc(nextTitle) + '</div><div class="lm-next-m">' + esc(nextMeta) + '</div></div>' +
+            '<div class="lm-next-info"><div class="lm-next-t">' + nextTitleHtml + '</div><div class="lm-next-m">' + esc(nextMeta) + '</div></div>' +
             primary +
           '</div>' +
         '</div>' +
@@ -3465,6 +3650,12 @@
 
       var rdm = wrap.querySelector('.lm-redeem-inline');
       if (rdm) rdm.addEventListener('click', openRedeemModal);
+      var saveForm = wrap.querySelector('.lm-save-form');
+      if (saveForm) saveForm.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var emInp = saveForm.querySelector('.lm-save-email');
+        navigateToSignin('save-xp', (emInp && emInp.value || '').trim());
+      });
       var rv = wrap.querySelector('.lm-ca-review');
       if (rv) rv.addEventListener('click', function () { i = 0; render(); });
       var rp = wrap.querySelector('.lm-ca-replay');
