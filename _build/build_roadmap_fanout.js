@@ -549,7 +549,7 @@ function cover(trackKey, role) {
     plate: BOOK_SPECS.researcher.plate,
   };
   const plate =
-    '<svg class="bk-plate" viewBox="0 0 180 112" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+    '<svg class="bk-plate" viewBox="0 0 180 112" fill="none" shape-rendering="geometricPrecision" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
       spec.plate +
     '</svg>';
 
@@ -558,14 +558,14 @@ function cover(trackKey, role) {
       '<div class="bk-pages"></div>' +
       '<div class="bk-front">' +
         '<div class="bk-spine">' +
-          '<span class="bk-spine-band"></span>' +
+          '<span class="bk-spine-ribs is-top"></span>' +
           '<span class="bk-spine-mark">R</span>' +
+          '<span class="bk-spine-ribs is-bot"></span>' +
         '</div>' +
         '<div class="bk-face">' +
-          '<div class="bk-topmeta"><span class="bk-ed">TRACK EDITION</span><span class="bk-accent-dot"></span></div>' +
           '<div class="bk-artwrap">' + plate + '</div>' +
           '<div class="bk-titlewrap">' +
-            '<span class="bk-rule"></span>' +
+            '<span class="bk-rule"><i class="bk-rule-ink"></i></span>' +
             '<span class="bk-name">' + esc(role) + '</span>' +
             '<span class="bk-foot">r-statistics.co</span>' +
           '</div>' +
