@@ -664,6 +664,143 @@
     });
   }
 
+  /* ------------------------------------------- course certificates --- */
+
+  /* Every Course Certificate row ships inert from the builder, carrying the
+     progress line a signed-out reader should see. Only once auth-hydrated
+     says who is asking can a row become a control, so the whole tier is
+     hydrated from one call to /api/me/tracks?include=courses. That slice adds
+     no database work: the endpoint already loaded solves, certificates and
+     plan scope for the track tier and reuses all three.
+
+     Four states, in the order they are checked. Held beats earnable beats
+     blocked beats progress, because a learner who already owns the credential
+     should never be shown a price.
+
+     No capsule shapes and no uppercase kickers here (AGENTS.md section 3):
+     the control is a square-cornered link or button that says what it does. */
+
+  var certToken = null;
+  var certHydrated = false;
+
+  function certRows() {
+    return Array.prototype.slice.call(
+      document.querySelectorAll('.ov-course-cert[data-cert-course]'));
+  }
+
+  function certStatusEl(row) { return row.querySelector('[data-cert-status]'); }
+
+  /* The row turns into a link. Replacing the status span outright would drop
+     the data-cert-status hook the next render needs, so its contents are
+     swapped and the element itself kept. */
+  function certSetAction(row, kind, label, href) {
+    var el = certStatusEl(row);
+    if (!el) return;
+    el.textContent = '';
+    var node = document.createElement(href ? 'a' : 'button');
+    node.className = 'ov-cc-act is-' + kind;
+    if (href) { node.setAttribute('href', href); } else { node.setAttribute('type', 'button'); }
+    node.appendChild(document.createTextNode(label + ' '));
+    var ar = document.createElement('span');
+    ar.setAttribute('aria-hidden', 'true');
+    ar.innerHTML = '&rarr;';
+    node.appendChild(ar);
+    el.appendChild(node);
+    return node;
+  }
+
+  function certSetText(row, text) {
+    var el = certStatusEl(row);
+    if (el) el.textContent = text;
+  }
+
+  function certShowEarned(row, verifyUrl) {
+    row.classList.add('is-earned');
+    certSetAction(row, 'view', 'View certificate', verifyUrl);
+  }
+
+  function certClaim(row, courseId, btn) {
+    if (!certToken) return;
+    btn.disabled = true;
+    btn.classList.add('is-busy');
+    var original = btn.textContent;
+    btn.textContent = 'Claiming...';
+    fetch('/api/cert/mint', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + certToken },
+      body: JSON.stringify({ track_id: 'course:' + courseId })
+    })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (d) {
+        if (d && d.verify_url) {
+          certShowEarned(row, d.verify_url);
+          signal('course_cert_claimed', courseId);
+          return;
+        }
+        /* The mint refused. It is the only authority on eligibility and plan
+           scope, so its answer replaces whatever this page believed. */
+        btn.disabled = false;
+        btn.classList.remove('is-busy');
+        btn.textContent = original;
+        if (d && d.error === 'pro_required') {
+          certSetAction(row, 'lock', 'Unlock with Pro', '/pricing.html');
+        } else if (d && d.message) {
+          certSetText(row, d.message);
+        }
+      })
+      .catch(function () {
+        btn.disabled = false;
+        btn.classList.remove('is-busy');
+        btn.textContent = original;
+      });
+  }
+
+  function certRender(row, c) {
+    if (c.minted && c.minted.verify_url) { certShowEarned(row, c.minted.verify_url); return; }
+    if (c.claimable) {
+      var btn = certSetAction(row, 'claim', 'Claim certificate', null);
+      if (btn) {
+        btn.addEventListener('click', function () {
+          certClaim(row, c.course_id, btn);
+        });
+      }
+      return;
+    }
+    if (c.eligible && c.block === 'needs_pro') {
+      certSetAction(row, 'lock', 'Unlock with Pro', '/pricing.html');
+      return;
+    }
+    /* Still working through it. Checks are the real bar, so once any are
+       solved the row counts those rather than lessons. */
+    if (c.solved > 0 && c.total_exercises > 0) {
+      certSetText(row, c.solved + ' of ' + c.total_exercises + ' checks');
+    }
+  }
+
+  function hydrateCourseCerts() {
+    if (certHydrated) return;
+    var rows = certRows();
+    if (!rows.length) return;
+    certHydrated = true;
+    fetch('/api/me/tracks?include=courses', {
+      headers: certToken
+        ? { 'Accept': 'application/json', 'Authorization': 'Bearer ' + certToken }
+        : { 'Accept': 'application/json' },
+      credentials: 'same-origin'
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.courses) return;
+        var byId = {};
+        for (var i = 0; i < d.courses.length; i++) byId[d.courses[i].course_id] = d.courses[i];
+        rows.forEach(function (row) {
+          var c = byId[row.getAttribute('data-cert-course')];
+          if (c) { try { certRender(row, c); } catch (err) {} }
+        });
+      })
+      .catch(function () {});
+  }
+
   /* -------------------------------------------------------------- init --- */
 
   /* Who is asking only becomes known here, so the cover is re-decided: a
@@ -672,7 +809,11 @@
   document.addEventListener('auth-hydrated', function (e) {
     hydrated = true;
     me = (e.detail && e.detail.me) || null;
+    certToken = (e.detail && e.detail.token) || null;
     try { renderPlayer(); } catch (err) {}
+    /* Signed in only. A signed-out reader keeps the progress copy the builder
+       shipped, which is the honest state for someone with no progress to show. */
+    if (me && me.user) { try { hydrateCourseCerts(); } catch (err) {} }
   });
 
   function init() {

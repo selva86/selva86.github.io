@@ -100,48 +100,113 @@
   }
 
   // ===================== CERTIFICATES =====================
+  // ---- certificates page -------------------------------------------------
+  // Two tiers, rendered by the same code. A Course Certificate is stored with
+  // track = "course:<course_id>", which is the only way to tell the tiers apart
+  // from an earned row, and /api/me/tracks?include=courses supplies the
+  // claimable and in-progress course rows with no extra database work.
+  var COURSE_PREFIX='course:';
+  function isCourseCert(c){return String(c&&c.track||'').indexOf(COURSE_PREFIX)===0;}
+
+  // seal codes match _build/tracks-source.json
+  var SEAL={'r-fundamentals':'RF','data-analyst':'DA','data-scientist':'DS','forecaster':'FC','researcher':'RS','product-data-scientist':'PD','r-developer':'RD'};
+  function sealCode(c,courseMeta){
+    if(isCourseCert(c)){var m=courseMeta[c.track];if(m&&m.code)return m.code;}
+    return SEAL[c.track]||String(c.track_name||c.track).split(/\s+/).filter(function(w){return /^[A-Za-z]/.test(w);}).map(function(w){return w.charAt(0);}).join('').slice(0,2).toUpperCase();
+  }
+
+  function certCardHtml(c,courseMeta){
+    var nm=c.track_name||c.track;
+    var course=isCourseCert(c), meta=courseMeta[c.track];
+    var code=sealCode(c,courseMeta);
+    var v=absUrl(c.verify_url||('/cert/'+c.public_id));
+    var d=new Date((c.issued_at>2e10?c.issued_at:c.issued_at*1000));
+    var li='https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name='+encodeURIComponent(nm)+'&organizationName='+encodeURIComponent('r-statistics.co')+'&certUrl='+encodeURIComponent(v)+'&certId='+encodeURIComponent(c.public_id||'')+(c.issued_at?('&issueYear='+d.getFullYear()+'&issueMonth='+(d.getMonth()+1)):'');
+    // The label is the two-tier distinction in words, matching the left panel
+    // of the certificate itself (functions/_lib/cert-design.ts).
+    var label=course?'Course certificate':'Professional certificate';
+    var parent=course&&meta&&meta.parent_track_name?'<span class="awd">'+esc(meta.parent_track_name)+' Track</span>':'';
+    return '<div class="ccard'+(course?' is-course':'')+'"><div class="frame"><span class="cfl">'+
+      '<svg viewBox="0 0 160 160" width="64" height="64" aria-hidden="true"><circle cx="80" cy="80" r="76" fill="#0F3F2A" stroke="'+(course?'#1F6B4A':'#C9A85E')+'" stroke-width="3"/>'+
+      '<circle cx="80" cy="80" r="56" fill="#134A33" stroke="'+(course?'#1F6B4A':'#C9A85E')+'" stroke-width="3"/><text x="80" y="92" text-anchor="middle" font-family="Cormorant Garamond,Georgia,serif" font-weight="600" font-size="58" fill="#E9D49A">R</text>'+
+      '<text x="80" y="121" text-anchor="middle" font-family="Plus Jakarta Sans,Inter,sans-serif" font-weight="800" font-size="16" letter-spacing="3" fill="#D9BE7C">'+esc(code)+'</text></svg>'+'</span>'+
+      '<span class="cfr"><span class="clbl">'+label+'</span><span class="cnm">'+esc(nm)+'</span>'+parent+
+      '<span class="awd">Verify at <b>'+esc((v||'').replace(/^https?:\/\//,''))+'</b></span></span></div>'+
+      '<div class="cmeta">'+(c.score!=null?'<span class="score">'+c.score+'% score</span>':'')+'<span>Earned '+fmtDate(c.issued_at)+'</span></div>'+
+      '<div class="cacts"><a class="btn btn-primary btn-sm" href="'+v+'" target="_blank" rel="noopener">'+ic('i-arr')+' Share link</a>'+
+      '<button class="btn btn-out btn-sm" type="button" data-copy="'+esc(v)+'">Copy verify link</button>'+
+      '<a class="btn btn-out btn-sm" href="'+li+'" target="_blank" rel="noopener">Add to LinkedIn</a>'+
+      '<a class="btn btn-out btn-sm" href="'+v+'" target="_blank" rel="noopener">'+ic('i-shield')+' Verify</a></div></div>';
+  }
+
+  // One delegated handler per grid rather than one per card.
+  function wireCopy(host){
+    if(!host)return;
+    host.querySelectorAll('[data-copy]').forEach(function(b){
+      b.addEventListener('click',function(){
+        var u=b.getAttribute('data-copy');
+        var done=function(){toast('Verify link copied');};
+        if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(done).catch(function(){toast('Could not copy, select the link instead');});}
+        else{try{var ta=document.createElement('textarea');ta.value=u;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();done();}catch(e){toast('Could not copy, select the link instead');}}
+      });
+    });
+  }
+
+  // `list` rows need id + name. The mint endpoint is the same for both tiers.
+  function renderClaimStrip(hostId,list,blurb){
+    var host=el(hostId); if(!host)return;
+    host.innerHTML=list.map(function(t){
+      return '<div class="claim"><span class="ci">'+ic('i-trophy')+'</span><span class="ct"><b>'+esc(t.name)+' is ready to claim</b><span>'+blurb+'</span></span>'+
+        '<button class="btn btn-primary btn-sm" data-claim="'+esc(t.id)+'">Claim certificate</button></div>';
+    }).join('');
+    host.querySelectorAll('[data-claim]').forEach(function(b){
+      b.addEventListener('click',function(){var id=b.getAttribute('data-claim');b.disabled=true;b.textContent='Minting...';
+        api('/api/cert/mint',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({track_id:id})}).then(function(){toast('Certificate issued');load();}).catch(function(){b.disabled=false;b.textContent='Claim certificate';toast('Could not issue it yet. Please try again.');});
+      });
+    });
+  }
+
   function renderCerts(certsR, tracksR){
     var items=(certsR&&certsR.items)||[];
     var tracks=(tracksR&&tracksR.tracks)||[];
+    var courses=(tracksR&&tracksR.courses)||[];
+    var courseMeta={}; courses.forEach(function(c){courseMeta[c.id]=c;});
+
+    var trackItems=items.filter(function(c){return !isCourseCert(c);});
+    var courseItems=items.filter(isCourseCert);
+
     var inProg=tracks.filter(function(t){return t.pct>0&&!t.minted&&!t.claimable;});
     // claimable comes from the server (eligible, open, covered by the plan, not minted)
     var claimable=tracks.filter(function(t){return t.claimable!=null?t.claimable:(t.eligible&&!t.minted);});
+    var courseClaimable=courses.filter(function(c){return !!c.claimable;});
+    var courseInProg=courses.filter(function(c){return c.pct>0&&!c.minted&&!c.claimable;});
+
     var scores=items.map(function(c){return c.score;}).filter(function(s){return s!=null;});
     var avg=scores.length?Math.round(scores.reduce(function(a,b){return a+b;},0)/scores.length):null;
 
     el('ac-stats').innerHTML=
       '<div class="stat"><b class="mono">'+items.length+'</b><span>Earned</span></div>'+
-      '<div class="stat"><b class="mono">'+inProg.length+'</b><span>In progress</span></div>'+
+      '<div class="stat"><b class="mono">'+(inProg.length+courseInProg.length)+'</b><span>In progress</span></div>'+
       '<div class="stat"><b class="mono">'+(avg!=null?avg+'%':'&ndash;')+'</b><span>Average score</span></div>';
 
-    el('ac-claim').innerHTML=claimable.map(function(t){
-      return '<div class="claim"><span class="ci">'+ic('i-trophy')+'</span><span class="ct"><b>'+esc(t.name)+' is ready to claim</b><span>You passed the graded checks for this track. Claim your certificate.</span></span>'+
-        '<button class="btn btn-primary btn-sm" data-claim="'+esc(t.id)+'">Claim certificate</button></div>';
-    }).join('');
-    el('ac-claim').querySelectorAll('[data-claim]').forEach(function(b){
-      b.addEventListener('click',function(){var id=b.getAttribute('data-claim');b.disabled=true;b.textContent='Minting...';
-        api('/api/cert/mint',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({track_id:id})}).then(function(){toast('Certificate issued');load();}).catch(function(){b.disabled=false;b.textContent='Claim certificate';toast('Could not issue it yet. Please try again.');});
-      });
-    });
+    renderClaimStrip('ac-claim',claimable,'You passed the graded checks for this track. Claim your certificate.');
+    renderClaimStrip('ac-course-claim',courseClaimable,'You passed the graded checks in this course. Claim your certificate.');
 
-    if(items.length){
-      el('ac-earned').innerHTML=items.map(function(c){
-        var nm=c.track_name||c.track;
-        // seal codes match _build/tracks-source.json
-        var code={'r-fundamentals':'RF','data-analyst':'DA','data-scientist':'DS','forecaster':'FC','researcher':'RS','product-data-scientist':'PD','r-developer':'RD'}[c.track]||String(nm).split(/\s+/).filter(function(w){return /^[A-Za-z]/.test(w);}).map(function(w){return w.charAt(0);}).join('').slice(0,2).toUpperCase();
-        var v=absUrl(c.verify_url||('/cert/'+c.public_id));
-        var d=new Date((c.issued_at>2e10?c.issued_at:c.issued_at*1000));
-        var li='https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name='+encodeURIComponent(nm)+'&organizationName='+encodeURIComponent('r-statistics.co')+'&certUrl='+encodeURIComponent(v)+'&certId='+encodeURIComponent(c.public_id||'')+(c.issued_at?('&issueYear='+d.getFullYear()+'&issueMonth='+(d.getMonth()+1)):'');
-        return '<div class="ccard"><div class="frame"><span class="cfl">'+'<svg viewBox="0 0 160 160" width="64" height="64" aria-hidden="true"><circle cx="80" cy="80" r="76" fill="#0F3F2A" stroke="#C9A85E" stroke-width="3"/>'+'<circle cx="80" cy="80" r="56" fill="#134A33" stroke="#C9A85E" stroke-width="3"/><text x="80" y="92" text-anchor="middle" font-family="Cormorant Garamond,Georgia,serif" font-weight="600" font-size="58" fill="#E9D49A">R</text>'+'<text x="80" y="121" text-anchor="middle" font-family="Plus Jakarta Sans,Inter,sans-serif" font-weight="800" font-size="16" letter-spacing="3" fill="#D9BE7C">'+esc(code)+'</text></svg>'+'</span>'+
-          '<span class="cfr"><span class="clbl">Professional certificate</span><span class="cnm">'+esc(nm)+'</span>'+
-          '<span class="awd">Verify at <b>'+esc((v||'').replace(/^https?:\/\//,''))+'</b></span></span></div>'+
-          '<div class="cmeta">'+(c.score!=null?'<span class="score">'+c.score+'% score</span>':'')+'<span>Earned '+fmtDate(c.issued_at)+'</span></div>'+
-          '<div class="cacts"><a class="btn btn-primary btn-sm" href="'+v+'" target="_blank" rel="noopener">'+ic('i-arr')+' Share link</a>'+
-          '<a class="btn btn-out btn-sm" href="'+li+'" target="_blank" rel="noopener">Add to LinkedIn</a>'+
-          '<a class="btn btn-out btn-sm" href="'+v+'" target="_blank" rel="noopener">'+ic('i-shield')+' Verify</a></div></div>';
-      }).join('');
+    if(trackItems.length){
+      el('ac-earned').innerHTML=trackItems.map(function(c){return certCardHtml(c,courseMeta);}).join('');
     } else {
-      el('ac-earned').innerHTML='<div class="empty">No certificates yet. Finish a track to earn your first, then it will be verifiable and shareable from here.</div>';
+      el('ac-earned').innerHTML='<div class="empty">No track certification yet. Finish a track to earn your first, then it will be verifiable and shareable from here.</div>';
+    }
+    wireCopy(el('ac-earned'));
+
+    var ce=el('ac-course-earned'), chd=el('ac-course-hd');
+    // The whole course section stays hidden until there is something in it, so
+    // an account with no course work does not read as broken.
+    var showCourses=courseItems.length||courseClaimable.length||courseInProg.length;
+    if(chd)chd.style.display=showCourses?'':'none';
+    if(ce){
+      ce.innerHTML=courseItems.length?courseItems.map(function(c){return certCardHtml(c,courseMeta);}).join(''):'';
+      wireCopy(ce);
     }
 
     var pe=el('ac-progress'), ph=el('ac-progress-hd');
@@ -153,6 +218,15 @@
         return '<a class="row" href="'+esc(t.roadmap_url||rolePageForTrack(t.id))+'"><span class="ic">'+ic('i-compass')+'</span><span class="rt"><b>'+esc(t.name)+'</b><span>'+(t.solved||0)+' of '+(t.total_exercises||0)+' graded checks &middot; '+p+'%'+why+'</span></span>'+ARR+'</a>';
       }).join('');
     } else { if(ph)ph.style.display='none'; pe.innerHTML=''; }
+
+    var cpe=el('ac-course-progress'), cph=el('ac-course-progress-hd');
+    if(courseInProg.length){
+      if(cph)cph.style.display='';
+      cpe.innerHTML=courseInProg.map(function(c){
+        var p=Math.floor((c.pct||0)*100), why=c.block==='needs_pro'?' &middot; certificate comes with Pro':c.block==='needs_track'?' &middot; not in your plan':'';
+        return '<a class="row" href="'+esc(rolePageForTrack(c.parent_track_id))+'"><span class="ic">'+ic('i-compass')+'</span><span class="rt"><b>'+esc(c.name)+'</b><span>'+esc(c.parent_track_name||'')+' &middot; '+(c.solved||0)+' of '+(c.total_exercises||0)+' graded checks &middot; '+p+'%'+why+'</span></span>'+ARR+'</a>';
+      }).join('');
+    } else { if(cph)cph.style.display='none'; if(cpe)cpe.innerHTML=''; }
   }
 
   // ===================== load =====================
@@ -192,7 +266,7 @@
     } else if(ACCT==='billing'){
       api('/api/me').then(function(me){ if(!me||!me.user)return toSignin(); renderBilling(me); }).catch(fail);
     } else if(ACCT==='certificates'){
-      Promise.all([api('/api/me'),api('/api/me/certificates'),api('/api/me/tracks')]).then(function(r){
+      Promise.all([api('/api/me'),api('/api/me/certificates'),api('/api/me/tracks?include=courses')]).then(function(r){
         if(!r[0]||!r[0].user)return toSignin(); renderCerts(r[1],r[2]);
       }).catch(fail);
     }
