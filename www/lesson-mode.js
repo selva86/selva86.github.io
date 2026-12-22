@@ -3908,13 +3908,28 @@
         }).join('');
       var headline = stars === 3 ? 'Crisp Mastery' : (stars === 2 ? 'Solid Run' : 'Lesson Finished');
       var streakShow = Math.max(mom.streakDays || 1, dailyCtx.streakDays || 0);
-      var subHtmlParts = ['<span><b>' + esc(fmtTime(state.elapsed_s)) + '</b> time</span>'];
+      var baseXp = state.baseXp || 0;
+      var precXp = state.precXp || 0;
+      var questXp = state.questXp || 0;
+      var flawXp = state.flawXp || 0;
+      var finalXp = state.xp || (baseXp + precXp + questXp + flawXp);
+      var xpBits = [];
+      if (baseXp > 0) xpBits.push('+' + baseXp + ' checks');
+      if (precXp > 0) xpBits.push('+' + precXp + ' precision');
+      if (questXp > 0) xpBits.push('+' + questXp + ' quests');
+      if (flawXp > 0) xpBits.push('+' + flawXp + ' mastery');
+      var xpBreakdownHtml = xpBits.length
+        ? '<div class="lm-xp-inline">' + esc(xpBits.join(' \u00b7 ')) + '</div>'
+        : '';
+
+      var subHtmlParts = [
+        '<span class="is-xp"><b>+' + finalXp + ' XP</b></span>',
+        '<span><b>' + esc(fmtTime(state.elapsed_s)) + '</b></span>',
+        '<span class="is-streak"><b>Day ' + streakShow + '</b> streak</span>'
+      ];
       if (!state.redeemed && (state.wrong || 0) > 0) {
-        subHtmlParts.push('<span><b>' + state.wrong + '</b> ' + (state.wrong === 1 ? 'miss' : 'misses') + '</span>');
-      } else {
-        subHtmlParts.push('<span><b>' + stars + '/3</b> stars</span>');
+        subHtmlParts.splice(2, 0, '<span><b>' + state.wrong + '</b> ' + (state.wrong === 1 ? 'miss' : 'misses') + '</span>');
       }
-      subHtmlParts.push('<span class="is-streak"><b>Day ' + streakShow + '</b> streak</span>');
       var subHtml = subHtmlParts.join('<i class="lm-sub-sep" aria-hidden="true"></i>');
 
       var hasRedeem = stars < 3 && !state.redeemed && !!findRedeemableBlock();
@@ -3924,25 +3939,12 @@
             'Retry missed check for 3 stars &rarr;</button>'
         : '';
 
-      var baseXp = state.baseXp || 0;
-      var precXp = state.precXp || 0;
-      var questXp = state.questXp || 0;
-      var flawXp = state.flawXp || 0;
-      var finalXp = state.xp || (baseXp + precXp + questXp + flawXp);
-      var ledgerRows = [
-        '<div class="lm-ledger-row"><span>Checks &amp; combo bonus</span><span class="lm-ledger-dots"></span><b>+' + baseXp + '</b></div>'
-      ];
-      if (precXp > 0) ledgerRows.push('<div class="lm-ledger-row"><span>Precision stamps</span><span class="lm-ledger-dots"></span><b>+' + precXp + '</b></div>');
-      if (questXp > 0) ledgerRows.push('<div class="lm-ledger-row is-bonus"><span>Daily mini-quests</span><span class="lm-ledger-dots"></span><b>+' + questXp + '</b></div>');
-      if (flawXp > 0) ledgerRows.push('<div class="lm-ledger-row is-bonus"><span>3-star mastery bonus</span><span class="lm-ledger-dots"></span><b>+' + flawXp + '</b></div>');
-      ledgerRows.push('<div class="lm-ledger-row is-total"><span>Total earned</span><span class="lm-ledger-dots"></span><b>' + finalXp + ' XP</b></div>');
-
       var totXp = getTotalXp();
       var rk = rankForXp(totXp);
       var span = Math.max(1, rk.next - rk.min);
       var rpct = rk.name === 'Fellow' ? 100 : Math.min(100, Math.round(((totXp - rk.min) / span) * 100));
       var tierNames = ['Apprentice', 'Analyst', 'Modeler', 'Statistician', 'Fellow'];
-      var courseCountLabel = '', certProgHtml = '', certCompleteHtml = '';
+      var courseCountLabel = '', certProgHtml = '', certCompleteHtml = '', courseFinishedAll = false;
       var isProUserNow = dailyPreview ? false : (body.classList.contains('pro') || !!(passState && passState.active));
       if (railCourse && railCourse.lessons && railCourse.lessons.length) {
         var doneC = effectiveCourseDone();
@@ -3955,12 +3957,15 @@
           segsHtml += '<i' + (si < dn ? ' class="on"' : '') + '></i>';
         }
         if (leftC === 0) {
+          courseFinishedAll = true;
           certCompleteHtml =
             '<div class="lm-cert-prog is-complete">' +
               '<span class="lm-cp-seal">' + CERT_SEAL_SVG + '</span>' +
               '<div class="lm-cp-body">' +
-                '<div class="lm-cp-top"><span class="lm-cp-title">Course Certificate ready</span><span class="lm-cp-frac">' + dn + ' / ' + totC + '</span></div>' +
-                '<div class="lm-cp-segs" aria-hidden="true">' + segsHtml + '</div>' +
+                '<div class="lm-cp-title">' + esc(railCourse.title || courseTitle) + ' complete</div>' +
+                '<div class="lm-cp-meta">All ' + totC + ' lessons finished &middot; ' +
+                  (isProUserNow ? 'Your verified certificate is ready' : 'Verified LinkedIn certificate included with Pro') +
+                '</div>' +
               '</div>' +
               (isProUserNow
                 ? '<a class="lm-cp-btn" href="/account-certificates.html">Claim certificate &rarr;</a>'
@@ -3972,9 +3977,10 @@
               '<div class="lm-cp-body">' +
                 '<div class="lm-cp-top">' +
                   '<span class="lm-cp-title">' + CERT_SEAL_SVG + 'Course Certificate</span>' +
-                  '<span class="lm-cp-frac">' + dn + '/' + totC + ' &middot; ' + leftC + ' left</span>' +
+                  '<span class="lm-cp-frac">' + dn + ' of ' + totC + '</span>' +
                 '</div>' +
                 '<div class="lm-cp-segs" aria-hidden="true">' + segsHtml + '</div>' +
+                '<div class="lm-cp-foot-note">' + leftC + ' ' + (leftC === 1 ? 'lesson' : 'lessons') + ' to earn certificate</div>' +
               '</div>' +
             '</div>';
         }
@@ -4048,9 +4054,10 @@
             '</div>' +
             '<div class="lm-stars-head">' + esc(headline) + '</div>' +
             '<div class="lm-stars-sub">' + subHtml + '</div>' +
+            xpBreakdownHtml +
             redeemBtnHtml +
           '</div>' +
-          '<div class="lm-ledger">' + ledgerRows.join('') + '</div>' +
+          certCompleteHtml +
           '<div class="lm-prog-grid' + (certProgHtml ? ' has-cert' : '') + '">' +
             '<div class="lm-rank-sec">' +
               '<div class="lm-rank-top"><b>' + esc(rk.name) + '</b><span>' +
@@ -4066,11 +4073,19 @@
             certProgHtml +
           '</div>' +
           saveStripHtml +
-          certCompleteHtml +
-          '<div class="lm-comp-foot">' +
-            '<div class="lm-next-info"><div class="lm-next-t">' + nextTitleHtml + '</div><div class="lm-next-m">' + esc(nextMeta) + '</div></div>' +
-            primary +
-          '</div>' +
+          (courseFinishedAll
+            ? '<div class="lm-comp-foot is-quiet">' +
+                '<span class="lm-next-quiet-lbl">Continue your track</span>' +
+                (nextHref
+                  ? (nextInfo.isPro
+                    ? '<button type="button" class="lm-next-quiet-link" data-binge-unlock="' + esc(nextTitle) + '">' + esc(nextTitle) + ' &rarr;</button>'
+                    : '<a class="lm-next-quiet-link" href="' + esc(nextHref) + '">' + esc(nextTitle) + ' &rarr;</a>')
+                  : '<a class="lm-next-quiet-link" href="' + esc(exitTarget()) + '">Back to ' + esc(exitLabel()) + ' &rarr;</a>') +
+              '</div>'
+            : '<div class="lm-comp-foot">' +
+                '<div class="lm-next-info"><div class="lm-next-t">' + nextTitleHtml + '</div><div class="lm-next-m">' + esc(nextMeta) + '</div></div>' +
+                primary +
+              '</div>') +
         '</div>' +
         '<div class="lm-fb-card">' +
           '<div class="lm-fb-bar">' +
