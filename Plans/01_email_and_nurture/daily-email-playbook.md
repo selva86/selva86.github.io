@@ -287,6 +287,229 @@ Akshay
 
 ---
 
+## 5B. Three Additional Sitewide Behavioral Triggers (New High-ROI Angles)
+
+These three behavioral triggers close the biggest non-daily conversion leaks across `r-statistics.co` (all unified under **Akshay**, obeying the 5-day global conversion cooldown and instant Pro suppression).
+
+| # | Template Key | Exact Behavioral Trigger | Timing & Cooldown | Goal |
+|---:|---|---|---|---|
+| 8 | `pricing-browse` | Signed-in free user (or email-identified reader) visits `/pricing.html` OR opens the inline Upgrade Modal **>= 2 times in 48h** without starting Paddle checkout | Send **3 to 4 hours** after 2nd view; max once per 30d; **no discount** | Convert the ~80% of high-intent visitors who hesitate before Paddle checkout |
+| 9 | `track-expansion` | Paying **Single Track ($65/yr)** member hits a Pro gate in a **2nd track** OR reaches >= 80% completion on their paid track | Send **4 hours** after 2nd-track gate hit (or milestone); once per 60d | Zero-CAC expansion revenue (`$65 -> $128` All-Access prorated upgrade) |
+| 10 | `free-track-grad` | Non-Pro user finishes **`New to R`** (or completes **>= 3 free Section-1 course openers** inside one Career Track) | Trigger within 1 hour of completion; once ever; personal 72h **23% graduate code** | Convert your warmest, highest-proof free learners right at peak pride |
+
+### Verbatim Copy (New Sitewide Triggers)
+
+#### 8. `pricing-browse` (Pricing / Upgrade-Modal Browse Abandonment · No Discount)
+- **Subject:** `Single Track vs All-Access: quick way to decide`
+- **Preheader:** `No sales pitch, just the honest breakdown.`
+```text
+Hi {first_name},
+
+I noticed you looked at the Pro plans a couple of times recently, so here is the short version of how most learners pick between the two:
+
+1. Pick Single Track ($65/yr) if you have one clear goal right now, like mastering Applied Statistics or Forecasting, and want every lesson plus the Course and Track Certificates for that path.
+2. Pick All-Access ($128/yr) if your work crosses lines (for example, wrangling in Data Analyst, modeling in Applied Statistician, and forecasting in Forecaster). It unlocks all 6 tracks and every certificate for less than the cost of two single tracks.
+
+Two quick details people often ask before joining:
+- Every plan carries a full 14-day refund. Reply to any email from me and I refund 100%, no questions asked.
+- Checkout generates a company-ready invoice with tax/VAT details if you want to expense it through a work training budget.
+
+[Compare plans side by side -> {pricing_url}]
+
+If something specific about the tracks or billing is unclear, just hit reply and ask me directly.
+
+Akshay
+```
+
+#### 9. `track-expansion` (Single-Track -> All-Access Prorated Expansion)
+- **Subject:** `Unlock all 6 tracks (pay only the difference)`
+- **Preheader:** `You already unlocked {current_track_name}. Expand to {target_track_name} and everything else.`
+```text
+Hi {first_name},
+
+First, thank you for being a {current_track_name} member. I noticed you checked out a lesson in {target_track_name} earlier.
+
+Because you already have an active Single Track plan, you do not have to buy a second subscription. Upgrading to All-Access unlocks all 6 Career Tracks (including {target_track_name}, Data Scientist, Product Data Scientist, and Forecaster), unlimited graded practice, and every Course and Track Certificate, and Paddle automatically credits what you already paid toward the difference.
+
+[Upgrade to All-Access -> {billing_url}]
+
+If you prefer staying focused on {current_track_name} for now, nothing changes on your plan. Just wanted to make sure you knew you would never be double-charged.
+
+Akshay
+```
+
+#### 10. `free-track-grad` (`New to R` / Free-Opener Graduate · 23% Off for 72h)
+- **Subject:** `You finished {completed_milestone}. Here is your graduate code.`
+- **Preheader:** `23% off Pro for the next 72 hours, earned by finishing the work.`
+```text
+Hi {first_name},
+
+You just finished {completed_milestone}. Very few people actually sit down, write the R code, and pass every check all the way through, so genuine congrats.
+
+Everything you completed is saved permanently on your profile. The natural next step from here is the {recommended_track_name} track, where every course builds toward verifiable LinkedIn Course Certificates and the full Track Certificate.
+
+To reward finishing the free foundation, here is a personal 23% graduate code off either annual Pro plan:
+
+{code}
+
+It applies automatically through the link below and stays active for 72 hours (until {expires_line}):
+
+[Start {recommended_track_name} with 23% off -> {offer_url}]
+
+As always, every plan carries a full 14-day no-questions refund.
+
+Akshay
+```
+
+---
+
+## 5C. Upgraded Existing Trigger Emails (Replacing Stale Copy & Guyen/Akshay Split)
+
+All existing conversion triggers in `functions/_lib/cartrecovery.ts` and `functions/_data/lifecycle-emails.json` should be unified under **Akshay** (protecting Gmail Primary Inbox sender reputation) and upgraded with sharper value framing (Course + Track Certificates, 14-day refund, company invoices).
+
+### 1. Upgraded Abandoned Checkout Flow (`functions/_lib/cartrecovery.ts` · 3 Clean Touches)
+*Key upgrade over today: stop giving 15% off immediately at 2 hours (which leaves full-price revenue on the table and trains cart abandonment). Rescue friction at full price first at 1 to 2h; offer the 15% code ONLY at 24h if still unpurchased; close cleanly at 44 to 46h.*
+
+#### Touch 1: `cart-recovery-1` (1 to 2 Hours · Zero Discount · Friction & Expense Rescue)
+- **Subject:** `Did checkout hit a snag?`
+- **Preheader:** `Your plan selection is saved, plus a quick note on invoices and refunds.`
+```text
+Hi {first_name},
+
+You started checking out for r-statistics.co Pro earlier and then stepped away. Usually that is just a distraction, a card hiccup, or a quick question before committing.
+
+If you want to finish up, your link back to checkout is right here:
+
+[Return to checkout -> {checkout_url}]
+
+Two quick things in case either held you up:
+- Every plan includes a full 14-day refund, no questions asked. Try the interactive tracks, graded R checks, and Course Certificates risk-free.
+- If you are expensing Pro through work, Paddle emails a company-ready invoice with tax/VAT details immediately after checkout.
+
+If something on the payment screen itself broke or felt confusing, reply and let me know. I read every reply.
+
+Akshay
+```
+
+#### Touch 2: `cart-recovery-2` (22 to 24 Hours · Personal 15% Code · Expires in 24h)
+- **Subject:** `15% off if price was the sticking point`
+- **Preheader:** `One-time code valid for 24 hours, applied automatically.`
+```text
+Hi {first_name},
+
+Quick follow-up from your checkout yesterday. If the timing was just off, no worries at all.
+
+If the price was what made you pause, here is a personal one-time code for 15% off:
+
+{code}
+
+It applies automatically through the link below and expires in 24 hours:
+
+[Complete checkout with 15% off -> {link}]
+
+The moment checkout finishes, every locked lesson across the tracks, unlimited graded R practice, and your verifiable Course and Track Certificates unlock immediately. Backed by the full 14-day no-questions refund.
+
+Akshay
+```
+
+#### Touch 3: `cart-recovery-3` (44 to 46 Hours · Final 2 to 4h Reminder)
+- **Subject:** `Your 15% checkout code expires in {hours_left} hours`
+- **Preheader:** `Last note, then I will leave you alone.`
+```text
+Hi {first_name},
+
+Last quick note and then I will leave this alone: your 15% checkout code ({code}) expires in about {hours_left} hours.
+
+[Finish checkout with 15% off -> {link}]
+
+If Pro is not right for you right now, simply ignore this email. Everything free on r-statistics.co stays open as always.
+
+Akshay
+```
+
+### 2. Upgraded `wall` (Pro Lesson Paywall Hit · `lifecycle-emails.json`)
+*Upgrades today's defensive Guyen note into crisp, certificate-aware Akshay copy.*
+- **Subject:** `What unlocks behind {lesson_title}`
+- **Preheader:** `All {locked_count} lessons in {track_name}, graded R checks, and verified certificates.`
+```text
+Hi {first_name},
+
+You opened {lesson_title} earlier and hit the Pro lock. Here is exactly what sits behind it so you can decide cleanly:
+
+- All {locked_count} interactive lessons in {track_name} ({track_topics})
+- Browser-based graded R code checks, simulations, and unlimited practice exercises
+- Verifiable LinkedIn Course Certificates as you finish each course, plus the full {track_name} Track Certificate
+
+You can unlock just {track_name} ($65/yr) or All-Access across all 6 career tracks ($128/yr):
+
+[See {track_name} and All-Access plans -> {offer_url}]
+
+Every plan carries a full 14-day refund with zero questions asked. Reply directly if you have any question about the syllabus.
+
+Akshay
+```
+
+### 3. Upgraded `cap` (25 Free Practice Exercises Cap Hit · `lifecycle-emails.json`)
+*Upgrades today's passive notice into a top-5% momentum celebration.*
+- **Subject:** `25 graded R problems solved this month`
+- **Preheader:** `You are in the top 5% of free learners. Keep your streak moving.`
+```text
+Hi {first_name},
+
+You just solved your 25th graded R exercise this month. That puts you well ahead of almost everyone learning R online.
+
+Your completed work, XP, and streak are completely safe, every hub you already started stays open until {reset_date}, and a fresh batch of 25 free exercises lands on {reset_date}.
+
+If you do not want to wait until {reset_date} to keep practicing, Pro removes the monthly exercise cap completely and unlocks all 6 interactive Career Tracks plus verifiable Course and Track Certificates:
+
+[Unlock unlimited practice and all tracks -> {pricing_url}]
+
+Either way, serious work this month.
+
+Akshay
+```
+
+### 4. Upgraded `pass-27` & `pass-30` (Data Analyst 30-Day Pass · Unified Under Akshay)
+*Keep the proven 23% code + truthful zero-extension framing, unify sender from Guyen -> Akshay, and mention verifiable Course Certificates.*
+- **`pass-27` Subject:** `23% off Pro before your Data Analyst pass ends ({coupon_expiry})`
+```text
+Hi {first_name},
+
+Your 30-day Data Analyst pass ends on {pass_end_date}. Everything you completed stays saved on your profile permanently.
+
+If you want to finish the remaining courses, earn your LinkedIn-verifiable Course and Track Certificates, and unlock all 6 Career Tracks without a break, here is a one-time 23% code off Pro:
+
+{coupon_code}
+
+It is tied to your account, applies automatically below, and stops working on {coupon_expiry}. One code, three days, no fake extensions afterward.
+
+[Continue with 23% off -> {offer_url}]
+
+Every plan includes a full 14-day refund. Reply anytime if you have a question.
+
+Akshay
+```
+- **`pass-30` Subject:** `Last day of your Data Analyst pass`
+```text
+Hi {first_name},
+
+Today is the final day of your 30-day Data Analyst pass. At midnight UTC the remaining Pro lessons on the track close, while everything you finished stays completed forever.
+
+[Finish tonight's lesson -> {next_lesson_url}]
+
+{coupon_line}
+
+Whatever you choose, your XP, streak, completed lessons, New to R, and 25 monthly practice exercises remain free.
+
+Akshay
+```
+
+### 5. Retired / Replaced Templates
+- **`closed-shelf`:** Retire and replace completely with **`daily-reopen`** (Section 5, Email #3).
+- **`alert-offer` / `alert-reminder` / `alert-last30` / `alert-closed`:** Keep existing crisp structure in `lifecycle-emails.json`, and switch sender signature from `Guyen` -> **`Akshay`** so 100% of non-receipt emails build one unified Primary Inbox sender reputation.
+
+---
+
 ## 6. Backend Spec for Claude Code (`functions/`)
 
 Once the frontend preview on `feat/daily-flagship-funnel` is approved, hand Claude Code this exact scope:
@@ -301,8 +524,10 @@ Once the frontend preview on `feat/daily-flagship-funnel` is approved, hand Clau
 2. **`functions/api/me/daily-windows.ts` (New GET Endpoint):**
    - Authenticates via Bearer token, `rsc-id` cookie, or signed `?u=&t=` query params.
    - Returns `{ active: [{ slug, title, closes_at, always_open }], streak_days }` for the user's open flagship daily lessons (consumed automatically by `hydrateDailyWindows()` in `www/lesson-mode.js`).
-3. **`functions/_data/lifecycle-emails.json` + `functions/_lib/brain.ts`:**
-   - Add the 7 templates from Section 5 above (unified `Akshay` signature, 23% off 72h personal code for `daily-founder-offer`, 5-day global conversion cooldown).
-   - Switch daily cadence in `email-brain.ts` to the locked **8-Week Core Series (31 emails: Wk 1 Daily Mon-Fri + Sat treat -> Wks 2 to 8 Mon/Wed/Fri 48h + bi-weekly Sat treats) -> Week 9+ 1x/week Tuesday evergreen taper**, with automatic **Pro suppression** (stop clocks & offers immediately on upgrade) and **5-unopened quiet-probe sunset**. Point new sends to the flagship slugs in Section 4 while keeping legacy `*-Mini-*` links working for existing subscribers.
+3. **`functions/_data/lifecycle-emails.json`, `functions/_lib/cartrecovery.ts`, `functions/_lib/brain.ts`:**
+   - Unify sender across all lifecycle, conversion, price-alert, and cart-recovery emails under **`Akshay`** (`email-templates.ts`).
+   - Add all **7 daily-funnel triggers** (Section 5) + **3 new sitewide triggers** (`pricing-browse`, `track-expansion`, `free-track-grad` from Section 5B) + **upgraded existing triggers** (3-touch `cartrecovery.ts` + upgraded `wall`, `cap`, `pass-27/30` from Section 5C; retire `closed-shelf`).
+   - Enforce global conversion cooldown: **max 1 conversion email per subscriber every 5 days** (excluding pure-helper `daily-mid-rescue` and transactional checkout recovery `cart-recovery-1..3`), **immediate Pro suppression** on upgrade (except `track-expansion` for Single-Track members), and **5-unopened `quiet-probe` sunset**.
+   - Switch daily cadence in `email-brain.ts` to the locked **8-Week Core Series (31 emails: Wk 1 Daily Mon-Fri + Sat treat -> Wks 2 to 8 Mon/Wed/Fri 48h + bi-weekly Sat treats) -> Week 9+ 1x/week Tuesday evergreen taper**, pointing new sends to the flagship slugs in Section 4 while keeping legacy `*-Mini-*` links working for existing subscribers.
 4. **Asset Sweep on Merge of `feat/daily-flagship-funnel`:**
    - Re-minify & restamp `lesson-mode.min.js?h=...` and `lesson-mode.min.css?h=...` across all 620 built lesson pages on merge to `master` (same proven sweep pattern used on previous merges).
