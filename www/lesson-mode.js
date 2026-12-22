@@ -2326,36 +2326,41 @@
       }
       var doneMap = effectiveCourseDone();
       var curDone = !!doneMap[curSlug] || i === completeStepIdx;
-      var rm = curRoadmap();
-      var courseProg = '';
-      if (railCourse && railCourse.lessons && railCourse.lessons.length) {
-        var dnCount = railCourse.lessons.filter(function (l) { return doneMap[l.slug]; }).length;
-        courseProg = (rm && rm.trackLabel ? esc(rm.trackLabel) + ' &middot; ' : '') + dnCount + ' of ' + railCourse.lessons.length + ' done';
-      }
+      var crsTitle = (railCourse && railCourse.title) || courseTitle || 'this course';
+      var totCount = (railCourse && railCourse.lessons && railCourse.lessons.length) || 0;
+      var dnCount = totCount ? railCourse.lessons.filter(function (l) { return doneMap[l.slug]; }).length : 0;
+      var remCount = Math.max(0, totCount - dnCount);
       var cls = 'lm-daily-strip';
       var leftHtml = '', rightHtml = '';
       if (curDone && dailyCtx.state !== 'expired') {
         cls += ' is-done';
-        leftHtml = DS_CHECK_SVG +
-          '<b>Completed</b><span class="lm-ds-sep">&middot;</span><span>Saved permanently to your account</span>';
-        rightHtml = (courseProg ? '<span class="lm-ds-meta">' + courseProg + '</span>' : '') +
-          '<button type="button" class="lm-ds-cta" data-daily-upgrade="daily-upgrade">Unlock full course &rarr;</button>';
+        if (totCount && remCount === 0) {
+          leftHtml = DS_CHECK_SVG +
+            '<b>Course complete</b><span class="lm-ds-sep">&middot;</span><span>All ' + totCount + ' lessons in ' + esc(crsTitle) + ' finished</span>';
+          rightHtml = '<button type="button" class="lm-ds-cta" data-daily-upgrade="cert-upgrade">Unlock certificate &rarr;</button>';
+        } else {
+          leftHtml = DS_CHECK_SVG +
+            '<b>Unlocked forever</b><span class="lm-ds-sep">&middot;</span><span>' +
+            (remCount > 0
+              ? (remCount + ' ' + (remCount === 1 ? 'lesson' : 'lessons') + ' left in ' + esc(crsTitle))
+              : 'Kept on your profile') +
+            '</span>';
+          rightHtml = '<button type="button" class="lm-ds-cta" data-daily-upgrade="daily-upgrade">Unlock remaining lessons &rarr;</button>';
+        }
       } else if (dailyCtx.state === 'always') {
         cls += ' is-open';
         leftHtml = DS_MAIL_SVG +
-          '<b>Daily Lesson 1</b><span class="lm-ds-sep">&middot;</span><span>Open forever</span>' +
+          '<b>Daily Lesson 1</b><span class="lm-ds-time">Always open</span>' +
           '<span class="lm-ds-sep lm-ds-keep-sep">&middot;</span><span class="lm-ds-keep">Finish to start your streak</span>';
-        rightHtml = (courseProg ? '<span class="lm-ds-meta">' + courseProg + '</span>' : '') +
-          '<button type="button" class="lm-ds-cta" data-daily-upgrade="daily-upgrade">Explore full track &rarr;</button>';
+        rightHtml = '<button type="button" class="lm-ds-cta" data-daily-upgrade="daily-upgrade">Explore full track &rarr;</button>';
       } else if (dailyCtx.state === 'open') {
         var hrs = fmtDailyHours(dailyCtx.closesAt);
         var remSec = Math.max(0, (dailyCtx.closesAt || 0) - Math.floor(Date.now() / 1000));
         cls += ' is-open' + (remSec < 12 * 3600 ? ' is-soon' : '');
         leftHtml = DS_CLOCK_SVG +
-          '<b>Daily email access</b><span class="lm-ds-time">' + esc(hrs) + ' left</span>' +
-          '<span class="lm-ds-sep lm-ds-keep-sep">&middot;</span><span class="lm-ds-keep">Finish to keep forever</span>';
-        rightHtml = (courseProg ? '<span class="lm-ds-meta">' + courseProg + '</span>' : '') +
-          '<button type="button" class="lm-ds-cta" data-daily-upgrade="daily-upgrade">Unlock full course &rarr;</button>';
+          '<b>Daily access</b><span class="lm-ds-time">' + esc(hrs) + ' left</span>' +
+          '<span class="lm-ds-sep lm-ds-keep-sep">&middot;</span><span class="lm-ds-keep">Finish to keep this lesson forever</span>';
+        rightHtml = '<button type="button" class="lm-ds-cta" data-daily-upgrade="daily-upgrade">Unlock full track &rarr;</button>';
       } else if (dailyCtx.state === 'expired') {
         cls += ' is-expired';
         leftHtml = DS_LOCK_SVG +
