@@ -2853,7 +2853,7 @@
         return '<a class="lm-rd-row" href="/' + esc(a.slug) + '.html">' + inner + '</a>';
       }).join('');
       return '<div class="lm-rd-shelf">' +
-        '<div class="lm-rd-head"><span class="lm-rd-hd">' + DS_MAIL_SVG + 'Daily lessons</span>' + streakTxt + '</div>' +
+        '<div class="lm-rd-head"><span class="lm-rd-hd">' + DS_MAIL_SVG + 'From your email</span>' + streakTxt + '</div>' +
         '<div class="lm-rd-list">' + rows + '</div>' +
       '</div>';
     }
@@ -3964,10 +3964,9 @@
         } else {
           certProgHtml =
             '<div class="lm-cert-prog is-cell">' +
-              '<span class="lm-cp-seal">' + CERT_SEAL_SVG + '</span>' +
               '<div class="lm-cp-body">' +
                 '<div class="lm-cp-top">' +
-                  '<span class="lm-cp-title">Course Certificate</span>' +
+                  '<span class="lm-cp-title">' + CERT_SEAL_SVG + 'Course Certificate</span>' +
                   '<span class="lm-cp-frac">' + dn + '/' + totC + ' &middot; ' + leftC + ' left</span>' +
                 '</div>' +
                 '<div class="lm-cp-segs" aria-hidden="true">' + segsHtml + '</div>' +
