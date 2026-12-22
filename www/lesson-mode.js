@@ -2312,6 +2312,10 @@
       if (rem < 3600) return Math.max(1, Math.round(rem / 60)) + 'm';
       return Math.max(1, Math.round(rem / 3600)) + 'h';
     }
+    var DS_CLOCK_SVG = '<svg class="lm-ds-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
+    var DS_CHECK_SVG = '<svg class="lm-ds-ic is-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+    var DS_LOCK_SVG = '<svg class="lm-ds-ic is-expired" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+    var DS_MAIL_SVG = '<svg class="lm-rd-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/></svg>';
     function renderDailyStrip() {
       if (!dailyStripEl) return;
       var isProNow = dailyPreview ? false : (body.classList.contains('pro') || !!(passState && passState.active));
@@ -2332,29 +2336,31 @@
       var leftHtml = '', rightHtml = '';
       if (curDone && dailyCtx.state !== 'expired') {
         cls += ' is-done';
-        leftHtml = '<span class="lm-ds-dot is-done" aria-hidden="true"></span>' +
-          '<b>Completed</b><span class="lm-ds-sep">&middot;</span><span>Kept unlocked forever on your account</span>';
+        leftHtml = DS_CHECK_SVG +
+          '<b>Completed</b><span class="lm-ds-sep">&middot;</span><span>Saved permanently to your account</span>';
         rightHtml = (courseProg ? '<span class="lm-ds-meta">' + courseProg + '</span>' : '') +
           '<button type="button" class="lm-ds-cta" data-daily-upgrade="daily-upgrade">Unlock full course &rarr;</button>';
       } else if (dailyCtx.state === 'always') {
         cls += ' is-open';
-        leftHtml = '<span class="lm-ds-dot" aria-hidden="true"></span>' +
-          '<b>Daily Series Lesson 1</b><span class="lm-ds-sep">&middot;</span><span>Open forever &middot; Finish to start your streak</span>';
+        leftHtml = DS_MAIL_SVG +
+          '<b>Daily Lesson 1</b><span class="lm-ds-sep">&middot;</span><span>Open forever</span>' +
+          '<span class="lm-ds-sep lm-ds-keep-sep">&middot;</span><span class="lm-ds-keep">Finish to start your streak</span>';
         rightHtml = (courseProg ? '<span class="lm-ds-meta">' + courseProg + '</span>' : '') +
           '<button type="button" class="lm-ds-cta" data-daily-upgrade="daily-upgrade">Explore full track &rarr;</button>';
       } else if (dailyCtx.state === 'open') {
         var hrs = fmtDailyHours(dailyCtx.closesAt);
         var remSec = Math.max(0, (dailyCtx.closesAt || 0) - Math.floor(Date.now() / 1000));
         cls += ' is-open' + (remSec < 12 * 3600 ? ' is-soon' : '');
-        leftHtml = '<span class="lm-ds-dot" aria-hidden="true"></span>' +
-          '<b>Daily email unlock</b><span class="lm-ds-sep">&middot;</span><span class="lm-ds-time">' + esc(hrs) + ' left</span>' +
+        leftHtml = DS_CLOCK_SVG +
+          '<b>Daily email access</b><span class="lm-ds-time">' + esc(hrs) + ' left</span>' +
           '<span class="lm-ds-sep lm-ds-keep-sep">&middot;</span><span class="lm-ds-keep">Finish to keep forever</span>';
         rightHtml = (courseProg ? '<span class="lm-ds-meta">' + courseProg + '</span>' : '') +
           '<button type="button" class="lm-ds-cta" data-daily-upgrade="daily-upgrade">Unlock full course &rarr;</button>';
       } else if (dailyCtx.state === 'expired') {
         cls += ' is-expired';
-        leftHtml = '<span class="lm-ds-dot is-expired" aria-hidden="true"></span>' +
-          '<b>Your 48-hour daily window closed</b><span class="lm-ds-sep">&middot;</span><span>Playing free preview (Steps 1&ndash;' + Math.min(PREVIEW_STEPS, total) + ' of ' + total + ')</span>';
+        leftHtml = DS_LOCK_SVG +
+          '<b>Free preview (Steps 1&ndash;' + Math.min(PREVIEW_STEPS, total) + ' of ' + total + ')</b>' +
+          '<span class="lm-ds-sep lm-ds-keep-sep">&middot;</span><span class="lm-ds-keep">48-hour daily window ended</span>';
         rightHtml = '<button type="button" class="lm-ds-cta is-expired" data-daily-upgrade="daily-expired">Reopen full lesson &rarr;</button>';
       }
       dailyStripEl.className = cls;
@@ -2846,7 +2852,7 @@
         return '<a class="lm-rd-row" href="/' + esc(a.slug) + '.html">' + inner + '</a>';
       }).join('');
       return '<div class="lm-rd-shelf">' +
-        '<div class="lm-rd-head"><span class="lm-rd-hd"><i class="lm-rd-dot" aria-hidden="true"></i>Daily email unlocks</span>' + streakTxt + '</div>' +
+        '<div class="lm-rd-head"><span class="lm-rd-hd">' + DS_MAIL_SVG + 'Daily lessons</span>' + streakTxt + '</div>' +
         '<div class="lm-rd-list">' + rows + '</div>' +
       '</div>';
     }
