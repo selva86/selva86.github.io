@@ -2824,14 +2824,10 @@
     }
     function sectionNums() { return Object.keys(trackIndex.sections).map(Number).sort(function (a, b) { return a - b; }); }
     var RAIL_LOCK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-    var MINI_DIPLOMA_SVG = '<svg viewBox="0 0 52 35" fill="none" aria-hidden="true" focusable="false">' +
-      '<rect x="1" y="1" width="50" height="33" rx="3.5" fill="#FBF8F1" stroke="#C9A85E" stroke-width="1.35"/>' +
-      '<rect x="4" y="4" width="44" height="27" rx="1.6" stroke="#166B48" stroke-opacity=".35" stroke-width=".9"/>' +
-      '<rect x="14" y="9" width="24" height="2.4" rx="1" fill="#0D281F"/>' +
-      '<rect x="10" y="14.5" width="32" height="1.6" rx=".8" fill="#64748B" fill-opacity=".55"/>' +
-      '<rect x="10" y="19" width="20" height="1.4" rx=".7" fill="#64748B" fill-opacity=".38"/>' +
-      '<circle cx="38" cy="22.5" r="4.6" fill="#C9A85E"/>' +
-      '<circle cx="38" cy="22.5" r="2.5" fill="#0D281F"/>' +
+    var CERT_SEAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+      '<circle cx="12" cy="9" r="5.5"/>' +
+      '<path d="M9.6 9.1l1.6 1.6 3.3-3.3"/>' +
+      '<path d="M8.8 13.7L7.4 21l4.6-2.3L16.6 21l-1.4-7.3"/>' +
     '</svg>';
     function hasMultiCourseSection(n) {
       return !!(trackIndex && trackIndex.sections && trackIndex.sections[n] && trackIndex.sections[n].courses && trackIndex.sections[n].courses.length > 1);
@@ -2866,12 +2862,12 @@
         : (dn + ' of ' + tot + ' done' + (pro ? '' : ' &middot; Included with Pro'));
       if (allDone && pro) {
         return '<a class="lm-rail-cert is-ready" href="/account-certificates.html">' +
-          '<span class="lm-rc-dip">' + MINI_DIPLOMA_SVG + '</span>' +
+          '<span class="lm-rc-seal">' + CERT_SEAL_SVG + '</span>' +
           '<span class="lm-rc-body"><b>Course Certificate</b><span>' + sub + '</span></span>' +
         '</a>';
       }
       return '<button type="button" class="lm-rail-cert' + (allDone ? ' is-ready' : '') + '" data-rail-cert-cta>' +
-        '<span class="lm-rc-dip">' + MINI_DIPLOMA_SVG + '</span>' +
+        '<span class="lm-rc-seal">' + CERT_SEAL_SVG + '</span>' +
         '<span class="lm-rc-body"><b>Course Certificate</b><span>' + sub + '</span></span>' +
       '</button>';
     }
@@ -3936,22 +3932,25 @@
       var span = Math.max(1, rk.next - rk.min);
       var rpct = rk.name === 'Fellow' ? 100 : Math.min(100, Math.round(((totXp - rk.min) / span) * 100));
       var tierNames = ['Apprentice', 'Analyst', 'Modeler', 'Statistician', 'Fellow'];
-      var courseCountLabel = '', certProgHtml = '';
+      var courseCountLabel = '', certProgHtml = '', certCompleteHtml = '';
       var isProUserNow = dailyPreview ? false : (body.classList.contains('pro') || !!(passState && passState.active));
       if (railCourse && railCourse.lessons && railCourse.lessons.length) {
         var doneC = effectiveCourseDone();
         var dn = railCourse.lessons.filter(function (l) { return doneC[l.slug]; }).length;
         var totC = railCourse.lessons.length;
         var leftC = Math.max(0, totC - dn);
-        var cpct = Math.min(100, Math.round((dn / totC) * 100));
         courseCountLabel = dn + ' of ' + totC + ' done';
+        var segsHtml = '';
+        for (var si = 0; si < totC; si++) {
+          segsHtml += '<i' + (si < dn ? ' class="on"' : '') + '></i>';
+        }
         if (leftC === 0) {
-          certProgHtml =
+          certCompleteHtml =
             '<div class="lm-cert-prog is-complete">' +
-              '<span class="lm-cp-dip">' + MINI_DIPLOMA_SVG + '</span>' +
+              '<span class="lm-cp-seal">' + CERT_SEAL_SVG + '</span>' +
               '<div class="lm-cp-body">' +
-                '<div class="lm-cp-title">Course complete &middot; Certificate ready</div>' +
-                '<div class="lm-cp-sub">All ' + totC + ' lessons finished in ' + esc(railCourse.title || courseTitle) + '</div>' +
+                '<div class="lm-cp-top"><span class="lm-cp-title">Course Certificate ready</span><span class="lm-cp-frac">' + dn + ' / ' + totC + '</span></div>' +
+                '<div class="lm-cp-segs" aria-hidden="true">' + segsHtml + '</div>' +
               '</div>' +
               (isProUserNow
                 ? '<a class="lm-cp-btn" href="/account-certificates.html">Claim certificate &rarr;</a>'
@@ -3959,12 +3958,14 @@
             '</div>';
         } else {
           certProgHtml =
-            '<div class="lm-cert-prog">' +
-              '<span class="lm-cp-dip">' + MINI_DIPLOMA_SVG + '</span>' +
+            '<div class="lm-cert-prog is-cell">' +
+              '<span class="lm-cp-seal">' + CERT_SEAL_SVG + '</span>' +
               '<div class="lm-cp-body">' +
-                '<div class="lm-cp-title">Course Certificate &middot; ' + dn + ' of ' + totC + ' complete</div>' +
-                '<div class="lm-cp-sub">' + leftC + ' more ' + (leftC === 1 ? 'lesson' : 'lessons') + ' in ' + esc(railCourse.title || courseTitle) + ' to earn your verified certificate</div>' +
-                '<div class="lm-cp-bar"><i style="width:' + cpct + '%"></i></div>' +
+                '<div class="lm-cp-top">' +
+                  '<span class="lm-cp-title">Course Certificate</span>' +
+                  '<span class="lm-cp-frac">' + dn + '/' + totC + ' &middot; ' + leftC + ' left</span>' +
+                '</div>' +
+                '<div class="lm-cp-segs" aria-hidden="true">' + segsHtml + '</div>' +
               '</div>' +
             '</div>';
         }
@@ -4041,33 +4042,35 @@
             redeemBtnHtml +
           '</div>' +
           '<div class="lm-ledger">' + ledgerRows.join('') + '</div>' +
-          '<div class="lm-rank-sec">' +
-            '<div class="lm-rank-top"><b>' + esc(rk.name) + '</b><span>' +
-              (rk.name === 'Fellow' ? 'Top rank reached' : Math.max(0, rk.next - totXp) + ' XP to ' + esc(rk.nextName)) +
-            '</span></div>' +
-            '<div class="lm-rank-track"><div class="lm-rank-fill"></div></div>' +
-            '<div class="lm-rank-tiers">' + tierNames.map(function (tn) {
-              return '<span' + (tn === rk.name ? ' class="cur"' : '') + '>' + tn + '</span>';
-            }).join('') + '</div>' +
+          '<div class="lm-prog-grid' + (certProgHtml ? ' has-cert' : '') + '">' +
+            '<div class="lm-rank-sec">' +
+              '<div class="lm-rank-top"><b>' + esc(rk.name) + '</b><span>' +
+                (rk.name === 'Fellow' ? 'Top rank' : Math.max(0, rk.next - totXp) + ' XP to ' + esc(rk.nextName)) +
+              '</span></div>' +
+              '<div class="lm-rank-track"><div class="lm-rank-fill"></div></div>' +
+              '<div class="lm-rank-tiers">' + tierNames.map(function (tn) {
+                return '<span' + (tn === rk.name ? ' class="cur"' : '') + '>' + tn + '</span>';
+              }).join('') + '</div>' +
+            '</div>' +
+            certProgHtml +
           '</div>' +
           saveStripHtml +
-          certProgHtml +
+          certCompleteHtml +
           '<div class="lm-comp-foot">' +
             '<div class="lm-next-info"><div class="lm-next-t">' + nextTitleHtml + '</div><div class="lm-next-m">' + esc(nextMeta) + '</div></div>' +
             primary +
           '</div>' +
         '</div>' +
         '<div class="lm-fb-card">' +
-          '<div class="lm-fb-head">' +
+          '<div class="lm-fb-bar">' +
             '<div class="lm-fb-title">How clear was this lesson?</div>' +
-            '<div class="lm-fb-hint">1 click helps us sharpen this lesson</div>' +
+            '<div class="lm-fb-row">' + facesHtml + '</div>' +
           '</div>' +
-          '<div class="lm-fb-row">' + facesHtml + '</div>' +
           '<div class="lm-fb-note-wrap"' + (savedFb ? '' : ' hidden') + '>' +
-            '<input type="text" class="lm-fb-note" maxlength="160" placeholder="Optional 1-line note (what clicked or felt unclear?)" value="' + esc((savedFb && savedFb.note) || '') + '">' +
-            '<button type="button" class="lm-fb-send">' + (savedFb && savedFb.sent ? 'Saved' : 'Send note') + '</button>' +
+            '<input type="text" class="lm-fb-note" maxlength="160" placeholder="Add a quick note (optional)" value="' + esc((savedFb && savedFb.note) || '') + '">' +
+            '<button type="button" class="lm-fb-send">' + (savedFb && savedFb.sent ? 'Saved' : 'Send') + '</button>' +
           '</div>' +
-          '<div class="lm-fb-thanks"' + (savedFb && savedFb.sent ? '' : ' hidden') + '>Thank you! Your feedback helps sharpen every lesson.</div>' +
+          '<div class="lm-fb-thanks"' + (savedFb && savedFb.sent ? '' : ' hidden') + '>Thanks for the feedback.</div>' +
         '</div>' +
         '<div class="lm-ca-util">' +
           '<button type="button" class="lm-ca-replay">' + (stars === 3 ? 'Replay lesson' : 'Replay for 3 stars') + '</button>' +
