@@ -3907,10 +3907,15 @@
           '</span>';
         }).join('');
       var headline = stars === 3 ? 'Crisp Mastery' : (stars === 2 ? 'Solid Run' : 'Lesson Finished');
-      var subParts = [stars + ' of 3 stars', fmtTime(state.elapsed_s)];
-      if (!state.redeemed && (state.wrong || 0) > 0) subParts.push(state.wrong + (state.wrong === 1 ? ' miss' : ' misses'));
-      subParts.push('Day ' + mom.streakDays + ' streak');
-      var sub = subParts.join(' \u00b7 ');
+      var streakShow = Math.max(mom.streakDays || 1, dailyCtx.streakDays || 0);
+      var subHtmlParts = ['<span><b>' + esc(fmtTime(state.elapsed_s)) + '</b> time</span>'];
+      if (!state.redeemed && (state.wrong || 0) > 0) {
+        subHtmlParts.push('<span><b>' + state.wrong + '</b> ' + (state.wrong === 1 ? 'miss' : 'misses') + '</span>');
+      } else {
+        subHtmlParts.push('<span><b>' + stars + '/3</b> stars</span>');
+      }
+      subHtmlParts.push('<span class="is-streak"><b>Day ' + streakShow + '</b> streak</span>');
+      var subHtml = subHtmlParts.join('<i class="lm-sub-sep" aria-hidden="true"></i>');
 
       var hasRedeem = stars < 3 && !state.redeemed && !!findRedeemableBlock();
       var redeemBtnHtml = hasRedeem
@@ -3990,10 +3995,10 @@
       var nextTitle = nextInfo.title || resolveNextLessonTitle() || (nextHref ? 'Continue ' + courseTitle : 'Return to ' + exitLabel());
       var nextTitleHtml = esc(nextTitle);
       var nextMeta = nextInfo.isPro
-        ? ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + (dailyCtx.state ? 'Keep going now, or wait for your next daily email' : 'Unlock full track to keep going right now'))
+        ? (dailyCtx.state ? 'Up next \u00b7 Unlock now or wait for email' : 'Up next \u00b7 Unlock to continue')
         : (nextHref
-          ? ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + (mom.todayCount === 1 ? 'One more makes it a 2-lesson day' : mom.todayCount + ' lessons finished today'))
-          : ((courseCountLabel ? courseCountLabel + ' \u00b7 ' : '') + mom.todayCount + ' lesson' + (mom.todayCount === 1 ? '' : 's') + ' finished today'));
+          ? (mom.todayCount === 1 ? 'Up next \u00b7 Make it a 2-lesson day' : 'Up next \u00b7 ' + mom.todayCount + ' finished today')
+          : (mom.todayCount + ' lesson' + (mom.todayCount === 1 ? '' : 's') + ' finished today'));
       var primary = nextHref
         ? (nextInfo.isPro
           ? '<button type="button" class="lm-ca-next is-pro-next" data-binge-unlock="' + esc(nextTitle) + '"><span class="lm-ca-lock" aria-hidden="true">' + RAIL_LOCK_SVG + '</span>Unlock next lesson &rarr;</button>'
@@ -4042,7 +4047,7 @@
               '<div class="lm-stars-row" aria-label="' + stars + ' out of 3 stars">' + starRow + '</div>' +
             '</div>' +
             '<div class="lm-stars-head">' + esc(headline) + '</div>' +
-            '<div class="lm-stars-sub">' + esc(sub) + '</div>' +
+            '<div class="lm-stars-sub">' + subHtml + '</div>' +
             redeemBtnHtml +
           '</div>' +
           '<div class="lm-ledger">' + ledgerRows.join('') + '</div>' +
@@ -4052,9 +4057,11 @@
                 (rk.name === 'Fellow' ? 'Top rank' : Math.max(0, rk.next - totXp) + ' XP to ' + esc(rk.nextName)) +
               '</span></div>' +
               '<div class="lm-rank-track"><div class="lm-rank-fill"></div></div>' +
-              '<div class="lm-rank-tiers">' + tierNames.map(function (tn) {
-                return '<span' + (tn === rk.name ? ' class="cur"' : '') + '>' + tn + '</span>';
-              }).join('') + '</div>' +
+              (certProgHtml
+                ? '<div class="lm-rank-tiers"><span class="cur">' + esc(rk.name) + '</span><span>' + (rk.name === 'Fellow' ? 'Master' : esc(rk.nextName)) + '</span></div>'
+                : '<div class="lm-rank-tiers">' + tierNames.map(function (tn) {
+                    return '<span' + (tn === rk.name ? ' class="cur"' : '') + '>' + tn + '</span>';
+                  }).join('') + '</div>') +
             '</div>' +
             certProgHtml +
           '</div>' +
