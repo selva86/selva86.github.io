@@ -17,17 +17,24 @@ Instead of maintaining a separate `*-Mini-*` shadow catalog disconnected from yo
 
 ---
 
-## 2. Ideal Cadence (Built From Scratch for High Conversion & Streaks)
+## 2. Ideal Cadence & Series Length (8-Week Core -> 1x/Week Taper)
 
-**Recommended Cadence: Week 1 Daily Sprint (Days 1 to 5) -> Week 2+ Mon / Wed / Fri + Saturday Public Treat.**
+**Locked Cadence:** Week 1 Daily Sprint (Mon to Fri + Sat Public Treat) -> Weeks 2 to 8 Mon / Wed / Fri (48h window each) + bi-weekly Saturday Public Treats (Sundays off) -> Week 9+ 1x/week Tuesday Evergreen Spotlight.
 
-| Phase | Days Sent | Why It Converts Best |
-|---|---|---|
-| **Week 1 (Sprint)** | **Mon, Tue, Wed, Thu, Fri** (5 consecutive weekdays after signup) | Captures peak Day-1 signup motivation, builds a rapid 5-day streak, and drives the subscriber to 67% of Course 3 before enthusiasm cools. |
-| **Week 1 Weekend** | **Sat** (1 Public Treat, no clock) · **Sun off** | Keeps weekend goodwill and open rates high with zero expiry guilt on Sunday/Monday. |
-| **Week 2 Onward** | **Mon, Wed, Fri** (48h window each) + **Sat** (Public Treat) | Mathematically locked to the 48-hour window: Mon closes right as Wed lands; Wed closes right as Fri lands; Fri carries through the weekend. Eliminates Monday backlog guilt and cuts unsubscribes ~50% vs 6-7x/week sending. |
+| Phase | Duration | Schedule | Totals |
+|---|---|---|---|
+| **Week 1 (Daily Sprint)** | Days 1 to 7 | **Mon to Fri:** 5 flagship lessons (Day 1 always open; Days 2 to 5 = 48h each) + **Sat:** Public Treat #1 (no clock) · **Sun off** | **6 emails** |
+| **Weeks 2 to 8 (Core Arc)** | Days 8 to 56 (7 weeks) | **Mon, Wed, Fri:** 21 flagship lessons (48h window each) + **Bi-weekly Sat** (Wks 2, 4, 6, 8): 4 Public Treats (no clock) · **Sun off** | **25 emails** |
+| **Core Series Total** | **8 weeks (56 days)** | **26 flagship interactive lessons + 5 public treats** | **31 emails** |
+| **Week 9+ (Evergreen Taper)** | Day 57+ (engaged free subscribers only) | **1x/week (Tuesday morning):** 1 flagship lesson (48h window) drawn from remaining 540+ built track lessons | Ongoing, low-noise |
 
-*(Why not 7 days/week? Technical/career R learners drop 35% to 50% in weekend opens; sending Sat + Sun causes Monday morning pileup of 2 expired lessons + Monday's new lesson, breaking streaks and triggering unsubscribes.)*
+### Lifecycle Rules (Conversion, Quiet Sunset & Pro Suppression)
+- **Signup-day alignment:** Sends 1 to 5 fire on the first 5 consecutive weekdays starting immediately upon signup; Send 6+ aligns automatically to **Mon / Wed / Fri** (+ bi-weekly **Sat** treats).
+- **Behavioral conversion triggers:** Interleaved naturally (Section 5), capped at **max 1 conversion email per subscriber every 5 days**.
+- **Unengaged auto-sunset:** After **5 consecutive unopened emails**, send `quiet-probe` ("Pause for 2 weeks or keep coming?"). If silent, stop sending automatically to protect Gmail Primary Inbox reputation.
+- **Paid Pro suppression:** The instant a subscriber upgrades to Pro, **stop all 48-hour clocks and all conversion triggers immediately** (optionally switch them to a quiet weekly "New lessons & R tips" digest).
+
+*(Why not 7 days/week? Technical/career R learners drop 35% to 50% in weekend opens; sending Sat + Sun causes Monday morning pileup of 2 expired lessons + Monday's new lesson, breaking streaks and triggering unsubscribes. Slowing to Mon/Wed/Fri in Week 2 also turns Week 1's daily momentum into healthy binge impatience right on the celebration slide.)*
 
 ---
 
@@ -68,22 +75,33 @@ If designing the series from scratch with zero legacy constraints, every early t
 | **9** | Wk 2 · Fri | 48h | `If deleting one customer flips your model, name them` | `The-One-Point-Carrying-Your-Regression` | Applied Stat · C6 (L6/8) | **Rewrite #6** (harvest `Regression-Health-Mini-4`) -> **50% of C6 done!** |
 | **10** | Wk 2 · Sat | Public | `Messy survey data to finished findings, end to end` | `Survey-Analysis-Capstone-in-R` | Public Treat | **READY** |
 
-### Weeks 3 to 5 Expansion (Sends 11 to 22: Mon / Wed / Fri + Sat Treats)
+### Weeks 3 to 8 Core Arc (Sends 11 to 31: Mon / Wed / Fri + Bi-Weekly Sat Public Treats)
 
-| Send | Cadence | Email Subject Line | Flagship Lesson Slug | Track & Course |
-|---:|---|---|---|---|
-| **11** | Wk 3 · Mon | `Does yesterday's rush echo today? Read ACF & PACF in 5 min` | `Reading-the-ACF-and-PACF` | Forecaster · C6 (L3/7) |
-| **12** | Wk 3 · Wed | `ARIMA(2,1,1) decoded into plain English` | `Non-Seasonal-ARIMA-Models` | Forecaster · C6 (L4/7) |
-| **13** | Wk 3 · Fri | `What auto.arima() hides (and when to overrule it)` | `Automatic-and-Manual-ARIMA-Selection` | Forecaster · C6 (L7/7) -> **57% of ARIMA!** |
-| **14** | Wk 3 · Sat | `Is R worth learning in 2026? The honest data` | `Is-R-Worth-Learning-in-2026` | Public Treat |
-| **15** | Wk 4 · Mon | `One CEO walks into your salary survey (rank tests to the rescue)` | `Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis` | Applied Stat · C4 (L3/6) |
-| **16** | Wk 4 · Wed | `Exact p-values with zero formulas: shuffle your data` | `Permutation-and-Randomization-Tests` | Applied Stat · C4 (L4/6) |
-| **17** | Wk 4 · Fri | `p < 0.001, worthless effect: report both kinds of significance` | `Reporting-Effect-Size-Not-Just-Significance` | Applied Stat · C4 (L5/6) -> **67% of C4!** |
-| **18** | Wk 4 · Sat | `25 real finance problems, graded in your browser` | `R-for-Finance-Exercises` | Public Treat |
-| **19** | Wk 5 · Mon | `Maximum likelihood from the curve up (no scary calculus)` | `Maximum-Likelihood-from-the-Curve-Up` | Applied Stat · C2 (L2/7) (**ALREADY `milestone_B` ready!**) |
-| **20** | Wk 5 · Wed | `Your first Bayesian regression in R (without writing Stan)` | `Your-First-Bayesian-Regression` | Applied Stat · C11 (L3/8) |
-| **21** | Wk 5 · Fri | `20 stores, thin data: partial pooling beats averages` | `Partial-Pooling-and-the-Shrinkage-It-Buys` | Applied Stat · C11 (L4/8) |
-| **22** | Wk 5 · Sat | `Ask your model to invent fake data (posterior checks)` | `Checking-a-Bayesian-Model-Before-and-After` | Applied Stat · C11 (L5/8) -> **50% of Bayes!** |
+| Send | Cadence | Window | Email Subject Line | Flagship Lesson Slug | Track & Course (Pos) |
+|---:|---|---|---|---|---|
+| **11** | Wk 3 · Mon | 48h | `Does yesterday's rush echo today? Read ACF & PACF in 5 min` | `Reading-the-ACF-and-PACF` | Forecaster · C6 (L3/7) |
+| **12** | Wk 3 · Wed | 48h | `ARIMA(2,1,1) decoded into plain English` | `Non-Seasonal-ARIMA-Models` | Forecaster · C6 (L4/7) |
+| **13** | Wk 3 · Fri | 48h | `What auto.arima() hides (and when to overrule it)` | `Automatic-and-Manual-ARIMA-Selection` | Forecaster · C6 (L7/7) -> **57% of ARIMA** |
+| **14** | Wk 4 · Mon | 48h | `One CEO walks into your salary survey (rank tests to the rescue)` | `Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis` | Applied Stat · C4 (L3/6) |
+| **15** | Wk 4 · Wed | 48h | `Exact p-values with zero formulas: shuffle your data` | `Permutation-and-Randomization-Tests` | Applied Stat · C4 (L4/6) |
+| **16** | Wk 4 · Fri | 48h | `p < 0.001, worthless effect: report both kinds of significance` | `Reporting-Effect-Size-Not-Just-Significance` | Applied Stat · C4 (L5/6) -> **67% of C4** |
+| **17** | Wk 4 · Sat | Public | `Is R worth learning in 2026? The honest data` | `Is-R-Worth-Learning-in-2026` | Public Treat #3 |
+| **18** | Wk 5 · Mon | 48h | `Maximum likelihood from the curve up (no scary calculus)` | `Maximum-Likelihood-from-the-Curve-Up` | Applied Stat · C2 (L2/7) (**READY `milestone_B`**) |
+| **19** | Wk 5 · Wed | 48h | `Your first Bayesian regression in R (without writing Stan)` | `Your-First-Bayesian-Regression` | Applied Stat · C11 (L3/8) |
+| **20** | Wk 5 · Fri | 48h | `20 stores, thin data: partial pooling beats averages` | `Partial-Pooling-and-the-Shrinkage-It-Buys` | Applied Stat · C11 (L4/8) |
+| **21** | Wk 6 · Mon | 48h | `When grouped data breaks ordinary regression (random slopes)` | `Random-Intercepts-and-Random-Slopes` | Applied Stat · C9 (L2/7) |
+| **22** | Wk 6 · Wed | 48h | `How much variation sits inside groups? Read the ICC` | `Reading-Variance-Components-and-the-ICC` | Applied Stat · C9 (L4/7) |
+| **23** | Wk 6 · Fri | 48h | `GEE vs mixed models: two different questions` | `GEE-or-Mixed-Model-Two-Different-Questions` | Applied Stat · C9 (L5/7) -> **57% of C9** |
+| **24** | Wk 6 · Sat | Public | `25 real finance problems, graded in your browser` | `R-for-Finance-Exercises` | Public Treat #4 |
+| **25** | Wk 7 · Mon | 48h | `Draw the causal assumptions your regression cannot test` | `Drawing-the-Assumptions-You-Cannot-Test` | Applied Stat · C13 (L2/8) |
+| **26** | Wk 7 · Wed | 48h | `Propensity scores and inverse probability weights in R` | `Propensity-Scores-and-Inverse-Probability-Weights` | Applied Stat · C13 (L3/8) |
+| **27** | Wk 7 · Fri | 48h | `Difference-in-differences and the one assumption that makes or breaks it` | `Difference-in-Differences-and-Its-One-Assumption` | Applied Stat · C13 (L5/8) -> **50% of C13** |
+| **28** | Wk 8 · Mon | 48h | `Kaplan-Meier curves when half your customers have not churned yet` | `Kaplan-Meier-Curves-and-the-Log-Rank-Test` | Applied Stat · C14 (L2/7) |
+| **29** | Wk 8 · Wed | 48h | `The Cox model and what a hazard ratio actually means` | `The-Cox-Model-and-What-a-Hazard-Ratio-Means` | Applied Stat · C14 (L3/7) |
+| **30** | Wk 8 · Fri | 48h | `Checking proportional hazards (and what to do when it fails)` | `Checking-Proportional-Hazards-and-What-to-Do-Instead` | Applied Stat · C14 (L4/7) -> **57% of C14** |
+| **31** | Wk 8 · Sat | Public | `A clinical-style group comparison, end to end in R` | `Clinical-Comparison-Capstone-in-R` | Public Treat #5 |
+
+*(After Send 31, still-engaged free subscribers automatically taper to **1x/week Tuesday morning** spotlights drawing from the remaining 540+ built flagship lessons.)*
 
 ### Wave 1B: Immediate "Binge Follow-On" Rewrites
 Rewrite immediately after Sends 1 to 9 so every Week 1 to 2 upgrader clicking **Unlock next lesson** hits 100% `milestone_B` lessons all the way to their first Course Certificate:
@@ -285,6 +303,6 @@ Once the frontend preview on `feat/daily-flagship-funnel` is approved, hand Clau
    - Returns `{ active: [{ slug, title, closes_at, always_open }], streak_days }` for the user's open flagship daily lessons (consumed automatically by `hydrateDailyWindows()` in `www/lesson-mode.js`).
 3. **`functions/_data/lifecycle-emails.json` + `functions/_lib/brain.ts`:**
    - Add the 7 templates from Section 5 above (unified `Akshay` signature, 23% off 72h personal code for `daily-founder-offer`, 5-day global conversion cooldown).
-   - Switch daily cadence in `email-brain.ts` to **Week 1 Daily (Days 1 to 5 + Sat treat) -> Week 2+ Mon/Wed/Fri (48h window) + Sat treat**, pointing new sends to the flagship slugs in Section 4 while keeping legacy `*-Mini-*` links working for existing subscribers.
+   - Switch daily cadence in `email-brain.ts` to the locked **8-Week Core Series (31 emails: Wk 1 Daily Mon-Fri + Sat treat -> Wks 2 to 8 Mon/Wed/Fri 48h + bi-weekly Sat treats) -> Week 9+ 1x/week Tuesday evergreen taper**, with automatic **Pro suppression** (stop clocks & offers immediately on upgrade) and **5-unopened quiet-probe sunset**. Point new sends to the flagship slugs in Section 4 while keeping legacy `*-Mini-*` links working for existing subscribers.
 4. **Asset Sweep on Merge of `feat/daily-flagship-funnel`:**
    - Re-minify & restamp `lesson-mode.min.js?h=...` and `lesson-mode.min.css?h=...` across all 620 built lesson pages on merge to `master` (same proven sweep pattern used on previous merges).
