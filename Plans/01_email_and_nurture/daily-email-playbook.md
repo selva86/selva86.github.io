@@ -116,7 +116,7 @@ Welcome to the daily lessons. For your first week you get one short interactive 
 
 This first lesson stays open for you forever. Starting with lesson two, each lesson stays open for 48 hours, and finishing it keeps it unlocked on your account permanently.
 
-We begin with a number you already use, and probably read wrong.
+We begin with p-values.
 
 Let's say you test a new checkout page on your website. Sales go up a little, and the test says p = 0.03. Does that mean there is a 3% chance the improvement was a fluke?
 
@@ -284,7 +284,223 @@ Open for 48 hours. Finish it to keep it unlocked forever.
 Akshay
 ```
 
-*(For Sends 11 to 31, port the corresponding preheader & body from the `MLPlus / Existing Copy Source` column in the table above, adapting `Python -> R` and `Open for 3 days -> Open for 48 hours. Finish it to keep it unlocked forever.`)*
+*(For Sends 11 to 17, 19, 20, 24, and 28, port the corresponding preheader & body from the `MLPlus / Existing Copy Source` column in the table above, adapting `Python -> R` and `Open for 3 days -> Open for 48 hours. Finish it to keep it unlocked forever.`)*
+
+### Section 4C: Complete Copy for the 10 New / Missing-Source Sends (18, 21, 22, 23, 25, 26, 27, 29, 30, 31)
+
+*(All 10 sends below are written in the same short plain-text `Akshay` founder voice as Sends 1 to 17. Subjects match Section 4 verbatim; Sends 18 to 30 carry the 48-hour window rule, and Send 31 is a free public Saturday treat with no clock.)*
+
+#### Send 18 (Wk 5 · Mon · 48h Window · `Maximum-Likelihood-from-the-Curve-Up`)
+- **Subject:** `Maximum likelihood estimation, from the curve up`
+- **Preheader:** `Most people treat MLE as a scary formula. It is really just walking uphill on one curve.`
+```text
+Hi {first_name},
+
+If you have ever seen "fitted by maximum likelihood" in R output and nodded politely while moving on, today fixes that for good.
+
+Strip away the calculus and the idea is dead simple. You have your data in hand, and you slide a candidate parameter across the possible values, asking one question at each spot: how likely would this exact data be if that number were the truth?
+
+Plot those scores and you get a curve with a clear peak. The value sitting right under that peak is the maximum likelihood estimate.
+
+Today you will build that likelihood curve and log-likelihood curve by hand in R, watch why taking the log keeps the peak in the exact same spot, and find the estimate yourself.
+
+[Build the likelihood curve -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever. About 7 minutes.
+
+Akshay
+```
+
+#### Send 21 (Wk 6 · Mon · 48h Window · `Random-Intercepts-and-Random-Slopes`)
+- **Subject:** `Random intercepts and slopes with lme4`
+- **Preheader:** `Giving every group its own baseline is only half the story. Sometimes the effect itself varies.`
+```text
+Hi {first_name},
+
+When observations come in clusters (students inside schools, patients inside clinics, orders inside stores), you already know ordinary regression gets overconfident.
+
+Most people reach for a random intercept in `lmer()` and stop there. That lets every group start at its own baseline, while still assuming the treatment or predictor has the exact same slope everywhere.
+
+What if the effect actually differs from one group to the next?
+
+If you force one shared slope when real slopes vary across groups, your confidence interval can look twice as tight as it has any right to be. Today you will fit both a random-intercept and a random-slope model in R and watch how quickly false certainty disappears.
+
+[Fit random intercepts and slopes -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever. About 7 minutes.
+
+Akshay
+```
+
+#### Send 22 (Wk 6 · Wed · 48h Window · `Reading-Variance-Components-and-the-ICC`)
+- **Subject:** `Variance components and the ICC, explained`
+- **Preheader:** `Adding 50 more rows inside the same group barely helps when groups differ a lot.`
+```text
+Hi {first_name},
+
+Quick design puzzle before you run your next clustered analysis.
+
+Suppose you want tighter estimates across clinics or classrooms. Should you measure 20 more people inside the groups you already have, or recruit 5 brand-new groups?
+
+The answer lives in one number hiding inside every mixed-model summary: the intraclass correlation, or ICC. It splits total variation into two buckets, variation between groups and variation within groups, and tells you how much independent information each new row actually buys.
+
+When the ICC is high, packing more rows into the same group hits a wall fast. Today you will compute both variance components and the ICC in R and see the effective sample size drop right in front of you.
+
+[Read variance components and the ICC -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever. About 7 minutes.
+
+Akshay
+```
+
+#### Send 23 (Wk 6 · Fri · 48h Window · `GEE-or-Mixed-Model-Two-Different-Questions`)
+- **Subject:** `GEE vs mixed models: how to choose`
+- **Preheader:** `Same clustered data, two respected models, two different numbers. Neither one is wrong.`
+```text
+Hi {first_name},
+
+Here is a trap that catches even experienced analysts working with clustered yes/no outcomes.
+
+You fit a mixed-effects logistic model to your data. A colleague fits a GEE (generalized estimating equations) model to the exact same dataset. Your coefficient is noticeably larger than theirs. Who made the mistake?
+
+Neither of you.
+
+A mixed model estimates a subject-specific effect (what changes for one typical person or cluster), while GEE estimates a population-averaged effect (what changes across the whole population at once). For binary outcomes those two targets are genuinely different numbers.
+
+Today you will run both in R on the same data and learn the one question that decides which model belongs in your report.
+
+[Compare GEE and mixed models -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever. About 7 minutes.
+
+Akshay
+```
+
+#### Send 25 (Wk 7 · Mon · 48h Window · `Drawing-the-Assumptions-You-Cannot-Test`)
+- **Subject:** `Causal diagrams (DAGs): draw the assumptions you cannot test`
+- **Preheader:** `Throwing every column into your regression can make a causal estimate worse, not better.`
+```text
+Hi {first_name},
+
+When analysts want to estimate whether a feature, policy, or campaign actually caused an outcome, the reflex is almost always the same: throw every available column into `lm()` as a control and hope for the best.
+
+That reflex quietly breaks causal estimates all the time.
+
+Some variables are confounders that you must control for. Others are mediators or colliders where controlling for them actively injects bias that was not even there before. And the catch is that no test on the dataset alone can tell those roles apart.
+
+You have to draw the arrows first. Today you will read a causal diagram (DAG) and test in R how adding the wrong control flips an estimate on its head.
+
+[Draw and read your first DAG -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever. About 7 minutes.
+
+Akshay
+```
+
+#### Send 26 (Wk 7 · Wed · 48h Window · `Propensity-Scores-and-Inverse-Probability-Weights`)
+- **Subject:** `Propensity scores and inverse probability weights in R`
+- **Preheader:** `When the treated group was already different before day one, raw averages lie.`
+```text
+Hi {first_name},
+
+In observational data, people rarely land in the treated group by coin flip.
+
+The customers who join a loyalty program were often your heaviest buyers already. The patients who receive an aggressive treatment were often sicker at baseline. Compare treated versus untreated raw averages and you mix the true effect together with who chose to opt in.
+
+Inverse probability weighting (IPW) fixes that imbalance without throwing rows away. You estimate each unit's chance of getting treated (its propensity score), then up-weight the underrepresented comparisons until both groups look balanced on baseline traits.
+
+Today you will estimate propensity scores, compute IPW weights, and verify covariate balance yourself in R.
+
+[Balance groups with IPW -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever. About 7 minutes.
+
+Akshay
+```
+
+#### Send 27 (Wk 7 · Fri · 48h Window · `Difference-in-Differences-and-Its-One-Assumption`)
+- **Subject:** `Difference-in-differences and its one key assumption`
+- **Preheader:** `The two groups started apart. Subtracting each group's own change still leaves one thing to check.`
+```text
+Hi {first_name},
+
+Suppose one region rolls out a new program while a neighboring region does not. You have measurements before and after for both.
+
+You cannot just compare after versus before in the treated region (seasonal shifts or market trends could explain the jump). And you cannot just compare the two regions afterward (they started at different levels).
+
+Difference-in-differences subtracts each group's own before-to-after change, then takes the difference between those two changes. It is clean, intuitive, and powers thousands of real-world policy and product evaluations.
+
+Its entire credibility rests on one assumption: parallel trends. Today you will compute the double difference in R and see exactly how to check whether that assumption holds before you trust the number.
+
+[Run difference-in-differences in R -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever. About 7 minutes.
+
+Akshay
+```
+
+#### Send 29 (Wk 8 · Wed · 48h Window · `The-Cox-Model-and-What-a-Hazard-Ratio-Means`)
+- **Subject:** `The Cox model: what a hazard ratio actually means`
+- **Preheader:** `A hazard ratio of 0.50 does not mean half the people survive twice as long.`
+```text
+Hi {first_name},
+
+Time-to-event data shows up everywhere: customer churn, machine failure, patient relapse, employee tenure. And when analysts model it in R, the Cox proportional hazards model (`coxph()`) is almost always the workhorse they reach for.
+
+Yet the single number it outputs, the hazard ratio, gets misread in almost every meeting.
+
+A hazard ratio of 0.50 does not mean median survival doubled, and it does not mean half as many events happened overall. It compares the instantaneous event rate among those still at risk at any moment in time.
+
+Today you will see how the Cox model compares risk sets at each event time, fit `coxph()` in R, and separate the exact meaning of a hazard ratio from the two tempting wrong readings.
+
+[Decode Cox hazard ratios -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever. About 7 minutes.
+
+Akshay
+```
+
+#### Send 30 (Wk 8 · Fri · 48h Window · `Checking-Proportional-Hazards-and-What-to-Do-Instead`)
+- **Subject:** `Checking proportional hazards (and what to do when it fails)`
+- **Preheader:** `One pooled hazard ratio can hide an early win and a late reversal that cancel out.`
+```text
+Hi {first_name},
+
+A Cox model hands you one neat hazard ratio for a predictor across the entire follow-up window.
+
+That single number only makes sense if the ratio stays roughly constant over time. Imagine a new onboarding flow or treatment that cuts churn sharply in month one, then wears off completely by month six. One pooled hazard ratio averages those two periods together and tells a story that was never true at either point.
+
+In R, one call to `cox.zph()` and a quick Schoenfeld residual plot expose a shifting hazard immediately.
+
+Today you will test proportional hazards in R, spot when a single ratio is hiding a time-varying effect, and see what to report instead when the assumption breaks.
+
+[Test proportional hazards in R -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever. About 7 minutes.
+
+Akshay
+```
+
+#### Send 31 (Wk 8 · Sat · Public Treat #5 · `Clinical-Comparison-Capstone-in-R`)
+- **Subject:** `A clinical-style group comparison, end to end`
+- **Preheader:** `From protocol and Table 1 balance checks to ANCOVA and honest reporting, in one R walkthrough.`
+```text
+Hi {first_name},
+
+Saturday treat, no 48-hour clock and open to read anytime.
+
+Most statistics lessons teach one tool at a time: power in one chapter, baseline balance in another, t-tests and ANCOVA somewhere else. In real work you have to wire all of them into one defensible workflow from start to finish.
+
+Today's full walkthrough takes a two-arm clinical-style comparison end to end in R: setting the primary endpoint, checking baseline balance with standardized mean differences, running the primary test alongside ANCOVA adjustment, and writing up the result cleanly without overclaiming.
+
+Bookmark it as a template the next time you need to defend a group comparison from top to bottom.
+
+[Read the end-to-end walkthrough -> {url}]
+
+Free and open anytime.
+
+Akshay
+```
 
 ### Wave 1B: Immediate "Binge Follow-On" Rewrites
 Rewrite immediately after Sends 1 to 9 so every Week 1 to 2 upgrader clicking **Unlock next lesson** hits 100% `milestone_B` lessons all the way to their first Course Certificate:

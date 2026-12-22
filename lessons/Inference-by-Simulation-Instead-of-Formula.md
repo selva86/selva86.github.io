@@ -1,8 +1,6 @@
 ---
 title: "Confidence Intervals and P-Values Lesson 3: Simulation-Based Inference"
-catalog_blurb: "Test any statistic for significance by shuffling group labels thousands of times."
-description: "A permutation test gives you a real p-value for any statistic, even one like the median with no formula, by shuffling group labels thousands of times."
-keywords: "permutation test, simulation-based inference, shuffle test, randomization test, null distribution, p-value, median, trimmed mean, resampling, group labels, t-test, R"
+description: "Shuffle group labels in R to build a null distribution and compute a two-sided simulation p-value for a difference in medians on skewed two-group data."
 post_type: "LESSON"
 curriculum_id: "4.30.3"
 webr: true
@@ -13,293 +11,339 @@ course_title: "Confidence Intervals and P-Values"
 course_lesson: "3"
 course_total: "6"
 course_landing: "Confidence-Intervals-and-P-Values-Course.html"
-course_next: "Checking-That-Your-Intervals-Actually-Cover.html"
 course_prev: "What-a-P-Value-Is-and-Is-Not.html"
+course_next: "Checking-That-Your-Intervals-Actually-Cover.html"
+target_minutes: "6"
+catalog_blurb: "Test differences between skewed groups by shuffling labels instead of relying on formulas."
+keywords: "simulation-based inference, permutation test, randomization test, sample, replicate, difference in medians, p-value, R"
 ---
 
 === step === cover
 ## Simulation-Based Inference
+<img src="www/lesson-scenes/Inference-by-Simulation-Instead-of-Formula.svg" alt="Flat editorial illustration of a bike courier bag, bicycle wheel, stopwatch, and two dispatch tags" class="lesson-scene-img">
 
-Today let's look at a test where the usual formula already works, and then build a way to run that same test, and others like it, with no formula at all.
+A local bike-courier service wants to know whether switching weekday lunch orders from **nearest** dispatch (send the closest rider right away) to **zone** dispatch (hold briefly to group nearby drops) speeds up a typical delivery.
 
-A checkout redesign went out to twenty customers: ten saw the classic checkout and ten saw a new one, and the time each person took to finish, in seconds, was recorded for all twenty. The ten classic times run from 38 to 45 seconds. The ten new-flow times mostly sit lower, in the high twenties and low thirties, except for one customer whose checkout stalled at 95 seconds.
+Many orders arrive in 15 to 25 minutes, yet traffic jams and elevator waits stretch rare trips toward or past an hour. Those long tails create two practical headaches:
 
-Here is what those twenty checkout times look like, split by flow.
+- The mean gets dragged upward by rare delays, so the operations lead wants to compare the **median** delivery time of each rule.
+- With only 24 logged orders and no simple textbook formula for a difference in medians, how do you tell a real speedup from pure luck?
 
-::widget chart-plotter {"data":[{"x":"Classic","y":38},{"x":"Classic","y":41},{"x":"Classic","y":44},{"x":"Classic","y":39},{"x":"Classic","y":42},{"x":"Classic","y":45},{"x":"Classic","y":40},{"x":"Classic","y":43},{"x":"Classic","y":41},{"x":"Classic","y":39},{"x":"New","y":30},{"x":"New","y":32},{"x":"New","y":29},{"x":"New","y":31},{"x":"New","y":33},{"x":"New","y":30},{"x":"New","y":28},{"x":"New","y":31},{"x":"New","y":32},{"x":"New","y":95}],"x":"flow","y":"seconds","geoms":["boxplot","histogram"],"code":{"boxplot":"ggplot(checkout, aes(flow, seconds)) +\n  geom_boxplot()","histogram":"ggplot(checkout, aes(seconds)) +\n  geom_histogram(bins = 8) +\n  facet_wrap(~flow)"}}
+By the end, you will explain why shuffling group labels simulates a world with no real difference. You will also run a label-shuffling test (a permutation test) in R for skewed, long-tailed data to check whether a speedup or slowdown could be pure luck.
 
-=== step === concept
-## The average checkout time, and what the t-test says about it
+=== step === widget
+## Meet the 24 skewed deliveries
 
-Start with the most familiar comparison there is: the average time for each group.
+Before running any test, explore the raw lunch log (12 `nearest`, 12 `zone`), or press Run to draw the chart in R:
 
-```r
-# The checkout times for each flow, and the gap between their means
-classic <- c(38, 41, 44, 39, 42, 45, 40, 43, 41, 39)
-new_flow <- c(30, 32, 29, 31, 33, 30, 28, 31, 32, 95)
-checkout <- data.frame(flow = rep(c("Classic", "New"), each = 10), seconds = c(classic, new_flow))
+- `boxplot`: compare the two middle lines.
+- `point`: spot how much the two groups overlap.
+- `histogram`: see all 24 deliveries pooled into one long right tail.
 
-mean(classic)
-mean(new_flow)
-mean(classic) - mean(new_flow)
-#> [1] 41.2
-#> [1] 37.1
-#> [1] 4.1
-```
+::widget chart-plotter {"geoms":["boxplot","point","histogram"],"x":"rule","y":"minutes","data":[{"x":"nearest","y":15},{"x":"nearest","y":17},{"x":"nearest","y":20},{"x":"nearest","y":22},{"x":"nearest","y":24},{"x":"nearest","y":26},{"x":"nearest","y":27},{"x":"nearest","y":30},{"x":"nearest","y":34},{"x":"nearest","y":39},{"x":"nearest","y":47},{"x":"nearest","y":63},{"x":"zone","y":11},{"x":"zone","y":13},{"x":"zone","y":14},{"x":"zone","y":16},{"x":"zone","y":18},{"x":"zone","y":19},{"x":"zone","y":21},{"x":"zone","y":22},{"x":"zone","y":25},{"x":"zone","y":31},{"x":"zone","y":42},{"x":"zone","y":55}],"code":{"boxplot":"ggplot(df, aes(rule, minutes)) +\n  geom_boxplot()","point":"ggplot(df, aes(rule, minutes)) +\n  geom_point()","histogram":"ggplot(df, aes(minutes)) +\n  geom_histogram(bins = 8)"}}
 
-The new flow's average is 4.1 seconds faster. That looks promising, but a gap between two averages can show up even when nothing real changed, just from which ten customers happened to land in which group. The standard way to check that is a two-sample t-test.
-
-```r
-# A two-sample t-test on the same two groups
-t.test(classic, new_flow)
-#>
-#> 	Welch Two Sample t-test
-#>
-#> data:  classic and new_flow
-#> t = 0.6316, df = 9.2288, p-value = 0.543
-#> alternative hypothesis: true difference in means is not equal to 0
-#> 95 percent confidence interval:
-#>  -10.52938  18.72938
-#> sample estimates:
-#> mean of x mean of y
-#>      41.2      37.1
-```
-
-The line that matters is p-value = 0.543. That p-value comes from a formula: it assumes the sampling distribution of a mean difference follows a known shape, the t-distribution, and reads off how far 4.1 seconds sits inside that shape. A p-value this large, far above the usual 0.05 cutoff, gives no reason to think the two flows really differ. So on the mean alone, nothing here shows the new checkout is actually faster.
+Both rules share a similar right-skewed tail reaching 55 and 63 minutes. On the `boxplot` view, `zone` looks faster at the middle (20 versus 26.5 minutes), while `point` shows plenty of overlap between the two sets of orders.
 
 === step === concept
-## The median shows a bigger gap, and there is no table for it
+## Why compare medians, not means?
 
-The mean is not the only way to summarize these two groups. Look at the median instead: the middle value once each group's ten times are sorted from smallest to largest.
-
-```r
-# The median checkout time for each flow, and the gap between them
-median(classic)
-median(new_flow)
-median(classic) - median(new_flow)
-#> [1] 41
-#> [1] 31
-#> [1] 10
-```
-
-That gap is ten seconds, much bigger than the mean's 4.1 seconds, and it points the same way: the new flow looks faster. The one 95 second checkout barely moves the median, since the median only looks at the middle value and not how far the extremes sit. The mean gets pulled upward by that one outlier instead, which is part of why its own gap looked smaller.
-
-But here is the problem. For the mean, a ready-made test exists: the t-test, built on a known fact about how a sample mean behaves, whatever shape the underlying data takes. For the median, no such shortcut exists. At a sample size of ten, no formula and no table says how big a median gap should typically be if the two groups are really the same.
-
-=== step === concept
-## The permutation idea: shuffle the labels, not the data
-
-Here is the idea that gets around having no formula. If the checkout flow truly made no difference, then which 10 of the 20 recorded times happened to get called Classic, and which got called New, was arbitrary. Pool all 20 times together, shuffle them, and call the first ten shuffled values Classic and the last ten New. That is a random relabeling of the same 20 real times, and it shows what a median gap looks like when the label carries no real information.
+To feel what a single delayed trip does to the mean, look at a smaller 6-order example: three `nearest` deliveries and three `zone` deliveries. Run this block to compare each group's median and mean.
 
 ```r
-# Pool both groups' times, shuffle them, then split the shuffled list the same way
-pooled <- c(classic, new_flow)
-set.seed(1)
-shuffled <- sample(pooled)
+# Compare group medians and means on a 6-order mini-batch
+mini_min <- c(16, 23, 49, 14, 19, 21)
+mini_rule <- c("nearest", "nearest", "nearest", "zone", "zone", "zone")
+nearest_vals <- mini_min[mini_rule == "nearest"]
+zone_vals <- mini_min[mini_rule == "zone"]
 
-shuffled[1:10]
-shuffled[11:20]
-median(shuffled[1:10]) - median(shuffled[11:20])
-#>  [1] 39 40 38 41 29 32 30 28 31 44
-#>  [1] 31 42 41 30 45 33 32 39 95 43
-#> [1] -5
+c(nearest_med = median(nearest_vals), nearest_mean = round(mean(nearest_vals), 2))
+#>  nearest_med nearest_mean 
+#>        23.00        29.33
+c(zone_med = median(zone_vals), zone_mean = round(mean(zone_vals), 2))
+#>  zone_med zone_mean 
+#>        19        18
+median(zone_vals) - median(nearest_vals)
+#> [1] -4
 ```
 
-Both the fast times and the one slow 95 second checkout can land on either side now, since the labels were reassigned at random. This particular shuffle happened to put more of the slower times on the first side, so its median gap comes out at -5, nowhere near the real 10. One shuffle like this is a single draw from what pure chance can produce, not nearly enough on its own to say anything.
+One 49-minute elevator wait pulls the `nearest` mean up to 29.33 minutes, more than 6 minutes above its median of 23. Meanwhile `zone` has median 19 and mean 18 with no extreme delay.
 
-=== step === concept
-## Repeating the shuffle ten thousand times: the null distribution
-
-One shuffle only shows one possible outcome under pure chance. To see the full range chance can produce, repeat the shuffle-and-recompute step thousands of times and store every result. The `replicate()` function does exactly that: run the code inside it a set number of times and collect each result into one vector.
-
-```r
-# Repeat the shuffle-and-recompute step 10,000 times, storing every result
-set.seed(2026)
-median_null <- replicate(10000, {
-  shuffled <- sample(pooled)
-  median(shuffled[1:10]) - median(shuffled[11:20])
-})
-
-sd(median_null)
-sum(abs(median_null) >= 10)
-#> [1] 5.610948
-#> [1] 85
-```
-
-That vector, `median_null`, holds 10,000 median gaps, every one of them built from a random relabeling where the flow carried no real information. Together they spread out with a standard deviation of about 5.61 seconds. Only 85 of the 10,000 land at a gap of 10 seconds or more in either direction, the same size or bigger than the real 10 second gap between the two medians. In other words, a gap this large shows up only about 0.85% of the time by pure chance.
-
-The widget below plays out that same 0.85% chance over and over on its own, one simulated shuffle at a time, so you can watch how rarely it actually lands.
-
-::widget luck-simulator {"trials":1,"p":0.0085,"observed":1,"unit":"shuffles landing a median gap of 10 seconds or more"}
+Comparing medians gives an observed mini-batch gap of `-4` minutes (`zone` 4 minutes faster than `nearest`).
 
 === step === quiz
-## Quick check: what a shuffle actually simulates
+## Predict one shuffled gap
 
-::quiz {"correct": 1, "gate": true, "difficulty": "beginner"}
-- It reassigns which 10 of the 20 recorded times are called Classic and which are called New, using every one of the 20 real times exactly once. ::ok Right. Every real time gets used exactly once; only the label attached to it changes. That is why a label shuffle needs no new data, just a new assignment of the same 20 numbers.
-- It draws 20 new times with replacement from the pooled 20, so some times can appear twice in a shuffle and others not at all. ::no
-- It replaces each of the 20 recorded times with a freshly generated random number, so the checkout times themselves change from shuffle to shuffle. ::no A permutation shuffle never touches the 20 recorded times themselves, and it never draws a time twice or skips one, unlike sampling with replacement. It only reassigns which label sits on which time, keeping the set of 20 values exactly fixed.
+Suppose the dispatch rule made zero real difference, so we peel off the labels and randomly deal `zone` onto orders `23`, `14`, and `21`, and `nearest` onto `16`, `49`, and `19`. What gap (`zone` minus `nearest`) does this R line return?
 
-=== step === concept
-## Turning the shuffle count into a permutation p-value
-
-85 out of 10,000 is already a rate, but it helps to turn it into a p-value using the exact formula a permutation test always uses.
-
-```r
-# Turn the shuffle count into an exact permutation p-value
-observed_median_gap <- median(classic) - median(new_flow)
-count <- sum(abs(median_null) >= abs(observed_median_gap))
-p_value <- (1 + count) / (10000 + 1)
-
-observed_median_gap
-count
-p_value
-#> [1] 10
-#> [1] 85
-#> [1] 0.00859914
-```
-
-The formula is p = (1 + count) / (B + 1), where count is 85, the number of shuffles that reached a gap this big, and B is 10,000, the number of shuffles run. The extra +1 on both sides counts the real, observed labeling itself as one more valid arrangement among the ones being considered, which is only fair since it really is one of the possible outcomes. That gives a permutation p-value of 0.0086: under pure chance, a median gap this size or bigger would turn up only about 9 times in every 1,000 shuffles. That is strong evidence the new checkout flow is typically faster, and it was found without ever needing a formula for how a median's sampling distribution behaves.
+::predict {"correct":3, "gate":true, "code":"median(c(23, 14, 21)) - median(c(16, 49, 19))", "ok":"Sorted, c(14, 21, 23) has median 21 and c(16, 19, 49) has median 19, so 21 - 19 = 2.", "no":"Sort each group of three minutes from lowest to highest first, pick the middle number in each, then subtract nearest from zone."}
+- -4
+- 0
+- 2
+- 6
+::hint Sort the first vector to c(14, 21, 23) and the second to c(16, 19, 49) before taking each median.
+::hint Subtract the middle number of the second vector from the middle number of the first.
 
 === step === concept
-## The same machinery, a different statistic: trimmed means
+## The core trick: shuffle the labels
 
-Here is the real payoff of building a test this way. The exact same shuffle-and-count routine works for any statistic at all, not just the median. Try it on a 10% trimmed mean: the average after the lowest 10% and highest 10% of each group's values are dropped, a statistic built specifically to ignore outliers like the 95 second checkout.
+That one swap just flipped our gap from `-4` minutes to `+2` minutes with the exact same six delivery times. Picture the mechanism before repeating this in R.
 
-```r
-# The same shuffle routine, with a 10% trimmed mean standing in for the median
-set.seed(2026)
-trim_null <- replicate(10000, {
-  shuffled <- sample(pooled)
-  mean(shuffled[1:10], trim = 0.1) - mean(shuffled[11:20], trim = 0.1)
-})
+<img src="www/lesson-diagrams/Inference-by-Simulation-Instead-of-Formula/label-shuffle.svg" alt="Diagram showing six fixed courier delivery times before and after shuffling their nearest and zone group labels without replacement" class="lesson-diagram">
 
-observed_trim_gap <- mean(classic, trim = 0.1) - mean(new_flow, trim = 0.1)
-count <- sum(abs(trim_null) >= abs(observed_trim_gap))
-p_value <- (1 + count) / (10000 + 1)
+Under the **null hypothesis** of no group difference, each order would take just as long under either dispatch rule. That means the labels are empty name tags carrying no signal.
 
-observed_trim_gap
-sd(trim_null)
-count
-p_value
-#> [1] 10.125
-#> [1] 3.122244
-#> [1] 4
-#> [1] 0.00049995
-```
+Shuffling those tags **without replacement** deals every existing tag once without duplicating or dropping one. That creates a synthetic "no real difference" outcome while keeping all 6 times and both group sizes (3 `nearest`, 3 `zone`) fixed.
 
-Nothing changed in this code except which statistic gets computed inside the shuffle. The observed trimmed-mean gap is 10.125 seconds, close to the median's 10 seconds, and the 10,000 shuffled gaps spread out tighter this time, with a standard deviation of about 3.12 seconds instead of 5.61. Only 4 of the 10,000 shuffles reach a gap that large, giving a permutation p-value of 0.0005, smaller still than the median's 0.0086.
-
-=== step === concept
-## Where the shuffle and the t-test agree, and where the formula required an assumption
-
-Now point the same routine at the mean itself, the very statistic the t-test is built to check.
-
-```r
-# The same shuffle routine, pointed at the mean itself
-set.seed(2026)
-mean_null <- replicate(10000, {
-  shuffled <- sample(pooled)
-  mean(shuffled[1:10]) - mean(shuffled[11:20])
-})
-
-observed_mean_gap <- mean(classic) - mean(new_flow)
-count <- sum(abs(mean_null) >= abs(observed_mean_gap))
-p_value <- (1 + count) / (10000 + 1)
-
-observed_mean_gap
-sd(mean_null)
-count
-p_value
-observed_mean_gap / sd(mean_null)
-#> [1] 4.1
-#> [1] 6.40323
-#> [1] 7707
-#> [1] 0.7707229
-#> [1] 0.6403018
-```
-
-The permutation p-value here is 0.7707, close to the t-test's own value of 0.543. Both agree on the conclusion: nothing here shows the new checkout flow is actually faster on the mean alone. But the two numbers are not identical, and the gap between 0.7707 and 0.543 is worth explaining rather than shrugging off.
-
-The t-test's p-value rests on an assumption: that the sampling distribution of the mean difference is close to a normal shape. With a sample of only ten per group, and one 95 second outlier dragging the new flow's values around, that assumption is a poor fit here, which is exactly why the t-test's p-value drifts away from the permutation test's. The permutation test never made that assumption in the first place, since it only ever works from what the data itself can produce by random relabeling, which is why its p-value holds up better on this particular dataset.
-
-The last line above, `observed_mean_gap / sd(mean_null)`, standardizes the 4.1 second gap against how much the shuffled means actually spread out, giving 0.64. The widget below plots a standard normal curve with that same value, 0.64, as the slider's starting point.
-
-::widget null-distribution {"tails":2,"start":0.64,"label":"observed mean gap, standardized"}
+Repeating that shuffle many times to judge the observed gap is a **permutation test** (also called a randomization test).
 
 === step === quiz
-## Quick check: when the shuffle earns its keep
+## Check why we shuffle without replacement
 
-Of the three statistics covered so far, the mean, the median, and the 10% trimmed mean, which one actually had a ready-made, formula-based test available to check it?
+In a permutation test comparing two dispatch rules, why do we shuffle the existing group labels **without replacement** instead of picking random values or dropping the slowest orders?
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Only the mean. The t-test gave it a formula-based p-value; the median and the 10% trimmed mean had no such formula, and the shuffle produced a p-value for all three anyway. ::ok Right. That gap is exactly the shuffle's advantage: it needs no formula for a statistic's sampling distribution, so a median or a trimmed mean gets the same treatment as a mean.
-- None of the three. No summary statistic in this lesson has a known, formula-based sampling distribution. ::no
-- All three. A formula-based test exists for the mean, the median, and the trimmed mean alike. ::no The mean has the t-test because of a known fact about how a sample mean behaves, whatever shape the data takes. The median and the 10% trimmed mean have no equivalent formula at a sample size of ten, which is exactly why this lesson reached for a shuffle instead.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right: redealing the existing tags breaks any link to the dispatch rule while keeping all observed times and both group sizes untouched.", "no":"Focus on what happens when you peel the name tags off the real orders and redeal the exact same pile of tags."}
+- It invents fresh delivery times that never appeared in the dispatch log.
+- It keeps every observed time and both group sizes fixed while breaking any link between label and time.
+- It deletes the slowest order so the remaining gap looks smaller.
+- It forces every random shuffle to land on a median difference of exactly zero.
+::hint Think about which two things stay locked when you only rearrange the name tags on the same 6 orders.
+
+=== step === concept
+## One shuffle in R
+
+Now move from the 6-order example to the full 24-order weekday lunch log (12 `nearest` and 12 `zone`), where `rep("nearest", 12)` repeats `"nearest"` 12 times. Base R shuffles a vector without replacement using `sample()`, because `replace = FALSE` is already its default.
+
+```r
+# Compute the observed gap and one shuffled gap on all 24 orders
+minutes <- c(15, 17, 20, 22, 24, 26, 27, 30, 34, 39, 47, 63,
+             11, 13, 14, 16, 18, 19, 21, 22, 25, 31, 42, 55)
+rule <- c(rep("nearest", 12), rep("zone", 12))
+
+obs_diff <- median(minutes[rule == "zone"]) - median(minutes[rule == "nearest"])
+obs_diff
+#> [1] -6.5
+
+set.seed(2026)
+shuffled <- sample(rule)
+table(shuffled)
+#> shuffled
+#> nearest    zone 
+#>      12      12
+median(minutes[shuffled == "zone"]) - median(minutes[shuffled == "nearest"])
+#> [1] -3
+```
+
+Read the three printed outputs in order:
+
+- `obs_diff` is the real 24-order gap of `-6.5` minutes (`zone` faster).
+- `table(shuffled)` confirms we still have 12 `nearest` and 12 `zone` orders.
+- This single shuffle still gave a `-3`-minute gap by chance alone.
+
+Calling `set.seed(2026)` locks the random shuffle so anyone running the script gets the same numbers.
+
+=== step === concept
+## Repeat 5,000 times with replicate()
+
+One shuffle only shows one possible luck-driven gap. To map out what "no real difference" typically produces, wrap the shuffle and median subtraction inside `replicate()` and run it 5,000 times.
+
+```r
+# Build a 5,000-shuffle null distribution for the difference in medians
+minutes <- c(15, 17, 20, 22, 24, 26, 27, 30, 34, 39, 47, 63,
+             11, 13, 14, 16, 18, 19, 21, 22, 25, 31, 42, 55)
+rule <- c(rep("nearest", 12), rep("zone", 12))
+
+set.seed(2026)
+sim_diffs <- replicate(5000, {
+  shuffled <- sample(rule)
+  median(minutes[shuffled == "zone"]) - median(minutes[shuffled == "nearest"])
+})
+head(sim_diffs)
+#> [1] -3.0  8.5  1.0  3.5 -9.0  4.0
+c(mean = round(mean(sim_diffs), 3), min = min(sim_diffs), max = max(sim_diffs))
+#>    mean     min     max 
+#>  -0.106 -15.000  14.500
+```
+
+The curly braces `{ ... }` bundle those two lines together so R runs both on each repeat and stores the last line's subtraction in `sim_diffs`.
+
+Each entry in `sim_diffs` is the median gap from one shuffled lunch log, because `sample(rule)` draws a fresh order on every repeat. `head(sim_diffs)` prints the first six gaps.
+
+Together those 5,000 gaps form our **simulation null distribution**, centered right near zero (mean `-0.106`) and spanning `-15` to `14.5` minutes without a single textbook formula.
+
+=== step === quiz
+## Put the permutation test in order
+
+Arrange these four actions from first to last to run a permutation test on two groups.
+
+::reorder {"gate":true, "prompt":"Drag the cards into the correct execution order.", "ok":"That sequence gives a complete permutation test from raw data to p-value calculation.", "no":"Start with the real data before shuffling, build the collection of fake gaps next, and compare at the end."}
+- Compute the observed gap between the two real groups.
+- Shuffle the group labels without replacement across the fixed outcomes.
+- Repeat the shuffle and gap calculation thousands of times to build the null distribution.
+- Compare the observed gap against the simulated gaps to compute the p-value.
+::hint Before any simulation starts, you need the single benchmark number from the actual dispatch log.
+
+=== step === concept
+## Two tails on the null histogram
+
+Compare our real gap (`-6.5` minutes) against all 5,000 shuffled gaps. Because `zone` dispatch could either speed up or slow down deliveries, we check big gaps in either direction.
+
+Checking both tails makes this a **two-sided** test:
+
+<img src="www/lesson-diagrams/Inference-by-Simulation-Instead-of-Formula/permutation-null.svg" alt="Exact histogram of 5,000 shuffled median differences showing 483 draws at or below minus 6.5 and 417 draws at or above plus 6.5" class="lesson-diagram">
+
+Across the 5,000 shuffles, `483` draws fall at or below `-6.5` and `417` fall at or above `+6.5`, totaling `900` out of `5,000` draws.
+
+=== step === concept
+## Count both tails in R
+
+Now compute that 900-draw total in R using `abs()`, which drops the minus sign so `-6.5` and `+6.5` both read as `6.5`:
+
+```r
+# Count how many shuffled gaps land at or beyond -6.5 or +6.5
+minutes <- c(15, 17, 20, 22, 24, 26, 27, 30, 34, 39, 47, 63,
+             11, 13, 14, 16, 18, 19, 21, 22, 25, 31, 42, 55)
+rule <- c(rep("nearest", 12), rep("zone", 12))
+obs_diff <- median(minutes[rule == "zone"]) - median(minutes[rule == "nearest"])
+
+set.seed(2026)
+sim_diffs <- replicate(5000, {
+  shuffled <- sample(rule)
+  median(minutes[shuffled == "zone"]) - median(minutes[shuffled == "nearest"])
+})
+left_tail <- sum(sim_diffs <= obs_diff)
+right_tail <- sum(sim_diffs >= -obs_diff) # -obs_diff flips -6.5 to +6.5
+n_extreme <- sum(abs(sim_diffs) >= abs(obs_diff))
+c(left = left_tail, right = right_tail, total = n_extreme)
+#>  left right total 
+#>   483   417   900
+```
+
+Each comparison returns `TRUE` or `FALSE`, and `sum()` counts each `TRUE` as `1`. Calling `abs(sim_diffs) >= abs(obs_diff)` combines both tails in one line.
+
+Here `483` land at or below `-6.5` and `417` at or above `+6.5`, totaling `900` out of `5,000` shuffles.
+
+=== step === concept
+## Turn the tail count into a simulation p-value
+
+You might expect to divide `900 / 5000`. Yet if zero shuffles ever beat your gap, `0 / 5000` would falsely claim zero chance.
+
+Counting the real observed labeling as one extra arrangement fixes that. Because the real gap always equals its own cutoff, it counts as a hit too, so add 1 to both counts: zero shuffled hits give `1 / 5001`, and our 900 hits become `(900 + 1) / (5000 + 1)`.
+
+```r
+# Compute the two-sided simulation p-value with the + 1 rule
+minutes <- c(15, 17, 20, 22, 24, 26, 27, 30, 34, 39, 47, 63,
+             11, 13, 14, 16, 18, 19, 21, 22, 25, 31, 42, 55)
+rule <- c(rep("nearest", 12), rep("zone", 12))
+obs_diff <- median(minutes[rule == "zone"]) - median(minutes[rule == "nearest"])
+
+set.seed(2026)
+sim_diffs <- replicate(5000, {
+  shuffled <- sample(rule)
+  median(minutes[shuffled == "zone"]) - median(minutes[shuffled == "nearest"])
+})
+n_extreme <- sum(abs(sim_diffs) >= abs(obs_diff))
+p_val <- (n_extreme + 1) / (length(sim_diffs) + 1)
+round(p_val, 4)
+#> [1] 0.1802
+```
+
+Here `length(sim_diffs)` returns `5000`, so `(900 + 1) / 5001` gives **p = 0.1802** (roughly 1 in 5 shuffles).
+
+=== step === quiz
+## Fill in the simulation toolkit
+
+Complete the sentence with the three base R functions that power a two-sided permutation test.
+
+::fill-blank {"gate":true, "prompt":"Shuffle the group labels without replacement using ___, repeat the statistic thousands of times with ___, and check both tails together with ___ so the p-value is two-sided.", "blanks":["sample()","replicate()","abs()"], "bank":["sample()","replicate()","abs()","median()","mean()","table()"], "ok":"Nice work: sample() breaks the label link, replicate() builds the null distribution, and abs() pools both extreme tails.", "no":"Match each slot to its job: one shuffles a vector, one repeats an expression many times, and one ignores plus/minus sign."}
+::hint The third slot treats -6.5 and +6.5 as equally far from zero.
+
+=== step === concept
+## What p = 0.1802 tells us (and what it does not)
+::prose-only interprets the p-value from the preceding null histogram
+
+A simulation p-value of `0.1802` is **not** strong enough evidence to switch the whole courier fleet yet. It also does **not** prove the two rules have identical true medians.
+
+Instead, it shows compatibility with chance: with only 24 noisy orders, a `6.5`-minute gap (either way) turns up about 1 in 5 times from pure noise. Log more deliveries before deciding.
+
+=== step === concept
+## Swap in any statistic you need
+::prose-only explains how the same shuffle extends to any two-group statistic
+
+Even when 24 orders cannot settle the median gap, you are not locked into medians: if the lead asks about slow-tail delays instead, you do not need a new test.
+
+Suppose you switch to **90th percentiles** (the cutoff for the slowest 10% of trips).
+
+Shuffling the tags still sends the rare 55- and 63-minute delays into `nearest` and `zone` equally often, keeping the null distribution centered near zero.
+
+Because `sample(rule)` only breaks the link between labels and times, swapping `median(...)` inside `replicate()` makes the same **permutation test** work for any two-group summary.
+
+=== step === quiz
+## Transfer the idea to a new statistic
+
+Next week, the courier lead asks to compare slow-tail delays using the difference in **90th percentiles** (the cutoff for the slowest 10% of trips) instead of medians, still on two groups of skewed delivery times. Which statements are true?
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct: the same replicate() call works for any two-group statistic, and broken labels always center the null distribution near zero.", "no":"Check which choices use the shuffling idea honestly and which repeat a common myth about outliers or p-values."}
+- You can keep the same replicate() call and only swap the statistic inside it.
+- You must delete every delivery over 45 minutes before running sample().
+- The simulated null distribution stays centered near zero because shuffled labels erase any real group difference.
+- A p-value of 0.18 proves the two dispatch rules have identical true medians.
+::hint Remember how sample() handles skewness: all original times remain in the pool.
+::hint A large p-value means the observed gap is compatible with chance, not proof of zero difference.
 
 === step === tryit
-## Your turn: permutation-test a difference in spread
+## Try it: test the rainy-day dispatch log
 
-Everything built so far reused the same shuffle: pool the two groups, shuffle the pooled values, split the shuffle into two tens, and recompute one statistic on each side. Try it on a statistic not used yet: the difference in standard deviation between the two groups, a measure of spread rather than of a typical value.
+Switch back from 90th percentiles to **medians** on a fresh rainy-day batch: 12 new deliveries (6 `nearest`, 6 `zone`). The median gap (`zone` minus `nearest`) looks huge at `-11.5` minutes, yet there are only 12 orders.
+
+Replace the first `NULL` to run **2,000 label shuffles** with `sample()` and `replicate()`, computing the simulated difference in medians (`zone` minus `nearest`) on every draw. On the second line, calculate the two-sided simulation p-value using `abs()` and the `+ 1` formula.
 
 ```r
-# This permutation test currently checks a difference in medians.
-# Edit the stat() function so it checks a difference in standard
-# deviations instead, then run it.
-stat <- function(x) median(x)
+# Rainy-day dispatch log (6 nearest, 6 zone)
+rain_min <- c(22, 25, 29, 34, 43, 61,
+              15, 17, 19, 21, 28, 48)
+rain_rule <- c(rep("nearest", 6), rep("zone", 6))
+obs_rain <- median(rain_min[rain_rule == "zone"]) - median(rain_min[rain_rule == "nearest"])
 
-set.seed(2026)
-stat_null <- replicate(10000, {
-  shuffled <- sample(pooled)
-  stat(shuffled[1:10]) - stat(shuffled[11:20])
-})
-
-observed_gap <- stat(classic) - stat(new_flow)
-count <- sum(abs(stat_null) >= abs(observed_gap))
-p_value <- (1 + count) / (10000 + 1)
-
-observed_gap
-count
-p_value
+# Run 2,000 shuffles and compute the two-sided p-value
+set.seed(7)
+sim_rain <- NULL # replace with your replicate() call
+p_val <- NULL # replace with your two-sided p-value
+p_val
 ```
-::check {"regex": "stat\\s*<-\\s*function\\s*[(]x[)]\\s*sd[(]x[)]", "gate": true, "difficulty": "intermediate", "ok": "Right. Swap the statistic and the whole routine, the shuffle, the replicate, the count, carries over untouched: a difference in spread comes back with a permutation p-value of about 0.0001, the smallest of any statistic in this lesson, because the one 95 second outlier makes the two groups' spreads almost impossible to match by chance alone.", "no": "The routine only needs one change: what stat() computes. Swap median(x) for sd(x) inside the function, and leave the replicate() block and the rest of the code exactly as it is."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![ \\t]*>)(?![\\s\\S]*\\n[ \\t]*>)(?!(?:(?:[^#]|#[^\\n]*(?:\\n|$))*)(?:\\brain_min\\s*(?:(?:<<?-|=(?!=))(?!(?:\\s|#[^\\n]*\\n)*c[(]\\s*22(?:[.]0+)?L?\\s*,\\s*25(?:[.]0+)?L?\\s*,\\s*29(?:[.]0+)?L?\\s*,\\s*34(?:[.]0+)?L?\\s*,\\s*43(?:[.]0+)?L?\\s*,\\s*61(?:[.]0+)?L?\\s*,\\s*15(?:[.]0+)?L?\\s*,\\s*17(?:[.]0+)?L?\\s*,\\s*19(?:[.]0+)?L?\\s*,\\s*21(?:[.]0+)?L?\\s*,\\s*28(?:[.]0+)?L?\\s*,\\s*48(?:[.]0+)?L?\\s*[)](?![ \\t]*(?:[+*/^%[]|-(?!>))))|[[]\\s*[^\\]#]*\\]\\s*(?:<<?-|=(?!=)))|->\\s*rain_min(?![\\w.])|assign[(]\\s*[\"\\x27]rain_min[\"\\x27]|\\brain_rule\\s*(?:(?:<<?-|=(?!=))(?!(?:\\s|#[^\\n]*\\n)*c[(]\\s*rep[(]\\s*(?:x\\s*=\\s*)?[\"\\x27]nearest[\"\\x27]\\s*,\\s*(?:times\\s*=\\s*)?6(?:[.]0+)?L?[)]\\s*,\\s*rep[(]\\s*(?:x\\s*=\\s*)?[\"\\x27]zone[\"\\x27]\\s*,\\s*(?:times\\s*=\\s*)?6(?:[.]0+)?L?[)]\\s*[)](?![ \\t]*(?:[+*/^%[]|-(?!>))))|[[]\\s*[^\\]#]*\\]\\s*(?:<<?-|=(?!=)))|->\\s*rain_rule(?![\\w.])|assign[(]\\s*[\"\\x27]rain_rule[\"\\x27]|\\bobs_rain\\s*(?:(?:<<?-|=(?!=))(?!(?:\\s|#[^\\n]*\\n)*(?:median[(]\\s*rain_min\\s*[[]\\s*(?:rain_rule\\s*(?:==\\s*[\"\\x27]zone[\"\\x27]|!=\\s*[\"\\x27]nearest[\"\\x27])|(?:[\"\\x27]zone[\"\\x27]\\s*==|[\"\\x27]nearest[\"\\x27]\\s*!=)\\s*rain_rule)\\s*\\]\\s*[)]\\s*-(?:\\s|#[^\\n]*\\n)*median[(]\\s*rain_min\\s*[[]\\s*(?:rain_rule\\s*(?:==\\s*[\"\\x27]nearest[\"\\x27]|!=\\s*[\"\\x27]zone[\"\\x27])|(?:[\"\\x27]nearest[\"\\x27]\\s*==|[\"\\x27]zone[\"\\x27]\\s*!=)\\s*rain_rule)\\s*\\]\\s*[)]|median[(]\\s*rain_min\\s*[[]\\s*(?:rain_rule\\s*(?:==\\s*[\"\\x27]nearest[\"\\x27]|!=\\s*[\"\\x27]zone[\"\\x27])|(?:[\"\\x27]nearest[\"\\x27]\\s*==|[\"\\x27]zone[\"\\x27]\\s*!=)\\s*rain_rule)\\s*\\]\\s*[)]\\s*-(?:\\s|#[^\\n]*\\n)*median[(]\\s*rain_min\\s*[[]\\s*(?:rain_rule\\s*(?:==\\s*[\"\\x27]zone[\"\\x27]|!=\\s*[\"\\x27]nearest[\"\\x27])|(?:[\"\\x27]zone[\"\\x27]\\s*==|[\"\\x27]nearest[\"\\x27]\\s*!=)\\s*rain_rule)\\s*\\]\\s*[)])(?![ \\t]*[)]*[ \\t]*(?:[+*/^%]|-(?!>))))|[[]\\s*[^\\]#]*\\]\\s*(?:<<?-|=(?!=)))|->\\s*obs_rain(?![\\w.])|assign[(]\\s*[\"\\x27]obs_rain[\"\\x27]))(?=(?!(?:(?:[^#]|#[^\\n]*(?:\\n|$))*)\\breplicate[(]\\s*(?:(?:n\\s*=\\s*)?(?!(?:2000|2(?:[.]0+)?[eE][+]?3)L?(?![.\\w]))[A-Za-z.][\\w.]*\\s*,|expr\\s*=\\s*(?:[{](?:[^#{}]|#[^\\n]*\\n)*[}]|[^#;\\n{},]+(?:,\\s*(?:size\\s*=|rep\\w*\\s*=|12\\b|length[(]|F\\b)[^#;\\n{},]*){0,2})\\s*,\\s*(?:n\\s*=\\s*)?(?!(?:2000|2(?:[.]0+)?[eE][+]?3)L?(?![.\\w]))[A-Za-z.][\\w.]*\\s*[)]))|(?:(?:[^#]|#[^\\n]*(?:\\n|$))*)(?:(?<a>[A-Za-z.][\\w.]*)[ \\t]*(?:<<?-|=(?!=))\\s*(?:2000|2(?:[.]0+)?[eE][+]?3)L?(?![.\\w])(?!(?:(?:[^#]|#[^\\n]*(?:\\n|$))*)(?:\\b\\k<a>(?![\\w.])\\s*(?:[[]\\s*[^\\]#]*\\]\\s*)?(?:<<?-|=(?!=))|->\\s*\\k<a>(?![\\w.])|assign[(]\\s*[\"\\x27]\\k<a>[\"\\x27]))(?:(?:[^#]|#[^\\n]*(?:\\n|$))*)\\breplicate[(]\\s*(?:(?:n\\s*=\\s*)?\\k<a>(?![\\w.])\\s*,|expr\\s*=\\s*(?:[{](?:[^#{}]|#[^\\n]*\\n)*[}]|[^#;\\n{},]+(?:,\\s*(?:size\\s*=|rep\\w*\\s*=|12\\b|length[(]|F\\b)[^#;\\n{},]*){0,2})\\s*,\\s*(?:n\\s*=\\s*)?\\k<a>(?![\\w.])\\s*[)])|(?:2000|2(?:[.]0+)?[eE][+]?3)L?(?![.\\w])\\s*->\\s*(?<b>[A-Za-z.][\\w.]*)(?![\\w.])(?!(?:(?:[^#]|#[^\\n]*(?:\\n|$))*)(?:\\b\\k<b>(?![\\w.])\\s*(?:[[]\\s*[^\\]#]*\\]\\s*)?(?:<<?-|=(?!=))|->\\s*\\k<b>(?![\\w.])|assign[(]\\s*[\"\\x27]\\k<b>[\"\\x27]))(?:(?:[^#]|#[^\\n]*(?:\\n|$))*)\\breplicate[(]\\s*(?:(?:n\\s*=\\s*)?\\k<b>(?![\\w.])\\s*,|expr\\s*=\\s*(?:[{](?:[^#{}]|#[^\\n]*\\n)*[}]|[^#;\\n{},]+(?:,\\s*(?:size\\s*=|rep\\w*\\s*=|12\\b|length[(]|F\\b)[^#;\\n{},]*){0,2})\\s*,\\s*(?:n\\s*=\\s*)?\\k<b>(?![\\w.])\\s*[)])))(?:[\\s;]|[^\\s#;][^#;\\n]*(?:#[^\\n]*)?[;\\n]|#[^\\n]*\\n)*(?<z>[A-Za-z.][\\w.]*)[ \\t]*(?:<<?-|=(?!=))\\s*(?=\\breplicate[(]\\s*(?:(?:n\\s*=\\s*)?(?:(?:2000|2(?:[.]0+)?[eE][+]?3)L?(?![.\\w])|[A-Za-z.][\\w.]*)\\s*,\\s*(?:expr\\s*=\\s*)?|expr\\s*=\\s*)(?:(?=[{](?:[ \\t]*|(?:[^#{}]|#[^\\n]*\\n)*(?:[;\\n]|#[^\\n]*\\n)[ \\t]*)(?:(?:return\\s*[(]\\s*|[(]\\s*)?(?:median[(][^#;{}\\n]*[)]\\s*-\\s*median[(][^#;{}\\n]*[)]|[A-Za-z.][\\w.]*[ \\t]*-(?!=|>)[ \\t]*[A-Za-z.][\\w.]*)(?![\\w.])(?:[ \\t]*->[ \\t]*(?<r>[A-Za-z.][\\w.]*)(?![\\w.])(?:[;\\n]|#[^\\n]*\\n)(?:[\\s;]|#[^\\n]*\\n)*(?:return\\s*[(]\\s*|[(]\\s*)?(?<![\\w.])\\k<r>(?![\\w.]))?|(?<f>[A-Za-z.][\\w.]*)[ \\t]*(?:<<?-|=(?!=))\\s*(?:median[(][^#;{}\\n]*[)]\\s*-\\s*median[(][^#;{}\\n]*[)]|[A-Za-z.][\\w.]*[ \\t]*-(?!=|>)[ \\t]*[A-Za-z.][\\w.]*)(?![\\w.])(?:[;\\n]|#[^\\n]*\\n)(?:[\\s;]|#[^\\n]*\\n)*(?:return\\s*[(]\\s*|[(]\\s*)?(?<![\\w.])\\k<f>(?![\\w.]))(?:[ \\t]*[)])?(?:[\\s;]|#[^\\n]*\\n)*[}])[{](?=(?:[^#{}]|#[^\\n]*\\n)*[}])(?!(?:(?:[^#{}]|#[^\\n]*\\n))*(?:\\bmean[(]|\\bsample[(](?:[^#{}]|#[^\\n]*\\n)*\\bsample[(]|\\brain_rule\\s*(?:==|!=|%in%|->)|(?:==|!=|%in%|<-|\\b(?!x\\s*=)[A-Za-z.][\\w.]*\\s*=(?!=))\\s*\\brain_rule(?![\\w.])|[[]\\s*\\brain_rule(?![\\w.])|,\\s*\\brain_rule\\s*[),]|(?:==\\s*[\"\\x27]zone[\"\\x27]|[\"\\x27]zone[\"\\x27]\\s*==|!=\\s*[\"\\x27]nearest[\"\\x27]|[\"\\x27]nearest[\"\\x27]\\s*!=)(?:[^#{}]|#[^\\n]*\\n)*(?:==\\s*[\"\\x27]zone[\"\\x27]|[\"\\x27]zone[\"\\x27]\\s*==|!=\\s*[\"\\x27]nearest[\"\\x27]|[\"\\x27]nearest[\"\\x27]\\s*!=)|(?:==\\s*[\"\\x27]nearest[\"\\x27]|[\"\\x27]nearest[\"\\x27]\\s*==|!=\\s*[\"\\x27]zone[\"\\x27]|[\"\\x27]zone[\"\\x27]\\s*!=)(?:[^#{}]|#[^\\n]*\\n)*(?:==\\s*[\"\\x27]nearest[\"\\x27]|[\"\\x27]nearest[\"\\x27]\\s*==|!=\\s*[\"\\x27]zone[\"\\x27]|[\"\\x27]zone[\"\\x27]\\s*!=)|median[(]\\s*(?<C>[A-Za-z.][\\w.]*)(?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]\\s*-\\s*median[(]\\s*\\k<C>(?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]|(?<![\\w.])(?<D>[A-Za-z.][\\w.]*)[ \\t]*-[ \\t]*\\k<D>(?![\\w.])|[[]\\s*(?<E>[A-Za-z.][\\w.]*)\\s*\\](?:[^#{}]|#[^\\n]*\\n)*[[]\\s*\\k<E>\\s*\\]|[[]!\\s*(?<G>[A-Za-z.][\\w.]*)\\s*\\](?:[^#{}]|#[^\\n]*\\n)*[[]!\\s*\\k<G>\\s*\\]|median[(][^#()]*[)]\\s*[+]\\s*median[(]))(?=(?:[^#{}]|#[^\\n]*\\n)*\\bsample[(]\\s*(?:x\\s*=\\s*)?rain_rule(?:\\s*,\\s*(?:(?:size\\s*=\\s*)?(?:12(?:[.]0+)?L?(?![.\\w])|length[(]\\s*(?:rain_rule|rain_min)\\s*[)])(?:\\s*,\\s*(?:rep(?:l(?:a(?:ce?)?)?)?\\s*=\\s*)?F(?:ALSE)?(?![.\\w]))?|rep(?:l(?:a(?:ce?)?)?)?\\s*=\\s*F(?:ALSE)?(?![.\\w])(?:\\s*,\\s*size\\s*=\\s*(?:12(?:[.]0+)?L?(?![.\\w])|length[(]\\s*(?:rain_rule|rain_min)\\s*[)]))?))?\\s*[)])(?=(?:[^#{}]|#[^\\n]*\\n)*(?:(?<h>[A-Za-z.][\\w.]*)\\s*(?:<-|=(?!=))\\s*\\bsample[(](?:[^#()]|[(][^#()]*[)])*[)](?:[^#{}]|#[^\\n]*\\n)*(?:(?:(?=(?:[^#{}]|#[^\\n]*\\n)*[\"\\x27]zone[\"\\x27])(?=(?:[^#{}]|#[^\\n]*\\n)*[\"\\x27]nearest[\"\\x27])|(?=(?:[^#{}]|#[^\\n]*\\n)*==\\s*[\"\\x27]zone[\"\\x27])(?=(?:[^#{}]|#[^\\n]*\\n)*!=\\s*[\"\\x27]zone[\"\\x27])|(?=(?:[^#{}]|#[^\\n]*\\n)*==\\s*[\"\\x27]nearest[\"\\x27])(?=(?:[^#{}]|#[^\\n]*\\n)*!=\\s*[\"\\x27]nearest[\"\\x27]))(?:median[(]\\s*rain_min\\s*[[]\\s*(?:\\k<h>\\s*[=!]=\\s*[\"\\x27](?:zone|nearest)[\"\\x27]|[\"\\x27](?:zone|nearest)[\"\\x27]\\s*[=!]=\\s*\\k<h>)\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]\\s*-\\s*median[(]\\s*rain_min\\s*[[]\\s*(?:\\k<h>\\s*[=!]=\\s*[\"\\x27](?:zone|nearest)[\"\\x27]|[\"\\x27](?:zone|nearest)[\"\\x27]\\s*[=!]=\\s*\\k<h>)\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]|(?<g>[A-Za-z.][\\w.]*)\\s*(?:<-|=(?!=))\\s*rain_min\\s*[[]\\s*(?:\\k<h>\\s*[=!]=\\s*[\"\\x27](?:zone|nearest)[\"\\x27]|[\"\\x27](?:zone|nearest)[\"\\x27]\\s*[=!]=\\s*\\k<h>)\\s*\\](?:[^#{}]|#[^\\n]*\\n)*(?<j>[A-Za-z.][\\w.]*)\\s*(?:<-|=(?!=))\\s*rain_min\\s*[[]\\s*(?:\\k<h>\\s*[=!]=\\s*[\"\\x27](?:zone|nearest)[\"\\x27]|[\"\\x27](?:zone|nearest)[\"\\x27]\\s*[=!]=\\s*\\k<h>)\\s*\\](?:[^#{}]|#[^\\n]*\\n)*median[(]\\s*(?:\\k<g>|\\k<j>)(?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]\\s*-\\s*median[(]\\s*(?:\\k<g>|\\k<j>)(?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]|(?<v>[A-Za-z.][\\w.]*)\\s*(?:<-|=(?!=))\\s*median[(]\\s*rain_min\\s*[[]\\s*(?:\\k<h>\\s*[=!]=\\s*[\"\\x27](?:zone|nearest)[\"\\x27]|[\"\\x27](?:zone|nearest)[\"\\x27]\\s*[=!]=\\s*\\k<h>)\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)](?:[^#{}]|#[^\\n]*\\n)*(?<k>[A-Za-z.][\\w.]*)\\s*(?:<-|=(?!=))\\s*median[(]\\s*rain_min\\s*[[]\\s*(?:\\k<h>\\s*[=!]=\\s*[\"\\x27](?:zone|nearest)[\"\\x27]|[\"\\x27](?:zone|nearest)[\"\\x27]\\s*[=!]=\\s*\\k<h>)\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)](?:[^#{}]|#[^\\n]*\\n)*(?:\\k<v>|\\k<k>)[ \\t]*-(?!=|>)[ \\t]*(?:\\k<v>|\\k<k>)(?![\\w.]))|(?<l>[A-Za-z.][\\w.]*)\\s*(?:<-|=(?!=))\\s*[(]?\\s*(?:\\k<h>\\s*[=!]=\\s*[\"\\x27](?:zone|nearest)[\"\\x27]|[\"\\x27](?:zone|nearest)[\"\\x27]\\s*[=!]=\\s*\\k<h>)\\s*[)]?(?:[^#{}]|#[^\\n]*\\n)*(?:median[(]\\s*rain_min\\s*[[]\\s*\\k<l>(?![\\w.])\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]\\s*-\\s*median[(]\\s*rain_min\\s*[[]\\s*!\\s*\\k<l>(?![\\w.])\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]|median[(]\\s*rain_min\\s*[[]\\s*!\\s*\\k<l>(?![\\w.])\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]\\s*-\\s*median[(]\\s*rain_min\\s*[[]\\s*\\k<l>(?![\\w.])\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]))|\\bsample[(](?:[^#()]|[(][^#()]*[)])*[)]\\s*->\\s*(?<m>[A-Za-z.][\\w.]*)(?![\\w.])(?:[^#{}]|#[^\\n]*\\n)*(?=(?:[^#{}]|#[^\\n]*\\n)*[\"\\x27]zone[\"\\x27])(?=(?:[^#{}]|#[^\\n]*\\n)*[\"\\x27]nearest[\"\\x27])median[(]\\s*rain_min\\s*[[]\\s*(?:\\k<m>\\s*[=!]=\\s*[\"\\x27](?:zone|nearest)[\"\\x27]|[\"\\x27](?:zone|nearest)[\"\\x27]\\s*[=!]=\\s*\\k<m>)\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]\\s*-\\s*median[(]\\s*rain_min\\s*[[]\\s*(?:\\k<m>\\s*[=!]=\\s*[\"\\x27](?:zone|nearest)[\"\\x27]|[\"\\x27](?:zone|nearest)[\"\\x27]\\s*[=!]=\\s*\\k<m>)\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]|(?=(?:[^#{}]|#[^\\n]*\\n)*[\"\\x27]zone[\"\\x27])(?=(?:[^#{}]|#[^\\n]*\\n)*[\"\\x27]nearest[\"\\x27])median[(]\\s*rain_min\\s*[[]\\s*[(]\\s*(?<n>[A-Za-z.][\\w.]*)\\s*(?:<-|=(?!=))\\s*\\bsample[(](?:[^#()]|[(][^#()]*[)])*[)]\\s*[)]\\s*[=!]=\\s*[\"\\x27](?:zone|nearest)[\"\\x27]\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]\\s*-\\s*median[(]\\s*rain_min\\s*[[]\\s*(?:\\k<n>\\s*[=!]=\\s*[\"\\x27](?:zone|nearest)[\"\\x27]|[\"\\x27](?:zone|nearest)[\"\\x27]\\s*[=!]=\\s*\\k<n>)\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]))|(?!\\s*[{])(?=[^#;\\n{}]*[)])(?!(?:[^#;\\n{}])*(?:\\bmean[(]|\\bsample[(][^#;\\n{}]*\\bsample[(]|\\brain_rule\\s*(?:==|!=|%in%)|(?:==|!=|%in%)\\s*\\brain_rule(?![\\w.])|(?:==\\s*[\"\\x27]zone[\"\\x27]|[\"\\x27]zone[\"\\x27]\\s*==|!=\\s*[\"\\x27]nearest[\"\\x27]|[\"\\x27]nearest[\"\\x27]\\s*!=)[^#;\\n{}]*(?:==\\s*[\"\\x27]zone[\"\\x27]|[\"\\x27]zone[\"\\x27]\\s*==|!=\\s*[\"\\x27]nearest[\"\\x27]|[\"\\x27]nearest[\"\\x27]\\s*!=)|(?:==\\s*[\"\\x27]nearest[\"\\x27]|[\"\\x27]nearest[\"\\x27]\\s*==|!=\\s*[\"\\x27]zone[\"\\x27]|[\"\\x27]zone[\"\\x27]\\s*!=)[^#;\\n{}]*(?:==\\s*[\"\\x27]nearest[\"\\x27]|[\"\\x27]nearest[\"\\x27]\\s*==|!=\\s*[\"\\x27]zone[\"\\x27]|[\"\\x27]zone[\"\\x27]\\s*!=)))(?=[^#;\\n{}]*\\bsample[(]\\s*(?:x\\s*=\\s*)?rain_rule(?:\\s*,\\s*(?:(?:size\\s*=\\s*)?(?:12(?:[.]0+)?L?(?![.\\w])|length[(]\\s*(?:rain_rule|rain_min)\\s*[)])(?:\\s*,\\s*(?:rep(?:l(?:a(?:ce?)?)?)?\\s*=\\s*)?F(?:ALSE)?(?![.\\w]))?|rep(?:l(?:a(?:ce?)?)?)?\\s*=\\s*F(?:ALSE)?(?![.\\w])(?:\\s*,\\s*size\\s*=\\s*(?:12(?:[.]0+)?L?(?![.\\w])|length[(]\\s*(?:rain_rule|rain_min)\\s*[)]))?))?\\s*[)])(?=[^#;\\n{}]*[\"\\x27]zone[\"\\x27])(?=[^#;\\n{}]*[\"\\x27]nearest[\"\\x27])(?=median[(]\\s*rain_min\\s*[[]\\s*[(]\\s*(?<o>[A-Za-z.][\\w.]*)\\s*(?:<-|=(?!=))\\s*\\bsample[(](?:[^#()]|[(][^#()]*[)])*[)]\\s*[)]\\s*[=!]=\\s*[\"\\x27](?:zone|nearest)[\"\\x27]\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)]\\s*-\\s*median[(]\\s*rain_min\\s*[[]\\s*(?:\\k<o>\\s*[=!]=\\s*[\"\\x27](?:zone|nearest)[\"\\x27]|[\"\\x27](?:zone|nearest)[\"\\x27]\\s*[=!]=\\s*\\k<o>)\\s*\\](?:,\\s*(?:na\\.rm\\s*=\\s*)?[TF](?:RUE|ALSE)?)?\\s*[)])))\\breplicate[(]\\s*(?:(?:n\\s*=\\s*)?(?:(?:2000|2(?:[.]0+)?[eE][+]?3)L?(?![.\\w])|[A-Za-z.][\\w.]*)\\s*,\\s*(?:expr\\s*=\\s*)?(?:[{](?:[^#{}]|#[^\\n]*\\n)*[}]|[^#;\\n{}]+)|expr\\s*=\\s*(?:[{](?:[^#{}]|#[^\\n]*\\n)*[}]|[^#;\\n{},]+(?:,\\s*(?:size\\s*=|rep\\w*\\s*=|12\\b|length[(]|F\\b)[^#;\\n{},]*){0,2})\\s*,\\s*(?:n\\s*=\\s*)?(?:(?:2000|2(?:[.]0+)?[eE][+]?3)L?(?![.\\w])|[A-Za-z.][\\w.]*))\\s*[)][ \\t\\r]*(?:#[^\\n]*)?(?:[;\\n]|$)(?!(?:(?:[^#]|#[^\\n]*(?:\\n|$))*)(?:\\b\\k<z>(?![\\w.])\\s*(?:[[]\\s*[^\\]#]*\\]\\s*)?(?:<<?-|=(?!=))|->\\s*\\k<z>(?![\\w.])|assign[(]\\s*[\"\\x27]\\k<z>[\"\\x27]))(?:[\\s;]|[^\\s#;][^#;\\n]*(?:#[^\\n]*)?[;\\n]|#[^\\n]*\\n)*(?:(?:[(]\\s*)?(?:(?<p>[A-Za-z.][\\w.]*)[ \\t]*(?:<<?-|=(?!=))\\s*)?(?:(?:print|cat|message)[(]\\s*)?(?=(?!round[(])|round[(][^#;\\n]*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9]\\d+)L?(?![.\\w])\\s*[)])(?:round[(]\\s*)?(?:[(]\\s*){0,2}[(]\\s*[(]?\\s*(?=1(?:[.]0+)?L?(?![.\\w])\\s*[+]|[^#;\\n+/]+[+]\\s*1(?:[.]0+)?L?(?![.\\w]))(?!1(?:[.]0+)?L?(?![.\\w])\\s*[+][^#;\\n+/]*[+]\\s*1(?:[.]0+)?L?(?![.\\w]))(?:1(?:[.]0+)?L?(?![.\\w])\\s*[+]\\s*)?\\bsum[(]\\s*[(]?\\s*(?:(?:[(]?\\s*abs[(]\\s*\\k<z>(?![\\w.])\\s*[)]\\s*[)]?)\\s*>=\\s*(?:[(]?\\s*(?:abs[(]\\s*(?:obs_rain|-?11[.]50*)\\s*[)]|-\\s*obs_rain(?![\\w.])|11[.]50*(?![.\\w]))\\s*[)]?)|(?:[(]?\\s*(?:abs[(]\\s*(?:obs_rain|-?11[.]50*)\\s*[)]|-\\s*obs_rain(?![\\w.])|11[.]50*(?![.\\w]))\\s*[)]?)\\s*<=\\s*(?:[(]?\\s*abs[(]\\s*\\k<z>(?![\\w.])\\s*[)]\\s*[)]?))\\s*[)]?(?:,\\s*(?:na\\.rm\\s*=\\s*)?T(?:RUE)?)?\\s*[)](?:\\s*[+]\\s*1(?:[.]0+)?L?(?![.\\w]))?\\s*[)]?\\s*[)]\\s*/\\s*[(]?\\s*(?:[(]\\s*(?=1(?:[.]0+)?L?(?![.\\w])\\s*[+]|[^#;\\n+/]+[+]\\s*1)(?!1(?:[.]0+)?L?(?![.\\w])\\s*[+][^#;\\n+/]*[+]\\s*1)(?:1(?:[.]0+)?L?(?![.\\w])\\s*[+]\\s*)?(?:length[(]\\s*\\k<z>(?![\\w.])\\s*[)]|(?:2000|2(?:[.]0+)?[eE][+]?3)L?(?![.\\w])|(?<![\\w.])(?=[A-Za-z.])(?:\\k<a>|\\k<b>)(?![\\w.]))(?:\\s*[+]\\s*1(?:[.]0+)?L?(?![.\\w]))?\\s*[)]|2001(?:[.]0+)?L?(?![.\\w]))(?:[ \\t]*[)]){0,2}(?:[ \\t]*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9]\\d+)L?(?![.\\w])\\s*[)])?(?:[ \\t]*[)]){0,2}(?![ \\t]*[)]*[ \\t]*(?:[+*/^%]|-(?!>)))[ \\t\\r]*(?:#[^\\n]*)?(?:[;\\n]|$)|(?<e>[A-Za-z.][\\w.]*)[ \\t]*(?:<<?-|=(?!=))\\s*\\bsum[(]\\s*[(]?\\s*(?:(?:[(]?\\s*abs[(]\\s*\\k<z>(?![\\w.])\\s*[)]\\s*[)]?)\\s*>=\\s*(?:[(]?\\s*(?:abs[(]\\s*(?:obs_rain|-?11[.]50*)\\s*[)]|-\\s*obs_rain(?![\\w.])|11[.]50*(?![.\\w]))\\s*[)]?)|(?:[(]?\\s*(?:abs[(]\\s*(?:obs_rain|-?11[.]50*)\\s*[)]|-\\s*obs_rain(?![\\w.])|11[.]50*(?![.\\w]))\\s*[)]?)\\s*<=\\s*(?:[(]?\\s*abs[(]\\s*\\k<z>(?![\\w.])\\s*[)]\\s*[)]?))\\s*[)]?(?:,\\s*(?:na\\.rm\\s*=\\s*)?T(?:RUE)?)?\\s*[)][ \\t\\r]*(?:#[^\\n]*)?(?:[;\\n]|$)(?:[\\s;]|(?![^#;\\n]*(?:(?:\\b\\k<e>(?![\\w.])\\s*(?:[[]\\s*[^\\]#]*\\]\\s*)?(?:<<?-|=(?!=))|->\\s*\\k<e>(?![\\w.])|assign[(]\\s*[\"\\x27]\\k<e>[\"\\x27])))[^\\s#;][^#;\\n]*(?:#[^\\n]*)?[;\\n]|#[^\\n]*\\n)*(?:[(]\\s*)?(?:(?<q>[A-Za-z.][\\w.]*)[ \\t]*(?:<<?-|=(?!=))\\s*)?(?:(?:print|cat|message)[(]\\s*)?(?=(?!round[(])|round[(][^#;\\n]*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9]\\d+)L?(?![.\\w])\\s*[)])(?:round[(]\\s*)?(?:[(]\\s*){0,2}[(]\\s*[(]?\\s*(?:\\b\\k<e>(?![\\w.])\\s*[+]\\s*1(?:[.]0+)?L?(?![.\\w])|1(?:[.]0+)?L?(?![.\\w])\\s*[+]\\s*\\b\\k<e>(?![\\w.]))\\s*[)]?\\s*[)]\\s*/\\s*[(]?\\s*(?:[(]\\s*(?=1(?:[.]0+)?L?(?![.\\w])\\s*[+]|[^#;\\n+/]+[+]\\s*1)(?!1(?:[.]0+)?L?(?![.\\w])\\s*[+][^#;\\n+/]*[+]\\s*1)(?:1(?:[.]0+)?L?(?![.\\w])\\s*[+]\\s*)?(?:length[(]\\s*\\k<z>(?![\\w.])\\s*[)]|(?:2000|2(?:[.]0+)?[eE][+]?3)L?(?![.\\w])|(?<![\\w.])(?=[A-Za-z.])(?:\\k<a>|\\k<b>)(?![\\w.]))(?:\\s*[+]\\s*1(?:[.]0+)?L?(?![.\\w]))?\\s*[)]|2001(?:[.]0+)?L?(?![.\\w]))(?:[ \\t]*[)]){0,2}(?:[ \\t]*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9]\\d+)L?(?![.\\w])\\s*[)])?(?:[ \\t]*[)]){0,2}(?![ \\t]*[)]*[ \\t]*(?:[+*/^%]|-(?!>)))[ \\t\\r]*(?:#[^\\n]*)?(?:[;\\n]|$)|(?<u>[A-Za-z.][\\w.]*)[ \\t]*(?:<<?-|=(?!=))\\s*[(]?\\s*(?=1(?:[.]0+)?L?(?![.\\w])\\s*[+]|[^#;\\n+/]+[+]\\s*1(?:[.]0+)?L?(?![.\\w]))(?!1(?:[.]0+)?L?(?![.\\w])\\s*[+][^#;\\n+/]*[+]\\s*1(?:[.]0+)?L?(?![.\\w]))(?:1(?:[.]0+)?L?(?![.\\w])\\s*[+]\\s*)?\\bsum[(]\\s*[(]?\\s*(?:(?:[(]?\\s*abs[(]\\s*\\k<z>(?![\\w.])\\s*[)]\\s*[)]?)\\s*>=\\s*(?:[(]?\\s*(?:abs[(]\\s*(?:obs_rain|-?11[.]50*)\\s*[)]|-\\s*obs_rain(?![\\w.])|11[.]50*(?![.\\w]))\\s*[)]?)|(?:[(]?\\s*(?:abs[(]\\s*(?:obs_rain|-?11[.]50*)\\s*[)]|-\\s*obs_rain(?![\\w.])|11[.]50*(?![.\\w]))\\s*[)]?)\\s*<=\\s*(?:[(]?\\s*abs[(]\\s*\\k<z>(?![\\w.])\\s*[)]\\s*[)]?))\\s*[)]?(?:,\\s*(?:na\\.rm\\s*=\\s*)?T(?:RUE)?)?\\s*[)](?:\\s*[+]\\s*1(?:[.]0+)?L?(?![.\\w]))?\\s*[)]?[ \\t\\r]*(?:#[^\\n]*)?(?:[;\\n]|$)(?:[\\s;]|(?![^#;\\n]*(?:(?:\\b\\k<u>(?![\\w.])\\s*(?:[[]\\s*[^\\]#]*\\]\\s*)?(?:<<?-|=(?!=))|->\\s*\\k<u>(?![\\w.])|assign[(]\\s*[\"\\x27]\\k<u>[\"\\x27])))[^\\s#;][^#;\\n]*(?:#[^\\n]*)?[;\\n]|#[^\\n]*\\n)*(?:(?<d>[A-Za-z.][\\w.]*)[ \\t]*(?:<<?-|=(?!=))\\s*(?:[(]?\\s*(?=1(?:[.]0+)?L?(?![.\\w])\\s*[+]|[^#;\\n+/]+[+]\\s*1)(?!1(?:[.]0+)?L?(?![.\\w])\\s*[+][^#;\\n+/]*[+]\\s*1)(?:1(?:[.]0+)?L?(?![.\\w])\\s*[+]\\s*)?(?:length[(]\\s*\\k<z>(?![\\w.])\\s*[)]|(?:2000|2(?:[.]0+)?[eE][+]?3)L?(?![.\\w])|(?<![\\w.])(?=[A-Za-z.])(?:\\k<a>|\\k<b>)(?![\\w.]))(?:\\s*[+]\\s*1(?:[.]0+)?L?(?![.\\w]))?\\s*[)]?|2001(?:[.]0+)?L?(?![.\\w]))[ \\t\\r]*(?:#[^\\n]*)?(?:[;\\n]|$)(?:[\\s;]|(?![^#;\\n]*(?:(?:\\b\\k<u>(?![\\w.])\\s*(?:[[]\\s*[^\\]#]*\\]\\s*)?(?:<<?-|=(?!=))|->\\s*\\k<u>(?![\\w.])|assign[(]\\s*[\"\\x27]\\k<u>[\"\\x27])|(?:\\b\\k<d>(?![\\w.])\\s*(?:[[]\\s*[^\\]#]*\\]\\s*)?(?:<<?-|=(?!=))|->\\s*\\k<d>(?![\\w.])|assign[(]\\s*[\"\\x27]\\k<d>[\"\\x27])))[^\\s#;][^#;\\n]*(?:#[^\\n]*)?[;\\n]|#[^\\n]*\\n)*(?:[(]\\s*)?(?:(?<s>[A-Za-z.][\\w.]*)[ \\t]*(?:<<?-|=(?!=))\\s*)?(?:(?:print|cat|message)[(]\\s*)?(?=(?!round[(])|round[(][^#;\\n]*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9]\\d+)L?(?![.\\w])\\s*[)])(?:round[(]\\s*)?(?:[(]\\s*){0,2}[(]?\\s*\\b\\k<u>(?![\\w.])\\s*[)]?\\s*/\\s*[(]?\\s*[(]?\\s*\\b\\k<d>(?![\\w.])\\s*[)]?(?:[ \\t]*[)]){0,2}(?:[ \\t]*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9]\\d+)L?(?![.\\w])\\s*[)])?(?:[ \\t]*[)]){0,2}(?![ \\t]*[)]*[ \\t]*(?:[+*/^%]|-(?!>)))[ \\t\\r]*(?:#[^\\n]*)?(?:[;\\n]|$)|(?:[(]\\s*)?(?:(?<t>[A-Za-z.][\\w.]*)[ \\t]*(?:<<?-|=(?!=))\\s*)?(?:(?:print|cat|message)[(]\\s*)?(?=(?!round[(])|round[(][^#;\\n]*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9]\\d+)L?(?![.\\w])\\s*[)])(?:round[(]\\s*)?(?:[(]\\s*){0,2}[(]?\\s*\\b\\k<u>(?![\\w.])\\s*[)]?\\s*/\\s*[(]?\\s*(?:[(]\\s*(?=1(?:[.]0+)?L?(?![.\\w])\\s*[+]|[^#;\\n+/]+[+]\\s*1)(?!1(?:[.]0+)?L?(?![.\\w])\\s*[+][^#;\\n+/]*[+]\\s*1)(?:1(?:[.]0+)?L?(?![.\\w])\\s*[+]\\s*)?(?:length[(]\\s*\\k<z>(?![\\w.])\\s*[)]|(?:2000|2(?:[.]0+)?[eE][+]?3)L?(?![.\\w])|(?<![\\w.])(?=[A-Za-z.])(?:\\k<a>|\\k<b>)(?![\\w.]))(?:\\s*[+]\\s*1(?:[.]0+)?L?(?![.\\w]))?\\s*[)]|2001(?:[.]0+)?L?(?![.\\w]))(?:[ \\t]*[)]){0,2}(?:[ \\t]*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9]\\d+)L?(?![.\\w])\\s*[)])?(?:[ \\t]*[)]){0,2}(?![ \\t]*[)]*[ \\t]*(?:[+*/^%]|-(?!>)))[ \\t\\r]*(?:#[^\\n]*)?(?:[;\\n]|$)))(?=(?<w>[\\s;]*(?:#[^\\n]*(?:\\n|$)[\\s;]*)*))\\k<w>(?:(?:[(]\\s*)?(?<![\\w.])(?=[A-Za-z.])(?:\\k<p>|\\k<q>|\\k<s>|\\k<t>)(?![\\w.])[ \\t]*(?:<<?-|=(?!=))\\s*round[(]\\s*(?:(?<![\\w.])(?=[A-Za-z.])(?:\\k<p>|\\k<q>|\\k<s>|\\k<t>)(?![\\w.])\\s*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9]\\d+)L?(?![.\\w])|digits\\s*=\\s*(?:[2-9]|[1-9]\\d+)L?(?![.\\w])\\s*,\\s*(?:x\\s*=\\s*)?(?<![\\w.])(?=[A-Za-z.])(?:\\k<p>|\\k<q>|\\k<s>|\\k<t>)(?![\\w.]))\\s*[)](?:\\s*[)])?[ \\t\\r]*(?:#[^\\n]*)?(?:[;\\n]|$)(?=(?<y>[\\s;]*(?:#[^\\n]*(?:\\n|$)[\\s;]*)*))\\k<y>)?(?:(?:(?:print|cat|message|)[(]\\s*(?:round[(]\\s*(?:(?<![\\w.])(?=[A-Za-z.])(?:\\k<p>|\\k<q>|\\k<s>|\\k<t>)(?![\\w.])\\s*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9]\\d+)L?(?![.\\w])|digits\\s*=\\s*(?:[2-9]|[1-9]\\d+)L?(?![.\\w])\\s*,\\s*(?:x\\s*=\\s*)?(?<![\\w.])(?=[A-Za-z.])(?:\\k<p>|\\k<q>|\\k<s>|\\k<t>)(?![\\w.]))\\s*[)]|(?<![\\w.])(?=[A-Za-z.])(?:\\k<p>|\\k<q>|\\k<s>|\\k<t>)(?![\\w.]))\\s*[)]|(?:round[(]\\s*(?:(?<![\\w.])(?=[A-Za-z.])(?:\\k<p>|\\k<q>|\\k<s>|\\k<t>)(?![\\w.])\\s*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9]\\d+)L?(?![.\\w])|digits\\s*=\\s*(?:[2-9]|[1-9]\\d+)L?(?![.\\w])\\s*,\\s*(?:x\\s*=\\s*)?(?<![\\w.])(?=[A-Za-z.])(?:\\k<p>|\\k<q>|\\k<s>|\\k<t>)(?![\\w.]))\\s*[)]|(?<![\\w.])(?=[A-Za-z.])(?:\\k<p>|\\k<q>|\\k<s>|\\k<t>)(?![\\w.])))[ \\t\\r]*(?:#[^\\n]*)?(?:[;\\n]|$)(?=(?<x>[\\s;]*(?:#[^\\n]*(?:\\n|$)[\\s;]*)*))\\k<x>)*$","gate":true,"ok":"Spot on! Even an 11.5-minute median gap on 12 rainy orders happens about 14% of the time (p = 0.1434 with seed 7 and the + 1 rule).","no":"Shuffle rain_rule inside replicate(2000, { ... }) without replacement, subtract the two group medians, and compute the two-sided p-value with sum(abs(...) >= abs(...)) and the + 1 formula."}
+::hint Call sample(rain_rule) inside replicate(2000, { ... }) so every draw gets a fresh shuffle, then index rain_min with the shuffled labels for both median() calls.
+::hint Compute the two-sided p-value with (sum(abs(sim_rain) >= abs(obs_rain)) + 1) / (length(sim_rain) + 1).
 ::solution
 ```r
-# Permutation test on the difference in standard deviations
-stat <- function(x) sd(x)
+# Run a 2,000-shuffle permutation test for the rainy-day median gap
+rain_min <- c(22, 25, 29, 34, 43, 61,
+              15, 17, 19, 21, 28, 48)
+rain_rule <- c(rep("nearest", 6), rep("zone", 6))
+obs_rain <- median(rain_min[rain_rule == "zone"]) - median(rain_min[rain_rule == "nearest"])
 
-set.seed(2026)
-stat_null <- replicate(10000, {
-  shuffled <- sample(pooled)
-  stat(shuffled[1:10]) - stat(shuffled[11:20])
+set.seed(7)
+sim_rain <- replicate(2000, {
+  shuffled <- sample(rain_rule)
+  median(rain_min[shuffled == "zone"]) - median(rain_min[shuffled == "nearest"])
 })
-
-observed_gap <- stat(classic) - stat(new_flow)
-count <- sum(abs(stat_null) >= abs(observed_gap))
-p_value <- (1 + count) / (10000 + 1)
-
-observed_gap
-#> [1] -18.09877
-count
-#> [1] 0
-p_value
-#> [1] 9.999e-05
+p_val <- (sum(abs(sim_rain) >= abs(obs_rain)) + 1) / (length(sim_rain) + 1)
+round(p_val, 4)
+#> [1] 0.1434
 ```
 
-The classic flow's standard deviation is smaller than the new flow's by 18.1 seconds, almost entirely because of that one 95 second checkout. Not one of the 10,000 shuffles reproduces a spread gap that large, so the permutation p-value lands at 0.0001, the smallest of any statistic tried in this lesson.
-
 === step === concept
-::prose-only the sources are text, not a visual
 ## References
+::prose-only the sources are text, not a visual
 
-- [Good, P. I. (2005). Permutation, Parametric, and Bootstrap Tests of Hypotheses (3rd ed.)](https://doi.org/10.1007/b138696). Springer. The standard methodological reference for permutation testing.
-- [Ernst, M. D. (2004). Permutation methods: a basis for exact inference](https://doi.org/10.1214/088342304000000396). Statistical Science, 19(4), 676-685. On why and when a permutation test is exact.
-- [Ludbrook, J. and Dudley, H. (1998). Why permutation tests are superior to t and F tests in biomedical research](https://doi.org/10.1080/00031305.1998.10480551). The American Statistician, 52(2), 127-132. The direct comparison this lesson's closing steps echo.
-- [Hesterberg, T. C. (2015). What teachers should know about the bootstrap: resampling in the undergraduate statistics curriculum](https://doi.org/10.1080/00031305.2015.1089789). The American Statistician, 69(4), 371-386. Covers the shuffle-based logic behind both permutation and bootstrap methods.
+- [R Manual: sample()](https://stat.ethz.ch/R-manual/R-devel/library/base/html/sample.html)
+- [R Manual: replicate() and lapply family](https://stat.ethz.ch/R-manual/R-devel/library/base/html/lapply.html)
+- [Statistical Inference via Data Science (ModernDive)](https://moderndive.com/)
+- [Phipson and Smyth (2010): Permutation P-values Should Never Be Zero (arXiv preprint)](https://arxiv.org/abs/1603.05766)
 
 === step === complete
-## What the shuffle buys you that a formula cannot
+## You can test without a formula
 
-Three permutation p-values came out of this lesson, every one of them from the identical shuffle-and-count routine with only the statistic changed. The median gap of 10 seconds came back with a permutation p-value of 0.0086. The 10% trimmed mean gap of 10.125 seconds came back at 0.0005. The mean gap of 4.1 seconds came back at 0.7707, close to the t-test's own 0.543, which is the one case where a formula-based test was available to check the work.
+You can now turn a "no group difference" hypothesis into a concrete simulation: shuffle group labels without replacement using `sample()`, repeat any test statistic thousands of times with `replicate()`, and read a two-sided p-value straight from both tails of the simulated null distribution.
 
-That is the whole payoff. A median and a trimmed mean have no textbook formula for their sampling distribution at a sample size this small, and the t-test cannot be borrowed for them either, since it was built specifically for a mean. The shuffle needed none of that. It only ever worked from what the data itself can produce when the group label carries no real information, and it gave back that answer the same way no matter which statistic sat inside it.
+When outcomes are skewed or samples are small, swapping medians or 90th percentiles inside that same `replicate()` call gives you an honest check against luck without waiting for a textbook formula to apply.

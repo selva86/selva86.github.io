@@ -1,8 +1,7 @@
 ---
 title: "Confidence Intervals and P-Values Lesson 4: Interval Coverage and Calibration"
-catalog_blurb: "Measure how often your interval recipe actually contains the truth, not just the label."
-description: "A confidence interval's 95% is a claim about the recipe that built it, not about one interval. Simulate thousands of samples to check whether that holds."
-keywords: "confidence interval, coverage, coverage probability, z interval, t interval, percentile bootstrap, skewed population, sample size, simulation, standard error, R"
+description: "Audit whether a 95% confidence interval actually traps the true mean 95% of the time using repeated simulation in R."
+keywords: "confidence interval coverage, calibration, simulation, t-interval, skewed data, R, replicate"
 post_type: "LESSON"
 curriculum_id: "4.30.4"
 webr: true
@@ -13,242 +12,321 @@ course_title: "Confidence Intervals and P-Values"
 course_lesson: "4"
 course_total: "6"
 course_landing: "Confidence-Intervals-and-P-Values-Course.html"
-course_next: "Standard-Errors-You-Can-Trust.html"
 course_prev: "Inference-by-Simulation-Instead-of-Formula.html"
+course_next: "Standard-Errors-You-Can-Trust.html"
+target_minutes: "6"
+catalog_blurb: "Test whether a 95% confidence interval truly hits its target across repeated samples."
 ---
 
 === step === cover
 ## Interval Coverage and Calibration
 
-Today let's check whether a 95% confidence interval covers the truth 95% of the time, as its label says.
+<img src="www/lesson-scenes/Checking-That-Your-Intervals-Actually-Cover.svg" alt="Two kraft shipping parcels sealed with emerald tape beside an analog stopwatch" class="lesson-scene-img">
 
-Picture a clinic's walk-in desk, where every patient's wait gets logged in minutes. Most patients wait only a few minutes, but a few wait much longer. That long tail pulls the wait times hard to the right, so they are skewed. Across every patient who could ever walk through that door, the true average wait is 4 minutes.
+Every shift at a small fulfillment warehouse, a supervisor times 10 parcels from box pick to tape seal and reports a 95% confidence interval for the average packing time.
 
-In real work you would never know that true average ahead of time, and that is why you reach for a confidence interval. But to check whether the 95% label is honest, you need to know the true answer before you build anything.
+Most single-item orders fly off the bench in 1 to 4 minutes. A handful of fragile or custom orders stretch past 15 minutes, creating a right-skewed tail.
 
-Draw a small sample of 5 wait times, and build the usual 95% interval for the average wait from it. Now repeat that 60 times, so you have 60 fresh samples of 5 wait times each and 60 intervals. If the 95% label means what it says, only about 3 of those 60 intervals should miss the true average.
-
-Below are 60 such intervals, drawn from a population with the same skew as the clinic's wait times.
-
-::widget ci-coverage {"method":"z","parent":"skew","n":5}
-
-50 of those 60 touch the true value marked on the chart, and 10 miss it. All 60 use the same 95% formula, applied the same honest way. So why did those 10 miss? That is the question you are going to answer.
+- If the real average packing time is 4.0 minutes, does a standard 95% t-interval on 10 skewed parcels actually trap 4.0 minutes 95% of the time?
+- How can you test that label directly in R before trusting a small batch?
 
 === step === concept
-## One sample, one interval, and no way to tell if it covers
+## One Interval Versus the Recipe
 
-Some of those sixty intervals missed. Before you ask why, build one confidence interval the usual way, from one sample of the clinic's wait times, so you have something concrete to examine.
+Picture four shifts, each timing 10 parcels from the same right-skewed warehouse line whose true mean is 4.0 minutes:
+
+- Shift 1 gives [1.74, 5.31] minutes (traps 4.0).
+- Shift 2 gives [2.49, 7.52] minutes (traps 4.0).
+- Shift 3 gives [1.62, 6.83] minutes (traps 4.0).
+- Shift 4 gives [1.85, 3.97] minutes (misses below 4.0).
+
+Looking at Shift 4 alone, nothing inside those two numbers warns you it missed. The promise behind "95%" applies to the **recipe** across many repeated samples, not to one pair of endpoints.
+
+<img src="www/lesson-diagrams/Checking-That-Your-Intervals-Actually-Cover/packing-skew-and-coverage.svg" alt="Right-skewed parcel packing time distribution beside ten simulated 95 percent t-intervals, where eight trap 4.0 minutes and two miss below it" class="lesson-diagram">
+
+The share of repeated intervals that trap the true value is called **empirical coverage**. When empirical coverage matches the number printed on the label (95% for a 95% interval), the recipe is **calibrated**.
+
+=== step === quiz
+## Intuition Check: Which Side Misses More Often?
+
+Most parcels finish in 1 to 4 minutes, while rare fragile orders take 12 to 20 minutes. A small sample of 10 parcels often misses those rare fragile orders completely.
+
+When a 95% t-interval on 10 skewed packing times misses the true mean of 4.0 minutes, which side do you expect it to miss on more often?
+
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Right. A batch of 10 parcels rarely catches a long fragile order, so the sample mean and spread both look smaller than the real process, leaving the interval too far left.", "no":"Think about what happens when a small batch misses a rare 15-minute order. Both the sample average and the spread shrink, pulling the interval down."}
+- Mostly above 4.0 minutes
+- Equally often above and below 4.0 minutes
+- Mostly below 4.0 minutes
+::hint A sample of 10 usually grabs quick single-item boxes and skips the long right tail.
+
+=== step === concept
+## Simulate One Shift With a Known True Mean
+
+To test your prediction in R, start with one shift of `n = 10` parcels whose true mean you know.
+
+Model each parcel as 1 base minute to grab and seal a box, plus extra minutes from `rexp()`, R's right-skewed **exponential** distribution: `1 + rexp(n, rate = 1/3)`.
+
+An exponential draw has mean and SD equal to `1 / rate`, so `rate = 1/3` gives `1 / (1/3) = 3`.
+
+Adding the constant `1` minute shifts the mean from `3.0` to `4.0` while leaving the spread at `3.0`:
 
 ```r
-# Draw one sample of 5 clinic wait times and build its 95% interval
+# Draw one 10-parcel shift from the 1 + rexp(n, rate = 1/3) rule
 set.seed(42)
-clinic_sample5 <- rexp(5, rate = 0.25)
-round(clinic_sample5, 2)
-
-xbar <- mean(clinic_sample5)
-se   <- sd(clinic_sample5) / sqrt(5)
-ci   <- xbar + c(-1, 1) * qnorm(0.975) * se
-
-round(c(xbar = xbar, se = se, lower = ci[1], upper = ci[2]), 2)
-#> [1] 0.79 2.64 1.13 0.15 1.89
-#>  xbar    se lower upper 
-#>  1.32  0.43  0.47  2.17 
+n <- 10
+x <- 1 + rexp(n, rate = 1/3)
+round(c(mean = mean(x), sd = sd(x)), 2)
+#> mean   sd 
+#> 2.72 1.35
 ```
 
-Five wait times came back: 0.79, 2.64, 1.13, 0.15, 1.89 minutes. `xbar`, the sample mean, is their average: 1.32 minutes. `se`, the standard error, is how much that average would move around if you kept drawing fresh samples of 5 and recomputing the mean each time: 0.43 here.
-
-To build the interval, you take the sample mean, then add and subtract a margin of error. That margin is `qnorm(0.975)`, the normal distribution's cutoff that leaves 2.5% in each tail, multiplied by the standard error. Because the margin comes from the normal distribution, this kind of interval is called a z interval. Its two ends, 0.47 and 2.17, are `xbar` minus and plus that margin.
-
-Look at where that interval sits: 0.47 to 2.17. The true average wait is 4 minutes, and 4 is well outside that range. You built this interval the honest way, with the correct formula, and it still missed.
-
-[NOTE]
-In a real analysis you would never know the true average wait is 4 minutes, which is why you build the interval. So you would never see this miss. The interval 0.47 to 2.17 looks no different from one that does contain the truth.
-
-So one interval cannot tell you whether the recipe behind it is trustworthy. Even an honest recipe misses sometimes, and one interval is only one outcome. You need a way to check the recipe itself.
+This single shift gives `mean = 2.72` and `sd = 1.35`, far below the true mean of `4.0` and true spread of `3.0`.
 
 === step === concept
-## Measuring a recipe instead of trusting its label
+## Build the 95% Interval and Test Both Ends
 
-One miss proves nothing, because even an honest 95% recipe is allowed to miss sometimes. The question is how often. To answer it, run the same recipe thousands of times against the clinic's known true average, and count how many of the intervals contain that average.
+Next, build a two-sided 95% t-interval from that shift and check whether it traps `4.0`.
+
+Here `se` is the standard error of the sample mean, and `0.975` leaves 2.5% in each tail for a two-sided 95% interval:
 
 ```r
-# Measure how often an interval recipe actually covers mu, over many repeated samples
-coverage <- function(n, reps, method, mu = 4, rate = 0.25, B = 1000) {
-  hits <- replicate(reps, {
-    x <- rexp(n, rate = rate)
-    xbar <- mean(x)
-    se <- sd(x) / sqrt(n)
-    if (method == "z") {
-      lower <- xbar - qnorm(0.975) * se
-      upper <- xbar + qnorm(0.975) * se
-    } else if (method == "t") {
-      lower <- xbar - qt(0.975, df = n - 1) * se
-      upper <- xbar + qt(0.975, df = n - 1) * se
-    } else if (method == "boot") {
-      boot_means <- colMeans(matrix(sample(x, n * B, replace = TRUE), nrow = n))
-      bounds <- quantile(boot_means, c(0.025, 0.975))
-      lower <- bounds[1]
-      upper <- bounds[2]
-    }
-    (mu >= lower) && (mu <= upper)
-  })
-  mean(hits)
+# Build the 95% t-interval for this shift and test both ends
+se <- sd(x) / sqrt(n)
+t_cut <- qt(0.975, df = n - 1)
+lo <- mean(x) - t_cut * se
+hi <- mean(x) + t_cut * se
+round(c(lo = lo, hi = hi), 2)
+#>   lo   hi 
+#> 1.76 3.69
+lo <= 4 & 4 <= hi
+#> [1] FALSE
+```
+
+Checking both ends with `&` matters: `lo <= 4` alone returns `TRUE` because `1.76 <= 4`, while `&` catches the upper-bound miss at `3.69` in `[1.76, 3.69]`.
+
+Running `t.test(x)$conf.int` returns the exact same `[1.76, 3.69]` interval.
+
+=== step === quiz
+## Put the Coverage Audit in Order
+
+Before scaling up to thousands of shifts, put the four steps of a coverage audit in the order you run them.
+
+::reorder {"gate":true, "prompt":"Drag or move each step from first to last:", "ok":"Exactly right. You fix a known truth, draw fresh data, test whether the interval traps it, then repeat and average the hits.", "no":"Start by setting up a world where the true value is known, then move through one sample before repeating thousands of times."}
+- Fix a known population rule and its true mean.
+- Draw one fresh sample of size n from that population.
+- Build the 95% interval and check whether both ends trap the true mean.
+- Repeat thousands of times and take the share of TRUE hits.
+::hint You cannot check whether an interval traps the true mean until you have both a known true mean and a sample interval.
+
+=== step === concept
+## Repeat Thousands of Times
+
+One `FALSE` tells you nothing about calibration, just as one tails flip cannot prove a coin is bent. Wrapping the shift check in `replicate(3000, ...)` simulates 3,000 independent shifts and stores 3,000 `TRUE` or `FALSE` outcomes.
+
+In R, `TRUE` counts as `1` and `FALSE` counts as `0`, so `mean(hits)` gives the empirical coverage directly:
+
+```r
+# Measure empirical coverage of a 95% t-interval across 3,000 shifts of n = 10
+set.seed(2026)
+true_mean <- 4
+n <- 10
+hits <- replicate(3000, {
+  x <- 1 + rexp(n, rate = 1/3)
+  se <- sd(x) / sqrt(n)
+  t_cut <- qt(0.975, df = n - 1)
+  lo <- mean(x) - t_cut * se
+  hi <- mean(x) + t_cut * se
+  lo <= true_mean & true_mean <= hi
+})
+round(mean(hits), 3)
+#> [1] 0.897
+```
+
+That is **89.7%**, about 5.3 percentage points below the 95% label. Roughly 10% of shifts miss the true mean instead of 5%, double the promised error rate.
+
+=== step === concept
+## More Replicates Sharpen the Audit, Not the Interval
+
+How steady is that `89.7%` estimate, and why run 3,000 shifts instead of 100?
+
+Run with only 100 repetitions and two seeds (`2026` and `2027`) bounce from **93.0%** to **88.0%**.
+
+With 3,000 repetitions, those same two seeds (`2026` and `2027`) both land at **89.7%**. Matching to the tenth is luck here, though across many seeds 3,000 runs typically wobble by only about half a percentage point.
+
+More repetitions sharpen our *measurement* of coverage, leaving the `n = 10` t-interval's actual ~90% calibration completely unchanged.
+
+=== step === concept
+## Count Low Versus High Misses
+
+Back on our `n = 10` right-skewed shifts, that shortfall from 95% (`89.7%` coverage, or roughly 10% misses) is not spread evenly on both sides.
+
+Label each of the 3,000 shifts as `"low"` (entirely below 4.0), `"high"` (entirely above 4.0), or `"hit"`, then count with `table(outcome)` and divide by `length(outcome)`:
+
+```r
+# Count whether misses fall below or above the true mean of 4.0
+set.seed(2026)
+true_mean <- 4
+n <- 10
+outcome <- replicate(3000, {
+  x <- 1 + rexp(n, rate = 1/3)
+  se <- sd(x) / sqrt(n)
+  t_cut <- qt(0.975, df = n - 1)
+  lo <- mean(x) - t_cut * se
+  hi <- mean(x) + t_cut * se
+  if (hi < true_mean) "low" else if (lo > true_mean) "high" else "hit"
+})
+counts <- table(outcome)
+counts
+#> outcome
+#> high  hit  low 
+#>   13 2691  296
+round(counts / length(outcome), 3)
+#> outcome
+#>  high   hit   low 
+#> 0.004 0.897 0.099
+```
+
+Out of 3,000 shifts, **296** missed below 4.0 (`9.9%`) and only **13** missed above 4.0 (`0.4%`), more than 22 times as many low misses.
+
+=== step === concept
+## Why Missing a Fragile Order Hurts Twice
+
+Look at two real 10-parcel shifts side by side to see why small skewed batches miss low so often:
+
+<img src="www/lesson-diagrams/Checking-That-Your-Intervals-Actually-Cover/why-skew-misses-low.svg" alt="Comparison of two ten-parcel samples showing that skipping a rare fragile order lowers the sample mean and shrinks the interval width so it stops short of 4.0 minutes" class="lesson-diagram">
+
+When a small batch skips the fragile tail, it suffers twice: the sample mean lands low, and `sd(x)` shrinks so the interval turns artificially narrow around that low mean.
+
+=== step === widget
+## Explore Sixty Intervals Side by Side
+
+Next, watch 60 simulated intervals at once. This view draws **Strongly skewed** samples from `rexp(n, rate = 1)` (mean `1`, sd `1`).
+
+Subtracting 1 and dividing by 3 rescales our warehouse rule (`1 + rexp(n, rate = 1/3)`) to that scale. Our earlier single-shift interval `[1.76, 3.69]` and true mean `4.0` move together to `[0.25, 0.90]` and `1.0`, so coverage stays identical.
+
+It opens on `t interval`, `Strongly skewed`, `n = 10`, hitting **55 of 60** (**92%**; 5 red low misses).
+
+::widget ci-coverage {"method":"t","parent":"skew","n":10}
+
+Try three quick checks:
+
+- Switch to **Bell-shaped** (mean `0`, sd `1`) at `n = 10`: coverage jumps to **58 of 60** (**97%**).
+- Back on **Strongly skewed**, drag **Sample size** from `5` (**53/60**, **88%**) to `40` (**56/60**, **93%**).
+- Drag to `80`: this 60-draw batch still ties `n = 40` at **56/60** (**93%**), yet the bars turn far more even in width as larger batches dilute rare long orders.
+
+Note: the widget's R code uses `&&`, which acts like `&` on one interval.
+
+=== step === quiz
+## Complete the Calibration Pattern
+
+Fill in the three blanks summarizing what you just saw on right-skewed data.
+
+::fill-blank {"gate":true, "prompt":"On a small right-skewed sample, empirical coverage of a 95% t-interval drops ___ the label, misses sit mostly on the ___ side, and coverage recovers as ___ grows.", "blanks":["below","low","sample size"], "bank":["below","above","low","high","sample size","number of replicates"], "ok":"Clean summary. Only a larger sample size fixes under-coverage; adding replicates only makes your simulation estimate more precise.", "no":"Remember the difference between simulating more shifts and collecting more parcels per shift, and recall whether most misses sat low or high."}
+::hint Raising the number of replicates sharpens the measurement of coverage, not the interval itself.
+
+=== step === concept
+## Watch Coverage Recover as n Grows
+
+Back on the warehouse rule (true mean 4 minutes), thousands of repetitions lock in a steadier curve than 60 samples can.
+
+Below, `function(n, reps = 3000)` wraps the simulation (defaulting to 3,000 repeats) so we can swap in any sample size `n`, while `ci[1]` and `ci[2]` pull the lower and upper endpoints from `t.test(x)$conf.int`:
+
+```r
+# Compare 95% t-interval coverage across n = 10, 30, and 60 skewed parcels
+t_coverage <- function(n, reps = 3000) {
+  mean(replicate(reps, {
+    x <- 1 + rexp(n, rate = 1/3)
+    ci <- t.test(x)$conf.int
+    ci[1] <= 4 & 4 <= ci[2]
+  }))
 }
-
-set.seed(1)
-round(coverage(5, 10000, "z"), 3)
-
-set.seed(1)
-round(coverage(80, 10000, "z"), 3)
-#> [1] 0.809
-#> [1] 0.935
+set.seed(2026)
+round(c(n10 = t_coverage(10), n30 = t_coverage(30), n60 = t_coverage(60)), 3)
+#>   n10   n30   n60 
+#> 0.897 0.920 0.942
 ```
 
-`coverage()` repeats one recipe `reps` times. Each pass draws a fresh sample of size `n`, builds an interval the way `method` says to, and records `TRUE` in `hits` if the true value `mu` falls between that interval's `lower` and `upper` bound. `mean(hits)` at the end is the share of passes that hit, which is the fraction of intervals that contained the truth.
-
-That fraction is called the recipe's coverage: how often, across many repeated samples, the interval it builds contains the true value.
-
-Run `coverage()` on the z recipe at n = 5, the same recipe and sample size as the single interval from a moment ago, and it covers only 80.9% of the time, not 95%. Push the sample size up to n = 80, and coverage climbs to 93.5%, better, but still short of the label.
-
-[KEY INSIGHT]
-A 95% on an interval's label is a claim about its recipe, not a fact you can take on faith. Coverage is how you check that claim: run the recipe many times against a truth you already know, and count the hits. That habit matters more than any single formula.
-
-=== step === widget
-## Watching a recipe fail, sixty intervals at a time
-
-Now drive the same kind of widget you saw at the very top: switch the recipe, the population, or the sample size, and watch the count move.
-
-::widget ci-coverage {"method":"z","parent":"skew","n":5}
-
-[NOTE]
-The skewed population built into this widget has a true average of 1, not 4, to keep its numbers small. But this population and the clinic's wait times are both exponential, and an exponential distribution keeps the same skew at every scale. Multiply every value by 4, and the mean becomes 4, the margin of error multiplies by 4 too, and whether the true value sits inside the interval does not change. So a hit on the widget's population of mean 1 is a hit on the clinic's wait times of mean 4 as well, and the count carries over exactly.
-
-With the z recipe, the skewed population and n = 5, the count reads 50 of 60, or 83%, short of the 95% the label claims. Switch the top toggle to the bootstrap, keep the same population and n = 5, and the count drops to 48 of 60, or 80%, so the bootstrap does no better than z.
-
-Both counts come from the same sixty samples, read through two different recipes. Neither recipe reaches 95% on samples this small from a skewed population.
-
-=== step === quiz
-## Quick check: what does the 95% actually refer to?
-
-You have now seen misses from the interval you built by hand and from the widget just above, where only 50 of 60 intervals covered. Which sentence says what that 95% means?
-
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- If the recipe above were run many times on fresh samples, about 95% of the intervals it produced would contain the true value. ::ok Right. The 95% belongs to the recipe run many times, not to any one interval the recipe produces. The widget's sixty intervals and your coverage() counts both show that.
-- There is a 95% probability that this particular interval, 0.47 to 2.17, contains the true value. ::no
-- A wider interval means more confidence that it contains the true value. ::no Both of these miss it. Once you compute an interval's two endpoints from one sample, they are fixed numbers. The true value is either between them or not, so you have no probability left to attach to that one interval. Width is not coverage either: a wider interval is not automatically more trustworthy. Only its hit rate over many repeats tells you that, which is what the widget and coverage() measured.
+Coverage climbs steadily as each shift catches more fragile orders: **89.7%** at `n = 10`, **92.0%** at `n = 30`, and **94.2%** at `n = 60`, approaching the 95% label.
 
 === step === concept
-## Why the t interval and the bootstrap do not fully rescue skew
+## Check a Bell-Shaped Control at n = 10
 
-The z interval is not your only recipe. Run the same `coverage()` function on the t interval and on the percentile bootstrap, at the same n = 5, and compare all three side by side.
+To confirm the shortfall at `n = 10` comes from skewness rather than sample size alone, run the same 3,000-shift check on a symmetric bell curve where the t-interval's assumption holds.
+
+Here, `rnorm(10, mean = 4, sd = 3)` draws 10 values from a bell curve with mean `4` and `sd = 3`, matching the exponential packing line's true spread:
 
 ```r
-# Compare the z, t and bootstrap recipes at n = 5, using the same coverage() function
-set.seed(1)
-z_n5 <- coverage(5, 10000, "z")
-
-set.seed(2)
-t_n5 <- coverage(5, 10000, "t")
-
-set.seed(3)
-boot_n5 <- coverage(5, 2000, "boot")
-
-round(c(z = z_n5, t = t_n5, boot = boot_n5), 3)
-#>     z     t  boot 
-#> 0.809 0.882 0.772 
+# Control: bell-shaped data at n = 10 where the t assumption already holds
+set.seed(2026)
+round(mean(replicate(3000, {
+  x <- rnorm(10, mean = 4, sd = 3)
+  ci <- t.test(x)$conf.int
+  ci[1] <= 4 & 4 <= ci[2]
+})), 3)
+#> [1] 0.944
 ```
 
-The t interval uses the same recipe as z, but takes its margin from the t-distribution instead of the normal. That gives a wider cutoff, which pays for estimating the standard error from the sample instead of knowing it in advance. The percentile bootstrap works differently: you resample the one sample with replacement 1,000 times, recompute the mean on each resample, and take the middle 95% of those 1,000 resampled means as the interval.
-
-Read the three numbers. The t interval reaches 88.2%, better than z's 80.9%, because its wider margin helps. But the percentile bootstrap covers only 77.2%, worse than z.
-
-Why does the bootstrap do worse here? It can only resample the five points you already have. Five points from a population with a long right tail rarely include enough of that tail, and resampling those five cannot rebuild a shape they never captured.
-
-[KEY INSIGHT]
-Fixing one broken assumption does not fix an unrelated one. The t interval's wider margin solves the problem of not knowing the standard error in advance. It was never built to solve skew, and it only partly helps with skew by accident. The bootstrap has a separate weakness on samples this small from a skewed population, and neither recipe closes the gap to 95% on its own.
-
-=== step === widget
-## Watching coverage climb back toward 95% as the sample grows
-
-You compared the three recipes at a sample of only 5. Does a bigger sample fix the shortfall? Run the z recipe's `coverage()` at five different sample sizes and plot the result.
-
-::widget chart-plotter {"data":[{"x":5,"y":0.809,"fill":"z interval"},{"x":10,"y":0.869,"fill":"z interval"},{"x":20,"y":0.905,"fill":"z interval"},{"x":40,"y":0.928,"fill":"z interval"},{"x":80,"y":0.935,"fill":"z interval"}],"x":"n","y":"coverage","geoms":["point","line"]}
-
-Coverage goes from 80.9% at n = 5 to 86.9% at n = 10, 90.5% at n = 20, 92.8% at n = 40 and 93.5% at n = 80, each from `coverage()` run 10,000 times at that sample size.
-
-The climb is real. But even at n = 80, a sample size most practitioners would call plenty, coverage is still short of the 95% on the label.
-
-That is because the normal approximation behind the z interval improves gradually as the sample grows, not all at once at some fixed size. When the population is skewed, the sample mean is slow to look normal, so coverage recovers slowly too. What counts as "large enough" depends on how skewed the population is, so you cannot rely on one round number.
+Even with only 10 observations, the bell-shaped control hits **94.4%** (within 0.6 percentage points of 95%, ordinary noise across 3,000 draws). Skewness, not small `n` by itself, drove coverage down.
 
 === step === quiz
-## Quick check: reading a coverage result like a practitioner
+## What a Coverage Audit Actually Tells You
 
-::quiz {"correct": 2, "gate": true, "difficulty": "advanced"}
-- n = 80 is always enough, since the Central Limit Theorem guarantees the sampling distribution of the mean is close to normal by then. ::no
-- At n = 80 the z interval still covers only 93.5%, so check coverage on data shaped like your own population instead of assuming any one sample size is automatically safe. ::ok Right. The climb from 80.9% at n = 5 to 93.5% at n = 80 is real progress, but even the largest sample size here falls short of 95%. That is why you check coverage on data shaped like your own population instead of trusting a round sample size.
-- The 1.5-point gap between 93.5% and 95% means there is an arithmetic error somewhere in the coverage() function. ::no Both of these miss it. The Central Limit Theorem does make the z interval's coverage improve as n grows, but the speed depends on how skewed the population is, so no single sample size is "always enough" for every population. The gap is not an arithmetic error either. The 93.5% comes from running the z recipe 10,000 times, and the shortfall appears because the recipe meets a population shape it was not built for.
+Select every statement that holds true about auditing confidence interval coverage.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Right on both counts. Bigger samples improve actual coverage on skewed data, and simulation lets you check coverage because you control the true mean.", "no":"Carefully separate what changes the interval recipe (sample size) from what only reduces simulation noise (replicates), and remember one interval hides whether it hit or missed."}
+- Increasing sample size n improves a 95% t-interval's actual coverage on right-skewed data.
+- Increasing the number of replicates fixes an under-covering 95% t-interval at n = 10.
+- Auditing empirical coverage requires knowing the true mean, which is why we simulate from a known rule.
+- Looking at a single real interval like [1.85, 3.97] tells you whether its recipe is well calibrated.
+::hint Re-read the difference between raising `n` and raising `reps`, and remember a single interval like `[1.85, 3.97]` looks completely ordinary on its own.
 
 === step === tryit
-## Your turn: measure a recipe's coverage yourself
+## Audit a Larger Batch Yourself
 
-You have now run `coverage()` on the z recipe, the t recipe and the bootstrap, each at n = 5. Below is a simplified version built for the bootstrap alone, at a new sample size, n = 10. One line is left as a placeholder for you: the same hit test `coverage()` has used every time so far.
+Write a coverage simulation checking a **95% t-interval** on `n = 60` right-skewed packing times drawn from `1 + rexp(n, rate = 1/3)` (true mean `4`).
+
+Use `replicate()` with at least 1,000 repetitions (for example `2000`), and build each interval with `t.test(x)$conf.int` (or `mean()`, `sd()`, and `qt()`). Check with `<=` and `&` that `true_mean` sits inside both bounds, then average the hits with `mean()`.
 
 ```r
-# Finish the hit test: replace NA with TRUE when mu sits between the interval's lower and upper bound
-coverage <- function(n, reps, mu = 4, rate = 0.25, B = 1000) {
-  hits <- replicate(reps, {
-    x <- rexp(n, rate = rate)
-    boot_means <- colMeans(matrix(sample(x, n * B, replace = TRUE), nrow = n))
-    bounds <- quantile(boot_means, c(0.025, 0.975))
-    lower <- bounds[1]
-    upper <- bounds[2]
-    NA
-  })
-  mean(hits)
-}
+# Estimate 95% t-interval coverage for n = 60 skewed packing times
+set.seed(123)
+true_mean <- 4
+n <- 60
 
-set.seed(4)
-round(coverage(10, 2000), 3)
 ```
-::check {"regex": "mu\\s*>=\\s*lower\\s*[)]?\\s*&&\\s*[(]?\\s*mu\\s*<=\\s*upper", "gate": true, "difficulty": "intermediate", "ok": "Right: 0.854. That beats the 77.2% the percentile bootstrap covered at n = 5, for the same reason a bigger sample helps the z and t recipes: more data pins the sample closer to the true shape it was drawn from.", "no": "Replace NA with the same hit test coverage() has used every time so far: mu >= lower and mu <= upper, joined with &&."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)(?:[ \\t]*>[ \\t]|[^#\\n]*(?:\\brnorm\\s*[(]|\\bconf[.]level\\s*=\\s*(?!0?[.]950*(?![0-9]))[0-9.]|\\balt(?:er(?:n(?:at(?:i(?:ve?)?)?)?)?)?\\s*=\\s*[\"\\x27](?:g(?:reater)?|l(?:ess)?)[\"\\x27]|\\bqt\\s*[(][ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*){0,3}(?:p[ \\t]*=[ \\t]*)?(?!(?:0?[.]9750*|1[ \\t]*-[ \\t]*(?:0?[.]0250*|0?[.]050*[ \\t]*/[ \\t]*2))(?![0-9.eE])(?![ \\t]*[+\\-*/])(?![^)#\\n]*(?:(?:#[^\\n]*)?\\n[^)#\\n]*){0,3}\\blower[.]tail[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._])))(?!(?:0?[.]0250*|0?[.]050*[ \\t]*/[ \\t]*2)(?![0-9.eE])(?![ \\t]*[+\\-*/])[ \\t]*,[^)#\\n]*(?:(?:#[^\\n]*)?\\n[^)#\\n]*){0,3}\\blower[.]tail[ \\t]*=[ \\t]*(?:FALSE|F)(?![A-Za-z0-9._]))[0-9.]|\\bqt\\s*[(][^)#\\n]*(?:(?:#[^\\n]*)?\\n[^)#\\n]*){0,3}\\bdf[ \\t]*=[ \\t]*(?!59(?:[.]0+|L)?(?![0-9.eE])(?![ \\t]*[+\\-*/^%])|60L?[ \\t]*-[ \\t]*1(?![0-9.eE])(?![ \\t]*[+\\-*/^%]))[0-9.]|\\bqt\\s*[(][^)#\\n,]+,[ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*){0,2}(?!df[ \\t]*=)(?!lower[.]tail[ \\t]*=)(?!59(?:[.]0+|L)?(?![0-9.eE])(?![ \\t]*[+\\-*/^%])|60L?[ \\t]*-[ \\t]*1(?![0-9.eE])(?![ \\t]*[+\\-*/^%]))[0-9.]|\\brexp\\s*[(][ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*){0,2}(?:[^)#\\n,]*,[ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*){0,2}n[ \\t]*=[ \\t]*|(?:n[ \\t]*=[ \\t]*)?)(?!60L?(?![0-9.eE])(?![ \\t]*[+\\-*/^%]))[0-9.-])))(?![\\s\\S]*(?:^|\\n|;|\\{)[^#\\n(;]*(?:\\bn\\s*(?:<-|=)\\s*(?!60L?(?![0-9.eE])(?![ \\t]*[+\\-*/^%]))[0-9.-]|\\b(?!60L?(?![0-9.eE])(?![ \\t]*(?:[+*/^%]|-(?!>))))[0-9]+L?[ \\t]*(?:(?:[+*/^%]|-(?!>))[ \\t]*[0-9.]+)?[ \\t]*->\\s*n(?![A-Za-z0-9._])|\\btrue_mean\\s*(?:<-|=)\\s*(?!4(?:[.]0+|L)?(?![0-9.eE])(?![ \\t]*[+\\-*/^%]))[0-9.-]|\\b(?!4(?:[.]0+|L)?(?![0-9.eE])(?![ \\t]*(?:[+*/^%]|-(?!>))))[0-9]+(?:[.][0-9]+|L)?[ \\t]*(?:(?:[+*/^%]|-(?!>))[ \\t]*[0-9.]+)?[ \\t]*->\\s*true_mean(?![A-Za-z0-9._])))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bmean\\s*[(])(?:(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:\\bn\\s*(?:<-|=)\\s*60L?(?![0-9.eE])(?![ \\t]*[+\\-*/^%])|\\b60L?(?![0-9.eE])(?![ \\t]*(?:[+*/^%]|-(?!>)))[ \\t]*->\\s*n(?![A-Za-z0-9._])|\\brexp\\s*[(][ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*){0,2}(?:n[ \\t]*=[ \\t]*)?60L?(?![0-9.eE])(?![ \\t]*[+\\-*/^%])))|(?=[\\s\\S]*(?:^|\\n|;|\\{)[^#\\n(;]*\\b([A-Za-z][A-Za-z0-9._]*)\\s*(?:<-|=)\\s*function\\s*[(][^)#\\n]*\\bn\\b[^)#\\n]*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\b\\1\\s*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?60L?(?![0-9.eE])(?![ \\t]*[+\\-*/^%])(?![ \\t]*,[ \\t]*(?:[A-Za-z][A-Za-z0-9._]*[ \\t]*=[ \\t]*)?(?:[0-9]{1,3}L?|[1-9](?:[.][0-9]+)?[eE]\\+?0*[0-2]L?)(?![0-9.eE]))))(?:(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\breplicate\\s*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?(?:[1-9][0-9]{3,}(?:\\.[0-9]+|L)?|[1-9](?:\\.[0-9]+)?[eE]\\+?0*[3-9]L?|[1-9](?:\\.[0-9]+)?[eE]\\+?[1-9][0-9]+L?)(?![0-9eE.])[ \\t]*,)|(?=[\\s\\S]*(?:(?:^|\\n)[ \\t]*|(?:^|\\n)[^#\\n]*[ \\t;{,(])([A-Za-z][A-Za-z0-9._]*)\\s*(?:<-|=)\\s*(?:[1-9][0-9]{3,}(?:\\.[0-9]+|L)?|[1-9](?:\\.[0-9]+)?[eE]\\+?0*[3-9]L?|[1-9](?:\\.[0-9]+)?[eE]\\+?[1-9][0-9]+L?)(?![0-9eE.])(?:[ \\t]*[,;)\\n#]|$))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\breplicate\\s*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?\\2(?![A-Za-z0-9._])[ \\t]*,)(?![\\s\\S]*(?:(?:^|\\n)[ \\t]*|(?:^|\\n)[^#\\n]*[ \\t;{,(])\\2(?![A-Za-z0-9._])\\s*(?:<-|=)\\s*(?:[0-9]{1,3}L?|[1-9](?:[.][0-9]+)?[eE]\\+?0*[0-2]L?)(?![0-9.eE]))(?![\\s\\S]*(?:^|\\n)[^#\\n]*\\b(?:[0-9]{1,3}L?|[1-9](?:[.][0-9]+)?[eE]\\+?0*[0-2]L?)(?![0-9.eE])[ \\t]*->[ \\t]*\\2(?![A-Za-z0-9._]))|(?=[\\s\\S]*(?:^|\\n|;|\\{)[^#\\n(;]*\\b(?:[1-9][0-9]{3,}(?:\\.[0-9]+|L)?|[1-9](?:\\.[0-9]+)?[eE]\\+?0*[3-9]L?|[1-9](?:\\.[0-9]+)?[eE]\\+?[1-9][0-9]+L?)(?![0-9eE.])[ \\t]*->[ \\t]*([A-Za-z][A-Za-z0-9._]*)(?![A-Za-z0-9._]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\breplicate\\s*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?\\3(?![A-Za-z0-9._])[ \\t]*,)(?![\\s\\S]*(?:(?:^|\\n)[ \\t]*|(?:^|\\n)[^#\\n]*[ \\t;{,(])\\3(?![A-Za-z0-9._])\\s*(?:<-|=)\\s*(?:[0-9]{1,3}L?|[1-9](?:[.][0-9]+)?[eE]\\+?0*[0-2]L?)(?![0-9.eE]))(?![\\s\\S]*(?:^|\\n)[^#\\n]*\\b(?:[0-9]{1,3}L?|[1-9](?:[.][0-9]+)?[eE]\\+?0*[0-2]L?)(?![0-9.eE])[ \\t]*->[ \\t]*\\3(?![A-Za-z0-9._])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*(?:[;{,=(]|<-))?[ \\t]*(?:1[ \\t]*[+][ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)?\\brexp[ \\t]*[(][^)#\\n]*(?:(?:#[^\\n]*)?\\n[^)#\\n]*){0,4}(?:1[ \\t]*/[ \\t]*3(?![0-9.])|0?[.]333+(?![0-9]))[^)#\\n]*(?:(?:#[^\\n]*)?\\n[^)#\\n]*){0,4}[)](?![ \\t]*(?:[+*/]|-(?!>)))|\\brexp[ \\t]*[(][^)#\\n]*(?:(?:#[^\\n]*)?\\n[^)#\\n]*){0,4}(?:1[ \\t]*/[ \\t]*3(?![0-9.])|0?[.]333+(?![0-9]))[^)#\\n]*(?:(?:#[^\\n]*)?\\n[^)#\\n]*){0,4}[)][ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)?[+][ \\t]*1(?![0-9.eE])(?![ \\t]*(?:[+*/]|-(?!>)))))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\b(?:t[.]test|qt)\\s*[(])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:^|[\\n;{,( \\t])(?:[(]?[ \\t]*(?:(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\\x5b\\x5b?[ \\t]*1L?[ \\t]*\\x5d\\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][$][A-Za-z][A-Za-z0-9._]*\\x5b\\x5b?[ \\t]*1L?[ \\t]*\\x5d\\x5d?|min[ \\t]*[(][^)#\\n]+[)]|(?!(?:true_mean|hi|high|upper|upr|ub)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\\x5b$])(?:[ \\t]*-[ \\t]*[^#&<>=;\\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][ \\t]*-[ \\t]*[^#&<>=;\\n)]+)[ \\t]*(?:<=|<(?![=-]))[ \\t]*(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\\x5b$])|(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\\x5b$])[ \\t]*(?:>=|>(?!=))[ \\t]*(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\\x5b\\x5b?[ \\t]*1L?[ \\t]*\\x5d\\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][$][A-Za-z][A-Za-z0-9._]*\\x5b\\x5b?[ \\t]*1L?[ \\t]*\\x5d\\x5d?|min[ \\t]*[(][^)#\\n]+[)]|(?!(?:true_mean|hi|high|upper|upr|ub)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\\x5b$])(?:[ \\t]*-[ \\t]*[^#&<>=;\\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][ \\t]*-[ \\t]*[^#&<>=;\\n)]+))[ \\t]*[)]?[ \\t]*&&?[ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*){0,5}[(]?[ \\t]*(?:(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\\x5b\\x5b?[ \\t]*2L?[ \\t]*\\x5d\\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][$][A-Za-z][A-Za-z0-9._]*\\x5b\\x5b?[ \\t]*2L?[ \\t]*\\x5d\\x5d?|max[ \\t]*[(][^)#\\n]+[)]|(?!(?:true_mean|lo|low|lower|lwr|lb)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\\x5b$])(?:[ \\t]*[+][ \\t]*[^#&<>=;\\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][ \\t]*[+][ \\t]*[^#&<>=;\\n)]+)[ \\t]*(?:>=|>(?!=))[ \\t]*(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\\x5b$])|(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\\x5b$])[ \\t]*(?:<=|<(?![=-]))[ \\t]*(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\\x5b\\x5b?[ \\t]*2L?[ \\t]*\\x5d\\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][$][A-Za-z][A-Za-z0-9._]*\\x5b\\x5b?[ \\t]*2L?[ \\t]*\\x5d\\x5d?|max[ \\t]*[(][^)#\\n]+[)]|(?!(?:true_mean|lo|low|lower|lwr|lb)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\\x5b$])(?:[ \\t]*[+][ \\t]*[^#&<>=;\\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][ \\t]*[+][ \\t]*[^#&<>=;\\n)]+))[ \\t]*[)]?|[(]?[ \\t]*(?:(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\\x5b\\x5b?[ \\t]*2L?[ \\t]*\\x5d\\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][$][A-Za-z][A-Za-z0-9._]*\\x5b\\x5b?[ \\t]*2L?[ \\t]*\\x5d\\x5d?|max[ \\t]*[(][^)#\\n]+[)]|(?!(?:true_mean|lo|low|lower|lwr|lb)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\\x5b$])(?:[ \\t]*[+][ \\t]*[^#&<>=;\\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][ \\t]*[+][ \\t]*[^#&<>=;\\n)]+)[ \\t]*(?:>=|>(?!=))[ \\t]*(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\\x5b$])|(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\\x5b$])[ \\t]*(?:<=|<(?![=-]))[ \\t]*(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\\x5b\\x5b?[ \\t]*2L?[ \\t]*\\x5d\\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][$][A-Za-z][A-Za-z0-9._]*\\x5b\\x5b?[ \\t]*2L?[ \\t]*\\x5d\\x5d?|max[ \\t]*[(][^)#\\n]+[)]|(?!(?:true_mean|lo|low|lower|lwr|lb)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\\x5b$])(?:[ \\t]*[+][ \\t]*[^#&<>=;\\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][ \\t]*[+][ \\t]*[^#&<>=;\\n)]+))[ \\t]*[)]?[ \\t]*&&?[ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*){0,5}[(]?[ \\t]*(?:(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\\x5b\\x5b?[ \\t]*1L?[ \\t]*\\x5d\\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][$][A-Za-z][A-Za-z0-9._]*\\x5b\\x5b?[ \\t]*1L?[ \\t]*\\x5d\\x5d?|min[ \\t]*[(][^)#\\n]+[)]|(?!(?:true_mean|hi|high|upper|upr|ub)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\\x5b$])(?:[ \\t]*-[ \\t]*[^#&<>=;\\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][ \\t]*-[ \\t]*[^#&<>=;\\n)]+)[ \\t]*(?:<=|<(?![=-]))[ \\t]*(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\\x5b$])|(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\\x5b$])[ \\t]*(?:>=|>(?!=))[ \\t]*(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\\x5b\\x5b?[ \\t]*1L?[ \\t]*\\x5d\\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][$][A-Za-z][A-Za-z0-9._]*\\x5b\\x5b?[ \\t]*1L?[ \\t]*\\x5d\\x5d?|min[ \\t]*[(][^)#\\n]+[)]|(?!(?:true_mean|hi|high|upper|upr|ub)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\\x5b$])(?:[ \\t]*-[ \\t]*[^#&<>=;\\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\\n]*[)][ \\t]*-[ \\t]*[^#&<>=;\\n)]+))[ \\t]*[)]?))(?:(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bmean\\s*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?replicate\\s*[(])|(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bmean\\s*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?([A-Za-z][A-Za-z0-9._]*)(?![A-Za-z0-9._])(?![ \\t]*[><=]))(?:(?=[\\s\\S]*(?:(?:^|\\n)[ \\t]*|(?:^|\\n)[^#\\n]*[ \\t;{,(])\\4(?![A-Za-z0-9._])\\s*(?:<-|=)\\s*replicate\\s*[(])|(?=[\\s\\S]*(?:^|\\n)[^#\\n]*[)][ \\t]*->[ \\t]*\\4(?![A-Za-z0-9._])))|(?=[\\s\\S]*(?:(?:^|\\n)[ \\t]*|(?:^|\\n)[^#\\n]*[ \\t;{,(])([A-Za-z][A-Za-z0-9._]*)[ \\t]*(?:\\n[ \\t]*)?\\|>[ \\t]*(?:\\n[ \\t]*)?mean[ \\t]*[(][ \\t]*[)])(?:(?=[\\s\\S]*(?:(?:^|\\n)[ \\t]*|(?:^|\\n)[^#\\n]*[ \\t;{,(])\\5(?![A-Za-z0-9._])\\s*(?:<-|=)\\s*replicate\\s*[(])|(?=[\\s\\S]*(?:^|\\n)[^#\\n]*[)][ \\t]*->[ \\t]*\\5(?![A-Za-z0-9._])))|(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:\\}[ \\t]*(?:\\n[ \\t]*)?\\)|\\breplicate[ \\t]*[(][^\\n]*\\))[ \\t]*(?:\\n[ \\t]*)?\\|>[ \\t]*(?:\\n[ \\t]*)?mean[ \\t]*[(][ \\t]*[)]))[\\s\\S]+$","gate":true,"ok":"Nice work. With set.seed(123) and 2,000 draws of n = 60, coverage lands around 93.3%, much closer to 95% than the 89.7% we saw at n = 10.","no":"Set n to 60, run at least 1,000 replicates of 1 + rexp(n, rate = 1/3) with a 95% t-interval, test both bounds around 4, average with mean(), and submit R code rather than console output."}
+::hint Inside `replicate(2000, { ... })`, draw `x <- 1 + rexp(n, rate = 1/3)` and extract `ci <- t.test(x)$conf.int`.
+::hint Check `ci[1] <= true_mean & true_mean <= ci[2]` as the last line inside `replicate()`, then pass the result to `mean()`.
 ::solution
 ```r
-# Percentile-bootstrap coverage at n = 10, hit test filled in
-coverage <- function(n, reps, mu = 4, rate = 0.25, B = 1000) {
-  hits <- replicate(reps, {
-    x <- rexp(n, rate = rate)
-    boot_means <- colMeans(matrix(sample(x, n * B, replace = TRUE), nrow = n))
-    bounds <- quantile(boot_means, c(0.025, 0.975))
-    lower <- bounds[1]
-    upper <- bounds[2]
-    mu >= lower && mu <= upper
-  })
-  mean(hits)
-}
-
-set.seed(4)
-round(coverage(10, 2000), 3)
-#> [1] 0.854
+# Estimate 95% t-interval coverage for n = 60 skewed packing times
+set.seed(123)
+true_mean <- 4
+n <- 60
+hits <- replicate(2000, {
+  x <- 1 + rexp(n, rate = 1/3)
+  ci <- t.test(x)$conf.int
+  ci[1] <= true_mean & true_mean <= ci[2]
+})
+round(mean(hits), 3)
 ```
 
-0.854 is better than the 77.2% the same bootstrap recipe covered at n = 5. Ten points carry more of a skewed population's long right tail than five do, so the resampled intervals land closer to the truth. A bigger sample helps the z and t recipes for the same reason.
-
 === step === concept
-::prose-only the sources are text, not a visual
 ## References
 
-- [What teachers should know about the bootstrap: resampling in the undergraduate statistics curriculum](https://doi.org/10.1080/00031305.2015.1089789). Hesterberg, T. (2015), The American Statistician, 69(4), 371-386. Treats coverage as the standard way to judge whether an interval recipe, bootstrap or otherwise, is trustworthy.
-- [An Introduction to the Bootstrap](https://doi.org/10.1201/9780429246593). Efron, B. and Tibshirani, R. (1993), Chapman and Hall/CRC. The source of the percentile interval you checked for coverage.
-- [Bootstrap Confidence Intervals](https://doi.org/10.1214/ss/1032280214). DiCiccio, T. and Efron, B. (1996), Statistical Science, 11(3), 189-228. Compares the percentile interval against other bootstrap recipes built to correct for exactly the kind of shortfall you measured.
-- [All of Statistics](https://doi.org/10.1007/978-0-387-21736-9). Wasserman, L. (2004), Springer, Chapter 6 (confidence intervals) and Chapter 8 (the bootstrap). The formal treatment behind every recipe you compared.
+::prose-only the sources are text, not a visual
+
+- [R documentation: Student's t-Test (t.test)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html)
+- [R documentation: Exponential Distribution (rexp)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Exponential.html)
+- [R documentation: replicate and lapply](https://stat.ethz.ch/R-manual/R-devel/library/base/html/lapply.html)
+- [NIST/SEMATECH e-Handbook: Confidence Limits for the Mean](https://www.itl.nist.gov/div898/handbook/eda/section3/eda352.htm)
 
 === step === complete
-## The habit, and what to do with it
+## Key Takeaway
 
-Every coverage check you ran used the same three ingredients: a recipe for building an interval, a population with a known true value to simulate from, and a count of how often the interval contained that value over many repeats.
+- A "95%" confidence interval is a calibration claim about the recipe that builds it, never a guarantee about one pair of numbers.
+- Simulating thousands of samples from a known truth with `replicate()` and averaging `lo <= true_mean & true_mean <= hi` measures empirical coverage directly.
+- On right-skewed data, a standard t-interval under-covers at `n = 10` (mostly missing low) and recovers steadily toward 95% by `n = 60`.
 
-Here is what those three ingredients showed on the clinic's wait times. The z recipe covered only 80.9% of the time at a sample of 5, far short of its 95% label. The t recipe reached 88.2%, only a partial fix, because its wider margin pays for not knowing the standard error in advance, which is a separate problem from skew. The percentile bootstrap covered only 77.2%, worse than z, because five points from a long right tail rarely carry enough of that tail to rebuild it by resampling. Growing the sample helped the most: the z recipe climbed to 93.5% at n = 80, and even that fell short of 95%.
-
-One rule comes out of those four numbers. Skew costs a small sample more coverage than switching to any single textbook recipe can win back, and the bootstrap is not an automatic cure. To know whether a recipe is trustworthy on data shaped like yours, build it, run it against a known truth thousands of times, and count the hits.
-
-In the next lesson, you will learn what to do when the standard error itself, not just the interval recipe, cannot be trusted.
+Next, you can look at how to build standard errors that stay trustworthy when spread changes across values or observations come in groups.
