@@ -2844,7 +2844,7 @@
         var isCur = a.slug === curSlug;
         var isDone = !!done[a.slug];
         var tag = isDone
-          ? '<span class="lm-rd-tag is-done">Kept</span>'
+          ? '<span class="lm-rd-tag is-done" title="Completed · stays unlocked forever" aria-label="Completed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></span>'
           : (a.always_open
               ? '<span class="lm-rd-tag">Open</span>'
               : '<span class="lm-rd-tag">' + esc(fmtDailyHours(a.closes_at)) + '</span>');
