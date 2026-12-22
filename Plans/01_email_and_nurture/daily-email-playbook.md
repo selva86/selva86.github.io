@@ -61,47 +61,230 @@ If designing the series from scratch with zero legacy constraints, every early t
 4. **Starts broad (Inference & Everyday Data Decisions -> Regression Pitfalls -> Forecasting -> Decision Tests -> Bayesian/Causal)** so analysts, researchers, and data scientists all feel hooked in Weeks 1 to 2 before branching into their specialty.
 
 ### Concrete Weeks 1 to 2 Schedule (Days 1 to 14) + Rewrite Queue
+*(Subject lines preserve your proven existing `nurture-emails.json` subjects; preheaders and body copy are upgraded from `D:\14_MLPlus_cf\mlplus-site\functions\_data\nurture-emails.json`, adapted for R and the 48-hour / Day-1-open rule.)*
 
-| Send | Cadence | Window | Email Subject Line (Greenfield Standard) | Flagship Lesson Slug | Track & Course (Pos) | Rewrite Status (`milestone_B`) |
-|---:|---|---|---|---|---|---|
-| **1** | Wk 1 · Day 1 | **Always Open** | `Why p = 0.03 does NOT mean a 3% fluke chance` | `What-a-P-Value-Is-and-Is-Not` | Applied Stat · C3 (L2/6) | **Rewrite #1** (harvest `Inference-Mini-2` + add Day-1 reply P.S.) |
-| **2** | Wk 1 · Day 2 | 48h | `9 out of 10 right: real skill or pure luck?` | `Inference-by-Simulation-Instead-of-Formula` | Applied Stat · C3 (L3/6) | **Rewrite #2** (harvest `Inference-Mini-1` Priya cola test) |
-| **3** | Wk 1 · Day 3 | 48h | `What a 95% confidence interval actually promises` | `Checking-That-Your-Intervals-Actually-Cover` | Applied Stat · C3 (L4/6) | **Rewrite #3** (harvest `Inference-Mini-3` pizza delivery) -> **67% of C3 done!** |
-| **4** | Wk 1 · Day 4 | 48h | `Two counts, both average 2.4. Wrong model breaks everything.` | `Counting-Outcomes-Binomial-and-Poisson` | Applied Stat · C1 (L4/8) | **READY (`milestone_B` done)** |
-| **5** | Wk 1 · Day 5 | 48h | `Skewed data in, bell curve out (watch it happen in R)` | `Why-Averages-Go-Normal` | Applied Stat · C1 (L5/8) | **READY (`milestone_B` done)** -> **50% of C1 done!** |
-| **6** | Wk 1 · Sat | Public | `50 R interview questions that actually get asked` | `R-Interview-Questions` | Public Treat | **READY** |
-| **7** | Wk 2 · Mon | 48h | `The 5 regression promises your output hides from you` | `The-Five-Assumptions-Ranked-by-What-They-Cost` | Applied Stat · C6 (L2/8) | **Rewrite #4** (harvest `Regression-Reading-Mini-2`) |
-| **8** | Wk 2 · Wed | 48h | `Why a variable you know matters just flipped sign` | `Diagnosing-Collinearity-Without-Panicking` | Applied Stat · C6 (L3/8) | **Rewrite #5** (harvest `Regression-Health-Mini-1`) |
-| **9** | Wk 2 · Fri | 48h | `If deleting one customer flips your model, name them` | `The-One-Point-Carrying-Your-Regression` | Applied Stat · C6 (L6/8) | **Rewrite #6** (harvest `Regression-Health-Mini-4`) -> **50% of C6 done!** |
-| **10** | Wk 2 · Sat | Public | `Messy survey data to finished findings, end to end` | `Survey-Analysis-Capstone-in-R` | Public Treat | **READY** |
+| Send | Cadence | Window | Existing Email Subject Line (Retained) | MLPlus Copy Source | Flagship Lesson Slug | Track & Course (Pos) | Rewrite Status (`milestone_B`) |
+|---:|---|---|---|---|---|---|---|
+| **1** | Wk 1 · Day 1 | **Always Open** | `What p-values mean (and what they never meant)` | MLPlus `seq:2` | `What-a-P-Value-Is-and-Is-Not` | Applied Stat · C3 (L2/6) | **Rewrite #1** (harvest `Inference-Mini-2`) |
+| **2** | Wk 1 · Day 2 | 48h | `How statistical inference works, no formulas yet` | MLPlus `seq:1` | `Inference-by-Simulation-Instead-of-Formula` | Applied Stat · C3 (L3/6) | **Rewrite #2** (harvest `Inference-Mini-1` Priya cola test) |
+| **3** | Wk 1 · Day 3 | 48h | `Confidence intervals: what they really mean` | MLPlus `seq:3` | `Checking-That-Your-Intervals-Actually-Cover` | Applied Stat · C3 (L4/6) | **Rewrite #3** (harvest `Inference-Mini-3` pizza delivery) -> **67% of C3** |
+| **4** | Wk 1 · Day 4 | 48h | `Which distribution when: a field guide` | MLPlus `seq:44` | `Counting-Outcomes-Binomial-and-Poisson` | Applied Stat · C1 (L4/8) | **READY (`milestone_B` done)** |
+| **5** | Wk 1 · Day 5 | 48h | `The Central Limit Theorem: watch it work in a simulation` | Existing `seq:55` | `Why-Averages-Go-Normal` | Applied Stat · C1 (L5/8) | **READY (`milestone_B` done)** -> **50% of C1** |
+| **6** | Wk 1 · Sat | Public | `50 R interview questions and answers` | Existing `seq:6` | `R-Interview-Questions` | Public Treat #1 | **READY** |
+| **7** | Wk 2 · Mon | 48h | `Linear regression assumptions: the 5 checks` | MLPlus `seq:22` | `The-Five-Assumptions-Ranked-by-What-They-Cost` | Applied Stat · C6 (L2/8) | **Rewrite #4** (harvest `Regression-Reading-Mini-2`) |
+| **8** | Wk 2 · Wed | 48h | `Multicollinearity: why your coefficients look wrong, and the fix` | MLPlus `seq:11` | `Diagnosing-Collinearity-Without-Panicking` | Applied Stat · C6 (L3/8) | **Rewrite #5** (harvest `Regression-Health-Mini-1`) |
+| **9** | Wk 2 · Fri | 48h | `Cook's distance: find the points that change your model` | MLPlus `seq:27` | `The-One-Point-Carrying-Your-Regression` | Applied Stat · C6 (L6/8) | **Rewrite #6** (harvest `Regression-Health-Mini-4`) -> **50% of C6** |
+| **10** | Wk 2 · Sat | Public | `A survey analysis, end to end in R` | Existing `seq:14` | `Survey-Analysis-Capstone-in-R` | Public Treat #2 | **READY** |
 
 ### Weeks 3 to 8 Core Arc (Sends 11 to 31: Mon / Wed / Fri + Bi-Weekly Sat Public Treats)
 
-| Send | Cadence | Window | Email Subject Line | Flagship Lesson Slug | Track & Course (Pos) |
-|---:|---|---|---|---|---|
-| **11** | Wk 3 · Mon | 48h | `Does yesterday's rush echo today? Read ACF & PACF in 5 min` | `Reading-the-ACF-and-PACF` | Forecaster · C6 (L3/7) |
-| **12** | Wk 3 · Wed | 48h | `ARIMA(2,1,1) decoded into plain English` | `Non-Seasonal-ARIMA-Models` | Forecaster · C6 (L4/7) |
-| **13** | Wk 3 · Fri | 48h | `What auto.arima() hides (and when to overrule it)` | `Automatic-and-Manual-ARIMA-Selection` | Forecaster · C6 (L7/7) -> **57% of ARIMA** |
-| **14** | Wk 4 · Mon | 48h | `One CEO walks into your salary survey (rank tests to the rescue)` | `Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis` | Applied Stat · C4 (L3/6) |
-| **15** | Wk 4 · Wed | 48h | `Exact p-values with zero formulas: shuffle your data` | `Permutation-and-Randomization-Tests` | Applied Stat · C4 (L4/6) |
-| **16** | Wk 4 · Fri | 48h | `p < 0.001, worthless effect: report both kinds of significance` | `Reporting-Effect-Size-Not-Just-Significance` | Applied Stat · C4 (L5/6) -> **67% of C4** |
-| **17** | Wk 4 · Sat | Public | `Is R worth learning in 2026? The honest data` | `Is-R-Worth-Learning-in-2026` | Public Treat #3 |
-| **18** | Wk 5 · Mon | 48h | `Maximum likelihood from the curve up (no scary calculus)` | `Maximum-Likelihood-from-the-Curve-Up` | Applied Stat · C2 (L2/7) (**READY `milestone_B`**) |
-| **19** | Wk 5 · Wed | 48h | `Your first Bayesian regression in R (without writing Stan)` | `Your-First-Bayesian-Regression` | Applied Stat · C11 (L3/8) |
-| **20** | Wk 5 · Fri | 48h | `20 stores, thin data: partial pooling beats averages` | `Partial-Pooling-and-the-Shrinkage-It-Buys` | Applied Stat · C11 (L4/8) |
-| **21** | Wk 6 · Mon | 48h | `When grouped data breaks ordinary regression (random slopes)` | `Random-Intercepts-and-Random-Slopes` | Applied Stat · C9 (L2/7) |
-| **22** | Wk 6 · Wed | 48h | `How much variation sits inside groups? Read the ICC` | `Reading-Variance-Components-and-the-ICC` | Applied Stat · C9 (L4/7) |
-| **23** | Wk 6 · Fri | 48h | `GEE vs mixed models: two different questions` | `GEE-or-Mixed-Model-Two-Different-Questions` | Applied Stat · C9 (L5/7) -> **57% of C9** |
-| **24** | Wk 6 · Sat | Public | `25 real finance problems, graded in your browser` | `R-for-Finance-Exercises` | Public Treat #4 |
-| **25** | Wk 7 · Mon | 48h | `Draw the causal assumptions your regression cannot test` | `Drawing-the-Assumptions-You-Cannot-Test` | Applied Stat · C13 (L2/8) |
-| **26** | Wk 7 · Wed | 48h | `Propensity scores and inverse probability weights in R` | `Propensity-Scores-and-Inverse-Probability-Weights` | Applied Stat · C13 (L3/8) |
-| **27** | Wk 7 · Fri | 48h | `Difference-in-differences and the one assumption that makes or breaks it` | `Difference-in-Differences-and-Its-One-Assumption` | Applied Stat · C13 (L5/8) -> **50% of C13** |
-| **28** | Wk 8 · Mon | 48h | `Kaplan-Meier curves when half your customers have not churned yet` | `Kaplan-Meier-Curves-and-the-Log-Rank-Test` | Applied Stat · C14 (L2/7) |
-| **29** | Wk 8 · Wed | 48h | `The Cox model and what a hazard ratio actually means` | `The-Cox-Model-and-What-a-Hazard-Ratio-Means` | Applied Stat · C14 (L3/7) |
-| **30** | Wk 8 · Fri | 48h | `Checking proportional hazards (and what to do when it fails)` | `Checking-Proportional-Hazards-and-What-to-Do-Instead` | Applied Stat · C14 (L4/7) -> **57% of C14** |
-| **31** | Wk 8 · Sat | Public | `A clinical-style group comparison, end to end in R` | `Clinical-Comparison-Capstone-in-R` | Public Treat #5 |
+| Send | Cadence | Window | Existing Email Subject Line (Retained) | MLPlus / Existing Copy Source | Flagship Lesson Slug | Track & Course (Pos) |
+|---:|---|---|---|---|---|---|
+| **11** | Wk 3 · Mon | 48h | `ACF and PACF: how to read the plots for ARIMA orders` | MLPlus `seq:10` | `Reading-the-ACF-and-PACF` | Forecaster · C6 (L3/7) |
+| **12** | Wk 3 · Wed | 48h | `ARIMA: what AR, I, and MA actually mean` | MLPlus `seq:4` | `Non-Seasonal-ARIMA-Models` | Forecaster · C6 (L4/7) |
+| **13** | Wk 3 · Fri | 48h | `auto.arima: how it works and when to override it` | MLPlus `seq:46` | `Automatic-and-Manual-ARIMA-Selection` | Forecaster · C6 (L7/7) -> **57% of ARIMA** |
+| **14** | Wk 4 · Mon | 48h | `Mann-Whitney U test: when and how to run it` | MLPlus `seq:20` | `Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis` | Applied Stat · C4 (L3/6) |
+| **15** | Wk 4 · Wed | 48h | `Permutation tests: exact p-values without formulas` | MLPlus `seq:31` | `Permutation-and-Randomization-Tests` | Applied Stat · C4 (L4/6) |
+| **16** | Wk 4 · Fri | 48h | `Statistical vs practical significance: report both` | MLPlus `seq:40` | `Reporting-Effect-Size-Not-Just-Significance` | Applied Stat · C4 (L5/6) -> **67% of C4** |
+| **17** | Wk 4 · Sat | Public | `Is R worth learning in 2026? The honest answer` | Existing `seq:21` | `Is-R-Worth-Learning-in-2026` | Public Treat #3 |
+| **18** | Wk 5 · Mon | 48h | `Maximum likelihood estimation, from the curve up` | New (matches existing tone) | `Maximum-Likelihood-from-the-Curve-Up` | Applied Stat · C2 (L2/7) (**READY `milestone_B`**) |
+| **19** | Wk 5 · Wed | 48h | `brms: Bayesian regression without writing Stan` | MLPlus `seq:51` | `Your-First-Bayesian-Regression` | Applied Stat · C11 (L3/8) |
+| **20** | Wk 5 · Fri | 48h | `Bayesian hierarchical models, explained` | MLPlus `seq:53` | `Partial-Pooling-and-the-Shrinkage-It-Buys` | Applied Stat · C11 (L4/8) |
+| **21** | Wk 6 · Mon | 48h | `Random intercepts and slopes with lme4` | Existing `seq:66` | `Random-Intercepts-and-Random-Slopes` | Applied Stat · C9 (L2/7) |
+| **22** | Wk 6 · Wed | 48h | `Variance components and the ICC, explained` | New (matches existing tone) | `Reading-Variance-Components-and-the-ICC` | Applied Stat · C9 (L4/7) |
+| **23** | Wk 6 · Fri | 48h | `GEE vs mixed models: how to choose` | Existing `seq:74` | `GEE-or-Mixed-Model-Two-Different-Questions` | Applied Stat · C9 (L5/7) -> **57% of C9** |
+| **24** | Wk 6 · Sat | Public | `R for finance: 25 real practice problems` | Existing `seq:29` | `R-for-Finance-Exercises` | Public Treat #4 |
+| **25** | Wk 7 · Mon | 48h | `Causal diagrams (DAGs): draw the assumptions you cannot test` | New (matches existing tone) | `Drawing-the-Assumptions-You-Cannot-Test` | Applied Stat · C13 (L2/8) |
+| **26** | Wk 7 · Wed | 48h | `Propensity scores and inverse probability weights in R` | New (matches existing tone) | `Propensity-Scores-and-Inverse-Probability-Weights` | Applied Stat · C13 (L3/8) |
+| **27** | Wk 7 · Fri | 48h | `Difference-in-differences and its one key assumption` | New (matches existing tone) | `Difference-in-Differences-and-Its-One-Assumption` | Applied Stat · C13 (L5/8) -> **50% of C13** |
+| **28** | Wk 8 · Mon | 48h | `Kaplan-Meier curves and the log-rank test in R` | Existing `seq:42` | `Kaplan-Meier-Curves-and-the-Log-Rank-Test` | Applied Stat · C14 (L2/7) |
+| **29** | Wk 8 · Wed | 48h | `The Cox model: what a hazard ratio actually means` | New (matches existing tone) | `The-Cox-Model-and-What-a-Hazard-Ratio-Means` | Applied Stat · C14 (L3/7) |
+| **30** | Wk 8 · Fri | 48h | `Checking proportional hazards (and what to do when it fails)` | New (matches existing tone) | `Checking-Proportional-Hazards-and-What-to-Do-Instead` | Applied Stat · C14 (L4/7) -> **57% of C14** |
+| **31** | Wk 8 · Sat | Public | `A clinical-style group comparison, end to end` | Existing `seq:69` | `Clinical-Comparison-Capstone-in-R` | Public Treat #5 |
 
 *(After Send 31, still-engaged free subscribers automatically taper to **1x/week Tuesday morning** spotlights drawing from the remaining 540+ built flagship lessons.)*
+
+### Section 4B: Upgraded Weeks 1 to 2 Email Copy (Existing Subjects + MLPlus Preheaders & Body Upgrades Adapted for R)
+
+#### Send 1 (Day 1 · Always Open · MLPlus `seq:2` upgrade)
+- **Subject:** `What p-values mean (and what they never meant)`
+- **Preheader:** `The most misunderstood number in statistics, finally straight.`
+```text
+Hi {first_name},
+
+Welcome to the daily lessons. For your first week you get one short interactive R lesson each weekday (and Mon/Wed/Fri after that), covering techniques seasoned statisticians and data scientists rely on every day.
+
+This first lesson stays open for you forever. Starting with lesson two, each lesson stays open for 48 hours, and finishing it keeps it unlocked on your account permanently.
+
+We begin with a number you already use, and probably read wrong.
+
+Let's say you test a new checkout page on your website. Sales go up a little, and the test says p = 0.03. Does that mean there is a 3% chance the improvement was a fluke?
+
+It does not.
+
+And most people who use p-values every day read them exactly that wrong way. The real meaning is subtler: if the new page changed nothing at all, results this good would show up only 3% of the time by luck.
+
+Little mind bending right? I know.
+
+Today you will see through the matrix, I mean, you will truly grasp the intuition and never misread a p-value again.
+
+[See what p-values actually mean -> {url}]
+
+Open forever for you. About 15 minutes, running R right in your browser.
+
+Akshay
+
+P.S. Hit reply with one word: are you using R for work, research, or a career move? I read every reply.
+```
+
+#### Send 2 (Day 2 · 48h Window · MLPlus `seq:1` upgrade)
+- **Subject:** `How statistical inference works, no formulas yet`
+- **Preheader:** `A friend claims she can taste the difference. Nine out of ten. Believe her?`
+```text
+Hi {first_name},
+
+Today, a step back to the idea underneath every test in this series. Start with a simple bet. A friend claims she can tell Coke from Pepsi by taste. You pour ten cups, she gets nine right. Is she skilled, or just lucky?
+
+Whatever reasoning you just gave about that, you already did statistical inference. Every test you will ever run, t-tests, ANOVA, all of them, is that same idea made more structured: how surprising would this result be if it were just luck?
+
+Today's lesson builds that idea up properly, with zero formulas and a few lines of R you run right in the page. Once it clicks, the tests you have already met make even more sense.
+
+[Start the lesson -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever. About 15 minutes.
+
+Akshay
+```
+
+#### Send 3 (Day 3 · 48h Window · MLPlus `seq:3` upgrade)
+- **Subject:** `Confidence intervals: what they really mean`
+- **Preheader:** `What that 95% actually promises, shown with delivery times.`
+```text
+Hi {first_name},
+
+Imagine your pizza place says this: "we are 95% confident the average delivery takes between 23 and 29 minutes."
+
+Sounds precise. But what is the 95% actually promising?
+
+That 95% of pizzas arrive in that window? Or that there is a 95% chance the true average is in there?
+
+Strangely, neither of those is exactly right. And almost everyone who uses confidence intervals has quietly avoided asking.
+
+Today you will build intervals yourself in R from repeated samples of delivery times and watch which intervals catch the true average and which miss. After that, you can explain the 95% to anyone. It happens to be a favorite interview question too. Don't miss this.
+
+[Understand confidence intervals -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever.
+
+Akshay
+```
+
+#### Send 4 (Day 4 · 48h Window · MLPlus `seq:44` upgrade)
+- **Subject:** `Which distribution when: a field guide`
+- **Preheader:** `Poisson, binomial, exponential, normal: the one question that identifies each.`
+```text
+Hi {first_name},
+
+Counting customer arrivals per hour? Counting how many of ten trials succeed? Measuring how long until the next machine failure? Each of those questions has a distribution built for it, and picking the right one is half the modeling work.
+
+Today's lesson puts the two count distributions side by side: binomial for successes out of a fixed number of tries, and Poisson for events arriving in a fixed window with no ceiling. You will see the everyday situation each was made for, simulate both in R, and learn the one question that separates them immediately.
+
+By the end, "which count distribution is this?" becomes a quick check instead of a guess. It is also a quiet favorite in interviews.
+
+[Match the distribution to the situation -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever. About 15 minutes.
+
+Akshay
+```
+
+#### Send 5 (Day 5 · 48h Window · Existing `seq:55` upgraded for 48h)
+- **Subject:** `The Central Limit Theorem: watch it work in a simulation`
+- **Preheader:** `Skewed data in, bell curve out. Watch the theorem behind every t-test work.`
+```text
+Hi {first_name},
+
+Today, one of my favorite things in all of statistics.
+
+Here is the claim, and it sounds too good to be true. Take almost any data, however skewed or lumpy: incomes, delivery times, dice rolls. Draw samples from it and compute the average of each sample. Those averages will pile up into a bell curve, even though the data itself looks nothing like one. This is the Central Limit Theorem, and it is the reason t-tests and confidence intervals keep working on data that is not normal.
+
+Reading that claim is one thing. Watching it happen in front of you is another. Right?
+
+Today you will simulate it in R. You will start from a wildly skewed distribution, take averages, and watch the bell curve assemble itself. After this, a whole family of methods stops feeling like magic and starts making sense.
+
+[Watch the bell curve appear -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever. About 15 minutes.
+
+Akshay
+```
+
+#### Send 7 (Wk 2 · Mon · 48h Window · MLPlus `seq:22` upgrade)
+- **Subject:** `Linear regression assumptions: the 5 checks`
+- **Preheader:** `Five promises your regression makes behind your back.`
+```text
+Hi {first_name},
+
+If you have fitted a few regressions before, it's time to learn or revise the diagnostic steps that go with them.
+
+Did you know every regression makes five quiet promises about your data?
+
+Things like: the relationship is actually a straight line, the errors do not grow with the prediction, no single point runs the show. When the promises hold, your conclusions are solid.
+
+When one breaks, your p-values can become invalid while the output looks perfectly normal.
+
+These five checks take minutes. Today you will run all of them in R on a real model and learn exactly what to do when one fails.
+
+[Check your regression -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever.
+
+Akshay
+```
+
+#### Send 8 (Wk 2 · Wed · 48h Window · MLPlus `seq:11` upgrade)
+- **Subject:** `Multicollinearity: why your coefficients look wrong, and the fix`
+- **Preheader:** `Square footage and room count tell the same story. Your model can't split the credit.`
+```text
+Hi {first_name},
+
+Today, we have a small horror story from regression.
+
+You are predicting house prices from square footage and number of rooms. Both obviously matter. But big houses have many rooms, so the two predictors move together, and the model cannot tell which one deserves the credit.
+
+The result: coefficients flip signs, a variable you know matters looks useless, yet nothing is technically broken.
+
+That is multicollinearity.
+
+Detecting it takes one line (the VIF), and today you will learn that line in R, what it does and does not ruin, and the fixes that do not throw away good variables.
+
+[Diagnose it -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever.
+
+Akshay
+```
+
+#### Send 9 (Wk 2 · Fri · 48h Window · MLPlus `seq:27` upgrade)
+- **Subject:** `Cook's distance: find the points that change your model`
+- **Preheader:** `If deleting one customer changes your conclusions, you should know their name.`
+```text
+Hi {first_name},
+
+A question worth asking of any model you care about: if I deleted one row of my data, would my conclusions change?
+
+Say one corporate client places orders fifty times bigger than everyone else. Your "revenue grows with customer age" trend might exist only because of them. For most rows deletion changes nothing, but rows like that one are quietly steering the whole model, and you want their names.
+
+Cook's distance finds them. Today you will compute it in R, read the plots, and learn what to actually do with an influential point, because quietly deleting it is usually the wrong move.
+
+[Find your influential points -> {url}]
+
+Open for 48 hours. Finish it to keep it unlocked forever.
+
+Akshay
+```
+
+*(For Sends 11 to 31, port the corresponding preheader & body from the `MLPlus / Existing Copy Source` column in the table above, adapting `Python -> R` and `Open for 3 days -> Open for 48 hours. Finish it to keep it unlocked forever.`)*
 
 ### Wave 1B: Immediate "Binge Follow-On" Rewrites
 Rewrite immediately after Sends 1 to 9 so every Week 1 to 2 upgrader clicking **Unlock next lesson** hits 100% `milestone_B` lessons all the way to their first Course Certificate:
@@ -528,6 +711,6 @@ Once the frontend preview on `feat/daily-flagship-funnel` is approved, hand Clau
    - Unify sender across all lifecycle, conversion, price-alert, and cart-recovery emails under **`Akshay`** (`email-templates.ts`).
    - Add all **7 daily-funnel triggers** (Section 5) + **3 new sitewide triggers** (`pricing-browse`, `track-expansion`, `free-track-grad` from Section 5B) + **upgraded existing triggers** (3-touch `cartrecovery.ts` + upgraded `wall`, `cap`, `pass-27/30` from Section 5C; retire `closed-shelf`).
    - Enforce global conversion cooldown: **max 1 conversion email per subscriber every 5 days** (excluding pure-helper `daily-mid-rescue` and transactional checkout recovery `cart-recovery-1..3`), **immediate Pro suppression** on upgrade (except `track-expansion` for Single-Track members), and **5-unopened `quiet-probe` sunset**.
-   - Switch daily cadence in `email-brain.ts` to the locked **8-Week Core Series (31 emails: Wk 1 Daily Mon-Fri + Sat treat -> Wks 2 to 8 Mon/Wed/Fri 48h + bi-weekly Sat treats) -> Week 9+ 1x/week Tuesday evergreen taper**, pointing new sends to the flagship slugs in Section 4 while keeping legacy `*-Mini-*` links working for existing subscribers.
+   - Switch daily cadence in `email-brain.ts` to the locked **8-Week Core Series (31 emails: Wk 1 Daily Mon-Fri + Sat treat -> Wks 2 to 8 Mon/Wed/Fri 48h + bi-weekly Sat treats) -> Week 9+ 1x/week Tuesday evergreen taper**, pointing new sends to the flagship slugs in Section 4 while keeping legacy `*-Mini-*` links working for existing subscribers. Retain existing `nurture-emails.json` subject lines and apply the MLPlus preheader + body upgrades from Section 4B (and `D:\14_MLPlus_cf\mlplus-site\functions\_data\nurture-emails.json` for Sends 11 to 31, adapting Python -> R and 3 days -> 48 hours / Day 1 open forever).
 4. **Asset Sweep on Merge of `feat/daily-flagship-funnel`:**
    - Re-minify & restamp `lesson-mode.min.js?h=...` and `lesson-mode.min.css?h=...` across all 620 built lesson pages on merge to `master` (same proven sweep pattern used on previous merges).
