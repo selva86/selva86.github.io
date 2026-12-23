@@ -32,9 +32,17 @@ export const DAY = 86400;
 
 export type State = "customer" | "hot" | "engaged" | "cooling" | "dormant" | "lost" | "new";
 
+/* Owner-facing, not customer-facing: these names reach the detail line on an
+   outreach candidate in /admin, never an email. Renamed and extended on
+   2026-12-23 anyway, because a panel that calls a track by a name the pricing
+   page stopped using is a panel the reader has to translate.
+   product-ds was simply absent, so a Product Data Scientist wall hit produced
+   "reached another track" instead of naming it. That was invisible while the
+   track could not be bought; it is not any more. */
 const TRACK_NAMES: Record<string, string> = {
   foundations: "New to R", analyst: "Data Analyst", ds: "Data Scientist", ts: "Forecaster",
-  researcher: "Researcher", developer: "R Developer", mleng: "ML Engineer",
+  researcher: "Applied Statistician", developer: "R Developer", mleng: "ML Engineer",
+  "product-ds": "Product Data Scientist",
 };
 const PRO_LESSON_TRACK = proLessonsJson as Record<string, string>;
 
