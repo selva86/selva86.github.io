@@ -1,303 +1,568 @@
 ---
 title: "Survival and Event History Analysis Lesson 4: Testing Proportional Hazards Assumptions"
-catalog_blurb: "How to test whether one hazard ratio holds throughout a trial's follow-up."
-description: "A 40-patient drug trial's pooled hazard ratio of 0.598 hides an early effect and a late one that cancel out, caught by Schoenfeld residuals and cox.zph()."
-keywords: "proportional hazards, Schoenfeld residuals, cox.zph, hazard ratio, survival analysis, Cox model, time-varying effect, R"
+description: "Diagnose changing hazard ratios with survival curves, Schoenfeld residuals, and cox.zph(), then repair Cox models using strata() and survSplit()."
+catalog_blurb: "Diagnose changing hazard ratios and fix violated Cox assumptions."
 post_type: "LESSON"
 curriculum_id: "4.140.4"
-webr: true
-mathjax: true
-lesson_access: "pro"
 course_id: "res-survival"
 course_title: "Survival and Event History Analysis"
 course_lesson: "4"
 course_total: "7"
 course_landing: "Survival-and-Event-History-Analysis-Course.html"
-course_next: "Covariates-That-Change-During-Follow-Up"
 course_prev: "The-Cox-Model-and-What-a-Hazard-Ratio-Means"
+course_next: "Covariates-That-Change-During-Follow-Up"
+lesson_access: "pro"
+webr: true
+mathjax: false
+target_minutes: "13"
 ---
 
 === step === cover
 ## Testing Proportional Hazards Assumptions
 
-Today let's understand what the Cox model's proportional-hazards promise claims, and what to do when a trial breaks that promise.
+<img src="www/lesson-scenes/Checking-Proportional-Hazards-and-What-to-Do-Instead.svg" alt="Commercial solar panel, microinverter with cooling fins, thermal paste syringe, and crossing trend dial" class="lesson-scene-img">
 
-The chart below does not show our trial yet. It shows a generic baseline survival curve, plus a second curve that you can pull with the hazard ratio toggle above the chart.
+You work on the warranty engineering team for a commercial solar-panel manufacturer. Over 36 months, your team tracks 180 rooftop microinverters split evenly between mild and arid climate zones, comparing a new silicone thermal paste against the standard formula across 90 units each.
 
-::widget hazard-ratio {}
+When the team fits a standard Cox model adjusting for climate zone, the report looks boringly reassuring. The new paste has a hazard ratio of **1.00** (p = 0.99), median lifetimes are almost identical (16.7 vs. 16.9 months), and management wants to roll out the cheaper silicone paste fleet-wide.
 
-Toggle the hazard ratio and watch the second curve move. It stays on the same side of the baseline from month zero to the end of follow-up. Proportional hazards makes that geometric promise: one hazard ratio scales the whole curve the same way at every month, so the two curves never cross.
+Field technicians tell a completely different story. Silicone units barely fail at all during Year 1, then fail in expensive waves during Years 2 and 3 after the paste dries out. How can a single hazard ratio hide opposite early and late effects, how do you test whether that ratio stays constant, and how do you repair the Cox model in R?
 
-Now take a clinic that runs a 36-month trial on 40 patients with a chronic condition. Twenty get standard care and twenty get a new drug. The clinic follows every patient until the condition returns or the trial ends, whichever comes first.
-
-Early in the trial, the new drug looked like a clear win. But by month 36, that early advantage looked like it had faded. Can one hazard ratio honestly describe a drug whose effect changes like that? If it cannot, what should you report instead?
-
-You will use the numbers from this trial to test whether a real drug keeps the never-crossing promise in the chart above.
+- Diagnose proportional-hazards violations visually and formally with `cox.zph()`, explaining why a pooled hazard ratio cancels out opposite effects.
+- Fix a violating nuisance covariate with `strata()` and estimate separate early and late hazard ratios for a changing main effect with `survSplit()`.
 
 === step === concept
-## What the proportional-hazards assumption actually claims
+## Split the Timeline Before Fitting One Number
 
-You can write the proportional-hazards promise as one equation.
+Before touching any diagnostic test, look directly at the warranty logs split into two windows: Year 1 (months 0 to 12) and Years 2 to 3 (months 12 to 36). **Inverter-months** adds up the total operating months accumulated across the inverters in that group and window.
 
-\[ \frac{h_{\text{drug}}(t)}{h_{\text{standard}}(t)} = HR \quad \text{for every value of } t \]
+| Follow-up window | Paste formula | Failed / at risk | Inverter-months | Rate per 100 inverter-months |
+|---|---|---:|---:|---:|
+| Months 0 to 12 | Standard | 34 / 90 | 860.7 | 4.0 |
+| Months 0 to 12 | Silicone | 14 / 90 | 990.2 | 1.4 |
+| Months 12 to 36 | Standard | 28 / 56 | 685.9 | 4.1 |
+| Months 12 to 36 | Silicone | 56 / 76 | 715.9 | 7.8 |
 
-\(h_{\text{drug}}(t)\) and \(h_{\text{standard}}(t)\) are each arm's hazard at month \(t\): the instantaneous risk that the condition returns at that month, among patients who have reached that month without the condition returning. The words "for every value of t" matter most. The ratio has to be the same number whether \(t\) is month 2 or month 30. You cannot average the ratio once over the whole trial and call it a day.
+In Year 1, silicone units fail at roughly **one-third** the rate of standard units (1.4 vs. 4.0 per 100 inverter-months). With no units censored before month 12, 56 standard and 76 silicone units enter Year 2, where the story flips: silicone fails at nearly **double** the standard rate (7.8 vs. 4.1).
 
-HR is not a separate guess. It comes straight out of the coefficient that the Cox model fits.
-
-\[ HR = e^{\beta} \]
-
-where \(\beta\) is the coefficient `coxph()` estimates for the arm variable. A constant ratio draws a pair of curves that never cross. Pick any one hazard ratio, and the two curves keep the same relationship at every month. They can only do that if the ratio never changes.
+When a product cuts failure risk early and doubles it late, forcing both windows into one average drags the hazard ratio right back toward 1.0.
 
 === step === concept
-## The trial, and the one hazard ratio it returns
+## Build the Pilot Data and Fit the Pooled Model
 
-Let's build the trial from the recorded follow-up times and fit one Cox model across both arms at once.
+Now let's build that 180-unit warranty dataset in R and reproduce the misleading pooled Cox model from the report.
+
+The setup lines up through `inv <- data.frame(...)` recreate it with `library(survival)` and pure base R. Skim that simulation loop and focus on the last two lines, which fit and print the single pooled Cox model.
+
+Inside the loop, `12 + rexp(1, h2)` adds extra survival time after month 12 for units still running, and `as.integer(...)` turns the `TRUE`/`FALSE` failure flag into `1` or `0`.
 
 ```r
-# Build the trial from the recorded follow-up times and fit one Cox model across both arms
+# Simulate 180 rooftop microinverters and fit the pooled Cox model
 library(survival)
-
-std_time   <- c(12.6, 2.3, 0.8, 1.6, 15.1, 4.5, 3.6, 11.3, 5.1, 36.0,
-                 34.0, 13.1, 3.8, 4.9, 36.0, 3.9, 1.3, 22.6, 26.2, 17.1)
-std_status <- c(1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1)
-drug_time   <- c(12.4, 6.1, 22.4, 36.0, 24.2, 29.2, 3.3, 32.0, 36.0, 22.8,
-                  33.6, 5.0, 27.5, 20.9, 12.5, 33.7, 14.1, 25.5, 25.2, 17.2)
-drug_status <- c(1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
-
-trial <- data.frame(
-  time   = c(std_time, drug_time),
-  status = c(std_status, drug_status),
-  arm    = factor(rep(c("standard", "drug"), each = 20), levels = c("standard", "drug"))
-)
-
-fit <- coxph(Surv(time, status) ~ arm, data = trial)
-summary(fit)
-#>
-#> Call:
-#> coxph(formula = Surv(time, status) ~ arm, data = trial)
-#>
-#>   n= 40, number of events= 36
-#>
-#>            coef exp(coef) se(coef)      z Pr(>|z|)
-#> armdrug -0.5150    0.5975   0.3377 -1.525    0.127
-#>
-#>         exp(coef) exp(-coef) lower .95 upper .95
-#> armdrug    0.5975      1.674    0.3083     1.158
-#>
-#> Concordance= 0.616  (se = 0.043 )
-#> Likelihood ratio test= 2.3  on 1 df,   p=0.1
-#> Wald test            = 2.33  on 1 df,   p=0.1
-#> Score (logrank) test = 2.37  on 1 df,   p=0.1
+set.seed(87)
+paste <- factor(rep(c("standard", "silicone"), each = 90), levels = c("standard", "silicone"))
+climate <- factor(rep(c("mild", "arid"), times = 90), levels = c("mild", "arid"))
+months <- numeric(180); failed <- integer(180)
+for (i in 1:180) {
+  h1 <- (if (climate[i] == "arid") 0.060 else 0.012) * (if (paste[i] == "silicone") 0.35 else 1)
+  h2 <- (if (climate[i] == "arid") 0.015 else 0.042) * (if (paste[i] == "silicone") 2.25 else 1)
+  t1 <- rexp(1, h1); t_ev <- if (t1 <= 12) t1 else 12 + rexp(1, h2); t_cens <- runif(1, 26, 36)
+  months[i] <- if (t_ev <= t_cens) pmax(0.1, round(t_ev, 1)) else round(t_cens, 1)
+  failed[i] <- as.integer(t_ev <= t_cens)
+}
+inv <- data.frame(id = 1:180, paste, climate, months, failed)
+fit_pool <- coxph(Surv(months, failed) ~ paste + climate, data = inv)
+print(round(summary(fit_pool)$coefficients, 3))
+#>                 coef exp(coef) se(coef)      z Pr(>|z|)
+#> pastesilicone -0.002     0.998    0.176 -0.009    0.993
+#> climatearid    0.276     1.317    0.177  1.561    0.118
 ```
 
-`status` is 1 when the condition returned and 0 when the patient was still return-free at last contact, so `time` and `status` together are exactly what `Surv()` needs. Out of 40 patients, 36 eventually had the condition return and 4 were still return-free when the trial ended.
+Look at the `pastesilicone` row: `exp(coef) = 0.998` with `p = 0.993`. On paper, the two pastes look indistinguishable, even though Year 1 and Years 2 to 3 move in opposite directions.
 
-Read the coefficient row first. The coefficient is -0.515, so `HR = exp(-0.515) = 0.598`. A hazard ratio below 1 means the drug lowers the hazard: across the whole trial, a drug patient's risk of the condition returning at any given month is 0.598 times a standard-care patient's risk at that same month. The 95% interval runs from 0.308 to 1.158. That interval crosses 1, so this pooled hazard ratio is not even significant, p = 0.127.
-
-Concordance is a different number answering a different question. It is the share of patient pairs that the model ranks in the right order, counting pairs where you know whose condition returned first. Concordance runs from 0.5 (no better than a coin flip) to 1 (perfect ranking). Here it is 0.616, better than chance but far from perfect. That figure tells you about ranking. It does not tell you whether 0.598 is one honest number for the whole 36 months.
-
-=== step === concept
-## Schoenfeld residuals: comparing each death to its risk set, by hand
-
-You compute a Schoenfeld residual only at the moment an event happens, so not every patient gets one. The residual compares the arm of the patient who had the event with the average arm value that the fitted hazard ratio expects among everyone still being followed at that exact moment.
-
-Take the first event, at month 0.8. At that instant all 40 patients are still being followed: nobody has had the condition return yet, and nobody has been censored. Twenty are on standard care, arm value 0, and twenty are on the drug, arm value 1.
-
-If the hazard ratio of 0.598 holds at month 0.8, each drug patient in that risk set carries 0.598 times the hazard of a standard-care patient. So a plain fifty-fifty average does not give you the expected arm value. You weight the average by hazard: each standard patient counts once and each drug patient counts 0.598 times, because a hazard ratio below 1 means a drug patient is less likely to be the one whose condition returns right now.
-
-To get that weighted average, multiply the number of drug patients at risk by HR, then divide by the whole risk set weighted the same way.
-
-\[ \text{weighted mean} = \frac{n_{\text{drug}} \cdot HR}{n_{\text{std}} + n_{\text{drug}} \cdot HR} \]
-
-With 20 standard and 20 drug patients still at risk at month 0.8, and HR = 0.598, the weighted mean is \(20 \times 0.598 / (20 + 20 \times 0.598) = 0.374\). The patient whose condition returned at month 0.8 was on standard care, arm value 0. So the Schoenfeld residual at that event is 0 minus 0.374, which is -0.374.
-
-The code below repeats this hand calculation for six more events and checks all seven against R's `residuals()`.
-
-```r
-# Compute a Schoenfeld residual by hand for seven events, and check it against R's own residuals()
-HR <- exp(coef(fit))
-
-event_times <- c(0.8, 3.3, 6.1, 12.6, 17.2, 25.5, 33.7)
-sch <- residuals(fit, type = "schoenfeld")
-
-n_std  <- sapply(event_times, function(t) sum(trial$arm == "standard" & trial$time >= t))
-n_drug <- sapply(event_times, function(t) sum(trial$arm == "drug" & trial$time >= t))
-weighted_mean <- n_drug * HR / (n_std + n_drug * HR)
-x_i <- sapply(event_times, function(t) as.numeric(trial$arm[trial$time == t & trial$status == 1][1] == "drug"))
-by_hand <- x_i - weighted_mean
-
-schoenfeld_table <- data.frame(
-  time           = event_times,
-  n_std_at_risk  = n_std,
-  n_drug_at_risk = n_drug,
-  weighted_mean  = round(weighted_mean, 3),
-  residual_hand  = round(by_hand, 3),
-  residual_R     = round(unname(sch[as.character(event_times)]), 3)
-)
-print(schoenfeld_table, row.names = FALSE)
-#>  time n_std_at_risk n_drug_at_risk weighted_mean residual_hand residual_R
-#>   0.8            20             20         0.374        -0.374     -0.374
-#>   3.3            16             20         0.428         0.572      0.572
-#>   6.1            10             18         0.518         0.482      0.482
-#>  12.6             9             15         0.499        -0.499     -0.499
-#>  17.2             5             14         0.626         0.374      0.374
-#>  25.5             4              8         0.544         0.456      0.456
-#>  33.7             3              3         0.374         0.626      0.626
-```
-
-The widget below shows that table twice, as a raw print beside a formatted version, and adds the arm of the patient who had each event.
-
-::widget styled-table {"cols": ["time","arm","n_std_at_risk","n_drug_at_risk","weighted_mean","residual"], "rows": [[0.8,"standard",20,20,0.374,-0.374],[3.3,"drug",16,20,0.428,0.572],[6.1,"drug",10,18,0.518,0.482],[12.6,"standard",9,15,0.499,-0.499],[17.2,"drug",5,14,0.626,0.374],[25.5,"drug",4,8,0.544,0.456],[33.7,"drug",3,3,0.374,0.626]], "formats": {}, "title": "Each event compared with its risk set", "note": "weighted_mean uses the risk set sizes and the fitted hazard ratio, 0.598."}
-
-Notice the risk set shrinking as the months go by: 20 and 20 at month 0.8, down to 3 and 3 by month 33.7, since every earlier event and every censoring removes one more patient from the pool. The hand-built residual matches `residuals()` to three decimal places at all seven events. A single residual only says whether one event matched or beat what a constant hazard ratio of 0.598 would expect. Next you will test a separate question: do all 36 residuals, taken together, drift with time?
-
-=== step === concept
-## Testing the whole trial at once: cox.zph() and its plot
-
-`cox.zph()` takes all 36 Schoenfeld residuals from the trial and rescales each one by how much uncertainty the fitted hazard ratio carried at that moment. It then tests whether the rescaled residuals trend with time instead of scattering flat around zero.
-
-```r
-# Test whether the Schoenfeld residuals drift with time instead of scattering flat
-cox.zph(fit)
-#>        chisq df      p
-#> arm     6.78  1 0.0092
-#> GLOBAL  6.78  1 0.0092
-```
-
-A chi-square of 6.78 on 1 degree of freedom gives p = 0.0092. If proportional hazards held, chance alone would produce a trend this strong in only about 9 trials out of 1,000. That p-value is small enough to say the hazard ratio does not hold steady across the 36 months.
-
-Now draw the same test as a picture: plot each of the 36 rescaled residuals against the month its event happened, with a smooth line fit through them.
-
-```r
-# Plot the scaled Schoenfeld residuals against time, with a smooth trend line through them
-plot(cox.zph(fit))
-```
-
-A flat, roughly horizontal line through these points would say the hazard ratio implied by the data stays the same number throughout follow-up. Here the fitted line climbs as the months go by, low on the left and higher on the right. That climb is the drift the chi-square test caught, drawn out in full.
-
-=== step === concept
-## Splitting the follow-up: two hazard ratios instead of one
-
-If the hazard ratio is drifting, stop asking for one number and compute two instead: one for early follow-up and one for late.
-
-```r
-# Split follow-up at month 12 and fit a separate Cox model to each half
-d_split <- survSplit(Surv(time, status) ~ ., data = trial, cut = 12, episode = "period")
-d_split$period <- factor(d_split$period, levels = c(1, 2), labels = c("early", "late"))
-
-fit_early <- coxph(Surv(tstart, time, status) ~ arm, data = d_split[d_split$period == "early", ])
-fit_late  <- coxph(Surv(tstart, time, status) ~ arm, data = d_split[d_split$period == "late", ])
-
-round(summary(fit_early)$coefficients, 4)
-round(summary(fit_late)$coefficients, 4)
-round(c(pooled = unname(exp(coef(fit))), early = unname(exp(coef(fit_early))), late = unname(exp(coef(fit_late)))), 3)
-#>           coef exp(coef) se(coef)       z Pr(>|z|)
-#> armdrug -1.6132    0.1992   0.6533 -2.4694   0.0135
-#>
-#>          coef exp(coef) se(coef)      z Pr(>|z|)
-#> armdrug 0.1309    1.1398   0.4638 0.2822   0.7778
-#>
-#> pooled  early   late
-#>  0.598  0.199  1.140
-```
-
-`survSplit()` cuts every patient's follow-up at month 12, so a patient who had the condition return at month 20 now contributes one row for months 0 to 12 (still return-free) and a second row for months 12 to 20 (the event). Fit a separate Cox model on each period and you get two different answers. In the first 12 months the drug's hazard ratio is 0.199, p = 0.0135: a strong, real effect. From month 12 onward the hazard ratio is 1.140, p = 0.778: no effect, and if anything, the drug patients are doing slightly worse.
-
-The pooled hazard ratio of 0.598 is correct arithmetic, not a typo. But 0.598 averages a real early effect with a late period of no effect, so it honestly describes neither period. `cox.zph()` already flagged that drift, and you can now see it as two concrete, opposite-looking hazard ratios instead of one trend line.
-
-=== step === widget
-## The same drift, across many simulated trials
-
-The split in this one trial could be a fluke of which 40 patients happened to enroll. The widget below checks for that by running the same kind of drift on simulated data, not on the numbers from this trial.
-
-In its proportional-hazards setting, the early hazard ratio stays at 0.50. As you move the severity dial, the late hazard ratio rises from 0.50 to 1.00, and the widget reruns 600 simulated trials at every setting.
-
-::widget assumption-dial {"assumption": "proportional-hazards"}
-
-The early hazard ratio of 0.199 and late hazard ratio of 1.140 from this trial sit close to the severe end of the dial. Drag the dial there and two things happen together. The 95% interval quoted for the early-period effect contains the true value far less often than the 95% it promises, while the concordance of the model barely moves. A Cox model can keep ranking patients just as well while the one number it reports for an effect is badly wrong for one period of the follow-up.
-
-=== step === concept
-## Three responses to the violation, and what each one gives up
-
-Once `cox.zph()` says one hazard ratio will not do, you have three honest ways to respond. Compare them side by side.
-
-```r
-# Try two honest responses: let the baseline hazard differ by period, then add an explicit arm-by-period interaction
-fit_strat <- coxph(Surv(tstart, time, status) ~ arm + strata(period), data = d_split)
-fit_int   <- coxph(Surv(tstart, time, status) ~ arm * period, data = d_split)
-
-round(summary(fit_strat)$coefficients, 3)
-round(summary(fit_strat)$concordance, 3)
-round(summary(fit_int)$coefficients, 4)
-#>           coef exp(coef) se(coef)      z Pr(>|z|)
-#> armdrug -0.515     0.598    0.338 -1.525    0.127
-#>     C se(C)
-#> 0.616 0.047
-#>
-#>                       coef exp(coef) se(coef)       z Pr(>|z|)
-#> armdrug            -1.6132    0.1992   0.6533 -2.4694   0.0135
-#> periodlate              NA        NA   0.0000      NA       NA
-#> armdrug:periodlate  1.7441    5.7207   0.8012  2.1769   0.0295
-```
-
-The first response, `strata(period)`, lets the baseline hazard differ between the early and late period while still asking for one arm coefficient. That fit returns -0.515, exactly the pooled coefficient from the first fit, and concordance stays at 0.616. Stratifying by period fixes nothing here because every risk set in this split data already sits entirely inside one period or the other. Letting only the baseline hazard move by period cannot change what a single arm coefficient, assumed constant, estimates.
-
-[NOTE]
-The output also lists `periodlate` as NA, and that is not an error. `coxph()` estimates an effect by comparing patients within the same risk set. At any single moment in this split data, every patient still being followed is in the early period or the late period together, never a mix. Period only labels the point in time, which is the same for everyone at that instant, so period never varies within a risk set and gives `coxph()` nothing to compare. For the same reason, stratifying by period left the arm coefficient untouched: the risk set a patient belongs to already absorbs the effect of period.
-
-The second response adds an explicit interaction, `arm * period`. The interaction term, `armdrug:periodlate`, comes out at 1.744, a hazard ratio of 5.72, with p = 0.0295. This term tests directly whether the arm effect changes between the two periods, and the result is significant. The price is a model with one more term to explain to a reader.
-
-The third response needs no new model: report the two period-specific hazard ratios from the split fits, 0.199 and 1.140, as two separate numbers instead of folding them into one. This response is the least elegant of the three on paper and the most honest on the page, because you never pretend that a single number described the whole 36 months.
+The `climatearid` row reports `exp(coef) = 1.317` (`HR = 1.32`, `p = 0.12`): arid rooftops average about 32% higher hazard over the full 36 months, with no strong evidence against equal overall risk here. Behind that single number, arid rooftops suffer sharp early thermal-shock failures, while mild rooftops wear out more gradually later.
 
 === step === quiz
-## Quick check: fit, residuals and the hazard ratio
+## Quick Check: Why the Pooled Ratio Misleads
 
-A colleague looks at this trial's concordance, 0.616, barely different from an ordinary Cox fit, and concludes the pooled hazard ratio of 0.598 is a fine single summary of the whole trial. Are they right?
+An analyst reads `exp(coef) = 0.998` (`p = 0.993`) from `fit_pool` and writes: "The new silicone paste performs identically to standard paste." What actually happened?
 
-::quiz {"correct": 2, "gate": true, "difficulty": "advanced"}
-- Yes, because if the hazard ratio were really drifting, the model's concordance would have dropped along with it. ::no Concordance measures whether the model ranks patients in the right order. The drug lowered risk for most of the trial, which is enough to rank most pairs correctly even while the size of that effect changes over time.
-- No. Concordance measures how well the model ranks patients by risk, which is a different question from whether one hazard ratio holds constant over the whole follow-up period. cox.zph() already returned p = 0.0092 for that second question, and splitting the follow-up confirmed it: an early hazard ratio of 0.199 against a late hazard ratio of 1.140, two different effects the pooled number of 0.598 averages away. ::ok Exactly. A model can rank patients well while still reporting one number for an effect that is two different numbers, early and late. cox.zph() is built to catch that gap.
-- Yes, because the pooled hazard ratio's own p-value, 0.127, is not significant, which already rules out a real drug effect. ::no A non-significant pooled hazard ratio only says that single averaged number is not distinguishable from 1. It says nothing about whether that single number is hiding two different, real effects.
-- No, but only because a Schoenfeld residual causes concern only when it turns out negative. ::no A hazard ratio that is constant over time and a model that ranks patients well are two different claims. cox.zph() tests the first directly, and its p-value here, 0.0092, says the hazard ratio is drifting. Splitting the follow-up at month 12 shows how: an early hazard ratio of 0.199 next to a late hazard ratio of 1.140. Concordance and a non-significant pooled p-value do not touch that question, and cox.zph() does not test the sign of a Schoenfeld residual either.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly. Strong early protection and strong late harm average out to nearly 1.0 when forced into one constant hazard ratio.", "no":"Compare silicone in Year 1 (1.4 per 100 inverter-months) vs. Years 2 to 3 (7.8): the failure rates are nowhere near equal across follow-up."}
+- Silicone and standard units failed at the same rate in every month.
+- Early protection in Year 1 and higher failure risk in Years 2 to 3 canceled each other out inside one pooled ratio.
+- A sample of 180 microinverters is always too small for a Cox model to detect a real difference.
+- Censoring removed all silicone failures after month 12.
+::hint Compare silicone's rate per 100 inverter-months in Year 1 (1.4) against Years 2 to 3 (7.8).
+
+=== step === concept
+## What Proportional Hazards Really Assumes
+
+A standard Cox model relies on one core assumption called **proportional hazards** (PH): the hazard ratio between two groups stays constant at every point in follow-up. If silicone cuts risk by two-thirds at month 3, the model insists it still cuts risk by two-thirds at month 30.
+
+<img src="www/lesson-diagrams/Checking-Proportional-Hazards-and-What-to-Do-Instead/ph-vs-crossing.svg" alt="Side-by-side survival curves: constant proportional hazards curves stay separated while solar-inverter Kaplan-Meier curves cross around months 16 to 19" class="lesson-diagram">
+
+On the left, proportional hazards holds: silicone stays smoothly ahead and the curves never cross. On the right, our actual pilot data breaks that rule: silicone leads 84% to 62% at month 12, crosses standard around months 16 to 19, and finishes behind at 18% vs. 31% by month 36.
+
+Visual crossing is a loud warning sign, though not proof by itself. Late in a study, when few units remain at risk, curves can wobble and touch by pure chance, so always pair the picture with a formal test.
+
+=== step === widget
+## Watch the Hazard Ratio Flip Over Follow-Up
+
+To see the constant-ratio assumption break directly, we split follow-up into five windows and estimated a separate hazard ratio for silicone versus standard inside each window.
+
+Because arid rooftops suffer sharp early failures while mild rooftops wear out later, these window ratios compare mild to mild and arid to arid separately so each zone gets its own baseline hazard (a climate-stratified fit we will verify in R right after the diagnostic).
+
+Toggle between **bar** and **line** below, then press Run to compare every window against the dashed `HR = 1` line (no difference). Notice how abruptly the values jump across that line right after month 12.
+
+::widget chart-plotter {"data":[{"x":"0-6","y":0.36},{"x":"6-12","y":0.3},{"x":"12-18","y":2.33},{"x":"18-24","y":2.12},{"x":"24-36","y":1.79}],"geoms":["bar","line"],"x":"months","y":"hazard_ratio","code":{"bar":"ggplot(df, aes(factor(months, levels = months), hazard_ratio)) +\n  geom_col(fill = \"#1f7a55\") +\n  geom_hline(yintercept = 1, linetype = \"dashed\") +\n  labs(x = \"Follow-up window (months)\", y = \"Hazard ratio (silicone vs standard)\")","line":"ggplot(df, aes(factor(months, levels = months), hazard_ratio, group = 1)) +\n  geom_line(color = \"#1f7a55\", linewidth = 1.1) +\n  geom_point(color = \"#1f7a55\", size = 3) +\n  geom_hline(yintercept = 1, linetype = \"dashed\") +\n  labs(x = \"Follow-up window (months)\", y = \"Hazard ratio (silicone vs standard)\")"}}
+
+=== step === quiz
+## Estimate the Year 1 Hazard Ratio
+
+In Year 1 (months 0 to 12), silicone failed at 1.4 per 100 inverter-months versus 4.0 for standard, and the two six-month windows just showed hazard ratios of 0.36 and 0.30.
+
+::slider-guess {"gate":true, "min":0.1, "max":2.5, "step":0.05, "start":1.0, "answer":0.33, "tol":0.1, "label":"Estimated Year 1 hazard ratio (silicone vs. standard)", "unit":"", "ok":"Right on target. The exact Year 1 hazard ratio (comparing mild to mild and arid to arid) is 0.33, matching 1.4 / 4.0 = 0.35 and sitting right between 0.30 and 0.36.", "no":"Look at the two Year 1 windows (0.36 and 0.30) and the raw ratio 1.4 / 4.0; the combined Year 1 value is much lower than 1.0."}
+::hint Divide silicone's Year 1 rate (1.4) by standard's Year 1 rate (4.0) to get a rough anchor.
+
+=== step === concept
+## How a Risk Set Weights Each Unit
+
+::prose-only concise concept step explaining risk-set weighting before the two worked arithmetic fractions on the next slide
+
+Instead of picking arbitrary time windows, we can check every failure one by one by comparing which paste actually failed against who was still running (the **risk set**). Code `paste` as `silicone = 1` and `standard = 0`.
+
+`fit_pool` forced one shared baseline hazard across mild and arid rooftops (`HR = 0.998`), mixing two climates with very different failure timelines. Comparing mild to mild and arid to arid with separate baseline hazards gives a previewed overall silicone HR of `1.075` (which we will compute directly in R after first testing `fit_pool`).
+
+Because `HR = 1.075` treats each running silicone unit as `1.075` times as likely to fail next as a standard unit, silicone gets weight `1.075` against `1.00` for standard inside the same climate zone.
+
+=== step === concept
+## Expected Share in Two Arid Risk Sets
+
+::prose-only two worked weighted-fraction calculations directly setting up the failure comparison table on the next slide
+
+Now plug that `1.075` silicone weight into two arid-zone failure times in Year 1:
+
+- **Month 8.6** (`57` arid units running: `34` silicone, `23` standard): weighting silicone by `1.075` nudges the expected silicone share from `34 / 57 = 0.60` up to `(34 * 1.075) / (34 * 1.075 + 23 * 1.00) = 0.614` (rounded to `0.61`).
+- **Month 8.8** (`56` arid units running: `33` silicone, `23` standard): after silicone unit 92 fails at month 8.6, the expected share becomes `(33 * 1.075) / (33 * 1.075 + 23 * 1.00) = 0.607` (also `0.61` rounded).
+
+=== step === concept
+## Two Failures: Actual Minus Expected
+
+Now compare the actual paste code (`1` for silicone, `0` for standard) against that `0.61` expected silicone share for the two arid-zone failures at months 8.6 and 8.8:
+
+| Inverter (arid zone) | Month | Actual | Expected silicone share | Actual minus expected |
+|---|---:|---:|---:|---:|
+| 92 (silicone) | 8.6 | 1 | 0.61 | +0.39 |
+| 4 (standard) | 8.8 | 0 | 0.61 | -0.61 |
+
+Because standard units fail far more often than silicone in Year 1 across both climate zones (`34` standard versus `14` silicone failures), negative gaps outnumber positive ones and pull the Year 1 raw average down to `-0.28`. Computing that actual-minus-expected gap at every failure time gives the model's **Schoenfeld residuals**.
+
+=== step === quiz
+## Quick Check: Sign of a Schoenfeld Residual
+
+Suppose at a failure month, expected silicone share in the risk set is `0.60` and a **standard** inverter (`paste = 0`) fails. What is that failure's raw Schoenfeld residual (`actual - expected`)?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Correct. Subtracting the 0.60 expected silicone share from 0 (standard) gives -0.60, pulling the residual average negative when standard units fail early.", "no":"Plug actual = 0 (standard) and expected = 0.60 into actual minus expected."}
+- `+0.40`, because `1 - 0.60 = +0.40`.
+- `-0.60`, because `0 - 0.60 = -0.60`.
+- `0.00`, because the model already adjusted for paste.
+::hint Standard paste is coded as `0`, and silicone is coded as `1`.
+
+=== step === concept
+## Converting Probability Gaps to the Log-HR Scale
+
+::prose-only concise concrete check showing why dividing by share * (1 - share) converts probability gaps into log-HR units
+
+Raw Schoenfeld residuals sit on a probability-gap scale from `-1` to `+1`. To read them directly as effect sizes, we convert them onto the **log-hazard-ratio** scale, where **0** means `HR = 1.0` (`log(1) = 0`), negative means lower silicone risk, and positive means higher silicone risk.
+
+Start with a quick concrete check at a 50/50 risk set: nudging the log-HR by `+0.20` (`exp(0.20) = 1.22`) moves expected silicone share from `0.50` to `1.22 / (1.22 + 1.00) = 0.55`, a `+0.05` jump. Notice that `0.50 * (1 - 0.50) = 0.25`, and `0.25 * 0.20 = +0.05`.
+
+In general, a small log-HR shift moves expected share by roughly `share * (1 - share)` times that shift: `0.50 * 0.50 = 0.25` at 50/50, `0.60 * 0.40 = 0.24` at 60/40, and `0.90 * 0.10 = 0.09` at 90/10.
+
+Dividing a probability gap by `share * (1 - share)` (`1 / 0.25 = 4` here) converts it back onto the log-HR scale.
+
+=== step === concept
+## Building Scaled Schoenfeld Residuals
+
+Across all `34 + 14 + 28 + 56 = 132` failures (`48` in Year 1 and `84` in Years 2 to 3) when comparing mild to mild and arid to arid, raw residuals average `-0.28` in Year 1 and `+0.16` in Years 2 to 3.
+
+Because each raw gap measures how far that failure deviates from the overall `+0.07` log-HR average (`log(1.075)`, not from zero), raw residuals average near zero across all 132 failures combined. Multiplying by roughly `4` and adding `+0.07` back turns those deviations into the actual estimated log-HR in each window, giving **scaled Schoenfeld residuals**:
+
+| Window | Raw average | Approximate plug-in (`x 4 + 0.07`) | Exact scaled average | Implied HR |
+|---|---:|---:|---:|---:|
+| Year 1 (`48` failures) | `-0.28` | `-1.05` | **-1.1** | `exp(-1.1)` (about `0.33`) |
+| Years 2 to 3 (`84` failures) | `+0.16` | `+0.71` | **+0.7** | `exp(0.7)` (about `2.0`) |
+
+=== step === quiz
+## Quick Check: Scaling a Raw Residual
+
+At a roughly 50/50 split (scaling factor `4`), suppose a window's raw Schoenfeld residual averages `-0.25` around an overall pooled log-HR of `0.00`. What is its rescaled value on the log-HR scale?
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Right. Multiplying -0.25 by 4 and adding 0.00 gives -1.00 on the log-HR scale (corresponding to HR = exp(-1.00), about 0.37).", "no":"Multiply the raw probability gap (-0.25) by the scaling factor (4), then add the pooled log-HR (0.00)."}
+- `-1.00`, from `-0.25 * 4 + 0.00`.
+- `-0.06`, from `-0.25 / 4 + 0.00`.
+- `+0.25`, because scaling flips the sign.
+::hint Dividing by `0.25` is the same as multiplying by `4`.
+
+=== step === concept
+## Read the Scaled Residual Trend
+
+Now view those scaled Schoenfeld residuals plotted across follow-up time, climbing from **-1.1** in Year 1 to **+0.7** in Years 2 to 3:
+
+<img src="www/lesson-diagrams/Checking-Proportional-Hazards-and-What-to-Do-Instead/schoenfeld-trend.svg" alt="Comparison of flat Schoenfeld residuals under proportional hazards versus upward-tilted solar-inverter scaled residuals climbing from negative 1.1 before month 12 to positive 0.7 after month 12" class="lesson-diagram">
+
+If proportional hazards holds (left), the trend line stays flat. In our warranty data (right), the trend jumps sharply upward right at month 12, while the dashed within-climate average (`+0.07`) barely moves off zero.
+
+=== step === concept
+## Run the Formal Test with cox.zph()
+
+In the `survival` package, `cox.zph()` runs that slope test automatically on any fitted `coxph()` model, checking the null hypothesis that each predictor's scaled Schoenfeld residual trend is flat over time.
+
+To diagnose both predictors from the report at once, run `cox.zph()` on `fit_pool` (`HR = 0.998`) first; we will re-test after adjusting climate separately.
+
+```r
+# Run the proportional hazards test on the pooled Cox model
+library(survival)
+set.seed(87)
+paste <- factor(rep(c("standard", "silicone"), each = 90), levels = c("standard", "silicone"))
+climate <- factor(rep(c("mild", "arid"), times = 90), levels = c("mild", "arid"))
+months <- numeric(180); failed <- integer(180)
+for (i in 1:180) {
+  h1 <- (if (climate[i] == "arid") 0.060 else 0.012) * (if (paste[i] == "silicone") 0.35 else 1)
+  h2 <- (if (climate[i] == "arid") 0.015 else 0.042) * (if (paste[i] == "silicone") 2.25 else 1)
+  t1 <- rexp(1, h1); t_ev <- if (t1 <= 12) t1 else 12 + rexp(1, h2); t_cens <- runif(1, 26, 36)
+  months[i] <- if (t_ev <= t_cens) pmax(0.1, round(t_ev, 1)) else round(t_cens, 1)
+  failed[i] <- as.integer(t_ev <= t_cens)
+}
+inv <- data.frame(id = 1:180, paste, climate, months, failed)
+fit_pool <- coxph(Surv(months, failed) ~ paste + climate, data = inv)
+z_pool <- cox.zph(fit_pool)
+print(z_pool)
+#>         chisq df       p
+#> paste    10.5  1  0.0012
+#> climate  34.4  1 4.5e-09
+#> GLOBAL   50.1  2 1.3e-11
+```
+
+In assumption tests like `cox.zph()`, larger `chisq` values measure a steeper residual slope (`df = 1` per predictor, `df = 2` combined), and a **small p-value (below 0.05) signals trouble**. Here both `paste` (`p = 0.0012`) and `climate` (`p = 4.5e-09`) reject the flat-slope null, as does the overall `GLOBAL` test (`p = 1.3e-11`).
+
+You can also run `plot(z_pool)` in base R to draw the scaled Schoenfeld residual curves for every predictor without installing any extra packages. By default, R spaces the horizontal axis early-to-late by Kaplan-Meier cumulative failure probability (`1` minus survival) rather than raw months so clusters of early failures spread out.
+
+=== step === quiz
+## Predict the cox.zph() Verdict
+
+Suppose a separate rooftop battery pilot truly has a constant hazard ratio of 0.70 across all 36 months, with flat Schoenfeld residuals. What should `cox.zph()` return?
+
+::predict {"correct":2, "gate":true, "code":"cox.zph(fit_battery)", "ok":"Correct. Because the null hypothesis is proportional hazards (zero slope), a large p-value means there is no evidence of a violation.", "no":"Remember what the null hypothesis states: zero slope means proportional hazards holds, so a flat curve produces a large p-value, not a tiny one."}
+- A tiny p-value below 0.001 confirming proportional hazards holds.
+- A large p-value (for example, 0.62) giving no evidence against proportional hazards.
+- A chi-squared statistic equal to the hazard ratio 0.70.
+::hint In diagnostic tests, small p-values reject the assumption that everything is fine.
+
+=== step === concept
+## Two Violations, Two Different Repairs
+
+Both `climate` and `paste` failed `cox.zph()`, yet we should **not** fix them the same way. Pick the repair based on whether you need to report a hazard ratio for that variable.
+
+| Variable that violates PH | Role in the question | Right repair in `survival` | Trade-off |
+|---|---|---|---|
+| `climate` (mild vs. arid) | Nuisance confounder we want to control for | `strata(climate)` | Separate baseline hazard per zone; no HR printed for `climate` |
+| `paste` (standard vs. silicone) | Main predictor whose effect the team must quantify | `survSplit()` at month 12 | Splits rows at the cutoff to estimate separate early and late HRs |
+
+Why not wrap `paste` in `strata(paste)` too? Stratifying removes the variable from the hazard ratio table completely, so you would lose the exact early-versus-late numbers the warranty team needs to make a decision.
+
+=== step === quiz
+## Match Each Diagnosis to the Right Fix
+
+Match each `cox.zph()` finding to the action that fits it best.
+
+::match {"gate":true, "prompt":"Match each finding on the left with the right modeling choice on the right.", "pairs":[["Nuisance confounder with a tilted residual trend","Wrap it in strata() so each group gets its own baseline hazard"],["Main predictor whose effect reverses after month 12","Slice follow-up with survSplit() and fit separate period HRs"],["Flat residual trend with a large cox.zph() p-value","Keep one constant hazard ratio in the standard Cox model"]], "ok":"Clean match. Stratify nuisance confounders, split time for changing main effects, and leave flat predictors alone.", "no":"Ask yourself whether you still need a reported hazard ratio for the violating variable."}
+::hint You only lose the hazard ratio when you put a variable inside strata().
+
+=== step === concept
+## Fix the Nuisance Covariate with strata(climate)
+
+Start with the nuisance covariate. Wrapping `climate` in `strata(climate)` lets mild and arid rooftops follow completely different baseline hazard curves over time, without forcing a constant arid-vs-mild ratio.
+
+```r
+# Stratify out rooftop climate and re-run the PH test
+library(survival)
+set.seed(87)
+paste <- factor(rep(c("standard", "silicone"), each = 90), levels = c("standard", "silicone"))
+climate <- factor(rep(c("mild", "arid"), times = 90), levels = c("mild", "arid"))
+months <- numeric(180); failed <- integer(180)
+for (i in 1:180) {
+  h1 <- (if (climate[i] == "arid") 0.060 else 0.012) * (if (paste[i] == "silicone") 0.35 else 1)
+  h2 <- (if (climate[i] == "arid") 0.015 else 0.042) * (if (paste[i] == "silicone") 2.25 else 1)
+  t1 <- rexp(1, h1); t_ev <- if (t1 <= 12) t1 else 12 + rexp(1, h2); t_cens <- runif(1, 26, 36)
+  months[i] <- if (t_ev <= t_cens) pmax(0.1, round(t_ev, 1)) else round(t_cens, 1)
+  failed[i] <- as.integer(t_ev <= t_cens)
+}
+inv <- data.frame(id = 1:180, paste, climate, months, failed)
+fit_strat <- coxph(Surv(months, failed) ~ paste + strata(climate), data = inv)
+print(round(summary(fit_strat)$coefficients, 3))
+print(cox.zph(fit_strat))
+#>                coef exp(coef) se(coef)     z Pr(>|z|)
+#> pastesilicone 0.072     1.075    0.177 0.409    0.683
+#>        chisq df       p
+#> paste     15  1 0.00011
+#> GLOBAL    15  1 0.00011
+```
+
+Look closely at both tables. `climate` vanished from the coefficient table because it no longer shares a single hazard ratio, yet every risk-set comparison still matches mild to mild and arid to arid. Meanwhile, `paste` still strongly fails `cox.zph()` (`p = 0.00011`), and its pooled HR (`1.075`, the within-climate estimate previewed earlier) is still hiding the reversal.
 
 === step === tryit
-## Your turn: testing a response in code
+## Hands-On: Stratify Out the Climate Zone
 
-`d_split` already holds the follow-up split at month 12, with its `period` column set to `early` or `late`. Fit the arm-by-period interaction model on it, the second of the three responses, and read its interaction coefficient.
+Fill in the two `____` blanks below to give mild and arid rooftops their own baseline hazards inside `coxph()`, then run the proportional hazards diagnostic test on `fit_strat`.
 
 ```r
-# fit_check should be a Cox fit on d_split, with an outcome of Surv(tstart, time, status)
-# and a formula that includes an arm-by-period interaction, written as arm * period.
-# Two lines: fit the model, then print round(summary(fit_check)$coefficients, 4).
-# Press Check when you have them.
+# Build the 180-inverter dataset and stratify out climate
+library(survival)
+set.seed(87)
+paste <- factor(rep(c("standard", "silicone"), each = 90), levels = c("standard", "silicone"))
+climate <- factor(rep(c("mild", "arid"), times = 90), levels = c("mild", "arid"))
+months <- numeric(180); failed <- integer(180)
+for (i in 1:180) {
+  h1 <- (if (climate[i] == "arid") 0.060 else 0.012) * (if (paste[i] == "silicone") 0.35 else 1)
+  h2 <- (if (climate[i] == "arid") 0.015 else 0.042) * (if (paste[i] == "silicone") 2.25 else 1)
+  t1 <- rexp(1, h1); t_ev <- if (t1 <= 12) t1 else 12 + rexp(1, h2); t_cens <- runif(1, 26, 36)
+  months[i] <- if (t_ev <= t_cens) pmax(0.1, round(t_ev, 1)) else round(t_cens, 1)
+  failed[i] <- as.integer(t_ev <= t_cens)
+}
+inv <- data.frame(id = 1:180, paste, climate, months, failed)
+fit_strat <- coxph(Surv(months, failed) ~ paste + ____, data = inv)
+z_strat <- ____(fit_strat)
+print(z_strat)
 ```
-::check {"regex": "(?=[\\s\\S]*coxph[(])(?=[\\s\\S]*arm\\s*[*:]\\s*period|[\\s\\S]*period\\s*[*:]\\s*arm)", "gate": true, "difficulty": "intermediate", "ok": "Right. The interaction coefficient on arm:period(late) is 1.744, a hazard ratio of 5.72, with p = 0.0295. So the drift between the early and late hazard ratios is a real, detectable effect, not two noisy separate estimates that happen to look different.", "no": "fit_check needs a coxph() call on d_split, with an interaction term between arm and period, written as arm * period or arm:period."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_strat[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_strat[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*z_strat[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*z_strat[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*z_strat[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bfit_strat\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_strat[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_strat[ \\t]*(?:<-|=)[ \\t]*(?:(?:survival::)?coxph[ \\t]*[(][ \\t]*(?:survival::)?Surv[ \\t]*[(][ \\t]*months[ \\t]*,[ \\t]*failed[ \\t]*[)][ \\t]*~[ \\t]*(?:paste[ \\t]*\\+[ \\t]*(?:survival::)?strata[ \\t]*[(][ \\t]*climate[ \\t]*[)]|(?:survival::)?strata[ \\t]*[(][ \\t]*climate[ \\t]*[)][ \\t]*\\+[ \\t]*paste)[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?inv[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:z_strat[ \\t]*(?:<-|=)[ \\t]*(?:survival::)?cox\\.zph[ \\t]*[(][ \\t]*fit_strat[ \\t]*[)]|(?:base::)?print[ \\t]*[(][ \\t]*(?:survival::)?cox\\.zph[ \\t]*[(][ \\t]*fit_strat[ \\t]*[)][ \\t]*[)]|(?:survival::)?cox\\.zph[ \\t]*[(][ \\t]*fit_strat[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. Wrapping climate in strata(climate) removes climate from the HR table, and cox.zph(fit_strat) confirms paste alone still fails PH with p = 0.00011.", "no":"Replace the first blank with strata(climate) and the second blank with cox.zph, keeping all existing column and object names."}
+::hint Use the survival function that gives a nuisance covariate its own baseline hazard inside the formula.
+::hint The diagnostic function that tests Schoenfeld residual slopes starts with cox. and takes fit_strat.
 ::solution
 ```r
-# Fit the arm-by-period interaction model and read its interaction coefficient
-fit_check <- coxph(Surv(tstart, time, status) ~ arm * period, data = d_split)
-round(summary(fit_check)$coefficients, 4)
-#>                       coef exp(coef) se(coef)       z Pr(>|z|)
-#> armdrug            -1.6132    0.1992   0.6533 -2.4694   0.0135
-#> periodlate              NA        NA   0.0000      NA       NA
-#> armdrug:periodlate  1.7441    5.7207   0.8012  2.1769   0.0295
+# Build the 180-inverter dataset and stratify out climate
+library(survival)
+set.seed(87)
+paste <- factor(rep(c("standard", "silicone"), each = 90), levels = c("standard", "silicone"))
+climate <- factor(rep(c("mild", "arid"), times = 90), levels = c("mild", "arid"))
+months <- numeric(180); failed <- integer(180)
+for (i in 1:180) {
+  h1 <- (if (climate[i] == "arid") 0.060 else 0.012) * (if (paste[i] == "silicone") 0.35 else 1)
+  h2 <- (if (climate[i] == "arid") 0.015 else 0.042) * (if (paste[i] == "silicone") 2.25 else 1)
+  t1 <- rexp(1, h1); t_ev <- if (t1 <= 12) t1 else 12 + rexp(1, h2); t_cens <- runif(1, 26, 36)
+  months[i] <- if (t_ev <= t_cens) pmax(0.1, round(t_ev, 1)) else round(t_cens, 1)
+  failed[i] <- as.integer(t_ev <= t_cens)
+}
+inv <- data.frame(id = 1:180, paste, climate, months, failed)
+fit_strat <- coxph(Surv(months, failed) ~ paste + strata(climate), data = inv)
+z_strat <- cox.zph(fit_strat)
+print(z_strat)
 ```
+
+=== step === concept
+## Slice Follow-Up at Month 12 with survSplit()
+
+Now fix `paste` without throwing away its hazard ratio. The function `survSplit()` slices each inverter's timeline at `cut = 12` into start-to-stop time intervals labeled by `tstart` (interval start), `months` (interval end), and `period` (`1` for months 0 to 12, `2` for months 12 to 36).
+
+In the call below, `~ .` tells `survSplit()` to keep all existing predictors and columns from `inv`, and `episode = "period"` sets the name of the new period column (`1` for Year 1, `2` for Years 2 to 3).
+
+Watch what happens to two actual silicone inverters from the dataset:
+
+- **Inverter 92** (failed at month 8.6): stays **1 row**, ending with `failed = 1` in `period = 1`.
+- **Inverter 95** (failed at month 18.4): splits into **2 rows**. Row 1 covers `0` to `12.0` with `failed = 0` (it survived Year 1 without failing). Row 2 covers `12` to `18.4` with `failed = 1` in `period = 2`.
+
+```r
+# Slice follow-up at month 12 and inspect inverters 92 and 95
+library(survival)
+set.seed(87)
+paste <- factor(rep(c("standard", "silicone"), each = 90), levels = c("standard", "silicone"))
+climate <- factor(rep(c("mild", "arid"), times = 90), levels = c("mild", "arid"))
+months <- numeric(180); failed <- integer(180)
+for (i in 1:180) {
+  h1 <- (if (climate[i] == "arid") 0.060 else 0.012) * (if (paste[i] == "silicone") 0.35 else 1)
+  h2 <- (if (climate[i] == "arid") 0.015 else 0.042) * (if (paste[i] == "silicone") 2.25 else 1)
+  t1 <- rexp(1, h1); t_ev <- if (t1 <= 12) t1 else 12 + rexp(1, h2); t_cens <- runif(1, 26, 36)
+  months[i] <- if (t_ev <= t_cens) pmax(0.1, round(t_ev, 1)) else round(t_cens, 1)
+  failed[i] <- as.integer(t_ev <= t_cens)
+}
+inv <- data.frame(id = 1:180, paste, climate, months, failed)
+sp <- survSplit(Surv(months, failed) ~ ., data = inv, cut = 12, episode = "period")
+cat("Original rows:", nrow(inv), "| Split rows:", nrow(sp), "\n")
+print(sp[sp$id %in% c(92, 95), c("id", "paste", "climate", "tstart", "months", "failed", "period")])
+#> Original rows: 180 | Split rows: 312 
+#>     id    paste climate tstart months failed period
+#> 149 92 silicone    arid      0    8.6      1      1
+#> 154 95 silicone    mild      0   12.0      0      1
+#> 155 95 silicone    mild     12   18.4      1      2
+```
+
+Notice the total jumps from `180` rows to `312` rows: all 180 inverters appear in `period = 1`, and the `132` still running past month 12 (`56` standard + `76` silicone, or `180` minus the `48` Year 1 failures) get a second row in `period = 2` (`180 + 132 = 312`).
+
+=== step === quiz
+## Predict the Split Table Structure
+
+Check your mental model of `survSplit()` before fitting the repaired model.
+
+::fill-blank {"gate":true, "prompt":"When 180 inverters start at month 0 and 132 are still running past month 12, survSplit() produces ___ rows; a silicone inverter that fails at month 18.4 has failed equal to ___ in its first row.", "blanks":["312","0"], "bank":["312","0","360","1"], "ok":"Exactly right. Only the 132 units alive past month 12 gain a second row (180 + 132 = 312), and inverter 95 did not fail during months 0 to 12 so its first row gets failed = 0.", "no":"Think row by row: units that already failed before month 12 do not get a second row, and the failure happens in period 2, not period 1."}
+::hint Add the 180 starting units to the 132 units that cross month 12.
+::hint Ask whether inverter 95 had failed yet at month 12.0.
+
+=== step === concept
+## Fit Separate Early and Late Hazard Ratios
+
+Now create two clear `0`/`1` indicator columns: `sil_early` equals `1` only for silicone rows in `period = 1`, and `sil_late` equals `1` only for silicone rows in `period = 2`.
+
+Feed the three-argument `Surv(tstart, months, failed)` response into `coxph()` to pass each row's start and stop months, while keeping `strata(climate)` for the rooftop zone.
+
+Because both indicators equal `0` for every standard-paste row, `sil_early + sil_late` compares silicone directly against standard within Year 1 and separately within Years 2 to 3.
+
+Even though `sil_early` is also `0` for silicone rows in `period = 2`, `Surv(tstart, months, failed)` only compares rows active at the same failure month, so `sil_early` stays strictly inside Year 1 and `sil_late` strictly inside Years 2 to 3.
+
+```r
+# Fit separate early and late silicone HRs and re-test PH
+library(survival)
+set.seed(87)
+paste <- factor(rep(c("standard", "silicone"), each = 90), levels = c("standard", "silicone"))
+climate <- factor(rep(c("mild", "arid"), times = 90), levels = c("mild", "arid"))
+months <- numeric(180); failed <- integer(180)
+for (i in 1:180) {
+  h1 <- (if (climate[i] == "arid") 0.060 else 0.012) * (if (paste[i] == "silicone") 0.35 else 1)
+  h2 <- (if (climate[i] == "arid") 0.015 else 0.042) * (if (paste[i] == "silicone") 2.25 else 1)
+  t1 <- rexp(1, h1); t_ev <- if (t1 <= 12) t1 else 12 + rexp(1, h2); t_cens <- runif(1, 26, 36)
+  months[i] <- if (t_ev <= t_cens) pmax(0.1, round(t_ev, 1)) else round(t_cens, 1)
+  failed[i] <- as.integer(t_ev <= t_cens)
+}
+inv <- data.frame(id = 1:180, paste, climate, months, failed)
+sp <- survSplit(Surv(months, failed) ~ ., data = inv, cut = 12, episode = "period")
+sp$sil_early <- as.integer(sp$paste == "silicone" & sp$period == 1)
+sp$sil_late <- as.integer(sp$paste == "silicone" & sp$period == 2)
+fit_split <- coxph(Surv(tstart, months, failed) ~ sil_early + sil_late + strata(climate), data = sp)
+print(round(summary(fit_split)$conf.int[, c(1, 3, 4)], 2)); print(cox.zph(fit_split))
+#>           exp(coef) lower .95 upper .95
+#> sil_early      0.33      0.17      0.61
+#> sil_late       2.16      1.36      3.42
+#>            chisq df    p
+#> sil_early 0.0844  1 0.77
+#> sil_late  0.2155  1 0.64
+#> GLOBAL    0.2999  2 0.86
+```
+
+Everything clicks into place. In Year 1, silicone cuts failure hazard by **67%** (`HR = 0.33`, 95% CI 0.17 to 0.61). In Years 2 to 3, silicone **more than doubles** failure hazard (`HR = 2.16`, 95% CI 1.36 to 3.42). And `cox.zph(fit_split)` now passes comfortably (`sil_early p = 0.77`, `sil_late p = 0.64`, `GLOBAL p = 0.86`).
+
+=== step === concept
+## Turn the Split Model into a Warranty Call
+
+::prose-only this brief synthesis turns the repaired estimates into the team decision
+
+With the two periods separated (`HR = 0.33` in Year 1, `HR = 2.16` in Years 2 to 3, `GLOBAL p = 0.86`), the warranty team now has the real answer: do not roll out the silicone paste for a 36-month warranty until the drying-out issue after month 12 is fixed.
+
+Explicit `0`/`1` indicator columns like `sil_early` and `sil_late` are used here because they put each period's silicone vs. standard hazard ratio directly in the coefficient table and keep `cox.zph()` easy to read row by row.
+
+When an effect drifts smoothly over time with no sharp break point like month 12, survival models can also estimate continuous time-varying coefficients instead of splitting into discrete windows.
+
+=== step === quiz
+## Check Which Statements Hold for the Repaired Model
+
+Select every statement that is true about `fit_split`.
+
+::multi-select {"correct":[1,3,4], "gate":true, "ok":"Spot on. The split model recovers both opposite effects, clears the PH diagnostic check, and still adjusts for rooftop climate via separate baseline hazards.", "no":"Remember what strata(climate) removes from the coefficient table, and check that the split model recovers separate early (0.33) and late (2.16) hazard ratios with a flat GLOBAL p-value (0.86)."}
+- Silicone paste cuts failure hazard in months 0 to 12 (HR = 0.33) and more than doubles it in months 12 to 36 (HR = 2.16).
+- `fit_split` prints a single constant hazard ratio for `climatearid`.
+- The `GLOBAL` test from `cox.zph(fit_split)` now shows no remaining PH violation (p = 0.86).
+- Using `Surv(tstart, months, failed)` tells `coxph()` which start and stop months belong to each row.
+::hint Remember what strata(climate) removes from the coefficient table.
+
+=== step === tryit
+## Hands-On: Split at Month 12 and Refit
+
+Complete the two `____` blanks below to split the warranty timeline at month 12 and pass the three-argument interval survival outcome to `coxph()`.
+
+```r
+# Split follow-up at month 12 and verify the repaired model passes cox.zph()
+library(survival)
+set.seed(87)
+paste <- factor(rep(c("standard", "silicone"), each = 90), levels = c("standard", "silicone"))
+climate <- factor(rep(c("mild", "arid"), times = 90), levels = c("mild", "arid"))
+months <- numeric(180); failed <- integer(180)
+for (i in 1:180) {
+  h1 <- (if (climate[i] == "arid") 0.060 else 0.012) * (if (paste[i] == "silicone") 0.35 else 1)
+  h2 <- (if (climate[i] == "arid") 0.015 else 0.042) * (if (paste[i] == "silicone") 2.25 else 1)
+  t1 <- rexp(1, h1); t_ev <- if (t1 <= 12) t1 else 12 + rexp(1, h2); t_cens <- runif(1, 26, 36)
+  months[i] <- if (t_ev <= t_cens) pmax(0.1, round(t_ev, 1)) else round(t_cens, 1)
+  failed[i] <- as.integer(t_ev <= t_cens)
+}
+inv <- data.frame(id = 1:180, paste, climate, months, failed)
+sp <- survSplit(Surv(months, failed) ~ ., data = inv, cut = ____, episode = "period")
+sp$sil_early <- as.integer(sp$paste == "silicone" & sp$period == 1)
+sp$sil_late <- as.integer(sp$paste == "silicone" & sp$period == 2)
+fit_split <- coxph(Surv(____, months, failed) ~ sil_early + sil_late + strata(climate), data = sp)
+print(cox.zph(fit_split))
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*sp[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*sp[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_split[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_split[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_split[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bsp\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*sp[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*sp[ \\t]*(?:<-|=)[ \\t]*(?:(?:survival::)?survSplit[ \\t]*[(][ \\t]*(?:survival::)?Surv[ \\t]*[(][ \\t]*months[ \\t]*,[ \\t]*failed[ \\t]*[)][ \\t]*~[ \\t]*\\.[ \\t]*,[ \\t]*data[ \\t]*=[ \\t]*inv[ \\t]*,[ \\t]*cut[ \\t]*=[ \\t]*(?:12L?|c[ \\t]*[(][ \\t]*12L?[ \\t]*[)])[ \\t]*,[ \\t]*episode[ \\t]*=[ \\t]*[\"']period[\"'][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_split[ \\t]*(?:<-|=)[ \\t]*(?:(?:survival::)?coxph[ \\t]*[(][ \\t]*(?:survival::)?Surv[ \\t]*[(][ \\t]*tstart[ \\t]*,[ \\t]*months[ \\t]*,[ \\t]*failed[ \\t]*[)][ \\t]*~[ \\t]*(?:sil_early[ \\t]*\\+[ \\t]*sil_late[ \\t]*\\+[ \\t]*(?:survival::)?strata[ \\t]*[(][ \\t]*climate[ \\t]*[)]|sil_late[ \\t]*\\+[ \\t]*sil_early[ \\t]*\\+[ \\t]*(?:survival::)?strata[ \\t]*[(][ \\t]*climate[ \\t]*[)]|(?:survival::)?strata[ \\t]*[(][ \\t]*climate[ \\t]*[)][ \\t]*\\+[ \\t]*sil_early[ \\t]*\\+[ \\t]*sil_late)[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?sp[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*(?:survival::)?cox\\.zph[ \\t]*[(][ \\t]*fit_split[ \\t]*[)][ \\t]*[)]|[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*(?:survival::)?cox\\.zph[ \\t]*[(][ \\t]*fit_split[ \\t]*[)]|(?:survival::)?cox\\.zph[ \\t]*[(][ \\t]*fit_split[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. Splitting at month 12 with Surv(tstart, months, failed) resolves both violations, raising GLOBAL p from 1.3e-11 to 0.86.", "no":"Set cut = 12 in survSplit() and pass tstart as the first argument to Surv(tstart, months, failed)."}
+::hint The cut month separates Year 1 from Years 2 to 3.
+::hint By default, survSplit() names the new interval-start column tstart.
+::solution
+```r
+# Split follow-up at month 12 and verify the repaired model passes cox.zph()
+library(survival)
+set.seed(87)
+paste <- factor(rep(c("standard", "silicone"), each = 90), levels = c("standard", "silicone"))
+climate <- factor(rep(c("mild", "arid"), times = 90), levels = c("mild", "arid"))
+months <- numeric(180); failed <- integer(180)
+for (i in 1:180) {
+  h1 <- (if (climate[i] == "arid") 0.060 else 0.012) * (if (paste[i] == "silicone") 0.35 else 1)
+  h2 <- (if (climate[i] == "arid") 0.015 else 0.042) * (if (paste[i] == "silicone") 2.25 else 1)
+  t1 <- rexp(1, h1); t_ev <- if (t1 <= 12) t1 else 12 + rexp(1, h2); t_cens <- runif(1, 26, 36)
+  months[i] <- if (t_ev <= t_cens) pmax(0.1, round(t_ev, 1)) else round(t_cens, 1)
+  failed[i] <- as.integer(t_ev <= t_cens)
+}
+inv <- data.frame(id = 1:180, paste, climate, months, failed)
+sp <- survSplit(Surv(months, failed) ~ ., data = inv, cut = 12, episode = "period")
+sp$sil_early <- as.integer(sp$paste == "silicone" & sp$period == 1)
+sp$sil_late <- as.integer(sp$paste == "silicone" & sp$period == 2)
+fit_split <- coxph(Surv(tstart, months, failed) ~ sil_early + sil_late + strata(climate), data = sp)
+print(cox.zph(fit_split))
+```
+
+=== step === concept
+## Choose Your Cutoff Thoughtfully
+
+Always pick `survSplit()` cutoffs from domain knowledge (like a one-year warranty milestone or known material aging point) or from the overall shape of the Schoenfeld residual curve. Avoid testing dozens of cutoffs just to chase the smallest p-value, which inflates false positives.
+
+Here is the four-part habit to take into every Cox analysis:
+
+- Plot Kaplan-Meier curves first to watch for crossing or converging gaps.
+- Run `cox.zph()` and inspect its residual plot for any tilted slope.
+- Wrap violating nuisance confounders in `strata()`, and split time with `survSplit()` for violating main predictors.
+- Re-run `cox.zph()` on the repaired model to confirm the trend is flat.
+
+=== step === quiz
+## Order the PH Repair Workflow
+
+Drag the actions into the order you should follow when auditing and repairing a Cox model.
+
+::reorder {"gate":true, "prompt":"Put these four steps in order from initial model fit to verified fix.", "ok":"That sequence keeps every decision grounded: check the assumption before trusting any hazard ratio, pick the repair by variable role, and always re-test at the end.", "no":"Fit and test first, decide which repair matches each variable's role, then verify the repaired model with cox.zph()."}
+- Fit the initial Cox model and run cox.zph() to inspect p-values and residual trends.
+- Separate violating nuisance confounders from violating main predictors.
+- Apply strata() to nuisance confounders and survSplit() to changing main effects.
+- Re-run cox.zph() on the repaired model to verify no residual tilt remains.
+::hint You cannot pick between strata() and survSplit() until you know which variables failed cox.zph().
 
 === step === concept
 ## References
 
-- [Partial residuals for the proportional hazards regression model](https://doi.org/10.1093/biomet/69.1.239) - Schoenfeld (1982), Biometrika 69(1), 239-241. The original paper defining the Schoenfeld residual that you computed by hand.
-- [Proportional hazards tests and diagnostics based on weighted residuals](https://doi.org/10.1093/biomet/81.3.515) - Grambsch and Therneau (1994), Biometrika 81(3), 515-526. The scaled-residual test behind `cox.zph()`.
-- [Modeling Survival Data: Extending the Cox Model](https://doi.org/10.1007/978-1-4757-3294-8) - Therneau and Grambsch (2000), Springer. The standard reference for testing and extending the proportional-hazards assumption.
-- [Survival Analysis: A Self-Learning Text](https://doi.org/10.1007/978-1-4419-6646-9) - Kleinbaum and Klein (2012, 3rd ed.), Springer. An accessible worked treatment of checking and handling non-proportional hazards.
-- [The survival package](https://cran.r-project.org/package=survival) - Therneau, T. M., CRAN. The documentation for `coxph()`, `cox.zph()`, `survSplit()` and `residuals()` as used in this lesson.
+::prose-only the sources are text, not a visual
+
+- [Grambsch and Therneau (1994), Proportional Hazards Tests and Diagnostics Based on Weighted Residuals, Biometrika 81(3):515-526](https://doi.org/10.1093/biomet/81.3.515)
+- [Therneau, Crowson, and Atkinson, Using Time Dependent Covariates and Time Dependent Coefficients in the Cox Model (survival package vignette)](https://cran.r-project.org/web/packages/survival/vignettes/timedep.pdf)
+- [R survival Package Reference Manual (coxph, cox.zph, strata, and survSplit)](https://cran.r-project.org/web/packages/survival/survival.pdf)
+- [R survival Package on CRAN](https://cran.r-project.org/package=survival)
 
 === step === complete
-## What this gives you, and what comes next
+## You Can Diagnose and Repair Broken Hazards
 
-The pooled hazard ratio of 0.598 was never the honest answer. It averaged a real early effect, hazard ratio 0.199, with a late period that showed no effect, hazard ratio 1.140. The result was one number that was not even significant, and `cox.zph()` flagged it at p = 0.0092.
+You can now spot when a single pooled hazard ratio hides opposite early and late effects by combining survival curves, scaled Schoenfeld residuals, and `cox.zph()`. When proportional hazards fails, you know when to stratify out a nuisance covariate with `strata()` and when to slice follow-up with `survSplit()` to report separate early and late hazard ratios.
 
-Stratifying by period alone fixed nothing: every risk set already sat inside one period, so the arm coefficient stayed exactly where it started. An explicit arm-by-period interaction confirmed that the drift was real, with p = 0.0295 on the interaction term. Reporting the two period-specific hazard ratios separately described both periods of the trial honestly instead of averaging them away.
-
-Next, you will handle a covariate that is not fixed at the start of follow-up: one that changes value partway through, like a treatment a patient starts midway. You will also learn the row-per-interval layout that handles such a covariate correctly.
+In the next topic, you will handle predictors whose measured values themselves update during follow-up rather than staying fixed at baseline.
