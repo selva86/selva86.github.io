@@ -393,7 +393,6 @@ def transform_equation_plates(soup, step):
                         f"</div>"
                     )
                 elif is_eq_chain:
-                    step_num += 1
                     row_cls = "lrp-eq-row lrp-eq-result" if is_last else "lrp-eq-row"
                     if s.startswith("="):
                         rhs = s[1:].strip()
@@ -405,7 +404,6 @@ def transform_equation_plates(soup, step):
                         expr_html = _render_math_expr_html(s, allow_frac=True)
                     rows_html.append(
                         f'<div class="{row_cls}">'
-                        f'<span class="lrp-eq-idx">{step_num:02d}</span>'
                         f'<div class="lrp-eq-expr">{expr_html}</div>'
                         f"</div>"
                     )
@@ -542,7 +540,6 @@ def transform_tables(soup, step):
 
                 if ci == 0 and col0_stage:
                     td_cls.append("lrp-stage-col")
-                    td.string = f"{int(txt):02d}"
                 elif ci == 0 and not col_is_num[0]:
                     td_cls.append("lrp-key-col")
 
@@ -641,14 +638,11 @@ def transform_lists(soup, step):
             if all(p is not None for p in parsed):
                 grid = soup.new_tag("div")
                 grid["class"] = ["lrp-compare-grid"] if len(items) == 2 else ["lrp-spec-grid"]
-                for idx, (lbl, body_html) in enumerate(parsed):
+                for lbl, body_html in parsed:
                     card = soup.new_tag("div", **{"class": "lrp-card"})
                     head = soup.new_tag("div", **{"class": "lrp-card-head"})
-                    num = soup.new_tag("span", **{"class": "lrp-card-num"})
-                    num.string = f"{idx + 1:02d}"
                     ttl = soup.new_tag("span", **{"class": "lrp-card-title"})
                     ttl.string = lbl
-                    head.append(num)
                     head.append(ttl)
                     body = soup.new_tag("div", **{"class": "lrp-card-body"})
                     frag = BeautifulSoup(body_html, "html.parser")
@@ -1024,13 +1018,13 @@ html.dark {
 .lm-app[data-lrp-size="md"] { --lrp-prose-size: 16.5px; }
 .lm-app[data-lrp-size="lg"] { --lrp-prose-size: 18px; }
 
-/* ---- 1. Asymmetric Breakout Stage: 62ch prose inside 860px aligned rail ---- */
+/* ---- 1. Unified Reading Column: prose, code, tables, and cards share one crisp 780px rail ---- */
 .lm-stage .lesson-step {
-  max-width: 860px;
+  max-width: 780px;
   padding: 16px 32px 72px;
 }
 .lm-stage .lesson-step > h2 {
-  max-width: 28ch;
+  max-width: none;
   font-size: clamp(24px, 3vw, 31px);
   line-height: 1.18;
   letter-spacing: -.018em;
@@ -1046,14 +1040,14 @@ html.dark {
 .lm-stage .lesson-step > p,
 .lm-stage .lesson-step > ul.lrp-list,
 .lm-stage .lesson-step > ol.lrp-ol {
-  max-width: 62ch;
+  max-width: none;
   font-size: var(--lrp-prose-size);
   line-height: 1.68;
   color: var(--lrp-body);
 }
 .lm-stage .lesson-step > p { margin: 13px 0 0; }
 .lm-stage .lesson-step > p.lrp-lead {
-  font-size: calc(var(--lrp-prose-size) + 0.8px);
+  font-size: calc(var(--lrp-prose-size) + 0.6px);
   color: var(--lrp-ink);
   margin-top: 2px;
 }
@@ -1061,7 +1055,7 @@ html.dark {
 /* Action cue paired directly above code/widget/diagram (block flow so inline <code> never splits into flex columns) */
 .lm-stage .lesson-step > p.lrp-cue {
   position: relative;
-  max-width: 68ch;
+  max-width: none;
   margin: 18px 0 -8px;
   padding: 6px 0 6px 20px;
   font-size: 14.5px;
@@ -1077,9 +1071,9 @@ html.dark {
   font-weight: 700;
 }
 
-/* Editorial takeaway band right after visual/code/table */
+/* Editorial takeaway band right after visual/code/table (aligned to exact same full column width) */
 .lrp-takeaway {
-  max-width: 72ch;
+  max-width: none;
   margin: 20px 0 0;
   padding: 15px 18px;
   background: var(--lrp-tint);
@@ -1098,7 +1092,7 @@ html.dark {
 
 /* Quiet editorial footnote / side-note */
 .lm-stage .lesson-step > p.lrp-note {
-  max-width: 66ch;
+  max-width: none;
   margin: 14px 0 0;
   padding-top: 10px;
   border-top: 1px dashed var(--lrp-line);
@@ -1116,7 +1110,7 @@ html.dark {
 }
 .lrp-journey.lm-gated { visibility: hidden; }
 .lrp-journey-inner {
-  max-width: 860px;
+  max-width: 780px;
   margin: 0 auto;
   padding: 11px 32px;
   display: flex;
@@ -1220,9 +1214,9 @@ html.dark .lrp-j-check { border-color: #3b4b63; }
   box-shadow: 0 8px 20px -8px rgba(15, 23, 42, .45);
 }
 
-/* ---- 2b. Fixed-Position Reading Comfort Bar (exact 860px left/right alignment) ---- */
+/* ---- 2b. Fixed-Position Reading Comfort Bar (exact 780px left/right alignment) ---- */
 .lrp-comfort-bar {
-  max-width: 860px;
+  max-width: 780px;
   margin: 14px auto 0;
   padding: 0 32px;
   display: flex;
@@ -1643,7 +1637,7 @@ html.dark .lrp-table thead th { background: #101722; }
 }
 .lrp-card-body::first-letter { text-transform: uppercase; }
 
-/* Numbered editorial rail */
+/* Numbered editorial rail (plain 1. 2. 3., zero 01/02 AI tells) */
 .lesson-step ol.lrp-ol {
   list-style: none;
   padding-left: 0;
@@ -1653,19 +1647,20 @@ html.dark .lrp-table thead th { background: #101722; }
 .lesson-step ol.lrp-ol > li {
   counter-increment: lrp-ol-c;
   position: relative;
-  padding: 10px 0 10px 36px;
+  padding: 10px 0 10px 28px;
   border-top: 1px solid var(--lrp-line-soft);
   margin: 0;
 }
 .lesson-step ol.lrp-ol > li:first-child { border-top: 0; }
 .lesson-step ol.lrp-ol > li::before {
-  content: "0" counter(lrp-ol-c);
+  content: counter(lrp-ol-c) ".";
   position: absolute;
   left: 0;
-  top: 12px;
-  font-family: "IBM Plex Mono", monospace;
-  font-size: 12px;
-  font-weight: 700;
+  top: 10px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--lrp-accent);
 }
 
@@ -2001,6 +1996,23 @@ html.dark .lrp-out-tbl th { background: #101722; }
 }
 .lrp-opt-grid2 .lesson-opt { margin-top: 0; }
 @media (max-width: 520px) { .lrp-opt-grid2 { grid-template-columns: 1fr; } }
+
+/* Match check: force equal row heights across left and right columns so pairs align cleanly */
+.lesson-match-grid {
+  align-items: stretch !important;
+}
+.lesson-match-col {
+  grid-auto-rows: 1fr !important;
+  align-content: stretch !important;
+}
+.lesson-match-item {
+  height: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 560px) {
+  .lesson-match-col { grid-auto-rows: auto !important; }
+  .lesson-match-item { height: auto; }
+}
 
 /* ---- 12. Focus Pace (Beat-by-Beat Progressive Reveal) ---- */
 .lrp-beat-hidden { display: none !important; }
