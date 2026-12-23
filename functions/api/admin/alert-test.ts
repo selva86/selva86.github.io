@@ -50,10 +50,12 @@ export const onRequestGet: PagesFunction<
   const link = (w: string) => `${SITE}/api/email/intent?a=0&t=preview&w=${w}`;
 
   const jobs: Array<[string, Record<string, unknown>]> = [
-    ["alert-confirm", {
-      today_url: link("today"), week_url: link("week"),
-      month_url: link("month"), someday_url: link("someday"),
-    }],
+    // what a signed-in reader gets: no links, because their address is already
+    // verified and there is nothing left to ask them
+    ["alert-confirm", {}],
+    // what a signed-out reader gets instead, and the only thing that moves
+    // their row out of unconfirmed
+    ["alert-verify", { confirm_url: link("confirm") }],
     ["alert-offer", { code, expires_line: formatOfferExpiry(expires), offer_url: offerUrl }],
     // what a real reminder carries: 24 hours left against a 7-day code
     ["alert-reminder", { code, offer_url: offerUrl, expires_line: formatOfferExpiry(now + 24 * 3600) }],

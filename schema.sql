@@ -484,9 +484,21 @@ CREATE TABLE IF NOT EXISTS price_alerts (
   closed_sent_at    INTEGER,
   purchased_at      INTEGER,
   unsubscribed_at   INTEGER,
-  reason            TEXT                  -- free text from the "why are you waiting" field
+  reason            TEXT,                 -- free text from the "why are you waiting" field
+  -- Double opt-in, anonymous submissions only (2026-12-23). A signed-in
+  -- reader's address was already verified by Supabase, so their row is stamped
+  -- at insert. A signed-out one stays NULL until the link in alert-verify is
+  -- clicked. The sweep refuses to send an offer to a row where this is NULL,
+  -- which is what keeps a typo or someone else's address out of the flow, and
+  -- off a domain that also carries magic links and receipts.
+  confirmed_at      INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_price_alerts_email ON price_alerts(email);
+-- Applied 2026-12-23 to dev+prod:
+--   ALTER TABLE price_alerts ADD COLUMN confirmed_at INTEGER;
+--   UPDATE price_alerts SET confirmed_at = created_at WHERE confirmed_at IS NULL;
+-- The backfill is deliberate: all 38 existing rows predate this gate and were
+-- already receiving offers, so leaving them NULL would silently strand them.
 -- Applied 2026-08-29 to dev+prod, together with:
 --   ALTER TABLE users ADD COLUMN nurture_paused_until INTEGER;  -- quiet-probe "pause for two weeks"
 

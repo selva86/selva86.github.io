@@ -61,6 +61,7 @@ export interface AlertRow {
   offer_sent_at: number | null; offer_code: string | null; offer_expires_at: number | null;
   reminder_sent_at: number | null; last30_sent_at: number | null; closed_sent_at: number | null;
   purchased_at: number | null; unsubscribed_at: number | null;
+  confirmed_at: number | null;
   display_name?: string | null; pro_until?: number | null;
 }
 
@@ -83,15 +84,23 @@ export async function verifyAlertSig(env: { EMAIL_UNSUB_SECRET?: string }, id: n
   return !!want && want === (t || "").toLowerCase();
 }
 
+/* One fixed delay, because the question that used to set it is gone from the
+   confirmation email (2026-12-23, owner decision).
+
+   It was dropped on its own numbers. Of 38 rows: the 23 people who ignored the
+   question and fell through to this 72 hour default bought 7 times, the 7 who
+   answered "this week" bought once, and the 3 who answered "today, honestly"
+   bought none. The answer predicted nothing and cost up to 45 days of delay,
+   which is 45 days in which a single-use code does not exist and the reader
+   forgets they asked.
+
+   72 hours is kept rather than shortened because it is the bucket that
+   actually converted, not because three days is special. "renew" survives:
+   the alert-closed email still offers "tell me next time", and that is a
+   request to be left alone for a while rather than an answer to a question. */
 export function offerDueAt(intent: string | null, at: number): number {
-  switch (intent) {
-    case "today": return at;                 // the next hourly run
-    case "week": return at + 24 * 3600;
-    case "month": return at + 21 * 86400;
-    case "someday": return at + 45 * 86400;
-    case "renew": return at + 60 * 86400;    // "tell me next time": the next occasion, not a re-nag
-    default: return at + 72 * 3600;          // never answered: a gentle offer after three days
-  }
+  if (intent === "renew") return at + 60 * 86400;
+  return at + 72 * 3600;
 }
 
 // Seven days out, snapped to hh:30, so the :00 cron run before expiry is
@@ -196,12 +205,27 @@ export async function sendAlertConfirmation(env: AlertEnv, row: AlertRow): Promi
       free_url: `${SITE}/Importing-and-Tidy-Data-in-R.html`,
     }, `unsure, from ${row.surface || "pricing"}`);
   }
+  /* Double opt-in, anonymous only (2026-12-23).
+
+     A signed-in reader's address was verified by Supabase before they ever
+     reached this button, through a magic link or an OAuth provider. Asking
+     them to prove it again protects nothing and delays the owner's
+     notification on the warmest leads there are.
+
+     A signed-out reader typed a string into a box. That box accepts any
+     string, on a domain that also sends magic links and receipts, so one
+     poisoned address costs sign-in deliverability rather than a list entry.
+     They get a single link and nothing happens until they click it: no offer,
+     no Paddle code, and no notification to the owner. */
+  if (row.confirmed_at) {
+    return sendTemplate(env, row, "alert-confirm", "alert-confirm", {},
+      `asked from ${row.surface || "pricing"}, address already verified`);
+  }
   const t = await alertSig(env, row.id);
   if (!t) return false;
-  const link = (w: string) => `${SITE}/api/email/intent?a=${row.id}&t=${t}&w=${w}`;
-  return sendTemplate(env, row, "alert-confirm", "alert-confirm", {
-    today_url: link("today"), week_url: link("week"), month_url: link("month"), someday_url: link("someday"),
-  }, `asked from ${row.surface || "pricing"}`);
+  return sendTemplate(env, row, "alert-verify", "alert-verify", {
+    confirm_url: `${SITE}/api/email/intent?a=${row.id}&t=${t}&w=confirm`,
+  }, `asked from ${row.surface || "pricing"}, awaiting confirmation`);
 }
 
 async function purchased(env: AlertEnv, row: AlertRow, now: number): Promise<boolean> {
@@ -256,11 +280,16 @@ export async function sweepPriceAlerts(
       await env.KV.put(lock, "1", { expirationTtl: 300 });
     }
     const live = await emailLive(env);
+    /* confirmed_at IS NOT NULL is the double opt-in gate, and it belongs in
+       the query rather than in the loop: every branch below sends mail, so a
+       guard placed in one of them is a guard the next branch will not have.
+       An anonymous row that is never confirmed simply never appears here. */
     // bind() is only called when there is a placeholder to fill, rather than
     // relying on a zero-argument bind being a no-op
     const stmt = env.DB.prepare(
       `SELECT p.*, u.display_name, u.pro_until FROM price_alerts p LEFT JOIN users u ON u.id = p.user_id
        WHERE p.unsubscribed_at IS NULL AND p.purchased_at IS NULL AND p.closed_sent_at IS NULL
+         AND p.confirmed_at IS NOT NULL
          ${targeted ? "AND p.id = ?1" : ""}
        ORDER BY p.created_at LIMIT 300`,
     );

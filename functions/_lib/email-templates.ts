@@ -76,10 +76,10 @@ export interface TemplateData {
   expires_line?: string;
   percent?: string;            // the discount, from KV offer:config
 
-  today_url?: string;
-  week_url?: string;
-  month_url?: string;
-  someday_url?: string;
+  /* The four "when do you want to start?" fields (today_url, week_url,
+     month_url, someday_url) were removed on 2026-12-23 with the question that
+     used them. renew_url stays: alert-closed still offers "tell me next time". */
+  confirm_url?: string;        // the one link in alert-verify
   renew_url?: string;
   // Quiet-five-days probe (brain.ts)
   pause_url?: string;
@@ -419,16 +419,33 @@ Object.assign(LIFECYCLE, {
       offer_url: d.offer_url || SITE + "/pricing.html",
     }),
   },
+  /* Sent to a reader whose address was already verified by Supabase, so there
+     is nothing for them to click. It carried four "when do you want to start?"
+     links until 2026-12-23; they set a delay of up to 45 days and predicted
+     nothing, so both the links and the question are gone. */
   "alert-confirm": {
     key: "alert-confirm", category: "offers", reason: "you asked to hear about discounts",
-    linkTokens: ["today_url", "week_url", "month_url", "someday_url"],
-    required: ["today_url", "week_url", "month_url", "someday_url"],
+    // Both empty, and both required by LifecycleMeta: this email asks nothing
+    // and links nowhere, which is the point of it.
+    linkTokens: [], required: [],
+    fills: (d: TemplateData) => ({ first_name: firstName(d) }),
+  },
+  /* The anonymous half of the double opt-in. One link, and the row does
+     nothing at all until it is clicked: no offer, no Paddle code, no
+     notification. confirm_url is required rather than defaulted, because a
+     default would turn a broken signature into a dead-end email that looks
+     fine. */
+  "alert-verify": {
+    /* The footer reason cannot claim "you asked", because whether they asked
+       is exactly what this email exists to find out. If a stranger typed this
+       address into the box, a footer telling the reader they asked for it is
+       the line that turns a confirmation into a complaint. */
+    key: "alert-verify", category: "offers",
+    reason: "this address was used to ask about discounts on r-statistics.co",
+    linkTokens: ["confirm_url"], required: ["confirm_url"],
     fills: (d: TemplateData) => ({
       first_name: firstName(d),
-      today_url: d.today_url || SITE + "/pricing.html",
-      week_url: d.week_url || SITE + "/pricing.html",
-      month_url: d.month_url || SITE + "/pricing.html",
-      someday_url: d.someday_url || SITE + "/pricing.html",
+      confirm_url: d.confirm_url || "",
     }),
   },
   "alert-offer": {

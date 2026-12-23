@@ -1,17 +1,28 @@
-// GET /api/email/intent?a=<alert id>&t=<hmac>&w=<today|week|month|someday|renew>
+// GET /api/email/intent?a=<alert id>&t=<hmac>&w=<confirm|renew|today|week|month|someday>
 //
-// The one-click answer to "when were you hoping to start?" in the price-alert
-// confirmation email, and the "tell me next time" link in the close. Records
-// the intent and derives offer_due_at (today = at once, week =
-// +24h, month = +21d, someday = +45d, renew = +60d). A first answer wins;
-// later clicks on a different option only re-time an offer that has not
-// gone out yet. 302s to /email-thanks.html.
+// Three jobs, all reached from a price-alert email and all signed with the
+// same pa:<id> HMAC. 302s to /email-thanks.html.
+//
+//   confirm  the anonymous half of the double opt-in, added 2026-12-23. Until
+//            this is clicked the row is inert: the sweep's WHERE clause skips
+//            it, so no offer, no Paddle code, and the owner has not been told
+//            it exists. Clicking stamps confirmed_at, starts the 72 hour
+//            clock from the click rather than from the submission, and sends
+//            the owner the notification that used to fire on submit.
+//   renew    "tell me next time" in the close, 60 days out.
+//   today | week | month | someday
+//            dead as of 2026-12-23: the question that produced them is gone
+//            from the confirmation email, and offerDueAt no longer branches on
+//            them. Still ACCEPTED, because emails carrying those four links
+//            are sitting in inboxes right now and a click should land on a
+//            thank-you rather than on "invalid". They now resolve to the same
+//            72 hours as everyone else.
 
 import type { Env, RequestData } from "../../_middleware";
 import { sweepPriceAlerts, verifyAlertSig, offerDueAt, type AlertEnv } from "../../_lib/pricealerts";
 import { notifyAdminEvent } from "../../_lib/notify";
 
-const WHEN = new Set(["today", "week", "month", "someday", "renew"]);
+const WHEN = new Set(["confirm", "renew", "today", "week", "month", "someday"]);
 
 export const onRequestGet: PagesFunction<Env & AlertEnv, string, RequestData> = async (context) => {
   const p = new URL(context.request.url).searchParams;
@@ -22,10 +33,33 @@ export const onRequestGet: PagesFunction<Env & AlertEnv, string, RequestData> = 
     if (Number.isFinite(id) && WHEN.has(w) && (await verifyAlertSig(context.env, id, t))) {
       const now = Math.floor(Date.now() / 1000);
       const DB = context.env.DB;
-      const row = await DB.prepare("SELECT user_id, email, offer_sent_at, closed_sent_at FROM price_alerts WHERE id = ?1").bind(id)
-        .first<{ user_id: string | null; email: string; offer_sent_at: number | null; closed_sent_at: number | null }>();
+      const row = await DB.prepare("SELECT user_id, email, surface, country, offer_sent_at, closed_sent_at, confirmed_at FROM price_alerts WHERE id = ?1").bind(id)
+        .first<{ user_id: string | null; email: string; surface: string | null; country: string | null; offer_sent_at: number | null; closed_sent_at: number | null; confirmed_at: number | null }>();
       if (row) {
-        if (w === "renew") {
+        if (w === "confirm") {
+          /* Idempotent on purpose. Mail clients prefetch links, people click
+             twice, and a second click must not restart the clock or send the
+             owner a second notification about one person. */
+          if (!row.confirmed_at) {
+            await DB.prepare(
+              "UPDATE price_alerts SET confirmed_at = ?1, offer_due_at = ?2 WHERE id = ?3 AND confirmed_at IS NULL",
+            ).bind(now, offerDueAt(null, now), id).run();
+            try {
+              context.waitUntil(notifyAdminEvent(context.env, {
+                subject: `Discount alert confirmed: ${row.email}`,
+                headline: "Someone confirmed they want to hear about a discount",
+                rows: [
+                  ["Email", row.email],
+                  ["Account", row.user_id ? "signed in" : "anonymous, confirmed by email"],
+                  ["Surface", row.surface || "pricing"],
+                  ["Country", row.country || "unknown"],
+                  ["Next", "the code goes out 72 hours from now, unless they buy first"],
+                ],
+                replyTo: row.email,
+              }));
+            } catch { /* best effort */ }
+          }
+        } else if (w === "renew") {
           // Back on the list for the next occasion: a clean row, due in 60 days.
           await DB.prepare(
             `UPDATE price_alerts SET intent = 'renew', intent_at = ?1, offer_due_at = ?2, created_at = ?1,
@@ -50,24 +84,30 @@ export const onRequestGet: PagesFunction<Env & AlertEnv, string, RequestData> = 
           }
         }
         await DB.prepare(
-          "INSERT INTO email_events (user_id, email, email_key, event, at, meta) VALUES (?1, ?2, 'alert-confirm', 'intent', ?3, ?4)",
-        ).bind(row.user_id || `pa:${id}`, row.email, now, w).run();
+          "INSERT INTO email_events (user_id, email, email_key, event, at, meta) VALUES (?1, ?2, ?5, 'intent', ?3, ?4)",
+        ).bind(row.user_id || `pa:${id}`, row.email, now, w, w === "confirm" ? "alert-verify" : "alert-confirm").run();
         ok = true;
-        const WHEN_TEXT: Record<string, string> = {
-          today: "TODAY: the 23% code goes out on the next hourly run",
-          week: "this week: code in 24 hours",
-          month: "a month or two: code in 21 days",
-          someday: "someday: code in 45 days",
-          renew: "tell me next time: back on the list, next occasion in 60 days",
-        };
-        try {
-          context.waitUntil(notifyAdminEvent(context.env, {
-            subject: `Discount intent: ${w} (${row.email})`,
-            headline: "A discount-alert reader answered when they want to start",
-            rows: [["Email", row.email], ["Answer", WHEN_TEXT[w] || w], ["Offer already sent", row.offer_sent_at ? "yes (answer ignored)" : "no"]],
-            replyTo: row.email,
-          }));
-        } catch { /* best effort */ }
+        /* confirm has already sent its own notification above, and it is a
+           different event: "this address is real and wants this", not "this
+           reader answered a question". Sending both would mean two emails
+           about one click. */
+        if (w !== "confirm") {
+          const WHEN_TEXT: Record<string, string> = {
+            renew: "tell me next time: back on the list, next occasion in 60 days",
+            today: "today (a link from before 2026-12-23; the code now goes out in 72 hours like everyone else)",
+            week: "this week (a link from before 2026-12-23; 72 hours)",
+            month: "a month or two (a link from before 2026-12-23; 72 hours)",
+            someday: "someday (a link from before 2026-12-23; 72 hours)",
+          };
+          try {
+            context.waitUntil(notifyAdminEvent(context.env, {
+              subject: `Discount intent: ${w} (${row.email})`,
+              headline: "A discount-alert reader clicked a timing link",
+              rows: [["Email", row.email], ["Answer", WHEN_TEXT[w] || w], ["Offer already sent", row.offer_sent_at ? "yes (answer ignored)" : "no"]],
+              replyTo: row.email,
+            }));
+          } catch { /* best effort */ }
+        }
       }
     }
   } catch { /* never block the page */ }
