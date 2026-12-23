@@ -44,6 +44,20 @@ const DEFAULT_ALLOWLIST = "selva@r-statistics.co,selva86@gmail.com";
    hh:30 whatever it is, which is what lets the "last 30 minutes" note ride the
    hourly cron with no scheduler of its own. */
 const OFFER_DAYS = 7;
+/* The biweekly re-offer, owner-approved 2026-12-23, behind its OWN flag so
+   merging this does not start it.
+
+   The request was a fortnightly 23% code to everyone who ever asked. That is
+   not a discount, it is the price: a list learns within two cycles that
+   waiting two weeks is cheaper than buying, and fortnightly urgency stops
+   reading as urgency. These three numbers are what make it a re-offer instead.
+   A second code converts far worse than a first (8 of the 31 first codes sold,
+   which is 26%), and a third is close to noise, so the cap is where the
+   economics stop rather than where patience does. */
+const REOFFER_INTERVAL = 14 * 86400;   // how often the sweep looks, not how often a person hears
+const REOFFER_COOLDOWN = 90 * 86400;   // since THEIR last code, not since the last run
+const REOFFER_MAX = 2;                 // per person, ever
+const REOFFER_HOURS = 24;              // a last call is only a last call if it is rare
 
 export type AlertEnv = Env & {
   EMAIL_UNSUB_SECRET?: string;
@@ -62,6 +76,7 @@ export interface AlertRow {
   reminder_sent_at: number | null; last30_sent_at: number | null; closed_sent_at: number | null;
   purchased_at: number | null; unsubscribed_at: number | null;
   confirmed_at: number | null;
+  reoffer_count: number | null; last_offer_at: number | null;
   display_name?: string | null; pro_until?: number | null;
 }
 
@@ -259,6 +274,75 @@ async function engaged(env: AlertEnv, row: AlertRow): Promise<boolean> {
  * drift apart. A targeted run skips the sweep throttle and never writes
  * alert-sweep:last, so it can neither be blocked by the last sweep nor delay
  * the next one. */
+/* The biweekly re-offer. Reopens a closed row and lets sweepPriceAlerts do the
+   sending, rather than minting and mailing here: there is then exactly one
+   implementation of "send an offer", one place that checks for a purchase
+   first, one place that mints a Paddle code, and one place that can get it
+   wrong.
+
+   Behind flag:alert-reoffer, which is NOT flag:price-alerts. Merging this must
+   not start mailing people who were closed out months ago, and sharing the
+   existing flag would have done precisely that the moment it landed.
+
+   Returns how many rows it reopened, so a caller or a test can see it work
+   without reading the database. */
+export async function sweepReoffers(env: AlertEnv, opts: { force?: boolean } = {}): Promise<number> {
+  try {
+    if ((await env.KV.get("flag:alert-reoffer")) !== "on") return 0;
+    const now = Math.floor(Date.now() / 1000);
+    if (!opts.force) {
+      const last = Number((await env.KV.get("alert-reoffer:last")) || 0);
+      if (now - last < REOFFER_INTERVAL) return 0;
+      await env.KV.put("alert-reoffer:last", String(now));
+    }
+    /* The cooldown is measured from THEIR last code, not from the last run,
+       which is the difference between a re-offer and a fortnightly campaign.
+       COALESCE falls back to offer_sent_at for rows written before
+       last_offer_at existed, and to 0 only for a row that somehow closed
+       without ever being offered, which should be re-offered.
+
+       reason = 'unsure' is excluded here as well as in the main sweep. Without
+       it those rows would have reoffer_count incremented by this function and
+       then be skipped by the sender, burning a re-offer on an email nobody
+       receives. */
+    const rows = (await env.DB.prepare(
+      `SELECT id, reoffer_count FROM price_alerts
+        WHERE unsubscribed_at IS NULL
+          AND purchased_at IS NULL
+          AND confirmed_at IS NOT NULL
+          AND closed_sent_at IS NOT NULL
+          AND COALESCE(reoffer_count, 0) < ?1
+          AND COALESCE(last_offer_at, offer_sent_at, 0) < ?2
+          AND (reason IS NULL OR reason <> 'unsure')
+        ORDER BY COALESCE(last_offer_at, offer_sent_at, 0)
+        LIMIT 100`,
+    ).bind(REOFFER_MAX, now - REOFFER_COOLDOWN).all<{ id: number; reoffer_count: number | null }>()).results ?? [];
+    if (!rows.length) return 0;
+
+    for (const r of rows) {
+      /* offer_due_at = now, so the sender picks it up on this same tick. The
+         72 hour wait is for somebody who just asked and is still reading the
+         page; this reader asked months ago and has already waited. */
+      await env.DB.prepare(
+        `UPDATE price_alerts
+            SET reoffer_count = COALESCE(reoffer_count, 0) + 1,
+                offer_due_at = ?1, offer_sent_at = NULL, offer_code = NULL,
+                offer_expires_at = NULL, reminder_sent_at = NULL,
+                last30_sent_at = NULL, closed_sent_at = NULL,
+                intent = NULL, intent_at = NULL
+          WHERE id = ?2 AND closed_sent_at IS NOT NULL`,
+      ).bind(now, r.id).run();
+    }
+    /* force, because the sender's own 30 minute guard may have just run. The
+       rows are reopened either way; this only decides whether they go now or
+       within the half hour. */
+    await sweepPriceAlerts(env, { force: true });
+    return rows.length;
+  } catch (_) {
+    return 0; // never break the cron
+  }
+}
+
 export async function sweepPriceAlerts(
   env: AlertEnv, opts: { force?: boolean; onlyId?: number } = {},
 ): Promise<void> {
@@ -313,21 +397,37 @@ export async function sweepPriceAlerts(
         if (await purchased(env, row, now)) { await markPurchased(env, row, now); continue; }
         const cfg = await readOfferConfig(env);
         const code = genCode(String(cfg.percent));
-        const expires = offerExpiry(now, cfg.hours);
+        /* A re-offer is the same percentage and a much shorter window. 24
+           hours on someone's FIRST code would be hostile, they have not heard
+           from us before; on a second, months later, "last call" is simply
+           true, and it is the only thing that makes a repeat discount
+           different from a standing one. */
+        const again = (row.reoffer_count ?? 0) > 0;
+        const expires = offerExpiry(now, again ? REOFFER_HOURS : cfg.hours);
         const priceIds = [env.PADDLE_PRICE_SINGLE_YEAR, env.PADDLE_PRICE_AA_YEAR].filter((x): x is string => !!x);
         const ok = await createPaddleDiscount(env, {
           code, percent: String(cfg.percent), expiresAt: expires, priceIds, recur: true,
           description: `Price alert offer (auto) for alert #${row.id}`,
         });
         if (!ok) continue; // retried next sweep
-        const sent = await sendTemplate(env, row, "alert-offer", "alert-offer", {
-          code, expires_line: fmtExpiry(expires),
-          offer_url: `${SITE}/pricing.html?code=${encodeURIComponent(code)}&src=alert&exp=${expires}`,
-        }, `intent=${row.intent || "none"}`);
+        const offerUrlNew = `${SITE}/pricing.html?code=${encodeURIComponent(code)}&src=alert&exp=${expires}`;
+        const sent = again
+          ? await sendTemplate(env, row, "alert-reoffer", "alert-reoffer", {
+            code, expires_line: fmtExpiry(expires), offer_url: offerUrlNew,
+            /* Said plainly, and only when it is true. A "last chance" that is
+               followed by another one is the thing that teaches a list to
+               ignore every future one. */
+            closing_line: (row.reoffer_count ?? 0) >= REOFFER_MAX
+              ? "This is the last code I will send you."
+              : "If this one is not the moment either, I will try you once more and then stop.",
+          }, `re-offer ${row.reoffer_count} of ${REOFFER_MAX}`)
+          : await sendTemplate(env, row, "alert-offer", "alert-offer", {
+            code, expires_line: fmtExpiry(expires), offer_url: offerUrlNew,
+          }, `first offer, intent=${row.intent || "none"}`);
         if (sent) {
           sends++;
           await env.DB.prepare(
-            "UPDATE price_alerts SET offer_sent_at = ?1, offer_code = ?2, offer_expires_at = ?3, offer_due_at = ?4 WHERE id = ?5",
+            "UPDATE price_alerts SET offer_sent_at = ?1, offer_code = ?2, offer_expires_at = ?3, offer_due_at = ?4, last_offer_at = ?1 WHERE id = ?5",
           ).bind(now, code, expires, due, row.id).run();
         }
         continue;
@@ -337,8 +437,14 @@ export async function sweepPriceAlerts(
       const left = exp - now;
       const offerUrl = `${SITE}/pricing.html?code=${encodeURIComponent(row.offer_code || "")}&src=alert&exp=${exp}`;
 
-      // 2) the T-24h reminder (one run's window), unbought only
-      if (!row.reminder_sent_at && left <= 25 * 3600 && left > 24 * 3600 - 300) {
+      /* 2) the T-24h reminder (one run's window), unbought only.
+            Never on a re-offer: that code lives 24 hours, so "left <= 25h"
+            is already true on the next sweep after the send, and the reader
+            would get a reminder about a code that arrived minutes ago. The
+            last-30-minutes note below still applies, because it is gated on
+            having opened something rather than on the clock alone. */
+      if (!row.reminder_sent_at && (row.reoffer_count ?? 0) === 0
+          && left <= 25 * 3600 && left > 24 * 3600 - 300) {
         if (await purchased(env, row, now)) { await markPurchased(env, row, now); continue; }
         if (await sendTemplate(env, row, "alert-reminder", "alert-reminder",
           { code: row.offer_code || "", offer_url: offerUrl, expires_line: fmtExpiry(exp) }, "24h before expiry")) {

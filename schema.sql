@@ -491,7 +491,14 @@ CREATE TABLE IF NOT EXISTS price_alerts (
   -- clicked. The sweep refuses to send an offer to a row where this is NULL,
   -- which is what keeps a typo or someone else's address out of the flow, and
   -- off a domain that also carries magic links and receipts.
-  confirmed_at      INTEGER
+  confirmed_at      INTEGER,
+  -- Biweekly re-offer sweep (2026-12-23). A row that closed without a purchase
+  -- is eligible again after 90 days, at most twice ever. reoffer_count is also
+  -- what tells the offer branch to mint a 24 hour code instead of a 7 day one,
+  -- and what suppresses the T-24h reminder, which on a 24 hour code would fire
+  -- on the very next sweep after the send.
+  reoffer_count     INTEGER NOT NULL DEFAULT 0,
+  last_offer_at     INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_price_alerts_email ON price_alerts(email);
 -- Applied 2026-12-23 to dev+prod:
@@ -499,6 +506,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_price_alerts_email ON price_alerts(email);
 --   UPDATE price_alerts SET confirmed_at = created_at WHERE confirmed_at IS NULL;
 -- The backfill is deliberate: all 38 existing rows predate this gate and were
 -- already receiving offers, so leaving them NULL would silently strand them.
+-- Applied 2026-12-23 to dev+prod, with the same migration:
+--   ALTER TABLE price_alerts ADD COLUMN reoffer_count INTEGER NOT NULL DEFAULT 0;
+--   ALTER TABLE price_alerts ADD COLUMN last_offer_at INTEGER;
+--   UPDATE price_alerts SET last_offer_at = offer_sent_at WHERE offer_sent_at IS NOT NULL;
+-- That last line matters: without it every one of the 25 closed rows reads as
+-- never offered, and the first biweekly run would treat a code sent last week
+-- as 90 days stale.
 -- Applied 2026-08-29 to dev+prod, together with:
 --   ALTER TABLE users ADD COLUMN nurture_paused_until INTEGER;  -- quiet-probe "pause for two weeks"
 

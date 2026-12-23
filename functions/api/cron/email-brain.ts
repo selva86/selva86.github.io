@@ -9,7 +9,7 @@ import type { Env, RequestData } from "../../_middleware";
 import { sweepAbandonedCheckouts } from "../../_lib/cartrecovery";
 import { sweepPendingSignups } from "../../_lib/notify";
 import { cfAnalytics } from "../admin/stats";
-import { sweepPriceAlerts } from "../../_lib/pricealerts";
+import { sweepReoffers, sweepPriceAlerts } from "../../_lib/pricealerts";
 import { json, err401 } from "../../_lib/errors";
 import { runBrain } from "../../_lib/brain";
 import { maybeSendDigest } from "../../_lib/digest";
@@ -66,7 +66,11 @@ export const onRequestPost: PagesFunction<Env & { CRON_SECRET?: string; EMAIL_UN
   // The price-alert flow (offer / T-24h / last-30-minutes / close) rides the
   // same heartbeat: every step is a time window, and the hourly cadence is
   // exactly what the hh:30 expiry snap is built around.
-  try { context.waitUntil(sweepPriceAlerts(context.env)); } catch (_) {}
+  /* Re-offers first, so a row reopened on this tick is mailed on this tick
+     rather than within the next half hour. Both are best effort and neither
+     can throw into the cron: sweepReoffers returns 0 on any error, and it is
+     a no-op unless flag:alert-reoffer is on. */
+  try { context.waitUntil(sweepReoffers(context.env).then(() => sweepPriceAlerts(context.env))); } catch (_) {}
   /* The daily operator digest rides the same heartbeat and fires in exactly
      one of the twenty-four runs. Its own once-a-day guard is the email_events
      row it writes, so a retry cannot double-send. */
