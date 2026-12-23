@@ -1243,7 +1243,7 @@ html.dark .lm-app .lm-title .lm-sep { color: #3d4d63; }
   margin-left: 2px;
 }
 
-/* Right cluster: single multi-toned telemetry instrument + unboxed quiet utility icons */
+/* Right cluster: single unified Swiss-instrument telemetry bar + unboxed quiet utility icons */
 .lm-app .lm-top-right {
   margin-left: auto;
   display: inline-flex;
@@ -1258,36 +1258,59 @@ html.dark .lm-app .lm-title .lm-sep { color: #3d4d63; }
   gap: 0;
   padding: 0;
   background: var(--lrp-surface);
-  border: 1px solid #c7d3e0;
-  border-radius: 7px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+  border: 1px solid #cdd7e3;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
   overflow: hidden;
 }
 html.dark .lm-app .lm-meta-bar {
   border-color: #2f3d52;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .28);
+  box-shadow: none;
 }
 .lm-app .lm-meta-bar > .lm-meta-sep { display: none; }
 
-/* Cell 1: Deep Forest anchor for primary lesson progress (breaks white monotony, ties to rail) */
-.lm-app .lm-meta-bar > .lm-stepn {
+/* Order: Timer (single Deep Forest anchor) -> Progress -> XP -> Daily Goal (one uniform crisp white surface) */
+.lm-app .lm-meta-bar > .lm-timer {
   order: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  background: #0d281f;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+  color: #ffffff;
+  border-right: 1px solid #163d2f;
+}
+html.dark .lm-app .lm-meta-bar > .lm-timer {
+  background: #0b231b;
+  border-right-color: #1f4c3c;
+}
+.lm-app .lm-timer svg {
+  width: 14.5px;
+  height: 14.5px;
+  color: #6ee7b7;
+  stroke-width: 2.1;
+  flex: none;
+}
+
+.lm-app .lm-meta-bar > .lm-stepn {
+  order: 2;
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0;
   padding: 0 11px;
   font-family: "IBM Plex Sans", system-ui, sans-serif;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  background: #0d281f;
-  color: #a7c7b9;
-  border-right: 1px solid #1a4435;
-}
-html.dark .lm-app .lm-meta-bar > .lm-stepn {
-  background: #0b231b;
-  border-right-color: #1e4b3b;
+  background: transparent;
+  color: var(--lrp-mut);
+  border-right: 1px solid var(--lrp-line-soft);
 }
 .lm-app .lm-meta-bar > .lm-stepn::after {
   content: "";
@@ -1296,115 +1319,77 @@ html.dark .lm-app .lm-meta-bar > .lm-stepn {
   bottom: 0;
   height: 2.5px;
   width: var(--lrp-comp-w, 0%);
-  background: #34d399;
+  background: var(--lrp-accent);
   transition: width .28s cubic-bezier(.22, 1, .36, 1);
 }
 .lm-app .lm-stepn .lm-stepw { display: none; }
 .lm-app .lm-stepn .lrp-comp-pct {
-  color: #6ee7b7;
+  color: var(--lrp-accent);
   font-weight: 700;
 }
 .lm-app .lm-stepn .lrp-comp-dot {
-  color: #4f7b69;
+  color: #cbd5e1;
   font-weight: 400;
   margin: 0 5px;
 }
-.lm-app .lm-stepn b.lm-cur { color: #ffffff; font-weight: 650; margin-right: 1px; }
+html.dark .lm-app .lm-stepn .lrp-comp-dot { color: #475569; }
+.lm-app .lm-stepn b.lm-cur { color: var(--lrp-ink); font-weight: 650; margin-right: 1px; }
 
-/* Cell 2: Warm ochre-tinted XP readout with crisp geometric spark */
+/* Cell 3: Clean neutral XP readout (same surface, no pastel shading, no AI tell) */
 .lm-app .lm-meta-bar > .lm-xp-cluster {
-  order: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 10px;
-  background: #fdf9f0;
-  border-right: 1px solid #e7dec8;
-}
-html.dark .lm-app .lm-meta-bar > .lm-xp-cluster {
-  background: #231d12;
-  border-right-color: #3a2f1c;
-}
-.lm-app .lrp-xp-ico {
-  width: 12.5px;
-  height: 12.5px;
-  color: #b45309;
-  flex: none;
-}
-html.dark .lm-app .lrp-xp-ico { color: #f59e0b; }
-.lm-app .lm-xp-chip {
-  font-family: "IBM Plex Sans", system-ui, sans-serif;
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: #78501c;
-}
-html.dark .lm-app .lm-xp-chip { color: #e2c287; }
-.lm-app .lm-xp-chip b { color: #5c3a0f; font-weight: 700; }
-html.dark .lm-app .lm-xp-chip b { color: #fde68a; }
-.lm-app .lm-xp-chip .lm-xp-unit { font-size: 11px; font-weight: 600; color: #a17433; letter-spacing: .02em; margin-left: 3px; }
-html.dark .lm-app .lm-xp-chip .lm-xp-unit { color: #caa15e; }
-.lm-app .lm-xp-chip.has-xp,
-.lm-app .lm-xp-chip.has-xp b { color: #92400e; }
-html.dark .lm-app .lm-xp-chip.has-xp,
-html.dark .lm-app .lm-xp-chip.has-xp b { color: #fbbf24; }
-.lm-app .lm-xp-chip.has-xp .lm-xp-unit { color: #b45309; }
-
-/* Cell 3: Quiet neutral timer */
-.lm-app .lm-meta-bar > .lm-timer {
   order: 3;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 0 10px;
-  background: var(--lrp-surface);
+  gap: 4px;
+  padding: 0 11px;
+  background: transparent;
+  border-right: 1px solid var(--lrp-line-soft);
+}
+.lm-app .lm-xp-chip {
   font-family: "IBM Plex Sans", system-ui, sans-serif;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--lrp-mut);
-  border-right: 1px solid var(--lrp-line);
 }
-.lm-app .lm-timer svg { width: 13.5px; height: 13.5px; color: var(--lrp-faint); }
+.lm-app .lm-xp-chip b { color: var(--lrp-ink); font-weight: 650; }
+.lm-app .lm-xp-chip .lm-xp-unit { font-size: 11px; font-weight: 500; color: var(--lrp-faint); letter-spacing: .02em; margin-left: 3px; }
+.lm-app .lm-xp-chip.has-xp,
+.lm-app .lm-xp-chip.has-xp b { color: var(--lrp-accent); }
+.lm-app .lm-xp-chip.has-xp .lm-xp-unit { color: color-mix(in srgb, var(--lrp-accent) 76%, var(--lrp-mut)); }
 
-/* Cell 4: Soft sage-tinted Daily XP goal ring */
+/* Cell 4: Clean unified Daily XP goal ring */
 .lm-app .lm-meta-bar > .lm-ring-btn {
   order: 4;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 0 10px 0 9px;
+  padding: 0 11px 0 10px;
   border: 0;
-  border-radius: 0 6px 6px 0;
-  background: #f1f7f4;
+  border-radius: 0 5px 5px 0;
+  background: transparent;
   font-family: "IBM Plex Sans", system-ui, sans-serif;
-  font-size: 12px;
-  color: #274c3d;
+  font-size: 12.5px;
+  color: var(--lrp-mut);
   transition: background-color .12s, color .12s;
-}
-html.dark .lm-app .lm-meta-bar > .lm-ring-btn {
-  background: #12231c;
-  color: #a7d5c0;
 }
 .lm-app .lm-meta-bar > .lm-ring-btn:hover,
 .lm-app .lm-meta-bar > .lm-ring-btn.active {
-  background: #e2f1ea;
+  background: #f3f6fa;
   border-color: transparent;
-  color: #0d281f;
+  color: var(--lrp-ink);
 }
 html.dark .lm-app .lm-meta-bar > .lm-ring-btn:hover,
 html.dark .lm-app .lm-meta-bar > .lm-ring-btn.active {
-  background: #1a3529;
-  color: #e6f7ef;
+  background: rgba(255, 255, 255, .07);
+  color: #f8fafc;
 }
 .lm-app .lm-ring-svg { width: 17px; height: 17px; }
-.lm-app .lm-ring-svg circle:first-child { stroke: #c3dbd0; }
-html.dark .lm-app .lm-ring-svg circle:first-child { stroke: #284b3c; }
-.lm-app .lm-ring-txt { display: inline-flex; align-items: baseline; gap: 3px; font-variant-numeric: tabular-nums; }
-.lm-app .lrp-ring-lbl { font-size: 11.5px; color: #4a6f5f; font-weight: 500; }
-html.dark .lm-app .lrp-ring-lbl { color: #79a794; }
-.lm-app .lm-ring-txt b { font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: 12px; font-weight: 650; color: #0d281f; }
-html.dark .lm-app .lm-ring-txt b { color: #d8f3e5; }
+.lm-app .lm-ring-svg circle:first-child { stroke: #d3dce6; }
+html.dark .lm-app .lm-ring-svg circle:first-child { stroke: #334155; }
+.lm-app .lm-ring-txt { display: inline-flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
+.lm-app .lrp-ring-lbl { font-size: 11.5px; color: var(--lrp-faint); font-weight: 500; }
+.lm-app .lm-ring-txt b { font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: 12.5px; font-weight: 650; color: var(--lrp-ink); }
 
 /* Remove Today's 3 Mini-Quests button & popover (not needed in lesson top bar) */
 .lm-app .lm-quest-btn,
@@ -3185,14 +3170,6 @@ LRP_RUNTIME_JS = r"""
           }
         });
         stepnEl.setAttribute('title', 'Lesson completion and current step');
-      }
-
-      /* B2. Add warm geometric spark icon to XP cell so it reads distinctly from plain text */
-      var xpCluster = topBar.querySelector('.lm-xp-cluster');
-      if (xpCluster && !xpCluster.querySelector('.lrp-xp-ico')) {
-        var spark = document.createElement('span');
-        spark.innerHTML = '<svg class="lrp-xp-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2l2.6 6.5 6.9.6-5.2 4.5 1.6 6.8L12 17l-5.9 3.6 1.6-6.8-5.2-4.5 6.9-.6L12 2.2z"/></svg>';
-        xpCluster.insertBefore(spark.firstChild, xpCluster.firstChild);
       }
 
       /* C. Clarify Daily XP Goal ring so it is never confused with lesson completion % */
