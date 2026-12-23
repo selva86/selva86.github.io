@@ -30,7 +30,10 @@ import html as html_mod
 import os
 import re
 import sys
-from bs4 import BeautifulSoup, NavigableString, Tag
+import warnings
+from bs4 import BeautifulSoup, MarkupResemblesLocatorWarning, NavigableString, Tag
+
+warnings.filterwarnings("ignore", category=MarkupResemblesLocatorWarning)
 
 LRP_MARKER = "<!-- lrp:polished:v1 -->"
 
@@ -58,11 +61,37 @@ def _split_p_html_into_sentences(p_inner_html):
     start = 0
     tag_depth = 0
     paren_depth = 0
+    math_inline = False
+    math_display = False
     in_quote = False
     i = 0
 
+    # Never split pure display-math paragraphs \[ ... \]
+    plain_trim = re.sub(r"<[^>]+>", "", p_inner_html).strip()
+    if plain_trim.startswith(r"\[") and plain_trim.endswith(r"\]"):
+        return [p_inner_html]
+
     while i < n:
         ch = p_inner_html[i]
+        # Track MathJax inline \( ... \) and display \[ ... \] delimiters
+        if ch == "\\" and i + 1 < n:
+            nxt2 = p_inner_html[i + 1]
+            if nxt2 == "(":
+                math_inline = True
+                i += 2
+                continue
+            elif nxt2 == ")":
+                math_inline = False
+                i += 2
+                continue
+            elif nxt2 == "[":
+                math_display = True
+                i += 2
+                continue
+            elif nxt2 == "]":
+                math_display = False
+                i += 2
+                continue
         if ch == "<":
             # Track HTML tags; also track inline tag nesting depth for <code>, <a>
             end = p_inner_html.find(">", i)
@@ -78,7 +107,7 @@ def _split_p_html_into_sentences(p_inner_html):
             i = end + 1
             continue
 
-        if tag_depth == 0:
+        if tag_depth == 0 and not math_inline and not math_display:
             if ch == "(":
                 paren_depth += 1
             elif ch == ")":
@@ -215,7 +244,7 @@ def _typeset_math_html(raw_text):
 def classify_inline_codes(soup, step):
     """Classify every inline <code> inside prose/list/table cells of a step."""
     for code in list(step.find_all("code")):
-        if code.find_parent(["pre", "textarea"]) is not None:
+        if code.find_parent(["pre", "textarea", "h1", "h2", "h3", "h4"]) is not None:
             continue
         if code.find_parent(class_=["webr-container", "lesson-tryit", "lesson-predict-code", "lesson-widget"]):
             continue
@@ -226,7 +255,7 @@ def classify_inline_codes(soup, step):
         # Remove any previous lrp-* classes
         cls = [c for c in (code.get("class") or []) if not c.startswith("lrp-")]
 
-        if _R_SYNTAX_RE.search(t) or (t.endswith(")") and re.match(r"^[A-Za-z_.][A-Za-z0-9_.]*\(", t) and not t.startswith("sqrt(")):
+        if "://" in t or _R_SYNTAX_RE.search(t) or (t.endswith(")") and re.match(r"^[A-Za-z_.][A-Za-z0-9_.]*\(", t) and not t.startswith("sqrt(")):
             cls.append("lrp-r")
             code["class"] = cls
         elif _PURE_NUM_RE.match(t) or ("," in t and all(_PURE_NUM_RE.match(p.strip()) for p in t.split(","))):
@@ -800,30 +829,50 @@ def transform_webr_blocks(soup, step):
 # ---------------------------------------------------------------------------
 def transform_cover_step(soup, step):
     """Turn cover step into a unified editorial white sheet where prose wraps
-    seamlessly around the floated spot illustration. Works universally for all
-    583 lessons (both the ~8% ending with a '?' driving question and the ~92%
-    ending with a declarative hook)."""
+    seamlessly around the floated spot illustration. Preserves exact DOM order
+    on both v2 covers (prose + scene art) and older v1 covers that interleave
+    lists or widgets between paragraphs."""
     h2 = step.find("h2", recursive=False)
-    scene_img = step.find("img", class_="lesson-scene-img", recursive=False)
-    ps = step.find_all("p", recursive=False)
-    if not h2 or not ps:
+    if not h2:
+        return
+
+    # Collect only contiguous opening prose (<p>) and scene artwork right after <h2>
+    # before any non-prose child (<ul>, <ol>, .lesson-widget, .webr-container, etc.)
+    scene_img = None
+    leading_ps = []
+    trailing_block = False
+    sib = h2.find_next_sibling()
+    while sib is not None:
+        if isinstance(sib, Tag):
+            if sib.name == "img" and "lesson-scene-img" in (sib.get("class") or []):
+                scene_img = sib
+            elif sib.name == "p" and not trailing_block:
+                leading_ps.append(sib)
+            else:
+                trailing_block = True
+                break
+        sib = sib.find_next_sibling()
+
+    if not leading_ps:
         return
 
     # Lift final question sentence only when the cover genuinely ends with '?'
+    # AND no trailing list/widget follows the opening prose
     driving_q_html = None
-    last_p = ps[-1]
-    last_sents = _split_p_html_into_sentences(last_p.decode_contents().strip())
-    if len(last_sents) >= 2 and re.sub(r"<[^>]+>", "", last_sents[-1]).strip().endswith("?"):
-        driving_q_html = last_sents.pop()
-        rem_html = " ".join(last_sents).strip()
-        last_p.clear()
-        frag = BeautifulSoup(rem_html, "html.parser")
-        for ch in list(frag.contents):
-            last_p.append(ch)
+    if not trailing_block:
+        last_p = leading_ps[-1]
+        last_sents = _split_p_html_into_sentences(last_p.decode_contents().strip())
+        if len(last_sents) >= 2 and re.sub(r"<[^>]+>", "", last_sents[-1]).strip().endswith("?"):
+            driving_q_html = last_sents.pop()
+            rem_html = " ".join(last_sents).strip()
+            last_p.clear()
+            frag = BeautifulSoup(rem_html, "html.parser")
+            for ch in list(frag.contents):
+                last_p.append(ch)
 
     # Split dense cover paragraphs into compact 1-2 sentence beats
     all_ps = []
-    for p in ps:
+    for p in leading_ps:
         all_ps.extend(split_dense_paragraph(soup, p, max_words=46))
     if all_ps:
         all_ps[0]["class"] = list(all_ps[0].get("class") or []) + ["lrp-cover-lead"]
@@ -1213,6 +1262,14 @@ html.dark .lrp-j-check { border-color: #3b4b63; }
   white-space: nowrap;
   box-shadow: 0 8px 20px -8px rgba(15, 23, 42, .45);
 }
+
+/* Hide legacy v1 eyebrows (replaced by clean grouped progress indicator) */
+.lm-stage .lesson-step > .lesson-step-eyebrow { display: none; }
+
+/* Hide Comfort Bar on paywall/account gates and completion celebration screen */
+.lm-stage.lm-gatelock > .lrp-comfort-bar,
+.lm-stage.lm-gate-checking > .lrp-comfort-bar,
+.lrp-comfort-bar[hidden] { display: none !important; }
 
 /* ---- 2b. Fixed-Position Reading Comfort Bar (exact 780px left/right alignment) ---- */
 .lrp-comfort-bar {
@@ -1710,7 +1767,10 @@ html.dark .lrp-table thead th { background: #101722; }
   display: block;
   width: 100%;
   height: auto;
-  margin: 0 auto;
+  margin: 0 auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
   cursor: zoom-in;
 }
 .lrp-zoom-btn {
@@ -2579,6 +2639,11 @@ LRP_RUNTIME_JS = r"""
           }
         });
         if (partLabelEl && statusText) partLabelEl.textContent = statusText;
+        /* Hide Comfort Bar on completion celebration screen so the card centers cleanly */
+        var curStepEl = (curIdx >= 0 && stage.querySelectorAll('.lesson-step')[curIdx]) ||
+          stage.querySelector('.lesson-step.on, .lesson-step.lm-on');
+        var isComplete = !!(curStepEl && curStepEl.getAttribute('data-step-type') === 'complete');
+        bar.hidden = isComplete;
       }
 
       syncJourney();
