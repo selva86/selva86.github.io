@@ -1,13 +1,11 @@
 ---
 title: "ARIMA and Seasonal ARIMA Lesson 4: Fitting a non-seasonal ARIMA model and reading its coefficients"
-catalog_blurb: "Fit an ARIMA model to real data and understand every coefficient it reports."
-description: "Fit a non-seasonal ARIMA(p, d, q) model in R with fable's ARIMA() and pdq(), read every fitted coefficient, and decide if a constant belongs in the equation."
-keywords: "ARIMA, ARIMA(p d q) notation, autoregressive AR term, moving average MA term, backshift operator, fable ARIMA(), pdq(), non-seasonal ARIMA, AICc, forecast drift constant"
-post_type: "LESSON"
-curriculum_id: "5.60.4"
+description: "Translate ARIMA(p, d, q) into a concrete forecasting equation, fit models with base R arima(), read every printed coefficient and AIC, and forecast ahead with drift."
+keywords: "non-seasonal ARIMA, arima() in R, ARIMA(p d q), AR MA coefficients, sigma2, AIC, predict n.ahead, ARIMA drift, xreg"
+mathjax: false
 webr: true
-mathjax: true
-lesson_access: "pro"
+curriculum_id: "5.60.4"
+post_type: "LESSON"
 course_id: "ts-arima"
 course_title: "ARIMA and Seasonal ARIMA"
 course_lesson: "4"
@@ -15,331 +13,680 @@ course_total: "7"
 course_landing: "ARIMA-and-Seasonal-ARIMA-Course.html"
 course_next: "Seasonal-ARIMA-SARIMA.html"
 course_prev: "Reading-the-ACF-and-PACF.html"
+lesson_access: "pro"
+catalog_blurb: "Fit non-seasonal ARIMA models, interpret every printed coefficient, and forecast ahead."
+target_minutes: "14"
 ---
 
 === step === cover
 ## Fitting a non-seasonal ARIMA model and reading its coefficients
 
-Today let's understand how to actually fit an ARIMA model in R with an explicit order, and read every number it hands back once it is fit.
+<img src="www/lesson-scenes/Non-Seasonal-ARIMA-Models.svg" alt="Open insulated meal-kit shipping box beside two cold packs and a planning clipboard showing a rising forecast line" class="lesson-scene-img">
 
-The running example is WWWusage, a dataset that ships inside R itself: the number of users connected to an internet server, recorded once a minute, for 100 straight minutes (Durbin and Koopman, 2001). A hundred minutes is nowhere near long enough to carry any daily or weekly repeat, so this series has no season to worry about, only a trend.
+You plan packing shifts and cold-pack orders at a newly launched regional meal-kit warehouse. Every morning for the last 120 consecutive days, you logged how many boxes shipped out the dock.
 
-Here is the raw series.
+Over those four months, daily volume climbed from 184 boxes to 524 boxes, with no annual holiday cycle yet. Over-ordering cold packs and extra packers wastes margin and freezer space, while coming up short leaves meal kits delayed or warm in transit.
 
-::widget chart-plotter {"data":[{"x":1,"y":88},{"x":2,"y":84},{"x":3,"y":85},{"x":4,"y":85},{"x":5,"y":84},{"x":6,"y":85},{"x":7,"y":83},{"x":8,"y":85},{"x":9,"y":88},{"x":10,"y":89},{"x":11,"y":91},{"x":12,"y":99},{"x":13,"y":104},{"x":14,"y":112},{"x":15,"y":126},{"x":16,"y":138},{"x":17,"y":146},{"x":18,"y":151},{"x":19,"y":150},{"x":20,"y":148},{"x":21,"y":147},{"x":22,"y":149},{"x":23,"y":143},{"x":24,"y":132},{"x":25,"y":131},{"x":26,"y":139},{"x":27,"y":147},{"x":28,"y":150},{"x":29,"y":148},{"x":30,"y":145},{"x":31,"y":140},{"x":32,"y":134},{"x":33,"y":131},{"x":34,"y":131},{"x":35,"y":129},{"x":36,"y":126},{"x":37,"y":126},{"x":38,"y":132},{"x":39,"y":137},{"x":40,"y":140},{"x":41,"y":142},{"x":42,"y":150},{"x":43,"y":159},{"x":44,"y":167},{"x":45,"y":170},{"x":46,"y":171},{"x":47,"y":172},{"x":48,"y":172},{"x":49,"y":174},{"x":50,"y":175},{"x":51,"y":172},{"x":52,"y":172},{"x":53,"y":174},{"x":54,"y":174},{"x":55,"y":169},{"x":56,"y":165},{"x":57,"y":156},{"x":58,"y":142},{"x":59,"y":131},{"x":60,"y":121},{"x":61,"y":112},{"x":62,"y":104},{"x":63,"y":102},{"x":64,"y":99},{"x":65,"y":99},{"x":66,"y":95},{"x":67,"y":88},{"x":68,"y":84},{"x":69,"y":84},{"x":70,"y":87},{"x":71,"y":89},{"x":72,"y":88},{"x":73,"y":85},{"x":74,"y":86},{"x":75,"y":89},{"x":76,"y":91},{"x":77,"y":91},{"x":78,"y":94},{"x":79,"y":101},{"x":80,"y":110},{"x":81,"y":121},{"x":82,"y":135},{"x":83,"y":145},{"x":84,"y":149},{"x":85,"y":156},{"x":86,"y":165},{"x":87,"y":171},{"x":88,"y":175},{"x":89,"y":177},{"x":90,"y":182},{"x":91,"y":193},{"x":92,"y":204},{"x":93,"y":208},{"x":94,"y":210},{"x":95,"y":215},{"x":96,"y":222},{"x":97,"y":228},{"x":98,"y":226},{"x":99,"y":222},{"x":100,"y":220}],"geoms":["line"],"x":"minute","y":"users"}
+If growth were a steady straight line of about 3 extra boxes every day, you could lay a ruler across the chart and plan next month in ten seconds. Instead, a busy Tuesday spills momentum into Wednesday, and a surprise promo day or supplier snag leaves a brief echo that fades over a day or two.
 
-It climbs for a stretch, drops back, and climbs again, with no repeating shape anywhere in it and no sign of settling near one fixed level. Three plain integers, chosen carefully, are enough to turn a series like this into one fitted model.
+Worse, fitting a default ARIMA model on the daily box totals (with no built-in upward trend, called drift) produces forecasts that go essentially flat within ten days, ignoring the climb you just watched for four months.
 
-=== step === concept
-## The ARIMA(p, d, q) notation, read as a sentence
-
-::prose-only abstract notation, nothing to plot yet
-
-ARIMA stands for AutoRegressive Integrated Moving Average, and every model in the family is written with the same three integers, in the same fixed order: ARIMA(p, d, q).
-
-Each of the three counts something different:
-
-- p counts the autoregressive terms: how many of the series' own past values the model uses to explain today's value.
-- d counts the number of times the series gets differenced before fitting, which is exactly what "integrated" refers to in the name.
-- q counts the moving-average terms: how many past forecast errors the model uses.
-
-So ARIMA(2, 1, 1) reads as a sentence: 2 autoregressive terms, differenced once, 1 moving-average term. However large the three numbers get, every ARIMA order reads exactly this same way.
+How do you turn an `ARIMA(p, d, q)` order into a clear forecasting equation, fit it in base R, read every number in the printed table, and project both next week and next month honestly?
 
 === step === concept
-## AR and MA terms, two ways to remember the past
+## How one day's box change builds up
 
-::prose-only abstract equations, nothing to plot yet
+To practice with a known rule before fitting any model, we will simulate a 120-day stand-in warehouse log in R. Start with `180` boxes on Day 0, a `2.5` typical daily step, `0.55` momentum carry-over, and `0.40` shock echo.
 
-An ARIMA model actually combines two separate ideas about how a series can depend on its own history: an AR term and an MA term. They are worth telling apart carefully, because each one conditions on something different.
+Suppose yesterday jumped `+7` boxes (which is `4.5` boxes above the typical `2.5` step) and had a `+2` surprise shock (`+2` boxes higher than predicted). Here is how today's expected change builds up before today's fresh random shock arrives:
 
-An AR(p) model, short for autoregressive, writes today's value as a weighted sum of the series' own last p values, plus fresh noise:
+| Piece | Concrete plug-in | Contribution |
+| --- | --- | ---: |
+| Typical daily step | `2.5` | `+2.500` |
+| Momentum (`0.55` of above-average jump) | `0.55 * (7 - 2.5)` | `+2.475` |
+| Shock echo (`0.40` of yesterday's surprise) | `0.40 * 2` | `+0.800` |
+| Expected change (before today's shock) | `2.5 + 2.475 + 0.80` | `+5.775` (about `+5.78`) |
 
-\[ y_t = \phi_1 y_{t-1} + \phi_2 y_{t-2} + \cdots + \phi_p y_{t-p} + \varepsilon_t \]
+=== step === concept
+## Turn those four pieces into a daily rule
 
-Here \(\phi_1\) through \(\phi_p\) are coefficients the model estimates, one for each lag, and \(\varepsilon_t\) is the noise left over once those lags are accounted for.
+Writing that same pattern for any day `t` gives each day's change (`chg[t]`) from four pieces:
 
-An MA(q) model, short for moving average, writes today's value a different way: as today's own fresh noise plus a weighted sum of the last q noise terms:
+- `2.5`: the typical daily upward step.
+- `0.55 * (chg[t - 1] - 2.5)`: `0.55` of yesterday's *above- or below-average* change (subtracting `2.5` keeps a normal day at zero extra momentum; we check why that matters later).
+- `0.40 * e[t - 1]`: `0.40` of yesterday's surprise shock echoing into day `t`.
+- `e[t]`: today's fresh random shock.
 
-\[ y_t = \varepsilon_t + \theta_1 \varepsilon_{t-1} + \theta_2 \varepsilon_{t-2} + \cdots + \theta_q \varepsilon_{t-q} \]
+On Day 1 there is no Day 0 change yet, so Day 1 simply starts with `2.5 + e[1]`. Keeping a running sum of the daily changes added onto the `180`-box Day 0 baseline builds each day's box total.
 
-So an AR term looks back at the series' own past values, while an MA term looks back at the errors those earlier predictions made. Put both pieces in one equation, p autoregressive terms and q moving-average terms together, and you get an ARMA(p, q) model:
+=== step === concept
+## Simulate and inspect 120 days of meal-kit box orders
 
-\[ y_t = \phi_1 y_{t-1} + \cdots + \phi_p y_{t-p} + \varepsilon_t + \theta_1 \varepsilon_{t-1} + \cdots + \theta_q \varepsilon_{t-q} \]
+Now run that exact rule in base R with a short `for` loop:
 
-ARIMA adds exactly one more piece on top of ARMA: the d differences taken before any of this fitting starts. Pinning down d, p and q for WWWusage itself is the next thing worth doing.
+- `set.seed(137)`: fixes the random draw so your numbers match ours.
+- `rnorm(n, mean = 0, sd = 5)`: draws 120 random normal swings centered at `0` with standard deviation `5`.
+- `numeric(n)`: creates a vector of 120 zeros to fill inside the loop.
+- `180 + cumsum(chg)`: adds the running total of daily changes onto the `180`-box Day 0 baseline.
+
+```r
+# Simulate 120 consecutive days of meal-kit box orders
+set.seed(137)
+n <- 120
+e <- rnorm(n, mean = 0, sd = 5)
+chg <- numeric(n)
+chg[1] <- 2.5 + e[1]
+for (t in 2:n) {
+  chg[t] <- 2.5 + 0.55 * (chg[t - 1] - 2.5) + 0.40 * e[t - 1] + e[t]
+}
+orders <- round(180 + cumsum(chg))
+day <- seq_along(orders)
+
+head(orders)
+#> [1] 184 196 204 216 227 238
+tail(orders)
+#> [1] 512 508 506 510 517 524
+round(mean(diff(orders)), 2)
+#> [1] 2.86
+```
+
+`head()` and `tail()` print the first six and last six days: orders rose from 184 boxes on Day 1 (`180 + 2.5` plus Day 1's random shock) to 524 boxes on Day 120, a climb of 340 boxes over 119 day-to-day steps (`mean(diff(orders)) = +2.86` boxes per day on average). Meanwhile, `day <- seq_along(orders)` simply counts `1, 2, ..., 120` so you can track time later.
 
 === step === widget
-## Choosing d, p and q for the internet-usage series
+## See the 120-day climb from launch to Day 120
 
-Start with d. The way to check whether a series needs differencing is to see how slowly its ACF decays: a raw series with a trend keeps a high autocorrelation across many lags, simply because each value sits close to its neighbours in absolute terms, not because of any real short-run dependence.
+Before writing a forecast equation, inspect twelve checkpoints (every 11 days from Day 1 to Day 111, plus Day 120) from the same 120-day `orders` series.
 
-Build WWWusage as a tsibble, then check its ACF over the first 10 lags.
+Start on `line` to see the overall upward climb, then switch to `bar` to read the exact day labels and spot the two pullbacks in the second half. Note that `bar` view gives Day 111 and Day 120 equal slot width even though they are 9 days apart.
 
-```r
-# Build the WWWusage tsibble and check how slowly its raw ACF decays
-library(tsibble)
-library(feasts)
-library(dplyr)
+::widget chart-plotter {"data":[{"x":1,"y":184},{"x":12,"y":300},{"x":23,"y":330},{"x":34,"y":344},{"x":45,"y":369},{"x":56,"y":454},{"x":67,"y":465},{"x":78,"y":443},{"x":89,"y":467},{"x":100,"y":505},{"x":111,"y":491},{"x":120,"y":524}],"geoms":["line","bar"],"x":"day","y":"boxes"}
 
-www <- tsibble(minute = 1:100, users = as.numeric(WWWusage), index = minute)
-
-round((www |> ACF(users, lag_max = 10))$acf, 3)
-#>  [1] 0.960 0.901 0.829 0.746 0.657 0.565 0.469 0.371 0.274 0.181
-```
-
-The ACF barely moves. It is 0.960 at lag 1 and still 0.181 at lag 10, ten minutes later, decaying so slowly it looks like it might never clear a significance band on its own. That slow decay is the signature of a series that still needs differencing.
-
-Difference the series once, then recompute the ACF and the PACF over the same 10 lags.
-
-```r
-# Difference the series once, then compute its ACF and PACF over 10 lags
-www <- www |> mutate(d1 = difference(users))
-
-n_diff <- sum(!is.na(www$d1))
-n_diff
-#> [1] 99
-
-round(2 / sqrt(n_diff), 3)
-#> [1] 0.201
-
-round((www |> filter(!is.na(d1)) |> ACF(d1, lag_max = 10))$acf, 3)
-#>  [1] 0.792 0.520 0.406 0.382 0.332 0.226 0.104 0.049 0.086 0.126
-
-round((www |> filter(!is.na(d1)) |> PACF(d1, lag_max = 10))$pacf, 3)
-#>  [1] 0.792 -0.287 0.303 0.008 -0.030 -0.088 -0.093 0.063 0.116 0.003
-```
-
-One difference costs the series its first observation, leaving 99 values, and with that many values the significance band works out to about plus or minus 0.201.
-
-Look at the ACF first. It still decays, 0.792 down to 0.332 across the first five lags, and never really settles. Now look at the PACF. It clears the band at lag 1 (0.792), lag 2 (-0.287) and lag 3 (0.303), then drops inside it from lag 4 on and stays there through lag 10. A PACF that cuts off cleanly like that, while the ACF keeps decaying, is the AR(p) signature, and the lag where it stops clearing the band names p directly.
-
-See the PACF as a bar chart, each of the 10 lags marked against the band.
-
-::widget chart-plotter {"data":[{"x":1,"y":0.792,"fill":"Outside band"},{"x":2,"y":-0.287,"fill":"Outside band"},{"x":3,"y":0.303,"fill":"Outside band"},{"x":4,"y":0.008,"fill":"Inside band"},{"x":5,"y":-0.030,"fill":"Inside band"},{"x":6,"y":-0.088,"fill":"Inside band"},{"x":7,"y":-0.093,"fill":"Inside band"},{"x":8,"y":0.063,"fill":"Inside band"},{"x":9,"y":0.116,"fill":"Inside band"},{"x":10,"y":0.003,"fill":"Inside band"}],"geoms":["bar"],"x":"lag","y":"pacf"}
-
-Three bars clear the band, seven do not. So the order this series calls for is one difference and three autoregressive terms, with no moving-average term needed: d = 1, p = 3, q = 0, written ARIMA(3, 1, 0).
-
-=== step === concept
-## The backshift notation, just far enough to read the fable report
-
-::prose-only abstract backshift notation and equations, nothing to plot
-
-Before fitting ARIMA(3, 1, 0), it helps to see the whole equation written out properly, because that equation is exactly what fable's coefficient names refer to. The tool for writing it compactly is the backshift operator, written B.
-
-B shifts a series back one step: applying it to \(y_t\) gives the previous value, \(y_{t-1}\).
-
-\[ B y_t = y_{t-1} \]
-
-Apply it twice and you go back two steps, \(B^2 y_t = y_{t-2}\), and so on. Differencing, subtracting the previous value from the current one, is then just \((1 - B) y_t\), which expands to \(y_t - y_{t-1}\), exactly the difference already taken in the last step.
-
-The AR part of the equation is written the same way. With p = 3 autoregressive terms and their coefficients \(\phi_1\), \(\phi_2\) and \(\phi_3\), define:
-
-\[ \phi(B) = 1 - \phi_1 B - \phi_2 B^2 - \phi_3 B^3 \]
-
-There is no moving-average term here, q = 0, so the MA side is just \(\theta(B) = 1\), nothing left to write.
-
-Put the pieces together, and the whole fitted equation for WWWusage, one difference and three AR terms, is:
-
-\[ \phi(B)(1 - B) y_t = c + \varepsilon_t \]
-
-with c the constant term. This is the equation fable actually estimates whenever it fits ARIMA(3, 1, 0), and its coefficient names follow this equation directly: fable calls \(\phi_1\), \(\phi_2\) and \(\phi_3\) by the names ar1, ar2 and ar3. Once you see the fitted report, you will be reading exactly this equation, term by term.
-
-=== step === concept
-## Fitting ARIMA(y ~ pdq(3, 1, 0)) and reading the coefficients
-
-In the fable package, an explicit ARIMA order is given through pdq(), inside a model() call.
-
-Fit ARIMA(3, 1, 0) on WWWusage and read what comes back.
-
-```r
-# Fit ARIMA(3,1,0) on WWWusage with no constant, then read its coefficients
-library(fable)
-
-fit_nodrift <- www |> model(nodrift = ARIMA(users ~ pdq(3, 1, 0)))
-
-report(fit_nodrift)
-#> Series: users 
-#> Model: ARIMA(3,1,0) 
-#> 
-#> Coefficients:
-#>          ar1      ar2     ar3
-#>       1.1513  -0.6612  0.3407
-#> s.e.  0.0950   0.1353  0.0941
-#> 
-#> sigma^2 estimated as 9.656:  log likelihood=-252
-#> AIC=511.99   AICc=512.42   BIC=522.37
-```
-
-Match this against the equation from the last step. ar1, ar2 and ar3 are \(\phi_1\), \(\phi_2\) and \(\phi_3\): 1.1513, -0.6612 and 0.3407. Each also carries a standard error (s.e.) right underneath it, and the last line reports AICc, 512.42, the score this order will be compared against later in the lesson.
-
-tidy() turns the same fit into a tibble, and adds two columns report() leaves out: a test statistic and a p-value for each coefficient.
-
-```r
-# Turn the fitted coefficients into a tibble with a p-value for each one
-tidy(fit_nodrift)
-#> # A tibble: 3 x 6
-#>   .model  term  estimate std.error statistic  p.value
-#>   <chr>   <chr>    <dbl>     <dbl>     <dbl>    <dbl>
-#> 1 nodrift ar1      1.15     0.0950     12.1  2.83e-21
-#> 2 nodrift ar2     -0.661    0.135      -4.89 3.93e- 6
-#> 3 nodrift ar3      0.341    0.0941      3.62 4.68e- 4
-```
-
-All three p-values sit far below 0.001, so all three coefficients are estimated with real precision, not noise. ar2's p-value, 3.93e-6, is worth remembering for a moment: it says \(\phi_2\), the coefficient on \(y_{t-2}\) in the equation from the last step, is almost certainly not zero.
+Volume climbs from 184 boxes on Day 1 to 524 boxes on Day 120, yet it never moves along a ruler. Look at the pullbacks between Day 67 and Day 78 (`465` down to `443`, `-22` boxes) and between Day 100 and Day 111 (`505` down to `491`, `-14` boxes) before orders push higher again.
 
 === step === quiz
-## Quick check: matching a coefficient to its term
+## Quick check: what do those pullbacks tell you?
 
-For the fit above, which named coefficient is \(\phi_2\) in \(\phi(B) = 1 - \phi_1 B - \phi_2 B^2 - \phi_3 B^3\), and what does its p-value say?
+You just saw orders climb from `184` to `524` boxes overall while pulling back by `-22` boxes between Days 67 and 78 and `-14` boxes between Days 100 and 111. What do those swings tell you about forecasting next week?
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- ar1, because fable always lists the coefficient that matters most first. ::no
-- ar2, since \(\phi(B)\) puts \(\phi_2\) on the \(B^2\) term, and fable's ar2 is exactly that coefficient. Its p-value, 3.93e-6, is far below 0.001, so \(\phi_2\) is almost certainly not zero. ::ok Right. ar1, ar2 and ar3 are fable's names for \(\phi_1\), \(\phi_2\) and \(\phi_3\) in that same order, so ar2 is always the coefficient on the \(B^2\) term. A p-value this small says the estimate is real, not noise.
-- ar3, because it is the coefficient with the smallest estimate. ::no
-- None of them, since ar1, ar2 and ar3 are R's names and \(\phi_1\), \(\phi_2\), \(\phi_3\) are the equation's names, so they cannot refer to the same thing. ::no ar1, ar2 and ar3 are exactly fable's names for \(\phi_1\), \(\phi_2\) and \(\phi_3\), in that same order: the report prints the R name, the backshift equation uses the Greek letter, and both point at one and the same estimated number. \(\phi_2\) is ar2, and its p-value, 3.93e-6, says that estimate is far from zero.
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Right. A steady straight line misses the multi-day swings and pullbacks, so a useful forecast needs both the upward trend and short-term day-to-day dynamics.", "no":"Look at both features in the chart: orders clearly climb over four months, yet they also dip by -22 and -14 boxes along the way."}
+- Orders have stopped growing and should be forecast as a flat constant forever.
+- A rigid straight-line ruler alone is enough, because every day climbs by the exact same amount.
+- Daily counts combine an overall upward climb with short-term momentum and shocks that cause temporary pullbacks.
+::hint Notice that orders still reach 524 on Day 120 even after both pullbacks.
+::hint A straight-line ruler cannot produce a -22 box pullback followed by a rebound.
 
-=== step === widget
-## The constant that decides long-run drift
+=== step === concept
+## Meet the clues from Days 118 to 120
 
-Every fable model can carry a constant term too, and once d is at least 1, fitting a nonzero constant does something specific: it becomes a drift, a fixed rate of climb (or fall) that keeps stacking up over every step of the forecast, on top of whatever the AR terms already predict.
+To predict those jagged climbs and pullbacks instead of eyeballing them, start by labeling Day 121 as `t = 121`, so yesterday (Day 120) is `t - 1 = 120`.
 
-Fit ARIMA(3, 1, 0) again, this time with a constant, and compare it against the version without one.
+Let `y(t)` stand for box orders on Day `t` (using parentheses for math notation), and let `e(t - 1)` stand for yesterday's forecast error (the same surprise shock `e` from the simulation, measured in a fitted model as actual minus predicted value).
 
-```r
-# Fit the same order but with a constant, which becomes a drift once d >= 1
-fit_drift <- www |> model(drift = ARIMA(users ~ 1 + pdq(3, 1, 0)))
+| Day | Orders `y(t)` | Daily change |
+| --- | ---: | ---: |
+| Day 118 | `510` | - |
+| Day 119 | `517` | `+7` |
+| Day 120 | `524` | `+7` |
 
-report(fit_drift)
-#> Series: users 
-#> Model: ARIMA(3,1,0) w/ drift 
-#> 
-#> Coefficients:
-#>          ar1      ar2     ar3  constant
-#>       1.1460  -0.6593  0.3346    0.1751
-#> s.e.  0.0954   0.1351  0.0947    0.2949
-#> 
-#> sigma^2 estimated as 9.729:  log likelihood=-251.83
-#> AIC=513.67   AICc=514.31   BIC=526.64
+Look at those final three days: orders jumped `+7` boxes from Day 118 to Day 119, and `+7` boxes again from Day 119 to Day 120. For an illustrative example of yesterday's error, suppose we had expected `522` boxes on Day 120 and shipped `524`, so `e(120) = +2`.
 
-tidy(fit_drift)
-#> # A tibble: 4 x 6
-#>   .model term     estimate std.error statistic  p.value
-#>   <chr>  <chr>       <dbl>     <dbl>     <dbl>    <dbl>
-#> 1 drift  ar1         1.15     0.0954    12.0   4.69e-21
-#> 2 drift  ar2        -0.659    0.135     -4.88  4.07e- 6
-#> 3 drift  ar3         0.335    0.0947     3.53  6.25e- 4
-#> 4 drift  constant    0.175    0.295      0.594 5.54e- 1
-```
+=== step === concept
+## What p, d, and q stand for in ARIMA(p, d, q)
 
-The constant comes out at 0.175, with a standard error of 0.295, almost twice its own size, and a p-value of 0.554. That is nowhere near significant: a constant this small, with an error this wide around it, is indistinguishable from zero. AICc backs the same call up, 514.31 against 512.42 for the model without a constant, worse by nearly two points.
+An **ARIMA(p, d, q)** model combines those clues into one forecast equation using three whole numbers:
 
-But an insignificant constant is not automatically a harmless one, especially once it turns into a drift. Forecast 20 minutes ahead from both fitted models and see where each one settles.
+- **d** (Integrated, differencing): how many times you subtract consecutive days (`diff()`) to stop long-run climbing. Setting `d = 1` models daily changes (`chg(t) = y(t) - y(t - 1)`) instead of raw box totals.
+- **p** (AR, autoregressive): how many past changes carry momentum into today's change. With `p = 1`, yesterday's extra jump above average feeds straight into today.
+- **q** (MA, moving average): how many past forecast errors echo into today's change. With `q = 1`, yesterday's surprise miss `e(t - 1)` nudges today's forecast too.
 
-```r
-# Forecast 20 minutes ahead from both models and compare where each settles
-fc_nodrift <- fit_nodrift |> forecast(h = 20)
-fc_drift <- fit_drift |> forecast(h = 20)
-
-round(tail(fc_nodrift$.mean, 1), 2)
-#> [1] 213.98
-
-round(tail(fc_drift$.mean, 1), 2)
-#> [1] 229.68
-```
-
-Without the constant, the forecast settles near 213.98 by minute 120. With it, the same forecast keeps climbing instead, reaching 229.68, almost 16 users higher. See both paths plotted together.
-
-::widget chart-plotter {"data":[{"x":101,"y":219.66,"fill":"No drift"},{"x":102,"y":219.23,"fill":"No drift"},{"x":103,"y":218.28,"fill":"No drift"},{"x":104,"y":217.35,"fill":"No drift"},{"x":105,"y":216.76,"fill":"No drift"},{"x":106,"y":216.38,"fill":"No drift"},{"x":107,"y":216.01,"fill":"No drift"},{"x":108,"y":215.63,"fill":"No drift"},{"x":109,"y":215.32,"fill":"No drift"},{"x":110,"y":215.07,"fill":"No drift"},{"x":111,"y":214.88,"fill":"No drift"},{"x":112,"y":214.70,"fill":"No drift"},{"x":113,"y":214.55,"fill":"No drift"},{"x":114,"y":214.42,"fill":"No drift"},{"x":115,"y":214.31,"fill":"No drift"},{"x":116,"y":214.22,"fill":"No drift"},{"x":117,"y":214.15,"fill":"No drift"},{"x":118,"y":214.08,"fill":"No drift"},{"x":119,"y":214.03,"fill":"No drift"},{"x":120,"y":213.98,"fill":"No drift"},{"x":101,"y":219.85,"fill":"With drift"},{"x":102,"y":219.84,"fill":"With drift"},{"x":103,"y":219.42,"fill":"With drift"},{"x":104,"y":219.08,"fill":"With drift"},{"x":105,"y":219.14,"fill":"With drift"},{"x":106,"y":219.46,"fill":"With drift"},{"x":107,"y":219.86,"fill":"With drift"},{"x":108,"y":220.29,"fill":"With drift"},{"x":109,"y":220.81,"fill":"With drift"},{"x":110,"y":221.43,"fill":"With drift"},{"x":111,"y":222.11,"fill":"With drift"},{"x":112,"y":222.84,"fill":"With drift"},{"x":113,"y":223.60,"fill":"With drift"},{"x":114,"y":224.40,"fill":"With drift"},{"x":115,"y":225.23,"fill":"With drift"},{"x":116,"y":226.09,"fill":"With drift"},{"x":117,"y":226.96,"fill":"With drift"},{"x":118,"y":227.86,"fill":"With drift"},{"x":119,"y":228.76,"fill":"With drift"},{"x":120,"y":229.68,"fill":"With drift"}],"geoms":["line"],"x":"minute","y":"forecast","code":{"line":"ggplot(df, aes(minute, forecast, color = group)) + geom_line(linewidth = 1)"}}
-
-That gap did not come from a coefficient the data actually supports. It came from a constant with p = 0.554, one that AICc had already marked as making the fit worse, quietly compounding into a real difference twenty minutes out. An insignificant constant with a worse AICc is a plain case: drop it, and keep ARIMA(3, 1, 0) without one.
-
-=== step === widget
-## Checking the residuals look like noise
-
-One more check before trusting ARIMA(3, 1, 0): its residuals, the gaps between what the model predicted and what actually happened, should look like plain noise. If they still climb, curve or fan out, the model left something on the table.
-
-Pull the residuals from the chosen fit and summarise them.
-
-```r
-# Check whether the chosen model's residuals still hide a pattern
-resid_nodrift <- residuals(fit_nodrift)
-
-round(mean(resid_nodrift$.resid), 2)
-#> [1] 0.23
-
-round(sd(resid_nodrift$.resid), 2)
-#> [1] 3.05
-
-round(range(resid_nodrift$.resid), 2)
-#> [1] -8.28  7.02
-```
-
-The mean sits at 0.23, close enough to zero, and the residuals range from -8.28 to 7.02 with a standard deviation of 3.05, no single value dominating the rest. Checked across all 100 minutes, they show no funnel widening over time and no curve bending one way then another, just noise scattered around zero.
-
-This widget runs its own small example, a healthy fit next to a funnel and a curve, but the healthy panel is exactly the shape WWWusage's own residuals already showed above.
-
-::widget residual-plot {"start": "healthy"}
+For `ARIMA(1, 1, 1)`, that gives one plain-English template: `today's expected change = average step + AR share * (yesterday's change - average step) + MA share * yesterday's error`.
 
 === step === quiz
-## Quick check: order, backshift, the constant and the residuals
+## Check: Name the three ARIMA knobs and the error term
 
-For the chosen ARIMA(3, 1, 0) fit on WWWusage, which statement is correct?
+Match each piece of an `ARIMA(1, 1, 1)` model with the plain-English job it performs on daily box orders.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- The fitted equation is \(\phi(B)(1 - B) y_t = c + \varepsilon_t\) with a nonzero c, since a constant always belongs in an ARIMA equation once d is at least 1. ::no
-- The fitted equation is \(\phi(B)(1 - B) y_t = \varepsilon_t\), with no constant, because the constant's p-value of 0.554 gave no evidence it differs from zero and dropping it also lowered AICc; the residuals' 0.23 mean with no funnel or curve support trusting this order. ::ok Correct on all three counts. A p-value of 0.554 says the constant is indistinguishable from zero, AICc preferred the model without it, 512.42 against 514.31, and residuals with a near-zero mean and no funnel or curve back up trusting ARIMA(3, 1, 0) as fitted.
-- The residuals' range of -8.28 to 7.02 is itself evidence that a drift term is needed, since a wider range means more of a trend is left unexplained. ::no
-- Since ar1, ar2 and ar3 were all significant, the constant must be significant too, so it should stay in the equation regardless of its own p-value. ::no Each coefficient in a fitted ARIMA model gets its own standard error and its own p-value, so one coefficient's significance says nothing about another's. Here the constant's p-value, 0.554, and its worse AICc both point the same way: drop it. The fitted equation for WWWusage is \(\phi(B)(1 - B) y_t = \varepsilon_t\), with no constant, and the residuals' near-zero mean and clean shape support trusting that order.
+::match {"gate":true, "prompt":"Match each term on the left to its role:", "pairs":[["p (AR order)","Number of past changes carrying momentum into today"],["d (I order)","Number of times consecutive values are subtracted"],["q (MA order)","Number of past forecast errors echoing into today"],["e(t - 1)","Difference between yesterday's actual and predicted value"]], "ok":"Every knob has one concrete job: d creates changes, p carries past changes, and q carries past forecast misses.", "no":"Check the three letters: AR uses past values (changes here), I applies differencing, and MA uses past forecast errors."}
+::hint Remember the middle letter I stands for Integrated, which is undone by subtracting consecutive days.
+::hint Past forecast errors are the leftover errors when a prediction misses the actual count.
+
+=== step === concept
+## Fit ARIMA(1, 1, 1) on the daily changes first
+
+Now that each knob has a clear job, let's fit the model in base R using `arima(x, order = c(p, d, q))`. Instead of handing raw `orders` straight to `arima()`, first compute the daily changes yourself with `diff(orders)` to turn the climbing counts into fluctuating daily changes. Because `diff(orders)` already differenced once, pass `order = c(1, 0, 1)` (`d = 0`) so `arima()` does not difference a second time.
+
+Fitting `(1, 0, 1)` to daily changes matches `ARIMA(1, 1, 1)` with linear drift (a steady straight-line upward step each day) on `orders`, and it prints the average daily change directly. Later you will see why passing raw `orders` with `d = 1` needs an extra drift term.
+
+```r
+# Fit ARIMA(1, 0, 1) directly to the differenced daily changes
+set.seed(137)
+n <- 120
+e <- rnorm(n, mean = 0, sd = 5)
+chg <- numeric(n)
+chg[1] <- 2.5 + e[1]
+for (t in 2:n) {
+  chg[t] <- 2.5 + 0.55 * (chg[t - 1] - 2.5) + 0.40 * e[t - 1] + e[t]
+}
+orders <- round(180 + cumsum(chg))
+changes <- diff(orders)
+
+fit_diff <- arima(changes, order = c(1, 0, 1))
+fit_diff
+#>
+#> Call:
+#> arima(x = changes, order = c(1, 0, 1))
+#>
+#> Coefficients:
+#>          ar1     ma1  intercept
+#>       0.4868  0.3847     3.0114
+#> s.e.  0.1028  0.1007     1.1836
+#>
+#> sigma^2 estimated as 23.34:  log likelihood = -356.68,  aic = 721.36
+```
+
+Notice that `intercept = 3.0114` sits slightly above `mean(diff(orders)) = 2.86` and the simulation's `2.5`. That gap comes from random noise and because `arima()` estimates the mean together with the AR and MA terms rather than taking a plain average of daily changes. The next slide unpacks `ar1`, `ma1`, `s.e.`, `sigma^2`, `log likelihood`, and `aic`, and then you will see why base R centers the AR term around this mean.
+
+=== step === concept
+## Read every number in the printed table
+
+Every number printed by `arima()` answers a specific planning question for the warehouse. Treat each coefficient's standard error (`s.e.`) as a fast signal check: when a coefficient sits more than about two standard errors from zero (meaning the magnitude of `coef / s.e.` is larger than about `2`), the data supports keeping that term.
+
+Use this quick lookup against the exact `fit_diff` output (`ar1 = 0.4868`, `ma1 = 0.3847`, `intercept = 3.0114`, `sigma^2 = 23.34`, `log likelihood = -356.68`, `aic = 721.36`):
+
+| Printed piece | Value | Ratio (`coef / s.e.`) | Plain-English meaning |
+| --- | ---: | ---: | --- |
+| `ar1` | `0.4868` (`s.e. 0.1028`) | `4.74` | Nearly half of yesterday's above-average change carries into today; well away from zero |
+| `ma1` | `0.3847` (`s.e. 0.1007`) | `3.82` | Almost two-fifths of yesterday's surprise error echoes into today; also clearly nonzero |
+| `intercept` | `3.0114` (`s.e. 1.1836`) | `2.54` | Average daily box growth of about 3.0 boxes per day (base R prints the mean daily change in the `intercept` slot) |
+| `sigma^2` | `23.34` | - | Variance of one-step forecast errors; take the square root (`sqrt(23.34) = 4.83` boxes) for the typical one-day miss |
+| `log likelihood` | `-356.68` | - | Raw fit score `arima()` plugs into `aic`; in practice compare `aic` |
+| `aic` | `721.36` | - | Akaike Information Criterion: fit score penalizing extra parameters; lower is better when comparing models on the exact same differenced series |
+
+Here all three coefficients clear the two-standard-error bar (`4.74`, `3.82`, and `2.54`), supporting keeping every term.
+
+=== step === quiz
+## Check: Interpret the printed output
+
+Use the exact `fit_diff` output values (`ar1 = 0.4868`, `s.e. = 0.1028`, `intercept = 3.0114`, `sigma^2 = 23.34`) to complete the summary sentence.
+
+::fill-blank {"gate":true, "prompt":"In base R arima() output, sigma^2 = 23.34 implies a typical one-day miss near ___ boxes, intercept = 3.01 estimates the ___ daily change, and a ratio of 4.74 tells us ar1 is ___.", "blanks":["4.8","average","clearly nonzero"], "bank":["4.8","average","clearly nonzero","23.3","raw constant","pure noise"], "ok":"Taking sqrt(23.34) gives 4.83 boxes, intercept represents the mean daily change, and 0.4868 / 0.1028 = 4.74 is well beyond two standard errors from zero.", "no":"Remember sigma^2 is squared boxes (take its square root), base R reports the mean in the intercept slot, and a ratio near 4.7 is far from zero."}
+::hint Take the square root of 23.34 (try comparing against `5 * 5 = 25`).
+::hint For a differenced series passed directly to arima(), the intercept slot reports the mean daily change.
+
+=== step === concept
+## Why base R centers the AR term
+
+Before plugging `fit_diff` into a forecast equation, pause on one detail: why does base R multiply `ar1` by `(chg(t - 1) - mu)` instead of raw `chg(t - 1)`? Here `mu = 3.01` is the mean daily change (printed as `intercept` in `fit_diff`) and `ar1 = 0.4868`. Suppose yesterday was a completely normal day matching that average (`chg(t - 1) = 3.01` boxes) with zero surprise error (`e(t - 1) = 0`).
+
+| Formula choice | Calculation on a normal day (`chg(t - 1) = 3.01`, `e = 0`) | Tomorrow's forecast |
+| --- | --- | --- |
+| With centering | `3.01 + 0.4868 * (3.01 - 3.01)` | `+3.01` boxes (holds steady at average) |
+| Without centering | `3.01 + 0.4868 * 3.01` | `+4.48` boxes (double-counts the trend) |
+
+With centering, a normal day adds zero extra momentum, so the forecast stays at `+3.01` boxes. Without centering, the formula adds part of the trend a second time on day one (`4.48` boxes) and climbs toward a much higher inflated plateau as that inflated forecast feeds back into itself.
+
+=== step === concept
+## Extract the five Day 121 inputs from fit_diff
+
+Before verifying Day 121 by hand, pull the five inputs out of `fit_diff` (using `_hat` to mark estimated values). Three tiny base R helpers do the work:
+
+- `coef(fit_diff)[["..."]]`: extracts one named coefficient without its label.
+- `residuals(fit_diff)`: returns all past forecast errors (actual minus predicted).
+- `tail(..., 1)`: grabs just the single last entry (Day 120's observed change and Day 120's fitted error).
+
+```r
+# Pull the five Day 121 inputs out of fit_diff
+set.seed(137)
+n <- 120
+e <- rnorm(n, mean = 0, sd = 5)
+chg <- numeric(n)
+chg[1] <- 2.5 + e[1]
+for (t in 2:n) {
+  chg[t] <- 2.5 + 0.55 * (chg[t - 1] - 2.5) + 0.40 * e[t - 1] + e[t]
+}
+orders <- round(180 + cumsum(chg))
+changes <- diff(orders)
+fit_diff <- arima(changes, order = c(1, 0, 1))
+
+mu_hat <- coef(fit_diff)[["intercept"]]
+ar_hat <- coef(fit_diff)[["ar1"]]
+ma_hat <- coef(fit_diff)[["ma1"]]
+last_chg <- tail(changes, 1)
+last_e <- tail(residuals(fit_diff), 1)
+round(c(mu_hat = mu_hat, ar_hat = ar_hat, ma_hat = ma_hat,
+        last_chg = last_chg, last_e = last_e), 4)
+#>   mu_hat   ar_hat   ma_hat last_chg   last_e 
+#>   3.0114   0.4868   0.3847   7.0000   1.2183
+```
+
+Notice `last_e = 1.2183` is the actual fitted Day 120 forecast error (instead of our illustrative `+2` example earlier), alongside `last_chg = 7`.
+
+=== step === concept
+## Compute Day 121 by hand and see the three pieces
+
+Plug those five extracted inputs straight into the centered equation to build tomorrow's change by hand:
+
+<img src="www/lesson-diagrams/Non-Seasonal-ARIMA-Models/arima-anatomy.svg" alt="Diagram splitting ARIMA(1, 1, 1) into d = 1 plus mean drift, p = 1 AR momentum, and q = 1 MA error echo summing to +5.42 boxes and a Day 121 forecast of 529.42 boxes" class="lesson-diagram">
+
+| Piece | Plug-in calculation | Contribution |
+| --- | --- | ---: |
+| Average step (`mu_hat`) | `3.0114` | `+3.0114` (`3.01`) |
+| AR momentum (`ar_hat * (last_chg - mu_hat)`) | `0.4868 * (7 - 3.0114)` | `+1.9417` (`1.94`) |
+| MA shock echo (`ma_hat * last_e`) | `0.3847 * 1.2183` | `+0.4687` (`0.47`) |
+| Expected Day 121 change | Sum of the three pieces | `+5.42` boxes |
+
+Adding the displayed 4-decimal rows gives `5.4218` (using those 4-decimal inputs directly gives `5.4217`, and R's full internal precision gives `5.4219`; all round to `+5.42` boxes). Adding `+5.42` to Day 120's `524` boxes lifts the hand forecast to `529.42` boxes.
+
+=== step === quiz
+## Check: Predict tomorrow's change from a surprise
+
+Suppose a fitted model reports `intercept = 3.0`, `ar1 = 0.5`, and `ma1 = 0.4`. Yesterday's change was right on average (`chg(t - 1) = 3.0`), yet the model had under-predicted by `e(t - 1) = +5.0` boxes because of a late rush of orders.
+
+::slider-guess {"gate":true, "min":0, "max":10, "step":0.5, "start":2, "answer":5, "tol":0.5, "label":"Predicted change for tomorrow (boxes):", "unit":" boxes", "ok":"Spot on: `3.0 + 0.5 * (3.0 - 3.0) + 0.4 * 5.0 = 3.0 + 0 + 2.0 = 5.0` boxes.", "no":"Plug into `mu + ar1 * (chg(t - 1) - mu) + ma1 * e(t - 1)`. Notice the momentum term cancels to zero because `chg(t - 1)` equals `mu`."}
+::hint Subtract the mean first: (3.0 - 3.0) equals 0, so only the average plus the MA error echo remain.
+::hint Multiply ma1 = 0.4 by the +5.0 surprise error, then add the result to 3.0.
+
+=== step === concept
+## Match the hand forecast with predict()
+
+Instead of computing that centered equation by hand each time, call `predict(fit_diff, n.ahead = 1)`. It returns `$pred` (the point forecast for the next daily change) and `$se` (the forecast standard error around it).
+
+```r
+# Verify the hand forecast against predict(fit_diff, n.ahead = 1)
+set.seed(137)
+n <- 120
+e <- rnorm(n, mean = 0, sd = 5)
+chg <- numeric(n)
+chg[1] <- 2.5 + e[1]
+for (t in 2:n) {
+  chg[t] <- 2.5 + 0.55 * (chg[t - 1] - 2.5) + 0.40 * e[t - 1] + e[t]
+}
+orders <- round(180 + cumsum(chg))
+changes <- diff(orders)
+fit_diff <- arima(changes, order = c(1, 0, 1))
+
+fc_1 <- predict(fit_diff, n.ahead = 1)
+round(c(from_predict = 524 + as.numeric(fc_1$pred),
+        se_1 = as.numeric(fc_1$se)), 4)
+#> from_predict         se_1 
+#>     529.4219       4.8313
+```
+
+Here `as.numeric()` strips the time-series wrapper (its day index) so you get a plain number. Adding `fc_1$pred` (`+5.4219` at full precision) to Day 120's `524` lands on `529.4219` boxes (matching our `529.42` hand forecast), while `se_1 = 4.8313` matches `sqrt(23.34) = 4.83` from the printed table. For tomorrow's shift plan, round the forecast to `529` boxes.
+
+=== step === concept
+## Watch arima() drop the intercept when d = 1
+
+In real work, you usually pass `orders` straight to `arima()` with `order = c(1, 1, 1)` instead of calling `diff()` by hand. Compare two calls below: one without `xreg` (an external regressor: an extra numeric predictor vector passed alongside the series), and one passing `xreg = day`.
+
+```r
+# Compare ARIMA(1, 1, 1) without drift vs with xreg = day
+set.seed(137)
+n <- 120
+e <- rnorm(n, mean = 0, sd = 5)
+chg <- numeric(n)
+chg[1] <- 2.5 + e[1]
+for (t in 2:n) {
+  chg[t] <- 2.5 + 0.55 * (chg[t - 1] - 2.5) + 0.40 * e[t - 1] + e[t]
+}
+orders <- round(180 + cumsum(chg))
+day <- seq_along(orders)
+
+fit_nodrift <- arima(orders, order = c(1, 1, 1))
+fit_nodrift
+#>
+#> Call:
+#> arima(x = orders, order = c(1, 1, 1))
+#>
+#> Coefficients:
+#>          ar1     ma1
+#>       0.5669  0.3584
+#> s.e.  0.0952  0.1013
+#>
+#> sigma^2 estimated as 24.43:  log likelihood = -359.45,  aic = 724.9
+
+fit_drift <- arima(orders, order = c(1, 1, 1), xreg = day)
+fit_drift
+#>
+#> Call:
+#> arima(x = orders, order = c(1, 1, 1), xreg = day)
+#>
+#> Coefficients:
+#>          ar1     ma1     day
+#>       0.4868  0.3847  3.0114
+#> s.e.  0.1028  0.1007  1.1836
+#>
+#> sigma^2 estimated as 23.34:  log likelihood = -356.68,  aic = 721.36
+```
+
+Notice that `intercept` disappeared from `fit_nodrift`, while `fit_drift` adds a `day` term (`3.0114`) and reproduces `fit_diff` (`ar1 = 0.4868`, `ma1 = 0.3847`, `intercept/day = 3.0114`, `sigma^2 = 23.34`, `aic = 721.36`) exactly. Adding that drift term cuts `sigma^2` from `24.43` to `23.34` and drops `aic` from `724.9` to `721.36`.
+
+=== step === concept
+## Why a flat constant cancels while a linear trend survives
+
+Compare what differencing (`d = 1`, subtracting Day 119 from Day 120) does to a flat constant versus a linear trend on top of the baseline change `524 - 517 = 7`:
+
+| Added piece | Day 120 minus Day 119 | After differencing (`d = 1`) |
+| --- | --- | --- |
+| Flat constant (`+10` every day) | `(524 + 10) - (517 + 10) = 7` | Same as `7`; `+10` cancels completely (`10 - 10 = 0`) |
+| Linear trend (`+3.01 * day`) | `(524 + 3.01 * 120) - (517 + 3.01 * 119) = 10.01` | `7 + 3.01`; steady `+3.01` step survives |
+
+In `arima(x, ...)`, the `intercept` slot always attaches to whichever series `x` you pass in: on `changes` (`d = 0`), it estimates the average daily change (`+3.01`), whereas on raw `orders` (`d = 1`), it would only be a flat level constant added to every day's box total.
+
+That is why `arima()` drops `intercept` whenever `d >= 1`, and why passing `xreg = day` injects a linear **drift** of `+3.0114` boxes per day.
+
+=== step === quiz
+## Check: Spot what changes when d = 1
+
+Read the two lines of base R below carefully before selecting your answer.
+
+::predict {"correct":1, "gate":true, "code":"fit <- arima(orders, order = c(1, 1, 1))\nnames(coef(fit))", "ok":"Because d = 1, base R drops the intercept automatically, leaving only ar1 and ma1 unless you add xreg = day.", "no":"Look at the middle number of order = c(1, 1, 1). Whenever d is 1 or higher, arima() drops intercept automatically."}
+- `c("ar1", "ma1")`
+- `c("ar1", "ma1", "intercept")`
+- `c("ar1", "ma1", "day")`
+::hint No xreg argument was passed in this call, so day cannot appear in coef(fit).
+::hint A flat constant vanishes when you subtract consecutive days (y(t) - y(t - 1)).
 
 === step === tryit
-## Your turn: fit ARIMA(2, 1, 0) and compare it against ARIMA(3, 1, 0)
+## Try it: Fit ARIMA(1, 1, 1) with linear drift
 
-Fit ARIMA(2, 1, 0), the same order but with only two autoregressive terms instead of three, on the same www series. Complete the pdq() call below, then compare its AICc against 512.42, the AICc for ARIMA(3, 1, 0).
+Complete the `arima()` call below by replacing both `____` blanks so it fits an `ARIMA(1, 1, 1)` model directly on `orders` with `day` as the linear drift term.
 
 ```r
-# Fit ARIMA(2,1,0) on WWWusage and compare it against ARIMA(3,1,0)
-library(fable)
+# Build the 120-day meal-kit order series and day counter
+set.seed(137)
+n <- 120
+e <- rnorm(n, mean = 0, sd = 5)
+chg <- numeric(n)
+chg[1] <- 2.5 + e[1]
+for (t in 2:n) {
+  chg[t] <- 2.5 + 0.55 * (chg[t - 1] - 2.5) + 0.40 * e[t - 1] + e[t]
+}
+orders <- round(180 + cumsum(chg))
+day <- seq_along(orders)
 
-# Complete this line: fit an ARIMA model on www with pdq(2, 1, 0),
-# named a210, then call report() on it. Press Check when you have it.
-
+# Replace both blanks to fit ARIMA(1, 1, 1) with linear drift
+fit_drift <- arima(orders, order = ____, xreg = ____)
+round(coef(fit_drift), 3)
 ```
-::check {"regex": "pdq[(]2,\\s*1,\\s*0[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: ar1 = 1.0449, ar2 = -0.2966, and AICc = 522.43, worse than 512.42 for ARIMA(3, 1, 0), confirming p = 3 was the better order.", "no": "Call ARIMA(users ~ pdq(2, 1, 0)) inside model(), on www, the same pattern used for pdq(3, 1, 0) earlier."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?:[^\\n]*\\n)*?[ \\t]*fit_drift[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?arima[ \\t]*[(]\\s*(?:x[ \\t]*=[ \\t]*)?orders\\s*,\\s*(?:order[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*1L?[ \\t]*,[ \\t]*1L?[ \\t]*,[ \\t]*1L?[ \\t]*[)]\\s*,\\s*xreg[ \\t]*=[ \\t]*(?:day|seq_along[ \\t]*[(][ \\t]*orders[ \\t]*[)]|seq_len[ \\t]*[(][ \\t]*(?:120L?|n|length[ \\t]*[(][ \\t]*orders[ \\t]*[)])[ \\t]*[)]|1L?[ \\t]*:[ \\t]*(?:120L?|n|length[ \\t]*[(][ \\t]*orders[ \\t]*[)])|seq[ \\t]*[(][ \\t]*(?:from[ \\t]*=[ \\t]*)?1L?[ \\t]*,[ \\t]*(?:to[ \\t]*=[ \\t]*)?(?:120L?|n)(?:[ \\t]*,[ \\t]*(?:by[ \\t]*=[ \\t]*)?1L?)?[ \\t]*[)])|xreg[ \\t]*=[ \\t]*(?:day|seq_along[ \\t]*[(][ \\t]*orders[ \\t]*[)]|seq_len[ \\t]*[(][ \\t]*(?:120L?|n|length[ \\t]*[(][ \\t]*orders[ \\t]*[)])[ \\t]*[)]|1L?[ \\t]*:[ \\t]*(?:120L?|n|length[ \\t]*[(][ \\t]*orders[ \\t]*[)])|seq[ \\t]*[(][ \\t]*(?:from[ \\t]*=[ \\t]*)?1L?[ \\t]*,[ \\t]*(?:to[ \\t]*=[ \\t]*)?(?:120L?|n)(?:[ \\t]*,[ \\t]*(?:by[ \\t]*=[ \\t]*)?1L?)?[ \\t]*[)])\\s*,\\s*order[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*1L?[ \\t]*,[ \\t]*1L?[ \\t]*,[ \\t]*1L?[ \\t]*[)])\\s*[)](?=[ \\t]*(?:#[^\\n]*)?(?:\\n|$)|[ \\t]*;)(?![\\s\\S]*?(?:\\n|;)[ \\t]*fit_drift[ \\t]*(?:<-|<<-|=(?!=)))", "gate":true, "ok":"Clean fit: you should see ar1 = 0.487, ma1 = 0.385, and day = 3.011.", "no":"Replace the first blank with c(1, 1, 1) and the second blank with day (or seq_along(orders) or 1:120). Leave no ____ placeholders, trailing overwrites, or console output."}
+::hint Pass the three integers (p, d, q) using c(1, 1, 1).
+::hint Naming the counter vector day keeps the printed drift label readable as day instead of seq_along(orders).
 ::solution
 ```r
-# Fit ARIMA(2,1,0) and compare its AICc against ARIMA(3,1,0)
-fit_210 <- www |> model(a210 = ARIMA(users ~ pdq(2, 1, 0)))
+# Build the 120-day meal-kit order series and day counter
+set.seed(137)
+n <- 120
+e <- rnorm(n, mean = 0, sd = 5)
+chg <- numeric(n)
+chg[1] <- 2.5 + e[1]
+for (t in 2:n) {
+  chg[t] <- 2.5 + 0.55 * (chg[t - 1] - 2.5) + 0.40 * e[t - 1] + e[t]
+}
+orders <- round(180 + cumsum(chg))
+day <- seq_along(orders)
 
-report(fit_210)
-#> Series: users 
-#> Model: ARIMA(2,1,0) 
-#> 
-#> Coefficients:
-#>          ar1      ar2
-#>       1.0449  -0.2966
-#> s.e.  0.0961   0.0961
-#> 
-#> sigma^2 estimated as 10.85:  log likelihood=-258.09
-#> AIC=522.18   AICc=522.43   BIC=529.96
+# Fit ARIMA(1, 1, 1) with linear drift
+fit_drift <- arima(orders, order = c(1, 1, 1), xreg = day)
+round(coef(fit_drift), 3)
 ```
 
-AICc comes out at 522.43, about 10 points worse than 512.42 for ARIMA(3, 1, 0). Dropping the third AR term costs real fit, confirming that the PACF's third bar, the one that cleared the significance band at 0.303, was carrying real information, not noise.
+=== step === concept
+## Compare candidate orders with AIC on the same d
+
+How do you check whether `ARIMA(1, 1, 1)` beats simpler neighbors like `ARIMA(1, 1, 0)` or `ARIMA(0, 1, 1)`, or a bigger neighbor like `ARIMA(2, 1, 1)`? Fit every candidate on the **exact same differenced series** (`d = 1`) and compare `$loglik` (higher, meaning less negative, is a better fit) alongside `AIC()`.
+
+```r
+# Compare candidate ARIMA models on the same d = 1 series with logLik and AIC()
+set.seed(137)
+n <- 120
+e <- rnorm(n, mean = 0, sd = 5)
+chg <- numeric(n)
+chg[1] <- 2.5 + e[1]
+for (t in 2:n) {
+  chg[t] <- 2.5 + 0.55 * (chg[t - 1] - 2.5) + 0.40 * e[t - 1] + e[t]
+}
+orders <- round(180 + cumsum(chg))
+day <- seq_along(orders)
+
+fit_110 <- arima(orders, order = c(1, 1, 0), xreg = day)
+fit_011 <- arima(orders, order = c(0, 1, 1), xreg = day)
+fit_111 <- arima(orders, order = c(1, 1, 1), xreg = day)
+fit_211 <- arima(orders, order = c(2, 1, 1), xreg = day)
+fit_nodrift <- arima(orders, order = c(1, 1, 1))
+
+data.frame(
+  model = c("ARIMA(1,1,0) + drift", "ARIMA(0,1,1) + drift",
+            "ARIMA(1,1,1) + drift", "ARIMA(2,1,1) + drift",
+            "ARIMA(1,1,1) no drift"),
+  loglik = round(c(fit_110$loglik, fit_011$loglik, fit_111$loglik,
+                   fit_211$loglik, fit_nodrift$loglik), 2),
+  aic = round(c(AIC(fit_110), AIC(fit_011), AIC(fit_111),
+                AIC(fit_211), AIC(fit_nodrift)), 2)
+)
+#>                   model  loglik    aic
+#> 1  ARIMA(1,1,0) + drift -362.10 730.20
+#> 2  ARIMA(0,1,1) + drift -364.90 735.80
+#> 3  ARIMA(1,1,1) + drift -356.68 721.36
+#> 4  ARIMA(2,1,1) + drift -356.00 721.99
+#> 5 ARIMA(1,1,1) no drift -359.45 724.90
+```
+
+`ARIMA(1, 1, 1) + drift` posts the lowest score (`721.36`), beating `(1, 1, 0)` by 8.8 points, `(0, 1, 1)` by 14.4 points, and the no-drift fit by 3.5 points. Adding a second AR term in `(2, 1, 1)` nudges `loglik` slightly higher (`-356.00` vs. `-356.68`), yet pushes `aic` *up* to `721.99`.
+
+=== step === concept
+## Why AIC penalizes extra terms
+
+In R, `AIC = -2 * logLik + 2 * k`, where higher (less negative) `logLik` improves fit and `k` counts every fitted parameter including `sigma^2`. Look at three models from the table we just printed:
+
+| Model | `logLik` | Parameters `k` | `AIC = -2 * logLik + 2 * k` |
+| --- | ---: | ---: | ---: |
+| `fit_111` (`ar1`, `ma1`, `day`, `sigma^2`) | `-356.68` | `4` | `721.36` |
+| `fit_211` (`ar1`, `ar2`, `ma1`, `day`, `sigma^2`) | `-356.00` | `5` | `721.99` |
+| `fit_nodrift` (`ar1`, `ma1`, `sigma^2`) | `-359.45` | `3` | `724.90` |
+
+Moving from `fit_111` to `fit_211` lifts `logLik` by `0.68` (from `-356.68` to `-356.00`, `-355.995` unrounded), lowering `-2 * logLik` by `1.37`. Adding that extra `ar2` parameter raises `k` from `4` to `5` (a `+2` penalty), which outweighs the `1.37` gain and nudges `AIC` up from `721.36` to `721.99`.
+
+=== step === concept
+## Why AIC comparisons require the same d
+
+Even with that penalty in mind, `AIC()` only compares models scored on the exact same observations. Never compare `AIC` between `d = 0` and `d = 1` on the same raw series: differencing turns `120` raw daily totals into `119` daily changes, leaving the two models scored on different data.
+
+That is also why `fit_diff` posted the exact same `AIC` (`721.36`) as `fit_drift` earlier: `fit_diff` passed pre-differenced `changes` of length `120 - 1 = 119`, matching `d = 1` on `orders`.
+
+=== step === quiz
+## Check: Pick valid AIC comparisons
+
+Select every statement that is a valid use of `AIC()` when choosing a non-seasonal ARIMA model fit to the same `orders` vector.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"AIC compares models only on the same differenced series (same d), rewards lower scores, and penalizes unnecessary extra parameters.", "no":"Look closely: AIC must stay on the same d, and lower AIC is better because it rewards fit while penalizing extra parameters."}
+- Comparing `ARIMA(1, 1, 0)` and `ARIMA(1, 1, 1)` fit to the same `orders` vector with `xreg = day`
+- Comparing raw `AIC()` from `ARIMA(1, 0, 1)` directly against `ARIMA(1, 1, 1)`
+- Choosing `ARIMA(1, 1, 1)` (`721.36`) over `ARIMA(2, 1, 1)` (`721.99`) because the lower score also uses fewer parameters
+- Picking the model with the highest `AIC()` value
+::hint Differencing changes how many observations enter the likelihood, so raw AIC only compares models with the same d.
+::hint In R, `AIC = -2 * logLik + 2 * k`, so better fit and fewer parameters push AIC downward.
+
+=== step === concept
+## Compute 30-day forecasts and inspect the first 5 days
+
+Now that `ARIMA(1, 1, 1) + drift` posted the lowest AIC (`721.36`), see how much keeping or dropping drift shifts your packing forecast over the next month. Run `predict()` 30 days forward (Days 121 through 150) on both `fit_nodrift` and `fit_drift`, passing `newxreg = 121:150` whenever the fitted model used `xreg = day` so the day counter continues right after Day 120.
+
+Because both models were fit directly to `orders` with `d = 1`, `predict()` now undoes the differencing automatically and returns forecasted box totals rather than daily changes (no need to add `524`). As before, `$pred` holds the point forecasts, `$se` holds the forecast standard errors, and `as.numeric()` gives plain numbers for `data.frame()`.
+
+```r
+# Compare 30-day forecasts with and without linear drift
+set.seed(137)
+n <- 120
+e <- rnorm(n, mean = 0, sd = 5)
+chg <- numeric(n)
+chg[1] <- 2.5 + e[1]
+for (t in 2:n) {
+  chg[t] <- 2.5 + 0.55 * (chg[t - 1] - 2.5) + 0.40 * e[t - 1] + e[t]
+}
+orders <- round(180 + cumsum(chg))
+day <- seq_along(orders)
+
+fit_nodrift <- arima(orders, order = c(1, 1, 1))
+fit_drift <- arima(orders, order = c(1, 1, 1), xreg = day)
+
+fc_nodrift <- predict(fit_nodrift, n.ahead = 30)
+fc_drift <- predict(fit_drift, n.ahead = 30, newxreg = 121:150)
+
+data.frame(
+  day = 121:125,
+  no_drift = round(as.numeric(fc_nodrift$pred[1:5]), 1),
+  with_drift = round(as.numeric(fc_drift$pred[1:5]), 1),
+  se_drift = round(as.numeric(fc_drift$se[1:5]), 1)
+)
+#>   day no_drift with_drift se_drift
+#> 1 121    528.7      529.4      4.8
+#> 2 122    531.3      533.6     10.3
+#> 3 123    532.8      537.2     15.1
+#> 4 124    533.7      540.5     19.3
+#> 5 125    534.1      543.6     23.1
+```
+
+By Day 125 (five days out), omitting drift already underplans packing volume by `9.5` boxes (`543.6` vs `534.1`), after widening from about `0.7` boxes on Day 121 (`529.4` vs `528.7` in the rounded table). Notice `se_drift` climbing from `4.8` to `23.1`, which is unpacked on the next slide.
+
+=== step === concept
+## See the 30-day gap and widening band
+
+Extending that same comparison all the way to Day 150 shows how quickly the gap widens.
+
+<img src="www/lesson-diagrams/Non-Seasonal-ARIMA-Models/drift-vs-flat-forecast.svg" alt="30-day ARIMA(1, 1, 1) forecast chart showing the drift forecast rising to 619.0 boxes with a widening 95 percent band while the no-drift forecast flattens at 534.8 boxes, an 84.3 box gap" class="lesson-diagram">
+
+Without drift, the mean daily change `mu` is fixed at `0`, so once the short AR and MA ripples fade after about ten days, predicted daily changes shrink to zero and the forecast flattens out at `534.8` boxes. With `xreg = day`, the forecast settles onto a steady `+3.01` boxes per day climb, reaching `619.0` boxes on Day 150, an `84.3`-box staffing gap (computed before rounding).
+
+Meanwhile, `$se` swells from `4.8` boxes on Day 121 to `23.1` boxes on Day 125 and `69.1` boxes on Day 150 (`fc_drift$se[30]`). Each future day stacks fresh random shocks onto earlier uncertainty, expanding the shaded 95% band (`+/-1.96 * $se`, roughly two standard errors above and below the forecast), so cold-pack buffer stock must widen at longer horizons.
+
+=== step === tryit
+## Try it: Forecast 5 days ahead with newxreg
+
+Produce a 5-day forecast for Days `121` through `125` from `fit_drift`. Replace both `____` blanks inside `predict()` with the horizon and the matching future `day` values.
+
+```r
+# Fit ARIMA(1, 1, 1) with linear drift on the 120-day series
+set.seed(137)
+n <- 120
+e <- rnorm(n, mean = 0, sd = 5)
+chg <- numeric(n)
+chg[1] <- 2.5 + e[1]
+for (t in 2:n) {
+  chg[t] <- 2.5 + 0.55 * (chg[t - 1] - 2.5) + 0.40 * e[t - 1] + e[t]
+}
+orders <- round(180 + cumsum(chg))
+day <- seq_along(orders)
+fit_drift <- arima(orders, order = c(1, 1, 1), xreg = day)
+
+# Replace both blanks to forecast Days 121 through 125
+fc <- predict(fit_drift, n.ahead = ____, newxreg = ____)
+round(fc$pred, 1)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?:[^\\n]*\\n)*?[ \\t]*fc[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?predict[ \\t]*[(]\\s*(?:object[ \\t]*=[ \\t]*)?fit_drift\\s*,\\s*(?:n[.]ahead[ \\t]*=[ \\t]*5L?\\s*,\\s*newxreg[ \\t]*=[ \\t]*(?:121L?[ \\t]*:[ \\t]*125L?|c[ \\t]*[(][ \\t]*121L?[ \\t]*:[ \\t]*125L?[ \\t]*[)]|(?:120L?|n)[ \\t]*[+][ \\t]*(?:1L?[ \\t]*:[ \\t]*5L?|[(][ \\t]*1L?[ \\t]*:[ \\t]*5L?[ \\t]*[)])|seq[ \\t]*[(][ \\t]*(?:from[ \\t]*=[ \\t]*)?121L?[ \\t]*,[ \\t]*(?:to[ \\t]*=[ \\t]*)?125L?(?:[ \\t]*,[ \\t]*(?:by[ \\t]*=[ \\t]*)?1L?)?[ \\t]*[)]|c[ \\t]*[(][ \\t]*121L?[ \\t]*,[ \\t]*122L?[ \\t]*,[ \\t]*123L?[ \\t]*,[ \\t]*124L?[ \\t]*,[ \\t]*125L?[ \\t]*[)])|newxreg[ \\t]*=[ \\t]*(?:121L?[ \\t]*:[ \\t]*125L?|c[ \\t]*[(][ \\t]*121L?[ \\t]*:[ \\t]*125L?[ \\t]*[)]|(?:120L?|n)[ \\t]*[+][ \\t]*(?:1L?[ \\t]*:[ \\t]*5L?|[(][ \\t]*1L?[ \\t]*:[ \\t]*5L?[ \\t]*[)])|seq[ \\t]*[(][ \\t]*(?:from[ \\t]*=[ \\t]*)?121L?[ \\t]*,[ \\t]*(?:to[ \\t]*=[ \\t]*)?125L?(?:[ \\t]*,[ \\t]*(?:by[ \\t]*=[ \\t]*)?1L?)?[ \\t]*[)]|c[ \\t]*[(][ \\t]*121L?[ \\t]*,[ \\t]*122L?[ \\t]*,[ \\t]*123L?[ \\t]*,[ \\t]*124L?[ \\t]*,[ \\t]*125L?[ \\t]*[)])\\s*,\\s*n[.]ahead[ \\t]*=[ \\t]*5L?)(?:\\s*,\\s*se[.]fit[ \\t]*=[ \\t]*(?:TRUE|T))?\\s*[)](?=[ \\t]*(?:#[^\\n]*)?(?:\\n|$)|[ \\t]*;)(?![\\s\\S]*?(?:\\n|;)[ \\t]*fc[ \\t]*(?:<-|<<-|=(?!=)))", "gate":true, "ok":"Forecast locked in: Days 121 to 125 climb from 529.4 up to 543.6 boxes.", "no":"Set n.ahead = 5 and newxreg = 121:125 so the future day counter continues straight after Day 120. Remove both ____ blanks, trailing overwrites, and console output."}
+::hint Five days starting right after Day 120 are 121, 122, 123, 124, and 125.
+::hint In R, 121:125 creates that exact 5-element integer vector cleanly.
+::solution
+```r
+# Fit ARIMA(1, 1, 1) with linear drift on the 120-day series
+set.seed(137)
+n <- 120
+e <- rnorm(n, mean = 0, sd = 5)
+chg <- numeric(n)
+chg[1] <- 2.5 + e[1]
+for (t in 2:n) {
+  chg[t] <- 2.5 + 0.55 * (chg[t - 1] - 2.5) + 0.40 * e[t - 1] + e[t]
+}
+orders <- round(180 + cumsum(chg))
+day <- seq_along(orders)
+fit_drift <- arima(orders, order = c(1, 1, 1), xreg = day)
+
+# Forecast Days 121 through 125
+fc <- predict(fit_drift, n.ahead = 5, newxreg = 121:125)
+round(fc$pred, 1)
+```
+
+=== step === concept
+## Know when to leave drift out
+
+Drift helps a growing launch warehouse, but forcing `xreg = day` onto a mature, flat warehouse backfires by chasing random noise. Run this quick check on a series starting near 500 boxes per day with zero true trend (so `chg2` omits the `2.5` step).
+
+```r
+# Check drift on a mature warehouse series with zero true trend
+set.seed(21)
+e2 <- rnorm(120, mean = 0, sd = 5)
+chg2 <- numeric(120)
+chg2[1] <- e2[1]
+for (t in 2:120) {
+  chg2[t] <- 0.50 * chg2[t - 1] + 0.35 * e2[t - 1] + e2[t]
+}
+flat_orders <- round(500 + cumsum(chg2))
+day <- seq_along(flat_orders)
+
+fit_flat_drift <- arima(flat_orders, order = c(1, 1, 1), xreg = day)
+fit_flat_nodrift <- arima(flat_orders, order = c(1, 1, 1))
+fit_flat_drift
+#>
+#> Call:
+#> arima(x = flat_orders, order = c(1, 1, 1), xreg = day)
+#>
+#> Coefficients:
+#>          ar1     ma1     day
+#>       0.5590  0.2761  0.1433
+#> s.e.  0.1046  0.1227  1.3745
+#>
+#> sigma^2 estimated as 27.52:  log likelihood = -366.46,  aic = 740.91
+
+round(c(mean_diff = mean(diff(flat_orders)),
+        aic_drift = AIC(fit_flat_drift),
+        aic_nodrift = AIC(fit_flat_nodrift)), 2)
+#>   mean_diff   aic_drift aic_nodrift 
+#>        0.13      740.91      738.92
+```
+
+Here the drift estimate is buried in noise: `mean_diff = 0.13`, and the printed `day` coefficient (`0.1433`, `s.e. = 1.3745`) sits only `0.10` standard errors from zero (`0.1433 / 1.3745`). Adding `xreg = day` also triggers the AIC penalty, raising it from `aic_nodrift = 738.92` to `aic_drift = 740.91`, so when demand is flat on average, drop `xreg = day` to keep long-run forecasts level.
+
+=== step === quiz
+## Check: Spot the drift decision
+
+A mature meal-kit hub has hovered near 500 boxes per day for four months (`mean(diff(orders)) = 0.04`), and adding `xreg = day` yields a drift estimate of `0.05` with `s.e. = 1.25`. Which modeling choice gives the most honest 30-day forecast?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"With drift buried in noise (0.05 vs s.e. 1.25), omitting xreg = day keeps long-run forecasts level near current volume without chasing a phantom slope.", "no":"Check the size of the drift against its standard error: 0.05 / 1.25 = 0.04 is pure noise, and differencing twice (d = 2) or dropping all AR/MA structure does not fit the data."}
+- Always keep `xreg = day` on every `d = 1` model so forecasts stay flexible
+- Drop `xreg = day` so long-run forecasts stay level near recent volume
+- Switch to `d = 2` to force a flatter line
+- Set `order = c(0, 0, 0)` so the standard error shrinks
+::hint Compare the estimated drift (0.05) against its standard error (1.25).
+::hint Adding an unneeded drift parameter also costs an AIC penalty of about 2 points.
+
+=== step === quiz
+## Check: Order the non-seasonal ARIMA workflow
+
+Put these four modeling steps in the order you should run them for a new daily series.
+
+::reorder {"gate":true, "prompt":"Arrange the non-seasonal ARIMA workflow from first to last:", "ok":"That sequence keeps comparisons fair on the same d, verifies every coefficient, and brings honest uncertainty into every forecast.", "no":"Check what must be decided before comparing AIC scores: fix d and the drift decision first, then compare candidates, then forecast ahead."}
+- Choose how many differences (d) stabilize the series and check whether a steady average slope (drift) appears
+- Fit candidate (p, d, q) models with arima(), adding xreg = day if steady drift belongs
+- Compare candidates on the same d with AIC() and check coefficients against their s.e.
+- Call predict(fit, n.ahead = h) (for a chosen forecast horizon h) with newxreg if drift is included, and inspect both $pred and widening $se
+::hint You cannot compare AIC scores fairly until all candidate models share the same differencing order d.
+::hint Forecasting ahead with predict() comes only after picking and checking the model.
 
 === step === concept
 ## References
 
-- [Forecasting: Principles and Practice (3rd ed.)](https://otexts.com/fpp3/), chapter 9.5, Non-seasonal ARIMA models - Hyndman and Athanasopoulos, the source for the ARIMA(p, d, q) notation and the WWWusage worked example used throughout this lesson.
-- [fable package reference](https://fable.tidyverts.org/) - documentation for `ARIMA()`, `pdq()`, `report()` and `tidy()`.
-- [R's WWWusage dataset documentation](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/WWWusage.html) (datasets package) - Durbin, J. and Koopman, S.J. (2001), Time Series Analysis by State Space Methods, Oxford University Press.
-- Box, Jenkins and Reinsel, "Time Series Analysis: Forecasting and Control" - the original source of the ARIMA notation and the backshift operator.
+::prose-only the sources are text, not a visual
+
+- [R stats::arima() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/arima.html)
+- [R stats::predict.Arima() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.arima.html)
+- [Forecasting: Principles and Practice (3rd ed.), Chapter 9: ARIMA models](https://otexts.com/fpp3/arima.html)
+- [R stats::AIC() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/AIC.html)
 
 === step === complete
-## What you can do now
+## You can fit and read a non-seasonal ARIMA model
 
-You can read any ARIMA(p, d, q) order as a sentence, naming what each of the three integers counts, and tell an AR term, weighted on past values, apart from an MA term, weighted on past forecast errors.
+You can now translate `(p, d, q)` into daily differences, past-change momentum, and echoed forecast errors, fit `arima(x, order = c(p, d, q))` in base R, and read `ar1`, `ma1`, `intercept`, `s.e.`, `sigma^2`, `log likelihood`, and `AIC` without guessing.
 
-You can pick an order for a real series yourself: d from how slowly the raw ACF decays, then p and q from where the differenced series' ACF and PACF cut off, the way WWWusage's own PACF cut off after lag 3.
-
-You can fit an explicit order in fable with ARIMA(y ~ pdq(p, d, q)), read report()'s coefficient table against the backshift equation behind it, and use tidy()'s p-values to judge whether a coefficient, including a constant, actually belongs in the model.
-
-Next, you will add a seasonal part on top of this, three more integers and a repeating period, and fit the non-seasonal and seasonal pieces together in one ARIMA() call.
+You also know why `arima()` drops the intercept automatically when `d >= 1`, how to add or skip linear drift via `xreg = day`, and how to verify both `$pred` and widening `$se` with `predict()`. Once repeating weekly or yearly cycles show up in the warehouse data, seasonal ARIMA extends this exact same toolkit.

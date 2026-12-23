@@ -1,8 +1,7 @@
 ---
 title: "Choosing Statistical Tests Lesson 3: Wilcoxon and Kruskal-Wallis Rank Tests"
-description: "A checkout-time study with one 150-second outlier shows why the Wilcoxon and Kruskal-Wallis tests work on ranks instead of means, and what that trade costs you."
-keywords: "Wilcoxon rank-sum test, Mann-Whitney U, Kruskal-Wallis test, nonparametric test, rank-based test, wilcox.test, kruskal.test, median vs mean, outlier-resistant test, chi-squared distribution, R"
-mathjax: true
+description: "Learn how converting skewed or outlier-heavy data into ranks powers Wilcoxon rank-sum, Wilcoxon signed-rank, and Kruskal-Wallis tests in base R stats."
+mathjax: false
 webr: true
 curriculum_id: "4.40.3"
 post_type: "LESSON"
@@ -14,446 +13,2905 @@ course_landing: "Choosing-Statistical-Tests-Course.html"
 course_next: "Permutation-and-Randomization-Tests.html"
 course_prev: "Checking-Assumptions-and-What-Breaks-Them.html"
 lesson_access: "pro"
-catalog_blurb: "Why one outlier changes the mean but not a rank-based test's answer."
+catalog_blurb: "Compare skewed groups with rank tests when means mislead."
+target_minutes: "12"
 ---
 {% raw %}
+<!-- lrp:polished:v1 -->
+<style data-lrp="1">
+/* =========================================================================
+   Lesson Reading Pass v1 (deterministic editorial typography & layout layer)
+   No em-dashes, no eyebrows, no 999px pills, no thick AI left stripes.
+   ========================================================================= */
+:root {
+  --lrp-ink: #0f172a;
+  --lrp-body: #273244;
+  --lrp-mut: #556377;
+  --lrp-faint: #7b889c;
+  --lrp-line: #dce4ee;
+  --lrp-line-soft: #e8eef5;
+  --lrp-surface: #ffffff;
+  --lrp-tint: #f5f9f7;
+  --lrp-tint-line: #d4e4dc;
+  --lrp-accent: #166b48;
+  --lrp-accent-soft: #e6f3ec;
+  --lrp-bad: #b43c2f;
+  --lrp-code-bg: #f1f5f9;
+  --lrp-code-line: #d8e2ec;
+  --lrp-prose-size: 16.5px;
+}
+html.dark {
+  --lrp-ink: #f1f5f9;
+  --lrp-body: #cfd8e3;
+  --lrp-mut: #94a3b8;
+  --lrp-faint: #74849a;
+  --lrp-line: #283344;
+  --lrp-line-soft: #1f2937;
+  --lrp-surface: #141b26;
+  --lrp-tint: #13221c;
+  --lrp-tint-line: #214335;
+  --lrp-accent: #4ade80;
+  --lrp-accent-soft: rgba(52, 211, 153, .14);
+  --lrp-bad: #f87171;
+  --lrp-code-bg: #1c2635;
+  --lrp-code-line: #2e3b4e;
+}
+
+/* Text size scale driven by Comfort Bar */
+.lm-app[data-lrp-size="sm"] { --lrp-prose-size: 15.5px; }
+.lm-app[data-lrp-size="md"] { --lrp-prose-size: 16.5px; }
+.lm-app[data-lrp-size="lg"] { --lrp-prose-size: 18px; }
+
+/* ---- 1. Unified Reading Column: prose, code, tables, and cards share one crisp 780px rail ---- */
+.lm-stage .lesson-step {
+  max-width: 780px;
+  padding: 16px 32px 72px;
+}
+.lm-stage .lesson-step > h2 {
+  max-width: none;
+  font-size: clamp(24px, 3vw, 31px);
+  line-height: 1.18;
+  letter-spacing: -.018em;
+  margin: 0 0 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lm-stage .lesson-step[data-step-type="complete"] > h2 {
+  max-width: none;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.lm-stage .lesson-step > p,
+.lm-stage .lesson-step > ul.lrp-list,
+.lm-stage .lesson-step > ol.lrp-ol {
+  max-width: none;
+  font-size: var(--lrp-prose-size);
+  line-height: 1.68;
+  color: var(--lrp-body);
+}
+.lm-stage .lesson-step > p { margin: 13px 0 0; }
+.lm-stage .lesson-step > p.lrp-lead {
+  font-size: calc(var(--lrp-prose-size) + 0.6px);
+  color: var(--lrp-ink);
+  margin-top: 2px;
+}
+
+/* Action cue paired directly above code/widget/diagram (block flow so inline <code> never splits into flex columns) */
+.lm-stage .lesson-step > p.lrp-cue {
+  position: relative;
+  max-width: none;
+  margin: 18px 0 -8px;
+  padding: 6px 0 6px 20px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--lrp-mut);
+}
+.lm-stage .lesson-step > p.lrp-cue::before {
+  content: "\2192";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  color: var(--lrp-accent);
+  font-weight: 700;
+}
+
+/* Editorial takeaway band right after visual/code/table (aligned to exact same full column width) */
+.lrp-takeaway {
+  max-width: none;
+  margin: 20px 0 0;
+  padding: 15px 18px;
+  background: var(--lrp-tint);
+  border-top: 1px solid var(--lrp-tint-line);
+  border-bottom: 1px solid var(--lrp-tint-line);
+  border-radius: 4px;
+}
+.lrp-takeaway p {
+  margin: 0;
+  font-size: calc(var(--lrp-prose-size) - 0.5px);
+  line-height: 1.62;
+  color: var(--lrp-ink);
+}
+.lrp-takeaway p + p { margin-top: 10px; }
+.lrp-takeaway strong { color: var(--lrp-accent); font-weight: 650; }
+
+/* Quiet editorial footnote / side-note */
+.lm-stage .lesson-step > p.lrp-note {
+  max-width: none;
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--lrp-line);
+  font-size: 13.8px;
+  line-height: 1.58;
+  color: var(--lrp-mut);
+}
+
+/* ---- 2. Grouped Chapter + Check Milestone Progress Bar (replaces 27-40 dash clutter) ---- */
+.lm-main.lrp-has-journey > .lm-segs { display: none !important; }
+.lrp-journey {
+  flex: none;
+  background: var(--lrp-surface);
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lrp-journey.lm-gated { visibility: hidden; }
+.lrp-journey-inner {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 11px 32px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lrp-j-track {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: 6px;
+  border-radius: 3px;
+  background: #e2e8f0;
+  overflow: hidden;
+  min-width: 24px;
+}
+html.dark .lrp-j-track { background: #263244; }
+.lrp-j-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: var(--lrp-accent);
+  border-radius: 3px;
+  transition: width .28s cubic-bezier(.22, 1, .36, 1);
+  pointer-events: none;
+}
+.lrp-j-seg {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: default;
+}
+.lrp-j-seg + .lrp-j-seg::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, .55);
+  pointer-events: none;
+}
+html.dark .lrp-j-seg + .lrp-j-seg::before { background: rgba(15, 23, 42, .5); }
+.lrp-j-seg.is-jumpable { cursor: pointer; }
+.lrp-j-seg.is-jumpable:hover { background: rgba(15, 23, 42, .08); }
+.lrp-j-track.is-active {
+  box-shadow: 0 0 0 2px var(--lrp-accent-soft);
+}
+
+.lrp-j-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid #cbd5e1;
+  background: var(--lrp-surface);
+  color: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  transition: border-color .16s, background-color .16s, box-shadow .16s, color .16s;
+}
+html.dark .lrp-j-check { border-color: #3b4b63; }
+.lrp-j-check svg { width: 10px; height: 10px; display: block; }
+.lrp-j-check.is-jumpable { cursor: pointer; }
+.lrp-j-check.is-cur {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent-soft);
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-check.is-solved,
+.lrp-j-check.is-done {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent);
+  color: #ffffff;
+}
+.lrp-j-check.is-cur.is-solved {
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-tip {
+  position: fixed;
+  z-index: 120;
+  display: none;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px -8px rgba(15, 23, 42, .45);
+}
+
+/* Hide legacy v1 eyebrows (replaced by clean grouped progress indicator) */
+.lm-stage .lesson-step > .lesson-step-eyebrow { display: none; }
+
+/* Hide Comfort Bar on paywall/account gates and completion celebration screen */
+.lm-stage.lm-gatelock > .lrp-comfort-bar,
+.lm-stage.lm-gate-checking > .lrp-comfort-bar,
+.lrp-comfort-bar[hidden] { display: none !important; }
+
+/* ---- 2b. Fixed-Position Reading Comfort Bar (exact 780px left/right alignment) ---- */
+.lrp-comfort-bar {
+  max-width: 780px;
+  margin: 14px auto 0;
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+.lrp-cb-left {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lrp-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lrp-cb-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.lrp-cb-btn {
+  appearance: none;
+  background: var(--lrp-surface);
+  color: var(--lrp-mut);
+  border: 1px solid var(--lrp-line);
+  border-radius: 5px;
+  padding: 4px 10px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: border-color .13s, color .13s, background-color .13s;
+}
+.lrp-cb-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+.lrp-cb-btn:focus:not(:focus-visible),
+.lrp-cb-grp button:focus:not(:focus-visible) { outline: none; }
+.lrp-cb-btn.is-on {
+  background: var(--lrp-accent-soft);
+  border-color: var(--lrp-accent);
+  color: var(--lrp-accent);
+}
+.lrp-cb-grp {
+  display: inline-flex;
+  border: 1px solid var(--lrp-line);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--lrp-surface);
+}
+.lrp-cb-grp button {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-right: 1px solid var(--lrp-line);
+  color: var(--lrp-mut);
+  padding: 4px 8px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  min-width: 28px;
+  text-align: center;
+}
+.lrp-cb-grp button:last-child { border-right: 0; }
+.lrp-cb-grp button.is-on { background: var(--lrp-accent-soft); color: var(--lrp-accent); }
+.lrp-cb-wide { display: none; }
+@media (min-width: 1180px) { .lrp-cb-wide { display: inline-flex; } }
+@media (max-width: 680px) {
+  .lrp-journey-inner { padding: 9px 18px; gap: 4px; }
+  .lrp-j-track { min-width: 10px; height: 5px; }
+  .lrp-j-check { width: 11px; height: 11px; border-radius: 3px; border-width: 1.3px; }
+  .lrp-j-check svg { width: 7px; height: 7px; }
+  .lrp-comfort-bar { padding: 0 18px; justify-content: flex-end; }
+  .lrp-cb-left { display: none; }
+}
+
+/* ---- 3. Smart 3-Way Inline Code Tokens (zero grey ransom note) ---- */
+.lm-stage .lesson-step code.lrp-num {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: .96em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--lrp-ink);
+  padding: 0 1px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-sym {
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-style: italic;
+  font-size: 1.03em;
+  font-weight: 600;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--lrp-ink);
+  padding: 0 2px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-math {
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: .98em;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  color: var(--lrp-ink);
+  border: 0 !important;
+  padding: 0 2px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-math sup { font-size: .72em; line-height: 0; vertical-align: super; }
+.lm-stage .lesson-step code.lrp-r {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: .83em;
+  background: var(--lrp-code-bg) !important;
+  color: var(--lrp-ink);
+  border: 1px solid var(--lrp-code-line);
+  padding: 1px 5px !important;
+  border-radius: 4px;
+}
+
+/* ---- 4. Cover Slide Unified Editorial Sheet (seamless text wrap around illustration) ---- */
+.lm-stage .lesson-step.lrp-step-cover > h2 {
+  max-width: 24ch;
+  font-size: clamp(28px, 3.6vw, 37px);
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-bottom: 18px;
+}
+.lrp-cover-sheet {
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 10px;
+  padding: 26px 30px 28px;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .18);
+}
+.lrp-cover-body {
+  display: flow-root;
+}
+.lrp-cover-art {
+  float: right;
+  width: 224px;
+  margin: 0 0 14px 28px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.lrp-cover-art img.lesson-scene-img {
+  float: none !important;
+  margin: 0 !important;
+  width: 224px !important;
+  max-width: 100% !important;
+  height: auto !important;
+  display: block;
+}
+.lrp-cover-body p {
+  margin: 12px 0 0;
+  font-size: var(--lrp-prose-size);
+  line-height: 1.66;
+  color: var(--lrp-body);
+}
+.lrp-cover-body p.lrp-cover-lead {
+  margin-top: 0;
+  font-size: calc(var(--lrp-prose-size) + 0.5px);
+  color: var(--lrp-ink);
+  font-weight: 400;
+}
+/* Quiet inline typographic closing question directly on the white sheet (zero colored box) */
+.lrp-cover-body p.lrp-drive-q {
+  clear: both;
+  position: relative;
+  margin: 22px 0 0;
+  padding-top: 18px;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 18.5px;
+  line-height: 1.48;
+  font-weight: 600;
+  color: var(--lrp-ink);
+  max-width: 58ch;
+}
+.lrp-cover-body p.lrp-drive-q::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 1.5px;
+  background: var(--lrp-accent);
+  opacity: .55;
+}
+@media (max-width: 640px) {
+  .lrp-cover-sheet { padding: 20px 20px 22px; }
+  .lrp-cover-art {
+    float: none;
+    width: 156px;
+    margin: 0 auto 16px;
+  }
+  .lrp-cover-body p.lrp-drive-q { font-size: 16.5px; margin-top: 18px; padding-top: 14px; }
+}
+
+/* ---- 5. Mathematical Equation & Derivation Plates ---- */
+.lrp-eq-plate {
+  margin: 18px 0;
+  padding: 20px 24px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.lrp-eq-center {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 18px;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lrp-eq-line { display: inline; white-space: nowrap; }
+.lrp-eq-fracline { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+.lrp-eq-lhs { font-style: italic; font-weight: 600; }
+.lrp-eq-op, .lrp-eq-cont-op { color: var(--lrp-mut); font-style: normal; padding: 0 2px; }
+.lrp-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  line-height: 1.3;
+}
+.lrp-frac-num {
+  padding: 0 8px 4px;
+  border-bottom: 1.5px solid var(--lrp-ink);
+}
+.lrp-frac-den { padding: 4px 8px 0; }
+.lrp-eq-plate sup { font-size: .72em; line-height: 0; vertical-align: super; }
+
+.lrp-eq-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 16.5px;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lrp-eq-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+.lrp-eq-idx {
+  flex: none;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lrp-faint);
+  width: 20px;
+}
+.lrp-eq-expr { display: inline-flex; align-items: center; gap: 6px; }
+.lrp-eq-row.lrp-eq-result {
+  background: var(--lrp-tint);
+  border: 1px solid var(--lrp-tint-line);
+  padding: 8px 12px;
+  margin-top: 2px;
+  font-weight: 600;
+}
+.lrp-eq-row.lrp-eq-result .lrp-eq-idx { color: var(--lrp-accent); }
+.lrp-eq-gap { height: 1px; background: var(--lrp-line-soft); margin: 4px 0; }
+.lrp-eq-note {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--lrp-mut);
+  padding: 2px 8px;
+}
+.lrp-eq-arrow-row {
+  display: grid;
+  grid-template-columns: 78px 20px 1fr;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px 2px 24px;
+  font-size: 15px;
+}
+.lrp-eq-ar-l { font-family: "IBM Plex Sans", sans-serif; font-size: 13px; font-weight: 600; color: var(--lrp-mut); text-align: right; }
+.lrp-eq-ar-sym { color: var(--lrp-accent); text-align: center; }
+
+/* ---- 6. Editorial Data Tables + Spark-Bars ---- */
+.lrp-table-wrap {
+  margin: 18px 0;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.lrp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.48;
+  color: var(--lrp-body);
+}
+.lrp-table thead th {
+  text-align: left;
+  padding: 11px 14px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--lrp-mut);
+  border-bottom: 1.5px solid var(--lrp-line);
+  background: #f8fafc;
+  white-space: nowrap;
+}
+html.dark .lrp-table thead th { background: #101722; }
+.lrp-table tbody td {
+  padding: 11px 14px;
+  border-top: 1px solid var(--lrp-line-soft);
+  vertical-align: top;
+}
+.lrp-table tbody tr:first-child td { border-top: 0; }
+.lrp-table tbody tr:hover td { background: rgba(22, 107, 72, .03); }
+.lrp-table .lrp-num-col {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lrp-table .lrp-key-col { font-weight: 600; color: var(--lrp-ink); white-space: nowrap; }
+.lrp-table .lrp-stage-col {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--lrp-accent);
+  width: 44px;
+}
+.lrp-table tr.lrp-row-summary td {
+  border-top: 1.5px solid var(--lrp-tint-line);
+  background: var(--lrp-tint);
+  font-weight: 600;
+  color: var(--lrp-ink);
+}
+.lrp-table .lrp-status-ok { color: var(--lrp-accent); font-weight: 600; }
+.lrp-table .lrp-status-bad { color: var(--lrp-bad); font-weight: 600; }
+
+.lrp-bar-cell { min-width: 118px; }
+.lrp-cell-bar {
+  margin-top: 5px;
+  height: 4px;
+  width: 100%;
+  background: var(--lrp-line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.lrp-num-col .lrp-cell-bar {
+  max-width: 132px;
+  margin-left: auto;
+}
+.lrp-cell-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--lrp-accent);
+  border-radius: 2px;
+}
+.lrp-cell-bar-fill.is-before { background: #94a3b8; }
+.lrp-cell-bar-fill.is-after { background: var(--lrp-accent); }
+
+/* ---- 7. Structured Lists -> Comparison Cards / Spec Strip / Refs ---- */
+.lrp-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.lrp-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+@media (max-width: 680px) {
+  .lrp-compare-grid, .lrp-spec-grid { grid-template-columns: 1fr; }
+}
+.lrp-card {
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lrp-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--lrp-line-soft);
+}
+.lrp-card-num {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--lrp-accent);
+}
+.lrp-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lrp-ink);
+  letter-spacing: -.01em;
+}
+.lrp-card-body {
+  font-size: 14.8px;
+  line-height: 1.58;
+  color: var(--lrp-body);
+}
+.lrp-card-body::first-letter { text-transform: uppercase; }
+
+/* Numbered editorial rail (plain 1. 2. 3., zero 01/02 AI tells) */
+.lesson-step ol.lrp-ol {
+  list-style: none;
+  padding-left: 0;
+  counter-reset: lrp-ol-c;
+  margin: 16px 0;
+}
+.lesson-step ol.lrp-ol > li {
+  counter-increment: lrp-ol-c;
+  position: relative;
+  padding: 10px 0 10px 28px;
+  border-top: 1px solid var(--lrp-line-soft);
+  margin: 0;
+}
+.lesson-step ol.lrp-ol > li:first-child { border-top: 0; }
+.lesson-step ol.lrp-ol > li::before {
+  content: counter(lrp-ol-c) ".";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-accent);
+}
+
+/* Bibliography references */
+.lesson-step ul.lrp-refs {
+  list-style: none;
+  padding-left: 0;
+  margin: 18px 0 0;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow: hidden;
+  max-width: 78ch;
+}
+.lesson-step ul.lrp-refs > li {
+  margin: 0;
+  padding: 13px 18px;
+  border-top: 1px solid var(--lrp-line-soft);
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--lrp-body);
+}
+.lesson-step ul.lrp-refs > li:first-child { border-top: 0; }
+.lesson-step ul.lrp-refs a {
+  color: var(--lrp-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.lesson-step ul.lrp-refs a:hover { text-decoration: underline; }
+
+/* ---- 8. Framed Diagram Gallery + Lightbox ---- */
+.lrp-diagram-frame {
+  position: relative;
+  margin: 20px 0;
+  padding: 10px 18px 18px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .22);
+}
+.lrp-diagram-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+.lrp-diagram-frame img.lesson-diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  cursor: zoom-in;
+}
+.lrp-zoom-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  background: var(--lrp-surface);
+  color: var(--lrp-mut);
+  border: 1px solid var(--lrp-line);
+  border-radius: 5px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .13s, color .13s, background-color .13s;
+}
+.lrp-zoom-btn svg { width: 13px; height: 13px; display: block; }
+.lrp-zoom-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+
+.lrp-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(15, 23, 42, .78);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  cursor: zoom-out;
+}
+.lrp-lightbox.open { display: flex; }
+.lrp-lightbox-inner {
+  max-width: 94vw;
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .42);
+  overflow: auto;
+  cursor: default;
+}
+.lrp-lightbox-inner img { display: block; max-width: 100%; max-height: 82vh; width: auto; height: auto; }
+
+/* ---- 9. Deep Forest Code Boxes (harmonized with #0d281f rail, zero AI tells) ---- */
+.lm-stage .lesson-step .webr-container {
+  margin: 18px 0;
+  border-radius: 9px;
+  border: 1px solid #17382d;
+  background: #0a1d17;
+  box-shadow: 0 10px 26px -22px rgba(7, 25, 19, .55);
+  animation: none !important;
+}
+.lm-stage .lesson-step .webr-container:hover,
+.lm-stage .lesson-step .webr-container:focus-within {
+  border-color: #214e3f;
+  box-shadow: 0 12px 28px -20px rgba(7, 25, 19, .62);
+}
+.lm-stage .lesson-step .webr-header,
+.lrp-tryit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  min-height: 38px;
+  background: #0f2820;
+  border-bottom: 1px solid rgba(167, 243, 208, .12);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+.lm-stage .lesson-step .webr-header-badge,
+.lrp-r-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(52, 211, 153, .12);
+  border: 1px solid rgba(110, 231, 183, .28);
+  color: #6ee7b7;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  line-height: 1;
+}
+.lm-stage .lesson-step .webr-header-label,
+.lrp-tryit-lbl {
+  font-size: 12px;
+  font-weight: 500;
+  color: #cce3d8;
+  letter-spacing: .01em;
+}
+.lm-stage .lesson-step .webr-copy-btn {
+  color: #8ab0a0;
+  border-radius: 5px;
+}
+.lm-stage .lesson-step .webr-copy-btn:hover {
+  background: rgba(167, 243, 208, .10);
+  color: #ffffff;
+}
+.lm-stage .lesson-step .webr-copy-btn.copied { color: #6ee7b7; }
+.lm-stage .lesson-step .webr-run-btn {
+  background: #166b48 !important;
+  border-color: #1c7c54 !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 4px 11px;
+  transition: background-color .13s, border-color .13s;
+}
+.lm-stage .lesson-step .webr-run-btn:hover:not(:disabled) {
+  background: #1d8057 !important;
+  border-color: #259668 !important;
+}
+.lm-stage .lesson-step .webr-run-shortcut {
+  color: #b7ebd3;
+  opacity: .78;
+}
+
+/* Deep Forest Obsidian code surface & line-number gutter (pre-click AND live edit) */
+.lm-stage .lesson-step .webr-editor,
+.lm-stage .lesson-step .webr-editor-input,
+.lrp-tryit-code,
+.lm-stage .lesson-step .lesson-predict-code,
+.lm-stage .lesson-step .lesson-tryit-sol pre {
+  background: #0a1d17 !important;
+  color: #d7e7e0 !important;
+  font-family: "IBM Plex Mono", "Fira Code", Consolas, ui-monospace, monospace;
+  font-size: 13.5px;
+  line-height: 1.52;
+  caret-color: #6ee7b7;
+}
+.lm-stage .lesson-step .webr-editor { padding: 11px 14px; }
+.lm-stage .lesson-step .webr-editor.webr-editor-hydrated { padding: 0; }
+.lm-stage .lesson-step .webr-editor-input { padding: 11px 14px; }
+.lm-stage .lesson-step .webr-editor::after {
+  background: linear-gradient(to right, rgba(10, 29, 23, 0), rgba(10, 29, 23, 1));
+}
+.lm-stage .lesson-step .webr-editor-input::selection,
+.lrp-tryit-code::selection { background: rgba(52, 211, 153, .24); }
+
+/* Line numbers with subtle vertical gutter hairline across ALL R code blocks */
+.lm-stage .lesson-step .webr-editor .cl::before,
+.lrp-code-ln .cl::before {
+  content: counter(ln);
+  display: inline-block;
+  box-sizing: content-box;
+  width: 2.2ch;
+  padding-right: 10px;
+  margin-right: 12px;
+  text-align: right;
+  white-space: nowrap;
+  color: #55786a;
+  border-right: 1px solid rgba(167, 243, 208, .09);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.lrp-code-ln { counter-reset: ln; }
+.lrp-code-ln .cl { counter-increment: ln; display: inline; }
+
+/* Forest-calibrated R syntax palette (Pygments AND Prism identical, warm amber strings) */
+.lm-stage .lesson-step .webr-editor .c,
+.lm-stage .lesson-step .webr-editor .c1,
+.lm-stage .lesson-step .webr-editor .cm,
+.lm-stage .lesson-step .webr-editor .cp,
+.lm-stage .lesson-step .webr-editor .cs,
+.lm-stage .lesson-step .webr-editor .token.comment,
+.lrp-code-ln .token.comment { color: #729888; font-style: italic; }
+
+.lm-stage .lesson-step .webr-editor .s,
+.lm-stage .lesson-step .webr-editor .s1,
+.lm-stage .lesson-step .webr-editor .s2,
+.lm-stage .lesson-step .webr-editor .sa,
+.lm-stage .lesson-step .webr-editor .sb,
+.lm-stage .lesson-step .webr-editor .sc,
+.lm-stage .lesson-step .webr-editor .sd,
+.lm-stage .lesson-step .webr-editor .token.string,
+.lm-stage .lesson-step .webr-editor .token.regex,
+.lm-stage .lesson-step .webr-editor .token.char,
+.lrp-code-ln .token.string,
+.lrp-code-ln .token.regex { color: #f5cf86; }
+
+.lm-stage .lesson-step .webr-editor .m,
+.lm-stage .lesson-step .webr-editor .mf,
+.lm-stage .lesson-step .webr-editor .mh,
+.lm-stage .lesson-step .webr-editor .mi,
+.lm-stage .lesson-step .webr-editor .mo,
+.lm-stage .lesson-step .webr-editor .il,
+.lm-stage .lesson-step .webr-editor .token.number,
+.lrp-code-ln .token.number { color: #7dd3fc; }
+
+.lm-stage .lesson-step .webr-editor .k,
+.lm-stage .lesson-step .webr-editor .kc,
+.lm-stage .lesson-step .webr-editor .kd,
+.lm-stage .lesson-step .webr-editor .kn,
+.lm-stage .lesson-step .webr-editor .kp,
+.lm-stage .lesson-step .webr-editor .kr,
+.lm-stage .lesson-step .webr-editor .o,
+.lm-stage .lesson-step .webr-editor .ow,
+.lm-stage .lesson-step .webr-editor .token.keyword,
+.lm-stage .lesson-step .webr-editor .token.operator,
+.lm-stage .lesson-step .webr-editor .token.percent-operator,
+.lrp-code-ln .token.keyword,
+.lrp-code-ln .token.operator,
+.lrp-code-ln .token.percent-operator { color: #fca5a5; font-weight: 500; }
+
+.lm-stage .lesson-step .webr-editor .kt,
+.lm-stage .lesson-step .webr-editor .nb,
+.lm-stage .lesson-step .webr-editor .bp,
+.lm-stage .lesson-step .webr-editor .token.boolean,
+.lm-stage .lesson-step .webr-editor .token.constant,
+.lm-stage .lesson-step .webr-editor .token.null,
+.lrp-code-ln .token.boolean,
+.lrp-code-ln .token.constant { color: #c4b5fd; font-weight: 500; }
+
+.lm-stage .lesson-step .webr-editor .nf,
+.lm-stage .lesson-step .webr-editor .fm,
+.lm-stage .lesson-step .webr-editor .token.function,
+.lrp-code-ln .token.function { color: #f3f7f5; font-weight: 500; }
+
+.lm-stage .lesson-step .webr-editor .token.punctuation,
+.lrp-code-ln .token.punctuation { color: #9db7ac; }
+
+/* Highlight unfilled ____ blanks inside tryit editors */
+.lrp-blank-tok {
+  background: rgba(245, 207, 134, .18);
+  color: #fde68a;
+  border-bottom: 1.5px dashed #f5cf86;
+  border-radius: 2px;
+  padding: 0 2px;
+}
+
+/* Predict & Try-it Solution & Live Try-it Editor shells */
+.lm-stage .lesson-step .lesson-predict-code {
+  border: 1px solid #17382d;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 0 0 14px;
+  white-space: pre;
+  overflow-x: auto;
+}
+.lm-stage .lesson-step .lesson-tryit-sol pre {
+  border: 1px solid #17382d;
+  border-radius: 8px;
+  padding: 12px 14px;
+  white-space: pre;
+  overflow-x: auto;
+}
+.lrp-tryit-shell {
+  border: 1px solid #17382d;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #0a1d17;
+}
+.lrp-tryit-shell:focus-within {
+  border-color: #25805d;
+  box-shadow: 0 0 0 2px rgba(22, 107, 72, .22);
+}
+.lrp-tryit-head-l { display: inline-flex; align-items: center; gap: 8px; }
+.lrp-tryit-kbd {
+  font-size: 11px;
+  color: #7ca393;
+  font-family: "IBM Plex Mono", monospace;
+}
+.lrp-tryit-code {
+  display: block;
+  width: 100%;
+  min-height: 92px;
+  max-height: 460px;
+  margin: 0;
+  padding: 11px 14px;
+  white-space: pre;
+  overflow: auto;
+  outline: none;
+  tab-size: 2;
+}
+.lesson-tryit-input.lrp-ta-hidden { display: none !important; }
+
+/* Bottom Expected Output Shelf (matching Deep Forest header) */
+.lrp-exp-wrap {
+  border-top: 1px solid rgba(167, 243, 208, .12);
+  background: #0f2820;
+}
+.lrp-exp-wrap.is-superseded { display: none; }
+.lrp-exp-toggle {
+  width: 100%;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #c2dbd0;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color .13s, color .13s;
+}
+.lrp-exp-toggle:hover { background: rgba(167, 243, 208, .06); color: #ffffff; }
+.lrp-exp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: #34d399;
+  flex: none;
+}
+.lrp-exp-lbl { flex: 1; min-width: 0; }
+.lrp-exp-cta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #86efac;
+  padding: 2px 8px;
+  border: 1px solid rgba(134, 239, 172, .28);
+  border-radius: 4px;
+}
+.lrp-exp-body {
+  padding: 12px 14px 14px;
+  background: var(--lrp-surface);
+  border-top: 1px solid var(--lrp-line);
+  color: var(--lrp-body);
+}
+.lrp-exp-raw {
+  margin: 0;
+  padding: 10px 12px;
+  background: #0a1d17;
+  color: #d7e7e0;
+  border-radius: 6px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+/* Parsed KPI readout strip & formatted mini-table (for BOTH expected & live R output) */
+.lrp-parsed-out {
+  background: var(--lrp-surface);
+  color: var(--lrp-body);
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--lrp-line);
+}
+.lrp-parsed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lrp-parsed-title {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--lrp-accent);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+.lrp-raw-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--lrp-line);
+  color: var(--lrp-mut);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lrp-raw-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+.lrp-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lrp-kpi-strip:last-child { margin-bottom: 0; }
+.lrp-kpi-cell {
+  background: #f8fafc;
+  border: 1px solid var(--lrp-line);
+  border-radius: 6px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+html.dark .lrp-kpi-cell { background: #101722; }
+.lrp-kpi-cell.is-best {
+  background: var(--lrp-tint);
+  border-color: var(--lrp-tint-line);
+}
+.lrp-kpi-k {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  color: var(--lrp-mut);
+}
+.lrp-kpi-v {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-ink);
+  line-height: 1.2;
+}
+.lrp-kpi-cell.is-best .lrp-kpi-v { color: var(--lrp-accent); }
+
+.lrp-out-tbl-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--lrp-line);
+  border-radius: 6px;
+  margin-bottom: 10px;
+}
+.lrp-out-tbl-wrap:last-child { margin-bottom: 0; }
+.lrp-out-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lrp-out-tbl th {
+  text-align: left;
+  padding: 7px 10px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lrp-mut);
+  background: #f8fafc;
+  border-bottom: 1px solid var(--lrp-line);
+}
+html.dark .lrp-out-tbl th { background: #101722; }
+.lrp-out-tbl td {
+  padding: 6px 10px;
+  border-top: 1px solid var(--lrp-line-soft);
+  color: var(--lrp-body);
+}
+.lrp-out-tbl tr:first-child td { border-top: 0; }
+.lrp-out-tbl .is-num { text-align: right; }
+.lrp-out-tbl .is-key { font-weight: 600; color: var(--lrp-ink); }
+.lrp-out-tbl .is-pos { color: var(--lrp-accent); font-weight: 600; }
+.lrp-out-tbl .is-neg { color: var(--lrp-bad); font-weight: 600; }
+.lrp-out-bar {
+  margin-top: 3px;
+  height: 3px;
+  background: var(--lrp-line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+  min-width: 52px;
+}
+.lrp-out-bar span { display: block; height: 100%; background: var(--lrp-accent); }
+
+/* Hide raw .webr-output when formatted view is active */
+.webr-code-block.lrp-fmt-active > pre.webr-output.has-content { display: none; }
+
+/* ---- 10. Wide Desktop Split Code Workbench (breaks out ONLY code container so top buttons never move) ---- */
+@media (min-width: 1180px) {
+  .lm-app.lrp-wide-code .lesson-step.lrp-step-code .webr-container {
+    width: min(1040px, calc(100vw - 340px));
+    margin-left: 50%;
+    transform: translateX(-50%);
+  }
+  .lm-app.lrp-wide-code .webr-code-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1.28fr) minmax(320px, 0.88fr);
+    align-items: start;
+  }
+  .lm-app.lrp-wide-code .webr-header { grid-column: 1 / -1; }
+  .lm-app.lrp-wide-code .webr-editor {
+    grid-column: 1;
+    overflow-x: auto;
+    border-right: 1px solid rgba(148, 163, 184, .18);
+  }
+  .lm-app.lrp-wide-code .webr-buttons { grid-column: 1; }
+  .lm-app.lrp-wide-code .lrp-exp-wrap,
+  .lm-app.lrp-wide-code .lrp-parsed-out,
+  .lm-app.lrp-wide-code > .webr-output {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+    border-top: 0;
+  }
+}
+
+/* ---- 11. Active Checkpoint Card + 2x2 Short Option Grid ---- */
+.lesson-step.lrp-step-check > section.exercise {
+  margin-top: 18px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 10px 26px -22px rgba(15, 23, 42, .22);
+}
+.lesson-step.lrp-step-check > section.exercise > .lesson-quiz,
+.lesson-step.lrp-step-check > section.exercise > .lesson-predict,
+.lesson-step.lrp-step-check > section.exercise > .lesson-multi,
+.lesson-step.lrp-step-check > section.exercise > .lesson-match,
+.lesson-step.lrp-step-check > section.exercise > .lesson-fill,
+.lesson-step.lrp-step-check > section.exercise > .lesson-reorder,
+.lesson-step.lrp-step-check > section.exercise > .lesson-slider,
+.lesson-step.lrp-step-check > section.exercise > .lesson-tryit {
+  margin-top: 0;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
+}
+.lrp-opt-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.lrp-opt-grid2 .lesson-opt { margin-top: 0; }
+@media (max-width: 520px) { .lrp-opt-grid2 { grid-template-columns: 1fr; } }
+
+/* Match check: force equal row heights across left and right columns so pairs align cleanly */
+.lesson-match-grid {
+  align-items: stretch !important;
+}
+.lesson-match-col {
+  grid-auto-rows: 1fr !important;
+  align-content: stretch !important;
+}
+.lesson-match-item {
+  height: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 560px) {
+  .lesson-match-col { grid-auto-rows: auto !important; }
+  .lesson-match-item { height: auto; }
+}
+
+/* ---- 12. Focus Pace (Beat-by-Beat Progressive Reveal) ---- */
+.lrp-beat-hidden { display: none !important; }
+.lrp-beat-reveal {
+  animation: lrp-fade-up .22s ease both;
+}
+@keyframes lrp-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.lrp-next-beat-wrap {
+  margin: 18px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lrp-next-beat-btn {
+  appearance: none;
+  background: var(--lrp-surface);
+  color: var(--lrp-accent);
+  border: 1px solid var(--lrp-accent);
+  border-radius: 7px;
+  padding: 8px 16px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .13s, color .13s;
+}
+.lrp-next-beat-btn:hover { background: var(--lrp-accent); color: #ffffff; }
+.lrp-next-beat-hint {
+  font-size: 12px;
+  color: var(--lrp-faint);
+}
+
+@media (max-width: 680px) {
+  .lm-stage .lesson-step { padding: 18px 18px 64px; }
+  .lrp-comfort-bar { padding: 0 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lrp-beat-reveal { animation: none; }
+}
+</style>
 <!-- md2lesson:generated -->
+<div class="lm-meta" data-target-minutes="12" hidden=""></div>
+<section class="lesson-step lrp-step-cover" data-step="1" data-step-type="cover">
+<h2>Wilcoxon and Kruskal-Wallis Rank Tests</h2><div class="lrp-cover-sheet"><div class="lrp-cover-body"><figure class="lrp-cover-art"><img alt="Flat editorial illustration of a striped traffic cone, ascending rank blocks, and a public-works clipboard" class="lesson-scene-img" src="www/lesson-scenes/Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis.svg"/></figure><p class="lrp-cover-lead">You are a city public-works operations analyst reviewing pothole-repair wait times across three districts: North, East, and South.</p><p data-lrp-split="1">You also tracked before-and-after waits on 12 arterial corridors after launching a rapid-dispatch crew, and your director wants to know which crews actually need more budget and whether the rapid-dispatch crew sped up repairs.</p><p>Most potholes get patched in 10 to 30 hours, but a few severe sinkhole closures take 120 to 180 hours.</p><p data-lrp-split="1">When you run a standard t-test comparing North to East, North looks slower (mean 31.5 hours versus 26.8 hours, p = 0.78), even though 9 of North's 10 repairs finished faster than every single East repair.</p><p>One 180-hour sinkhole dragged the mean past East's mean.</p><p class="lrp-drive-q">How do you compare skewed, outlier-heavy groups reliably in base R without letting one extreme closure hijack the verdict?</p></div></div>
 
-<section class="lesson-step" data-step="1" data-step-type="cover">
-<h2>Wilcoxon and Kruskal-Wallis Rank Tests</h2>
 
-<p>Today let's understand two tests that work on the rank of a value instead of the value itself: the Wilcoxon rank-sum test and the Kruskal-Wallis test.</p>
 
-<p>A company is comparing two designs for its checkout page, A and B. Design A was timed on 5 customers, in seconds: 38, 45, 52, 60 and 150. Design B was timed on 6 different customers: 30, 33, 41, 44, 48 and 55.</p>
 
-<p>Design A's checkout times average 69 seconds. Design B's average 41.83 seconds, a 65% gap that makes A look much slower to check out with. But that gap is driven almost entirely by one customer on design A who took 150 seconds. Look at the middle value instead: design A's median is 52 seconds, design B's is 42.5, far closer together.</p>
-
-<p>The chart below plots every one of those 11 checkout times, grouped by design.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":"A","y":38},{"x":"A","y":45},{"x":"A","y":52},{"x":"A","y":60},{"x":"A","y":150},{"x":"B","y":30},{"x":"B","y":33},{"x":"B","y":41},{"x":"B","y":44},{"x":"B","y":48},{"x":"B","y":55}],"geoms":["boxplot","point"],"x":"design","y":"seconds"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>On the boxplot above, design A's box and whisker stretch much higher than design B's, pulled up by that single 150-second point sitting on its own near the top.</p>
 </section>
-
-<section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>One outlier, two very different averages</h2>
-
-<p>Start with the two numbers that make design A look so much slower: a mean of 69 seconds against design B's 41.83.</p>
-
-<p>Compute all four numbers in R to see exactly how far apart they sit.</p>
-
+<section class="lesson-step lrp-step-widget" data-step="2" data-step-type="concept">
+<h2>First Look at the Three Districts</h2>
+<p class="lrp-lead">Before running any test, inspect all 30 pothole-repair wait times (10 per district). Toggle between <code class="lrp-r">boxplot</code>, <code class="lrp-r">point</code>, and <code class="lrp-r">histogram</code> below.</p><p data-lrp-split="1">In the boxplot and point views, the two sinkhole closures in North (180 h) and South (145 h) squash the typical 10 to 42 hour repairs against the bottom of the chart.</p><p data-lrp-split="1">In the histogram, those two extreme bars sit stranded far to the right.</p>
+<div class="lesson-widget" data-widget-config='{"data":[{"x":"North","y":10},{"x":"North","y":12},{"x":"North","y":13},{"x":"North","y":14},{"x":"North","y":15},{"x":"North","y":16},{"x":"North","y":17},{"x":"North","y":18},{"x":"North","y":20},{"x":"North","y":180},{"x":"East","y":21},{"x":"East","y":22},{"x":"East","y":24},{"x":"East","y":25},{"x":"East","y":26},{"x":"East","y":27},{"x":"East","y":29},{"x":"East","y":30},{"x":"East","y":31},{"x":"East","y":33},{"x":"South","y":18},{"x":"South","y":22},{"x":"South","y":24},{"x":"South","y":24},{"x":"South","y":28},{"x":"South","y":30},{"x":"South","y":34},{"x":"South","y":38},{"x":"South","y":42},{"x":"South","y":145}],"geoms":["boxplot","point","histogram"],"x":"district","y":"hours","code":{"boxplot":"ggplot(waits, aes(factor(district, levels = c(\"North\", \"East\", \"South\")), hours)) +\n  geom_boxplot() +\n  labs(x = \"district\")","point":"ggplot(waits, aes(factor(district, levels = c(\"North\", \"East\", \"South\")), hours)) +\n  geom_point() +\n  labs(x = \"district\")","histogram":"ggplot(waits, aes(hours)) +\n  geom_histogram(bins = 8)"}}' data-widget-type="chart-plotter"><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<div class="lrp-takeaway"><p>The boxes tell the real story at a glance: typical waits climb from North to East to South, while two rare sinkholes stretch the vertical scale up to 180 hours.</p></div>
+</section>
+<section class="lesson-step lrp-step-code" data-step="3" data-step-type="concept">
+<h2>Why One Sinkhole Blinds the t-Test</h2>
+<p class="lrp-lead">Now compare the mean, median, and standard deviation of North and East alongside a Welch two-sample <code class="lrp-r">t.test()</code>. Run the block to see the numbers side by side.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Compare the mean and median checkout time for design A and design B
-A &lt;- c(38, 45, 52, 60, 150)
-B &lt;- c(30, 33, 41, 44, 48, 55)
-
-mean(A)
-#&gt; [1] 69
-mean(B)
-#&gt; [1] 41.83333
-median(A)
-#&gt; [1] 52
-median(B)
-#&gt; [1] 42.5</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compare mean, median, SD, and Welch t-test for North vs East repairs
+north &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east &lt;- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+round(c(north_mean = mean(north), north_med = median(north), north_sd = sd(north)), 2)
+round(c(east_mean = mean(east), east_med = median(east), east_sd = sd(east)), 2)
+t.test(north, east)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
+<div class="lrp-exp-wrap" data-exp-raw="north_mean  north_med   north_sd 
+     31.50      15.50      52.26 
+east_mean  east_med   east_sd 
+    26.80     26.50      3.94 
 
-<p>A mean adds up every value and divides by how many there are, so one unusually large value pulls it a long way. A median only looks at the middle value once the data are sorted, so it barely notices how large the largest value actually is, only that it is the largest.</p>
+	Welch Two Sample t-test
 
-<p>See how much of that mean comes from the single slowest checkout by dropping it and recomputing.</p>
+data:  north and east
+t = 0.28359, df = 9.1022, p-value = 0.7831
+alternative hypothesis: true difference in means is not equal to 0
+95 percent confidence interval:
+ -32.72688  42.12688
+sample estimates:
+mean of x mean of y 
+     31.5      26.8 "><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (3 rows, 3 columns)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">north_mean  north_med   north_sd 
+     31.50      15.50      52.26 
+east_mean  east_med   east_sd 
+    26.80     26.50      3.94 
 
+	Welch Two Sample t-test
+
+data:  north and east
+t = 0.28359, df = 9.1022, p-value = 0.7831
+alternative hypothesis: true difference in means is not equal to 0
+95 percent confidence interval:
+ -32.72688  42.12688
+sample estimates:
+mean of x mean of y 
+     31.5      26.8 </pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>District</th>
+<th class="lrp-num-col">Mean (h)</th>
+<th class="lrp-num-col">Median (h)</th>
+<th class="lrp-num-col">SD (h)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col">North</td>
+<td class="lrp-num-col">31.50</td>
+<td class="lrp-num-col">15.50</td>
+<td class="lrp-num-col">52.26</td>
+</tr>
+<tr>
+<td class="lrp-key-col">East</td>
+<td class="lrp-num-col">26.80</td>
+<td class="lrp-num-col">26.50</td>
+<td class="lrp-num-col">3.94</td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>North's single 180-hour sinkhole inflates its standard deviation to 52.26 hours and flips the mean difference the wrong way (+4.7 hours slower), burying the real 11-hour median advantage in noise (<code class="lrp-num">p = 0.783</code>).</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="4" data-step-type="quiz">
+<h2>Predict the Outlier's Effect</h2>
+<p class="lrp-lead">Suppose the North sinkhole closure dragged on for 240 hours instead of 180 hours. What will this R snippet print?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis-step4" data-grade-mode="self-check">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Only one value changed, and it sits at the far right end of the sorted vector.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> A mean adds up every hour; a median only cares about sorted order.</div></div></div><pre class="lesson-predict-code"><code>north_240 &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 240)
+c(mean = mean(north_240), median = median(north_240))</code></pre><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">mean = 37.5, median = 21.5</span></button>
+<button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">mean = 37.5, median = 15.5</span></button>
+<button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">mean = 31.5, median = 15.5</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Exact. Adding 60 hours to the largest value adds 60 / 10 = 6 hours to the mean (31.5 to 37.5), while the middle two values (15 and 16) do not move, so the median stays 15.5.</div><div class="lesson-qfb lesson-qfb-no">Look at how each summary uses the largest value. The mean divides the total by 10, while the median only reads the two middle positions (15 and 16).</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="5" data-step-type="concept">
+<h2>Turning Hours Into Ranks</h2>
+<p class="lrp-lead">To see how rank tests tame that sinkhole, shrink the problem to three North repairs (<code class="lrp-num">12, 15, 180</code>) and three East repairs (<code class="lrp-num">21, 24, 27</code>).</p><p data-lrp-split="1">Pool all six waits together, sort them from shortest to longest, and replace each hour count with its position from 1 to 6.</p>
+<figure class="lrp-diagram-frame"><div class="lrp-diagram-bar"><button aria-label="Expand diagram" class="lrp-zoom-btn" title="Expand diagram" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" x2="14" y1="3" y2="10"></line><line x1="3" x2="10" y1="21" y2="14"></line></svg><span>Expand</span></button></div><img alt="Diagram mapping raw pothole repair wait times in hours from 0 to 250 onto evenly spaced ranks 1 through 6, showing that moving 180 hours to 240 hours leaves rank 6 unchanged" class="lesson-diagram lrp-zoomable" src="www/lesson-diagrams/Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis/hours-to-ranks.svg"/></figure>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Recompute design A's mean with the 150-second checkout removed
-mean(A[A != 150])
-#&gt; [1] 48.75</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Rank a tiny 3-vs-3 slice of North and East repair waits
+tn &lt;- c(12, 15, 180)
+te &lt;- c(21, 24, 27)
+r_all &lt;- rank(c(tn, te))
+r_all
+sum(r_all[1:3])</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
-
-<p>Removing one customer out of five drags design A's mean down from 69 to 48.75, a large swing for a single dropped value. Its median, 52, would barely move if that same customer dropped out, because the middle of five sorted values rarely depends on which value sits at the very end.</p>
-
-<p>That is exactly the property the Wilcoxon rank-sum test is built around: a statistic that, like the median, pays attention to where the 150 sits in the order of all the checkout times, never to how large it actually is.</p>
+<div class="lrp-exp-wrap" data-exp-raw="[1] 1 2 6 3 4 5
+[1] 9"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (2 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1] 1 2 6 3 4 5
+[1] 9</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p><strong>Nonparametric rank tests</strong> (meaning they avoid assuming a bell-curve shape) discard the raw gaps between numbers and keep only their sorted order. <code class="lrp-r">rank()</code> keeps each value in its original position inside <code class="lrp-r">c(tn, te)</code> (<code class="lrp-r">[1] 1 2 6 3 4 5</code>), then <code class="lrp-r">sum()</code> adds North's first three ranks (<code class="lrp-math">1 + 2 + 6 = 9</code>).</p><p data-lrp-split="1">Whether the worst sinkhole lasts 180 hours or 240 hours, it caps out at rank 6 and cannot pull the result any farther.</p></div>
 </section>
-
-<section class="lesson-step" data-step="3" data-step-type="concept">
-<h2>From measurements to ranks</h2>
-
-<p>To build a test around that idea, pool every checkout time from both designs into one list of 11 numbers, sort it, and give each value a rank: 1 for the smallest, up to 11 for the largest.</p>
-
-<p>R's rank() function does exactly that.</p>
-
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="6" data-step-type="quiz">
+<h2>Compute a Rank Sum</h2>
+<p class="lrp-lead">Using the same 3-vs-3 slice, North holds <code class="lrp-r">c(12, 15, 180)</code> and East holds <code class="lrp-r">c(21, 24, 27)</code>. Suppose the 180-hour sinkhole drags on to 500 hours. Slide to North's new sum of ranks.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis-step6" data-grade-mode="self-check">
+<div class="lesson-slider" data-answer="9" data-max="15" data-min="6" data-step="1" data-tol="0" data-unit=""><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">North's sum of ranks when 180 h becomes 500 h:</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">12</strong><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> 500 hours is still simply the largest of the six values, so it takes position 6.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Add the ranks of 12, 15, and 500: 1 + 2 + 6.</div></div></div><div class="lesson-slider-wrap"><input class="lesson-slider-input" max="15" min="6" step="1" type="range" value="12"/><div class="lesson-slider-ticks"><span>6</span><span>15</span></div><div class="lesson-slider-reveal" hidden=""></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Right at 9. The ranks stay 1, 2, and 6 (sum = 9) whether the largest wait is 180 hours, 240 hours, or 500 hours.</div><div class="lesson-qfb lesson-qfb-no">Check the sorted order of all six values: 12, 15, 21, 24, 27, 500. Add the positions of North's three values.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="7" data-step-type="concept">
+<h2>Two Independent Groups: Wilcoxon Rank-Sum</h2>
+<p class="lrp-lead">Now apply the same ranking idea to all 10 North repairs and all 10 East repairs using the <strong>Wilcoxon rank-sum test</strong> (also called the <strong>Mann-Whitney U test</strong>).</p>
+<p>In base R <code class="lrp-r">stats</code>, <code class="lrp-r">wilcox.test()</code> returns a result object holding <code class="lrp-r">$statistic</code> (labeled <code class="lrp-r">"W"</code>) and <code class="lrp-r">$p.value</code>, so <code class="lrp-r">unname()</code> strips that <code class="lrp-r">"W"</code> label when printing both together. Run it on <code class="lrp-r">north</code> and again after stretching the 180-hour sinkhole to 240 hours.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Pool A and B into one vector, then rank every value from smallest to largest
-pooled &lt;- c(A, B)
-design &lt;- c(rep(&quot;A&quot;, length(A)), rep(&quot;B&quot;, length(B)))
-ranks &lt;- rank(pooled)
-
-data.frame(seconds = pooled, design = design, rank = ranks)
-#&gt;    seconds design rank
-#&gt; 1       38      A    3
-#&gt; 2       45      A    6
-#&gt; 3       52      A    8
-#&gt; 4       60      A   10
-#&gt; 5      150      A   11
-#&gt; 6       30      B    1
-#&gt; 7       33      B    2
-#&gt; 8       41      B    4
-#&gt; 9       44      B    5
-#&gt; 10      48      B    7
-#&gt; 11      55      B    9</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compare wilcox.test() before and after changing 180h to 240h
+north &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+north_240 &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 240)
+east &lt;- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+res_180 &lt;- wilcox.test(north, east)
+res_240 &lt;- wilcox.test(north_240, east)
+c(W_180 = unname(res_180$statistic), p_180 = round(res_180$p.value, 6))
+c(W_240 = unname(res_240$statistic), p_240 = round(res_240$p.value, 6))</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
-
-<p>A rank records only where a value sits once every value is sorted, never how far apart two neighbouring values actually are. Design A's 150-second checkout gets rank 11, the largest, but it would get that exact same rank 11 if it had been 160 seconds or 400. That single fact is what makes a rank-based statistic resistant to an outlier like it.</p>
+<div class="lrp-exp-wrap" data-exp-raw="    W_180     p_180 
+10.000000  0.001505 
+    W_240     p_240 
+10.000000  0.001505 "><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (4 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">    W_180     p_180 
+10.000000  0.001505 
+    W_240     p_240 
+10.000000  0.001505 </pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Contrast that directly with the earlier Welch t-test (<code class="lrp-num">p = 0.783</code>): here <code class="lrp-r">wilcox.test()</code> returns <code class="lrp-num">p = 0.001505</code> for both versions. Moving the worst sinkhole from 180 hours to 240 hours leaves both <code class="lrp-num">W = 10</code> and <code class="lrp-num">p = 0.001505</code> completely unchanged.</p></div>
 </section>
-
-<section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>The rank-sum statistic, by hand</h2>
-
-<p>Sum up each design's own ranks from the table above, and those two sums turn directly into the test's statistic.</p>
-
+<section class="lesson-step lrp-step-code" data-step="8" data-step-type="concept">
+<h2>What W Actually Counts</h2>
+<p class="lrp-lead">Where does <code class="lrp-num">W = 10</code> come from? Base R takes North's rank sum across all 20 pooled repairs and subtracts the lowest possible rank sum for 10 repairs (<code class="lrp-math">1 + 2 + ... + 10 = 55</code>).</p><p class="lrp-cue" data-lrp-split="1">Run the code to compute North's rank sum directly and cross-check the result with pairwise comparisons.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Sum each design's ranks, and confirm the two sums cover every rank exactly once
-RA &lt;- sum(ranks[design == &quot;A&quot;])
-RB &lt;- sum(ranks[design == &quot;B&quot;])
-
-c(RA = RA, RB = RB, total = RA + RB)
-#&gt;    RA    RB total 
-#&gt;    38    28    66 </div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Verify W = 10 via pooled rank sum and pairwise comparisons
+north &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east &lt;- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+north_rank_sum &lt;- sum(rank(c(north, east))[1:10])
+c(rank_sum = north_rank_sum, W_from_ranks = north_rank_sum - 55)
+sum(outer(north, east, "&gt;"))</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
+<div class="lrp-exp-wrap" data-exp-raw="    rank_sum W_from_ranks 
+          65           10 
+[1] 10"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (3 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">    rank_sum W_from_ranks 
+          65           10 
+[1] 10</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>North's pooled rank sum is <code class="lrp-num">65</code>, so subtracting the minimum possible rank sum of <code class="lrp-num">55</code> leaves <code class="lrp-math">65 − 55 = 10</code>.</p><p data-lrp-split="1">That shifted rank sum (also called the Mann-Whitney <code class="lrp-r">U</code> statistic) starts at <code class="lrp-num">W = 0</code> when all 10 North waits take ranks 1 to 10, and rises by 1 for each pair where a North wait is longer than an East wait (each time a North wait moves past an East wait, its rank bumps up by 1).</p><p>On the last line (producing the second output <code class="lrp-r">[1] 10</code>), <code class="lrp-r">outer()</code> builds a 10x10 grid of <code class="lrp-r">TRUE</code>/<code class="lrp-r">FALSE</code> comparisons and <code class="lrp-r">sum()</code> counts every <code class="lrp-r">TRUE</code> as 1.</p><p data-lrp-split="1">Only the 180-hour sinkhole is longer than all 10 East repairs (<code class="lrp-math">1 x 10 = 10</code>), while the other 9 North repairs are shorter than every East repair.</p></div>
 
-<p>Design A's five ranks, 3, 6, 8, 10 and 11, sum to 38. Design B's six ranks, 1, 2, 4, 5, 7 and 9, sum to 28. Those two sums add to 66, exactly 11 times 12 over 2, the sum of every rank from 1 to 11. That check confirms no rank was missed or counted twice.</p>
-
-<p>Turn each rank sum into a statistic called \(U\) by subtracting that group's own no-difference baseline, \(n\) times \((n+1)\) over 2, where \(n\) is that group's own sample size.</p>
-
-<p>\[ U = R - \frac{n(n+1)}{2} \]</p>
-
+</section>
+<section class="lesson-step lrp-step-code" data-step="9" data-step-type="concept">
+<h2>Reading the Shift: conf.int = TRUE</h2>
+<p class="lrp-lead">A p-value alone does not say <em>how many hours</em> faster North runs.</p><p data-lrp-split="1">Add <code class="lrp-r">conf.int = TRUE</code> to <code class="lrp-r">wilcox.test()</code> to get a confidence interval and a shift estimate (<code class="lrp-r">as.vector()</code> flattens the 10x10 table of differences into one vector so <code class="lrp-r">median()</code> can summarize all 100 values).</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Subtract each design's own baseline from its rank sum to get U
-UA &lt;- RA - 5 * 6 / 2
-UB &lt;- RB - 6 * 7 / 2
-
-c(UA = UA, UB = UB, total = UA + UB)
-#&gt;    UA    UB total 
-#&gt;    23     7    30 </div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compute Hodges-Lehmann shift and confidence interval for North vs East
+north &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east &lt;- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+wilcox.test(north, east, conf.int = TRUE)
+median(as.vector(outer(north, east, "-")))</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
+<div class="lrp-exp-wrap" data-exp-raw="
+	Wilcoxon rank sum exact test
 
-<p>\(U_A\) works out to 38 minus 15, 23. \(U_B\) works out to 28 minus 21, 7. Those two \(U\) values add to 30, exactly 5 times 6, design A's sample size times design B's. That is a second check: whenever it holds, nothing went wrong in the arithmetic.</p>
+data:  north and east
+W = 10, p-value = 0.001505
+alternative hypothesis: true location shift is not equal to 0
+95.7 percent confidence interval:
+ -15  -7
+sample estimates:
+difference in location 
+                   -11 
+
+[1] -11"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (10 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">
+	Wilcoxon rank sum exact test
+
+data:  north and east
+W = 10, p-value = 0.001505
+alternative hypothesis: true location shift is not equal to 0
+95.7 percent confidence interval:
+ -15  -7
+sample estimates:
+difference in location 
+                   -11 
+
+[1] -11</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>In plain terms, North runs 11 hours faster than East overall, 95.7% CI: 7 to 15 hours faster (the negative signs simply mean <code class="lrp-math">north − east</code> falls below zero).</p><p data-lrp-split="1">That <code class="lrp-num">-11</code> hour <strong>Hodges-Lehmann shift estimate</strong> is <em>not</em> computed by subtracting the two group medians, even though <code class="lrp-math">North 15.5 − East 26.5</code> happens to match here.</p><p>Instead, it is the median of all 100 pairwise differences <code class="lrp-r">north[i] - east[j]</code>. Also notice the label <code class="lrp-r">95.7 percent confidence interval</code>: because exact rank probabilities jump in discrete steps, R chooses the closest achievable confidence level at or above 95%.</p></div>
+
 </section>
-
-<section class="lesson-step" data-step="5" data-step-type="concept">
-<h2>What the Wilcoxon rank-sum test actually tests</h2>
-
-<p>\(U_A\), 23, counts something concrete. Out of all 5 times 6, 30 possible pairings between one of design A's times and one of design B's times, design A's value came out higher in 23 of them.</p>
-
-<p>A high count like that says design A's checkout times tend to sit above design B's once both are pooled and sorted, a claim about where the two designs sit relative to each other, never a claim about their means.</p>
-
-<p>Nothing in that count depends on how much higher the 150-second checkout sits, only that it sits highest. Swap that 150 for a 400 and \(U_A\) stays exactly 23, because in every pairing where design A's largest value already won, it would still win. That is why one extreme value cannot dominate this statistic the way it dominates a mean.</p>
-</section>
-
-<section class="lesson-step" data-step="6" data-step-type="widget">
-<h2>The null distribution and the p-value for U = 23</h2>
-
-<p>See what \(U\) would look like if design A and design B truly performed identically, so that neither design's checkout times genuinely rank higher than the other's.</p>
-
-<p>Under that assumption, \(U\) averages \(n_A\) times \(n_B\) over 2, 15 here, and spreads out with a standard deviation of the square root of \(n_A\) times \(n_B\) times \((n_A+n_B+1)\), all over 12, which works out to 5.48. Standardizing the observed \(U_A\), 23, against that average and spread gives a z of about 1.46.</p>
-
-<p>Drag the slider to that z and read off the two-sided tail it shades.</p>
-<div class="lesson-widget" data-widget-type="null-distribution" data-widget-config='{"tails":2,"max":4,"start":1.46,"label":"standardized rank-sum statistic (z)"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>At z = 1.46, the shaded two-sided tail comes to about 0.144. That is close to, but not the same as, R's own exact p-value, because this normal curve only approximates the true distribution of \(U\); for a sample this small, R works out that exact distribution directly instead.</p>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="quiz" data-gate="1">
-<h2>Quick check: reading the null distribution</h2>
-
-<p>Suppose a different pair of designs gave a standardized rank-sum statistic of z = 1.46, the same z shaded above for design A against design B. What does that z sitting inside the shaded tail actually tell you?</p>
-<section class="exercise" data-exercise-id="Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis-step7" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">It is the probability that design A's checkout is slower than design B's.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Weak evidence that design A's checkout times tend to rank higher than design B's, not proof that their means differ.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">A standardized difference between design A's and design B's means.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Proof that the two designs differ, since z sits to the right of the centre.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Exactly. A standardized rank-sum statistic measures how far the ranks sit from where they would land if neither design ranked higher, not how far apart two means are.</div><div class="lesson-qfb lesson-qfb-no">A z this far from the centre only says the shaded tail area is not huge. It never proves two groups differ, and it says nothing about their means, since the rank-sum statistic is built entirely from ranks, not raw checkout times.</div></div>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="10" data-step-type="quiz">
+<h2>Check What W Really Counts</h2>
+<p class="lrp-lead">Complete this summary of the two-sample <code class="lrp-r">wilcox.test()</code> output in base R.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis-step10" data-grade-mode="self-check">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> The first blank is the single letter printed right before p-value in wilcox.test() output.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> The shift estimate is named after two statisticians, and it differs in general from subtracting group medians.</div></div></div><div class="lesson-fill-sent">In base R, the two-sample <button class="lesson-blank-slot" data-answer="W" data-slot="0" type="button">___</button> statistic counts how many pairs have a value in the first group larger than one in the second (when there are no ties), while the <button class="lesson-blank-slot" data-answer="Hodges-Lehmann" data-slot="1" type="button">___</button> shift is the median of all pairwise differences rather than a difference of two <button class="lesson-blank-slot" data-answer="medians" data-slot="2" type="button">___</button>.</div><div class="lesson-chip-bank"><button class="lesson-chip" data-chip="0" data-val="W" type="button">W</button><button class="lesson-chip" data-chip="1" data-val="Hodges-Lehmann" type="button">Hodges-Lehmann</button><button class="lesson-chip" data-chip="2" data-val="medians" type="button">medians</button><button class="lesson-chip" data-chip="3" data-val="t" type="button">t</button><button class="lesson-chip" data-chip="4" data-val="means" type="button">means</button></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check answer</button><button class="lesson-reset-btn" type="button">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on. W tracks pairwise orderings (rank sum minus the minimum possible), and Hodges-Lehmann summarizes all n1 x n2 pairwise differences rather than subtracting the two sample medians.</div><div class="lesson-qfb lesson-qfb-no">Think back to sum(outer(north, east, "&gt;")) and median(as.vector(outer(north, east, "-"))). Those compute the test statistic and the shift estimate directly.</div></div>
 </section>
 </section>
-
-<section class="lesson-step" data-step="8" data-step-type="concept">
-<h2>Running wilcox.test() and matching the hand result</h2>
-
-<p>Run the actual test in R and check it against the \(U_A\) already worked out by hand.</p>
-
+<section class="lesson-step lrp-step-code" data-step="11" data-step-type="concept">
+<h2>When Values Tie: Midranks</h2>
+<p class="lrp-lead">Real dispatch logs round repair times to whole hours, so districts share identical values.</p><p data-lrp-split="1">On a tiny vector <code class="lrp-r">c(12, 18, 18, 24)</code>, <code class="lrp-r">rank()</code> gives both <code class="lrp-num">18</code> values their <strong>average rank</strong> (also called a midrank): <code class="lrp-math">(2 + 3) / 2 = 2.5</code>, keeping the total rank sum at 10.</p>
+<p>Now compare North and South, which share the value <code class="lrp-num">18</code> across groups (South also has an internal tie at <code class="lrp-num">24, 24</code>), and print <code class="lrp-r">median(south)</code> alongside the exact test.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Run the Wilcoxon rank-sum test on design A and design B
-wilcox.test(A, B)
-#&gt; 
-#&gt; 	Wilcoxon rank sum exact test
-#&gt; 
-#&gt; data:  A and B
-#&gt; W = 23, p-value = 0.1775
-#&gt; alternative hypothesis: true location shift is not equal to 0</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Show average ranks on a tiny tie and run the exact test with ties
+rank(c(12, 18, 18, 24))
+north &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+south &lt;- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+median(south)
+wilcox.test(north, south, conf.int = TRUE)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
+<div class="lrp-exp-wrap" data-exp-raw="[1] 1.0 2.5 2.5 4.0
+[1] 29
 
-<p>W, 23, is exactly \(U_A\), design A's rank sum minus its own baseline. The p-value, 0.1775, comes in higher than the 0.144 the standardized normal curve gave, because R defaults to the exact distribution of \(U\) for a sample this small with no tied values, rather than approximating it with a normal curve.</p>
+	Wilcoxon rank sum exact test
 
-<p>At 0.1775, well above the usual 0.05 cutoff, the test fails to reject: these 11 checkout times do not give enough evidence that design A's times rank higher than design B's.</p>
+data:  north and south
+W = 11.5, p-value = 0.002241
+alternative hypothesis: true location shift is not equal to 0
+95.5 percent confidence interval:
+ -22  -6
+sample estimates:
+difference in location 
+                 -12.5 "><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (11 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1] 1.0 2.5 2.5 4.0
+[1] 29
+
+	Wilcoxon rank sum exact test
+
+data:  north and south
+W = 11.5, p-value = 0.002241
+alternative hypothesis: true location shift is not equal to 0
+95.5 percent confidence interval:
+ -22  -6
+sample estimates:
+difference in location 
+                 -12.5 </pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Here <code class="lrp-num">W = 11.5</code> (<code class="lrp-num">p = 0.002241</code>): North runs about <code class="lrp-num">12.5</code> hours faster than South (<code class="lrp-r">95.5% CI: 6 to 22</code> hours faster), and the Hodges-Lehmann shift (<code class="lrp-num">-12.5</code>) visibly differs from subtracting the two medians (<code class="lrp-math">North 15.5 − South 29.0 = -13.5</code>).</p><p data-lrp-split="1">Next, see exactly where that <code class="lrp-r">.5</code> in <code class="lrp-num">W = 11.5</code> comes from.</p></div>
 </section>
+<section class="lesson-step lrp-step-data" data-step="12" data-step-type="concept">
+<h2>Counting W With a Tie</h2>
+<p class="lrp-lead">Here are the two sorted districts side by side:</p>
+<div class="lrp-compare-grid"><div class="lrp-card"><div class="lrp-card-head"><span class="lrp-card-title">North (10 waits)</span></div><div class="lrp-card-body"><code class="lrp-num">10, 12, 13, 14, 15, 16, 17, 18, 20, 180</code></div></div><div class="lrp-card"><div class="lrp-card-head"><span class="lrp-card-title">South (10 waits)</span></div><div class="lrp-card-body"><code class="lrp-num">18, 22, 24, 24, 28, 30, 34, 38, 42, 145</code></div></div></div>
+<p>In pairwise counting, a longer North wait adds <code class="lrp-num">+1</code>, a shorter wait adds <code class="lrp-num">0</code>, and a cross-group tie splits the difference at <code class="lrp-num">+0.5</code>:</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>North repair</th>
+<th>Comparison against all 10 South waits</th>
+<th class="lrp-num-col">Contribution to <code class="lrp-r">W</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col"><code class="lrp-num">180</code> h</td>
+<td>Longer than all 10 South waits</td>
+<td class="lrp-num-col"><code class="lrp-num">+10</code></td>
+</tr>
+<tr>
+<td class="lrp-key-col"><code class="lrp-num">20</code> h</td>
+<td>Longer than South's <code class="lrp-num">18</code> h</td>
+<td class="lrp-num-col"><code class="lrp-num">+1</code></td>
+</tr>
+<tr>
+<td class="lrp-key-col"><code class="lrp-num">18</code> h</td>
+<td>Ties South's <code class="lrp-num">18</code> h</td>
+<td class="lrp-num-col"><code class="lrp-num">+0.5</code></td>
+</tr>
+<tr>
+<td class="lrp-key-col"><code class="lrp-num">10</code> to <code class="lrp-num">17</code> h</td>
+<td>Shorter than every South wait</td>
+<td class="lrp-num-col"><code class="lrp-num">0</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>Summing those contributions gives <code class="lrp-math">W = 10 + 1 + 0.5 = 11.5</code>.</p><p>The pooled ranks give the exact same number.</p><p data-lrp-split="1">North's <code class="lrp-num">10</code> to <code class="lrp-num">17</code> take ranks <code class="lrp-num">1</code> through <code class="lrp-num">7</code>, the two tied <code class="lrp-num">18</code>s share positions <code class="lrp-num">8</code> and <code class="lrp-num">9</code> at average rank <code class="lrp-num">8.5</code>, North's <code class="lrp-num">20</code> takes rank <code class="lrp-num">10</code>, and <code class="lrp-num">180</code> takes rank <code class="lrp-num">20</code> (South's internal <code class="lrp-num">24, 24</code> share ranks <code class="lrp-num">12.5</code> without affecting North's ranks).</p><p>Summing North's ranks gives <code class="lrp-math">1 + 2 + 3 + 4 + 5 + 6 + 7 + 8.5 + 10 + 20 = 66.5</code>, and subtracting the minimum possible rank sum of <code class="lrp-num">55</code> (<code class="lrp-math">1 + 2 + ... + 10</code>) leaves <code class="lrp-math">W = 66.5 − 55 = 11.5</code>.</p></div>
 
-<section class="lesson-step" data-step="9" data-step-type="concept">
-<h2>The mean's 65% gap, and what the test actually found</h2>
 
-<p>Put every number from this comparison side by side, and the mismatch becomes obvious.</p>
-
+</section>
+<section class="lesson-step lrp-step-code" data-step="13" data-step-type="concept">
+<h2>Exact vs Normal Approximation With Ties</h2>
+<p class="lrp-lead">With larger samples (or when you pass <code class="lrp-r">exact = FALSE</code> explicitly), <code class="lrp-r">wilcox.test()</code> uses a normal approximation instead of enumerating exact ranks. Run that version on North and South to compare it with the exact run.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Put design A and B's means, medians and the rank-sum test's p-value side by side
-cat(&quot;mean   A =&quot;, mean(A), &quot; B =&quot;, mean(B), &quot;\n&quot;)
-cat(&quot;median A =&quot;, median(A), &quot; B =&quot;, median(B), &quot;\n&quot;)
-cat(&quot;wilcox.test p-value =&quot;, round(wilcox.test(A, B)$p.value, 4), &quot;\n&quot;)
-#&gt; mean   A = 69  B = 41.83333 
-#&gt; median A = 52  B = 42.5 
-#&gt; wilcox.test p-value = 0.1775 </div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Run the normal approximation with continuity correction on North vs South
+north &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+south &lt;- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+wilcox.test(north, south, exact = FALSE, conf.int = TRUE)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
+<div class="lrp-exp-wrap" data-exp-raw="
+	Wilcoxon rank sum test with continuity correction
 
-<p>Design A's mean sits 65% above design B's mean, 69 seconds against 41.83. Said out loud, "design A takes 65% longer on average," that sentence sounds decisive. But it is a statement about the mean, and almost all of that 65% gap comes from one customer's 150-second checkout, the same value the rank-sum test was built to ignore.</p>
+data:  north and south
+W = 11.5, p-value = 0.004044
+alternative hypothesis: true location shift is not equal to 0
+95 percent confidence interval:
+ -22.000016  -5.999995
+sample estimates:
+difference in location 
+              -12.9488 "><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (9 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">
+	Wilcoxon rank sum test with continuity correction
 
-<p>The rank-sum test looked at the same 11 checkout times and found no significant shift, p = 0.1775, well above the usual 0.05 cutoff. That is not the test failing to notice something real. It is the test doing exactly what it is built to do: judging the two designs by where their times rank against each other, not by how far one outlier pulls a mean.</p>
-
-<div class="callout callout-warning"><div class="callout-label">Warning</div><div class="callout-body">Citing design A's 65% higher mean next to a Wilcoxon result that failed to reject is misleading. The honest summary pairs the test's own conclusion with the medians it is actually built around, 52 seconds against 42.5, never with the mean it was built to resist.</div></div>
+data:  north and south
+W = 11.5, p-value = 0.004044
+alternative hypothesis: true location shift is not equal to 0
+95 percent confidence interval:
+ -22.000016  -5.999995
+sample estimates:
+difference in location 
+              -12.9488 </pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<p>A <strong>continuity correction</strong> is a small adjustment applied when a smooth normal curve approximates discrete rank jumps.</p><p data-lrp-split="1">Starting in R 4.6.0, <code class="lrp-r">wilcox.test()</code> keeps exact p-values for small tied samples by default, whereas R 4.5 and earlier print a warning and fall back to the normal approximation (<code class="lrp-r">exact = FALSE</code>) automatically.</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Output</th>
+<th>Exact (default in R 4.6.0)</th>
+<th>Normal approx (<code class="lrp-r">exact = FALSE</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col"><code class="lrp-r">W</code></td>
+<td><code class="lrp-num">11.5</code></td>
+<td><code class="lrp-num">11.5</code></td>
+</tr>
+<tr>
+<td class="lrp-key-col"><code class="lrp-r">p-value</code></td>
+<td><code class="lrp-num">0.002241</code></td>
+<td><code class="lrp-num">0.004044</code></td>
+</tr>
+<tr>
+<td class="lrp-key-col">HL shift</td>
+<td><code class="lrp-num">-12.5</code> hours</td>
+<td><code class="lrp-num">-12.95</code> hours</td>
+</tr>
+<tr>
+<td class="lrp-key-col">Interval</td>
+<td>95.5% CI: <code class="lrp-num">-22</code> to <code class="lrp-num">-6</code></td>
+<td>95% CI: <code class="lrp-num">-22.00</code> to <code class="lrp-num">-6.00</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>Both versions give <code class="lrp-num">W = 11.5</code>, reject the null of no difference well below <code class="lrp-num">0.005</code> (<code class="lrp-num">p = 0.0022</code> exact and <code class="lrp-num">p = 0.0040</code> normal approximation), and place North roughly 12.5 to 13 hours faster than South (CI about <code class="lrp-num">-22</code> to <code class="lrp-num">-6</code> h).</p></div>
 </section>
-
-<section class="lesson-step" data-step="10" data-step-type="widget">
-<h2>A third design, ranking three groups, and the Kruskal-Wallis H statistic</h2>
-
-<p>A rank-sum test only ever compares two groups. Add a third checkout design, C, timed on 5 more customers, 25, 29, 32, 35 and 38 seconds, and the question changes to whether any of the three designs differ, something a single rank-sum test cannot answer.</p>
-
-<p>Look at all three designs' checkout times together first.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":"A","y":38},{"x":"A","y":45},{"x":"A","y":52},{"x":"A","y":60},{"x":"A","y":150},{"x":"B","y":30},{"x":"B","y":33},{"x":"B","y":41},{"x":"B","y":44},{"x":"B","y":48},{"x":"B","y":55},{"x":"C","y":25},{"x":"C","y":29},{"x":"C","y":32},{"x":"C","y":35},{"x":"C","y":38}],"geoms":["boxplot","point"],"x":"design","y":"seconds"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Design C's times sit noticeably lower than both A and B's, with none of design A's spread.</p>
-
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="14" data-step-type="tryit">
+<h2>Practice: Two-Sample Rank Test</h2>
+<p class="lrp-lead">Replace <code class="lrp-r">____</code> with a single <code class="lrp-r">wilcox.test()</code> call comparing <code class="lrp-r">north</code> and <code class="lrp-r">south</code> (independent groups) that also computes the confidence interval and Hodges-Lehmann shift estimate.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis-step14" data-grade-mode="self-check">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)[\s\S]*?(?:^|\n)[ \t]*(?:print\s*[(]\s*(?:stats::)?wilcox\.test\s*[(](?=(?:[^)#]*[(,\s=])?north(?=[),\s]))(?=(?:[^)#]*[(,\s=])?south(?=[),\s]))(?=(?:[^)#]*[(,\s])?conf\.int\s*=\s*(?:TRUE|T)(?=[),\s]))(?![^)#]*~)(?!(?:[^)#]*[(,\s])?paired\s*=\s*(?:TRUE|T)(?=[),\s]))[^)#]*[)]\s*[)]|(?:[A-Za-z.][\w.]*\s*(?:&lt;-|=)\s*)?(?:stats::)?wilcox\.test\s*[(](?=(?:[^)#]*[(,\s=])?north(?=[),\s]))(?=(?:[^)#]*[(,\s=])?south(?=[),\s]))(?=(?:[^)#]*[(,\s])?conf\.int\s*=\s*(?:TRUE|T)(?=[),\s]))(?![^)#]*~)(?!(?:[^)#]*[(,\s])?paired\s*=\s*(?:TRUE|T)(?=[),\s]))[^)#]*[)])(?:\s*#[^\n]*|(?:[ \t]*;[ \t]*|\s+)print\s*[(][^)#]*[)]|(?:[ \t]*;[ \t]*|\s+)[A-Za-z.][\w.]*(?:\$[A-Za-z.][\w.]*)?)*(?:[ \t]*;)?\s*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Pass north and south as the first two arguments to wilcox.test() for an independent two-sample test (paired = TRUE comes next).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Add conf.int = TRUE inside the parentheses so R prints the confidence interval and Hodges-Lehmann shift.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Run a two-sample Wilcoxon rank-sum test with confidence interval
+north &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+south &lt;- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+____</textarea><div class="lesson-tryit-actions"><button class="lesson-tryit-check" type="button">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Clean call. You ran the independent two-sample Wilcoxon rank-sum test on north and south with conf.int = TRUE.</span><span class="lesson-tryit-fb lesson-tryit-no">Call wilcox.test() with north, south, and conf.int = TRUE (leave paired as FALSE or omit it, and remove the ____ placeholder).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Run a two-sample Wilcoxon rank-sum test with confidence interval
+north &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+south &lt;- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+wilcox.test(north, south, conf.int = TRUE)</code></pre></details></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="15" data-step-type="concept">
+<h2>Paired Repairs: Signed Ranks</h2>
+<p class="lrp-lead">Now switch to the 12 arterial corridors measured <em>before</em> and <em>after</em> launching the rapid-dispatch crew.</p><p data-lrp-split="1">Because each corridor appears twice, do not pool all 24 numbers together: start with the paired difference <code class="lrp-math">before − after</code> for each corridor (positive means faster after the change).</p>
+<p>Here is a 5-corridor slice to trace the <strong>Wilcoxon signed-rank test</strong> by hand.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Add design C, pool all three groups, and rank every one of the 16 times
-C &lt;- c(25, 29, 32, 35, 38)
-times &lt;- c(A, B, C)
-design3 &lt;- c(rep(&quot;A&quot;, 5), rep(&quot;B&quot;, 6), rep(&quot;C&quot;, 5))
-ranks3 &lt;- rank(times)
-
-data.frame(seconds = times, design = design3, rank = ranks3)
-#&gt;    seconds design rank
-#&gt; 1       38      A  7.5
-#&gt; 2       45      A 11.0
-#&gt; 3       52      A 13.0
-#&gt; 4       60      A 15.0
-#&gt; 5      150      A 16.0
-#&gt; 6       30      B  3.0
-#&gt; 7       33      B  5.0
-#&gt; 8       41      B  9.0
-#&gt; 9       44      B 10.0
-#&gt; 10      48      B 12.0
-#&gt; 11      55      B 14.0
-#&gt; 12      25      C  1.0
-#&gt; 13      29      C  2.0
-#&gt; 14      32      C  4.0
-#&gt; 15      35      C  6.0
-#&gt; 16      38      C  7.5</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Inspect signed ranks on 5 arterial corridors (before minus after)
+tb &lt;- c(24, 18, 27, 21, 23)
+ta &lt;- c(18, 14, 19, 24, 135)
+td &lt;- tb - ta
+data.frame(diff = td, abs_diff = abs(td), rank = rank(abs(td)),
+           signed = sign(td) * rank(abs(td)))</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
-
-<p>Design A's 38 and design C's 38 are tied for the same value, so instead of one taking rank 7 and the other rank 8, both get the average of those two ranks, 7.5. R's rank() function handles this automatically for any tie.</p>
-
+<div class="lrp-exp-wrap" data-exp-raw="  diff abs_diff rank signed
+1    6        6    3      3
+2    4        4    2      2
+3    8        8    4      4
+4   -3        3    1     -1
+5 -112      112    5     -5"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (6 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">  diff abs_diff rank signed
+1    6        6    3      3
+2    4        4    2      2
+3    8        8    4      4
+4   -3        3    1     -1
+5 -112      112    5     -5</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Direction</th>
+<th>Differences (h)</th>
+<th>Signed ranks</th>
+<th class="lrp-num-col">Sum</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col">Faster after (positive)</td>
+<td>+6, +4, +8</td>
+<td>+3, +2, +4</td>
+<td class="lrp-num-col">+9</td>
+</tr>
+<tr>
+<td class="lrp-key-col">Slower after (negative)</td>
+<td>-3, -112</td>
+<td>-1, -5</td>
+<td class="lrp-num-col">-6</td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>First rank the <em>absolute</em> differences (ignoring sign), then put each sign back. The test statistic <strong>V</strong> is the sum of the <em>positive</em> signed ranks (<code class="lrp-num">+9</code> in this tiny slice), so even a <code class="lrp-num">-112</code> hour sinkhole only earns rank <code class="lrp-num">-5</code>.</p></div>
+</section>
+<section class="lesson-step lrp-step-code" data-step="16" data-step-type="concept">
+<h2>Running the Paired Test on 12 Corridors</h2>
+<p class="lrp-lead">Now run both a paired <code class="lrp-r">t.test()</code> and <code class="lrp-r">wilcox.test(..., paired = TRUE, conf.int = TRUE)</code> on all 12 arterial corridors, where 10 improved by 4 to 8 hours, one slipped by 3 hours, and one suffered a freak 135-hour sinkhole <em>after</em> the rollout (<code class="lrp-num">diff = -112</code>).</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Sum each design's ranks, and confirm the three sums cover every rank once
-RA &lt;- sum(ranks3[design3 == &quot;A&quot;])
-RB &lt;- sum(ranks3[design3 == &quot;B&quot;])
-RC &lt;- sum(ranks3[design3 == &quot;C&quot;])
-
-c(RA = RA, RB = RB, RC = RC, total = RA + RB + RC)
-#&gt;    RA    RB    RC total 
-#&gt;  62.5  53.0  20.5 136.0 </div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compare paired t-test vs Wilcoxon signed-rank on 12 arterial corridors
+before &lt;- c(24, 18, 27, 22, 31, 19, 25, 28, 21, 26, 20, 23)
+after &lt;- c(18, 14, 19, 17, 24, 15, 20, 22, 24, 19, 15, 135)
+diff &lt;- before - after
+round(c(mean_diff = mean(diff), median_diff = median(diff)), 2)
+t.test(before, after, paired = TRUE)
+wilcox.test(before, after, paired = TRUE, conf.int = TRUE)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
+<div class="lrp-exp-wrap" data-exp-raw="  mean_diff median_diff 
+      -4.83        5.00 
 
-<p>Those three sums add to 136, exactly 16 times 17 over 2, the sum of every rank from 1 to 16. That is the same kind of check already used for the two-group rank sums: if a rank got missed or doubled anywhere, the total would not land on 136.</p>
+	Paired t-test
 
-<p>Turn those three rank sums into one statistic, \(H\), with this formula, where \(R_i\) is a group's rank sum, \(n_i\) is its sample size, and \(N\) is the total sample size across all groups.</p>
+data:  before and after
+t = -0.49444, df = 11, p-value = 0.6307
+alternative hypothesis: true mean difference is not equal to 0
+95 percent confidence interval:
+ -26.34880  16.68214
+sample estimates:
+mean difference 
+      -4.833333 
 
-<p>\[ H = \frac{12}{N(N+1)} \sum_{i} \frac{R_i^2}{n_i} - 3(N+1) \]</p>
 
+	Wilcoxon signed rank exact test
+
+data:  before and after
+V = 65, p-value = 0.03906
+alternative hypothesis: true location shift is not equal to 0
+96.4 percent confidence interval:
+ 0.5 6.5
+sample estimates:
+(pseudo)median 
+             5 "><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (20 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">  mean_diff median_diff 
+      -4.83        5.00 
+
+	Paired t-test
+
+data:  before and after
+t = -0.49444, df = 11, p-value = 0.6307
+alternative hypothesis: true mean difference is not equal to 0
+95 percent confidence interval:
+ -26.34880  16.68214
+sample estimates:
+mean difference 
+      -4.833333 
+
+
+	Wilcoxon signed rank exact test
+
+data:  before and after
+V = 65, p-value = 0.03906
+alternative hypothesis: true location shift is not equal to 0
+96.4 percent confidence interval:
+ 0.5 6.5
+sample estimates:
+(pseudo)median 
+             5 </pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>The paired t-test sees a <code class="lrp-num">-4.83</code> hour setback (<code class="lrp-num">p = 0.631</code>), whereas the median improvement is <code class="lrp-num">+5.0</code> hours faster.</p><p>Even with midrank ties among the 10 positive differences, the 12 ranks still sum to <code class="lrp-math">1 + 2 + ... + 12 = 78</code>.</p><p data-lrp-split="1">The two negative gaps take rank <code class="lrp-num">1</code> (<code class="lrp-num">-3</code> h, smallest magnitude) and rank <code class="lrp-num">12</code> (<code class="lrp-num">-112</code> h, largest magnitude), leaving <code class="lrp-math">V = 78 − (1 + 12) = 65</code>.</p><p>That yields <strong>V = 65, p = 0.039</strong>, with a 96.4% confidence interval of <code class="lrp-num">0.5</code> to <code class="lrp-num">6.5</code> hours faster.</p></div>
+
+
+</section>
+<section class="lesson-step lrp-step-data" data-step="17" data-step-type="concept">
+<h2>Reading the Pseudomedian</h2>
+<p class="lrp-lead">Look back at the paired output (<code class="lrp-num">V = 65</code>, <code class="lrp-math">(pseudo)median = 5</code>). Where does that <code class="lrp-r">(pseudo)median</code> come from?</p>
+<p>Take a tiny example with just two paired differences: <code class="lrp-num">4</code> and <code class="lrp-num">6</code>. Form every pair of differences (including pairing each value with itself, so the original values stay in the list) and average each pair:</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Pair</th>
+<th>Average <code class="lrp-math">(a + b) / 2</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col"><code class="lrp-r">(4, 4)</code></td>
+<td><code class="lrp-math">(4 + 4) / 2 = 4</code></td>
+</tr>
+<tr>
+<td class="lrp-key-col"><code class="lrp-r">(4, 6)</code></td>
+<td><code class="lrp-math">(4 + 6) / 2 = 5</code></td>
+</tr>
+<tr>
+<td class="lrp-key-col"><code class="lrp-r">(6, 6)</code></td>
+<td><code class="lrp-math">(6 + 6) / 2 = 6</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>Those pairwise midpoints (<code class="lrp-num">4, 5, 6</code>) are called <strong>Walsh averages</strong>. Whereas the two-sample Hodges-Lehmann shift takes the median of all cross-group <em>differences</em>, the paired Hodges-Lehmann <strong>(pseudo)median</strong> takes the median of all Walsh <em>averages</em> across your corridors (<code class="lrp-num">5</code> here).</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="18" data-step-type="quiz">
+<h2>Check: Finding a Walsh Average</h2>
+<p class="lrp-lead">Suppose two corridors improved by <code class="lrp-num">2</code> hours and <code class="lrp-num">8</code> hours. What are the three Walsh averages you form from <code class="lrp-num">2</code> and <code class="lrp-num">8</code>?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis-step18" data-grade-mode="self-check">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Average (2 + 2) / 2, (2 + 8) / 2, and (8 + 8) / 2.</div></div></div><div class="lrp-opt-grid2"><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">2, 4, and 8</span></button><button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">2, 5, and 8</span></button><button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">4, 5, and 6</span></button><button class="lesson-opt" data-i="4" type="button"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">2 and 8 only</span></button></div>
+
+
+
+<div class="lesson-qfb lesson-qfb-ok">Exact. Pairing each difference with itself gives (2 + 2) / 2 = 2 and (8 + 8) / 2 = 8, and averaging the cross-pair gives (2 + 8) / 2 = 5, so the pseudomedian is 5.</div><div class="lesson-qfb lesson-qfb-no">Form all three pairs: (2, 2), (2, 8), and (8, 8), then average each pair.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-data" data-step="19" data-step-type="concept">
+<h2>Symmetry and the Pseudomedian</h2>
+<p class="lrp-lead">Before treating the signed-rank <code class="lrp-r">(pseudo)median</code> as a plain median, check what strong skew does on a tiny 3-corridor example (<code class="lrp-num">2, 4, 18</code> hours):</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Summary on <code class="lrp-num">2, 4, 18</code></th>
+<th>Calculation</th>
+<th class="lrp-num-col">Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col">Raw median</td>
+<td>Middle of <code class="lrp-num">2, 4, 18</code></td>
+<td class="lrp-num-col"><code class="lrp-num">4</code></td>
+</tr>
+<tr>
+<td class="lrp-key-col"><code class="lrp-r">(pseudo)median</code></td>
+<td>Median of the 6 Walsh averages (<code class="lrp-num">2, 3, 4, 10, 11, 18</code>)</td>
+<td class="lrp-num-col"><code class="lrp-num">7</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>The <code class="lrp-r">(pseudo)median</code> matches the raw median difference when paired differences are roughly symmetric around their center.</p><p data-lrp-split="1">On our 12 arterial corridors earlier, 10 differences clustered tightly in <code class="lrp-num">4</code> to <code class="lrp-num">8</code>, so the middle Walsh averages stayed near <code class="lrp-num">5</code> despite one <code class="lrp-num">-112</code> outlier.</p><p data-lrp-split="1">When differences are strongly skewed, the signed-rank test checks whether positive signed ranks outweigh negative ones rather than testing the raw median alone.</p></div>
+</section>
+<section class="lesson-step lrp-step-data" data-step="20" data-step-type="concept">
+<h2>Exact Zero Differences</h2>
+<p class="lrp-lead">What if a corridor finishes with the exact same wait time before and after (<code class="lrp-math">before == after</code>, giving <code class="lrp-num">diff = 0</code>)?</p><p data-lrp-split="1">Because zero has neither a positive nor a negative sign, R handles exact zeros in two ways depending on the path (<code class="lrp-num">6, 0, -3</code> hours):</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Path in R</th>
+<th>How <code class="lrp-num">6, 0, -3</code> is ranked</th>
+<th>Resulting <code class="lrp-r">V</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col">Classic (<code class="lrp-r">exact = FALSE</code>, and R 4.5 and earlier)</td>
+<td>Drops <code class="lrp-num">0</code> before ranking (<code class="lrp-num">-3</code> gets rank <code class="lrp-num">1</code>, <code class="lrp-num">6</code> gets rank <code class="lrp-num">2</code>)</td>
+<td><code class="lrp-num">V = 2</code></td>
+</tr>
+<tr>
+<td class="lrp-key-col">R 4.6.0 default exact test</td>
+<td>Ranks <code class="lrp-r">abs(diff)</code> with <code class="lrp-num">0</code> at rank <code class="lrp-num">1</code> (<code class="lrp-num">-3</code> shifts to <code class="lrp-num">2</code>, <code class="lrp-num">6</code> shifts to <code class="lrp-num">3</code>), then drops zero's rank when calculating the p-value</td>
+<td><code class="lrp-num">V = 3</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>Keeping <code class="lrp-num">0</code> at rank <code class="lrp-num">1</code> shifts every non-zero rank up by 1, which is why R 4.6.0 exact prints <code class="lrp-num">V = 3</code> while <code class="lrp-r">exact = FALSE</code> prints <code class="lrp-num">V = 2</code>.</p><p>Because <code class="lrp-math">+</code> and <code class="lrp-math">-</code> signs are equally likely under "no difference," R computes the exact p-value by checking every way the non-zero ranks can carry a <code class="lrp-math">+</code> or <code class="lrp-math">-</code> sign (here, ranks <code class="lrp-num">2</code> and <code class="lrp-num">3</code> give positive-rank sums of <code class="lrp-num">0</code>, <code class="lrp-num">2</code>, <code class="lrp-num">3</code>, or <code class="lrp-num">5</code>, each equally likely).</p><p data-lrp-split="1">Zero gets no sign of its own, even though holding rank <code class="lrp-num">1</code> bumped the other two ranks up to <code class="lrp-num">2</code> and <code class="lrp-num">3</code>.</p></div>
+
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="21" data-step-type="quiz">
+<h2>Order the Signed-Rank Steps</h2>
+<p class="lrp-lead">Arrange the four steps of the classic paired Wilcoxon signed-rank procedure (<code class="lrp-r">wilcox.test(before, after, paired = TRUE, exact = FALSE)</code>) from first to last.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis-step21" data-grade-mode="self-check">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Drag (or use arrows) to put the classic signed-rank steps in order from first to last:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> You cannot rank absolute differences until you subtract after from before.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Re-attaching the signs is what lets you sum only the positive ranks at the very end.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Compute the paired difference (before minus after) for each corridor.</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Drop any exact zero differences and take absolute values with abs().</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Rank the absolute differences from smallest to largest (averaging ties).</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Re-attach each original sign and sum the positive ranks to get V.</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Exact order. Differences come first, classic exact = FALSE drops exact zeros before ranking absolute magnitudes, and signs return only when summing positive ranks into V.</div><div class="lesson-qfb lesson-qfb-no">Start with pairing each corridor into a single difference, then strip the sign before ranking, and finish by summing positive signed ranks.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="22" data-step-type="concept">
+<h2>Three or More Districts: Kruskal-Wallis</h2>
+<p class="lrp-lead">Now return to all three districts together: North, East, and South. Running three separate t-tests inflates false positives, and one-way ANOVA (<code class="lrp-r">aov()</code>) gets blinded by the North (180 h) and South (145 h) sinkholes.</p>
+<p>The <strong>Kruskal-Wallis test</strong> (<code class="lrp-r">kruskal.test()</code>) generalizes the rank-sum idea to three or more independent groups.</p><p data-lrp-split="1">It ranks all 30 repairs together from 1 to 30 and measures how far each district's mean rank sits from the overall average rank (<code class="lrp-math">(30 + 1) / 2 = 15.5</code>).</p>
+<p>Below, <code class="lrp-r">hours ~ district</code> tells R to group <code class="lrp-r">hours</code> by <code class="lrp-r">district</code>, and <code class="lrp-r">tapply()</code> prints each district's mean rank.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Compute H by hand from the three rank sums
-N &lt;- 16
-H_hand &lt;- (12 / (N * (N + 1))) * (RA^2 / 5 + RB^2 / 6 + RC^2 / 5) - 3 * (N + 1)
-round(H_hand, 4)
-#&gt; [1] 7.8294</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compare one-way ANOVA vs Kruskal-Wallis across all three districts
+north &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east &lt;- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+south &lt;- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+waits &lt;- data.frame(
+  district = factor(rep(c("North", "East", "South"), each = 10),
+                    levels = c("North", "East", "South")),
+  hours = c(north, east, south)
+)
+summary(aov(hours ~ district, data = waits))
+kruskal.test(hours ~ district, data = waits)
+tapply(rank(waits$hours), waits$district, mean)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
+<div class="lrp-exp-wrap" data-exp-raw="            Df Sum Sq Mean Sq F value Pr(&gt;F)
+district     2    969   484.6    0.35  0.708
+Residuals   27  37351  1383.4               
 
-<p>That hand-worked \(H\), 7.8294, uses only the plain rank sums. R's own kruskal.test() applies one small adjustment on top of it: a standard correction for tied ranks, since design A's and design C's 38s shared rank 7.5 instead of taking a rank outright. Run the real test and compare.</p>
+	Kruskal-Wallis rank sum test
 
+data:  hours by district
+Kruskal-Wallis chi-squared = 12.167, df = 2, p-value = 0.002281
+
+North  East South 
+ 7.65 18.50 20.35 "><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (8 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">            Df Sum Sq Mean Sq F value Pr(&gt;F)
+district     2    969   484.6    0.35  0.708
+Residuals   27  37351  1383.4               
+
+	Kruskal-Wallis rank sum test
+
+data:  hours by district
+Kruskal-Wallis chi-squared = 12.167, df = 2, p-value = 0.002281
+
+North  East South 
+ 7.65 18.50 20.35 </pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>ANOVA finds no clear difference (<code class="lrp-num">F = 0.35, p = 0.708</code>), whereas Kruskal-Wallis spots a clear gap across districts (<code class="lrp-math">chi-squared = 12.167, df = 2, p = 0.002281</code>, with each district's mean rank unpacked next).</p></div>
+</section>
+<section class="lesson-step lrp-step-data" data-step="23" data-step-type="concept">
+<h2>Reading the Mean Ranks and Omnibus Limit</h2>
+<p class="lrp-cue">Compare each district's mean rank against the pooled average of <code class="lrp-num">15.5</code> across all 30 repairs:</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>District</th>
+<th class="lrp-num-col">Mean rank</th>
+<th>Gap from 15.5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col">North</td>
+<td class="lrp-num-col"><code class="lrp-num">7.65</code></td>
+<td><code class="lrp-num">-7.85</code> (much faster)</td>
+</tr>
+<tr>
+<td class="lrp-key-col">East</td>
+<td class="lrp-num-col"><code class="lrp-num">18.50</code></td>
+<td><code class="lrp-num">+3.00</code> (slower)</td>
+</tr>
+<tr>
+<td class="lrp-key-col">South</td>
+<td class="lrp-num-col"><code class="lrp-num">20.35</code></td>
+<td><code class="lrp-num">+4.85</code> (slowest)</td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>Larger <code class="lrp-r">chi-squared</code> values mean the group mean ranks sit farther from <code class="lrp-num">15.5</code>, producing a smaller p-value.</p><p data-lrp-split="1">R adjusts that statistic slightly for ties and compares it to a chi-squared distribution with <code class="lrp-math">k − 1</code> degrees of freedom (<code class="lrp-r">k</code> is the number of groups, so <code class="lrp-math">3 − 1 = 2</code>).</p><p>Note that <code class="lrp-r">kruskal.test()</code> is an <strong>omnibus test</strong>: it tells you <em>at least one</em> district differs in rank ordering, not which exact pair differs.</p></div>
+
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="24" data-step-type="tryit">
+<h2>Practice: Three-District Kruskal-Wallis Test</h2>
+<p class="lrp-lead">Replace <code class="lrp-r">____</code> with a <code class="lrp-r">kruskal.test()</code> call using the formula interface for <code class="lrp-r">hours</code> grouped by <code class="lrp-r">district</code> in the <code class="lrp-r">waits</code> data frame.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis-step24" data-grade-mode="self-check">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)[\s\S]*?(?:^|\n)[ \t]*(?:print\s*[(]\s*(?:stats::)?kruskal\.test\s*[(](?=(?:[^)#]*[(,\s]|[^)#]*\bformula\s*=\s*)?hours\s*~\s*district\s*(?=[),]))(?=(?:[^)#]*[(,\s])?data\s*=\s*waits(?=[),\s])|[^)#]*hours\s*~\s*district\s*,\s*waits(?=[),\s]))(?![^)#]*\bx\s*=\s*hours\s*~)[^)#]*[)]\s*[)]|(?:[A-Za-z.][\w.]*\s*(?:&lt;-|=)\s*)?(?:stats::)?kruskal\.test\s*[(](?=(?:[^)#]*[(,\s]|[^)#]*\bformula\s*=\s*)?hours\s*~\s*district\s*(?=[),]))(?=(?:[^)#]*[(,\s])?data\s*=\s*waits(?=[),\s])|[^)#]*hours\s*~\s*district\s*,\s*waits(?=[),\s]))(?![^)#]*\bx\s*=\s*hours\s*~)[^)#]*[)])(?:\s*#[^\n]*|(?:[ \t]*;[ \t]*|\s+)print\s*[(][^)#]*[)]|(?:[ \t]*;[ \t]*|\s+)[A-Za-z.][\w.]*(?:\$[A-Za-z.][\w.]*)?)*(?:[ \t]*;)?\s*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Put the outcome on the left of the tilde and the grouping column on the right: hours ~ district.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Pass data = waits as the second argument inside kruskal.test(...).</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Run a Kruskal-Wallis rank sum test across the three districts
+north &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east &lt;- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+south &lt;- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+waits &lt;- data.frame(
+  district = factor(rep(c("North", "East", "South"), each = 10),
+                    levels = c("North", "East", "South")),
+  hours = c(north, east, south)
+)
+____</textarea><div class="lesson-tryit-actions"><button class="lesson-tryit-check" type="button">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Well done. You ran the omnibus Kruskal-Wallis test across all three districts with the formula interface.</span><span class="lesson-tryit-fb lesson-tryit-no">Use kruskal.test() with the formula hours ~ district and data = waits, and replace the ____ placeholder.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Run a Kruskal-Wallis rank sum test across the three districts
+north &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east &lt;- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+south &lt;- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+waits &lt;- data.frame(
+  district = factor(rep(c("North", "East", "South"), each = 10),
+                    levels = c("North", "East", "South")),
+  hours = c(north, east, south)
+)
+kruskal.test(hours ~ district, data = waits)</code></pre></details></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-diagram" data-step="25" data-step-type="concept">
+<h2>Wait: Rank Tests Are Not Always Median Tests</h2>
+<p class="lrp-lead">Before describing significant rank differences as different medians, check a common shortcut. Rank tests are often called "tests of medians," but that label breaks when two groups have very different shapes.</p>
+<p>In the diagram below, Zone A and Zone B (15 repairs each, 225 cross-zone pairs) share an <strong>exact median of 20 hours</strong>, yet Zone A is skewed left while Zone B is skewed right.</p>
+<figure class="lrp-diagram-frame"><div class="lrp-diagram-bar"><button aria-label="Expand diagram" class="lrp-zoom-btn" title="Expand diagram" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" x2="14" y1="3" y2="10"></line><line x1="3" x2="10" y1="21" y2="14"></line></svg><span>Expand</span></button></div><img alt="Dot plot comparing Zone A and Zone B pothole repair hours where both groups share an exact median of 20 hours but opposite skew makes Zone A tend to be faster" class="lesson-diagram lrp-zoomable" src="www/lesson-diagrams/Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis/same-median-different-shape.svg"/></figure>
+<div class="lrp-takeaway"><p>Notice the 7 values on each side of <code class="lrp-r">20 h</code>: Zone A clusters its upper 7 tightly in <code class="lrp-r">21 to 27 h</code> while stretching its lower 7 down to <code class="lrp-r">4 h</code>, whereas Zone B clusters its lower 7 in <code class="lrp-r">13 to 19 h</code> while stretching its upper 7 up to <code class="lrp-r">85 h</code>.</p></div>
+</section>
+<section class="lesson-step lrp-step-code" data-step="26" data-step-type="concept">
+<h2>Testing Identical Medians With Opposite Skew</h2>
+<p class="lrp-lead">Run <code class="lrp-r">wilcox.test()</code> on <code class="lrp-r">zone_a</code> and <code class="lrp-r">zone_b</code> to see what happens when medians are identical (<code class="lrp-num">20</code> h) but shapes pull opposite ways.</p><p data-lrp-split="1">In the code, <code class="lrp-r">mean()</code> on <code class="lrp-r">TRUE</code>/<code class="lrp-r">FALSE</code> values from <code class="lrp-r">outer(zone_a, zone_b, "&lt;")</code> gives the proportion of pairs where Zone A is strictly faster.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Run the Kruskal-Wallis test on the three designs and compare it to the hand-worked H
-kruskal.test(times, design3)
-#&gt; 
-#&gt; 	Kruskal-Wallis rank sum test
-#&gt; 
-#&gt; data:  times and design3
-#&gt; Kruskal-Wallis chi-squared = 7.8409, df = 2, p-value = 0.01983</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Two zones with identical medians (20 h) but opposite skew
+zone_a &lt;- c(4, 5, 6, 7, 8, 9, 10, 20, 21, 22, 23, 24, 25, 26, 27)
+zone_b &lt;- c(13, 14, 15, 16, 17, 18, 19, 20, 35, 42, 48, 55, 63, 72, 85)
+c(med_a = median(zone_a), med_b = median(zone_b))
+round(c(mean_a = mean(zone_a), mean_b = mean(zone_b)), 1)
+round(mean(outer(zone_a, zone_b, "&lt;")), 3)
+wilcox.test(zone_a, zone_b)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
+<div class="lrp-exp-wrap" data-exp-raw="med_a med_b 
+   20    20 
+mean_a mean_b 
+  15.8   35.5 
+[1] 0.716
 
-<p>The tie correction nudges \(H\) from 7.8294 up to 7.8409, barely a change. Under "no real difference among the three designs," \(H\) follows a chi-squared distribution on groups minus 1 degrees of freedom, 2 here since there are three designs. R's own \(H\) clears that threshold at p = 0.0198, well below 0.05: this time, with design C added, the test does reject.</p>
+	Wilcoxon rank sum exact test
+
+data:  zone_a and zone_b
+W = 63.5, p-value = 0.04196
+alternative hypothesis: true location shift is not equal to 0"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (9 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">med_a med_b 
+   20    20 
+mean_a mean_b 
+  15.8   35.5 
+[1] 0.716
+
+	Wilcoxon rank sum exact test
+
+data:  zone_a and zone_b
+W = 63.5, p-value = 0.04196
+alternative hypothesis: true location shift is not equal to 0</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Even though both medians equal 20 hours, opposite skew pulls their means far apart (<code class="lrp-num">15.8</code> h vs <code class="lrp-num">35.5</code> h).</p><p>Out of <code class="lrp-num">225</code> cross-zone pairs, Zone A is strictly faster in <code class="lrp-num">161</code> (<code class="lrp-math">161 / 225 = 0.716</code>, matching <code class="lrp-num">0.716</code> above, or <code class="lrp-num">71.6%</code>), tied once at <code class="lrp-num">20</code> hours, and slower in <code class="lrp-num">63</code> (<code class="lrp-math">225 − 161 − 1 = 63</code>).</p><p>Because <code class="lrp-r">W</code> counts pairs where Zone A is slower plus <code class="lrp-num">0.5</code> per tie, R gets <code class="lrp-math">W = 63 + 0.5 = 63.5</code> (<code class="lrp-num">p = 0.042</code>).</p><p><strong>Rank tests compare overall orderings (stochastic shift)</strong>; they become pure tests of medians only when the groups have roughly the same distribution shape.</p></div>
+
+
+
 </section>
-
-<section class="lesson-step" data-step="11" data-step-type="quiz" data-gate="1">
-<h2>Quick check: three groups, one statistic</h2>
-
-<p>A call centre times 15 calls split evenly across three new scripts, five calls each. It pools and ranks all 15 call times, and gets rank sums of 71 for script X, 58 for script Y and 11 for script Z. What is the correct next step?</p>
-<section class="exercise" data-exercise-id="Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis-step11" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Convert the three rank sums into H and compare it to a chi-squared distribution on groups minus 1 degrees of freedom.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Run a two-sample Wilcoxon rank-sum test across all three scripts at once.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Conclude that script Z, with the smallest rank sum, is already shown to be significantly different from the other two.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Treat a significant Kruskal-Wallis result as already showing which two of the three scripts differ.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Exactly right. H folds the three rank sums into one statistic, which gets compared to a chi-squared distribution on groups minus 1 degrees of freedom, 2 here since there are three scripts.</div><div class="lesson-qfb lesson-qfb-no">A Kruskal-Wallis test, like the rank-sum test, only tests whether the groups' ranks differ overall. It does not run a two-sample test across three groups at once, does not call the largest or smallest rank sum significant by itself, and a significant result only says some pair differs, never which pair.</div></div>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="27" data-step-type="quiz">
+<h2>Check Your Interpretation</h2>
+<p class="lrp-lead">Which statements are true about Wilcoxon and Kruskal-Wallis rank tests?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis-step27" data-grade-mode="self-check">
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Remember Zone A and Zone B: identical medians of 20 h still produced p = 0.042.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Check the output of kruskal.test(): it prints one chi-squared statistic and one p-value for all groups together.</div></div></div><button aria-pressed="false" class="lesson-mopt" data-i="1" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Turning raw waits into ranks stops stretching North's 180-hour sinkhole to 240 hours from moving W or the p-value.</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="2" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">A significant wilcox.test() p-value always proves the two group medians differ, even when shapes are opposite.</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="3" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">When groups share roughly the same distribution shape, rank tests align closely with shifting medians.</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="4" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">kruskal.test() automatically identifies which specific pair of districts differs.</span></button><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Correct. Ranks cap extreme outliers and align with medians only when group shapes match; Kruskal-Wallis stays an omnibus test across all groups.</div><div class="lesson-qfb lesson-qfb-no">Re-check both shape assumptions and what an omnibus test outputs. One outlier cannot change its rank cap, and kruskal.test() never names a winning pair.</div></div>
 </section>
 </section>
-
-<section class="lesson-step" data-step="12" data-step-type="tryit" data-gate="1">
-<h2>Your turn: pick the test and read its p-value</h2>
-
-<p>Two clinics are piloting a faster check-in process, and the question is whether patients wait less at one branch than the other. Branch 1 timed 5 patients, in minutes: 12, 14, 15, 16 and 40. Branch 2 timed 7 different patients: 9, 10, 11, 13, 14, 15 and 17.</p>
-
-<p>Branch 1 has an obvious outlier of its own, that 40-minute wait, so this calls for the test built to shrug that off. Finish the line below and press Check.</p>
-<section class="exercise" data-exercise-id="Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis-step12" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="wilcox[.]test[(]\s*branch1\s*,\s*branch2\s*[)]"><textarea class="lesson-tryit-input" spellcheck="false"># branch1 and branch2 hold the two clinics' wait times, in minutes
-branch1 &lt;- c(12, 14, 15, 16, 40)
-branch2 &lt;- c(9, 10, 11, 13, 14, 15, 17)
-
-# Compare the two branches with the right rank-based test</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right. wilcox.test() returns p = 0.1944, so this gap is not statistically significant. Report branch 1's median, 15 minutes, beside branch 2's median, 13 minutes, next to that p-value, never the two means.</span><span class="lesson-tryit-fb lesson-tryit-no">Two independent groups compared on a continuous outcome call for wilcox.test(), not kruskal.test(), which is for three or more groups. Call it as wilcox.test(branch1, branch2).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compare the two clinics' wait times with the Wilcoxon rank-sum test
-wilcox.test(branch1, branch2)
-#&gt; 
-#&gt; 	Wilcoxon rank sum exact test
-#&gt; 
-#&gt; data:  branch1 and branch2
-#&gt; W = 26, p-value = 0.1944
-#&gt; alternative hypothesis: true location shift is not equal to 0</code></pre></details></div>
+<section class="lesson-step lrp-step-data" data-step="28" data-step-type="concept">
+<h2>Picking the Right Rank Test</h2>
+<p class="lrp-lead">Now that you have seen all three base R rank tests and their shape caveats, use this table to pick the right call for your study design:</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Design</th>
+<th>Base R call</th>
+<th>Statistic</th>
+<th>Tests (general / same shape)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col">2 independent groups</td>
+<td><code class="lrp-r">wilcox.test(x, y, conf.int = TRUE)</code></td>
+<td><code class="lrp-r">W</code> (shifted rank-sum / U)</td>
+<td>Rank shift / medians</td>
+</tr>
+<tr>
+<td class="lrp-key-col">Paired differences</td>
+<td><code class="lrp-r">wilcox.test(x, y, paired = TRUE, conf.int = TRUE)</code></td>
+<td><code class="lrp-r">V</code> (positive signed ranks)</td>
+<td>Signed-rank shift / median diff (if symmetric)</td>
+</tr>
+<tr>
+<td class="lrp-key-col">3+ independent groups</td>
+<td><code class="lrp-r">kruskal.test(y ~ group, data = df)</code></td>
+<td><code class="lrp-r">chi-squared</code> (<code class="lrp-math">df = k − 1</code>)</td>
+<td>At least one rank shift / median</td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>Next, pair those p-values with honest summaries for skewed wait times so you can deliver a clear verdict to your director.</p></div>
 </section>
-<p>Branch 1's median, 15 minutes, sits two minutes above branch 2's, 13. That is the number to say out loud beside this p-value, never the two means, since one of them is still carrying that 40-minute outlier.</p>
-</section>
-
-<section class="lesson-step" data-step="13" data-step-type="concept">
-<h2>References</h2>
-
-<ul>
-
-<li>Wilcoxon, F. (1945). "Individual Comparisons by Ranking Methods." Biometrics Bulletin, 1(6), 80-83. The paper behind the rank-sum test worked by hand earlier in this lesson.</li>
-
-<li>Mann, H.B. and Whitney, D.R. (1947). "On a Test of Whether one of Two Random Variables is Stochastically Larger than the Other." Annals of Mathematical Statistics, 18(1), 50-60. The source of the U statistic computed by hand.</li>
-
-<li>Kruskal, W.H. and Wallis, W.A. (1952). "Use of Ranks in One-Criterion Variance Analysis." Journal of the American Statistical Association, 47(260), 583-621. The source of the H statistic computed by hand for the three-design comparison.</li>
-
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/wilcox.test.html">wilcox.test() documentation</a> - R Core Team. The function used to run the Wilcoxon rank-sum test.</li>
-
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/kruskal.test.html">kruskal.test() documentation</a> - R Core Team. The function used to run the Kruskal-Wallis test.</li>
-
-<li><a href="https://r-statistics.co/Wilcoxon-Mann-Whitney-and-Kruskal-Wallis-in-R.html">Wilcoxon, Mann-Whitney, and Kruskal-Wallis in R</a> - the companion reference tutorial with more worked cases and code.</li>
-
+<section class="lesson-step lrp-step-code" data-step="29" data-step-type="concept">
+<h2>Reporting Skewed Results and the Final Verdict</h2>
+<p class="lrp-lead">For skewed repairs, pair the Hodges-Lehmann shift and confidence interval with each district's <strong>median and interquartile range (IQR)</strong> (the spread of the middle 50% of values).</p>
+<p class="lrp-cue">Below, <code class="lrp-r">list()</code> groups the three vectors, and <code class="lrp-r">sapply()</code> runs the short helper <code class="lrp-r">function(v)</code> on each district's vector <code class="lrp-r">v</code> in turn:</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compute median and IQR per district for reporting
+north &lt;- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east &lt;- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+south &lt;- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+sapply(list(North = north, East = east, South = south),
+       function(v) c(median = median(v), IQR = IQR(v)))</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="       North East South
+median  15.5 26.5    29
+IQR      4.5  5.5    13"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (3 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">       North East South
+median  15.5 26.5    29
+IQR      4.5  5.5    13</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<p>Because the North sinkhole no longer dominates the summary, you can give your director a clear verdict:</p>
+<ul class="lrp-list">
+<li><strong>North:</strong> fastest at a median of <code class="lrp-num">15.5</code> hours (<code class="lrp-r">IQR 4.5</code>), running about <code class="lrp-num">11</code> to <code class="lrp-num">12.5</code> hours faster than East and South by Hodges-Lehmann shift.</li>
+<li><strong>East:</strong> middle of the pack at a median of <code class="lrp-num">26.5</code> hours (<code class="lrp-r">IQR 5.5</code>).</li>
+<li><strong>South:</strong> slowest at a median of <code class="lrp-num">29.0</code> hours (<code class="lrp-r">IQR 13.0</code>), pointing to the strongest case for extra crew budget (though a direct East-vs-South follow-up test would confirm whether South truly trails East).</li>
+<li><strong>Rapid-dispatch corridors:</strong> cut waits by a <code class="lrp-r">(pseudo)median</code> of <code class="lrp-num">5</code> hours (<code class="lrp-r">96.4% CI: 0.5 to 6.5</code> hours, <code class="lrp-num">p = 0.039</code>).</li>
 </ul>
 </section>
-
-<section class="lesson-step" data-step="14" data-step-type="complete">
-<h2>What a rank test gives, and what it costs</h2>
-
-<p>This checkout-time study produced two findings. Comparing just design A and design B's 11 checkout times, the rank-sum test found no significant shift, even though design A's mean sat 65% above design B's, because that gap was almost entirely one outlier's doing. Adding design C's 5 checkout times and comparing all three designs at once, the Kruskal-Wallis test did find a real shift, p = 0.0198.</p>
-
-<p>Both tests bought the same thing: resistance to that kind of outlier, since a rank only records where a value sits in the order, never how far out it sits. And both tests made the same trade for it. A test on ranks can only say that one group's values tend to sit higher or lower than another's; it cannot hand back a difference measured in seconds, the way a difference in means can.</p>
-
-<p>So whenever one of these tests runs, the number worth saying out loud beside it is the groups' medians, 52 seconds for design A against 42.5 for design B here, never their means. The medians are what the test is actually built around; the means are exactly what it was built to ignore.</p>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="30" data-step-type="quiz">
+<h2>Match Each Question to Its Base R Call</h2>
+<p class="lrp-lead">Match each public-works question on the left to the right base R rank test on the right.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis-step30" data-grade-mode="self-check">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Link each comparison design to the matching R function call:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Three or more groups require Kruskal-Wallis rather than a single wilcox.test() call.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Re-measuring the same 12 corridors requires paired = TRUE.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button class="lesson-match-item lesson-match-l" data-pair="1" type="button"><span class="lesson-match-tag"></span><span>North vs East repairs (independent)</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="2" type="button"><span class="lesson-match-tag"></span><span>12 corridors before vs after rapid dispatch</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="3" type="button"><span class="lesson-match-tag"></span><span>North, East, and South all at once</span></button></div><div class="lesson-match-col lesson-match-right"><button class="lesson-match-item lesson-match-r" data-pair="1" type="button"><span class="lesson-match-tag"></span><span>wilcox.test(north, east)</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="2" type="button"><span class="lesson-match-tag"></span><span>wilcox.test(before, after, paired = TRUE)</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="3" type="button"><span class="lesson-match-tag"></span><span>kruskal.test(hours ~ district, data = waits)</span></button></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check matches</button><button class="lesson-reset-btn" type="button">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">All three matched. Two independent groups use rank-sum, paired measurements add paired = TRUE for signed-rank, and three or more groups use kruskal.test().</div><div class="lesson-qfb lesson-qfb-no">Check whether you have 2 groups or 3 groups, and whether the same 12 corridors appear in both vectors.</div></div>
 </section>
+</section>
+<section class="lesson-step" data-step="31" data-step-type="concept">
+<h2>References</h2>
+<ul class="lrp-refs">
+<li class="lrp-ref-item"><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/wilcox.test.html">R stats documentation for wilcox.test</a> - official usage for two-sample rank-sum, paired signed-rank, ties, exact p-values, and Hodges-Lehmann confidence intervals.</li>
+<li class="lrp-ref-item"><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/kruskal.test.html">R stats documentation for kruskal.test</a> - formula, vector, and list interfaces for the Kruskal-Wallis rank sum test.</li>
+<li class="lrp-ref-item"><a href="https://stat.ethz.ch/R-manual/R-devel/library/base/html/rank.html">R base documentation for rank</a> - default average-rank tie handling and missing-value rules.</li>
+<li class="lrp-ref-item"><a href="https://www.itl.nist.gov/div898/handbook/prc/section3/prc35.htm">NIST/SEMATECH e-Handbook: Two-Process Rank Comparison</a> - overview of the Mann-Whitney / Wilcoxon rank-sum test and its assumptions.</li>
+<li class="lrp-ref-item"><a href="https://library.virginia.edu/data/articles/the-wilcoxon-rank-sum-test">UVA Library StatLab: The Wilcoxon Rank-Sum Test</a> - practical guidance on running and interpreting rank-sum tests in R.</li>
+</ul>
+</section>
+<section class="lesson-step" data-step="32" data-step-type="complete">
+<h2>Lesson Complete</h2>
+<p class="lrp-lead">You can now explain why converting skewed measurements into ranks stops extreme outliers from hijacking group comparisons, and you can distinguish the Wilcoxon rank-sum (<code class="lrp-r">W</code>), Wilcoxon signed-rank (<code class="lrp-r">V</code>), and Kruskal-Wallis (<code class="lrp-r">chi-squared</code>) tests in base R <code class="lrp-r">stats</code>.</p>
+<p>You also ran <code class="lrp-r">wilcox.test()</code> with <code class="lrp-r">conf.int = TRUE</code> (reading Hodges-Lehmann shifts and tie handling) and <code class="lrp-r">kruskal.test()</code>, and verified why rank tests compare overall orderings and match medians only when group shapes look similar.</p>
+</section>
+<script data-lrp="1">
+(function () {
+  'use strict';
 
+  function ready(fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
+    else setTimeout(fn, 0);
+  }
+
+  /* ---- Deterministic parser for R console output (KPI strip + styled table) ---- */
+  function isNumToken(s) { return /^[+-]?\d+(?:\.\d+)?%?$/.test(s); }
+  function isIdentToken(s) { return /^[A-Za-z0-9_.%]+$/.test(s) && !isNumToken(s); }
+
+  function parseROutputToHTML(rawText, titleLabel) {
+    var lines = (rawText || '').replace(/\r/g, '').split('\n').filter(function (l) { return l.trim().length > 0; });
+    if (!lines.length) return null;
+
+    var blocks = [];
+    var i = 0;
+    while (i < lines.length) {
+      var ln = lines[i].trim();
+
+      /* Pattern 1: "Grand mean: 60 minutes | kappa: 9" */
+      if (/^[A-Za-z][^:]{1,28}:\s+\S+/.test(ln) && (ln.indexOf('|') !== -1 || ln.length < 50)) {
+        var pairs = ln.split('|').map(function (seg) {
+          var idx = seg.indexOf(':');
+          if (idx === -1) return null;
+          return { k: seg.slice(0, idx).trim(), v: seg.slice(idx + 1).trim() };
+        }).filter(Boolean);
+        if (pairs.length) {
+          blocks.push({ kind: 'kpi', items: pairs });
+          i++;
+          continue;
+        }
+      }
+
+      /* Pattern 2: Header row + 1..N aligned rows (either 1-row named vector or multi-row data.frame) */
+      var hCols = ln.split(/\s+/);
+      if (i + 1 < lines.length && hCols.length >= 2 && hCols.every(isIdentToken)) {
+        var nextCols = lines[i + 1].trim().split(/\s+/);
+        if (nextCols.length === hCols.length) {
+          var rows = [];
+          var j = i + 1;
+          while (j < lines.length) {
+            var rc = lines[j].trim().split(/\s+/);
+            if (rc.length === hCols.length) { rows.push(rc); j++; }
+            else break;
+          }
+          if (rows.length === 1 && rows[0].every(isNumToken) && hCols.length <= 5) {
+            var kpis = hCols.map(function (k, ci) { return { k: k, v: rows[0][ci] }; });
+            /* Highlight minimum when comparing pooling MSEs (no_pool / complete / partial) */
+            var joined = hCols.join(' ').toLowerCase();
+            if (joined.indexOf('partial') !== -1 && (joined.indexOf('no_pool') !== -1 || joined.indexOf('complete') !== -1)) {
+              var minIdx = 0;
+              for (var m = 1; m < kpis.length; m++) {
+                if (parseFloat(kpis[m].v) < parseFloat(kpis[minIdx].v)) minIdx = m;
+              }
+              kpis[minIdx].best = true;
+            }
+            blocks.push({ kind: 'kpi', items: kpis });
+            i = j;
+            continue;
+          }
+          if (rows.length >= 2) {
+            blocks.push({ kind: 'table', headers: hCols, rows: rows });
+            i = j;
+            continue;
+          }
+        }
+      }
+      i++;
+    }
+
+    if (!blocks.length) return null;
+
+    function esc(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    var out = '<div class="lrp-parsed-head">' +
+      '<span class="lrp-parsed-title">' + esc(titleLabel) + '</span>' +
+      '<button type="button" class="lrp-raw-btn" data-mode="fmt">Raw console</button>' +
+      '</div><div class="lrp-parsed-vis">';
+
+    blocks.forEach(function (b) {
+      if (b.kind === 'kpi') {
+        out += '<div class="lrp-kpi-strip">';
+        b.items.forEach(function (it) {
+          out += '<div class="lrp-kpi-cell' + (it.best ? ' is-best' : '') + '">' +
+            '<span class="lrp-kpi-k">' + esc(it.k) + '</span>' +
+            '<span class="lrp-kpi-v">' + esc(it.v) + '</span></div>';
+        });
+        out += '</div>';
+      } else if (b.kind === 'table') {
+        var nc = b.headers.length;
+        var colNum = [];
+        var colUnit = [];
+        for (var c = 0; c < nc; c++) {
+          var allN = b.rows.every(function (r) { return isNumToken(r[c]); });
+          colNum.push(allN);
+          var allU = allN && /^(?:B|B_\w+|weight|share|prob\w*)$/.test(b.headers[c]) &&
+            b.rows.every(function (r) { var v = parseFloat(r[c]); return v >= 0 && v <= 1; });
+          colUnit.push(allU);
+        }
+        out += '<div class="lrp-out-tbl-wrap"><table class="lrp-out-tbl"><thead><tr>';
+        b.headers.forEach(function (h, c) {
+          out += '<th' + (colNum[c] ? ' class="is-num"' : '') + '>' + esc(h) + '</th>';
+        });
+        out += '</tr></thead><tbody>';
+        b.rows.forEach(function (r) {
+          out += '<tr>';
+          r.forEach(function (val, c) {
+            var cls = [];
+            if (c === 0 && !colNum[0]) cls.push('is-key');
+            if (colNum[c]) cls.push('is-num');
+            if (b.headers[c].toLowerCase() === 'shift' && colNum[c]) {
+              var nv = parseFloat(val);
+              if (nv > 0) cls.push('is-pos');
+              else if (nv < 0) cls.push('is-neg');
+            }
+            var cellHtml = esc(val);
+            if (colUnit[c]) {
+              var pct = Math.max(2, Math.min(100, parseFloat(val) * 100)).toFixed(1);
+              cellHtml += '<div class="lrp-out-bar"><span style="width:' + pct + '%"></span></div>';
+            }
+            out += '<td' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + '>' + cellHtml + '</td>';
+          });
+          out += '</tr>';
+        });
+        out += '</tbody></table></div>';
+      }
+    });
+
+    out += '</div><pre class="lrp-exp-raw" hidden>' + esc(rawText) + '</pre>';
+    return out;
+  }
+
+  function wireRawToggle(root) {
+    var btn = root.querySelector('.lrp-raw-btn');
+    var vis = root.querySelector('.lrp-parsed-vis');
+    var raw = root.querySelector('.lrp-exp-raw');
+    if (!btn || !vis || !raw) return;
+    btn.addEventListener('click', function () {
+      var showRaw = btn.getAttribute('data-mode') === 'fmt';
+      btn.setAttribute('data-mode', showRaw ? 'raw' : 'fmt');
+      btn.textContent = showRaw ? 'Formatted view' : 'Raw console';
+      vis.hidden = showRaw;
+      raw.hidden = !showRaw;
+    });
+  }
+
+  function bootWhenMounted() {
+    var app = document.querySelector('.lm-app');
+    var stage = app && app.querySelector('.lm-stage');
+    if (app && stage) { initLRP(app, stage); return; }
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      var a = document.querySelector('.lm-app');
+      var s = a && a.querySelector('.lm-stage');
+      if (a && s) {
+        clearInterval(timer);
+        initLRP(a, s);
+      } else if (tries > 120) {
+        clearInterval(timer);
+      }
+    }, 30);
+  }
+
+  ready(bootWhenMounted);
+
+  function initLRP(app, stage) {
+    if (app.dataset.lrpInit === '1') return;
+    app.dataset.lrpInit = '1';
+
+    /* ---- 1. Light-backdrop SVG Lightbox ---- */
+    var lb = document.createElement('div');
+    lb.className = 'lrp-lightbox';
+    lb.innerHTML = '<div class="lrp-lightbox-inner"><img alt=""></div>';
+    document.body.appendChild(lb);
+    var lbImg = lb.querySelector('img');
+    function openLb(img) {
+      if (!img) return;
+      lbImg.src = img.src;
+      lbImg.alt = img.alt || '';
+      lb.classList.add('open');
+    }
+    lb.addEventListener('click', function (e) {
+      if (e.target === lb) lb.classList.remove('open');
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && lb.classList.contains('open')) lb.classList.remove('open');
+    });
+    stage.addEventListener('click', function (e) {
+      var btn = e.target.closest('.lrp-zoom-btn');
+      if (btn) {
+        var frame = btn.closest('.lrp-diagram-frame');
+        openLb(frame && frame.querySelector('img.lesson-diagram'));
+        return;
+      }
+      var img = e.target.closest('img.lrp-zoomable');
+      if (img) openLb(img);
+    });
+
+    /* ---- 1b. Pre-Click Syntax Highlighting + Line Numbers on ALL R Code Surfaces ---- */
+    (function enhanceAllCodeSurfaces() {
+      function highlightRToLines(raw, markBlanks) {
+        var code = (raw || '').replace(/\r\n/g, '\n').replace(/\n+$/, '');
+        var hl;
+        if (window.Prism && window.Prism.languages && window.Prism.languages.r) {
+          hl = window.Prism.highlight(code, window.Prism.languages.r, 'r');
+        } else {
+          hl = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+        if (markBlanks) {
+          hl = hl.replace(/____/g, '<span class="lrp-blank-tok">____</span>');
+        }
+        return hl.split('\n').map(function (ln) {
+          return '<span class="cl">' + ln + '</span>';
+        }).join('\n');
+      }
+
+      /* A. Any un-pygmentized .webr-editor gets instant Prism colors + line numbers before click */
+      Array.prototype.forEach.call(stage.querySelectorAll('.webr-editor'), function (ed) {
+        if (ed.dataset.webrHydrated || ed.querySelector('.cl')) return;
+        ed.innerHTML = highlightRToLines(ed.textContent || '', false);
+      });
+
+      /* B. ::predict code snippets and ::solution blocks get instant syntax coloring + line numbers */
+      Array.prototype.forEach.call(stage.querySelectorAll('.lesson-predict-code, .lesson-tryit-sol pre'), function (pre) {
+        if (pre.dataset.lrpHl === '1') return;
+        var codeEl = pre.querySelector('code') || pre;
+        codeEl.innerHTML = highlightRToLines(codeEl.textContent || '', false);
+        pre.classList.add('lrp-code-ln');
+        pre.dataset.lrpHl = '1';
+      });
+
+      /* C. Hands-on try-it <textarea> upgraded to live Prism + CodeJar editor with line numbers
+            while keeping the native <textarea> synced for lesson-mode.js grading & resume */
+      if (window.CodeJar && window.Prism && window.Prism.languages && window.Prism.languages.r) {
+        Array.prototype.forEach.call(stage.querySelectorAll('.lesson-tryit'), function (ti) {
+          var ta = ti.querySelector('textarea.lesson-tryit-input');
+          if (!ta || ta.dataset.lrpUpgraded === '1') return;
+          ta.dataset.lrpUpgraded = '1';
+
+          var shell = document.createElement('div');
+          shell.className = 'lrp-tryit-shell';
+          shell.innerHTML =
+            '<div class="lrp-tryit-head">' +
+              '<span class="lrp-tryit-head-l"><span class="lrp-r-mark">R</span><span class="lrp-tryit-lbl">Complete the R code</span></span>' +
+              '<span class="lrp-tryit-kbd">Ctrl+Enter to check</span>' +
+            '</div>';
+          var ed = document.createElement('div');
+          ed.className = 'lrp-tryit-code lrp-code-ln';
+          ed.setAttribute('role', 'textbox');
+          ed.setAttribute('aria-multiline', 'true');
+          ed.setAttribute('aria-label', 'Editable R exercise code');
+          ed.setAttribute('spellcheck', 'false');
+          shell.appendChild(ed);
+
+          ta.insertAdjacentElement('beforebegin', shell);
+          ta.classList.add('lrp-ta-hidden');
+
+          var jar = window.CodeJar(ed, function (el) {
+            el.innerHTML = highlightRToLines(el.textContent || '', true);
+          }, { tab: '  ', indentOn: /[({\[]$/, catchTab: true, preserveIdent: true, addClosing: false, history: true });
+
+          jar.updateCode(ta.value || '');
+          jar.onUpdate(function (val) { ta.value = val; });
+
+          /* Keep CodeJar in sync if lesson-mode.js Reset starter / Retry writes ta.value */
+          ti.addEventListener('click', function (e) {
+            if (e.target && e.target.closest('button') && !e.target.closest('.lrp-tryit-shell')) {
+              setTimeout(function () {
+                if (jar.toString() !== ta.value) jar.updateCode(ta.value || '');
+              }, 25);
+            }
+          });
+
+          ed.addEventListener('keydown', function (e) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+              e.preventDefault();
+              ta.value = jar.toString();
+              var chk = ti.querySelector('.lesson-tryit-check');
+              if (chk) chk.click();
+            }
+          });
+        });
+      }
+    })();
+
+    /* ---- 2. Expected Output Shelf + Live WebR Output Formatter ---- */
+    Array.prototype.forEach.call(stage.querySelectorAll('.webr-code-block'), function (block) {
+      var expWrap = block.querySelector('.lrp-exp-wrap');
+      if (expWrap) {
+        var toggle = expWrap.querySelector('.lrp-exp-toggle');
+        var body = expWrap.querySelector('.lrp-exp-body');
+        var cta = expWrap.querySelector('.lrp-exp-cta');
+        var rawText = expWrap.getAttribute('data-exp-raw') || '';
+        var parsedHtml = parseROutputToHTML(rawText, 'Expected output');
+        if (parsedHtml && body) {
+          body.innerHTML = parsedHtml;
+          wireRawToggle(body);
+        }
+        if (toggle && body) {
+          toggle.addEventListener('click', function () {
+            var open = body.hasAttribute('hidden');
+            if (open) body.removeAttribute('hidden');
+            else body.setAttribute('hidden', '');
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (cta) cta.textContent = open ? 'Hide' : 'Preview';
+          });
+        }
+      }
+
+      var outPre = block.querySelector('pre.webr-output');
+      if (!outPre) return;
+      var obs = new MutationObserver(function () {
+        if (outPre.classList.contains('has-content') && !outPre.classList.contains('has-error')) {
+          if (expWrap) expWrap.classList.add('is-superseded');
+          var liveTxt = outPre.textContent || '';
+          var fmt = parseROutputToHTML(liveTxt, 'Live R output');
+          var existing = block.querySelector('.lrp-parsed-out');
+          if (existing) existing.remove();
+          if (fmt) {
+            var holder = document.createElement('div');
+            holder.className = 'lrp-parsed-out';
+            holder.innerHTML = fmt;
+            wireRawToggle(holder);
+            outPre.insertAdjacentElement('afterend', holder);
+            block.classList.add('lrp-fmt-active');
+          } else {
+            block.classList.remove('lrp-fmt-active');
+          }
+          /* In Focus Pace mode, clicking Run smoothly reveals the post-code takeaway! */
+          var step = block.closest('.lesson-step');
+          if (step && focusOn) revealNextBeat(step, true);
+        } else if (!outPre.classList.contains('has-content')) {
+          var ex2 = block.querySelector('.lrp-parsed-out');
+          if (ex2) ex2.remove();
+          block.classList.remove('lrp-fmt-active');
+        }
+      });
+      obs.observe(outPre, { attributes: true, attributeFilter: ['class'], childList: true });
+    });
+
+    /* ---- 3. Focus Pace (Progressive Beat Reveal) ---- */
+    var FOCUS_KEY = 'rsc-lrp-focus';
+    var SIZE_KEY = 'rsc-lrp-size';
+    var WIDE_KEY = 'rsc-lrp-wide';
+    var qs = new URLSearchParams(location.search);
+    var focusOn = qs.get('focus') === '1' || localStorage.getItem(FOCUS_KEY) === '1';
+    var curSize = localStorage.getItem(SIZE_KEY) || 'md';
+    var wideOn = localStorage.getItem(WIDE_KEY) === '1';
+    app.setAttribute('data-lrp-size', curSize);
+    if (wideOn) app.classList.add('lrp-wide-code');
+
+    function getStepBeats(step) {
+      if (step.getAttribute('data-step-type') !== 'concept') return [];
+      var h2 = step.querySelector(':scope > h2');
+      if (h2 && h2.textContent.trim().toLowerCase() === 'references') return [];
+      var kids = Array.prototype.slice.call(step.children).filter(function (el) {
+        return el.tagName !== 'H2' && !el.classList.contains('lrp-next-beat-wrap');
+      });
+      if (kids.length < 3) return [];
+      /* Group lead + cue with their attached visual into natural pedagogical beats */
+      var beats = [];
+      var cur = [];
+      kids.forEach(function (el) {
+        cur.push(el);
+        var isVisual = el.classList.contains('webr-container') ||
+          el.classList.contains('lrp-table-wrap') ||
+          el.classList.contains('lrp-diagram-frame') ||
+          el.classList.contains('lrp-eq-plate') ||
+          el.classList.contains('lrp-compare-grid') ||
+          el.classList.contains('lrp-spec-grid') ||
+          el.classList.contains('lrp-takeaway');
+        if (isVisual || cur.length >= 2) {
+          beats.push(cur);
+          cur = [];
+        }
+      });
+      if (cur.length) beats.push(cur);
+      return beats.length >= 2 ? beats : [];
+    }
+
+    function applyFocusToStep(step) {
+      var oldBtn = step.querySelector('.lrp-next-beat-wrap');
+      if (oldBtn) oldBtn.remove();
+      Array.prototype.forEach.call(step.children, function (el) {
+        el.classList.remove('lrp-beat-hidden', 'lrp-beat-reveal');
+      });
+      if (!focusOn) return;
+      var beats = getStepBeats(step);
+      if (!beats.length) return;
+      step._lrpBeats = beats;
+      step._lrpShown = 1;
+      for (var b = 1; b < beats.length; b++) {
+        beats[b].forEach(function (el) { el.classList.add('lrp-beat-hidden'); });
+      }
+      var wrap = document.createElement('div');
+      wrap.className = 'lrp-next-beat-wrap';
+      wrap.innerHTML =
+        '<button type="button" class="lrp-next-beat-btn">Continue reading &darr;</button>' +
+        '<span class="lrp-next-beat-hint">1 of ' + beats.length + ' parts</span>';
+      wrap.querySelector('.lrp-next-beat-btn').addEventListener('click', function () {
+        revealNextBeat(step, false);
+      });
+      step.appendChild(wrap);
+    }
+
+    function revealNextBeat(step, onlyTakeaway) {
+      if (!step || !step._lrpBeats) return;
+      var beats = step._lrpBeats;
+      if (step._lrpShown >= beats.length) return;
+      if (onlyTakeaway) {
+        var nextEls = beats[step._lrpShown];
+        if (!nextEls.some(function (el) { return el.classList.contains('lrp-takeaway'); })) return;
+      }
+      beats[step._lrpShown].forEach(function (el) {
+        el.classList.remove('lrp-beat-hidden');
+        el.classList.add('lrp-beat-reveal');
+      });
+      step._lrpShown++;
+      var wrap = step.querySelector('.lrp-next-beat-wrap');
+      if (wrap) {
+        if (step._lrpShown >= beats.length) wrap.remove();
+        else {
+          var hint = wrap.querySelector('.lrp-next-beat-hint');
+          if (hint) hint.textContent = step._lrpShown + ' of ' + beats.length + ' parts';
+        }
+      }
+    }
+
+    function applyFocusAll() {
+      Array.prototype.forEach.call(stage.querySelectorAll('.lesson-step'), applyFocusToStep);
+    }
+
+    /* ---- 4. Quiet Fixed-Position Reading Comfort Bar ---- */
+    var bar = document.createElement('div');
+    bar.className = 'lrp-comfort-bar';
+    bar.setAttribute('aria-label', 'Reading view controls');
+    bar.innerHTML =
+      '<span class="lrp-cb-left"></span>' +
+      '<div class="lrp-cb-right">' +
+        '<button type="button" class="lrp-cb-btn lrp-cb-focus' + (focusOn ? ' is-on' : '') + '" title="Reveal multi-part concept slides step by step">Focus pace</button>' +
+        '<button type="button" class="lrp-cb-btn lrp-cb-wide' + (wideOn ? ' is-on' : '') + '" title="Show R code and output side by side on wide screens">Split code</button>' +
+        '<span class="lrp-cb-grp" role="group" aria-label="Text size">' +
+          '<button type="button" data-sz="sm"' + (curSize === 'sm' ? ' class="is-on"' : '') + '>A-</button>' +
+          '<button type="button" data-sz="md"' + (curSize === 'md' ? ' class="is-on"' : '') + '>A</button>' +
+          '<button type="button" data-sz="lg"' + (curSize === 'lg' ? ' class="is-on"' : '') + '>A+</button>' +
+        '</span>' +
+      '</div>';
+    stage.insertBefore(bar, stage.firstChild);
+    var partLabelEl = bar.querySelector('.lrp-cb-left');
+
+    /* ---- 5. Grouped Chapter + Check Milestone Progress Bar ---- */
+    (function buildGroupedJourney() {
+      var main = app.querySelector('.lm-main');
+      var nativeSegsWrap = main && main.querySelector('.lm-segs');
+      if (!main || !nativeSegsWrap) return;
+      var nativeSegs = Array.prototype.slice.call(nativeSegsWrap.querySelectorAll('i'));
+      if (nativeSegs.length < 4) return;
+
+      /* Partition contiguous non-practice steps into blocks, interspaced by check milestones */
+      var groups = [];
+      var curBlock = null;
+      var partCount = 0;
+      var checkCount = 0;
+      nativeSegs.forEach(function (el, idx) {
+        var isCheck = el.hasAttribute('data-practice');
+        if (isCheck) {
+          curBlock = null;
+          checkCount++;
+          groups.push({ kind: 'check', idx: idx, checkNum: checkCount });
+        } else {
+          if (!curBlock) {
+            partCount++;
+            curBlock = { kind: 'block', partNum: partCount, indices: [] };
+            groups.push(curBlock);
+          }
+          curBlock.indices.push(idx);
+        }
+      });
+
+      var journey = document.createElement('div');
+      journey.className = 'lrp-journey';
+      journey.setAttribute('aria-label', 'Lesson section progress');
+      var inner = document.createElement('div');
+      inner.className = 'lrp-journey-inner';
+      journey.appendChild(inner);
+
+      var tip = document.createElement('div');
+      tip.className = 'lrp-j-tip';
+      document.body.appendChild(tip);
+
+      function showTip(anchor, text) {
+        if (!text) return;
+        tip.textContent = text;
+        tip.style.display = 'block';
+        var r = anchor.getBoundingClientRect();
+        var x = r.left + r.width / 2 - tip.offsetWidth / 2;
+        tip.style.left = Math.max(10, Math.min(x, window.innerWidth - tip.offsetWidth - 10)) + 'px';
+        tip.style.top = (r.bottom + 8) + 'px';
+      }
+      function hideTip() { tip.style.display = 'none'; }
+
+      var checkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+
+      var renderedGroups = [];
+      groups.forEach(function (g) {
+        if (g.kind === 'block') {
+          var track = document.createElement('div');
+          track.className = 'lrp-j-track';
+          /* Gentle proportional width: scales smoothly with step count without letting 1 block dominate */
+          track.style.flex = String(Math.min(4.2, 0.7 + g.indices.length * 0.65)) + ' 1 0';
+          var fill = document.createElement('span');
+          fill.className = 'lrp-j-fill';
+          track.appendChild(fill);
+          var segBtns = g.indices.map(function (idx, localPos) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'lrp-j-seg';
+            b.setAttribute('data-step-idx', String(idx));
+            var rawTip = nativeSegs[idx].getAttribute('data-tip') || ('Step ' + (idx + 1));
+            var lbl = 'Part ' + g.partNum + ' (' + (localPos + 1) + '/' + g.indices.length + '): ' + rawTip;
+            b.setAttribute('aria-label', lbl);
+            b.addEventListener('mouseenter', function () { showTip(b, lbl); });
+            b.addEventListener('mouseleave', hideTip);
+            b.addEventListener('click', function () { nativeSegs[idx].click(); });
+            track.appendChild(b);
+            return { idx: idx, el: b };
+          });
+          inner.appendChild(track);
+          renderedGroups.push({ kind: 'block', partNum: g.partNum, indices: g.indices, track: track, fill: fill, segBtns: segBtns });
+        } else {
+          var cb = document.createElement('button');
+          cb.type = 'button';
+          cb.className = 'lrp-j-check';
+          cb.innerHTML = checkSvg;
+          var rawTip2 = nativeSegs[g.idx].getAttribute('data-tip') || ('Check ' + g.checkNum);
+          var lbl2 = 'Check ' + g.checkNum + ': ' + rawTip2;
+          cb.setAttribute('aria-label', lbl2);
+          cb.addEventListener('mouseenter', function () { showTip(cb, lbl2); });
+          cb.addEventListener('mouseleave', hideTip);
+          cb.addEventListener('click', function () { nativeSegs[g.idx].click(); });
+          inner.appendChild(cb);
+          renderedGroups.push({ kind: 'check', checkNum: g.checkNum, idx: g.idx, el: cb });
+        }
+      });
+
+      nativeSegsWrap.insertAdjacentElement('afterend', journey);
+      main.classList.add('lrp-has-journey');
+
+      function syncJourney() {
+        journey.classList.toggle('lm-gated', nativeSegsWrap.classList.contains('lm-gated'));
+        var curIdx = -1;
+        nativeSegs.forEach(function (el, idx) {
+          if (el.classList.contains('cur')) curIdx = idx;
+        });
+        /* Fallback when preview script sets .lm-on directly */
+        if (curIdx === -1) {
+          var activeStep = stage.querySelector('.lesson-step.lm-on, .lesson-step.on');
+          if (activeStep) {
+            var n = parseInt(activeStep.getAttribute('data-step') || '1', 10) - 1;
+            if (n >= 0 && n < nativeSegs.length) curIdx = n;
+          }
+        }
+
+        var statusText = '';
+        renderedGroups.forEach(function (rg) {
+          if (rg.kind === 'block') {
+            var doneCount = 0;
+            var hasCur = false;
+            rg.segBtns.forEach(function (sb) {
+              var nEl = nativeSegs[sb.idx];
+              var isDone = nEl.classList.contains('done') || (curIdx >= 0 && sb.idx < curIdx);
+              var isCur = nEl.classList.contains('cur') || sb.idx === curIdx;
+              var isVis = isDone || isCur || nEl.classList.contains('visited');
+              sb.el.classList.toggle('is-jumpable', isVis && !isCur);
+              if (isDone) doneCount += 1;
+              else if (isCur) { doneCount += 0.6; hasCur = true; }
+            });
+            var pct = Math.max(0, Math.min(100, (doneCount / rg.indices.length) * 100));
+            rg.fill.style.width = pct.toFixed(1) + '%';
+            rg.track.classList.toggle('is-active', hasCur);
+            if (hasCur) {
+              var posInBlock = rg.indices.indexOf(curIdx) + 1;
+              statusText = 'Part ' + rg.partNum + ' of ' + partCount +
+                (rg.indices.length > 1 ? '  \u00b7  ' + posInBlock + ' of ' + rg.indices.length : '');
+            }
+          } else {
+            var nEl2 = nativeSegs[rg.idx];
+            var isCur2 = nEl2.classList.contains('cur') || rg.idx === curIdx;
+            var isDone2 = nEl2.classList.contains('done') || (curIdx >= 0 && rg.idx < curIdx);
+            var isSolved2 = nEl2.classList.contains('solved');
+            var isVis2 = isDone2 || isCur2 || nEl2.classList.contains('visited');
+            rg.el.classList.toggle('is-cur', isCur2);
+            rg.el.classList.toggle('is-done', isDone2);
+            rg.el.classList.toggle('is-solved', isSolved2);
+            rg.el.classList.toggle('is-jumpable', isVis2 && !isCur2);
+            if (isCur2) {
+              statusText = 'Check ' + rg.checkNum + ' of ' + checkCount;
+            }
+          }
+        });
+        if (partLabelEl && statusText) partLabelEl.textContent = statusText;
+        /* Hide Comfort Bar on completion celebration screen so the card centers cleanly */
+        var curStepEl = (curIdx >= 0 && stage.querySelectorAll('.lesson-step')[curIdx]) ||
+          stage.querySelector('.lesson-step.on, .lesson-step.lm-on');
+        var isComplete = !!(curStepEl && curStepEl.getAttribute('data-step-type') === 'complete');
+        bar.hidden = isComplete;
+      }
+
+      syncJourney();
+      var jObs = new MutationObserver(syncJourney);
+      jObs.observe(nativeSegsWrap, { attributes: true, subtree: true, attributeFilter: ['class'] });
+      var sObs = new MutationObserver(syncJourney);
+      sObs.observe(stage, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
+    })();
+
+    var focusBtn = bar.querySelector('.lrp-cb-focus');
+    focusBtn.addEventListener('click', function () {
+      focusOn = !focusOn;
+      focusBtn.classList.toggle('is-on', focusOn);
+      try { localStorage.setItem(FOCUS_KEY, focusOn ? '1' : '0'); } catch (e) {}
+      applyFocusAll();
+    });
+
+    var wideBtn = bar.querySelector('.lrp-cb-wide');
+    wideBtn.addEventListener('click', function () {
+      wideOn = !wideOn;
+      wideBtn.classList.toggle('is-on', wideOn);
+      app.classList.toggle('lrp-wide-code', wideOn);
+      try { localStorage.setItem(WIDE_KEY, wideOn ? '1' : '0'); } catch (e) {}
+    });
+
+    Array.prototype.forEach.call(bar.querySelectorAll('[data-sz]'), function (b) {
+      b.addEventListener('click', function () {
+        curSize = b.getAttribute('data-sz');
+        app.setAttribute('data-lrp-size', curSize);
+        Array.prototype.forEach.call(bar.querySelectorAll('[data-sz]'), function (x) {
+          x.classList.toggle('is-on', x === b);
+        });
+        try { localStorage.setItem(SIZE_KEY, curSize); } catch (e) {}
+      });
+    });
+
+    if (focusOn) applyFocusAll();
+  }
+})();
+</script>
 {% endraw %}
