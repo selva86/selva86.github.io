@@ -1,385 +1,572 @@
 ---
 title: "Mixed Effects and Longitudinal Models Lesson 2: Random Intercepts and Random Slopes"
-catalog_blurb: "Why letting dose effects vary by clinic gives a more honest confidence interval."
-description: "Write a random-intercept model, add a random slope, fit both with lmer(), and see why ignoring slope variation makes a drug's effect look falsely certain."
-keywords: "random intercept, random slope, mixed model, lmer, lme4, variance components, partial pooling, confidence interval, multilevel model, R"
+description: "Model varying group baselines and slopes with nlme::lme(), inspect group deviations and variance summaries, and see why omitting random slopes narrows the average slope interval."
+catalog_blurb: "Fit random intercepts and random slopes to uncover varying group effects."
 post_type: "LESSON"
 curriculum_id: "4.90.2"
 webr: true
-mathjax: true
+mathjax: false
 lesson_access: "pro"
 course_id: "res-mixed"
 course_title: "Mixed Effects and Longitudinal Models"
 course_lesson: "2"
 course_total: "7"
 course_landing: "Mixed-Effects-and-Longitudinal-Models-Course.html"
-course_next: ""
 course_prev: "Why-Grouped-Data-Breaks-Ordinary-Regression"
+course_next: "Modeling-Change-Within-a-Person"
+target_minutes: "13"
 ---
 
 === step === cover
 ## Random Intercepts and Random Slopes
+<img src="www/lesson-scenes/Random-Intercepts-and-Random-Slopes.svg" alt="Flat vector illustration of a sealed shipping box, clipboard with slanted trend lines, and stopwatch" class="lesson-scene-img">
 
-Today let's understand how a mixed model lets every group in your data keep its own starting point, and sometimes its own rate of change too.
+You manage operations across 18 regional packing depots. Leadership wants to decide whether to fund a 6-hour coaching program across the entire network, and that decision depends on the average speed gain per coaching hour.
 
-Picture a trial of a new pain-relief drug, run across thirty clinics. Each clinic enrolls ten patients, so the trial has three hundred patients in total. Every patient gets the same drug, at a dose somewhere between 0 and 10 milligrams, and a week later a relief score is recorded on a 0 to 100 scale, where 100 means complete relief.
+At each depot, 12 workers logged between 0 and 5.5 hours of coaching (216 workers total), and you recorded their packing speed in boxes per hour. Older depots start slower and newer depots start faster, so you account for those different starting baselines by giving each depot its own intercept while holding every depot to one shared slope.
 
-Simulate that trial in R, so every number in this lesson is real.
+That model reports a crisp average gain of +3.41 boxes/hr per coaching hour, with a 95% confidence interval from 3.07 to 3.75. Yet when you visit the depots in person, Depot P barely moves (about +0.5 boxes/hr per coaching hour) while Depot R climbs steeply (about +7.3 boxes/hr per coaching hour).
 
-```r
-# Simulate 30 clinics of 10 patients, dosed 0-10 mg, relief on a 0-100 scale
-library(ggplot2)
-set.seed(2)
-n_clinics <- 30
-n_per_clinic <- 10
-clinic <- factor(rep(1:n_clinics, each = n_per_clinic))
-dose <- runif(n_clinics * n_per_clinic, 0, 10)
-u0 <- rnorm(n_clinics, mean = 0, sd = 4)
-u1 <- rnorm(n_clinics, mean = 0, sd = 1.2)
-relief <- 50 + u0[clinic] + (2 + u1[clinic]) * dose +
-  rnorm(n_clinics * n_per_clinic, mean = 0, sd = 5)
-trial <- data.frame(clinic = clinic, dose = round(dose, 1), relief = round(relief, 1))
-head(trial, 6)
-#>   clinic dose relief
-#> 1      1  1.8   60.4
-#> 2      1  7.0   56.6
-#> 3      1  5.7   67.3
-#> 4      1  1.7   48.0
-#> 5      1  9.4   61.8
-#> 6      1  9.4   63.4
-```
-
-`trial` has one row per patient: which clinic they belong to, the dose they got, and the relief score they reported. There are 300 rows in total, 10 for each of the 30 clinics.
-
-Here is a first, plain look: every patient's relief against their dose, with no clinic information at all.
-
-::widget chart-plotter {"data":[{"x":1.8,"y":60.4},{"x":7,"y":56.6},{"x":5.7,"y":67.3},{"x":1.7,"y":48},{"x":9.4,"y":61.8},{"x":9.4,"y":63.4},{"x":1.3,"y":61},{"x":8.3,"y":53.6},{"x":4.7,"y":51.8},{"x":5.5,"y":66.5},{"x":5.5,"y":54},{"x":2.4,"y":54.1},{"x":7.6,"y":49.1},{"x":1.8,"y":59.8},{"x":4.1,"y":51.6},{"x":8.5,"y":55.8},{"x":9.8,"y":53.6},{"x":2.3,"y":54.9},{"x":4.4,"y":49.6},{"x":0.7,"y":61},{"x":6.6,"y":77.1},{"x":3.9,"y":52.7},{"x":8.4,"y":70.5},{"x":1.5,"y":56.5},{"x":3.5,"y":52.9},{"x":4.9,"y":59.7},{"x":1.5,"y":53.7},{"x":3.6,"y":64.1},{"x":9.6,"y":77.2},{"x":1.3,"y":53.2},{"x":0.1,"y":46.3},{"x":1.6,"y":62.1},{"x":8.1,"y":57.7},{"x":8.7,"y":55},{"x":5.1,"y":53.8},{"x":6.3,"y":47.8},{"x":8.4,"y":52.6},{"x":2.8,"y":49.9},{"x":6.7,"y":48.5},{"x":1.5,"y":45.3},{"x":9.8,"y":83.7},{"x":3,"y":61},{"x":1.2,"y":57.3},{"x":1.6,"y":57.8},{"x":9.4,"y":84.4},{"x":7.9,"y":78.6},{"x":9.7,"y":79.4},{"x":3.5,"y":62.9},{"x":5,"y":73.3},{"x":8.1,"y":75.8},{"x":0.1,"y":51.6},{"x":0.1,"y":44.6},{"x":6.8,"y":66.3},{"x":9.3,"y":66.8},{"x":2.8,"y":50.8},{"x":8.1,"y":65.3},{"x":7.9,"y":81.1},{"x":9.9,"y":80.7},{"x":6.1,"y":68.2},{"x":7.1,"y":68.7},{"x":7.7,"y":55.1},{"x":8.9,"y":70.8},{"x":6.3,"y":65.8},{"x":2.6,"y":52.2},{"x":8.6,"y":71.8},{"x":4.4,"y":70},{"x":3.9,"y":60.8},{"x":4.6,"y":67.6},{"x":2.2,"y":55.5},{"x":0.7,"y":54.7},{"x":2.8,"y":69.3},{"x":3.1,"y":63.2},{"x":0.4,"y":59.4},{"x":1.8,"y":53.6},{"x":1.8,"y":63.4},{"x":7.6,"y":80},{"x":2.9,"y":65.3},{"x":8.7,"y":74.6},{"x":4,"y":68.9},{"x":5.7,"y":66.4},{"x":3.5,"y":49.7},{"x":6.7,"y":62.2},{"x":0.3,"y":51.8},{"x":4,"y":54.8},{"x":2,"y":60.9},{"x":8.6,"y":59.7},{"x":9.7,"y":65},{"x":3.2,"y":44.5},{"x":7.3,"y":53.1},{"x":3.4,"y":51.8},{"x":9.8,"y":76.5},{"x":4,"y":61.4},{"x":3.8,"y":67},{"x":5.6,"y":57.8},{"x":4.6,"y":68.4},{"x":2,"y":61.7},{"x":4.3,"y":64.8},{"x":0.9,"y":59.7},{"x":1.2,"y":61.9},{"x":4.4,"y":60.7},{"x":2,"y":55.1},{"x":4.3,"y":51.3},{"x":9.8,"y":53.7},{"x":8.3,"y":45.6},{"x":2.9,"y":50.1},{"x":6,"y":56.8},{"x":9,"y":61.9},{"x":4.5,"y":54.3},{"x":1.5,"y":52.7},{"x":1.3,"y":51.2},{"x":0.2,"y":45.4},{"x":7.4,"y":66.9},{"x":3.7,"y":59.2},{"x":5.7,"y":60.2},{"x":8.3,"y":64.7},{"x":8.1,"y":65.6},{"x":8.7,"y":68.9},{"x":1.1,"y":59.1},{"x":9.5,"y":73.1},{"x":5.7,"y":56.7},{"x":0.4,"y":53.8},{"x":2.5,"y":49.4},{"x":9.8,"y":51.7},{"x":8.9,"y":56},{"x":2.4,"y":55},{"x":7.6,"y":50.3},{"x":5.6,"y":54.9},{"x":3.1,"y":50},{"x":6.9,"y":59.1},{"x":3.4,"y":52.5},{"x":2.1,"y":55.8},{"x":9.2,"y":68.8},{"x":0.2,"y":45.4},{"x":9.6,"y":68.8},{"x":3.2,"y":60.3},{"x":6.7,"y":61.4},{"x":5.3,"y":58.8},{"x":8.2,"y":70.1},{"x":1.9,"y":58.7},{"x":4,"y":60.1},{"x":1.8,"y":57.9},{"x":2.9,"y":57.5},{"x":6.3,"y":63.7},{"x":3,"y":62.4},{"x":4.4,"y":71.1},{"x":7.3,"y":75.9},{"x":6.7,"y":62.1},{"x":3.1,"y":59.2},{"x":4.8,"y":64.2},{"x":2.9,"y":55},{"x":1.8,"y":59.4},{"x":3.6,"y":63.8},{"x":9,"y":70.3},{"x":3.9,"y":55.2},{"x":7.8,"y":59.2},{"x":2.8,"y":48.8},{"x":8.5,"y":68.4},{"x":1.7,"y":57.2},{"x":0.8,"y":47.1},{"x":2.9,"y":55},{"x":8.4,"y":69.8},{"x":9.5,"y":83.6},{"x":0.4,"y":55},{"x":7.6,"y":75.6},{"x":3,"y":62.5},{"x":6.5,"y":64.6},{"x":0.8,"y":58.3},{"x":9.8,"y":85.3},{"x":0.1,"y":59.3},{"x":5.4,"y":70},{"x":9.7,"y":49.6},{"x":1,"y":39},{"x":2.6,"y":45},{"x":9,"y":47.5},{"x":3.9,"y":52.3},{"x":7.9,"y":42.1},{"x":3.5,"y":45.5},{"x":1.4,"y":42.9},{"x":6.5,"y":55.5},{"x":5.4,"y":51.5},{"x":9.5,"y":55.1},{"x":5.7,"y":57.3},{"x":9.5,"y":60.3},{"x":7.8,"y":57},{"x":1.2,"y":45.6},{"x":8.4,"y":54.9},{"x":0.9,"y":41},{"x":7.5,"y":58},{"x":0.7,"y":46.8},{"x":0.8,"y":50.4},{"x":1.1,"y":54.1},{"x":4.1,"y":44.8},{"x":9.7,"y":59.7},{"x":1.6,"y":51.6},{"x":5,"y":63.8},{"x":2,"y":55},{"x":2,"y":52.7},{"x":1.8,"y":43.7},{"x":2.7,"y":62.7},{"x":1.3,"y":55.4},{"x":8.6,"y":74.9},{"x":6.5,"y":64},{"x":6,"y":69.6},{"x":9.7,"y":71.1},{"x":3.8,"y":62.6},{"x":8.2,"y":67.1},{"x":2.3,"y":65.2},{"x":2.1,"y":54.2},{"x":1.9,"y":66.8},{"x":2.4,"y":61.5},{"x":9.8,"y":64.7},{"x":5.2,"y":51.2},{"x":8.3,"y":66.8},{"x":6.7,"y":62.2},{"x":9.8,"y":67.4},{"x":0.6,"y":58.3},{"x":3.4,"y":58.6},{"x":0.1,"y":57.4},{"x":3.6,"y":50.3},{"x":2.1,"y":56.7},{"x":1.5,"y":52.6},{"x":9.4,"y":99.5},{"x":4,"y":66.9},{"x":4.9,"y":83.3},{"x":6.8,"y":87.5},{"x":8.5,"y":96.3},{"x":9.1,"y":97.7},{"x":4.8,"y":77.2},{"x":7.1,"y":89},{"x":8.3,"y":93.1},{"x":6.8,"y":56.1},{"x":3.4,"y":57.6},{"x":8.9,"y":63.6},{"x":5.3,"y":64.7},{"x":8.7,"y":72.3},{"x":2.6,"y":56.5},{"x":5.4,"y":60},{"x":2.2,"y":61.5},{"x":2.2,"y":46.1},{"x":4.7,"y":64.6},{"x":8.9,"y":50.8},{"x":3,"y":49},{"x":5.6,"y":49.8},{"x":7.6,"y":47.8},{"x":9.6,"y":62.3},{"x":9.5,"y":53.1},{"x":3.3,"y":46.7},{"x":5.2,"y":61.1},{"x":1.5,"y":51},{"x":3.6,"y":50.4},{"x":7,"y":64.5},{"x":0.8,"y":49.9},{"x":2.5,"y":52.3},{"x":0.5,"y":45.3},{"x":7.4,"y":70.3},{"x":0.1,"y":50.2},{"x":0.4,"y":50.7},{"x":2.8,"y":54},{"x":0.4,"y":54.9},{"x":6.3,"y":56.2},{"x":7.5,"y":70.7},{"x":0.5,"y":57.1},{"x":6.3,"y":65.3},{"x":3.6,"y":49},{"x":8.1,"y":65.3},{"x":6.7,"y":57.4},{"x":0.2,"y":47.5},{"x":6.9,"y":58.7},{"x":8.9,"y":53.3},{"x":5.4,"y":56.3},{"x":8.9,"y":54.9},{"x":9.1,"y":61.4},{"x":8.5,"y":55.2},{"x":2.9,"y":50.5},{"x":7.8,"y":66.6},{"x":4.9,"y":48},{"x":9.8,"y":53.5},{"x":2.4,"y":50.4},{"x":0.7,"y":42.7},{"x":2.3,"y":45.2},{"x":2.8,"y":65.2},{"x":9.7,"y":80.5},{"x":6.6,"y":77.7},{"x":6.7,"y":66.1},{"x":2.1,"y":61},{"x":9.9,"y":80.1},{"x":5.3,"y":61.5},{"x":5.7,"y":64.2},{"x":7.7,"y":73.3},{"x":3.6,"y":63.7},{"x":2.6,"y":47},{"x":3.2,"y":53.8},{"x":7.4,"y":56.9},{"x":5,"y":52},{"x":7.1,"y":60.7},{"x":4.1,"y":59.2},{"x":2.1,"y":44.4},{"x":0.8,"y":51.4},{"x":1.6,"y":41.4},{"x":5,"y":62.3}],"geoms":["point"],"x":"dose","y":"relief"}
-
-Relief clearly rises with dose. But is that the whole story? Not quite. Color each point by clinic instead, and a different picture emerges.
-
-Now plot every patient, coloring each one by clinic. With thirty colors a legend would be unreadable, so leave it off and just look at the shape of the cloud.
-
-```r
-# Plot all 300 patients' relief against dose, colored faintly by clinic
-ggplot(trial, aes(x = dose, y = relief, color = clinic)) +
-  geom_point(alpha = 0.6, size = 1.8) +
-  guides(color = "none") +
-  labs(x = "dose (mg)", y = "relief score")
-```
-
-Now the cloud has structure. Look closely and two things stand out. Some colors sit noticeably higher or lower than others even at the same dose, so clinics seem to differ in where they start. And some colors seem to climb faster across the dose range than others, so clinics might differ in how much a milligram actually buys.
-
-Those are the two questions this lesson answers: do clinics genuinely differ in their average relief, and does a milligram of the drug buy the same relief in every clinic?
+How do you let each depot keep its own baseline and its own slope in one model, and why does forcing a shared slope make that confidence interval falsely narrow?
 
 === step === concept
-## Why one pooled line fails every clinic
+## Four Depots Up Close
 
-The simplest thing to do with this data is to ignore which clinic each patient came from, and fit one regression line across all 300 of them.
+Before fitting any model across all 18 depots, look at three individual workers (one at `0.0`, one at `2.5`, and one at `5.5` hours) from each of four depots in the network.
 
-```r
-# Fit one pooled regression line across all 300 patients, ignoring clinic
-fit_pooled <- lm(relief ~ dose, data = trial)
-summary(fit_pooled)
-#>
-#> Call:
-#> lm(formula = relief ~ dose, data = trial)
-#>
-#> Residuals:
-#>     Min      1Q  Median      3Q     Max
-#> -22.947  -6.071  -0.060   5.745  31.789
-#>
-#> Coefficients:
-#>             Estimate Std. Error t value Pr(>|t|)
-#> (Intercept)  51.0143     0.9923   51.41   <2e-16 ***
-#> dose          1.7763     0.1714   10.36   <2e-16 ***
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#>
-#> Residual standard error: 8.921 on 298 degrees of freedom
-#> Multiple R-squared:  0.2648,	Adjusted R-squared:  0.2624
-#> F-statistic: 107.3 on 1 and 298 DF,  p-value: < 2.2e-16
-```
+| Depot | 0.0 hours | 2.5 hours | 5.5 hours | Change (0.0 to 5.5 hrs) |
+| --- | ---: | ---: | ---: | ---: |
+| Depot C | 39.1 | 43.2 | 43.6 | +4.5 boxes/hr |
+| Depot F | 44.8 | 48.8 | 65.9 | +21.1 boxes/hr |
+| Depot P | 69.4 | 68.3 | 76.3 | +6.9 boxes/hr |
+| Depot R | 49.9 | 65.6 | 86.2 | +36.3 boxes/hr |
 
-This one line says every patient starts at about 51.0 points and gains about 1.78 points per milligram, no matter which clinic they are in. But the R-squared is only 0.2648, meaning dose alone, fit this way, explains barely a quarter of the spread in relief scores. The rest is sitting somewhere else, unaccounted for.
+Two things differ at the same time: each depot starts in a very different place at 0 hours (`39.1` up to `69.4` boxes/hr), and each responds to coaching at a very different rate (`+4.5` up to `+36.3` boxes/hr over 5.5 hours).
 
-Draw that same line over the by-clinic scatter from the cover, and you can see exactly where it goes wrong.
-
-```r
-# Draw the pooled regression line over the by-clinic scatter
-ggplot(trial, aes(x = dose, y = relief)) +
-  geom_point(aes(color = clinic), alpha = 0.6, size = 1.8) +
-  guides(color = "none") +
-  geom_abline(intercept = coef(fit_pooled)[1], slope = coef(fit_pooled)[2], linewidth = 1) +
-  labs(x = "dose (mg)", y = "relief score")
-```
-
-One straight line cannot sit close to a clinic that starts high and close to a clinic that starts low at the same time. It cannot be flat for a clinic whose relief barely moves with dose and steep for a clinic whose relief climbs fast, either. The pooled line is a compromise that fits no single clinic particularly well, because clinic identity was never part of what it was fit on.
-
-What you actually want is a model that gives every clinic its own intercept, and lets that intercept be estimated rather than guessed. That is what a random intercept is.
+Each cell is a single worker with day-to-day noise, which is why Depot P dips from `69.4` to `68.3`. Its two-worker jump of `+6.9` (`+1.25`/hr over 5.5 hours) also looks steeper than its full-depot trend of `+0.5`/hr. Next, let us plot all 12 workers per depot.
 
 === step === concept
-## Writing the random-intercept model before it's fitted
+## Parallel Lines vs. Tilted Lines
 
-Before fitting anything, write down exactly what a random-intercept model claims. For patient \(i\) in clinic \(j\):
+Here are all 12 workers from each of those four depots, plotted on identical axes. The left panel fits one shared slope to every depot; the right panel lets each depot tilt its own line.
 
-$$\text{relief}_{ij} = (\gamma_0 + u_{0j}) + e_{ij}$$
+<img src="www/lesson-diagrams/Random-Intercepts-and-Random-Slopes/intercepts-vs-slopes.svg" alt="Side-by-side plots of depots C, F, P, and R showing parallel random-intercept lines on the left and varying-slope lines on the right" class="lesson-diagram">
 
-Each piece has a specific job.
+Look at Depot R (orange) at 5.5 hours on the left: the parallel line sits well below the actual workers because it is locked to the average slope of 3.41. Look at Depot C (slate) at 5.5 hours: its parallel line overshoots the actual workers for the opposite reason.
 
-- \(\gamma_0\) is the fixed grand intercept: the average relief, across all clinics, when dose is zero. In this trial it is 50. It is "fixed" because it is one single number shared by every clinic.
-- \(u_{0j}\) is clinic \(j\)'s own deviation from that 50. It is not one fixed number. It is drawn from a normal distribution centered at 0, with a variance the model has to estimate, written \(\tau_0^2\). Here that variance is 16, so its standard deviation is 4. A clinic's \(u_{0j}\) is random precisely because it comes from that shared distribution, rather than being fit clinic by clinic as a separate term.
-- \(e_{ij}\) is patient \(i\)'s own leftover deviation from their clinic's line, the ordinary noise a regression always has. Its variance, \(\sigma^2\), is 25 here, so its standard deviation is 5.
-
-To see how the three pieces combine, picture two clinics before any fitting happens. Suppose one clinic's deviation turns out to be \(u_{0j} = +6\): its patients sit, on average, 6 points above the grand intercept, so its expected relief at dose zero is \(50 + 6 = 56\). Suppose a second clinic's deviation turns out to be \(u_{0j} = -8\): its baseline sits at \(50 - 8 = 42\). Add each patient's own noise \(e_{ij}\) on top of their clinic's baseline, and you get that one patient's actual relief score.
-
-Notice that the pooled regression's intercept from the last step, 51.0, already landed close to this 50. That is not a coincidence. At dose zero, the only thing separating clinics is this intercept term, before dose gets a chance to pull scores apart.
-
-What is still missing is a way to estimate \(\tau_0^2\) and \(\sigma^2\) from the data, rather than just asserting them, since in real life you would never know them in advance. That is the job of `lmer()`.
-
-=== step === widget
-## Partial pooling shrinks noisy clinic means
-
-Before fitting the full 30-clinic model, it helps to see the mechanic lmer() uses up close, on a simpler set of clinics.
-
-The widget below uses a separate, smaller set of eight clinics, not the 300 patients above, just to make the pooling effect easy to see. All eight share the same grand mean of 50, but they differ wildly in how many patients back up their own average.
-
-::widget shrinkage-pool {}
-
-At "no pooling", every clinic's own raw average is trusted completely, however few patients it has. Slide toward "complete pooling" and watch clinic E, with only 2 patients, get pulled hard toward 50, while clinic D, with 40 patients, barely moves at all. A raw average from 2 patients is almost pure noise, so the model leans on the grand mean instead. A raw average from 40 patients is already fairly reliable, so the model mostly leaves it alone.
-
-This is exactly the behavior that estimating \(u_{0j}\) from a normal distribution buys you, instead of fitting a separate, unconstrained intercept for every clinic. A clinic with little data borrows strength from the rest of the trial. A clinic with plenty of data is trusted on its own. That borrowing is called partial pooling, and it is the main reason a random-intercept model behaves better than treating clinic as an ordinary fixed factor.
-
-=== step === concept
-## Fitting the random-intercept model with lmer()
-
-Fit exactly the model from two steps back on the real 300-row trial, using `lmer()` from the lme4 package.
-
-```r
-# Fit the random-intercept model: one overall intercept, one deviation per clinic
-library(lme4)
-fit_int <- lmer(relief ~ 1 + (1 | clinic), data = trial)
-summary(fit_int)
-#> Linear mixed model fit by REML ['lmerMod']
-#> Formula: relief ~ 1 + (1 | clinic)
-#>    Data: trial
-#>
-#> REML criterion at convergence: 2133.5
-#>
-#> Scaled residuals:
-#>     Min      1Q  Median      3Q     Max
-#> -3.8504 -0.6100 -0.0729  0.6331  2.3382
-#>
-#> Random effects:
-#>  Groups   Name        Variance Std.Dev.
-#>  clinic   (Intercept) 51.75    7.193
-#>  Residual             57.71    7.597
-#> Number of obs: 300, groups:  clinic, 30
-#>
-#> Fixed effects:
-#>             Estimate Std. Error t value
-#> (Intercept)   59.802      1.385   43.19
-```
-
-The formula `relief ~ 1 + (1 | clinic)` reads as "an overall intercept, plus one random intercept per clinic". REML, short for restricted maximum likelihood, is simply the estimation method lmer() uses by default to get unbiased variance estimates; you never have to compute it by hand. Skip the "Scaled residuals" block too, it is a quick diagnostic on the leftover noise and not something this lesson needs.
-
-The two tables that matter are "Random effects" and "Fixed effects". The Fixed effects table gives \(\gamma_0\): 59.80. The Random effects table gives the clinic-to-clinic variance, \(\tau_0^2\): 51.75, and the residual variance, \(\sigma^2\): 57.71.
-
-Compare those to the true values from the last two steps, 50, 16 and 25, and all three look too large. The reason is that this model has not been told about dose at all. Every patient here was dosed somewhere between 0 and 10 milligrams, and dose genuinely adds relief, about 2 points per milligram. A model with no dose term has nowhere to put that effect except into the intercept and the two variances.
-
-A clinic that happened to enroll more high-dose patients looks, to this model, like a clinic with a higher baseline, which inflates \(\tau_0^2\). Patient-to-patient differences in dose, within a clinic, look like unexplained noise to this same model, which inflates \(\sigma^2\).
-
-So this fit is not wrong, it is just incomplete. The clinic variance of 51.75 is the same kind of number the pooling dial in the last step was shrinking against: lmer() used exactly that partial-pooling mechanic to produce every one of these 30 clinics' intercepts, it is just currently absorbing dose's effect along with real clinic differences. Once dose enters the model, watch both variances drop.
-
-=== step === concept
-## Writing the random-slope model
-
-Dose is the missing piece. Extend the equation from before to let dose have its own fixed effect, and to let that effect vary by clinic too:
-
-$$\text{relief}_{ij} = (\gamma_0 + u_{0j}) + (\gamma_1 + u_{1j}) \times \text{dose}_{ij} + e_{ij}$$
-
-Everything from before, \(\gamma_0\), \(u_{0j}\) and \(e_{ij}\), means exactly what it meant two steps back. Two new pieces have been added, both attached to dose.
-
-- \(\gamma_1\) is the fixed dose effect: the average number of relief points one extra milligram buys, shared across all clinics. Here it is 2.
-- \(u_{1j}\) is clinic \(j\)'s own deviation from that 2. Like \(u_{0j}\), it is drawn from a normal distribution centered at 0, with its own variance to estimate, \(\tau_1^2\). Here that variance is 1.44, so its standard deviation is 1.2.
-
-So a clinic no longer gets just one borrowed number, it gets two. A clinic with \(u_{1j} = +2\) would respond at \(2 + 2 = 4\) points per milligram, twice the average rate. A clinic with \(u_{1j} = -1.5\) would respond at only \(2 - 1.5 = 0.5\) points per milligram, barely moving at all.
-
-That is the random slope: the same partial-pooling idea as the random intercept, just applied to how steeply each clinic's relief rises with dose, instead of to where it starts.
-
-=== step === widget
-## Comparing one slope to thirty
-
-Before fitting this new model, look at whether real clinics actually disagree on slope, the way the equation just allowed for.
-
-The widget below plots four of the trial's thirty clinics, 10 patients each. Toggle between one combined chart, colored by clinic, and `facet_wrap(~clinic)`, which gives each clinic its own small panel on the same scale.
-
-::widget facet-grid {"data":[{"x":5.5,"y":54.0,"facet":"Clinic 2"},{"x":2.4,"y":54.1,"facet":"Clinic 2"},{"x":7.6,"y":49.1,"facet":"Clinic 2"},{"x":1.8,"y":59.8,"facet":"Clinic 2"},{"x":4.1,"y":51.6,"facet":"Clinic 2"},{"x":8.5,"y":55.8,"facet":"Clinic 2"},{"x":9.8,"y":53.6,"facet":"Clinic 2"},{"x":2.3,"y":54.9,"facet":"Clinic 2"},{"x":4.4,"y":49.6,"facet":"Clinic 2"},{"x":0.7,"y":61.0,"facet":"Clinic 2"},{"x":0.1,"y":51.6,"facet":"Clinic 6"},{"x":0.1,"y":44.6,"facet":"Clinic 6"},{"x":6.8,"y":66.3,"facet":"Clinic 6"},{"x":9.3,"y":66.8,"facet":"Clinic 6"},{"x":2.8,"y":50.8,"facet":"Clinic 6"},{"x":8.1,"y":65.3,"facet":"Clinic 6"},{"x":7.9,"y":81.1,"facet":"Clinic 6"},{"x":9.9,"y":80.7,"facet":"Clinic 6"},{"x":6.1,"y":68.2,"facet":"Clinic 6"},{"x":7.1,"y":68.7,"facet":"Clinic 6"},{"x":0.4,"y":53.8,"facet":"Clinic 13"},{"x":2.5,"y":49.4,"facet":"Clinic 13"},{"x":9.8,"y":51.7,"facet":"Clinic 13"},{"x":8.9,"y":56.0,"facet":"Clinic 13"},{"x":2.4,"y":55.0,"facet":"Clinic 13"},{"x":7.6,"y":50.3,"facet":"Clinic 13"},{"x":5.6,"y":54.9,"facet":"Clinic 13"},{"x":3.1,"y":50.0,"facet":"Clinic 13"},{"x":6.9,"y":59.1,"facet":"Clinic 13"},{"x":3.4,"y":52.5,"facet":"Clinic 13"},{"x":1.5,"y":52.6,"facet":"Clinic 23"},{"x":9.4,"y":99.5,"facet":"Clinic 23"},{"x":4.0,"y":66.9,"facet":"Clinic 23"},{"x":4.9,"y":83.3,"facet":"Clinic 23"},{"x":6.8,"y":87.5,"facet":"Clinic 23"},{"x":8.5,"y":96.3,"facet":"Clinic 23"},{"x":9.1,"y":97.7,"facet":"Clinic 23"},{"x":4.8,"y":77.2,"facet":"Clinic 23"},{"x":7.1,"y":89.0,"facet":"Clinic 23"},{"x":8.3,"y":93.1,"facet":"Clinic 23"}],"x":"dose","y":"relief","facetVar":"clinic"}
-
-In the combined chart, the four clinics share the same x and y axes, and their low-dose points sit close together. Switch to the faceted view, four small panels on the same scale, and the disagreement in how steeply each one climbs becomes obvious.
-
-In clinic 2, a patient dosed at 0.7 mg scores 61.0, and one dosed at 9.8 mg scores only 53.6, almost no climb at all. In clinic 23, a patient dosed at 1.5 mg scores 52.6, but one dosed at 9.4 mg scores 99.5, a steep climb across the same dose range. Clinic 13 looks as flat as clinic 2. Clinic 6 climbs almost as steeply as clinic 23.
-
-So within the same thirty-clinic trial, a milligram buys almost nothing in some clinics and a great deal in others. That is real disagreement about the slope, sitting in the data before any model touches it.
+In mixed-effects modeling, a **random intercept** gives each group its own starting level (shifting its line up or down). A **random slope** gives each group its own effect of the predictor (tilting its line steeper or flatter).
 
 === step === quiz
-## Quick check: what one combined slope hides
+## Quick Check: Read the Two Random Effects
 
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- Clinics differ in the range of doses their patients happened to receive. ::no
-- Clinics differ in how many points a milligram buys, and a single combined line can only report one shared slope for all thirty clinics. ::ok Exactly. The facets showed relief barely rising with dose in clinics 2 and 13, and climbing steeply in clinics 6 and 23. A single pooled slope can only report one average rate, which hides that real disagreement.
-- Clinics differ in how many patients they enrolled. ::no
-- Clinics differ in their average relief score. ::no None of these is what the facets specifically revealed. Every clinic here has exactly 10 patients and a similar dose range, so sample size and dose range are not what changed. Average relief does differ too, but that is about where a clinic starts, not about how fast it responds to dose, which is the one thing a single combined slope cannot show.
+Match each depot pattern from the plot to the intercept and slope pair that describes it.
 
-=== step === concept
-## Fitting the random-slope model and reading its variance components
-
-Fit the model from two steps back, now letting both the intercept and the dose slope vary by clinic.
-
-```r
-# Fit the random-slope model: dose as a fixed effect, plus a random intercept AND slope
-fit_slope <- lmer(relief ~ dose + (1 + dose | clinic), data = trial)
-summary(fit_slope)
-#> Linear mixed model fit by REML ['lmerMod']
-#> Formula: relief ~ dose + (1 + dose | clinic)
-#>    Data: trial
-#>
-#> REML criterion at convergence: 1904.3
-#>
-#> Scaled residuals:
-#>      Min       1Q   Median       3Q      Max
-#> -2.51660 -0.68286  0.06342  0.64033  2.42044
-#>
-#> Random effects:
-#>  Groups   Name        Variance Std.Dev. Corr
-#>  clinic   (Intercept)  8.821   2.970
-#>           dose         1.059   1.029    0.24
-#>  Residual             23.576   4.855
-#> Number of obs: 300, groups:  clinic, 30
-#>
-#> Fixed effects:
-#>             Estimate Std. Error t value
-#> (Intercept)  51.2538     0.7785  65.833
-#> dose          1.6966     0.2123   7.992
-#>
-#> Correlation of Fixed Effects:
-#>      (Intr)
-#> dose -0.140
-```
-
-`(1 + dose | clinic)` is lme4's way of writing "let both the intercept and the dose slope vary by clinic". Ignore the "Correlation of Fixed Effects" line at the bottom, it is about the fixed-effect estimates' own sampling correlation, a different thing from the Corr column above it, and not needed here.
-
-Start with the Fixed effects table. The intercept is now 51.25, much closer to the true 50 than `fit_int`'s 59.80 was, because dose is finally in the model and can properly explain its own share of relief. The dose coefficient is 1.70, close to the true \(\gamma_1 = 2\): that is \(\gamma_1\), the average points gained per milligram across all clinics.
-
-Now the Random effects table, which has grown a row. The clinic intercept variance, \(\tau_0^2\), is 8.82, in the right range of the true 16, and far below `fit_int`'s inflated 51.75, now that dose is no longer being wrongly credited to it. The new dose row is \(\tau_1^2\), the clinic-to-clinic variance in the slope: 1.06, in the right range of the true 1.44.
-
-That row did not exist in `fit_int` at all, because that model had no dose term to let vary. It is the number behind the steep-versus-flat clinics you just saw in the facets. The residual variance, \(\sigma^2\), is 23.58, close to the true 25 and far below `fit_int`'s 57.71.
-
-The "Corr" column next to the clinic rows, 0.24, is lme4's estimate of the correlation between a clinic's intercept deviation and its slope deviation. It came out close to zero here, which fits how the two were simulated: independently of each other.
-
-For an outcome that is a count or a yes-or-no instead of a continuous score, this same idea, a fixed effect plus a random intercept and slope per group, is fit with the glmmTMB package instead of lme4. The model is conceptually identical, just suited to a different kind of outcome.
+::match {"gate":true, "prompt":"Pair each depot behavior (from the right-hand fitted lines on the previous plot) with its intercept and slope description.", "pairs":[["Depot P: starts near 70, gains ~0.5/hr","High intercept, flat slope"],["Depot C: starts near 39, gains ~0.8/hr","Low intercept, flat slope"],["Depot F: starts near 42, gains ~4.9/hr","Low intercept, steep slope"],["Depot R: starts near 49, gains ~7.3/hr","Middle intercept, steepest slope"]], "ok":"Exactly right. Intercepts control where a line starts at zero hours, and slopes control how fast it rises per hour.", "no":"Look at the starting height at 0 hours for the intercept, and the steepness from 0 to 5.5 hours for the slope."}
+::hint Compare the four depots at 0 hours first: P is highest, R is near the middle, and C and F are lowest.
+::hint Then compare steepness from left to right: R climbs fastest, F climbs strongly, and P and C stay almost flat.
 
 === step === concept
-## Why ignoring slope variation makes the dose effect look more certain than it is
+## Build the 18-Depot Dataset
 
-The dose coefficient was close to 1.7 either way, whether or not the slope was allowed to vary by clinic. So does it matter which model you use? Fit a third model, one that keeps dose as a fixed effect but gives clinics only a random intercept, no random slope, and compare its confidence interval for dose against `fit_slope`'s.
+Now let us move from those four example depots into R so we can model all 18 depots together.
 
-```r
-# Fit a third model: dose fixed, but only a random intercept (no random slope)
-fit_fixed <- lmer(relief ~ dose + (1 | clinic), data = trial)
-summary(fit_fixed)
-#> Linear mixed model fit by REML ['lmerMod']
-#> Formula: relief ~ dose + (1 | clinic)
-#>    Data: trial
-#>
-#> REML criterion at convergence: 1976.7
-#>
-#> Scaled residuals:
-#>     Min      1Q  Median      3Q     Max
-#> -3.8828 -0.6218  0.0105  0.6237  2.6731
-#>
-#> Random effects:
-#>  Groups   Name        Variance Std.Dev.
-#>  clinic   (Intercept) 48.55    6.968
-#>  Residual             32.48    5.699
-#> Number of obs: 300, groups:  clinic, 30
-#>
-#> Fixed effects:
-#>             Estimate Std. Error t value
-#> (Intercept)  51.5894     1.4289   36.10
-#> dose          1.6600     0.1135   14.63
-#>
-#> Correlation of Fixed Effects:
-#>      (Intr)
-#> dose -0.393
-```
+Every runnable block below builds the exact same 216-worker simulated dataset inline with `set.seed(220)` so you can run any block on its own.
 
-The dose estimate, 1.66, is close to `fit_slope`'s 1.70. But look at the random effects: clinic variance is 48.55 and residual variance is 32.48, both far above `fit_slope`'s 8.82 and 23.58. With no random slope to absorb it, the real clinic-to-clinic disagreement in slope has to leak somewhere, and it leaks back into the intercept variance and the residual, echoing `fit_int`'s problem in a smaller way.
+In the simulation, `54` is the true average starting speed, `3.6` is the true average slope, `u0` and `u1` add each depot's intercept shift (SD `7`) and slope shift (SD `1.8`), and `2.1` is worker noise. Then `idx <- as.integer(depot)` maps depot labels (`A` to `R`) to indices (`1` to `18`) so `u0[idx]` and `u1[idx]` pick each depot's shifts.
 
-Now compare the dose coefficient's 95% confidence interval from each model. `method = "Wald"` asks for the plain estimate-plus-or-minus-1.96-standard-errors interval, the fastest of the ways `confint()` can compute this, and accurate enough here.
+The first line, `library(nlme)`, loads the mixed-modeling package we will use next. Run the block below to inspect the data.
 
 ```r
-# Compare the dose coefficient's 95% interval, with and without a random slope
-round(confint(fit_fixed, parm = "dose", method = "Wald"), 2)
-#>      2.5 % 97.5 %
-#> dose  1.44   1.88
-round(confint(fit_slope, parm = "dose", method = "Wald"), 2)
-#>      2.5 % 97.5 %
-#> dose  1.28   2.11
+# Build the 18-depot coaching dataset and inspect its size and first rows
+library(nlme)
+set.seed(220)
+depots <- LETTERS[1:18]
+u0 <- rnorm(18, 0, 7); u1 <- rnorm(18, 0, 1.8)
+depot <- factor(rep(depots, each = 12), levels = depots)
+train_hrs <- rep(seq(0, 5.5, by = 0.5), times = 18)
+idx <- as.integer(depot)
+boxes_hr <- round(54 + u0[idx] + (3.6 + u1[idx]) * train_hrs + rnorm(216, 0, 2.1), 1)
+df <- data.frame(depot = depot, train_hrs = train_hrs, boxes_hr = boxes_hr)
+
+dim(df)
+#> [1] 216   3
+head(df, 4)
+#>   depot train_hrs boxes_hr
+#> 1     A       0.0     49.1
+#> 2     A       0.5     45.1
+#> 3     A       1.0     49.7
+#> 4     A       1.5     51.3
+range(df$boxes_hr)
+#> [1] 35.9 95.2
 ```
 
-`fit_fixed`'s interval is 1.44 to 1.88, a width of 0.44. `fit_slope`'s interval is 1.28 to 2.11, a width of 0.83, almost double. `fit_fixed` forces every clinic to share the exact same dose slope, so it never has to account for the real disagreement you saw in the facets two steps back.
+Each row is one worker: `depot` identifies which of the 18 sites (A through R) they work in, `train_hrs` records coaching hours from 0.0 to 5.5, and `boxes_hr` is packing speed. In the printed output, `dim(df)` confirms `216` worker rows across `3` columns, `head(df, 4)` shows the first four workers in Depot A, and `range(df$boxes_hr)` spans `35.9` to `95.2` boxes/hr.
 
-Because `fit_fixed` never lets clinics disagree on slope, it reports a false confidence, an interval too narrow because it is missing a genuine source of uncertainty: which clinic a patient happens to be in. `fit_slope`'s wider interval is the honest one, because \(\tau_1^2\) is counted as a real source of noise around the fixed dose effect, not swept away.
+=== step === concept
+## Fit the Random-Intercept Model
+
+Start with the parallel-lines model using `lme()` from `nlme`. The first formula (`boxes_hr ~ train_hrs`) sets the overall average line (the **fixed effects**). The `random` argument tells `lme()` which parts vary by depot: `~ 1 | depot` (where `|` reads as "grouped by") lets only the intercept (`1`) vary.
+
+```r
+# Fit a random-intercept model (parallel lines across depots)
+library(nlme)
+set.seed(220)
+depots <- LETTERS[1:18]
+u0 <- rnorm(18, 0, 7); u1 <- rnorm(18, 0, 1.8)
+depot <- factor(rep(depots, each = 12), levels = depots)
+train_hrs <- rep(seq(0, 5.5, by = 0.5), times = 18)
+idx <- as.integer(depot)
+boxes_hr <- round(54 + u0[idx] + (3.6 + u1[idx]) * train_hrs + rnorm(216, 0, 2.1), 1)
+df <- data.frame(depot = depot, train_hrs = train_hrs, boxes_hr = boxes_hr)
+
+fit_ri <- lme(boxes_hr ~ train_hrs, random = ~ 1 | depot, data = df)
+round(summary(fit_ri)$tTable, 4)
+#>               Value Std.Error  DF t-value p-value
+#> (Intercept) 52.2224    2.1623 197 24.1512       0
+#> train_hrs    3.4110    0.1717 197 19.8624       0
+round(fit_ri$sigma, 2)
+#> [1] 4.36
+```
+
+Here `summary(fit_ri)$tTable` prints the fixed-effects table (with `(Intercept)` `52.2224` as average speed at 0 hours). Look at those three key numbers: the average coaching slope is `3.4110` boxes/hr per hour, its standard error is a tiny `0.1717`, and the leftover worker-level residual SD (`fit_ri$sigma`) is `4.36` boxes/hr.
 
 === step === quiz
-## Quick check: reading the two mixed models
+## Predict the Slopes in `fit_ri`
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- The clinic-to-clinic variance in the intercept, tau0-squared. ::no
-- The clinic-to-clinic variance in the dose slope, tau1-squared. ::ok Right. The random-effects table in fit_fixed has only two rows, intercept and residual. It has no dose row at all, because that model never lets the slope vary by clinic. The output from fit_slope adds that row from nothing, which is the one true structural difference between the two.
-- The patient-to-patient residual variance, sigma-squared. ::no
-- The fixed dose coefficient, gamma1. ::no Three of these already exist in the output of both models, just with different fitted values: tau0-squared, sigma-squared and the fixed dose coefficient all appear in fit_fixed and simply change in degree once a random slope is added. The dose variance row is the one piece with nothing to compare against in fit_fixed, because that model has no random slope to estimate in the first place.
+Suppose you ask `fit_ri` for the fitted intercept and slope of depots C, P, and R with `coef(fit_ri)` (unlike `lm()`, `coef()` on an `lme` model returns one row per depot). What will appear in the `train_hrs` column?
+
+::predict {"correct":2, "gate":true, "code":"coef(fit_ri)[c(\"C\", \"P\", \"R\"), ]", "ok":"Spot on. Because random = ~ 1 | depot allows only intercepts to vary, every depot shares the exact same slope of 3.41.", "no":"Look at the random formula: ~ 1 | depot includes 1 (the intercept) but does not include train_hrs."}
+- Three different slopes matching each depot's raw data
+- The exact same slope (3.41) for all three depots
+- Zero for every depot because only 1 is in the random formula
+::hint In R formulas, 1 stands for the intercept and a predictor name stands for its slope.
+::hint The fixed-effect estimate for train_hrs is 3.41; without a random slope, every group keeps that exact number.
+
+=== step === concept
+## Add a Random Slope in `nlme`
+
+Now add `train_hrs` to the left side of the bar in `random`. Writing `random = ~ 1 + train_hrs | depot` lets each depot keep both its own intercept (`1`) and its own slope (`train_hrs`). In R, `~ train_hrs | depot` means the exact same thing because intercepts are included automatically, and writing `1 +` makes it explicit.
+
+```r
+# Fit a random-intercept + random-slope model (tilted lines across depots)
+library(nlme)
+set.seed(220)
+depots <- LETTERS[1:18]
+u0 <- rnorm(18, 0, 7); u1 <- rnorm(18, 0, 1.8)
+depot <- factor(rep(depots, each = 12), levels = depots)
+train_hrs <- rep(seq(0, 5.5, by = 0.5), times = 18)
+idx <- as.integer(depot)
+boxes_hr <- round(54 + u0[idx] + (3.6 + u1[idx]) * train_hrs + rnorm(216, 0, 2.1), 1)
+df <- data.frame(depot = depot, train_hrs = train_hrs, boxes_hr = boxes_hr)
+
+fit_rs <- lme(boxes_hr ~ train_hrs, random = ~ 1 + train_hrs | depot, data = df)
+round(summary(fit_rs)$tTable, 4)
+#>               Value Std.Error  DF t-value p-value
+#> (Intercept) 52.2224    2.0397 197 25.6025       0
+#> train_hrs    3.4110    0.5276 197  6.4651       0
+round(fit_rs$sigma, 2)
+#> [1] 1.96
+```
+
+Wait a second. The point estimate for `train_hrs` stayed at `3.4110` (because every depot has the exact same coaching hours from 0 to 5.5, so the design is perfectly balanced). Yet the residual SD fell from `4.36` down to `1.96` (right near the true `2.1` worker noise we simulated earlier), and the slope standard error jumped from `0.1717` to `0.5276`!
+
+=== step === quiz
+## Quick Check: Build the Random-Slope Formula
+
+Complete the `lme()` call so that each depot gets both its own baseline speed and its own coaching slope.
+
+::fill-blank {"gate":true, "prompt":"lme(boxes_hr ~ ___, random = ~ ___ | depot, data = df)", "blanks":["train_hrs","1 + train_hrs"], "bank":["train_hrs","1 + train_hrs","1","depot"], "ok":"You nailed it. train_hrs on the fixed side estimates the network average slope, and 1 + train_hrs on the random side lets both intercepts and slopes vary by depot.", "no":"Put the predictor alone on the fixed side, and include both 1 (intercept) and the predictor (slope) before the bar in random."}
+::hint The fixed-effect formula models boxes_hr as a function of coaching hours.
+::hint To let both intercept and slope vary by depot, both 1 and train_hrs belong to the left of the | symbol.
+
+=== step === concept
+## Why the Slope SE Triples
+
+Earlier, adding random slopes jumped the `train_hrs` SE from `0.1717` to `0.5276`. Put the 95% confidence interval for the average `train_hrs` slope from three models on the same scale: naive OLS (`lm()`), random intercept only (`fit_ri`), and random intercept plus random slope (`fit_rs`).
+
+<img src="www/lesson-diagrams/Random-Intercepts-and-Random-Slopes/se-ci-comparison.svg" alt="Comparison of 95 percent confidence intervals for the average coaching slope: naive OLS 2.66 to 4.16, random intercept 3.07 to 3.75, and random intercept plus slope 2.37 to 4.45" class="lesson-diagram">
+
+That pattern surprises almost everyone the first time they see it: `fit_ri` has an even narrower SE (`0.172`) than naive OLS (`0.382`). Because `train_hrs` varies inside every depot, subtracting depot baselines strips out the large baseline spread. That drops residual SD to `4.36`, compared to ordinary regression's residual SD of `9.69` (which you are about to verify in R).
+
+With every depot forced to share one slope, `fit_ri` treats all 216 worker residuals as direct evidence about a single universal number. Once you add the random slope (`fit_rs`), uncertainty in the average slope reflects how widely the **18 depot slopes** disagree with one another, widening the SE to `0.528`.
+
+=== step === concept
+## Verify the OLS Baseline and Compare All Three
+
+You have already fitted `fit_ri` and `fit_rs`. Run ordinary regression (`lm()`) below to check the naive OLS baseline:
+
+- `coef(summary(fit_ols))[2, 1:2]` pulls row 2's slope and SE.
+- `confint(fit_ols)[2, ]` pulls its 95% CI.
+- `summary(fit_ols)$sigma` gives its residual SD.
+
+```r
+# Fit naive OLS to check its slope SE, 95% CI, and residual SD
+set.seed(220)
+depots <- LETTERS[1:18]
+u0 <- rnorm(18, 0, 7); u1 <- rnorm(18, 0, 1.8)
+depot <- factor(rep(depots, each = 12), levels = depots)
+train_hrs <- rep(seq(0, 5.5, by = 0.5), times = 18)
+idx <- as.integer(depot)
+boxes_hr <- round(54 + u0[idx] + (3.6 + u1[idx]) * train_hrs + rnorm(216, 0, 2.1), 1)
+df <- data.frame(depot = depot, train_hrs = train_hrs, boxes_hr = boxes_hr)
+
+fit_ols <- lm(boxes_hr ~ train_hrs, data = df)
+round(coef(summary(fit_ols))[2, 1:2], 3)
+#>   Estimate Std. Error 
+#>      3.411      0.382 
+round(confint(fit_ols)[2, ], 3)
+#>  2.5 % 97.5 % 
+#>  2.658  4.164 
+round(summary(fit_ols)$sigma, 3)
+#> [1] 9.689
+```
+
+Putting OLS right next to `fit_ri` and `fit_rs` (from Slides 6, 8, and 10) shows the full progression:
+
+| Model | Slope SE | 95% CI for Average Slope | Residual SD |
+| --- | ---: | ---: | ---: |
+| Naive OLS (`lm`) | `0.382` | `[2.658, 4.164]` | `9.689` |
+| Random intercept (`fit_ri`) | `0.172` | `[3.072, 3.750]` | `4.356` |
+| Random intercept + slope (`fit_rs`) | `0.528` | `[2.371, 4.452]` | `1.963` |
+
+Leadership initially thought the network average sat tightly inside `[3.072, 3.750]` (even narrower than naive OLS `[2.658, 4.164]`), because `fit_ri` dropped residual SD from `9.69` to `4.36` while hiding slope spread. Once `fit_rs` lets slopes vary across depots, residual SD falls to `1.96` and the honest 95% CI widens to `[2.371, 4.452]` boxes/hr per coaching hour.
+
+=== step === quiz
+## Quick Check: Estimate the CI Width Jump
+
+The 95% CI width for `train_hrs` is `0.68` boxes/hr per coaching hour in `fit_ri` (from 3.07 to 3.75) and `2.08` boxes/hr per coaching hour in `fit_rs` (from 2.37 to 4.45). Slide to estimate how many times wider the interval becomes when random slopes are added.
+
+::slider-guess {"gate":true, "min":1, "max":5, "step":0.1, "start":1.5, "answer":3.1, "tol":0.3, "label":"CI width ratio (fit_rs divided by fit_ri)", "unit":"x", "ok":"Right on target. 2.08 divided by 0.68 is 3.06 (3.07 using unrounded widths 2.081 / 0.677), so ignoring varying slopes shrank the interval to less than one third of its proper width.", "no":"Divide 2.08 by 0.68 to get the width multiplier."}
+::hint Round 0.68 to 0.7 and 2.08 to 2.1, then divide.
+::hint The SE ratio (0.528 / 0.172) equals the CI width ratio because both intervals use the same t critical value (DF = 197).
+
+=== step === concept
+## Averages, Deviations, and Depot Lines
+
+Now that you have the overall average slope and its widened confidence interval, look inside `fit_rs` to inspect each individual depot's line.
+
+Three helper functions unpack any `lme()` model cleanly:
+
+- `fixef()` returns the **overall average** intercept and slope across all depots.
+- `ranef()` returns each depot's **deviation** from that average.
+- `coef()` adds them together to give each depot's **own fitted line** (`fixef + ranef`).
+
+Run this block to inspect all three pieces for Depot R.
+
+```r
+# Inspect the network average, Depot R deviation, and Depot R total line
+library(nlme)
+set.seed(220)
+depots <- LETTERS[1:18]
+u0 <- rnorm(18, 0, 7); u1 <- rnorm(18, 0, 1.8)
+depot <- factor(rep(depots, each = 12), levels = depots)
+train_hrs <- rep(seq(0, 5.5, by = 0.5), times = 18)
+idx <- as.integer(depot)
+boxes_hr <- round(54 + u0[idx] + (3.6 + u1[idx]) * train_hrs + rnorm(216, 0, 2.1), 1)
+df <- data.frame(depot = depot, train_hrs = train_hrs, boxes_hr = boxes_hr)
+
+fit_rs <- lme(boxes_hr ~ train_hrs, random = ~ 1 + train_hrs | depot, data = df)
+round(fixef(fit_rs), 2)
+#> (Intercept)   train_hrs 
+#>       52.22        3.41
+round(ranef(fit_rs)["R", ], 2)
+#>   (Intercept) train_hrs
+#> R        -3.6      3.84
+round(coef(fit_rs)["R", ], 2)
+#>   (Intercept) train_hrs
+#> R       48.62      7.25
+```
+
+Check the arithmetic for Depot R: its intercept is `52.22 + (-3.60) = 48.62` boxes/hr, and its slope is `3.41 + 3.84 = 7.25` boxes/hr per coaching hour.
 
 === step === tryit
-## Your turn: fit a random-slope model and read its interval
+## Hands-On: Fit `fit_rs` and Extract Depot Lines
 
-`trial` still holds all 300 patients from the cover. Write your own call to `lmer()`, fitting relief against dose, with a random intercept AND a random slope for dose, by clinic. Then print `confint()` for the dose row, using `method = "Wald"`.
+Complete the two blanks below to fit the random-intercept plus random-slope model in `fit_rs` and store every depot's combined intercept and slope in `depot_coefs` using `coef()`.
 
 ```r
-# trial already holds the 300 patients from this lesson.
-# Fit relief ~ dose with dose as a fixed effect, plus a random
-# intercept AND a random slope for dose, by clinic.
-# Then print confint() for the dose row using method = "Wald".
-# Two lines. Press Check when you have them.
+# Fit the random-slope model and extract depot-level lines
+library(nlme)
+set.seed(220)
+depots <- LETTERS[1:18]
+u0 <- rnorm(18, 0, 7); u1 <- rnorm(18, 0, 1.8)
+depot <- factor(rep(depots, each = 12), levels = depots)
+train_hrs <- rep(seq(0, 5.5, by = 0.5), times = 18)
+idx <- as.integer(depot)
+boxes_hr <- round(54 + u0[idx] + (3.6 + u1[idx]) * train_hrs + rnorm(216, 0, 2.1), 1)
+df <- data.frame(depot = depot, train_hrs = train_hrs, boxes_hr = boxes_hr)
+
+fit_rs <- lme(boxes_hr ~ train_hrs, random = ____, data = df)
+depot_coefs <- ____(fit_rs)
+round(head(depot_coefs, 4), 2)
 ```
-::check {"regex": "lmer\\s*[(][\\s\\S]*[(]\\s*1\\s*\\+\\s*dose\\s*\\|\\s*clinic\\s*[)][\\s\\S]*confint\\s*[(]", "gate": true, "difficulty": "intermediate", "ok": "Right: 1.28 to 2.11. That is the same wide interval fit_slope gave two steps back, because this is the same honestly-specified model, just fit by you this time.", "no": "Write a lmer() call shaped like fit_slope: relief ~ dose + (1 + dose | clinic), data = trial. Then call confint() on it for the dose row with method = \"Wald\"."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_rs[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_rs[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*depot_coefs[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*depot_coefs[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*depot_coefs[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bfit_rs\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_rs[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_rs[ \\t]*(?:<-|=)[ \\t]*(?:(?:nlme::)?lme[ \\t]*[(][ \\t]*(?:(?:fixed[ \\t]*=[ \\t]*)?boxes_hr[ \\t]*~[ \\t]*train_hrs[ \\t]*,[ \\t]*(?:random[ \\t]*=[ \\t]*~[ \\t]*(?:1[ \\t]*\\+[ \\t]*)?train_hrs[ \\t]*\\|[ \\t]*depot[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?df|(?:data[ \\t]*=[ \\t]*)?df[ \\t]*,[ \\t]*random[ \\t]*=[ \\t]*~[ \\t]*(?:1[ \\t]*\\+[ \\t]*)?train_hrs[ \\t]*\\|[ \\t]*depot))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*depot_coefs[ \\t]*(?:<-|=)[ \\t]*(?:(?:stats::|nlme::)?coef[ \\t]*[(][ \\t]*fit_rs[ \\t]*[)]|[(][ \\t]*(?:(?:stats::|nlme::)?coef[ \\t]*[(][ \\t]*fit_rs[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Clean fit. Look at the first four depots: B climbs at 6.60 boxes/hr per hour while C and D barely move (0.78 and 0.46).", "no":"Use random = ~ 1 + train_hrs | depot inside lme(), and extract each depot's total intercept and slope with coef(fit_rs)."}
+::hint Replace the first blank with a random-effects formula containing both the intercept and train_hrs grouped by depot.
+::hint Use coef(fit_rs) rather than ranef(fit_rs) or fixef(fit_rs) to get the combined lines for every depot.
 ::solution
 ```r
-# Fit the same random-slope model yourself, then read its dose interval
-fit_tryit <- lmer(relief ~ dose + (1 + dose | clinic), data = trial)
-round(confint(fit_tryit, parm = "dose", method = "Wald"), 2)
-#>      2.5 % 97.5 %
-#> dose  1.28   2.11
+# Fit the random-slope model and extract depot-level lines
+library(nlme)
+set.seed(220)
+depots <- LETTERS[1:18]
+u0 <- rnorm(18, 0, 7); u1 <- rnorm(18, 0, 1.8)
+depot <- factor(rep(depots, each = 12), levels = depots)
+train_hrs <- rep(seq(0, 5.5, by = 0.5), times = 18)
+idx <- as.integer(depot)
+boxes_hr <- round(54 + u0[idx] + (3.6 + u1[idx]) * train_hrs + rnorm(216, 0, 2.1), 1)
+df <- data.frame(depot = depot, train_hrs = train_hrs, boxes_hr = boxes_hr)
+
+fit_rs <- lme(boxes_hr ~ train_hrs, random = ~ 1 + train_hrs | depot, data = df)
+depot_coefs <- coef(fit_rs)
+round(head(depot_coefs, 4), 2)
+#>   (Intercept) train_hrs
+#> A       46.35      4.07
+#> B       59.64      6.60
+#> C       39.04      0.78
+#> D       61.17      0.46
 ```
 
-That interval is wide for a reason you can now name: it is honestly counting \(\tau_1^2\), the clinic-to-clinic disagreement in slope, as part of the uncertainty around the dose effect. The narrower interval from `fit_fixed`, 1.44 to 1.88, got that way by assuming that disagreement does not exist.
+=== step === widget
+## All 18 Depot Slopes Across the Network
+
+Each bar below plots one depot's estimated slope from `coef(fit_rs)`, ordered alphabetically from Depot A to Depot R. Click `histogram` to inspect how widely those 18 slopes scatter around the network average of `3.41`, or press Run to generate the ggplot2 version live in interactive R.
+
+::widget chart-plotter {"data":[{"x":"A","y":4.07},{"x":"B","y":6.60},{"x":"C","y":0.78},{"x":"D","y":0.46},{"x":"E","y":2.13},{"x":"F","y":4.85},{"x":"G","y":3.70},{"x":"H","y":4.97},{"x":"I","y":5.99},{"x":"J","y":4.19},{"x":"K","y":3.44},{"x":"L","y":0.46},{"x":"M","y":3.88},{"x":"N","y":0.77},{"x":"O","y":4.82},{"x":"P","y":0.53},{"x":"Q","y":2.52},{"x":"R","y":7.25}],"geoms":["bar","histogram"],"x":"depot","y":"slope","code":{"bar":"ggplot(df, aes(depot, slope)) +\n  geom_col(fill = \"#1f7a55\") +\n  geom_hline(yintercept = 3.41, linetype = \"dashed\") +\n  labs(x = \"Depot\", y = \"Boxes/hr gained per coaching hour\")","histogram":"ggplot(df, aes(slope)) +\n  geom_histogram(bins = 8, fill = \"#1f7a55\", color = \"white\") +\n  geom_vline(xintercept = 3.41, linetype = \"dashed\") +\n  labs(x = \"Depot slope (boxes/hr per hour)\", y = \"Number of depots\")"}}
+
+Five depots (C, D, L, N, and P) gain less than `0.8` boxes/hr per coaching hour, while three depots (B, I, and R) climb past `5.9` boxes/hr per coaching hour. Reporting only the average of `3.41` hides nearly a 16-fold gap from `0.46` (Depots D and L) up to `7.25` (Depot R).
+
+=== step === concept
+## Variance Summaries with `VarCorr()`
+
+Rather than scanning all 18 depots by eye, call `VarCorr(fit_rs)` to summarize how widely depot intercepts and slopes vary across the network.
+
+```r
+# Summarize the random-effect standard deviations, correlation, and residual SD
+library(nlme)
+set.seed(220)
+depots <- LETTERS[1:18]
+u0 <- rnorm(18, 0, 7); u1 <- rnorm(18, 0, 1.8)
+depot <- factor(rep(depots, each = 12), levels = depots)
+train_hrs <- rep(seq(0, 5.5, by = 0.5), times = 18)
+idx <- as.integer(depot)
+boxes_hr <- round(54 + u0[idx] + (3.6 + u1[idx]) * train_hrs + rnorm(216, 0, 2.1), 1)
+df <- data.frame(depot = depot, train_hrs = train_hrs, boxes_hr = boxes_hr)
+
+fit_rs <- lme(boxes_hr ~ train_hrs, random = ~ 1 + train_hrs | depot, data = df)
+VarCorr(fit_rs)
+#> depot = pdLogChol(1 + train_hrs) 
+#>             Variance  StdDev   Corr  
+#> (Intercept) 73.753287 8.587973 (Intr)
+#> train_hrs    4.902844 2.214237 -0.296
+#> Residual     3.852976 1.962900       
+```
+
+You can ignore the `pdLogChol(1 + train_hrs)` header label in `VarCorr()`. Read the `StdDev` column in the original units of the data:
+
+- `(Intercept)` SD = `8.59` boxes/hr: typical spread in starting baselines around `52.22`.
+- `train_hrs` SD = `2.21` boxes/hr per coaching hour: typical spread in depot slopes around `3.41`. That is huge relative to the average slope!
+- `Corr` = `-0.296` (where `(Intr)` stands for `(Intercept)`): in this sample, depots with higher starting baselines tend to have slightly flatter coaching slopes.
+- `Residual` SD = `1.96` boxes/hr: leftover worker-to-worker scatter around each depot's own tilted line (down from `4.36` in `fit_ri`).
+
+=== step === concept
+## Uncertainty on Every Piece with `intervals()`
+
+Point estimates of standard deviations and correlations can look sharper than they really are when you only have 18 groups. Call `intervals(fit_rs)` to get approximate 95% confidence intervals for the fixed effects, the random-effect standard deviations and correlation, and the residual standard error (labeled `Within-group standard error` below, matching the `Residual` SD from `VarCorr()`).
+
+```r
+# Compute approximate 95% confidence intervals for fixed and random parameters
+library(nlme)
+set.seed(220)
+depots <- LETTERS[1:18]
+u0 <- rnorm(18, 0, 7); u1 <- rnorm(18, 0, 1.8)
+depot <- factor(rep(depots, each = 12), levels = depots)
+train_hrs <- rep(seq(0, 5.5, by = 0.5), times = 18)
+idx <- as.integer(depot)
+boxes_hr <- round(54 + u0[idx] + (3.6 + u1[idx]) * train_hrs + rnorm(216, 0, 2.1), 1)
+df <- data.frame(depot = depot, train_hrs = train_hrs, boxes_hr = boxes_hr)
+
+fit_rs <- lme(boxes_hr ~ train_hrs, random = ~ 1 + train_hrs | depot, data = df)
+intervals(fit_rs)
+#> Approximate 95% confidence intervals
+#> 
+#>  Fixed effects:
+#>                 lower      est.     upper
+#> (Intercept) 48.199915 52.222436 56.244957
+#> train_hrs    2.370553  3.411033  4.451514
+#> 
+#>  Random Effects:
+#>   Level: depot 
+#>                                 lower       est.     upper
+#> sd((Intercept))             6.1045789  8.5879734 12.081634
+#> sd(train_hrs)               1.5705032  2.2142368  3.121830
+#> cor((Intercept),train_hrs) -0.6575051 -0.2964611  0.175306
+#> 
+#>  Within-group standard error:
+#>    lower     est.    upper 
+#> 1.770250 1.962900 2.176515 
+```
+
+Notice three crucial takeaways here:
+
+- `sd(train_hrs)` runs from `1.57` to `3.12` (well above zero), so real slope variation is firmly supported.
+- `cor((Intercept),train_hrs)` spans `-0.66` to `0.18`, which crosses zero, so you should not claim that faster-starting depots are guaranteed to gain less.
+- `[2.37, 4.45]` is the 95% CI for the **average** depot slope, not a range containing every individual depot.
+
+=== step === quiz
+## Quick Check: Interpret `VarCorr()` and `intervals()`
+
+Which statements are supported by the `VarCorr(fit_rs)` and `intervals(fit_rs)` output you just saw? Select all that apply.
+
+::multi-select {"correct":[1,2], "gate":true, "ok":"Great reading. Both the slope SD interval [1.57, 3.12] and the residual SD drop from 4.36 to 1.96 are directly backed by the output, while the correlation CI crosses 0 and [2.37, 4.45] covers only the average slope.", "no":"Check the confidence interval for cor((Intercept),train_hrs), and keep the uncertainty of the average slope separate from the spread of individual depot slopes."}
+- Depot coaching slopes vary substantially around 3.41 (slope SD = 2.21, 95% CI [1.57, 3.12]).
+- Allowing random slopes reduced the leftover worker-level residual SD from 4.36 to 1.96.
+- The 95% CI [-0.66, 0.18] for cor((Intercept),train_hrs) proves higher-baseline depots always have flatter coaching slopes.
+- Every single depot gains between 2.37 and 4.45 boxes/hr per coaching hour.
+::hint Look closely at whether the 95% CI for cor((Intercept),train_hrs) stays completely below zero.
+::hint Remember Depot D (0.46) and Depot R (7.25): both fall well outside [2.37, 4.45].
+
+=== step === concept
+## Test Whether Random Slopes Improve the Model
+
+Now run a formal likelihood-ratio comparison between the two nested models (meaning one model is a simpler special case of the other) using `anova(fit_ri, fit_rs)`.
+
+```r
+# Compare the random-intercept model against the random-slope model
+library(nlme)
+set.seed(220)
+depots <- LETTERS[1:18]
+u0 <- rnorm(18, 0, 7); u1 <- rnorm(18, 0, 1.8)
+depot <- factor(rep(depots, each = 12), levels = depots)
+train_hrs <- rep(seq(0, 5.5, by = 0.5), times = 18)
+idx <- as.integer(depot)
+boxes_hr <- round(54 + u0[idx] + (3.6 + u1[idx]) * train_hrs + rnorm(216, 0, 2.1), 1)
+df <- data.frame(depot = depot, train_hrs = train_hrs, boxes_hr = boxes_hr)
+
+fit_ri <- lme(boxes_hr ~ train_hrs, random = ~ 1 | depot, data = df)
+fit_rs <- lme(boxes_hr ~ train_hrs, random = ~ 1 + train_hrs | depot, data = df)
+anova(fit_ri, fit_rs)
+#>        Model df      AIC      BIC    logLik   Test  L.Ratio p-value
+#> fit_ri     1  4 1323.747 1337.211 -657.8735                        
+#> fit_rs     2  6 1076.079 1096.274 -532.0393 1 vs 2 251.6683  <.0001
+```
+
+`logLik` is a fit score measuring how well the model matches the data, where higher (less negative) is better. Moving from `fit_ri` to `fit_rs` improves `logLik` by `-532.04 - (-657.87) = 125.83`, and the test statistic `L.Ratio` is twice that gain by definition (`251.67` using unrounded values).
+
+Here `df` counts estimated model parameters, separate from the dataset `df` and t-test `DF = 197`. The simpler model `fit_ri` uses `4` parameters (2 fixed effects, intercept variance, and residual variance), and `fit_rs` adds 2 more to reach `6` (slope variance and the intercept-slope correlation).
+
+`AIC` rewards better fit while penalizing extra parameters, so lower is better (`BIC` is a stricter cousin of `AIC` that you can skip here).
+
+Because `AIC` drops by nearly 248 points (`1323.7` to `1076.1`) and `p < .0001`, coaching gains genuinely vary across depots, so keep `fit_rs`.
+
+=== step === concept
+## When to Use REML vs. ML
+
+Both `lme()` calls in the previous step used the default **REML** (*Restricted Maximum Likelihood*) method. It estimates the random-effect and residual spreads after setting aside the fixed effects.
+
+`anova(fit_ri, fit_rs)` is valid under default REML here because both models share the exact same fixed-effect formula (`boxes_hr ~ train_hrs`).
+
+| What changed between models | Method to use | Why |
+| --- | --- | --- |
+| Random effects only (same fixed effects) | Default `REML` | Both models set aside the same fixed effects |
+| Fixed effects differ (for example, adding `depot_age`) | `method = "ML"` | Keeps both fit scores on the same scale |
+
+If you ever compare models with *different* fixed effects, such as `boxes_hr ~ train_hrs` versus `boxes_hr ~ train_hrs + depot_age`, REML removes different fixed effects from each model so their scores no longer measure the same remainder. Refitting both with `method = "ML"` (*Maximum Likelihood*) puts both models back on the same scale before calling `anova()`.
+
+=== step === tryit
+## Hands-On: Compare Both Models with `anova()`
+
+Complete the three blanks below to fit `fit_ri` (random intercept only), fit `fit_rs` (random intercept plus random slope), and store their likelihood-ratio comparison in `cmp`.
+
+```r
+# Fit both nested models and compare them with anova()
+library(nlme)
+set.seed(220)
+depots <- LETTERS[1:18]
+u0 <- rnorm(18, 0, 7); u1 <- rnorm(18, 0, 1.8)
+depot <- factor(rep(depots, each = 12), levels = depots)
+train_hrs <- rep(seq(0, 5.5, by = 0.5), times = 18)
+idx <- as.integer(depot)
+boxes_hr <- round(54 + u0[idx] + (3.6 + u1[idx]) * train_hrs + rnorm(216, 0, 2.1), 1)
+df <- data.frame(depot = depot, train_hrs = train_hrs, boxes_hr = boxes_hr)
+
+fit_ri <- lme(boxes_hr ~ train_hrs, random = ____, data = df)
+fit_rs <- lme(boxes_hr ~ train_hrs, random = ____, data = df)
+cmp <- ____(fit_ri, fit_rs)
+print(cmp)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_ri[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_ri[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_rs[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_rs[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*cmp[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*cmp[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*cmp[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bfit_ri\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_ri[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*cmp[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bfit_rs\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_rs[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_ri[ \\t]*(?:<-|=)[ \\t]*(?:(?:nlme::)?lme[ \\t]*[(][ \\t]*(?:(?:fixed[ \\t]*=[ \\t]*)?boxes_hr[ \\t]*~[ \\t]*train_hrs[ \\t]*,[ \\t]*(?:random[ \\t]*=[ \\t]*~[ \\t]*1[ \\t]*\\|[ \\t]*depot[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?df|(?:data[ \\t]*=[ \\t]*)?df[ \\t]*,[ \\t]*random[ \\t]*=[ \\t]*~[ \\t]*1[ \\t]*\\|[ \\t]*depot))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_rs[ \\t]*(?:<-|=)[ \\t]*(?:(?:nlme::)?lme[ \\t]*[(][ \\t]*(?:(?:fixed[ \\t]*=[ \\t]*)?boxes_hr[ \\t]*~[ \\t]*train_hrs[ \\t]*,[ \\t]*(?:random[ \\t]*=[ \\t]*~[ \\t]*(?:1[ \\t]*\\+[ \\t]*)?train_hrs[ \\t]*\\|[ \\t]*depot[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?df|(?:data[ \\t]*=[ \\t]*)?df[ \\t]*,[ \\t]*random[ \\t]*=[ \\t]*~[ \\t]*(?:1[ \\t]*\\+[ \\t]*)?train_hrs[ \\t]*\\|[ \\t]*depot))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*cmp[ \\t]*(?:<-|=)[ \\t]*(?:(?:stats::)?anova[ \\t]*[(][ \\t]*(?:fit_ri[ \\t]*,[ \\t]*fit_rs|fit_rs[ \\t]*,[ \\t]*fit_ri)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. AIC drops from 1323.7 to 1076.1 with L.Ratio = 251.67 (p below .0001), confirming strong depot-to-depot slope variation.", "no":"Fit fit_ri with random = ~ 1 | depot, fit_rs with random = ~ 1 + train_hrs | depot, and pass both models to anova(fit_ri, fit_rs)."}
+::hint The first model allows only intercepts (1) to vary by depot; the second adds train_hrs.
+::hint Pass both fitted model objects to anova() to get the likelihood-ratio test table.
+::solution
+```r
+# Fit both nested models and compare them with anova()
+library(nlme)
+set.seed(220)
+depots <- LETTERS[1:18]
+u0 <- rnorm(18, 0, 7); u1 <- rnorm(18, 0, 1.8)
+depot <- factor(rep(depots, each = 12), levels = depots)
+train_hrs <- rep(seq(0, 5.5, by = 0.5), times = 18)
+idx <- as.integer(depot)
+boxes_hr <- round(54 + u0[idx] + (3.6 + u1[idx]) * train_hrs + rnorm(216, 0, 2.1), 1)
+df <- data.frame(depot = depot, train_hrs = train_hrs, boxes_hr = boxes_hr)
+
+fit_ri <- lme(boxes_hr ~ train_hrs, random = ~ 1 | depot, data = df)
+fit_rs <- lme(boxes_hr ~ train_hrs, random = ~ 1 + train_hrs | depot, data = df)
+cmp <- anova(fit_ri, fit_rs)
+print(cmp)
+#>        Model df      AIC      BIC    logLik   Test  L.Ratio p-value
+#> fit_ri     1  4 1323.747 1337.211 -657.8735                        
+#> fit_rs     2  6 1076.079 1096.274 -532.0393 1 vs 2 251.6683  <.0001
+```
+
+=== step === concept
+## Recognizing the Same Model in `lme4`
+
+Many R papers and tutorials fit these exact same two models with `lmer()` from the `lme4` package instead of `lme()` from `nlme`. Rather than running `lme4` in the browser, read the two lines below to see how the syntax maps directly.
+
+```r-static
+# Illustrative lme4::lmer() equivalent (shown for reading, not run in the page)
+library(lme4)
+fit_ri_lme4 <- lmer(boxes_hr ~ train_hrs + (1 | depot), data = df)
+fit_rs_lme4 <- lmer(boxes_hr ~ train_hrs + (1 + train_hrs | depot), data = df)
+```
+
+| Model | `nlme::lme()` | `lme4::lmer()` |
+| --- | --- | --- |
+| Random intercept only | <code>random = ~ 1 &#124; depot</code> | <code>... + (1 &#124; depot)</code> |
+| Random intercept + slope | <code>random = ~ 1 + train_hrs &#124; depot</code> | <code>... + (1 + train_hrs &#124; depot)</code> |
+
+The random-effects syntax around the bar stays identical (`1 | group` vs `1 + x | group`). Only the placement changes: `nlme::lme()` puts it in a separate `random =` argument, while `lme4::lmer()` wraps it in parentheses inside the main formula. Helper functions such as `fixef()`, `ranef()`, `coef()`, `VarCorr()`, and `anova()` keep the same names across both packages.
+
+=== step === quiz
+## Quick Check: Order the Modeling Workflow
+
+Put these four analysis actions in the natural order for checking whether coaching slopes vary across depots and reporting honest uncertainty.
+
+::reorder {"gate":true, "prompt":"Drag the four actions into order from first to last.", "ok":"Clean workflow. Start with the simpler random-intercept baseline, relax it with random slopes, compare nested models, and then inspect and report the slope spread and widened fixed-effect CI.", "no":"Fit both candidate models first, then run the formal model comparison, and finish by summarizing variances and intervals from the chosen model."}
+- Fit fit_ri with random = ~ 1 | depot so baselines vary while slopes stay shared.
+- Fit fit_rs with random = ~ 1 + train_hrs | depot so both baselines and slopes vary.
+- Compare the two nested models with anova(fit_ri, fit_rs) under REML because the fixed effects match.
+- Inspect VarCorr(fit_rs) and intervals(fit_rs) to report the slope SD and the widened CI for the average slope.
+::hint You need both fitted model objects before you can call anova().
+::hint Read the variance summary and final confidence intervals after checking whether random slopes are supported.
 
 === step === concept
 ## References
+::prose-only the sources are text, not a visual
 
-::prose-only a list of citations, bibliography carries no teaching objective
-
-- [Fitting Linear Mixed-Effects Models Using lme4](https://doi.org/10.18637/jss.v067.i01). Bates, Machler, Bolker and Walker (2015), Journal of Statistical Software 67(1). The paper behind the `lme4` package used throughout this lesson.
-- [Random effects structure for confirmatory hypothesis testing: Keep it maximal](https://doi.org/10.1016/j.jml.2012.11.001). Barr, Levy, Scheepers and Tily (2013), Journal of Memory and Language 68(3).
-- [Data Analysis Using Regression and Multilevel/Hierarchical Models](https://doi.org/10.1017/CBO9780511790942). Gelman and Hill (2007), Cambridge University Press.
+- [nlme package on CRAN](https://cran.r-project.org/web/packages/nlme/index.html): official documentation for `lme()`, `VarCorr()`, `intervals()`, and REML/ML estimation in R.
+- [Bates et al. (2015), Fitting Linear Mixed-Effects Models Using lme4, Journal of Statistical Software](https://www.jstatsoft.org/article/view/v067i01): foundational overview of `(1 | group)` and `(1 + x | group)` formula syntax and partial pooling.
+- [Ben Bolker, GLMM FAQ](https://bbolker.github.io/mixedmodels-misc/glmmFAQ.html): practical guidance on comparing random-effects structures, REML versus ML, and interpreting random-slope correlations.
+- [lme4 package on CRAN](https://cran.r-project.org/web/packages/lme4/index.html): reference manual for `lmer()` and its helper extractors.
 
 === step === complete
-## What writing the model down bought you
+## What You Can Do Now
 
-Clinics differ in where they start, and the model can say by how much. The true intercept variance, \(\tau_0^2\), is 16. Once dose was properly in the model, `lmer()`'s own fit landed at 8.82, in the right range, instead of the inflated 51.75 that the dose-free intercept-only model produced.
+You can now tell a parallel random-intercept model apart from a varying random-slope model, fit and compare both with `nlme::lme()`, and explain why leaving out random slopes shrinks the fixed-slope SE. You can also unpack `fixef()`, `ranef()`, `coef()`, `VarCorr()`, and `intervals()`, and read the equivalent `lme4::lmer()` syntax.
 
-Clinics differ in how fast they respond to dose too, and that difference has a name and a number now. The true slope variance, \(\tau_1^2\), is 1.44. `lmer()`'s fit put it at 1.06, the row that simply did not exist before dose was allowed to vary by clinic.
+For the 18 packing depots, the average gain of `+3.41` boxes/hr per coaching hour (95% CI `[2.37, 4.45]`) hides slopes running from `0.46` to `7.25`. Leadership should investigate why coaching stalls at low-slope depots before rolling it out everywhere.
 
-And because the random-slope model honestly counts that disagreement, the dose effect's 95% interval widened from a range of 1.44 to 1.88 points to a range of 1.28 to 2.11 points. That is a less flattering answer than the fixed-slope model gave, but it is the true one.
-
-The next lesson keeps the same idea, a random intercept and a random slope, but moves from thirty clinics to one person measured repeatedly over time, where each subject gets their own trajectory instead of each clinic getting its own line.
+Next up in the course, Modeling Change Within a Person applies these same random intercepts and slopes to repeated measurements tracked over time.

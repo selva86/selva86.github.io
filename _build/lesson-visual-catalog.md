@@ -270,3 +270,11 @@ Widget configs for researcher sections 2 and 3:
 | Interval coverage and calibration | `ci-coverage`, `chart-plotter` | yes, both |
 | Standard errors you can trust | `cluster-icc-sim`, `robust-weights` | `robust-weights` is hardcoded, pass `{}` |
 | Communicating uncertainty | `report-four-ways`, `styled-table` | yes, both |
+
+## Known Widget Quirks & Quarantine Notes (Read Before Choosing)
+
+Inspect the target widget's source in `www/lesson-widgets/` before putting `::widget` into a lesson. Known traps already verified on disk:
+
+- **`ppc-overlay` (quarantined for Bayesian PPC lessons):** Its JS computes a plug-in fixed-parameter p-value (`p = 0.216`) that disagrees with its own emitted R code (`p = 0.149`), and its `"observed = 15"` label collides with the vertical red reference line. Do not use `ppc-overlay`; use `chart-plotter` with the lesson's exact data alongside a bespoke conceptual SVG diagram instead.
+- **`chart-plotter`:** Pass `"geoms": ["histogram"]` (or `["bar", "line"]`), NOT `"type"` (`type` is ignored). In `"histogram"` mode with non-numeric `x`, the SVG preview falls back to binning `y`, so pass an explicit `"code": {"histogram": "..."}` override or numeric `x` so emitted R stays valid. In `"line"` mode with numeric `x`, the SVG preview omits x-axis ticks (defaulting to `"bar"` first shows all numeric x ticks cleanly).
+- **`count-dist`, `leverage-point`, `regression-intervals`, `robust-weights`:** Hardcoded built-in datasets — they ignore custom `cfg` keys. Only use when the built-in demonstration fits the lesson directly, and pass `{}`.
