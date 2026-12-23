@@ -40,6 +40,13 @@ export const onRequestPost: PagesFunction<Env & AlertEnv, string, RequestData> =
 
   const now = Math.floor(Date.now() / 1000);
   const country = context.request.headers.get("CF-IPCountry") || "";
+  /* Double opt-in, anonymous submissions only (2026-12-23). Supabase has
+     already proved a signed-in reader owns this address, through a magic link
+     or an OAuth provider, so a second confirmation would protect nothing and
+     delay the owner's notification on the warmest leads on the site. A
+     signed-out reader typed a string into a box that accepts any string, on a
+     domain that also carries magic links and receipts. */
+  const confirmedAt = u ? now : null;
   const DB = context.env.DB;
 
   const existing = await DB.prepare("SELECT * FROM price_alerts WHERE email = ?1").bind(email).first<AlertRow>();
@@ -53,27 +60,33 @@ export const onRequestPost: PagesFunction<Env & AlertEnv, string, RequestData> =
   }
   if (existing) {
     // A closed / expired / unsubscribed row asked again: reopen it fresh.
+    /* confirmed_at is recomputed from THIS request rather than carried over.
+       The reopen path fires on a row that was closed, unsubscribed or bought,
+       and an anonymous caller can reach it with any address, so carrying an
+       old confirmation forward would let a third party put an unsubscribed
+       person back on the list without them ever clicking anything. Signed in
+       it is stamped, because the address belongs to the session. */
     await DB.prepare(
       `UPDATE price_alerts SET user_id = COALESCE(?1, user_id), surface = ?2, country = ?3, created_at = ?4,
-         reason = ?5,
+         reason = ?5, confirmed_at = ?6,
          intent = NULL, intent_at = NULL, offer_due_at = NULL, offer_sent_at = NULL, offer_code = NULL,
          offer_expires_at = NULL, reminder_sent_at = NULL, last30_sent_at = NULL, closed_sent_at = NULL,
          purchased_at = NULL, unsubscribed_at = NULL
-       WHERE id = ?6`,
-    ).bind(u?.id ?? null, surface, country, now, reason, existing.id).run();
+       WHERE id = ?7`,
+    ).bind(u?.id ?? null, surface, country, now, reason, confirmedAt, existing.id).run();
     row = { ...existing, user_id: u?.id ?? existing.user_id, surface, country, created_at: now,
-      reason,
+      reason, confirmed_at: confirmedAt,
       intent: null, intent_at: null, offer_due_at: null, offer_sent_at: null, offer_code: null, offer_expires_at: null,
       reminder_sent_at: null, last30_sent_at: null, closed_sent_at: null, purchased_at: null, unsubscribed_at: null };
   } else {
     const ins = await DB.prepare(
-      "INSERT INTO price_alerts (user_id, email, surface, country, created_at, reason) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-    ).bind(u?.id ?? null, email, surface, country, now, reason).run();
+      "INSERT INTO price_alerts (user_id, email, surface, country, created_at, reason, confirmed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+    ).bind(u?.id ?? null, email, surface, country, now, reason, confirmedAt).run();
     const id = Number(ins.meta?.last_row_id ?? 0);
     /* reason belongs here as much as in the INSERT: this object, not the
        database row, is what sendAlertConfirmation reads to pick the template. */
     row = { id, user_id: u?.id ?? null, email, surface, country, created_at: now,
-      reason,
+      reason, confirmed_at: confirmedAt,
       intent: null, intent_at: null, offer_due_at: null, offer_sent_at: null, offer_code: null, offer_expires_at: null,
       reminder_sent_at: null, last30_sent_at: null, closed_sent_at: null, purchased_at: null, unsubscribed_at: null };
   }
@@ -95,22 +108,31 @@ export const onRequestPost: PagesFunction<Env & AlertEnv, string, RequestData> =
   } catch { /* best effort */ }
 
   const sent = await sendAlertConfirmation(context.env, row);
-  // The owner hears about every raised hand: this is the purest purchase
-  // intent on the site. Best effort, never blocks the response.
-  try {
-    context.waitUntil(notifyAdminEvent(context.env, {
-      subject: `Discount alert requested: ${email}`,
-      headline: "Someone asked to be told about a discount",
-      rows: [
-        ["Email", email],
-        ["Account", u ? `signed in (${u.display_name || u.id})` : "anonymous"],
-        ["Surface", surface],
-        ["Country", country || "unknown"],
-        ["Confirmation", sent ? "sent" : "not sent (dev mode / allowlist)"],
-        ["Next", "their answer to when-do-you-want-to-start sets the offer timing"],
-      ],
-      replyTo: email,
-    }));
-  } catch { /* best effort */ }
-  return json({ ok: true, sent, already: false });
+  /* The owner hears about every raised hand, but only once the address is
+     real. An unconfirmed anonymous row is a string somebody typed, and
+     notifying on it would mean the notification stops meaning "a person wants
+     this" the first time the box is used for anything else. The confirm
+     handler in /api/email/intent sends it instead, the moment they click.
+     Best effort, never blocks the response. */
+  if (confirmedAt) {
+    try {
+      context.waitUntil(notifyAdminEvent(context.env, {
+        subject: `Discount alert requested: ${email}`,
+        headline: "Someone asked to be told about a discount",
+        rows: [
+          ["Email", email],
+          ["Account", u ? `signed in (${u.display_name || u.id})` : "anonymous"],
+          ["Surface", surface],
+          ["Country", country || "unknown"],
+          ["Confirmation", sent ? "sent" : "not sent (dev mode / allowlist)"],
+          ["Next", "the code goes out 72 hours from now, unless they buy first"],
+        ],
+        replyTo: email,
+      }));
+    } catch { /* best effort */ }
+  }
+  /* pending tells the caller the row exists but is doing nothing yet, which is
+     what the UI needs in order to say "check your inbox" rather than
+     "you are on the list". */
+  return json({ ok: true, sent, already: false, pending: !confirmedAt });
 };

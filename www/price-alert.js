@@ -5,7 +5,9 @@
 // [data-palert-email] + [data-palert-send], and a hidden [data-palert-done].
 // Signed-in visitors: one click posts to /api/price-alert and the container
 // says the email is on its way. Signed-out: the click reveals the one-field
-// form. Never a modal, never competing with the buy button.
+// form, and since 2026-12-23 the response comes back pending, because an
+// anonymous address is not on the list until the link in alert-verify is
+// clicked. Never a modal, never competing with the buy button.
 (function () {
   'use strict';
   function readToken() {
@@ -77,7 +79,13 @@
             ? 'Check your inbox. The lesson is on its way, and it is the only email you will get.'
             : 'Noted. I will send that lesson over, and nothing after it.';
         } else if (res && res.already) done.textContent = 'You are already on the list. You will hear from me the moment there is a discount.';
-        else if (res && res.sent) done.textContent = 'Sent. There is one question in it, which tells me when to send the code.';
+        /* pending means the address has not been verified yet, which only
+           happens for a signed-out reader. Saying "noted" there would be a
+           lie: the row does nothing at all until the link is clicked, so a
+           reader told they are on the list would wait for a code that is
+           never coming. */
+        else if (res && res.pending) done.textContent = 'Check your inbox. There is one link in there, and nothing happens until you click it.';
+        else if (res && res.sent) done.textContent = 'Done. You will hear from me the moment there is a discount.';
         else done.textContent = 'Noted. You will hear from me the moment there is a discount.';
       }
       ga('price_alert_optin', { surface: surface, sent: !!(res && res.sent) });
