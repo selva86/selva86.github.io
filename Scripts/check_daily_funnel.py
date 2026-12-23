@@ -117,6 +117,45 @@ for k, v in lifecyc.items():
 if re.search(r'-> \{', lifecyc['daily-objection-check']['body']):
     bad("daily-objection-check must carry no links at all")
 
+# ---- guardrail lint, read off brain.ts source ----------------------------
+# These three defects were all silent and all found by review rather than by a
+# test, so they are pinned here. Each one shipped nothing, but each would have
+# been invisible in production.
+brain = open(os.path.join(ROOT, 'functions/_lib/brain.ts'), encoding='utf-8').read()
+
+def _set_members(name):
+    m = re.search('const ' + name + ' = new Set' + re.escape('([') + '(.*?)' + re.escape('])') + ';', brain, re.S)
+    return set(re.findall(r'"([a-z0-9-]+)"', m.group(1))) if m else set()
+
+cooldown = _set_members('COOLDOWN_KEYS')
+conversion = _set_members('CONVERSION_KEYS')
+if not cooldown or not conversion:
+    bad("could not parse the guardrail sets out of brain.ts")
+# 1. The pass arc must never be rate-limited: pass-30's band is ONE day, so a
+#    5-day cooldown deletes it outright.
+for k in ('pass-23', 'pass-27', 'pass-30', 'pass-31'):
+    if k in cooldown:
+        bad(f"{k} is in COOLDOWN_KEYS; the pass arc has a one-day band and the "
+            f"cooldown would stop it sending at all")
+    if k not in conversion:
+        warn(f"{k} is not in CONVERSION_KEYS, so it would still reach a new Pro member")
+# 2. A trigger that may repeat must write a DATED key, or the ledger dedupe
+#    turns its cooldown into once-ever.
+for key in re.findall('lastWithPrefix' + re.escape('("') + '([a-z0-9-]+)' + re.escape('")'), brain):
+    if ('key: `' + key + ':$' + '{') not in brain:
+        bad(f"{key} reads a cooldown by prefix but does not write a dated key")
+# 3. ...and a trigger that writes a dated key must read by prefix, or it has no
+#    per-trigger limit at all.
+for key in re.findall('key: `([a-z0-9-]+):' + re.escape('${Math.floor(now / 86400)}') + '`', brain):
+    if f'lastWithPrefix("{key}")' not in brain:
+        bad(f"{key} writes a dated key but never reads its own cooldown")
+# 4. ONE definition of finished. The middleware and the brain must call the same
+#    function, or an email can promise what a page then strips.
+if 'checksNeeded(s)' not in brain:
+    bad("brain.ts does not use checksNeeded(); completion could diverge from the page gate")
+if 'Math.ceil(want * COMPLETE_RATIO)' in brain:
+    bad("brain.ts still computes its own completion threshold")
+
 print("daily funnel data gate")
 print(f"  registry   {len(sends)} sends, {n_lessons} lessons, {n_public} treats")
 print(f"  copy       {len([k for k in copy if k != '_meta'])} bodies")

@@ -243,6 +243,32 @@ t('account comes from Akshay', tpl.senderFor('account').from.email === tpl.SENDE
      !p3 || !cad.SENDS.some((s) => s.slug === p3.slug));
 }
 
+// ---- ONE definition of finished ------------------------------------------
+// complete_ratio decides how much of a lesson counts as done. Two places ask:
+// the middleware, for whether a page stays unlocked forever, and the brain, for
+// whether an email may call a lesson finished. They MUST agree, or an email
+// promises what the page then strips.
+t('complete_ratio is the owner-set 0.8', Math.abs(cad.COMPLETE_RATIO - 0.8) < 1e-9);
+t('dailyflagship and dailycadence read the same ratio', flg.COMPLETE_RATIO === cad.COMPLETE_RATIO);
+t('checksNeeded is exported for the brain to share', typeof flg.checksNeeded === 'function');
+{
+  // Every gated lesson needs at least one check and never more than it has.
+  const manifest = require(path.join(REPO, 'functions/_data/exercise-manifest.json'));
+  const hubs = manifest.hubs || manifest;
+  let lowered = 0, bad = 0;
+  for (const it of cad.SENDS) {
+    if (it.kind !== 'lesson') continue;
+    const gated = Object.keys(hubs[it.slug] || {}).length;
+    const need = flg.checksNeeded(it.slug);
+    if (need < 1 || need > gated) bad++;
+    if (need < gated) lowered++;
+  }
+  t('no lesson needs more checks than it has, or fewer than one', bad === 0);
+  t('0.8 actually relieves the long rebuilt lessons', lowered >= 15);
+  t('a slug with no gated checks needs nothing, and so can never be complete',
+    flg.checksNeeded('not-a-real-lesson') === 0);
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 for (const f of fails) console.log('  FAIL  ' + f);
 try { fs.rmSync(OUT, { recursive: true, force: true }); } catch (e) {}

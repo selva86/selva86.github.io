@@ -51,6 +51,7 @@ export interface FlagshipSend {
 interface DailyData {
   window_hours: number;
   always_open_send: number;
+  complete_ratio: number;
   taper: { from_day: number; weekday: string; per_week: number };
   sequence: FlagshipSend[];
 }
@@ -108,13 +109,33 @@ const NO_ACCESS: DailyAccess = { state: "none", closesAt: 0, send: 0 };
  * as done, which is right for a badge, but here the same shortcut would hand
  * permanent access to anyone who was ever sent the email.
  */
+/**
+ * How many of a lesson's gated checks count as "finished".
+ *
+ * ONE number decides this for the whole funnel, and it has to, because two
+ * places ask the question: this module, for whether a page stays unlocked
+ * forever, and brain.ts, for whether an email should talk about a lesson as
+ * finished. Until 2026-12-23 only brain.ts read the ratio and this file
+ * required every check, so setting the dial to 0.8 would have produced the
+ * worst possible split: an email telling a reader everything they finished
+ * stays unlocked, over a page that still stripped it.
+ */
+export const COMPLETE_RATIO = DAILY.complete_ratio;
+
+/** Gated checks a reader must pass on this lesson for it to count as done. */
+export function checksNeeded(slug: string): number {
+  const gated = Object.keys(HUBS[slug] || {}).length;
+  if (!gated) return 0;
+  return Math.max(1, Math.ceil(gated * COMPLETE_RATIO));
+}
+
 export async function lessonCompleted(
   db: D1Database,
   userId: string,
   slug: string,
 ): Promise<boolean> {
   try {
-    const need = Object.keys(HUBS[slug] || {}).length;
+    const need = checksNeeded(slug);
     if (!need) return false;
     const row = await db.prepare(
       `SELECT COUNT(DISTINCT exercise_id) AS n FROM exercise_attempts

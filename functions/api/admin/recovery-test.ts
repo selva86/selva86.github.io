@@ -8,9 +8,11 @@
 
 import type { Env, RequestData } from "../../_middleware";
 import { json, jsonError } from "../../_lib/errors";
-import { recoveryEmail, reminderEmail } from "../../_lib/cartrecovery";
+import { recoveryEmail, recoveryCodeEmail, reminderEmail } from "../../_lib/cartrecovery";
 import { sendMail } from "../../_lib/email";
-import { SALES_SENDER as RECOVERY_SENDER, SALES_REPLY_TO as RECOVERY_REPLY_TO } from "../../_lib/email-templates";
+// One sender for every non-receipt email since 2026-12-23, so the preview has
+// to use the same mailbox the real sweep now uses or it tests the wrong thing.
+import { SENDER as RECOVERY_SENDER, REPLY_TO as RECOVERY_REPLY_TO } from "../../_lib/email-templates";
 
 const DEFAULT_ADMIN = "selva86@gmail.com";
 const DEFAULT_ALLOWLIST = "selva@r-statistics.co,selva86@gmail.com";
@@ -39,23 +41,26 @@ export const onRequestGet: PagesFunction<Env & { CRON_SECRET?: string; EMAIL_TES
   if (!allow.has(to)) return jsonError(403, "not_allowlisted", "Test sends only reach the allowlist");
 
   const code = "BACK15TESTX";
-  const t1 = recoveryEmail(code);
-  // 3 hours is what a real reminder carries: the sweep sends 20-22h after
-  // touch 1 against a 24h code, so the gap is 2-4 hours.
-  const t2 = reminderEmail(code, 3);
-  const r1 = await sendMail(env, {
-    to: { email: to },
-    subject: t1.subject,
-    htmlBody: t1.html, textBody: t1.text,
-    from: RECOVERY_SENDER, replyTo: RECOVERY_REPLY_TO,
-  });
-  const r2 = await sendMail(env, {
-    to: { email: to },
-    subject: t2.subject,
-    htmlBody: t2.html, textBody: t2.text,
-    from: RECOVERY_SENDER, replyTo: RECOVERY_REPLY_TO,
-  });
-  return json({ touch1: r1.ok, touch2: r2.ok, to,
-    subjects: [t1.subject, t2.subject],
+  // Three touches since the daily-funnel playbook (Section 5C.1), so the
+  // preview sends three. It used to send two, and after the restructure those
+  // two would have been touch 1 and touch 3, quietly hiding the only email in
+  // the flow that now carries the discount.
+  const t1 = recoveryEmail("");                 // 1 to 4h, no discount
+  const t2 = recoveryCodeEmail(code);           // 22 to 24h, the 15% code
+  // 3 hours is what a real final reminder carries: touch 3 lands 20 to 22h
+  // after touch 2 against a 24h code, so the gap is 2 to 4 hours.
+  const t3 = reminderEmail(code, 3);            // 44 to 46h, the close
+  const sent = [];
+  for (const t of [t1, t2, t3]) {
+    const r = await sendMail(env, {
+      to: { email: to },
+      subject: t.subject,
+      htmlBody: t.html, textBody: t.text,
+      from: RECOVERY_SENDER, replyTo: RECOVERY_REPLY_TO,
+    });
+    sent.push(r.ok);
+  }
+  return json({ touch1: sent[0], touch2: sent[1], touch3: sent[2], to,
+    subjects: [t1.subject, t2.subject, t3.subject],
     note: "dummy code, not minted in Paddle" });
 };

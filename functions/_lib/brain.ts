@@ -31,8 +31,7 @@ import { renderEmail, senderFor, type TemplateData, type EmailCategory } from ".
 import { seqSendable, seqUrl, renderSeqEmail, getSeqCopy, getSeqPlan, SEQ_ITEMS } from "./nurture";
 import { SENDS, LAST_SEND, sendDue, taperDue, nextSendFrom, dailyKeyFor, minutesLineFor } from "./dailycadence";
 import { renderDailyEmail, getDailyCopy, dailyUrl, taperPick, titleFromSlug } from "./dailyemails";
-import { DAILY_WINDOW_SEC, DAILY_COUPON_HOURS, mintDailyCoupon } from "./dailyflagship";
-import { COMPLETE_RATIO } from "./dailycadence";
+import { DAILY_WINDOW_SEC, DAILY_COUPON_HOURS, mintDailyCoupon, checksNeeded } from "./dailyflagship";
 import { createPaddleDiscount } from "./cartrecovery";
 import exerciseManifestJson from "../_data/exercise-manifest.json";
 import { SITE_KEY } from "./site-key";
@@ -155,8 +154,9 @@ const DAILY_HOUR_UTC = 13;
  */
 const CONVERSION_COOLDOWN_DAYS = 5;
 
-// Conversion mail, for the purposes of rule 1. Everything else (welcomes,
-// receipts, the lesson sends themselves) is outside it.
+// Every email that SELLS. Used for rule 2, Pro suppression: none of these
+// should reach someone who has just paid. Safe to draw widely, because the
+// worst case is one fewer sales email to a new customer.
 const CONVERSION_KEYS = new Set([
   "daily-momentum", "daily-reopen", "daily-founder-offer", "daily-expense-kit",
   "daily-track-match", "daily-objection-check", "pricing-browse", "track-expansion",
@@ -164,8 +164,36 @@ const CONVERSION_KEYS = new Set([
   "alert-offer", "alert-reminder", "alert-last30", "alert-closed", "alert-unsure",
   "alert-confirm",
 ]);
-// Inside the cooldown but outside the 5-day limit: pure helper, and a checkout
-// the reader started themselves.
+
+/* Rule 1, the 5-day limit, is drawn NARROWLY, and this is the one place where
+ * the playbook's word "global" cannot be taken literally.
+ *
+ * The Data Analyst pass arc is a fixed four-step countdown whose bands are
+ * days 23-25, 26-28, 29 ONLY, and 30-32. Rate-limit it to one email every five
+ * days and the arithmetic kills it: pass-23 goes on day 23, pass-27 is pushed
+ * from day 26 to day 28, and pass-30's band is a single day, so it is blocked
+ * with no second chance and NEVER SENDS. pass-31 then lands 2 to 4 days after
+ * pass-27 and never sends either. Two emails in a live, owner-tuned arc would
+ * have disappeared silently, on a flag flip that looks unrelated to them.
+ *
+ * The arc does not need the limit anyway: its own day bands already guarantee
+ * at most four emails in ten days, and it ends.
+ *
+ * alert-* are listed above for Pro suppression but are not reachable here at
+ * all: the price-alert sweep in _lib/pricealerts.ts sends them directly rather
+ * than queueing a candidate, so arbitration never sees them.
+ *
+ * What IS rationed: the ten daily-funnel triggers, plus wall and cap, none of
+ * which has a narrow band to miss. Two exemptions inside that set, both
+ * deliberate: daily-mid-rescue carries no pitch and exists to save a lesson
+ * whose clock is running out, and cart recovery is a checkout the reader
+ * started themselves.
+ */
+const COOLDOWN_KEYS = new Set([
+  "daily-momentum", "daily-reopen", "daily-founder-offer", "daily-expense-kit",
+  "daily-track-match", "daily-objection-check", "pricing-browse", "track-expansion",
+  "free-track-grad", "wall", "cap",
+]);
 const COOLDOWN_EXEMPT = new Set([
   "daily-mid-rescue", "cart-recovery-1", "cart-recovery-2", "cart-recovery-3",
 ]);
@@ -654,8 +682,11 @@ export async function runBrain(
   const signalsByUser = new Map<string, Array<{ signal: string; at: number; path: string | null }>>();
   if (flags.dailyFunnel && dailyRun) {
     const slugs = SENDS.filter((x) => x.kind === "lesson").map((x) => x.slug);
+    // checksNeeded() is the SAME function the middleware uses to decide whether
+    // a page stays unlocked, so an email can never describe a lesson as
+    // finished that the page would still strip.
     const need = new Map<string, number>();
-    for (const s of slugs) need.set(s, Object.keys(EX_HUBS[s] ?? {}).length);
+    for (const s of slugs) need.set(s, checksNeeded(s));
     const ph = slugs.map(() => "?").join(",");
     const att = (await env.DB.prepare(
       `SELECT user_id, hub_slug, COUNT(DISTINCT exercise_id) AS n
@@ -667,10 +698,7 @@ export async function runBrain(
       if (!st) { st = new Set(); dailyStarted.set(r.user_id, st); }
       st.add(r.hub_slug);
       const want = need.get(r.hub_slug) ?? 0;
-      // complete_ratio is the dial: 1.0 means every gated check. The Wave 1
-      // rebuild took some of these lessons from 3 gated checks to 13, so this
-      // is what decides how reachable "finish it to keep it unlocked" is.
-      if (want > 0 && r.n >= Math.ceil(want * COMPLETE_RATIO)) {
+      if (want > 0 && r.n >= want) {
         let dn = dailyDone.get(r.user_id);
         if (!dn) { dn = new Set(); dailyDone.set(r.user_id, dn); }
         dn.add(r.hub_slug);
@@ -752,6 +780,21 @@ export async function runBrain(
       const completedTotal = finished.size;
       const had = (k: string) => !!mine?.has(k);
       const sentAt = (k: string) => mine?.get(k) ?? 0;
+      /* A trigger that may repeat writes a DATED ledger key, because the
+       * dedupe above refuses a key the reader already has and a bare key would
+       * turn "once a month" into "once ever". Its own cooldown therefore has to
+       * read by PREFIX, not by exact key. Getting this wrong is silent in both
+       * directions: daily-mid-rescue was once-ever instead of fortnightly, and
+       * daily-reopen, pricing-browse and track-expansion had no per-trigger
+       * limit at all, leaving only the 5-day global one. Caught 2026-12-23
+       * before any of them had sent. */
+      const lastWithPrefix = (prefix: string) => {
+        let at = 0;
+        for (const [k, t] of mine ?? []) {
+          if ((k === prefix || k.startsWith(prefix + ":")) && t > at) at = t;
+        }
+        return at;
+      };
 
       // --- 1. daily-mid-rescue (progress, no pitch, max 1 per 14d) ---------
       // Started a daily lesson, has not finished it, and the 48h clock is
@@ -760,7 +803,7 @@ export async function runBrain(
       // they got far enough in to touch a graded check, which is the state the
       // email describes.
       if (!pro) {
-        const lastRescue = sentAt("daily-mid-rescue");
+        const lastRescue = lastWithPrefix("daily-mid-rescue");
         if (!lastRescue || now - lastRescue > 14 * 86400) {
           for (const k of dseqKeys) {
             const n = parseInt(k.slice(5), 10);
@@ -772,7 +815,12 @@ export async function runBrain(
             const closesAt = sentAt(k) + DAILY_WINDOW_SEC;
             if (closesAt <= now) continue;                        // window already shut
             candidates.push({
-              u, key: "daily-mid-rescue", template: "daily-mid-rescue", category: "progress", priority: 5,
+              // Priority 3, not 5. This one has hours left on a real clock and
+              // carries no pitch, so losing the day to cap (4) or a daily sales
+              // trigger (4 to 6) would cost the reader a lesson they had already
+              // started. It still yields to the pass countdown (1 and 2), which
+              // is also deadline-bound and carries money.
+              u, key: `daily-mid-rescue:${Math.floor(now / 86400)}`, template: "daily-mid-rescue", category: "progress", priority: 3,
               data: {
                 first_name: u.display_name, lesson_title: it.course_title || titleFromSlug(it.slug),
                 lesson_url: `${SITE}/${it.slug}.html`, course_title: it.course_title || "the course",
@@ -823,7 +871,7 @@ export async function runBrain(
 
       // --- 3. daily-reopen (max 1 per 30d; replaces closed-shelf) -----------
       if (!pro) {
-        const lastReopen = sentAt("daily-reopen");
+        const lastReopen = lastWithPrefix("daily-reopen");
         if ((!lastReopen || now - lastReopen > 30 * 86400) && completedTotal >= 1) {
           const closed: string[] = [];
           for (const k of dseqKeys) {
@@ -905,7 +953,7 @@ export async function runBrain(
 
       // --- 8. pricing-browse (>= 2 views in 48h, no checkout, max 1 per 30d) -
       if (!pro) {
-        const last = sentAt("pricing-browse");
+        const last = lastWithPrefix("pricing-browse");
         if (!last || now - last > 30 * 86400) {
           const views = sigs.filter((x) => x.signal === "pricing_view" && now - x.at <= 48 * 3600)
                             .sort((a, b) => a.at - b.at);
@@ -931,7 +979,7 @@ export async function runBrain(
       // holds their one paid track; no key means All-Access, which has nothing
       // to expand into.
       if (pro) {
-        const last = sentAt("track-expansion");
+        const last = lastWithPrefix("track-expansion");
         if (!last || now - last > 60 * 86400) {
           const scope = await env.KV.get(`tracks:${u.id}`);
           const owned = (scope || "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -1021,21 +1069,16 @@ export async function runBrain(
       if (hasLegacy && !hasFlagship) continue;
 
       const nextSend = nextSendFrom(keys);
-      // Their series start: the first flagship send if they have had one,
-      // otherwise the day they opted in, otherwise the day the account was
-      // made. Derived rather than stored, so this needed no migration.
-      let startedAt = u.email_optin_decided_at || u.created_at;
-      let lastSentAt = 0;
+      let firstSentAt = 0, lastSentAt = 0;
       for (const [k, at] of mine ?? []) {
         if (!k.startsWith("dseq:")) continue;
         if (at > lastSentAt) lastSentAt = at;
-        if (!startedAt || at < startedAt) startedAt = at;
+        if (!firstSentAt || at < firstSentAt) firstSentAt = at;
       }
-      if (hasFlagship) {
-        let first = Number.MAX_SAFE_INTEGER;
-        for (const [k, at] of mine ?? []) if (k.startsWith("dseq:") && at < first) first = at;
-        if (first !== Number.MAX_SAFE_INTEGER) startedAt = first;
-      }
+      // Their series start: the first flagship send once they have had one,
+      // otherwise the day they opted in, otherwise the day the account was
+      // made. Derived rather than stored, so none of this needed a migration.
+      const startedAt = firstSentAt || u.email_optin_decided_at || u.created_at;
 
       if (nextSend > LAST_SEND) {
         // Week 9 and on: one spotlight a week, Tuesday, for readers who are
@@ -1381,13 +1424,13 @@ export async function runBrain(
     // Measured from the last conversion email actually SENT, read off the same
     // ledger snapshot, so no extra query. A reader can still receive a lesson
     // or a welcome inside the window; only selling is rationed.
-    const convCands = allowedCands.filter((c) => CONVERSION_KEYS.has(c.template) && !COOLDOWN_EXEMPT.has(c.template));
+    const convCands = allowedCands.filter((c) => COOLDOWN_KEYS.has(c.template) && !COOLDOWN_EXEMPT.has(c.template));
     if (convCands.length) {
       let lastConv = 0;
       let lastConvKey = "";
       for (const [k, at] of userLedger ?? []) {
         const base = k.includes(":") ? k.slice(0, k.indexOf(":")) : k;
-        if ((CONVERSION_KEYS.has(k) || CONVERSION_KEYS.has(base)) && !COOLDOWN_EXEMPT.has(base) && at > lastConv) {
+        if ((COOLDOWN_KEYS.has(k) || COOLDOWN_KEYS.has(base)) && !COOLDOWN_EXEMPT.has(base) && at > lastConv) {
           lastConv = at; lastConvKey = k;
         }
       }
