@@ -1,316 +1,573 @@
 ---
 title: "Bayesian Data Analysis Lesson 4: Bayesian Hierarchical Models and Partial Pooling"
-catalog_blurb: "Why blending a small group's mean with the overall mean beats trusting either alone."
-description: "Eight branches report wildly different averages. Blend each one with the overall mean, weighted by how much you can trust it, and beat trusting either alone."
-keywords: "partial pooling, shrinkage estimator, mixed-effects model, random effects, hierarchical model, lme4, REML, grand mean, standard error, precision-weighted average, R"
+description: "Contrast no pooling, complete pooling, and partial pooling. Compute precision-weighted shrinkage in base R and verify lower prediction error across groups."
+catalog_blurb: "Estimate noisy group averages reliably by shrinking small groups toward the mean."
 post_type: "LESSON"
 curriculum_id: "4.110.4"
-webr: true
-mathjax: true
-lesson_access: "pro"
 course_id: "res-bayes"
 course_title: "Bayesian Data Analysis"
 course_lesson: "4"
 course_total: "8"
 course_landing: "Bayesian-Data-Analysis-Course.html"
-course_next: "Checking-a-Bayesian-Model-Before-and-After"
-course_prev: "Your-First-Bayesian-Regression"
+course_prev: "Your-First-Bayesian-Regression.html"
+course_next: "Checking-a-Bayesian-Model-Before-and-After.html"
+lesson_access: "pro"
+target_minutes: "13"
+webr: true
+mathjax: false
 ---
 
 === step === cover
 ## Bayesian Hierarchical Models and Partial Pooling
 
-Today let's understand partial pooling: a way to estimate several related groups from one shared dataset, so that every group borrows a little strength from all the others.
+<img src="www/lesson-scenes/Partial-Pooling-and-the-Shrinkage-It-Buys.svg" alt="Flat textbook illustration of a bicycle wheel, stopwatch, repair clipboard with dots pulled toward a dashed center line, and an open-ended wrench" class="lesson-scene-img">
 
-A retail chain piloted a new onboarding course for its newly hired sales associates in 8 of its branches. In each branch, it tracked how much an associate's monthly sales rose after taking the course, in dollars. The branches range from 3 associates in the smallest to 70 in the largest, 181 associates in total, and the raw average lift per branch ranges from \$13.3 to \$47.3.
+You manage a city bike-repair co-op with 8 neighborhood shops. Before the busy summer rush, you must decide whether to rewrite the standard tune-up checklist across the whole network based on whichever shop looks fastest.
 
-Here is every branch's raw average lift plotted against how many associates it has.
+During a spring week, each shop records turnaround times in minutes for standard tune-ups. Alder is a tiny Saturday pop-up that handled just 3 bikes, while Pine is a flagship workshop that tuned 63 bikes. Across all 189 bikes combined, the co-op average is 60 minutes.
 
-::widget chart-plotter {"data":[{"x":3,"y":47.3},{"x":5,"y":18.9},{"x":8,"y":13.3},{"x":12,"y":24.6},{"x":18,"y":21.1},{"x":25,"y":20.8},{"x":40,"y":32.4},{"x":70,"y":17.2}],"geoms":["point"],"x":"headcount","y":"lift"}
-
-Notice the branches with the fewest associates sit furthest from the pack, one of them the highest point on the whole chart, another near the lowest. The branches with the most associates sit much closer together. That pattern, small branches swinging wide and large branches settling down, is exactly what this lesson explains, and what to do about it.
+You would expect most shops to cluster near 60 minutes, differing by a few minutes from bench layout or tool setup. Instead, Alder posts a jaw-dropping 40-minute average, 20 minutes faster than the co-op, while Birch averages 75 minutes across only 6 bikes. Should you trust Alder's 40-minute streak, or how should you estimate each shop's true speed without chasing luck or erasing real differences?
 
 === step === concept
-## Two easy answers and what each one costs you
+## Eight Shops, Very Different Sample Sizes
 
-Before getting to partial pooling, it helps to see the two simpler answers that sit on either side of it, and what each one costs you.
+Start with the raw numbers from all 8 shops. Individual tune-ups vary inside the same shop because one bike needs a quick brake adjustment while another arrives with a rusted cable.
 
-The first is called no pooling. It trusts each branch's own average completely, no matter how few associates it rests on. The branch with only 3 associates reported an average lift of \$47.3, and no pooling takes that \$47.3 as the branch's true effect, exactly as reported.
-
-The second is called complete pooling. It throws away the branch labels altogether and pools every one of the 181 associates into one number: a single headcount-weighted average lift, applied to every branch alike. That discards any real difference between branches, treating the smallest branch and the largest branch as if they were identical.
-
-Compute both.
+Suppose long-run co-op logs show that bike-to-bike turnaround time has a standard deviation of `sigma = 18` minutes inside a shop. A shop's sample mean has standard error `SE = sigma / sqrt(n)`, so smaller shops carry much noisier averages.
 
 ```r
-# Set up the 8 branches' data, then compare two easy ways to estimate each branch's lift.
-set.seed(42)
-n_i <- c(3, 5, 8, 12, 18, 25, 40, 70)
-true_i <- round(rnorm(8, 20, 8), 1)
-lift <- round(rep(true_i, n_i) + rnorm(sum(n_i), 0, 15), 1)
-branch <- factor(rep(1:8, n_i))
-branches <- data.frame(branch = branch, lift = lift)
-
-means <- tapply(branches$lift, branches$branch, mean)
-grand_mean <- weighted.mean(means, n_i)
-round(means, 1)
-round(grand_mean, 2)
+# Build the 8-shop bike tune-up dataset and compute sampling SEs
+shops <- data.frame(
+  shop = c("Alder", "Birch", "Cedar", "Elm", "Fern", "Maple", "Oak", "Pine"),
+  n    = c(3, 6, 9, 15, 21, 27, 45, 63),
+  raw  = c(40, 75, 52, 66, 56, 64, 57, 61)
+)
+sigma <- 18
+shops$se <- round(sigma / sqrt(shops$n), 1)
+print(shops, row.names = FALSE)
+#>   shop  n raw   se
+#>  Alder  3  40 10.4
+#>  Birch  6  75  7.3
+#>  Cedar  9  52  6.0
+#>    Elm 15  66  4.6
+#>   Fern 21  56  3.9
+#>  Maple 27  64  3.5
+#>    Oak 45  57  2.7
+#>   Pine 63  61  2.3
 ```
-```
-#>    1    2    3    4    5    6    7    8 
-#> 47.3 18.9 13.3 24.6 21.1 20.8 32.4 17.2 
-#> [1] 22.32
-```
 
-`tapply()` splits `branches$lift` by `branch` and applies `mean()` inside each group, so `means` holds each branch's own raw average. `weighted.mean()` then folds all 8 branch means back into one number, weighted by each branch's headcount `n_i`, the same number you would get by averaging all 181 associates directly: \$22.32.
-
-So there are the two easy answers, side by side. No pooling says branch 1's true effect is \$47.3. Complete pooling says every branch's true effect, including branch 1's, is \$22.32.
-
-Branch 1 only has 3 associates behind its number, so which of those two answers would you actually bet on? Neither one, fully, and closing that gap is exactly what partial pooling is for.
+Look at the top and bottom rows. Alder (`n = 3`) has a standard error of `10.4` minutes, over four times noisier than Pine (`n = 63`, `SE = 2.3` minutes).
 
 === step === concept
-## A prior whose width is estimated from the data
+## Two Extremes: No Pooling vs. Complete Pooling
 
-Partial pooling adds exactly one assumption on top of what you just saw. Instead of letting each branch's true effect be its own free-floating number, it treats every branch's true effect as one draw from a shared normal distribution, centred at the grand mean, with some spread you estimate from this exact data.
+When you compare groups of very different sizes, two simple habits pull you to opposite extremes.
 
-\[ \text{true effect}_i \sim \mathcal{N}(\text{grand mean}, \ \tau^2) \]
+- **No pooling:** trust each shop's own raw mean (`Alder = 40`, `Birch = 75`, `Pine = 61`). Tiny shops swing wildly on a handful of easy or unlucky bikes.
+- **Complete pooling:** ignore shop labels and assign every shop the bike-weighted co-op average across all 189 bikes (`sum(n * raw) / sum(n) = 60.0` minutes). This erases potential differences between well-measured shops like Oak (`n = 45, raw 57`) and Maple (`n = 27, raw 64`).
 
-Think about what that spread, written \(\tau\) and read "tau", actually controls. If \(\tau\) were 0, every branch's true effect would be forced to equal the grand mean exactly. If \(\tau\) were enormous, each branch's true effect could sit almost anywhere, and the assumption would barely constrain anything. The real answer sits somewhere in between, and it can be estimated directly from the 8 branch means you already computed.
+<img src="www/lesson-diagrams/Partial-Pooling-and-the-Shrinkage-It-Buys/three-pooling-approaches.svg" alt="Three side-by-side panels comparing no pooling, partial pooling, and complete pooling for all eight bike repair shops around the 60-minute bike-weighted co-op average" class="lesson-diagram">
 
-Before estimating \(\tau\), you need to pull apart two different kinds of noise. The first is ordinary sampling noise: even if two branches genuinely had the same true effect, their raw means would still differ a little, just because different associates happened to be sampled into each one. The second is real between-branch variation: some branches genuinely deliver more lift than others. \(\tau\) is meant to measure only the second kind, so the first kind has to be subtracted back out.
-
-```r
-# Pool the within-branch noise, get each branch's standard error, and estimate tau^2.
-sigma_pooled <- sqrt(sum((branches$lift - rep(means, n_i))^2) / (sum(n_i) - 8))
-se_i <- sigma_pooled / sqrt(n_i)
-var_of_means <- var(means)
-avg_sampling_var <- mean(se_i^2)
-tau_hat2 <- var_of_means - avg_sampling_var
-
-round(sigma_pooled, 2)
-round(se_i, 2)
-round(tau_hat2, 2)
-```
-```
-#> [1] 14.63
-#> [1] 8.45 6.54 5.17 4.22 3.45 2.93 2.31 1.75
-#> [1] 93.34
-```
-
-`sigma_pooled`, 14.63, is the within-branch noise, pooled across all 8 branches into one shared number: how much a single associate's lift tends to vary around their own branch's true effect. Dividing it by the square root of each branch's headcount gives `se_i`, each branch's own standard error.
-
-Branch 1, with only 3 associates, has a standard error of 8.45. Branch 8, with 70 associates, has a standard error of only 1.75. Fewer associates means a noisier raw mean, and the standard error is exactly how noisy.
-
-`var_of_means` is the variance of the 8 raw branch means, and it mixes together the real between-branch variation you want with the ordinary sampling noise you do not. Subtracting the average squared standard error, `avg_sampling_var`, strips that sampling noise back out, leaving `tau_hat2`, 93.34, as the estimate of \(\tau^2\): how much the branches genuinely differ, once sampling noise has been accounted for. That is the one new ingredient partial pooling needed, and it came straight out of the data, not out of a guess.
-
-=== step === concept
-## The partial pooling formula: one weighted average
-
-This is the heart of the whole lesson, so let's go slowly.
-
-Partial pooling estimates each branch's effect as a weighted average of two things: that branch's own mean, and the grand mean. The weight is what makes it work: it is set by how much you can trust that one branch's own mean, compared to how much branches genuinely differ from each other.
-
-\[ w_i = \frac{\hat\tau^2}{\hat\tau^2 + \text{se}_i^2} \]
-
-Read it slowly. \(\hat\tau^2\), 93.34, is the same number for every branch: how much branches truly differ. \(\text{se}_i^2\) is that one branch's own squared standard error: how noisy its own mean is.
-
-When a branch's standard error is small, because it has a lot of associates, \(\text{se}_i^2\) barely dents the denominator, so the weight sits close to 1. When a branch's standard error is large, because it has few associates, \(\text{se}_i^2\) can swamp \(\hat\tau^2\) in the denominator, pulling the weight down toward 0.
-
-Once you have the weight, the partial-pooled estimate is just one more weighted average:
-
-\[ \hat\theta_i = w_i \times \bar{y}_i + (1 - w_i) \times \bar{y} \]
-
-where \(\bar{y}_i\) is that branch's own mean and \(\bar{y}\) is the grand mean. A weight near 1 leaves the estimate close to the branch's own mean. A weight near 0 pulls the estimate almost all the way to the grand mean.
-
-Compute it for all 8 branches.
-
-```r
-# Blend each branch's own mean with the grand mean, weighted by tau_hat2 vs its own squared standard error.
-weights <- tau_hat2 / (tau_hat2 + se_i^2)
-partial <- weights * means + (1 - weights) * grand_mean
-
-round(weights, 3)
-estimates <- data.frame(no_pooling = round(means, 1),
-                         complete_pooling = round(grand_mean, 1),
-                         partial_pooling = round(partial, 1))
-estimates
-```
-```
-#> [1] 0.567 0.686 0.777 0.840 0.887 0.916 0.946 0.968
-#>   no_pooling complete_pooling partial_pooling
-#> 1       47.3             22.3            36.5
-#> 2       18.9             22.3            19.9
-#> 3       13.3             22.3            15.3
-#> 4       24.6             22.3            24.3
-#> 5       21.1             22.3            21.3
-#> 6       20.8             22.3            21.0
-#> 7       32.4             22.3            31.8
-#> 8       17.2             22.3            17.4
-```
-
-Now look at the two extremes. Branch 1 has only 3 associates, so its weight is just 0.567, and its estimate moves from its raw \$47.3 nearly halfway to the grand mean, landing at \$36.5. Branch 8 has 70 associates, so its weight is 0.968, and its estimate barely moves, from \$17.2 to only \$17.4.
-
-The branch with the least evidence moves the most. The branch with the most evidence barely moves at all.
-
-That difference in movement is the shrinkage this lesson is named for. Every branch's estimate shrinks toward the grand mean, by exactly as much as its own evidence is weak, and not one bit more.
-
-=== step === widget
-## Watching the same pull happen on a different dataset
-
-The branch numbers above came from one particular hand calculation. To see that the same mechanism is general enough to trust, here is a second dataset entirely, built into a widget you can drag yourself.
-
-This widget's built-in data is 8 clinics instead of 8 branches, with sizes from 2 patients to 40 and a grand mean of 50. A slider moves between no pooling and complete pooling, with partial pooling in between. Drag it and watch each clinic's dot move.
-
-::widget shrinkage-pool {}
-
-At its default setting, clinic E, which has only 2 patients, gets pulled 12.8 toward the grand mean. Clinic D, which has 40 patients, barely moves at all, only 0.2. Drag the slider all the way to one end and every clinic sits exactly on its own raw mean, no pooling. Drag it all the way to the other end and every clinic collapses onto the one grand mean, complete pooling.
-
-Partial pooling, in the middle, is what you have been computing by hand all along, with clinic standing in for branch, patient count standing in for headcount, and the exact same weight formula running underneath.
+Notice how the middle panel previews partial pooling, which we build next: it keeps steady large shops almost right where they sit while pulling shaky tiny shops back toward 60 minutes.
 
 === step === quiz
-## Quick check: why size changes the pull
-::prose-only the quiz tests the weight formula from the last two steps; no new number or chart is needed
+## Spot the Risk of Each Extreme
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Partial pooling treats smaller branches as less important than larger ones. ::no
-- A smaller headcount gives a larger standard error, and that larger squared standard error in the weight's denominator pulls the weight down, leaning the branch's estimate toward the grand mean. ::ok Exactly. The weight is tau_hat2 over tau_hat2 plus that branch's own squared standard error, so a branch with a large standard error drags its own weight down and gets pulled further toward the grand mean.
-- Partial pooling only applies below some fixed headcount cutoff. ::no
-- The grand mean itself shrinks as a branch's headcount gets smaller. ::no The weight is about precision, not importance: a small branch is not demoted, its own mean is simply noisier, and that squared standard error in the denominator is what pulls its weight down. There is no headcount cutoff, the weight shifts smoothly for every branch, and the grand mean itself, \$22.32, stayed fixed the whole time; only each branch's own estimate moved.
+Match each description to the pooling choice or shop it describes.
+
+::match {"gate":true, "prompt":"Match each statement on the left to the best label on the right.", "pairs":[["Treats every shop alone using only its own bikes","No pooling"],["Assigns all 8 shops the 60.0-minute co-op average","Complete pooling"],["Low SE (2.3 min) makes its raw mean steady","Pine (63 bikes)"],["High SE (10.4 min) makes its raw mean noisy","Alder (3 bikes)"]], "ok":"Spot on. No pooling trusts every noisy shop alone, while complete pooling flattens every shop to 60.0 minutes.", "no":"Look back at the SE values: Pine has 63 bikes (SE 2.3) and Alder has 3 bikes (SE 10.4)."}
+::hint Compare the two pooling strategies by whether they keep shop differences or collapse everyone to 60.0 minutes.
 
 === step === concept
-## Checked against lme4, the familiar mixed model
+## The Middle Ground: Borrowing Strength Across Shops
 
-Everything so far was computed by hand, one step at a time. It is worth checking that hand calculation against a tool built for exactly this job: `lme4`'s `lmer()`, which fits what statisticians call a mixed-effects model, sometimes also called a hierarchical model, with one random effect per branch.
+Instead of treating the 8 shops as unrelated islands or identical clones, treat them as members of one co-op whose true speeds share a common distribution centered on the grand mean of `60` minutes.
 
-```r
-# Fit the same shrinkage with lme4's mixed model and compare to the hand calculation.
-library(lme4)
-fit <- lmer(lift ~ 1 + (1 | branch), data = branches)
+In a **Bayesian hierarchical model** (two levels: bikes inside shops, shops inside the co-op), that shared distribution acts as a prior for every shop's true average. Updating that prior with a shop's own bikes produces **partial pooling**, pulling extreme estimates toward 60 minutes, an effect called **shrinkage**.
 
-round(fixef(fit), 1)
-VarCorr(fit)
-round(coef(fit)$branch[, 1], 1)
-```
-```
-#> (Intercept) 
-#>        23.4 
-#>  Groups   Name        Std.Dev.
-#>  branch   (Intercept)  7.0711 
-#>  Residual             14.6998 
-#> [1] 33.2 21.0 16.9 24.3 21.6 21.2 31.5 17.6
-```
+Because small shops supply weak evidence, they **borrow strength** from the rest of the co-op and shrink much harder than busy shops:
 
-`lmer(lift ~ 1 + (1 | branch), data = branches)` fits one shared intercept for every associate, plus a random intercept allowed to vary by `branch`. `fixef()` returns that shared intercept, \$23.4, close to the \$22.32 grand mean you found by hand. `VarCorr()` reports the between-branch standard deviation, 7.07, found by a different method, called REML, restricted maximum likelihood, rather than your hand calculation, yet it lands in the same neighbourhood as \(\hat\tau\). And `coef(fit)$branch` gives each branch's own shrunk estimate: 33.2, 21.0, 16.9, 24.3, 21.6, 21.2, 31.5, 17.6, close to your hand-computed 36.5, 19.9, 15.3, 24.3, 21.3, 21.0, 31.8, 17.4.
-
-Two completely different routes, your weighted average by hand and `lmer()`'s REML, land close to the same answer. Partial pooling is not a one-off trick someone invented for this lesson. It is what a standard mixed-effects model does automatically, every time you add a random effect for a grouping variable.
-
-=== step === widget
-## The same weighted average, written for any belief
-
-The weight formula from a moment ago is not special to branches or clinics. It is one case of a more general rule, sometimes called a precision-weighted average: whenever a prior belief is combined with new data, the two get blended in proportion to how precisely each one is known. This widget shows that rule directly.
-
-::widget bayes-update {}
-
-Its "prior mean" and "prior confidence" sliders set a starting belief, drawn as a normal distribution. Its "data average" and "data points n" sliders set what the new evidence says, and how much of it there is. The posterior, the blend of the two, is the third curve.
-
-The "data points n" slider plays the same role a branch's headcount played. Drag it from low toward high and the posterior slides away from the prior and settles close to the data, tightening as it goes: the identical low-n-pulled-hard, high-n-barely-moves pattern you already saw with clinic E and clinic D, and computed by hand for branch 1 and branch 8.
+| Shop | Bikes `n` | Evidence from own bikes | How much shrinkage? |
+| :--- | ---: | :--- | :--- |
+| Alder | 3 | Very thin (`SE = 10.4`) | Heavy pull toward 60 |
+| Cedar | 9 | Moderate (`SE = 6.0`) | Balanced pull toward 60 |
+| Pine | 63 | Strong (`SE = 2.3`) | Barely moves |
 
 === step === concept
-## Measured against a truth only a simulation can supply
+## Measuring Signal Against Noise
 
-Here is something you were not told until now. This dataset was not collected from a real retail chain. It was simulated, with each branch's true effect fixed in advance before any noise was added. That means, uniquely for this example, the right answer is actually known, so every one of the three estimates above can be scored against it.
+To turn that intuition into exact numbers, compare two variances measured in squared minutes. Inside each shop, bike-to-bike noise has `sigma = 18` (`sigma^2 = 324`), so a shop mean's **sampling variance** is `SE^2 = sigma^2 / n`.
 
-```r
-# Score each method against the true branch effects only a simulation can reveal.
-sse_no_pooling <- sum((means - true_i)^2)
-sse_complete_pooling <- sum((grand_mean - true_i)^2)
-sse_partial_pooling <- sum((partial - true_i)^2)
+Suppose past co-op logs show true shop speeds vary around 60 minutes with a between-shop standard deviation of `tau = 6` minutes (variance `tau^2 = 36`).
 
-round(c(no_pooling = sse_no_pooling, complete_pooling = sse_complete_pooling, partial_pooling = sse_partial_pooling), 1)
+Compare sampling variance to total spread (sampling variance plus true shop spread) for three shops:
+
+| Shop | Bikes `n` | Sampling variance `sigma^2 / n` | True spread `tau^2` | Noise share of total |
+| :--- | ---: | ---: | ---: | ---: |
+| Alder | 3 | `324 / 3 = 108` | 36 | `108 / (108 + 36) = 0.750` |
+| Cedar | 9 | `324 / 9 = 36` | 36 | `36 / (36 + 36) = 0.500` |
+| Pine | 63 | `324 / 63 = 5.14` | 36 | `5.14 / (5.14 + 36) = 0.125` |
+
+When sampling variance is 3 times larger than true shop spread (like Alder's `108` vs. `36`), `3` of `4` parts of the weight (`75%`) go to the grand mean. Next, we confirm why this exact ratio is the optimal weight using precision.
+
+=== step === concept
+## The Shrinkage Weight B
+
+Call that noise share the **shrinkage weight** `B`, the fraction of weight placed on the grand mean:
+
+```text
+B = (sigma^2 / n) / (sigma^2 / n + tau^2)
 ```
+
+Recall **precision** = `1 / variance` from Lesson 3, so `B` equals Lesson 3's prior share of total precision:
+
+```text
+prior_precision = 1 / tau^2
+data_precision  = 1 / (sigma^2 / n) = n / sigma^2
+
+B = prior_precision / (data_precision + prior_precision)
+  = (1 / tau^2) / (n / sigma^2 + 1 / tau^2)
+  multiply top and bottom by (tau^2 * sigma^2 / n):
+  top    -> sigma^2 / n
+  bottom -> tau^2 + sigma^2 / n
+B = (sigma^2 / n) / (sigma^2 / n + tau^2)
 ```
-#>       no_pooling complete_pooling  partial_pooling 
-#>            380.9            245.7            118.2 
-```
 
-The scoring rule is the summed squared error: take each method's 8 estimates, subtract the 8 true effects, square each difference, and add the 8 squares up. No pooling scores 380.9. Complete pooling scores 245.7, better, because averaging away the noise helps more than it hurts here. Partial pooling scores 118.2, the lowest of the three, by a wide margin.
+That single ratio covers both pooling extremes (`B` approaches `1` when `n` or `tau` is tiny, and `B` approaches `0` when `n` is huge):
 
-Partial pooling wins because it is the only one of the three that uses the right amount of each branch's own evidence. It borrows heavily from the grand mean exactly where a branch's own evidence is weak, and barely borrows at all where a branch's own evidence is strong.
-
-No pooling trusts weak evidence completely. Complete pooling throws away strong evidence completely. Partial pooling is the only one of the three that reads how strong the evidence actually is before deciding how far to lean on it.
+| Extreme case | Shrinkage weight `B` | What it does |
+| :--- | :--- | :--- |
+| Tiny `n` or tiny `tau` | `B` near `1` | Pull hard toward grand mean |
+| Huge `n` | `B` near `0` | Trust shop's own mean |
 
 === step === quiz
-## Closing check: reading all three estimates together
-::prose-only the scenario reasons from the weight formula and the error numbers already shown in earlier steps; no new computation
+## Check Where B Moves for a Busy Shop
 
-A ninth branch reports a mean far from every other branch, and it rests on a very small headcount. Which is the right way to read its three possible estimates?
+Suppose a busy co-op shop logs `n = 180` bikes in a week, so its sampling variance `sigma^2 / n = 1.8` is tiny compared to `tau^2 = 36`. Where does its shrinkage weight `B` land?
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- Trust the raw mean, since it is the branch's own real data and nothing else. ::no
-- Trust the grand mean instead, and set the branch's own number aside entirely. ::no
-- Expect its partial-pooled estimate to sit closer to the grand mean than its own raw mean does. That is also the method with the lowest total error against the known truth in the last step. ::ok Exactly right. A small headcount means a large standard error, which means a small weight, which pulls the partial-pooled estimate hard toward the grand mean, and that is also the method that scored lowest on summed squared error.
-- A small headcount means the branch should be dropped from the analysis altogether. ::no None of these three survive what you just computed. The raw mean scored worst of the three methods, 380.9 against the known truth, so trusting it blindly is backwards. Setting the branch's own number aside entirely is complete pooling, which also lost to partial pooling, 245.7 against 118.2. And nothing in this lesson supports throwing a branch out for having a small headcount: a small headcount only means its own mean deserves less weight, not zero weight, and not exclusion.
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Right. When sampling variance (1.8) is tiny next to true shop spread (36), B = 1.8 / (1.8 + 36) is about 0.05, close to 0, so the shop trusts its own mean.", "no":"Put 1.8 in the numerator of B = (sigma^2 / n) / (sigma^2 / n + tau^2) and compare it to 1.8 + 36."}
+- Close to 1 (pulls hard toward the grand mean)
+- Close to 0.5 (splits weight evenly)
+- Close to 0 (trusts the shop's own mean)
+::hint Compare the numerator (1.8) to the denominator (1.8 + 36 = 37.8).
+
+=== step === concept
+## Simplifying With the Variance Ratio kappa
+
+Start from `B = (sigma^2 / n) / (sigma^2 / n + tau^2)` with `sigma^2 = 324` and `tau^2 = 36`. You can collapse that two-variance ratio into a single number by defining the **variance ratio** `kappa = sigma^2 / tau^2 = 324 / 36 = 9`.
+
+Dividing top and bottom of `B` by `tau^2` gives `(kappa / n) / (kappa / n + 1)`. Then multiplying top and bottom by `n` clears the fractions:
+
+```text
+B = (kappa / n) / (kappa / n + 1)
+  = kappa / (n + kappa)
+  = 9 / (n + 9)
+```
+
+Plainly, `kappa = 9` means the co-op grand mean carries 9 bikes' worth of evidence. Check Cedar (`n = 9`): `B = 9 / (9 + 9) = 0.50`, an exact 50/50 split between Cedar's bikes and the co-op mean.
+
+=== step === quiz
+## Estimate the Shrinkage Weight
+
+Maple tuned `n = 27` bikes, and the variance ratio is `kappa = 9`. Set the slider to Maple's shrinkage weight `B = kappa / (n + kappa)`.
+
+::slider-guess {"gate":true, "min":0, "max":1, "step":0.05, "start":0.5, "answer":0.25, "tol":0.05, "label":"Shrinkage weight B for Maple (n = 27)", "unit":"", "ok":"Exact match. With kappa = 9 and n = 27, B = 9 / (27 + 9) = 9 / 36 = 0.25, so 25% of the weight goes to the grand mean.", "no":"Plug n = 27 and kappa = 9 into kappa / (n + kappa) and simplify the fraction."}
+::hint Notice that 27 is three times 9, so the denominator 27 + 9 equals 36.
+
+=== step === widget
+## Watch Shrinkage Decay as Sample Size Grows
+
+As sample size `n` climbs from 3 bikes at Alder to 63 bikes at Pine, the shrinkage weight `B = 9 / (n + 9)` drops steeply at first, then flattens out.
+
+Switch between the continuous `line` view (true numeric gaps between 27, 45, and 63 bikes) and the `bar` view (evenly spaced shop bars), then run the code to redraw the exact 8-shop curve.
+
+::widget chart-plotter {"data":[{"x":3,"y":0.75},{"x":6,"y":0.6},{"x":9,"y":0.5},{"x":15,"y":0.375},{"x":21,"y":0.3},{"x":27,"y":0.25},{"x":45,"y":0.167},{"x":63,"y":0.125}],"geoms":["line","bar"],"x":"bikes","y":"shrinkage_B","code":{"line":"ggplot(df, aes(bikes, shrinkage_B)) +\n  geom_line(color = \"#1f7a55\", linewidth = 1.1) +\n  geom_point(color = \"#1f7a55\", size = 3) +\n  ylim(0, 1)","bar":"ggplot(df, aes(factor(bikes), shrinkage_B)) +\n  geom_col(fill = \"#1f7a55\") +\n  ylim(0, 1)"}}
+
+Notice that jumping from 3 bikes to 15 bikes cuts `B` in half (from `0.75` to `0.375`). Adding 18 more bikes from 45 (`0.167`) to 63 (`0.125`) lowers `B` by only `0.042`.
+
+=== step === concept
+## Computing the Blended Estimate
+
+Once you know `B`, each shop's **partial-pooling estimate** is a weighted average between its raw mean and the grand mean:
+
+```text
+pooled = (1 - B) * raw + B * grand_mean
+```
+
+You can also read that as a step toward the grand mean: `pooled = raw + B * (grand_mean - raw)`.
+
+That moves extreme shops in **both directions**: Alder (`n = 3`, `raw = 40`, `B = 0.75`) shifts up `+15.0` minutes (`40 + 0.75 * (60 - 40) = 55.0`), while slow Birch (`n = 6`, `raw = 75`, `B = 9 / 15 = 0.60`) shifts down `-9.0` minutes to `66.0`.
+
+Compare the pull distance on the left with the matching own-data versus grand-mean bar split on the right for three representative shops:
+
+<img src="www/lesson-diagrams/Partial-Pooling-and-the-Shrinkage-It-Buys/shrinkage-tug-of-war.svg" alt="Diagram showing exact shrinkage weight B pulling Alder from 40 to 55.0, Cedar from 52 to 56.0, and Pine from 61 to 60.9 alongside weight-mix bars" class="lesson-diagram">
+
+=== step === concept
+## Pooled Estimates for All Eight Shops in Base R
+
+Run the same blend formula across all 8 shops at once in base R to inspect every shrinkage weight, pooled estimate, and shift side by side:
+
+```r
+# Compute shrinkage weights, pooled estimates, and shifts for all 8 shops
+shops <- data.frame(
+  shop = c("Alder", "Birch", "Cedar", "Elm", "Fern", "Maple", "Oak", "Pine"),
+  n    = c(3, 6, 9, 15, 21, 27, 45, 63),
+  raw  = c(40, 75, 52, 66, 56, 64, 57, 61)
+)
+sigma <- 18; tau <- 6; kappa <- sigma^2 / tau^2
+grand_mean <- sum(shops$n * shops$raw) / sum(shops$n)
+B <- kappa / (shops$n + kappa)
+pooled <- (1 - B) * shops$raw + B * grand_mean
+
+out <- data.frame(shop = shops$shop, n = shops$n, raw = shops$raw,
+                  B = round(B, 3), pooled = round(pooled, 2),
+                  shift = round(pooled - shops$raw, 2))
+cat("Grand mean:", grand_mean, "minutes | kappa:", kappa, "\n")
+print(out, row.names = FALSE)
+#> Grand mean: 60 minutes | kappa: 9 
+#>   shop  n raw     B pooled shift
+#>  Alder  3  40 0.750  55.00 15.00
+#>  Birch  6  75 0.600  66.00 -9.00
+#>  Cedar  9  52 0.500  56.00  4.00
+#>    Elm 15  66 0.375  63.75 -2.25
+#>   Fern 21  56 0.300  57.20  1.20
+#>  Maple 27  64 0.250  63.00 -1.00
+#>    Oak 45  57 0.167  57.50  0.50
+#>   Pine 63  61 0.125  60.88 -0.12
+```
+
+Noisy Alder jumps `+15.00` to `55.00` and Birch drops `-9.00` to `66.00`, while steady Pine nudges only `-0.12` to `60.88` and the gap between Oak (`57.50`) and Maple (`63.00`) stays clearly visible. Notice we keep `B` and `pooled` unrounded during the math and only call `round()` when printing.
+
+=== step === quiz
+## Predict Pine's Pooled Estimate
+
+Pine tuned `n = 63` bikes with raw mean `61` minutes. With `grand_mean = 60` and `kappa = 9`, what does this R snippet print?
+
+::predict {"correct":3, "gate":true, "code":"B <- 9 / (63 + 9)\nround((1 - B) * 61 + B * 60, 2)", "ok":"Correct. B = 9 / 72 = 0.125, so Pine moves only 0.125 minutes toward 60 (60.875 rounds to 60.88 in R).", "no":"Compute B = 9 / 72 = 0.125 first, then take 12.5% of the 1-minute gap from 61 down to 60."}
+- 60.00
+- 60.50
+- 60.88
+- 61.00
+::hint Remember that 9 / 72 simplifies to 1 / 8 = 0.125, and R rounds .875 to the nearest even hundredth.
 
 === step === tryit
-## Your turn: shrink a ninth branch
+## Compute Partial Pooling in Base R
 
-A ninth branch joins the pilot, with 50 associates and its own raw mean lift.
-
-```r
-# A ninth branch: 50 associates, raw mean lift of $18.0.
-own_mean9 <- 18.0
-n9 <- 50
-c(own_mean9 = own_mean9, n9 = n9)
-```
-```
-#> own_mean9        n9 
-#>        18        50 
-```
-
-`tau_hat2`, `grand_mean`, and `sigma_pooled` are still sitting in your session from the earlier steps. Compute this branch's standard error, its weight, and its partial-pooled estimate, the same way you did for the first 8 branches.
+Fill in the two `____` blanks to store each shop's shrinkage weight in `shops$B` and its partial-pooling estimate in `shops$pooled`, using `kappa`, `shops$n`, `shops$raw`, and `grand_mean`.
 
 ```r
-# own_mean9 and n9 hold the ninth branch's raw mean and headcount, just computed above.
-# tau_hat2, grand_mean, and sigma_pooled are already in scope from earlier steps.
-# Compute se9 as sigma_pooled over the square root of n9.
-# Compute weight9 as tau_hat2 over (tau_hat2 plus se9 squared).
-# Compute estimate9 as weight9 times own_mean9 plus (1 - weight9) times grand_mean.
-# Three lines. Press Check when you have them.
+# Compute partial-pooling estimates for all 8 bike shops
+shops <- data.frame(
+  shop = c("Alder", "Birch", "Cedar", "Elm", "Fern", "Maple", "Oak", "Pine"),
+  n    = c(3, 6, 9, 15, 21, 27, 45, 63),
+  raw  = c(40, 75, 52, 66, 56, 64, 57, 61)
+)
+sigma <- 18
+tau   <- 6
+kappa <- sigma^2 / tau^2
+grand_mean <- sum(shops$n * shops$raw) / sum(shops$n)
+
+shops$B <- ____
+shops$pooled <- ____
+shops[, c("shop", "n", "raw", "B", "pooled")]
 ```
-::check {"regex": "se9\\s*<-\\s*sigma_pooled\\s*/\\s*sqrt[(]\\s*n9\\s*[)][\\s\\S]*weight9\\s*<-\\s*tau_hat2\\s*/\\s*[(]\\s*tau_hat2\\s*\\+\\s*se9\\^2\\s*[)][\\s\\S]*estimate9\\s*<-\\s*weight9\\s*\\*\\s*own_mean9\\s*\\+\\s*[(]\\s*1\\s*-\\s*weight9\\s*[)]\\s*\\*\\s*grand_mean", "gate": true, "difficulty": "beginner", "ok": "Right: a standard error of 2.07, a weight of 0.956, and a partial-pooled estimate of $18.2, barely moved from its own $18.0, because 50 associates is a lot of evidence to trust.", "no": "Build it the same three steps as every branch before it: se9 <- sigma_pooled / sqrt(n9), then weight9 <- tau_hat2 / (tau_hat2 + se9^2), then estimate9 <- weight9 * own_mean9 + (1 - weight9) * grand_mean."}
+
+::check {"regex": "^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*shops\\$B[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*shops\\$B[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*shops\\$pooled[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*shops\\$pooled[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*shops\\$pooled[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bshops\\$B\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*shops\\$B[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*shops\\$B[ \\t]*(?:<-|=)[ \\t]*(?:kappa[ \\t]*/[ \\t]*[(][ \\t]*(?:(?:shops\\$n)[ \\t]*\\+[ \\t]*(?:kappa)|(?:kappa)[ \\t]*\\+[ \\t]*(?:shops\\$n))[ \\t]*[)]|1[ \\t]*-[ \\t]*shops\\$n[ \\t]*/[ \\t]*[(][ \\t]*(?:(?:shops\\$n)[ \\t]*\\+[ \\t]*(?:kappa)|(?:kappa)[ \\t]*\\+[ \\t]*(?:shops\\$n))[ \\t]*[)]|1[ \\t]*/[ \\t]*[(][ \\t]*(?:(?:1)[ \\t]*\\+[ \\t]*(?:(?:shops\\$n[ \\t]*/[ \\t]*kappa|[(][ \\t]*(?:shops\\$n[ \\t]*/[ \\t]*kappa)[ \\t]*[)]))|(?:(?:shops\\$n[ \\t]*/[ \\t]*kappa|[(][ \\t]*(?:shops\\$n[ \\t]*/[ \\t]*kappa)[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:1))[ \\t]*[)]|(?:sigma(?:\\^|\\*\\*)2[ \\t]*/[ \\t]*shops\\$n|[(][ \\t]*(?:sigma(?:\\^|\\*\\*)2[ \\t]*/[ \\t]*shops\\$n)[ \\t]*[)])[ \\t]*/[ \\t]*[(][ \\t]*(?:(?:(?:sigma(?:\\^|\\*\\*)2[ \\t]*/[ \\t]*shops\\$n|[(][ \\t]*(?:sigma(?:\\^|\\*\\*)2[ \\t]*/[ \\t]*shops\\$n)[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:(?:tau(?:\\^|\\*\\*)2|[(][ \\t]*(?:tau(?:\\^|\\*\\*)2)[ \\t]*[)]))|(?:(?:tau(?:\\^|\\*\\*)2|[(][ \\t]*(?:tau(?:\\^|\\*\\*)2)[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:(?:sigma(?:\\^|\\*\\*)2[ \\t]*/[ \\t]*shops\\$n|[(][ \\t]*(?:sigma(?:\\^|\\*\\*)2[ \\t]*/[ \\t]*shops\\$n)[ \\t]*[)])))[ \\t]*[)]|[(][ \\t]*(?:kappa[ \\t]*/[ \\t]*[(][ \\t]*(?:(?:shops\\$n)[ \\t]*\\+[ \\t]*(?:kappa)|(?:kappa)[ \\t]*\\+[ \\t]*(?:shops\\$n))[ \\t]*[)]|1[ \\t]*-[ \\t]*shops\\$n[ \\t]*/[ \\t]*[(][ \\t]*(?:(?:shops\\$n)[ \\t]*\\+[ \\t]*(?:kappa)|(?:kappa)[ \\t]*\\+[ \\t]*(?:shops\\$n))[ \\t]*[)]|1[ \\t]*/[ \\t]*[(][ \\t]*(?:(?:1)[ \\t]*\\+[ \\t]*(?:(?:shops\\$n[ \\t]*/[ \\t]*kappa|[(][ \\t]*(?:shops\\$n[ \\t]*/[ \\t]*kappa)[ \\t]*[)]))|(?:(?:shops\\$n[ \\t]*/[ \\t]*kappa|[(][ \\t]*(?:shops\\$n[ \\t]*/[ \\t]*kappa)[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:1))[ \\t]*[)]|(?:sigma(?:\\^|\\*\\*)2[ \\t]*/[ \\t]*shops\\$n|[(][ \\t]*(?:sigma(?:\\^|\\*\\*)2[ \\t]*/[ \\t]*shops\\$n)[ \\t]*[)])[ \\t]*/[ \\t]*[(][ \\t]*(?:(?:(?:sigma(?:\\^|\\*\\*)2[ \\t]*/[ \\t]*shops\\$n|[(][ \\t]*(?:sigma(?:\\^|\\*\\*)2[ \\t]*/[ \\t]*shops\\$n)[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:(?:tau(?:\\^|\\*\\*)2|[(][ \\t]*(?:tau(?:\\^|\\*\\*)2)[ \\t]*[)]))|(?:(?:tau(?:\\^|\\*\\*)2|[(][ \\t]*(?:tau(?:\\^|\\*\\*)2)[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:(?:sigma(?:\\^|\\*\\*)2[ \\t]*/[ \\t]*shops\\$n|[(][ \\t]*(?:sigma(?:\\^|\\*\\*)2[ \\t]*/[ \\t]*shops\\$n)[ \\t]*[)])))[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*shops\\$pooled[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$raw)|(?:shops\\$raw)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$raw)|(?:shops\\$raw)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:shops\\$B))|[(][ \\t]*(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:shops\\$B)))[ \\t]*[)]))|(?:(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:shops\\$B))|[(][ \\t]*(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:shops\\$B)))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$raw)|(?:shops\\$raw)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$raw)|(?:shops\\$raw)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])))[ \\t]*[)])))|(?:(?:shops\\$raw)[ \\t]*\\+[ \\t]*(?:(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$B))|[(][ \\t]*(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$B)))[ \\t]*[)]))|(?:(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$B))|[(][ \\t]*(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$B)))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:shops\\$raw))|(?:(?:grand_mean)[ \\t]*\\+[ \\t]*(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])))[ \\t]*[)]))|(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:grand_mean))|shops\\$raw[ \\t]*-[ \\t]*(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$B))|[(][ \\t]*(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$B)))[ \\t]*[)])|[(][ \\t]*(?:(?:(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$raw)|(?:shops\\$raw)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$raw)|(?:shops\\$raw)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:shops\\$B))|[(][ \\t]*(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:shops\\$B)))[ \\t]*[)]))|(?:(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:shops\\$B))|[(][ \\t]*(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:shops\\$B)))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$raw)|(?:shops\\$raw)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$raw)|(?:shops\\$raw)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])))[ \\t]*[)])))|(?:(?:shops\\$raw)[ \\t]*\\+[ \\t]*(?:(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$B))|[(][ \\t]*(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$B)))[ \\t]*[)]))|(?:(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$B))|[(][ \\t]*(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*shops\\$raw[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$B)))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:shops\\$raw))|(?:(?:grand_mean)[ \\t]*\\+[ \\t]*(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])))[ \\t]*[)]))|(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*shops\\$B[ \\t]*[)])))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:grand_mean))|shops\\$raw[ \\t]*-[ \\t]*(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$B))|[(][ \\t]*(?:(?:(?:shops\\$B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*shops\\$raw[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:shops\\$B)))[ \\t]*[)]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate": true, "ok": "Nice work. You computed exact shrinkage weights and precision-weighted estimates across all 8 shops in pure base R.", "no": "Check both formulas: shops$B puts kappa over (shops$n + kappa), and shops$pooled puts weight (1 - shops$B) on shops$raw and weight shops$B on grand_mean."}
+::hint Remember to put kappa in the numerator of shops$B, not shops$n.
+::hint For shops$pooled, multiply (1 - shops$B) by shops$raw and add shops$B times grand_mean.
 ::solution
 ```r
-# Shrink the ninth branch the same way as all the others.
-se9 <- sigma_pooled / sqrt(n9)
-weight9 <- tau_hat2 / (tau_hat2 + se9^2)
-estimate9 <- weight9 * own_mean9 + (1 - weight9) * grand_mean
+# Compute partial-pooling estimates for all 8 bike shops
+shops <- data.frame(
+  shop = c("Alder", "Birch", "Cedar", "Elm", "Fern", "Maple", "Oak", "Pine"),
+  n    = c(3, 6, 9, 15, 21, 27, 45, 63),
+  raw  = c(40, 75, 52, 66, 56, 64, 57, 61)
+)
+sigma <- 18
+tau   <- 6
+kappa <- sigma^2 / tau^2
+grand_mean <- sum(shops$n * shops$raw) / sum(shops$n)
 
-round(se9, 2)
-round(weight9, 3)
-round(estimate9, 1)
-```
-```
-#> [1] 2.07
-#> [1] 0.956
-#> [1] 18.2
+shops$B <- kappa / (shops$n + kappa)
+shops$pooled <- (1 - shops$B) * shops$raw + shops$B * grand_mean
+shops[, c("shop", "n", "raw", "B", "pooled")]
+#>    shop  n raw         B pooled
+#> 1 Alder  3  40 0.7500000 55.000
+#> 2 Birch  6  75 0.6000000 66.000
+#> 3 Cedar  9  52 0.5000000 56.000
+#> 4   Elm 15  66 0.3750000 63.750
+#> 5  Fern 21  56 0.3000000 57.200
+#> 6 Maple 27  64 0.2500000 63.000
+#> 7   Oak 45  57 0.1666667 57.500
+#> 8  Pine 63  61 0.1250000 60.875
 ```
 
-A standard error of 2.07 is small, because 50 associates is a sizeable headcount. That gives this branch a weight of 0.956, close to 1, so its partial-pooled estimate barely moves, from its own \$18.0 to \$18.2. The pattern holds exactly as it did for branch 8 a few steps back: plenty of evidence means the branch is left close to where it already was.
+=== step === concept
+## What Changes When Shops Truly Differ More (or Less)
+
+So far we held `tau = 6` minutes fixed. What happens if real shop speeds are nearly identical (`tau = 2`), or wildly different (`tau = 15`)?
+
+Because `kappa = sigma^2 / tau^2`, changing `tau` moves the dial automatically between complete pooling and no pooling.
+
+```r
+# Compare shrinkage weight B for Alder (n=3) and Pine (n=63) as tau changes
+sigma <- 18
+tau_vals <- c(2, 6, 15)
+kappa_vals <- sigma^2 / tau_vals^2
+result <- data.frame(
+  tau     = tau_vals,
+  kappa   = kappa_vals,
+  B_alder = round(kappa_vals / (3 + kappa_vals), 3),
+  B_pine  = round(kappa_vals / (63 + kappa_vals), 3)
+)
+print(result, row.names = FALSE)
+#>  tau kappa B_alder B_pine
+#>    2 81.00   0.964  0.562
+#>    6  9.00   0.750  0.125
+#>   15  1.44   0.324  0.022
+```
+
+When `tau = 2`, shops barely differ, so even Pine gets pulled more than halfway toward the grand mean (`B = 0.562`). When `tau = 15`, shops really are different, so Pine barely moves (`B = 0.022`) and even Alder keeps about two-thirds of its own data (`1 - 0.324 = 0.676`).
+
+=== step === quiz
+## Check the Rules of Shrinkage
+
+Select every statement that is true about partial pooling.
+
+::multi-select {"correct":[1,2,3], "gate":true, "ok":"Well done. Raising n or tau reduces shrinkage, and shrinkage pulls extreme small shops toward 60 from both below and above.", "no":"Re-check how n, sigma, and tau enter B = (sigma^2 / tau^2) / (n + sigma^2 / tau^2)."}
+- Increasing a shop's sample size n lowers its shrinkage weight B.
+- As between-shop SD tau shrinks toward 0, partial pooling approaches complete pooling.
+- Small shops shrink upward if below the grand mean and downward if above it.
+- Doubling within-shop noise sigma leaves every shop's shrinkage weight B unchanged.
+- Partial pooling forces all 8 shops to share the exact same final estimate.
+::hint Three of the five statements are true. Think about what happens to kappa = sigma^2 / tau^2 when sigma doubles or tau approaches 0.
+
+=== step === concept
+## Shrinking the Uncertainty, Too
+
+Returning to our baseline `tau = 6` minutes (treating `grand_mean = 60` and `tau = 6` as known here), borrowing strength also shrinks how uncertain you are about each shop. Recall that **precision** is `1 / variance`, so higher precision means tighter certainty. Total posterior precision adds data precision (`n / sigma^2`) and prior precision (`1 / tau^2`) together.
+
+Because variance is `1 / precision`, posterior variance is `1 / total precision`, and posterior SD is its square root:
+
+```text
+post_sd = sqrt(1 / (n / sigma^2 + 1 / tau^2))
+```
+
+With `sigma = 18` (`sigma^2 = 324`) and `tau = 6` (`tau^2 = 36`), Alder's (`n = 3`) total precision is `3 / 324 + 1 / 36 = 0.0370`, giving `post_sd = sqrt(1 / 0.0370) = 5.2` minutes, half its raw `10.4`-minute SE.
+
+| Shop | Bikes `n` | Raw SE (min) | Posterior SD (min) |
+| :--- | ---: | ---: | ---: |
+| Alder | 3 | 10.4 | 5.2 |
+| Pine | 63 | 2.3 | 2.1 |
+
+=== step === concept
+## Computing 95% Credible Intervals in Base R
+
+Now compute each shop's standalone `SE`, hierarchical `post_sd`, and 95% credible interval (the range holding 95% of our posterior probability for each shop's true mean, `pooled +/- 1.96 * post_sd`) in base R:
+
+```r
+# Compare raw SE against hierarchical posterior SD and 95% credible intervals
+shops <- data.frame(
+  shop = c("Alder", "Cedar", "Pine"),
+  n    = c(3, 9, 63),
+  raw  = c(40, 52, 61)
+)
+sigma <- 18; tau <- 6
+grand_mean <- 60  # full 8-shop bike-weighted average
+B <- (sigma^2 / tau^2) / (shops$n + sigma^2 / tau^2)
+pooled <- (1 - B) * shops$raw + B * grand_mean
+post_sd <- sqrt(1 / (shops$n / sigma^2 + 1 / tau^2))
+out <- data.frame(shop = shops$shop, n = shops$n,
+                  se = round(sigma / sqrt(shops$n), 1),
+                  post_sd = round(post_sd, 1),
+                  lo95 = round(pooled - 1.96 * post_sd, 1),
+                  hi95 = round(pooled + 1.96 * post_sd, 1))
+print(out, row.names = FALSE)
+#>   shop  n   se post_sd lo95 hi95
+#>  Alder  3 10.4     5.2 44.8 65.2
+#>  Cedar  9  6.0     4.2 47.7 64.3
+#>   Pine 63  2.3     2.1 56.7 65.0
+```
+
+Alder's posterior SD drops in half, from `10.4` to `5.2` minutes, and its 95% interval `[44.8, 65.2]` spans right across 60 minutes. That answers our opening decision: do not rewrite the co-op's checklist around 3 bikes yet.
+
+=== step === quiz
+## Complete the Shrinkage Intuition
+
+Before testing partial pooling in a simulation, lock in the core shrinkage rules. Fill in the three blanks to summarize how sample size and between-shop variation shape shrinkage.
+
+::fill-blank {"gate":true, "prompt":"Small shops have high sampling noise, so partial pooling gives them a ___ weight on the grand mean and moves their estimate ___ toward 60. Raising the between-shop SD tau ___ shrinkage.", "blanks":["larger","farther","reduces"], "bank":["larger","smaller","farther","less","reduces","increases"], "ok":"Exactly right. Noisy small shops get a larger B and travel farther toward 60, while wider true differences across shops reduce shrinkage.", "no":"Think of Alder (n = 3, B = 0.75) vs. Pine (n = 63, B = 0.125), and remember tau = 15 lowered B for every shop."}
+::hint Compare Alder's +15.0 min shift and Pine's -0.12 min shift, and recall what happened when tau grew from 2 to 15.
+
+=== step === concept
+## Does Partial Pooling Actually Beat Both Extremes?
+
+Do not take shrinkage on faith: test it. Call each shop's hidden true mean turnaround time `true_mu`. We grade each method with **mean squared error (MSE)**, the average `(estimate - true_mu)^2` across the 8 shops (smaller is better).
+
+To score methods when truth is known, let `n_bikes` hold the 8 shop sizes `c(3, 6, 9, 15, 21, 27, 45, 63)` and simulate each week in two stages (with known `sigma = 18` and `tau = 6`). Each `rnorm()` call draws all 8 shops at once, pairing each shop's own mean with its own SD element by element:
+
+| Stage | Base R call | What it draws |
+| :--- | :--- | :--- |
+| 1 | `true_mu <- rnorm(length(n_bikes), mean = 60, sd = tau)` | Each shop's hidden true speed around `60` with SD `tau = 6` |
+| 2 | `obs_mean <- rnorm(length(n_bikes), mean = true_mu, sd = sigma / sqrt(n_bikes))` | Each shop's noisy weekly sample mean around its own `true_mu` with SE `sigma / sqrt(n)` |
+
+=== step === concept
+## One Simulated Week in Base R
+
+Run both stages once in base R, where `set.seed(42)` locks both random draws so you can inspect every shop's squared error:
+
+```r
+# Simulate one week of 8 shops and compare squared errors
+set.seed(42)
+n_bikes <- c(3, 6, 9, 15, 21, 27, 45, 63)
+sigma <- 18; tau <- 6
+B <- (sigma^2 / tau^2) / (n_bikes + sigma^2 / tau^2)
+true_mu <- rnorm(length(n_bikes), mean = 60, sd = tau)
+obs_mean <- rnorm(length(n_bikes), mean = true_mu, sd = sigma / sqrt(n_bikes))
+grand_mean <- sum(n_bikes * obs_mean) / sum(n_bikes)
+part_est <- (1 - B) * obs_mean + B * grand_mean
+week <- data.frame(n = n_bikes, true_mu = round(true_mu, 1),
+                   obs_mean = round(obs_mean, 1), part_est = round(part_est, 1),
+                   sq_no = round((obs_mean - true_mu)^2, 1),
+                   sq_part = round((part_est - true_mu)^2, 1))
+cat("Grand mean:", round(grand_mean, 2), "\n")
+print(week, row.names = FALSE)
+round(c(no_pool = mean((obs_mean - true_mu)^2), complete = mean((grand_mean - true_mu)^2),
+        partial = mean((part_est - true_mu)^2)), 2)
+#> Grand mean: 63.76 
+#>   n true_mu obs_mean part_est sq_no sq_part
+#>   3    68.2     89.2     70.1 440.0     3.6
+#>   6    56.6     56.2     60.7   0.2    16.9
+#>   9    62.2     70.0     66.9  61.3    22.2
+#>  15    63.8     74.4     70.4 112.9    43.9
+#>  21    62.4     57.0     59.0  29.8    11.7
+#>  27    59.4     58.4     59.7   0.9     0.1
+#>  45    69.1     68.7     67.9   0.1     1.4
+#>  63    59.4     60.9     61.2   2.1     3.3
+#>  no_pool complete  partial 
+#>    80.92    17.70    12.88 
+```
+
+In this single week, the grand mean lands at `63.76`: the bike-weighted mean of this simulated week's random draws, pulled up slightly because the 45-bike shop drew `68.7`. Meanwhile, the 3-bike shop draws a wild `89.2` against a true `68.2` (squared error `440.0`), and shrinkage pulls it back to `70.1` (squared error `3.6`).
+
+Shrinkage does not beat no pooling on every single shop (here the `n = 6` shop happened to draw a lucky week, worsening from `0.2` to `16.9`), because it wins **on average** across all 8 shops (`12.88` vs. `80.92`, and ahead of complete pooling at `17.70`).
+
+=== step === concept
+## Repeating the Test Across 1,000 Weeks
+
+One simulated week could be a lucky break, so repeat the experiment 1,000 times. Below, `numeric(n_sim)` creates three zero-filled placeholder vectors of length `1000` to store each week's MSE, and `seq_len(n_sim)` counts `1` through `1000` inside the `for` loop:
+
+```r
+# Compare prediction MSE across 1,000 simulated weeks (tau = 6, sigma = 18)
+set.seed(42)
+n_sim <- 1000
+n_bikes <- c(3, 6, 9, 15, 21, 27, 45, 63)
+sigma <- 18
+tau <- 6
+B <- (sigma^2 / tau^2) / (n_bikes + sigma^2 / tau^2)
+mse_no <- mse_comp <- mse_part <- numeric(n_sim)
+
+for (s in seq_len(n_sim)) {
+  true_mu <- rnorm(length(n_bikes), mean = 60, sd = tau)
+  obs_mean <- rnorm(length(n_bikes), mean = true_mu, sd = sigma / sqrt(n_bikes))
+  grand_mean <- sum(n_bikes * obs_mean) / sum(n_bikes)
+  part_est <- (1 - B) * obs_mean + B * grand_mean
+  mse_no[s] <- mean((obs_mean - true_mu)^2)
+  mse_comp[s] <- mean((grand_mean - true_mu)^2)
+  mse_part[s] <- mean((part_est - true_mu)^2)
+}
+round(c(no_pool = mean(mse_no), complete = mean(mse_comp), partial = mean(mse_part)), 2)
+#>  no_pool complete  partial 
+#>    33.81    37.07    15.84 
+```
+
+No pooling scores `33.81` and complete pooling scores `37.07`, while partial pooling cuts squared error more than in half to `15.84`. It trades a small pull toward 60 for a huge drop in small-sample variance.
+
+In larger analyses, hierarchical modeling packages estimate `tau` automatically and generalize this exact shrinkage idea.
+
+=== step === tryit
+## Verify MSE When Shops Barely Differ
+
+Now test an extreme regime where true shop speeds vary with SD `tau = 2` minutes around 60. Fill in the two `____` blanks to compute `kappa` (from `sigma` and `tau`) and `part_est` (from `B`, `obs_mean`, and `grand_mean`).
+
+```r
+# Verify partial pooling MSE when shops are nearly identical (tau = 2)
+set.seed(42)
+n_sim <- 1000
+n_bikes <- c(3, 6, 9, 15, 21, 27, 45, 63)
+sigma <- 18
+tau <- 2
+kappa <- ____
+B <- kappa / (n_bikes + kappa)
+mse_no <- mse_comp <- mse_part <- numeric(n_sim)
+
+for (s in seq_len(n_sim)) {
+  true_mu <- rnorm(length(n_bikes), mean = 60, sd = tau)
+  obs_mean <- rnorm(length(n_bikes), mean = true_mu, sd = sigma / sqrt(n_bikes))
+  grand_mean <- sum(n_bikes * obs_mean) / sum(n_bikes)
+  part_est <- ____
+  mse_no[s] <- mean((obs_mean - true_mu)^2)
+  mse_comp[s] <- mean((grand_mean - true_mu)^2)
+  mse_part[s] <- mean((part_est - true_mu)^2)
+}
+round(c(no_pool = mean(mse_no), complete = mean(mse_comp), partial = mean(mse_part)), 2)
+```
+
+::check {"regex": "^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*kappa[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*kappa[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*part_est[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*part_est[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*B[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bkappa\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*kappa[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*kappa[ \\t]*(?:<-|=)[ \\t]*(?:(?:sigma(?:\\^|\\*\\*)2|[(][ \\t]*sigma(?:\\^|\\*\\*)2[ \\t]*[)]|[(][ \\t]*sigma[ \\t]*\\*[ \\t]*sigma[ \\t]*[)]|sigma[ \\t]*\\*[ \\t]*sigma)[ \\t]*/[ \\t]*(?:tau(?:\\^|\\*\\*)2|[(][ \\t]*tau(?:\\^|\\*\\*)2[ \\t]*[)]|[(][ \\t]*tau[ \\t]*\\*[ \\t]*tau[ \\t]*[)])|[(][ \\t]*sigma[ \\t]*/[ \\t]*tau[ \\t]*[)](?:\\^|\\*\\*)2|[(][ \\t]*(?:(?:sigma(?:\\^|\\*\\*)2|[(][ \\t]*sigma(?:\\^|\\*\\*)2[ \\t]*[)]|[(][ \\t]*sigma[ \\t]*\\*[ \\t]*sigma[ \\t]*[)]|sigma[ \\t]*\\*[ \\t]*sigma)[ \\t]*/[ \\t]*(?:tau(?:\\^|\\*\\*)2|[(][ \\t]*tau(?:\\^|\\*\\*)2[ \\t]*[)]|[(][ \\t]*tau[ \\t]*\\*[ \\t]*tau[ \\t]*[)])|[(][ \\t]*sigma[ \\t]*/[ \\t]*tau[ \\t]*[)](?:\\^|\\*\\*)2)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*part_est[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:obs_mean)|(?:obs_mean)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:obs_mean)|(?:obs_mean)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:B))|[(][ \\t]*(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:B)))[ \\t]*[)]))|(?:(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:B))|[(][ \\t]*(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:B)))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:obs_mean)|(?:obs_mean)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:obs_mean)|(?:obs_mean)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])))[ \\t]*[)])))|(?:(?:obs_mean)[ \\t]*\\+[ \\t]*(?:(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:B))|[(][ \\t]*(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:B)))[ \\t]*[)]))|(?:(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:B))|[(][ \\t]*(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:B)))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:obs_mean))|(?:(?:grand_mean)[ \\t]*\\+[ \\t]*(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])))[ \\t]*[)]))|(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:grand_mean))|obs_mean[ \\t]*-[ \\t]*(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:B))|[(][ \\t]*(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:B)))[ \\t]*[)])|[(][ \\t]*(?:(?:(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:obs_mean)|(?:obs_mean)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:obs_mean)|(?:obs_mean)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:B))|[(][ \\t]*(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:B)))[ \\t]*[)]))|(?:(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:B))|[(][ \\t]*(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:grand_mean)|(?:grand_mean)[ \\t]*\\*[ \\t]*(?:B)))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:obs_mean)|(?:obs_mean)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:obs_mean)|(?:obs_mean)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])))[ \\t]*[)])))|(?:(?:obs_mean)[ \\t]*\\+[ \\t]*(?:(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:B))|[(][ \\t]*(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:B)))[ \\t]*[)]))|(?:(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:B))|[(][ \\t]*(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])|(?:[(][ \\t]*grand_mean[ \\t]*-[ \\t]*obs_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:B)))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:obs_mean))|(?:(?:grand_mean)[ \\t]*\\+[ \\t]*(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])))[ \\t]*[)]))|(?:(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1[ \\t]*-[ \\t]*B[ \\t]*[)])))[ \\t]*[)]))[ \\t]*\\+[ \\t]*(?:grand_mean))|obs_mean[ \\t]*-[ \\t]*(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:B))|[(][ \\t]*(?:(?:(?:B)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])|(?:[(][ \\t]*obs_mean[ \\t]*-[ \\t]*grand_mean[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:B)))[ \\t]*[)]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate": true, "ok": "Confirmed. Even when shops are almost identical (tau = 2), partial pooling (4.90) beats both complete pooling (5.63) and no pooling (33.81).", "no": "Set kappa to the ratio of squared within-shop noise to squared between-shop SD, and blend (1 - B) times obs_mean with B times grand_mean."}
+::hint Remember to square both sigma and tau when forming kappa.
+::hint Multiply (1 - B) by obs_mean and add B times grand_mean for part_est.
+::solution
+```r
+# Verify partial pooling MSE when shops are nearly identical (tau = 2)
+set.seed(42)
+n_sim <- 1000
+n_bikes <- c(3, 6, 9, 15, 21, 27, 45, 63)
+sigma <- 18
+tau <- 2
+kappa <- sigma^2 / tau^2
+B <- kappa / (n_bikes + kappa)
+mse_no <- mse_comp <- mse_part <- numeric(n_sim)
+
+for (s in seq_len(n_sim)) {
+  true_mu <- rnorm(length(n_bikes), mean = 60, sd = tau)
+  obs_mean <- rnorm(length(n_bikes), mean = true_mu, sd = sigma / sqrt(n_bikes))
+  grand_mean <- sum(n_bikes * obs_mean) / sum(n_bikes)
+  part_est <- (1 - B) * obs_mean + B * grand_mean
+  mse_no[s] <- mean((obs_mean - true_mu)^2)
+  mse_comp[s] <- mean((grand_mean - true_mu)^2)
+  mse_part[s] <- mean((part_est - true_mu)^2)
+}
+round(c(no_pool = mean(mse_no), complete = mean(mse_comp), partial = mean(mse_part)), 2)
+#>  no_pool complete  partial 
+#>    33.81     5.63     4.90 
+```
+
+=== step === quiz
+## Put the Partial-Pooling Workflow in Order
+
+Arrange the five workflow cards from first to last.
+
+::reorder {"gate":true, "prompt":"Order the steps for computing and checking partial-pooling estimates across groups.", "ok":"Great sequence. You anchor on the grand mean, form kappa, compute B, blend each shop estimate, and verify lower MSE.", "no":"Start with the shared grand mean and variance ratio before computing each group's shrinkage weight B."}
+- Summarize each group's sample size n, raw mean, and the overall grand mean.
+- Find the variance ratio kappa = sigma^2 / tau^2.
+- Calculate each group's shrinkage weight B = kappa / (n + kappa).
+- Blend each raw group mean with the grand mean using B.
+- Compare MSE against no pooling and complete pooling to verify the gain.
+::hint You need both the variance ratio kappa and each group's sample size n before you can compute B.
 
 === step === concept
 ## References
+
 ::prose-only the sources are text, not a visual
 
-- [Data Analysis Using Regression and Multilevel/Hierarchical Models](http://www.stat.columbia.edu/~gelman/arm/) - Gelman, A., Hill, J. (2006), Cambridge University Press. The standard text behind the shared-distribution assumption this lesson builds by hand.
-- [Data Analysis Using Stein's Estimator and Its Generalizations](https://doi.org/10.1080/01621459.1975.10479864) - Efron, B., Morris, C. (1975), Journal of the American Statistical Association, 70(350), 311-319. The classical result showing a shrunk estimate can beat every group's own raw mean at once.
-- [Estimation in Parallel Randomized Experiments](https://doi.org/10.3102/10769986006004377) - Rubin, D.B. (1981), Journal of Educational Statistics, 6(4), 377-401. One of the first applications of this exact shrinkage idea to a set of parallel experiments.
-- [Fitting Linear Mixed-Effects Models Using lme4](https://doi.org/10.18637/jss.v067.i01) - Bates, D., Machler, M., Bolker, B., Walker, S. (2015), Journal of Statistical Software, 67(1). The paper behind the `lmer()` call this lesson checks its hand calculation against.
-- [Bayesian Data Analysis, 3rd edition](http://www.stat.columbia.edu/~gelman/book/) - Gelman, A., Carlin, J.B., Stern, H.S., Dunson, D.B., Vehtari, A., Rubin, D.B. (2013), CRC Press. The general treatment of a random effect as a parameter with an estimated prior.
+- Gelman, A., Carlin, J. B., Stern, H. S., Dunson, D. B., Vehtari, A., and Rubin, D. B. [Bayesian Data Analysis, 3rd Edition](https://stat.columbia.edu/~gelman/book/) (Chapter 5: Hierarchical Models).
+- McElreath, R. [Statistical Rethinking, 2nd Edition](https://xcelab.net/rm/statistical-rethinking/) (Chapter 13: Models with Memory).
+- Stan Development Team. [Stan User's Guide: Hierarchical Models](https://mc-stan.org/docs/stan-users-guide/regression-models.html).
+- Efron, B., and Morris, C. (1977). [Stein's Paradox in Statistics](https://doi.org/10.1038/scientificamerican0577-119). Scientific American, 236(5), 119-127.
 
 === step === complete
-## A free lunch paid for by a modelling assumption
+## Partial Pooling Locked In
 
-No pooling over-trusts small, noisy branches, taking a raw mean built from 3 associates as the final word. Complete pooling denies that branches differ at all, handing branch 1 and branch 8 the exact same number regardless of what either one actually did. Partial pooling blends the two, with a weight learned from the data itself rather than chosen by hand.
+You contrasted no pooling, complete pooling, and partial pooling across 8 bike shops, saw why small shops shrink much harder toward the grand mean than large shops, and computed exact shrinkage weights, blended estimates, and posterior SDs in pure base R.
 
-That blend is sometimes called a free lunch, since it costs nothing extra to compute and it beat both simpler answers on this lesson's own scoreboard, 118.2 against 245.7 and 380.9. But a free lunch is never really free. It is paid for by one modelling assumption: that every branch's true effect is a draw from one shared distribution, centred at a common grand mean.
-
-Whenever that assumption roughly holds, as it did here, partial pooling wins. The moment branches belong to genuinely different worlds, with no shared story connecting them, that assumption breaks, and the borrowing it buys stops making sense.
+In the 1,000-week simulations, partial pooling beat both extremes on mean squared error (`15.84` vs. `33.81` and `37.07` at `tau = 6`, and `4.90` vs. `33.81` and `5.63` at `tau = 2`), giving you a principled reason not to chase Alder's 3-bike streak.

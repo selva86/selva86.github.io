@@ -1,390 +1,505 @@
 ---
 title: "Linear Regression, Properly Lesson 6: Leverage, Outliers, and Cook's Distance"
-catalog_blurb: "Why one point can swing your fitted line more than all the others."
-description: "Eighteen home sales show why a far-out point and a big residual each fail alone to make a point influential, and how Cook's distance finds the one that does."
-keywords: "leverage, hat values, Cook's distance, influential points, regression diagnostics, standardized residuals, leave-one-out, outliers in regression, lm, hatvalues, R"
+description: "Separate high-leverage points, vertical outliers, and truly influential observations in R using hatvalues(), rstandard(), cooks.distance(), and leave-one-out refits."
+catalog_blurb: "Separate leverage from outliers and verify each point's real influence."
 post_type: "LESSON"
 curriculum_id: "4.60.6"
 webr: true
-mathjax: true
+mathjax: false
 lesson_access: "pro"
 course_id: "res-linear-models"
 course_title: "Linear Regression, Properly"
 course_lesson: "6"
 course_total: "8"
 course_landing: "Linear-Regression-Properly-Course.html"
-course_next: "Transformations-That-Earn-Their-Keep.html"
 course_prev: "Weighting-Observations-That-Deserve-Less-Say.html"
+course_next: "Transformations-That-Earn-Their-Keep.html"
+target_minutes: "14"
 ---
 
 === step === cover
 ## Leverage, Outliers, and Cook's Distance
 
-Today let's find out why a single point in your data can do more to shape a fitted regression line than all the other points put together.
+<img src="www/lesson-scenes/The-One-Point-Carrying-Your-Regression.svg" alt="Tilted desk balance holding a small stack of brochures on the left and one heavy rush catalog on the right, beside a print ink roller" class="lesson-scene-img">
 
-An appraiser pulls together the last 18 home sales in one neighborhood. For each sale she has two numbers: the home's square footage, running from 1,200 up to 2,200, and its sale price, in thousands of dollars, running from 143.7 up to 251.0. Here is what those 18 sales look like, plotted against each other.
+You manage job quotes at a commercial print shop. Every brochure quote depends on estimating total press hours from print-run size: quote too low and overtime eats your margin, quote too high and customers take their bids elsewhere.
 
-::widget chart-plotter {"data": [{"x":1200,"y":159.1},{"x":1259,"y":178.8},{"x":1318,"y":168.9},{"x":1376,"y":174.7},{"x":1435,"y":182.5},{"x":1494,"y":187.9},{"x":1553,"y":179.1},{"x":1612,"y":188.7},{"x":1671,"y":143.7},{"x":1729,"y":203.5},{"x":1788,"y":224.7},{"x":1847,"y":209.4},{"x":1906,"y":199.8},{"x":1965,"y":231.8},{"x":2024,"y":232.5},{"x":2082,"y":189.8},{"x":2141,"y":242.1},{"x":2200,"y":251.0}], "geoms": ["point"], "x": "sqft", "y": "price"}
+You pull the last 18 print orders (print-run size in thousands of copies alongside total press hours) and fit a straight line. The summary prints a reassuring R-squared of 0.919, which makes the quoting formula look rock solid.
 
-Bigger homes sell for more, roughly along a straight line. Fit that line through all 18 points and every single home pulls on it, but not equally.
+Every operator on the press floor knows plate setup takes about 2 hours and each extra thousand brochures adds roughly 15 minutes (0.25 hours). Yet your fitted line claims setup takes just 8.5 minutes (0.14 hours) and each extra thousand takes nearly 24 minutes (0.40 hours).
 
-Here is the question this whole lesson answers. Of these 18 homes, exactly one of them pulls harder on that line than any of the other 17. Drop that one home and refit the line, and it moves more than dropping any other home would. Which home is it, and how would you find that out without actually refitting the model 18 separate times?
-
-By the end of this lesson you will know exactly how to find that home, by hand and with two R functions, and what to do once you have found it.
+One huge rush catalog order sits far past the brochure runs. How do you tell which points sit far out on the predictor, which jump vertically off the trend, and which one is actually dragging your quoting line off course?
 
 === step === concept
-## Fitting the line through eighteen home sales
+## Meet the 18 Print Orders
 
-Let's build these 18 home sales in R, the same ones from the plot, and fit a straight line through them.
+Before calculating any diagnostic score, plot all 18 orders. Sixteen ordinary brochure runs cluster between 4,000 and 26,000 copies, with two orders standing apart for completely different reasons:
+
+- **Order 9:** a 14,000-copy brochure where a folder roller jammed and stretched press time to 9.6 hours.
+- **Order 18:** a 62,000-copy rush catalog with custom gloss plates that ran 27.0 hours.
+
+In the plot below, compare the solid line fitted to all 18 orders against the dashed green line fitted to the 17 brochures alone.
+
+<img src="www/lesson-diagrams/The-One-Point-Carrying-Your-Regression/print-shop-scatter.svg" alt="Scatter plot of 18 print orders showing 16 ordinary brochure runs from 4k to 26k copies, vertical outlier Order 9 at 14k and 9.6 hours, and rush catalog Order 18 at 62k and 27.0 hours pulling the solid all-18 line steeper than the dashed 17-brochure line" class="lesson-diagram">
+
+Notice the vertical guide at `mean x = 17.7k`. Order 9 sits right near the middle of the horizontal axis, while Order 18 sits more than twice as far out as the biggest brochure run (26,000 copies). Run the code below to fit the line on all 18 orders and confirm the odd intercept and slope.
 
 ```r
-# Build the 18 home sales and fit price (in thousands of dollars) against sqft
-homes <- data.frame(
-  home  = 1:18,
-  sqft  = c(1200, 1259, 1318, 1376, 1435, 1494, 1553, 1612, 1671,
-            1729, 1788, 1847, 1906, 1965, 2024, 2082, 2141, 2200),
-  price = c(159.1, 178.8, 168.9, 174.7, 182.5, 187.9, 179.1, 188.7, 143.7,
-            203.5, 224.7, 209.4, 199.8, 231.8, 232.5, 189.8, 242.1, 251.0)
+# Build the 18 print-shop orders and fit the straight line
+orders <- data.frame(
+  order = 1:18,
+  copies_k = c(4, 6, 7, 9, 10, 11, 13, 14, 14, 16, 17, 19, 20, 22, 23, 25, 26, 62),
+  hours = c(2.9, 3.6, 3.5, 4.4, 4.2, 4.9, 5.1, 5.4, 9.6, 6.0, 6.1, 6.9, 6.8, 7.7, 7.6, 8.3, 8.4, 27.0)
 )
-
-fit <- lm(price ~ sqft, data = homes)
-coef(fit)
-#> (Intercept)        sqft 
-#> 69.90203753  0.07482887 
+fit_all <- lm(hours ~ copies_k, data = orders)
+round(coef(fit_all), 3)
+round(summary(fit_all)$r.squared, 3)
+#> (Intercept)    copies_k
+#>       0.142       0.396
+#> [1] 0.919
 ```
 
-Rounded, that is price = 69.90 + 0.07483 x sqft. Every extra square foot adds about 0.07483 (roughly 75 dollars) to the predicted price, starting from a baseline of 69.90 at zero square feet.
+That `0.142`-hour intercept (8.5 minutes) and `0.396`-hour slope (23.7 minutes per thousand) disagree sharply with the press crew's experience, even though R-squared sits at `0.919`.
 
-That line did not come from one home. It came from all 18 at once, `lm()` choosing the intercept and slope that make the 18 leftover gaps, the residuals, as small as possible overall. But "as small as possible overall" hides a question: did every home contribute the same amount to landing on that particular line, or did some homes push harder than others?
+=== step === quiz
+## Predict What Happens Without Order 18
 
-Let's check how well this line actually fits the 18 points before going any further.
+On all 18 orders, the fitted line has slope `0.396` and `R-squared = 0.919`. Removing **Order 18** (`62k, 27.0 hr`) leaves 17 brochure orders between 4,000 and 26,000 copies, including **Order 9** at `14k, 9.6 hr`. That drops the horizontal range of `copies_k` by more than half, from 58k down to 22k. Predict what happens to the **slope** and **R-squared** when you refit without Order 18.
 
-```r
-# Check how well the fitted line explains the 18 home prices
-round(summary(fit)$r.squared, 3)
-#> [1] 0.625
-round(summary(fit)$sigma, 2)
-#> [1] 18.77
-fit$df.residual
-#> [1] 16
-```
-
-An R-squared of 0.625 means sqft explains about 62.5% of the spread in price across these 18 homes. The residual standard error, 18.77, is the typical size of the leftover gap between a home's actual price and what the line predicts, measured in the same thousands-of-dollars units as price. The 16 is the degrees of freedom left over after the line uses up 2 of the 18 homes' worth of information to estimate its intercept and its slope.
-
-One honest way to measure each home's pull on the line is to refit it 18 times, once with each home left out, and see whose absence moves it most. That works, but doing it 18 separate times by hand is slow. A faster route to the same answer starts from a single quantity computed once: how far a home's own sqft sits from the group's average.
+::predict {"correct":3, "gate":true, "code":"fit_no18 <- lm(hours ~ copies_k, data = orders[-18, ])", "ok":"Spot on. The slope falls back to 0.246 hours per thousand (about 15 minutes), and R-squared drops from 0.919 to 0.728 because the wide horizontal range anchored by Order 18 is gone.", "no":"Watch both quantities separately: the slope flattens back toward the brochure cloud, and shrinking the horizontal span of copies_k makes R-squared fall, not rise."}
+- Both the slope and R-squared rise sharply.
+- The slope stays near 0.396 while R-squared drops.
+- The slope drops toward 0.25 while R-squared also drops.
+- Both stay almost unchanged because 17 orders remain.
+::hint Press operators see about 0.25 hours per extra thousand brochures, well below the all-18 slope of 0.396 pulled up by Order 18 (62k, 27.0 hr).
+::hint R-squared rewards a wide x-range; removing a far-right point that sits far from the brochure average in both x and y shrinks explained variation relative to the remaining spread (which still includes Order 9 at 14k, 9.6 hr).
 
 === step === concept
-## Leverage: how far a point sits from the average
+## Leverage: Sitting Far Out on X
 
-The first piece of that shortcut is called leverage, and it has nothing to do with price. It only looks at where a home's square footage sits relative to the other homes' square footage.
+Order 18 clearly dragged the line when removed. To separate distance along `x` from vertical surprise, start with just 4 print orders: three ordinary brochures (`8k`, `10k`, `12k` copies) and one larger job (`30k` copies). The average run size is `15k`, so `30k` sits far out on the horizontal axis while the first three cluster tightly near the center.
 
-Formally, home i's leverage is called its hat value, written \(h_i\), and it is computed from how far that home's sqft sits from the average sqft of all 18 homes:
-
-$$h_i = \frac{1}{n} + \frac{(x_i - \bar{x})^2}{S_{xx}}$$
-
-Here \(n\) is 18, \(\bar{x}\) is the average sqft across all 18 homes, and \(S_{xx}\) is the sum of squared distances of every home's sqft from that average. A home exactly at the average sqft gets the smallest possible hat value, 1/n. The further a home's sqft sits from the average, in either direction, the larger its hat value grows.
-
-Let's compute each home's hat value by this formula, and check it against R's own `hatvalues()` function.
+Run `hatvalues()` on that tiny 4-order fit. It returns a number called **leverage** (often written `h`) that measures how far each row's predictor value sits from the average predictor value.
 
 ```r
-# Compute each home's hat value by the leverage formula, and compare it to hatvalues()
-mean_sqft <- mean(homes$sqft)
-Sxx <- sum((homes$sqft - mean_sqft)^2)
-mean_sqft
-#> [1] 1700
-Sxx
-#> [1] 1676472
-
-hat_formula <- 1 / 18 + (homes$sqft - mean_sqft)^2 / Sxx
-hat_function <- hatvalues(fit)
-
-data.frame(home = homes$home, sqft = homes$sqft,
-           hat_formula = round(hat_formula, 4),
-           hat_function = round(hat_function, 4))
-#>    home sqft hat_formula hat_function
-#> 1     1 1200      0.2047       0.2047
-#> 2     2 1259      0.1716       0.1716
-#> 3     3 1318      0.1426       0.1426
-#> 4     4 1376      0.1182       0.1182
-#> 5     5 1435      0.0974       0.0974
-#> 6     6 1494      0.0809       0.0809
-#> 7     7 1553      0.0684       0.0684
-#> 8     8 1612      0.0602       0.0602
-#> 9     9 1671      0.0561       0.0561
-#> 10   10 1729      0.0561       0.0561
-#> 11   11 1788      0.0602       0.0602
-#> 12   12 1847      0.0684       0.0684
-#> 13   13 1906      0.0809       0.0809
-#> 14   14 1965      0.0974       0.0974
-#> 15   15 2024      0.1182       0.1182
-#> 16   16 2082      0.1426       0.1426
-#> 17   17 2141      0.1716       0.1716
-#> 18   18 2200      0.2047       0.2047
+# Compute leverage on a 4-order example to see how distance from mean(x) behaves
+tiny <- data.frame(
+  copies_k = c(8, 10, 12, 30),
+  hours = c(4.0, 4.5, 5.0, 9.5)
+)
+fit_tiny <- lm(hours ~ copies_k, data = tiny)
+round(hatvalues(fit_tiny), 3)
+sum(hatvalues(fit_tiny))
+#>     1     2     3     4
+#> 0.409 0.331 0.279 0.981
+#> [1] 2
 ```
 
-The formula and `hatvalues()` agree on every single home, which is exactly what you would expect since they compute the same quantity two different ways. Notice the shape of the column too: it sinks to its lowest point around home 9 and home 10, the two homes closest to the average sqft of 1,700, and climbs back up toward both ends. Home 1 (1,200 sqft, the smallest home) and home 18 (2,200 sqft, the largest home) tie for the highest hat value in the data, 0.2047, because they sit furthest from the average in opposite directions.
+Read all four scores against the `15k` mean:
 
-From here on, home 18 is the one worth watching, since it sits at the far end of the data.
+- **0.981 (30k copies):** Close to `1` (the maximum possible leverage) because `30k` sits `15k` above the mean, far away from the brochure cluster.
+- **0.409 (8k copies) vs. 0.279 (12k copies):** `8k` carries more leverage than `12k` because `8k` sits `7k` from the `15k` mean while `12k` sits only `3k` away (and `10k`, `5k` away, lands in between at `0.331`).
+- **Sum equals 2:** Adding all four scores (`0.409 + 0.331 + 0.279 + 0.981`) gives `2`, matching the number of fitted coefficients (2: the intercept and the slope).
+
+=== step === concept
+## How Leverage Behaves
+
+::prose-only formula and three exact properties for the 4-order leverage output
+
+Behind that 4-order output sits one formula. For simple regression with one predictor, row `i` has leverage `h_i = 1/n + (x_i - mean(x))^2 / sum((x - mean(x))^2)`, where `n` is the number of rows (here `n = 4`).
+
+Why can `h_i` never exceed `1`? Picture the most extreme 4-order layout: three rows tied at `10` and one lonely row at `30` (`mean = 15`):
+
+- Lonely row's squared gap: `(30 - 15)^2 = 225`
+- Three tied rows together: `3 * (10 - 15)^2 = 3 * 25 = 75`
+- Total squared distance is `75 + 225 = 300`, giving `h = 1/4 + 225/300 = 1/4 + 3/4 = 1`
+
+Three exact properties follow directly from every `hatvalues()` call:
+
+- **Range:** For models with an intercept, `h_i` sits between `1/n` (at `mean(x)`) and `1` (when one row stands alone and all other `n - 1` rows tie, giving `1/n + (n - 1)/n = 1`; for `n = 4`, that is the `1/4 + 3/4 = 1` above).
+- **Total and average:** All leverage values sum to `p`, the number of fitted coefficients (here `p = 2` for intercept and slope), so the average leverage is `p / n`.
+- **Predictor only:** The outcome `y` never appears in the formula. Leverage depends **only on** `x`.
+
+=== step === concept
+## Flagging High Leverage in the 18 Print Orders
+
+A common screening rule flags rows with **h > 2 * p / n**, meaning more than twice the average leverage. For simple regression (`p = 2`), that cutoff is `4 / n`, which triggers once `n > 4` (with 4 or fewer rows, `4 / n` is at least `1`, which no row can beat). Remember that a flag means **inspect the row**, never delete it automatically.
+
+For our 18 print orders (`n = 18`, `p = 2`), average leverage is `2 / 18 = 0.111`, so the screening cutoff is `2 * 2 / 18 = 0.222` (`which()` returns matching row numbers and `unname()` strips the row label so R prints the flagged row cleanly).
+
+```r
+# Check leverage across all 18 orders and compare against the 2 * p / n cutoff
+orders <- data.frame(
+  order = 1:18,
+  copies_k = c(4, 6, 7, 9, 10, 11, 13, 14, 14, 16, 17, 19, 20, 22, 23, 25, 26, 62),
+  hours = c(2.9, 3.6, 3.5, 4.4, 4.2, 4.9, 5.1, 5.4, 9.6, 6.0, 6.1, 6.9, 6.8, 7.7, 7.6, 8.3, 8.4, 27.0)
+)
+fit_all <- lm(hours ~ copies_k, data = orders)
+hat <- hatvalues(fit_all)
+round(2 * 2 / nrow(orders), 3)
+round(hat[c(1, 9, 18)], 3)
+unname(which(hat > 2 * 2 / nrow(orders)))
+#> [1] 0.222
+#>     1     9    18
+#> 0.122 0.060 0.755
+#> [1] 18
+```
+
+Against the 18-order mean of `17.7k` copies, three orders tell the story:
+
+- **Order 18 (row 18, 62k copies):** scores `0.755` (more than 3 times the `0.222` cutoff) and is the only flagged row.
+- **Order 1 (4k copies):** scores `0.122`, well below `0.222`.
+- **Order 9 (14k copies):** scores `0.060`, right near the floor `1/18 = 0.056`, even though its roller jam pushed press time to 9.6 hours.
+
+=== step === quiz
+## Test What Moves Leverage
+
+Suppose you open the press log for Order 18 and discover it still printed 62,000 copies, but it actually took `17.6` hours instead of `27.0` hours. After refitting, what will Order 18's leverage score `hatvalues()` be (currently `0.755`)?
+
+::slider-guess {"gate":true, "min":0, "max":1, "step":0.01, "start":0.30, "answer":0.76, "tol":0.04, "label":"Order 18 leverage when hours drops from 27.0 to 17.6", "unit":"", "ok":"Exactly right. Leverage stays identical at 0.755 because hatvalues() reads only the predictor copies_k, never the outcome hours.", "no":"Remember the formula for leverage: press hours (y) never enters it. Only the distance of 62k copies from mean(x) matters."}
+::hint Check whether changing `hours` changes `copies_k` or `mean(copies_k)`.
+::hint Recall Order 18's leverage from the previous R output: `0.755` (round to `0.75` or `0.76`).
+
+=== step === concept
+## Vertical Outliers and Self-Masking Residuals
+
+Now look at the vertical axis: how far each order sits above or below the fitted line. In least squares, leverage `h` also equals the weight a row puts on its own predicted value, often written `y-hat` (that is why R calls it `hatvalues()`).
+
+Bumping Order 18 by `1` hour (from `27.0` to `28.0`) pulls its fitted line up by `+0.755` hours. Its residual grows by only `1 - 0.755 = +0.245` hours, so high leverage hides part of its own vertical gap.
+
+Run the block below to compare raw `resid()` (in hours) against **standardized residuals** (`rstandard()`), which rescale residuals into unitless standard-deviation units adjusted for leverage.
+
+```r
+# Compare raw residuals against standardized residuals for Orders 9 and 18
+orders <- data.frame(
+  order = 1:18,
+  copies_k = c(4, 6, 7, 9, 10, 11, 13, 14, 14, 16, 17, 19, 20, 22, 23, 25, 26, 62),
+  hours = c(2.9, 3.6, 3.5, 4.4, 4.2, 4.9, 5.1, 5.4, 9.6, 6.0, 6.1, 6.9, 6.8, 7.7, 7.6, 8.3, 8.4, 27.0)
+)
+fit_all <- lm(hours ~ copies_k, data = orders)
+idx <- c(9, 18)
+data.frame(
+  order = idx,
+  raw_resid = round(resid(fit_all)[idx], 2),
+  hat = round(hatvalues(fit_all)[idx], 3),
+  rstd = round(rstandard(fit_all)[idx], 2)
+)
+#>    order raw_resid   hat rstd
+#> 9      9      3.92 0.060 2.60
+#> 18    18      2.32 0.755 3.02
+```
+
+On raw residuals, Order 9 looks worse (`+3.92` hours vs. Order 18's `+2.32` hours). Yet once `rstandard()` adjusts for residual spread and leverage, Order 9 scores `+2.60` (unitless) while Order 18 jumps ahead of it to **+3.02**. Order 18's high leverage (`0.755`) had **pulled the fitted line up toward itself**, hiding part of its own vertical gap.
+
+=== step === concept
+## Why Standardized Residuals Divide by sqrt(1 - h)
+
+Why did Order 18 flip above Order 9? A row with leverage `h` pulls its own fitted value by `h`, leaving only `1 - h` of its own vertical shift inside its residual.
+
+Because random noise from the other rows also feeds into that fitted value, the residual's variance shrinks to `1 - h` of the model's overall residual variance (not `(1 - h)^2`, a standard least-squares result).
+
+Taking the square root gives a typical residual spread of `sigma * sqrt(1 - h)`, where `sigma` is the model's overall residual spread printed by `sigma(fit_all)`. To undo that self-masking, `rstandard()` divides each raw residual by `sigma * sqrt(1 - h)`:
+
+```r
+# Inspect sigma and the sqrt(1 - h) scaling factor for Orders 9 and 18
+orders <- data.frame(
+  order = 1:18,
+  copies_k = c(4, 6, 7, 9, 10, 11, 13, 14, 14, 16, 17, 19, 20, 22, 23, 25, 26, 62),
+  hours = c(2.9, 3.6, 3.5, 4.4, 4.2, 4.9, 5.1, 5.4, 9.6, 6.0, 6.1, 6.9, 6.8, 7.7, 7.6, 8.3, 8.4, 27.0)
+)
+fit_all <- lm(hours ~ copies_k, data = orders)
+round(sigma(fit_all), 3)
+idx <- c(9, 18)
+round(sqrt(1 - hatvalues(fit_all)[idx]), 3)
+#> [1] 1.552
+#>     9    18 
+#> 0.969 0.495
+```
+
+- **Order 9 (raw residual +3.92 hr):** `sqrt(1 - 0.0603) = 0.969` (using unrounded `h = 0.0603`) barely changes the denominator (`1.552 * 0.969 = 1.50`), so dividing the unrounded residual by `sigma * sqrt(1 - h)` gives `rstd = +2.60`.
+- **Order 18 (raw residual +2.32 hr):** `sqrt(1 - 0.755) = 0.495` cuts the denominator (`1.552 * 0.495 = 0.77`) roughly in half, lifting `rstd` to **+3.02**.
+
+A common rule flags `|rstandard()| > 2` for inspection and `|rstandard()| > 3` as a strong vertical surprise. Here Order 9 clears `2`, and Order 18 clears `3`.
+
+=== step === concept
+## Three Archetypes Side by Side
+
+Putting `hatvalues()` and `rstandard()` together separates three cases people often lump under "outlier." Only one of the three dramatically tilts the quoting slope.
+
+<img src="www/lesson-diagrams/The-One-Point-Carrying-Your-Regression/three-diagnostics.svg" alt="Three side-by-side scatter plots of the print-shop data comparing vertical outlier Order 9, an on-trend high-leverage Order 18 at 17.6 hours, and actual influential Order 18 at 27.0 hours" class="lesson-diagram">
+
+- **Vertical outlier (Panel A):** Unusual `y` near the center of `x` (Order 9's folder jam). High `|rstandard|`, tiny `hat`. The lines with and without it nearly overlap.
+- **On-trend leverage point (Panel B):** Far out on `x`, yet right where the brochure line expects it (`17.6` hours at `62k` copies). High `hat`, tiny `|rstandard|`. Again, the lines nearly overlap.
+- **Influential point (Panel C):** Far out on `x` **and** far off the trend (`27.0` hours at `62k` copies). Both `hat` and `|rstandard|` are large, so the solid line swings sharply away from the dashed brochure trend.
+
+=== step === quiz
+## Match Each Profile to Its Diagnosis
+
+Match each diagnostic pattern to the type of observation it describes.
+
+::match {"gate":true, "prompt":"Match each combination of leverage, standardized residual, and slope shift to the right label.", "pairs":[["Low hat, large |rstandard|, small slope shift","Vertical outlier"],["High hat, tiny |rstandard|, tiny slope shift","On-trend leverage point"],["High hat, large |rstandard|, big slope shift","Influential point"],["Low hat, tiny |rstandard|, sits near the trend","Typical brochure order"]], "ok":"Clean sweep. Leverage says where a point sits on x, standardized residual says whether it misses vertically, and influence requires both.", "no":"Focus on the two signals separately: high hat means extreme x, and large |rstandard| means unexpected y. Only both together tilt the slope sharply."}
+::hint Compare Panel A (Order 9 near the center) against Panel B (far right, sitting right on the dashed line).
+::hint An influential point is the only case where both `hat` and `|rstandard|` stand out at once.
+
+=== step === concept
+## Cook's Distance: Combining Both Signals
+
+Checking `hatvalues()` and `rstandard()` separately tells you *why* a row stands out. **Cook's distance** (`cooks.distance()`) combines both signals into one influence score that measures how much all fitted values shift together when row `i` is removed.
+
+```r
+# Compare Cook's distance for Order 9, actual Order 18, and on-trend Order 18
+orders <- data.frame(
+  order = 1:18,
+  copies_k = c(4, 6, 7, 9, 10, 11, 13, 14, 14, 16, 17, 19, 20, 22, 23, 25, 26, 62),
+  hours = c(2.9, 3.6, 3.5, 4.4, 4.2, 4.9, 5.1, 5.4, 9.6, 6.0, 6.1, 6.9, 6.8, 7.7, 7.6, 8.3, 8.4, 27.0)
+)
+fit_all <- lm(hours ~ copies_k, data = orders)
+orders_on <- orders
+orders_on$hours[18] <- 17.6
+fit_on <- lm(hours ~ copies_k, data = orders_on)
+data.frame(
+  case = c("Order 9 (jam)", "Order 18 (actual 27.0)", "Order 18 (on-trend 17.6)"),
+  hat = round(c(hatvalues(fit_all)[9], hatvalues(fit_all)[18], hatvalues(fit_on)[18]), 3),
+  rstd = round(c(rstandard(fit_all)[9], rstandard(fit_all)[18], rstandard(fit_on)[18]), 2),
+  cook = round(c(cooks.distance(fit_all)[9], cooks.distance(fit_all)[18], cooks.distance(fit_on)[18]), 3)
+)
+#>                       case   hat rstd   cook
+#> 1            Order 9 (jam) 0.060 2.60  0.218
+#> 2   Order 18 (actual 27.0) 0.755 3.02 14.082
+#> 3 Order 18 (on-trend 17.6) 0.755 0.04  0.002
+```
+
+A standard screening flag for Cook's distance (often written `D`) is **D > 4 / n** (`4 / 18 = 0.222` here, a separate rule from leverage's `2 * p / n` that happens to match when `p = 2`). Read all three scores against `0.222`:
+
+- **Order 18 (actual 27.0 hr):** Cook's distance jumps to **14.082**, over 63 times the `0.222` flag and about 65 times Order 9's `0.218` (`64.7` times unrounded).
+- **Order 18 (on-trend 17.6 hr):** Keeping `62k` copies on the brochure line leaves `hat` frozen at `0.755`, drops `rstd` to `0.04`, and crashes Cook's distance to **0.002**.
+- **Order 9 (folder jam):** High `rstd` (`2.60`) with tiny `hat` (`0.060`) stops at **0.218**, just under the `0.222` flag.
+
+=== step === concept
+## Why the Cook's Distance Formula Works
+
+::prose-only formula unpacks the concrete Cook's distance table on the previous step
+
+Behind `cooks.distance()` sits one compact product: `D_i = (rstd_i^2 / p) * (h_i / (1 - h_i))`. Plugging in Order 18's values (`h = 0.755`, `rstd = 3.02`, `p = 2`) gives `1 - 0.755 = 0.245`, `0.755 / 0.245 = 3.08`, and `(3.02^2 / 2) * 3.08`, which is approximately `14.05` (or `14.082` using unrounded values).
+
+That product automatically suppresses both non-influential cases:
+
+- **Vertical outlier near center (Order 9):** `h = 0.060` makes `h / (1 - h) = 0.064` tiny, keeping `D_i` low even when `rstd^2` is large.
+- **On-trend far-right point (Order 18 at 17.6 hr):** `rstd = 0.04` makes `rstd^2` drop near zero, wiping out `D_i` even when `h = 0.755` is huge.
+
+Remember that Cook's `D > 4 / n` cutoff only coincides with leverage's `2 * p / n` when `p = 2`; in multi-predictor models (`p > 2`), `2 * p / n` grows with `p` while `4 / n` stays fixed.
 
 === step === widget
-## What leverage does to a fitted line
+## Feel the Lever Arm Yourself
 
-Leverage is easier to feel than to read off a formula, so here is a plain illustration of it, using generic made-up points rather than the home sales.
+Before returning to the print shop's 18 orders, test the lever-arm effect in this separate 8-point sandbox (`x = 1` to `7` plus one far-right point at `x = 13`). The dashed line ignores the far-right point; the solid line includes it.
 
 ::widget leverage-point {}
 
-Drag the point that sits far out on the x-axis, and watch how much the fitted line tilts as it moves. Now drag a point near the middle of the x-axis by the same amount, and compare how little the line responds. A point far out in x has more say over where the line goes, because the line is forced to pass close to every point, and a point sitting alone out at the edge pulls the whole line toward it, since no other point sits nearby to resist that pull.
+Try dragging the far-right point near `y = 7.5` (right on the dashed trend line): the readout says "Barely budging it." Now drag it down to `y = 2.0` or `1.0` without changing `x = 13`, and watch the solid line pivot hard into "Highly influential."
 
-That is exactly what a high hat value is measuring. Home 18, sitting at 2,200 sqft, the far edge of this neighborhood's data, has that same kind of pull on the fitted line, just by virtue of where its sqft sits. Whether it actually uses that pull is a separate question.
-
-=== step === concept
-## Leverage alone vs. a big residual alone
-
-Leverage only looks at a home's sqft. It says nothing at all about how far off the line that home's actual price landed. That second thing, how far a home's price sits from what the line predicts for it, is the home's residual, and it is a completely separate measurement from leverage.
-
-Let's list every home's raw residual and its standardized residual, largest first. The standardized residual, `rstandard()`, is the same residual rescaled so that homes can be compared fairly, in units of how many standard errors off the line each home landed.
-
-```r
-# List every home's raw residual and standardized residual, largest first
-resid_raw <- residuals(fit)
-resid_std <- rstandard(fit)
-
-tbl <- data.frame(home = homes$home, sqft = homes$sqft,
-                   hat = round(hat_function, 4),
-                   residual = round(resid_raw, 2),
-                   std_resid = round(resid_std, 2))
-tbl[order(-abs(tbl$residual)), ]
-#>    home sqft    hat residual std_resid
-#> 9     9 1671 0.0561   -51.24     -2.81
-#> 16   16 2082 0.1426   -35.90     -2.07
-#> 11   11 1788 0.0602    21.00      1.15
-#> 18   18 2200 0.2047    16.47      0.98
-#> 14   14 1965 0.0974    14.86      0.83
-#> 2     2 1259 0.1716    14.69      0.86
-#> 13   13 1906 0.0809   -12.73     -0.71
-#> 17   17 2141 0.1716    11.99      0.70
-#> 15   15 2024 0.1182    11.14      0.63
-#> 7     7 1553 0.0684    -7.01     -0.39
-#> 6     6 1494 0.0809     6.20      0.34
-#> 5     5 1435 0.0974     5.22      0.29
-#> 10   10 1729 0.0561     4.22      0.23
-#> 4     4 1376 0.1182     1.83      0.10
-#> 8     8 1612 0.0602    -1.83     -0.10
-#> 12   12 1847 0.0684     1.29      0.07
-#> 1     1 1200 0.2047    -0.60     -0.04
-#> 3     3 1318 0.1426     0.37      0.02
-```
-
-Now look at home 18, the home that tied for the highest leverage in the data. Its residual is only 16.47, a standardized 0.98, nowhere near the top of this list. Dropping home 18 would barely move the line, despite its high hat value, because the fitted line already runs close to where home 18 actually sold.
-
-Home 9, on the other hand, has the largest residual of any home, -51.24, standardized -2.81. But home 9 sits at 1,671 sqft, almost exactly the neighborhood's average, so its hat value is only 0.0561, one of the lowest in the data. A point sitting near the middle of the x-axis cannot tilt the line much no matter how far its price missed, because the line is anchored there by every other home sitting nearby.
-
-So neither property on its own settled anything. Home 18 had the leverage to swing the line and did not use it. Home 9 had every reason to swing the line and sat in a spot with almost no power to do so.
+Press **Run** in the R snippet inside the widget above to see Cook's distance computed in R for a separate fixed example where the far-right point sits at `y = 11`.
 
 === step === quiz
-## Quick check: leverage vs. a big residual
+## Separate Fact From Myth
 
-Home 18 (2,200 sqft) has the highest hat value in the data, 0.2047, but its residual is only 16.47. Home 9 (1,671 sqft) has the largest residual in the data, -51.24, but its hat value is only 0.0561. Which statement is correct?
+Select every statement that is **true** about `hatvalues()`, `rstandard()`, and `cooks.distance()`.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- Home 18 has the highest leverage of all 18 homes, so it must be the most influential home in the data. ::no
-- Home 9 has the largest residual of all 18 homes, so it must be the most influential home in the data. ::no
-- Neither home 18's high leverage nor home 9's large residual, taken alone, tells you which home is most influential. Each needs the other to matter. ::ok Exactly. Home 18 had the power to swing the line and did not use it, since its residual was small. Home 9 had every reason to swing the line and sat too close to the average sqft to use it. Influence needs both at once.
-- Home 18 and home 9 are equally influential, since each tops one of the two measures. ::no Topping one measure each does not make them equally influential. Home 18's small residual means dropping it barely moves the line. Home 9's low leverage means it has little power to move the line even with a large residual. Neither one is the home with the largest Cook's distance.
-
-=== step === concept
-## Influence: leverage and residual size, combined
-
-What actually moves a fitted line when you drop a point is leverage and residual size acting together. A home needs enough leverage to have the power to swing the line, and a large enough residual for that power to actually move it. This combination is called influence, and it is a different quantity from either leverage or residual size alone.
-
-Here is a home that tops neither measure on its own: home 16, at 2,082 sqft.
-
-| Home | Sqft | Hat value | Residual | Standardized residual |
-|---|---|---|---|---|
-| 18 | 2,200 | 0.2047 | 16.47 | 0.98 |
-| 9 | 1,671 | 0.0561 | -51.24 | -2.81 |
-| 16 | 2,082 | 0.1426 | -35.90 | -2.07 |
-
-Home 16's hat value, 0.1426, is sizeable but smaller than home 18's 0.2047. Its residual, -35.90, is large but smaller than home 9's -51.24. On either measure alone, home 16 loses to one of the two homes above it.
-
-But home 16 carries real size on both measures at once: enough leverage to have some pull on the line, and a residual large enough to matter. Home 18 had leverage with no residual to use it on. Home 9 had residual with no leverage to act on it. Home 16 has a working amount of each.
-
-=== step === concept
-## Cook's distance, computed by hand
-
-Influence has a name and a formula: Cook's distance, written \(D_i\). It combines a home's standardized residual and its hat value into a single number.
-
-$$D_i = \frac{t_i^2}{p} \times \frac{h_i}{1 - h_i}$$
-
-Here \(t_i\) is home i's standardized residual, \(h_i\) is its hat value, and \(p\) is 2, the number of coefficients the model estimates (the intercept and the slope). The first factor grows with the size of the residual, squared. The second factor grows with leverage, and it grows fast as \(h_i\) approaches 1, because a home that explains almost all of its own position leaves almost nothing for the other 17 homes to check it against.
-
-Let's substitute home 16's own numbers from the table above. Its standardized residual is -2.07 and its hat value is 0.1426:
-
-$$D_{16} = \frac{(-2.07)^2}{2} \times \frac{0.1426}{1 - 0.1426} \approx 0.355$$
-
-Now let's compute Cook's distance by this formula for every home, and compare it to R's own `cooks.distance()` function.
-
-```r
-# Compute Cook's distance by its formula, and compare it to cooks.distance()
-p <- 2  # number of coefficients the model estimates: intercept and slope
-
-cooksD_formula <- (resid_std^2 / p) * (hat_function / (1 - hat_function))
-cooksD_function <- cooks.distance(fit)
-
-data.frame(home = homes$home,
-           cooksD_formula = round(cooksD_formula, 4),
-           cooksD_function = round(cooksD_function, 4))[c(18, 9, 16), ]
-#>    home cooksD_formula cooksD_function
-#> 18   18         0.1247          0.1247
-#> 9     9         0.2345          0.2345
-#> 16   16         0.3549          0.3549
-```
-
-The hand formula and `cooks.distance()` agree exactly. And look at what that comparison just settled: home 18's Cook's distance is only 0.1247, the smallest of the three, despite tying for the highest leverage in the whole data set. Home 9's is 0.2345, higher than home 18's, because its residual is so large. But home 16's is 0.3549, the largest of the three and the largest of all 18 homes, even though it topped neither leverage nor residual size on its own. Leverage and residual size, acting together, outweighed either one acting alone.
-
-=== step === concept
-## Refitting eighteen times to see what Cook's distance approximates
-
-Cook's distance was not invented as an arbitrary combination of two numbers. It is a stand-in for something more direct: refit the model with one home removed, see how much every prediction shifts, and repeat that for each of the 18 homes. Let's actually do that, and check that it lands on the same numbers.
-
-```r
-# Refit the model 18 times, each time leaving one home out, and measure the shift
-yhat_full <- fitted(fit)
-s2 <- sigma(fit)^2
-
-loo_cooksD <- numeric(18)
-for (i in 1:18) {
-  fit_i <- lm(price ~ sqft, data = homes[-i, ])
-  yhat_i <- predict(fit_i, newdata = homes)
-  shift <- sum((yhat_full - yhat_i)^2)
-  loo_cooksD[i] <- shift / (p * s2)
-}
-
-data.frame(home = homes$home,
-           loo_cooksD = round(loo_cooksD, 4),
-           cooksD_function = round(cooksD_function, 4))
-#>    home loo_cooksD cooksD_function
-#> 1     1     0.0002          0.0002
-#> 2     2     0.0766          0.0766
-#> 3     3     0.0000          0.0000
-#> 4     4     0.0007          0.0007
-#> 5     5     0.0046          0.0046
-#> 6     6     0.0052          0.0052
-#> 7     7     0.0055          0.0055
-#> 8     8     0.0003          0.0003
-#> 9     9     0.2345          0.2345
-#> 10   10     0.0016          0.0016
-#> 11   11     0.0427          0.0427
-#> 12   12     0.0002          0.0002
-#> 13   13     0.0220          0.0220
-#> 14   14     0.0375          0.0375
-#> 15   15     0.0268          0.0268
-#> 16   16     0.3549          0.3549
-#> 17   17     0.0510          0.0510
-#> 18   18     0.1247          0.1247
-
-round(max(abs(loo_cooksD - cooksD_function)), 4)
-#> [1] 0
-```
-
-Inside the loop, `homes[-i, ]` drops home i, refits the line on the remaining 17 homes, then `predict()` asks that new line for its fitted value at all 18 original homes, including the one it never saw. Summing the squared difference between those predictions and the original line's predictions, then dividing by \(p \times s^2\), reproduces `cooks.distance()` to the last decimal, for every home.
-
-So Cook's distance is not a convenient shortcut invented for its own sake. It is exactly what doing 18 honest refits and measuring how far every prediction moved would show you, computed in one pass from the single fit you already had. Home 16 produces the largest shift of all 18 refits, 0.3549, confirming by brute force what the formula already told you.
-
-=== step === concept
-## What to do when you find one
-
-Finding an influential home is not the end of the work. It is the start of a decision. Suppose home 16 turned up in a real appraisal dataset, not this teaching example. Here is the order to work through it in.
-
-1. Check whether it is a data-entry error first: a sqft figure typed wrong, or a price with a misplaced decimal. Fix only a genuine error, and only after confirming it against the original record.
-2. If the number is real, ask what makes that home different. Perhaps it had a recent renovation, an unusually small or large lot, or some other feature the model never saw, since the model only has sqft to work with.
-3. Refit without the influential home and report both fitted lines side by side, rather than quietly deleting the home and showing only one answer.
-
-Let's do that last step for home 16.
-
-```r
-# Refit the model without home 16, and compare the two slopes
-fit_no16 <- lm(price ~ sqft, data = homes[-16, ])
-
-data.frame(
-  model = c("all 18 homes", "without home 16"),
-  intercept = round(c(coef(fit)[1], coef(fit_no16)[1]), 2),
-  slope = round(c(coef(fit)[2], coef(fit_no16)[2]), 5)
-)
-#>              model intercept   slope
-#> 1    all 18 homes       69.90 0.07483
-#> 2 without home 16       56.01 0.08437
-```
-
-With home 16 in the data, every extra square foot adds about 0.07483 to the predicted price. Without it, that climbs to 0.08437, a meaningfully steeper line, and the intercept drops from 69.90 to 56.01 to compensate. That is the honest cost of one influential home: a different answer to "how much does an extra square foot add," depending on whether you keep it or not. The right move is never to delete it silently and report only the line you prefer. Report both, and say why you kept or dropped the home.
-
-=== step === widget
-## Would an ordinary residual plot even catch this?
-
-You might expect a plain residual-vs-fitted plot, the standard first check for a regression, to flag home 16 on its own. Here is a generic version of that plot, with canned data standing in for the homes, so you can see what each shape looks like.
-
-::widget residual-plot {"start": "healthy"}
-
-The toggle starts on "healthy": residuals scattered with no pattern, no widening funnel, no curve. The real residual-vs-fitted plot for price against sqft, built from these same 18 homes, looks about this unremarkable too. There is no funnel, no curve, nothing that jumps out as obviously wrong with the model.
-
-That is the uncomfortable part. A plain residual-vs-fitted plot shows how far each home's price missed the line, but it does not show leverage at all, so it has no way to flag that home 16's miss happened at a point with real pull on the line. That is exactly why hat values and Cook's distance exist as their own separate check, rather than something you could read off the usual diagnostic plot by eye.
-
-=== step === quiz
-## Quick check: reading leverage, residual and influence together
-
-A 19th home shows up with a hat value of 0.16 and a standardized residual of -1.7. Neither number is the largest in the data: home 18's hat value, 0.2047, and home 9's standardized residual, -2.81, are both bigger on their own measure. What should you conclude about this home's likely influence?
-
-::quiz {"correct": 4, "gate": true, "difficulty": "advanced"}
-- Its hat value, 0.16, is below home 18's 0.2047, so it cannot be very influential. ::no
-- Its standardized residual, -1.7, is smaller in size than home 9's -2.81, so it cannot be very influential. ::no
-- A residual-vs-fitted plot would already flag a point like this, so there is nothing more to check. ::no The real residual-vs-fitted plot for this exact data already looked unremarkable even with home 16 sitting in it. That plot does not carry leverage information at all, so it is not where you would catch this.
-- Its hat value and residual are each only moderate on their own, but combined they can still produce a Cook's distance as large as a home that tops one measure by itself, so it is worth checking with cooks.distance() before ruling it out. ::ok Right. Plug the two numbers into the formula: (-1.7)^2/2 times 0.16/0.84 comes out to about 0.275, bigger than home 18's 0.1247 despite neither of this home's two numbers being a record. That is the whole point of combining them instead of reading each alone.
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. Leverage depends only on x, so an on-trend far point keeps its high hat score with tiny Cook's distance, and a self-masked influential point can have a smaller raw residual than a central outlier.", "no":"Re-check both traps: Order 18 had a smaller raw residual (2.32) than Order 9 (3.92), and a diagnostic flag tells you to inspect the job ticket, never to delete a row automatically."}
+- An on-trend high-leverage point keeps a large hatvalues() score even when its Cook's distance is tiny.
+- A point with a huge Cook's distance always has a larger raw residual than every other row.
+- Moving a high-leverage point's y value onto the existing trend drops its Cook's distance toward zero without changing hatvalues().
+- Whenever hatvalues() exceeds 2 * p / n, you should delete that row before fitting the model.
+::hint Remember Order 9 (`raw_resid = 3.92`) versus Order 18 (`raw_resid = 2.32`).
+::hint Diagnostic flags guide investigation; they are never an automatic delete button.
 
 === step === tryit
-## Your turn: find the home carrying the regression
+## Compute the Three Diagnostics in R
 
-`fit` still holds the regression fitted on all 18 homes. Compute Cook's distance for every home, then find which home has the single largest one.
+Complete the two blanks (`____`) to calculate standardized residuals with `rstandard()` and Cook's distance with `cooks.distance()` for `fit_all`, then run the code to verify which order carries the largest Cook's distance.
 
 ```r
-# fit already holds the regression fitted on all 18 homes.
-# Compute Cook's distance for every home, then find which home
-# has the largest one.
-# Two lines. Press Check when you have them.
+# Compute standardized residuals and Cook's distance for all 18 orders
+orders <- data.frame(
+  order = 1:18,
+  copies_k = c(4, 6, 7, 9, 10, 11, 13, 14, 14, 16, 17, 19, 20, 22, 23, 25, 26, 62),
+  hours = c(2.9, 3.6, 3.5, 4.4, 4.2, 4.9, 5.1, 5.4, 9.6, 6.0, 6.1, 6.9, 6.8, 7.7, 7.6, 8.3, 8.4, 27.0)
+)
+fit_all <- lm(hours ~ copies_k, data = orders)
+hat <- hatvalues(fit_all)
+rstd <- ____(fit_all)
+cook <- ____(fit_all)
+idx <- which.max(cook)
+c(order = idx, round(c(hat = hat[idx], rstd = rstd[idx], cook = cook[idx]), 3))
 ```
-::check {"regex": "cooks[.]distance[(]fit[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: home 16, with a Cook's distance of 0.3549, the largest of all 18. That is the same home the hand formula and the 18 refits both pointed to.", "no": "Call cooks.distance(fit) to get all 18 values, then which.max() on that result to find the largest: cooks.distance(fit) followed by which.max(cooks.distance(fit))."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*rstd[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?rstandard[ \\t]*[(][ \\t]*(?:model[ \\t]*=[ \\t]*)?fit_all[ \\t]*[)][ \\t]*(?:#[^\\n]*)?(?:$|\\r?\\n|;))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*cook[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?cooks\\.distance[ \\t]*[(][ \\t]*(?:model[ \\t]*=[ \\t]*)?fit_all[ \\t]*[)][ \\t]*(?:#[^\\n]*)?(?:$|\\r?\\n|;))[\\s\\S]*$", "gate":true, "ok":"Nice work. Order 18 jumps straight to the top with hat = 0.755, rstd = 3.023, and cook = 14.082.", "no":"Replace the first blank with rstandard and the second blank with cooks.distance (both taking fit_all inside parentheses)."}
+::hint `rstandard(fit_all)` computes standardized residuals, adjusting for `sqrt(1 - h)`.
+::hint `cooks.distance(fit_all)` computes Cook's distance (note the dot and no apostrophe).
 ::solution
 ```r
-# Compute Cook's distance for every home, and find the largest
-round(cooks.distance(fit), 4)
-#>      1      2      3      4      5      6      7      8      9     10     11 
-#> 0.0002 0.0766 0.0000 0.0007 0.0046 0.0052 0.0055 0.0003 0.2345 0.0016 0.0427 
-#>     12     13     14     15     16     17     18 
-#> 0.0002 0.0220 0.0375 0.0268 0.3549 0.0510 0.1247 
-
-which.max(cooks.distance(fit))
-#> 16 
-#> 16 
+# Compute standardized residuals and Cook's distance for all 18 orders
+orders <- data.frame(
+  order = 1:18,
+  copies_k = c(4, 6, 7, 9, 10, 11, 13, 14, 14, 16, 17, 19, 20, 22, 23, 25, 26, 62),
+  hours = c(2.9, 3.6, 3.5, 4.4, 4.2, 4.9, 5.1, 5.4, 9.6, 6.0, 6.1, 6.9, 6.8, 7.7, 7.6, 8.3, 8.4, 27.0)
+)
+fit_all <- lm(hours ~ copies_k, data = orders)
+hat <- hatvalues(fit_all)
+rstd <- rstandard(fit_all)
+cook <- cooks.distance(fit_all)
+idx <- which.max(cook)
+c(order = idx, round(c(hat = hat[idx], rstd = rstd[idx], cook = cook[idx]), 3))
 ```
 
-Home 16, at 0.3549, is the largest Cook's distance in the data by a clear margin over home 9's 0.2345 and home 18's 0.1247. `which.max()` returns the home's row number along with its name, both 16 here since the homes are numbered 1 through 18 in order.
+=== step === concept
+## Confirm With a Leave-One-Out Refit
+
+A high Cook's distance summarizes overall fitted-value movement in one unitless score, not how much your slope, intercept, or quotes shift in press hours. To measure sensitivity directly, refit the model with negative row indexing (`orders[-18, ]` and `orders[-9, ]`) and stack the three summaries with `rbind()` to compare the coefficients and R-squared.
+
+```r
+# Compare all 18 orders against leaving out Order 18 or Order 9
+orders <- data.frame(
+  order = 1:18,
+  copies_k = c(4, 6, 7, 9, 10, 11, 13, 14, 14, 16, 17, 19, 20, 22, 23, 25, 26, 62),
+  hours = c(2.9, 3.6, 3.5, 4.4, 4.2, 4.9, 5.1, 5.4, 9.6, 6.0, 6.1, 6.9, 6.8, 7.7, 7.6, 8.3, 8.4, 27.0)
+)
+fit_all <- lm(hours ~ copies_k, data = orders)
+fit_no18 <- lm(hours ~ copies_k, data = orders[-18, ])
+fit_no9 <- lm(hours ~ copies_k, data = orders[-9, ])
+rbind(
+  all_18 = round(c(coef(fit_all), r2 = summary(fit_all)$r.squared), 3),
+  no_18  = round(c(coef(fit_no18), r2 = summary(fit_no18)$r.squared), 3),
+  no_9   = round(c(coef(fit_no9), r2 = summary(fit_no9)$r.squared), 3)
+)
+#>        (Intercept) copies_k    r2
+#> all_18       0.142    0.396 0.919
+#> no_18        2.258    0.246 0.728
+#> no_9        -0.186    0.401 0.953
+```
+
+- Removing **Order 18** puts the intercept back at `2.258` hours (about 2 hours of setup) and the slope at `0.246` hours per thousand (about 15 minutes), matching the press floor crew. Including Order 18 inflated the slope by **61%** (`0.396` vs. `0.246`).
+- In that 17-brochure fit (`no_18`), `R-squared` falls to `0.728`, partly because Order 18's wide run-size span is gone and partly because keeping Order 9 leaves real downtime risk from occasional folder jams in the data.
+- Removing **Order 9** barely shifts the slope (`0.396` to `0.401`, just `+0.005`) yet lifts R-squared from `0.919` to `0.953`. Chasing R-squared would tempt someone to drop Order 9 and ignore Order 18, exactly backwards.
+
+=== step === concept
+## Translate Slope Shifts Into Quote Gaps
+
+Now see what that slope shift costs on real customer bids. `predict(model, newdata)` takes a fitted model and a tiny data frame of future job sizes (`jobs`), returning each model's estimated press hours.
+
+```r
+# Compare predicted press hours on four brochure sizes with and without Order 18
+orders <- data.frame(
+  order = 1:18,
+  copies_k = c(4, 6, 7, 9, 10, 11, 13, 14, 14, 16, 17, 19, 20, 22, 23, 25, 26, 62),
+  hours = c(2.9, 3.6, 3.5, 4.4, 4.2, 4.9, 5.1, 5.4, 9.6, 6.0, 6.1, 6.9, 6.8, 7.7, 7.6, 8.3, 8.4, 27.0)
+)
+fit_all <- lm(hours ~ copies_k, data = orders)
+fit_no18 <- lm(hours ~ copies_k, data = orders[-18, ])
+jobs <- data.frame(copies_k = c(5, 10, 20, 25))
+data.frame(
+  copies_k = jobs$copies_k,
+  all_18 = round(predict(fit_all, jobs), 2),
+  no_18  = round(predict(fit_no18, jobs), 2),
+  gap_hr = round(predict(fit_all, jobs) - predict(fit_no18, jobs), 2)
+)
+#>   copies_k all_18 no_18 gap_hr
+#> 1        5   2.12  3.49  -1.37
+#> 2       10   4.10  4.72  -0.62
+#> 3       20   8.06  7.18   0.88
+#> 4       25  10.04  8.41   1.62
+```
+
+- Keeping Order 18 underquotes a `5k` brochure by **1.37 hours** (`2.12` vs. `3.49`), letting overtime eat your margin.
+- Keeping Order 18 overquotes a `25k` brochure by **1.62 hours** (rounded from unrounded predictions near `10.04` and `8.41`), risking lost bids.
+- Because the fitted line pivoted, small runs suffer negative gaps while larger brochure runs suffer positive gaps.
+
+=== step === tryit
+## Refit Without Order 18
+
+Complete the two blanks (`____`) to drop row 18 with negative row indexing and compare the fitted coefficients side by side using `coef()`.
+
+```r
+# Refit the print-shop model without Order 18 and compare coefficients
+orders <- data.frame(
+  order = 1:18,
+  copies_k = c(4, 6, 7, 9, 10, 11, 13, 14, 14, 16, 17, 19, 20, 22, 23, 25, 26, 62),
+  hours = c(2.9, 3.6, 3.5, 4.4, 4.2, 4.9, 5.1, 5.4, 9.6, 6.0, 6.1, 6.9, 6.8, 7.7, 7.6, 8.3, 8.4, 27.0)
+)
+fit_all <- lm(hours ~ copies_k, data = orders)
+fit_no18 <- lm(hours ~ copies_k, data = orders[____, ])
+rbind(all_18 = round(coef(fit_all), 3), no_18 = round(____(fit_no18), 3))
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_no18[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?lm[ \\t]*[(][^)#\\n]*(?:\\r?\\n[ \\t]*[^)#\\n]*){0,4}orders[ \\t]*[[][ \\t]*(?:-[ \\t]*(?:18|nrow[ \\t]*[(][ \\t]*orders[ \\t]*[)]|c[ \\t]*[(][ \\t]*18[ \\t]*[)])|c[ \\t]*[(][ \\t]*-[ \\t]*18[ \\t]*[)])[ \\t]*,[ \\t]*\\]\\s*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\b(?:stats::)?(?:coef|coefficients)[ \\t]*[(][ \\t]*(?:object[ \\t]*=[ \\t]*)?fit_no18[ \\t]*[)])[\\s\\S]*$", "gate":true, "ok":"Confirmed. Without Order 18, setup jumps from 0.142 to 2.258 hours and the run rate drops from 0.396 to 0.246 hours per thousand.", "no":"Use -18 inside orders[-18, ] to exclude row 18, and use coef(fit_no18) to extract the intercept and slope."}
+::hint Negative row indexing `df[-i, ]` drops row `i` while keeping every column (keep the comma after `-18`).
+::hint Look at the first entry in `rbind(...)` for the exact function that extracts intercept and slope.
+::solution
+```r
+# Refit the print-shop model without Order 18 and compare coefficients
+orders <- data.frame(
+  order = 1:18,
+  copies_k = c(4, 6, 7, 9, 10, 11, 13, 14, 14, 16, 17, 19, 20, 22, 23, 25, 26, 62),
+  hours = c(2.9, 3.6, 3.5, 4.4, 4.2, 4.9, 5.1, 5.4, 9.6, 6.0, 6.1, 6.9, 6.8, 7.7, 7.6, 8.3, 8.4, 27.0)
+)
+fit_all <- lm(hours ~ copies_k, data = orders)
+fit_no18 <- lm(hours ~ copies_k, data = orders[-18, ])
+rbind(all_18 = round(coef(fit_all), 3), no_18 = round(coef(fit_no18), 3))
+```
+
+=== step === concept
+## What to Do After You Flag a Row
+
+Finding `cook = 14.082` never authorizes quietly deleting Order 18. Follow the same four steps in order every time:
+
+1. **Flag** unusual rows with `hatvalues()`, `rstandard()`, and `cooks.distance()`.
+2. **Refit** with and without each flagged row to measure how much slopes and quotes change. Checking sensitivity right after flagging tells you which flagged rows actually shift your quotes before you spend time digging through paper job tickets.
+3. **Check** the original job ticket or source record to learn whether it is a typo or a real edge case.
+4. **Act honestly:** correct verified recording errors, or report both fits side by side when the point is real.
+
+| What the press log shows | Action to take | What to report |
+|---|---|---|
+| Recording error (for example, `2.7` hr mistyped as `27.0` hr) | Fix the number from the primary ticket and refit | Document the original value, corrected value, and updated fit |
+| Legitimate different job type (Order 18: rush catalog with gloss plates and overtime) | Keep it in the raw dataset; do not delete silently | Report **both fits** side by side (all 18 orders vs. 17 brochures) and restrict brochure quotes to brochure runs |
+| Legitimate rare snag in the same job type (Order 9: real folder-roller jam) | Keep it in the brochure dataset | Note the snag and keep the wider spread so quotes account for real downtime risk |
+
+The one rule never to break: **never silently drop a legitimate observation just to raise R-squared** (such as hiding Order 9 to polish `0.919` into `0.953`).
+
+=== step === quiz
+## Put the Inspection Workflow in Order
+
+A new print-shop dataset lands on your desk with one suspicious rush order. Drag these four workflow steps into the right order from first to last.
+
+::reorder {"gate":true, "prompt":"Arrange the inspection workflow from first diagnostic check to final reporting step.", "ok":"Solid judgment. Flag unusual rows first, measure sensitivity with a leave-one-out refit so you know which rows move your quotes, inspect the original job ticket, and then correct verified typos or report both fits honestly.", "no":"Start with diagnostics, measure whether the flagged row actually moves slopes and quotes before pulling source records, then check the job ticket and decide how to report."}
+- Flag unusual rows with hatvalues(), rstandard(), and cooks.distance().
+- Refit with and without the flagged row to measure how much slopes and quotes change.
+- Check the original job ticket or source record to learn whether it is a typo or a real edge case.
+- Correct verified recording errors, or report both fits honestly when the point is real.
+::hint Always screen the dataset with the three diagnostic functions before refitting or pulling records.
+::hint Measure which flagged rows actually shift your quotes before digging through paper job tickets.
+
+=== step === quiz
+## Three Numbers, One Decision
+
+Lock in how the three diagnostics work together by filling in the blanks.
+
+::fill-blank {"gate":true, "prompt":"An extreme x value creates high ___, an unusual y value creates a large standardized ___, and only their combination creates high ___ measured by Cook's distance.", "blanks":["leverage","residual","influence"], "bank":["leverage","residual","influence","variance","correlation","intercept"], "ok":"Exactly right. Separate leverage (x distance), standardized residual (y surprise), and influence (both pulling the line), then verify impact with a refit and inspect the source record.", "no":"Match each slot to its role: x-axis extremity is leverage, vertical gap is residual, and moving the fitted line is influence."}
+::hint `hatvalues()` measures the first slot, and `rstandard()` measures the second.
+::hint `cooks.distance()` combines the first two into the third slot.
 
 === step === concept
 ## References
 
-- [influence.measures: Regression Deletion Diagnostics](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/influence.measures.html) - R Core Team. The documentation for cooks.distance(), hatvalues() and the other leave-one-out influence diagnostics built by hand in this lesson.
-- [lm: Fitting Linear Models](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html) - R Core Team. The documentation for lm(), the function refitted 18 separate times in the leave-one-out comparison.
-- [predict.lm: Predict method for Linear Model Fits](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.lm.html) - R Core Team. The documentation for predict(), used to score all 18 homes from each leave-one-out refit.
-- Cook, R. D. (1977). "Detection of Influential Observations in Linear Regression." Technometrics, 19(1), 15-18. The paper that introduced the statistic this lesson is named after.
+::prose-only the sources are text, not a visual
+
+- R Core Team, [influence.measures: Regression Deletion Diagnostics (hatvalues, rstandard, cooks.distance)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/influence.measures.html)
+- R Core Team, [lm: Fitting Linear Models](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html)
+- Penn State Department of Statistics, [STAT 462: Distinction Between Outliers and High Leverage Observations](https://online.stat.psu.edu/stat462/node/170/)
+- R. Dennis Cook (1977), [Detection of Influential Observation in Linear Regression](https://doi.org/10.2307/1268249), Technometrics, 19(1), 15-18
 
 === step === complete
-## The decision rule for an influential point
+## You Can Audit Every Influential Point
 
-Three homes, three lessons.
+You can now separate high-leverage rows (`hatvalues()`), vertical outliers (`rstandard()`), and genuinely influential observations (`cooks.distance()`) without getting fooled by high R-squared or self-masked raw residuals.
 
-- Home 18 had the highest leverage in the data, a hat value of 0.2047, because it sat at the far edge of sqft. But its residual was small, so dropping it barely moved the line. Leverage alone did not make it influential.
-- Home 9 had the largest residual in the data, -51.24, missing the line by more than any other home. But it sat close to the average sqft, so its hat value was only 0.0561. A big residual alone did not make it influential either.
-- Home 16 topped neither measure on its own, yet its combination of a sizeable hat value, 0.1426, and a large residual, -35.90, gave it the largest Cook's distance of all 18 homes, 0.3549. You confirmed that number two separate ways: once from the formula, and once by actually refitting the model 18 times and measuring how far every prediction shifted.
-
-So leverage tells you how much power a point has to move a fitted line. Residual size tells you how far off the line that point actually landed. Influence, measured by Cook's distance, is what happens when a point has enough of both at once. Finding one is not a reason to delete it. Check whether it is a data error first, understand what makes it different if it is real, then refit without it and report both answers side by side.
-
-The next question close behind this one is what to do when the outcome itself is skewed enough that no single straight line fits it well, influential point or not, which is a story about reshaping the outcome before you fit anything at all.
+You also practiced verifying a flagged row's real impact with a leave-one-out refit (`orders[-18, ]`) and choosing an honest reporting action after checking the original source record, reporting both fits when an extreme case is legitimate. Next in the track, you will inspect curved relationships and see which transformations earn their keep.
