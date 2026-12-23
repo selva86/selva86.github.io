@@ -77,15 +77,26 @@ a daily practice set, email mini courses (a daily email unlocks a short lesson
 for three days), and badges.
 
 Pro unlocks the rest of the interactive lessons in a track, unlimited graded
-exercises and the track certificate. Plans (live prices, verified 2026-08-29):
+exercises and the track certificate. Plans, read off `pricing.html` itself on
+2026-12-23, where the `PRICES` object and the Lifetime block are the source:
 
 | Plan | Price | What it opens |
 |---|---|---|
 | Free | $0 | Section 1 of every track, 25 graded exercises a month |
-| Single Track | $65 a year or $9 a month | One track in full |
-| All-Access Pro | $129 a year or $14 a month | Every track, tool and certificate |
-| Lifetime | $449 once, first 200 members | All-Access forever |
+| Single Track | $65 a year or $14 a month | One track in full |
+| All-Access Pro | $128 a year or $27 a month | Every track, tool and certificate |
+| Lifetime | $278 once | All-Access forever |
 | Teams | $115 a seat a year, minimum 5 | All-Access for a group, one invoice |
+
+Three of those five rows were wrong until 2026-12-23: Single Track monthly
+read $9, All-Access read $129 a year and $14 a month, and Lifetime read $449
+once, "first 200 members". The page makes no first-200 claim and has not for
+some time. **Do not quote any of these in an email or a page.** Paddle
+previews the real figure per country at runtime and overwrites the markup, so
+a number copied from here into copy is one checkout may not charge. Link to
+`pricing.html` instead, and if a number is unavoidable, read it from Paddle.
+The free tier's 25 is real and lives in `functions/_lib/meter.ts` as
+`METER_LIMIT`, behind `flag:exercise-meter`.
 
 Regional prices apply automatically at checkout (Paddle geolocates).
 
