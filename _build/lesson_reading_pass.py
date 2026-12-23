@@ -805,15 +805,17 @@ def transform_webr_blocks(soup, step):
 # 8. Cover Slide Feature-Opener Decomposition
 # ---------------------------------------------------------------------------
 def transform_cover_step(soup, step):
-    """Turn cover step into an elevated 2-column magazine opener with an
-    auto-lifted serif Driving Question band at the bottom."""
+    """Turn cover step into a unified editorial white sheet where prose wraps
+    seamlessly around the floated spot illustration. Works universally for all
+    583 lessons (both the ~8% ending with a '?' driving question and the ~92%
+    ending with a declarative hook)."""
     h2 = step.find("h2", recursive=False)
     scene_img = step.find("img", class_="lesson-scene-img", recursive=False)
     ps = step.find_all("p", recursive=False)
     if not h2 or not ps:
         return
 
-    # Lift final question sentence out of the last paragraph (if >= 2 sentences)
+    # Lift final question sentence only when the cover genuinely ends with '?'
     driving_q_html = None
     last_p = ps[-1]
     last_sents = _split_p_html_into_sentences(last_p.decode_contents().strip())
@@ -825,40 +827,33 @@ def transform_cover_step(soup, step):
         for ch in list(frag.contents):
             last_p.append(ch)
 
-    # Split dense cover paragraphs into crisp 1-2 sentence beats (keep cover tight so Driving Question sits above the fold)
+    # Split dense cover paragraphs into compact 1-2 sentence beats
     all_ps = []
     for p in ps:
-        all_ps.extend(split_dense_paragraph(soup, p, max_words=52))
+        all_ps.extend(split_dense_paragraph(soup, p, max_words=46))
     if all_ps:
         all_ps[0]["class"] = list(all_ps[0].get("class") or []) + ["lrp-cover-lead"]
 
-    # Assemble clean sheet structure (keep h2 as direct child of section so
-    # lesson-mode.js's steps[0].querySelector('h2') and seg tooltips work verbatim)
+    # Unified white sheet with floated artwork so text wraps organically around & beneath it
     sheet = soup.new_tag("div", **{"class": "lrp-cover-sheet"})
-    grid = soup.new_tag("div", **{"class": "lrp-cover-grid"})
-    prose_col = soup.new_tag("div", **{"class": "lrp-cover-prose"})
-    for p in all_ps:
-        prose_col.append(p.extract())
-    grid.append(prose_col)
+    body = soup.new_tag("div", **{"class": "lrp-cover-body"})
 
     if scene_img:
-        art_col = soup.new_tag("div", **{"class": "lrp-cover-art"})
-        art_col.append(scene_img.extract())
-        grid.append(art_col)
-    else:
-        grid["class"].append("lrp-cover-noart")
+        art = soup.new_tag("figure", **{"class": "lrp-cover-art"})
+        art.append(scene_img.extract())
+        body.append(art)
 
-    sheet.append(grid)
+    for p in all_ps:
+        body.append(p.extract())
 
     if driving_q_html:
-        dq = soup.new_tag("div", **{"class": "lrp-drive-q"})
-        qp = soup.new_tag("p")
+        dq = soup.new_tag("p", **{"class": "lrp-drive-q"})
         frag = BeautifulSoup(driving_q_html, "html.parser")
         for ch in list(frag.contents):
-            qp.append(ch)
-        dq.append(qp)
-        sheet.append(dq)
+            dq.append(ch)
+        body.append(dq)
 
+    sheet.append(body)
     step["class"] = list(step.get("class") or []) + ["lrp-step-cover"]
     h2.insert_after(sheet)
 
@@ -1029,10 +1024,10 @@ html.dark {
 .lm-app[data-lrp-size="md"] { --lrp-prose-size: 16.5px; }
 .lm-app[data-lrp-size="lg"] { --lrp-prose-size: 18px; }
 
-/* ---- 1. Asymmetric Breakout Stage: 62ch prose inside 860px canvas ---- */
+/* ---- 1. Asymmetric Breakout Stage: 62ch prose inside 860px aligned rail ---- */
 .lm-stage .lesson-step {
   max-width: 860px;
-  padding: 26px 32px 72px;
+  padding: 16px 32px 72px;
 }
 .lm-stage .lesson-step > h2 {
   max-width: 28ch;
@@ -1112,16 +1107,143 @@ html.dark {
   color: var(--lrp-mut);
 }
 
-/* ---- 2. Reading Comfort Bar (top of stage) ---- */
+/* ---- 2. Grouped Chapter + Check Milestone Progress Bar (replaces 27-40 dash clutter) ---- */
+.lm-main.lrp-has-journey > .lm-segs { display: none !important; }
+.lrp-journey {
+  flex: none;
+  background: var(--lrp-surface);
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lrp-journey.lm-gated { visibility: hidden; }
+.lrp-journey-inner {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 11px 32px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lrp-j-track {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: 6px;
+  border-radius: 3px;
+  background: #e2e8f0;
+  overflow: hidden;
+  min-width: 24px;
+}
+html.dark .lrp-j-track { background: #263244; }
+.lrp-j-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: var(--lrp-accent);
+  border-radius: 3px;
+  transition: width .28s cubic-bezier(.22, 1, .36, 1);
+  pointer-events: none;
+}
+.lrp-j-seg {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: default;
+}
+.lrp-j-seg + .lrp-j-seg::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, .55);
+  pointer-events: none;
+}
+html.dark .lrp-j-seg + .lrp-j-seg::before { background: rgba(15, 23, 42, .5); }
+.lrp-j-seg.is-jumpable { cursor: pointer; }
+.lrp-j-seg.is-jumpable:hover { background: rgba(15, 23, 42, .08); }
+.lrp-j-track.is-active {
+  box-shadow: 0 0 0 2px var(--lrp-accent-soft);
+}
+
+.lrp-j-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid #cbd5e1;
+  background: var(--lrp-surface);
+  color: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  transition: border-color .16s, background-color .16s, box-shadow .16s, color .16s;
+}
+html.dark .lrp-j-check { border-color: #3b4b63; }
+.lrp-j-check svg { width: 10px; height: 10px; display: block; }
+.lrp-j-check.is-jumpable { cursor: pointer; }
+.lrp-j-check.is-cur {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent-soft);
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-check.is-solved,
+.lrp-j-check.is-done {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent);
+  color: #ffffff;
+}
+.lrp-j-check.is-cur.is-solved {
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-tip {
+  position: fixed;
+  z-index: 120;
+  display: none;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px -8px rgba(15, 23, 42, .45);
+}
+
+/* ---- 2b. Fixed-Position Reading Comfort Bar (exact 860px left/right alignment) ---- */
 .lrp-comfort-bar {
   max-width: 860px;
-  margin: 14px auto -10px;
+  margin: 14px auto 0;
   padding: 0 32px;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+.lrp-cb-left {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lrp-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lrp-cb-right {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-shrink: 0;
 }
 .lrp-cb-btn {
   appearance: none;
@@ -1141,11 +1263,12 @@ html.dark {
   transition: border-color .13s, color .13s, background-color .13s;
 }
 .lrp-cb-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+.lrp-cb-btn:focus:not(:focus-visible),
+.lrp-cb-grp button:focus:not(:focus-visible) { outline: none; }
 .lrp-cb-btn.is-on {
   background: var(--lrp-accent-soft);
   border-color: var(--lrp-accent);
   color: var(--lrp-accent);
-  font-weight: 600;
 }
 .lrp-cb-grp {
   display: inline-flex;
@@ -1163,13 +1286,23 @@ html.dark {
   padding: 4px 8px;
   font-family: "IBM Plex Sans", system-ui, sans-serif;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
+  min-width: 28px;
+  text-align: center;
 }
 .lrp-cb-grp button:last-child { border-right: 0; }
 .lrp-cb-grp button.is-on { background: var(--lrp-accent-soft); color: var(--lrp-accent); }
 .lrp-cb-wide { display: none; }
 @media (min-width: 1180px) { .lrp-cb-wide { display: inline-flex; } }
+@media (max-width: 680px) {
+  .lrp-journey-inner { padding: 9px 18px; gap: 4px; }
+  .lrp-j-track { min-width: 10px; height: 5px; }
+  .lrp-j-check { width: 11px; height: 11px; border-radius: 3px; border-width: 1.3px; }
+  .lrp-j-check svg { width: 7px; height: 7px; }
+  .lrp-comfort-bar { padding: 0 18px; justify-content: flex-end; }
+  .lrp-cb-left { display: none; }
+}
 
 /* ---- 3. Smart 3-Way Inline Code Tokens (zero grey ransom note) ---- */
 .lm-stage .lesson-step code.lrp-num {
@@ -1215,80 +1348,83 @@ html.dark {
   border-radius: 4px;
 }
 
-/* ---- 4. Cover Slide Magazine Feature Opener ---- */
+/* ---- 4. Cover Slide Unified Editorial Sheet (seamless text wrap around illustration) ---- */
 .lm-stage .lesson-step.lrp-step-cover > h2 {
   max-width: 24ch;
-  font-size: clamp(28px, 3.8vw, 38px);
+  font-size: clamp(28px, 3.6vw, 37px);
   border-bottom: 0;
   padding-bottom: 0;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 .lrp-cover-sheet {
   background: var(--lrp-surface);
   border: 1px solid var(--lrp-line);
-  border-top: 2px solid var(--lrp-accent);
   border-radius: 10px;
-  overflow: hidden;
-  box-shadow: 0 10px 28px -20px rgba(15, 23, 42, .22);
+  padding: 26px 30px 28px;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .18);
 }
-.lrp-cover-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 232px;
-  gap: 24px;
-  padding: 20px 26px 18px;
-  align-items: center;
+.lrp-cover-body {
+  display: flow-root;
 }
-.lrp-cover-grid.lrp-cover-noart { grid-template-columns: 1fr; }
-.lrp-cover-prose p {
-  margin: 10px 0 0;
-  font-size: calc(var(--lrp-prose-size) - 0.5px);
-  line-height: 1.6;
+.lrp-cover-art {
+  float: right;
+  width: 224px;
+  margin: 0 0 14px 28px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.lrp-cover-art img.lesson-scene-img {
+  float: none !important;
+  margin: 0 !important;
+  width: 224px !important;
+  max-width: 100% !important;
+  height: auto !important;
+  display: block;
+}
+.lrp-cover-body p {
+  margin: 12px 0 0;
+  font-size: var(--lrp-prose-size);
+  line-height: 1.66;
   color: var(--lrp-body);
 }
-.lrp-cover-prose p.lrp-cover-lead {
+.lrp-cover-body p.lrp-cover-lead {
   margin-top: 0;
   font-size: calc(var(--lrp-prose-size) + 0.5px);
   color: var(--lrp-ink);
   font-weight: 400;
 }
-.lrp-cover-art {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 12px;
-  background: #f8fafc;
-  border: 1px solid var(--lrp-line-soft);
-  border-radius: 8px;
-}
-html.dark .lrp-cover-art { background: #0f1722; }
-.lrp-cover-art img.lesson-scene-img {
-  float: none !important;
-  margin: 0 !important;
-  width: 100%;
-  max-width: 204px;
-  height: auto;
-  display: block;
-}
-.lrp-drive-q {
-  padding: 16px 26px 18px;
-  background: var(--lrp-tint);
-  border-top: 1px solid var(--lrp-tint-line);
-}
-.lrp-drive-q p {
-  margin: 0;
+/* Quiet inline typographic closing question directly on the white sheet (zero colored box) */
+.lrp-cover-body p.lrp-drive-q {
+  clear: both;
+  position: relative;
+  margin: 22px 0 0;
+  padding-top: 18px;
   font-family: "IBM Plex Serif", Georgia, serif;
-  font-size: 18px;
-  line-height: 1.46;
+  font-size: 18.5px;
+  line-height: 1.48;
   font-weight: 600;
   color: var(--lrp-ink);
   max-width: 58ch;
 }
-@media (max-width: 720px) {
-  .lrp-cover-grid { grid-template-columns: 1fr; padding: 16px 18px; gap: 14px; }
-  .lrp-cover-art { order: -1; padding: 10px; }
-  .lrp-cover-art img.lesson-scene-img { max-width: 148px; }
-  .lrp-drive-q { padding: 14px 18px; }
-  .lrp-drive-q p { font-size: 16px; }
+.lrp-cover-body p.lrp-drive-q::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 1.5px;
+  background: var(--lrp-accent);
+  opacity: .55;
+}
+@media (max-width: 640px) {
+  .lrp-cover-sheet { padding: 20px 20px 22px; }
+  .lrp-cover-art {
+    float: none;
+    width: 156px;
+    margin: 0 auto 16px;
+  }
+  .lrp-cover-body p.lrp-drive-q { font-size: 16.5px; margin-top: 18px; padding-top: 14px; }
 }
 
 /* ---- 5. Mathematical Equation & Derivation Plates ---- */
@@ -1806,10 +1942,13 @@ html.dark .lrp-out-tbl th { background: #101722; }
 /* Hide raw .webr-output when formatted view is active */
 .webr-code-block.lrp-fmt-active > pre.webr-output.has-content { display: none; }
 
-/* ---- 10. Wide Desktop Split Code Workbench (opt-in via Comfort Bar) ---- */
+/* ---- 10. Wide Desktop Split Code Workbench (breaks out ONLY code container so top buttons never move) ---- */
 @media (min-width: 1180px) {
-  .lm-app.lrp-wide-code .lesson-step.lrp-step-code { max-width: 1080px; }
-  .lm-app.lrp-wide-code .lrp-comfort-bar { max-width: 1080px; }
+  .lm-app.lrp-wide-code .lesson-step.lrp-step-code .webr-container {
+    width: min(1040px, calc(100vw - 340px));
+    margin-left: 50%;
+    transform: translateX(-50%);
+  }
   .lm-app.lrp-wide-code .webr-code-block {
     display: grid;
     grid-template-columns: minmax(0, 1.28fr) minmax(320px, 0.88fr);
@@ -2259,19 +2398,183 @@ LRP_RUNTIME_JS = r"""
       Array.prototype.forEach.call(stage.querySelectorAll('.lesson-step'), applyFocusToStep);
     }
 
-    /* ---- 4. Quiet Reading Comfort Bar ---- */
+    /* ---- 4. Quiet Fixed-Position Reading Comfort Bar ---- */
     var bar = document.createElement('div');
     bar.className = 'lrp-comfort-bar';
     bar.setAttribute('aria-label', 'Reading view controls');
     bar.innerHTML =
-      '<button type="button" class="lrp-cb-btn lrp-cb-focus' + (focusOn ? ' is-on' : '') + '" title="Reveal multi-part concept slides step by step">Focus pace</button>' +
-      '<button type="button" class="lrp-cb-btn lrp-cb-wide' + (wideOn ? ' is-on' : '') + '" title="Show R code and output side by side on wide screens">Split code</button>' +
-      '<span class="lrp-cb-grp" role="group" aria-label="Text size">' +
-        '<button type="button" data-sz="sm"' + (curSize === 'sm' ? ' class="is-on"' : '') + '>A-</button>' +
-        '<button type="button" data-sz="md"' + (curSize === 'md' ? ' class="is-on"' : '') + '>A</button>' +
-        '<button type="button" data-sz="lg"' + (curSize === 'lg' ? ' class="is-on"' : '') + '>A+</button>' +
-      '</span>';
+      '<span class="lrp-cb-left"></span>' +
+      '<div class="lrp-cb-right">' +
+        '<button type="button" class="lrp-cb-btn lrp-cb-focus' + (focusOn ? ' is-on' : '') + '" title="Reveal multi-part concept slides step by step">Focus pace</button>' +
+        '<button type="button" class="lrp-cb-btn lrp-cb-wide' + (wideOn ? ' is-on' : '') + '" title="Show R code and output side by side on wide screens">Split code</button>' +
+        '<span class="lrp-cb-grp" role="group" aria-label="Text size">' +
+          '<button type="button" data-sz="sm"' + (curSize === 'sm' ? ' class="is-on"' : '') + '>A-</button>' +
+          '<button type="button" data-sz="md"' + (curSize === 'md' ? ' class="is-on"' : '') + '>A</button>' +
+          '<button type="button" data-sz="lg"' + (curSize === 'lg' ? ' class="is-on"' : '') + '>A+</button>' +
+        '</span>' +
+      '</div>';
     stage.insertBefore(bar, stage.firstChild);
+    var partLabelEl = bar.querySelector('.lrp-cb-left');
+
+    /* ---- 5. Grouped Chapter + Check Milestone Progress Bar ---- */
+    (function buildGroupedJourney() {
+      var main = app.querySelector('.lm-main');
+      var nativeSegsWrap = main && main.querySelector('.lm-segs');
+      if (!main || !nativeSegsWrap) return;
+      var nativeSegs = Array.prototype.slice.call(nativeSegsWrap.querySelectorAll('i'));
+      if (nativeSegs.length < 4) return;
+
+      /* Partition contiguous non-practice steps into blocks, interspaced by check milestones */
+      var groups = [];
+      var curBlock = null;
+      var partCount = 0;
+      var checkCount = 0;
+      nativeSegs.forEach(function (el, idx) {
+        var isCheck = el.hasAttribute('data-practice');
+        if (isCheck) {
+          curBlock = null;
+          checkCount++;
+          groups.push({ kind: 'check', idx: idx, checkNum: checkCount });
+        } else {
+          if (!curBlock) {
+            partCount++;
+            curBlock = { kind: 'block', partNum: partCount, indices: [] };
+            groups.push(curBlock);
+          }
+          curBlock.indices.push(idx);
+        }
+      });
+
+      var journey = document.createElement('div');
+      journey.className = 'lrp-journey';
+      journey.setAttribute('aria-label', 'Lesson section progress');
+      var inner = document.createElement('div');
+      inner.className = 'lrp-journey-inner';
+      journey.appendChild(inner);
+
+      var tip = document.createElement('div');
+      tip.className = 'lrp-j-tip';
+      document.body.appendChild(tip);
+
+      function showTip(anchor, text) {
+        if (!text) return;
+        tip.textContent = text;
+        tip.style.display = 'block';
+        var r = anchor.getBoundingClientRect();
+        var x = r.left + r.width / 2 - tip.offsetWidth / 2;
+        tip.style.left = Math.max(10, Math.min(x, window.innerWidth - tip.offsetWidth - 10)) + 'px';
+        tip.style.top = (r.bottom + 8) + 'px';
+      }
+      function hideTip() { tip.style.display = 'none'; }
+
+      var checkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+
+      var renderedGroups = [];
+      groups.forEach(function (g) {
+        if (g.kind === 'block') {
+          var track = document.createElement('div');
+          track.className = 'lrp-j-track';
+          /* Gentle proportional width: scales smoothly with step count without letting 1 block dominate */
+          track.style.flex = String(Math.min(4.2, 0.7 + g.indices.length * 0.65)) + ' 1 0';
+          var fill = document.createElement('span');
+          fill.className = 'lrp-j-fill';
+          track.appendChild(fill);
+          var segBtns = g.indices.map(function (idx, localPos) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'lrp-j-seg';
+            b.setAttribute('data-step-idx', String(idx));
+            var rawTip = nativeSegs[idx].getAttribute('data-tip') || ('Step ' + (idx + 1));
+            var lbl = 'Part ' + g.partNum + ' (' + (localPos + 1) + '/' + g.indices.length + '): ' + rawTip;
+            b.setAttribute('aria-label', lbl);
+            b.addEventListener('mouseenter', function () { showTip(b, lbl); });
+            b.addEventListener('mouseleave', hideTip);
+            b.addEventListener('click', function () { nativeSegs[idx].click(); });
+            track.appendChild(b);
+            return { idx: idx, el: b };
+          });
+          inner.appendChild(track);
+          renderedGroups.push({ kind: 'block', partNum: g.partNum, indices: g.indices, track: track, fill: fill, segBtns: segBtns });
+        } else {
+          var cb = document.createElement('button');
+          cb.type = 'button';
+          cb.className = 'lrp-j-check';
+          cb.innerHTML = checkSvg;
+          var rawTip2 = nativeSegs[g.idx].getAttribute('data-tip') || ('Check ' + g.checkNum);
+          var lbl2 = 'Check ' + g.checkNum + ': ' + rawTip2;
+          cb.setAttribute('aria-label', lbl2);
+          cb.addEventListener('mouseenter', function () { showTip(cb, lbl2); });
+          cb.addEventListener('mouseleave', hideTip);
+          cb.addEventListener('click', function () { nativeSegs[g.idx].click(); });
+          inner.appendChild(cb);
+          renderedGroups.push({ kind: 'check', checkNum: g.checkNum, idx: g.idx, el: cb });
+        }
+      });
+
+      nativeSegsWrap.insertAdjacentElement('afterend', journey);
+      main.classList.add('lrp-has-journey');
+
+      function syncJourney() {
+        journey.classList.toggle('lm-gated', nativeSegsWrap.classList.contains('lm-gated'));
+        var curIdx = -1;
+        nativeSegs.forEach(function (el, idx) {
+          if (el.classList.contains('cur')) curIdx = idx;
+        });
+        /* Fallback when preview script sets .lm-on directly */
+        if (curIdx === -1) {
+          var activeStep = stage.querySelector('.lesson-step.lm-on, .lesson-step.on');
+          if (activeStep) {
+            var n = parseInt(activeStep.getAttribute('data-step') || '1', 10) - 1;
+            if (n >= 0 && n < nativeSegs.length) curIdx = n;
+          }
+        }
+
+        var statusText = '';
+        renderedGroups.forEach(function (rg) {
+          if (rg.kind === 'block') {
+            var doneCount = 0;
+            var hasCur = false;
+            rg.segBtns.forEach(function (sb) {
+              var nEl = nativeSegs[sb.idx];
+              var isDone = nEl.classList.contains('done') || (curIdx >= 0 && sb.idx < curIdx);
+              var isCur = nEl.classList.contains('cur') || sb.idx === curIdx;
+              var isVis = isDone || isCur || nEl.classList.contains('visited');
+              sb.el.classList.toggle('is-jumpable', isVis && !isCur);
+              if (isDone) doneCount += 1;
+              else if (isCur) { doneCount += 0.6; hasCur = true; }
+            });
+            var pct = Math.max(0, Math.min(100, (doneCount / rg.indices.length) * 100));
+            rg.fill.style.width = pct.toFixed(1) + '%';
+            rg.track.classList.toggle('is-active', hasCur);
+            if (hasCur) {
+              var posInBlock = rg.indices.indexOf(curIdx) + 1;
+              statusText = 'Part ' + rg.partNum + ' of ' + partCount +
+                (rg.indices.length > 1 ? '  \u00b7  ' + posInBlock + ' of ' + rg.indices.length : '');
+            }
+          } else {
+            var nEl2 = nativeSegs[rg.idx];
+            var isCur2 = nEl2.classList.contains('cur') || rg.idx === curIdx;
+            var isDone2 = nEl2.classList.contains('done') || (curIdx >= 0 && rg.idx < curIdx);
+            var isSolved2 = nEl2.classList.contains('solved');
+            var isVis2 = isDone2 || isCur2 || nEl2.classList.contains('visited');
+            rg.el.classList.toggle('is-cur', isCur2);
+            rg.el.classList.toggle('is-done', isDone2);
+            rg.el.classList.toggle('is-solved', isSolved2);
+            rg.el.classList.toggle('is-jumpable', isVis2 && !isCur2);
+            if (isCur2) {
+              statusText = 'Check ' + rg.checkNum + ' of ' + checkCount;
+            }
+          }
+        });
+        if (partLabelEl && statusText) partLabelEl.textContent = statusText;
+      }
+
+      syncJourney();
+      var jObs = new MutationObserver(syncJourney);
+      jObs.observe(nativeSegsWrap, { attributes: true, subtree: true, attributeFilter: ['class'] });
+      var sObs = new MutationObserver(syncJourney);
+      sObs.observe(stage, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
+    })();
 
     var focusBtn = bar.querySelector('.lrp-cb-focus');
     focusBtn.addEventListener('click', function () {
