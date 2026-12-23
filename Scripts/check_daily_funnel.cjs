@@ -185,6 +185,11 @@ t('ledger key namespace', flg.dailyKey(7) === 'dseq:7');
 t('a lesson link carries the signed token', dme.dailyUrl(1, 'u1', 'abc').includes('?u=u1&t=abc'));
 t('a public treat link is bare', !dme.dailyUrl(6, 'u1', 'abc').includes('?u='));
 t('no token means no query string', !dme.dailyUrl(1, 'u1', undefined).includes('?'));
+// Out of range returns null rather than a URL to send 0 or send 99. The test
+// send at /api/admin/email-plan?send_test=dseq:<n> takes n straight off the
+// query string and 404s on a null, so this is the guard behind that 404.
+t('a send below the registry has no link', dme.dailyUrl(0, 'u1', 'abc') === null);
+t('a send past the registry has no link', dme.dailyUrl(32, 'u1', 'abc') === null);
 
 // ---- every daily email renders with no token left behind -------------------
 for (let n = 1; n <= 31; n++) {
