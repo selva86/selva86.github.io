@@ -1077,6 +1077,18 @@ LRP_STYLE_CSS = r"""
   --lrp-code-bg: #f1f5f9;
   --lrp-code-line: #d8e2ec;
   --lrp-prose-size: 16.5px;
+  /* Mechanical keycap tokens (pressed-out vs pressed-in) */
+  --lrp-key-top: #ffffff;
+  --lrp-key-bot: #f3f6fa;
+  --lrp-key-hover-bot: #eaeff5;
+  --lrp-key-border: #c9d4e2;
+  --lrp-key-lip: #b4c1d2;
+  --lrp-key-bezel: #e6ecf3;
+  --lrp-key-on-top: #deefe7;
+  --lrp-key-on-bot: #eaf7f0;
+  --lrp-key-on-border: #1b7350;
+  --lrp-key-on-ink: #0d281f;
+  --lrp-rail-bg: #f6f8fb;
 }
 html.dark {
   --lrp-ink: #f1f5f9;
@@ -1093,12 +1105,406 @@ html.dark {
   --lrp-bad: #f87171;
   --lrp-code-bg: #1c2635;
   --lrp-code-line: #2e3b4e;
+  --lrp-key-top: #1d2636;
+  --lrp-key-bot: #161e2b;
+  --lrp-key-hover-bot: #1b2535;
+  --lrp-key-border: #334155;
+  --lrp-key-lip: #0b1018;
+  --lrp-key-bezel: #0f1622;
+  --lrp-key-on-top: #102a20;
+  --lrp-key-on-bot: #153529;
+  --lrp-key-on-border: #34d399;
+  --lrp-key-on-ink: #bbf7d0;
+  --lrp-rail-bg: #0f1520;
 }
 
 /* Text size scale driven by Comfort Bar */
 .lm-app[data-lrp-size="sm"] { --lrp-prose-size: 15.5px; }
 .lm-app[data-lrp-size="md"] { --lrp-prose-size: 16.5px; }
 .lm-app[data-lrp-size="lg"] { --lrp-prose-size: 18px; }
+
+/* ---- 0. Architectural Top Chrome (Deduplicated Breadcrumb + Unified Telemetry Rail + Mechanical Keys) ---- */
+.lm-app .lm-top {
+  height: 50px;
+  padding: 0 20px;
+  gap: 10px;
+  background: var(--lrp-surface);
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lm-app .lm-popover { top: 48px; }
+
+/* Back key: compact tactile 3D square keycap */
+.lm-app .lm-exit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 29px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  color: var(--lrp-mut);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 2px 0 var(--lrp-key-lip), 0 3px 5px -2px rgba(15, 23, 42, .12);
+  transform: translateY(-1px);
+  transition: transform 70ms cubic-bezier(.2, .8, .2, 1), box-shadow 70ms cubic-bezier(.2, .8, .2, 1), border-color .12s, color .12s;
+}
+html.dark .lm-app .lm-exit { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 2px 0 var(--lrp-key-lip); }
+.lm-app .lm-exit svg { width: 15px; height: 15px; flex: none; }
+.lm-app .lm-exit:hover {
+  color: var(--lrp-ink);
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lm-app .lm-exit:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 3px rgba(15, 23, 42, .16), 0 0 0 var(--lrp-key-lip);
+}
+
+/* Breadcrumb: priority-truncating flex trail so current lesson title stays visible */
+.lm-app .lm-title {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lrp-ink);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lm-app .lm-title.lm-crumbs a {
+  flex: 0 2 auto;
+  min-width: 0;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lrp-mut);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color .12s, border-color .12s;
+}
+.lm-app .lm-title.lm-crumbs a:hover,
+.lm-app .lm-title.lm-crumbs a:focus {
+  color: var(--lrp-ink);
+  border-bottom-color: var(--lrp-mut);
+}
+.lm-app .lm-title.lm-crumbs a.lrp-crumb-track {
+  max-width: 130px;
+  flex: 0 3 auto;
+}
+.lm-app .lm-title .lm-sep {
+  flex: none;
+  color: #cbd5e1;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  font-weight: 400;
+  user-select: none;
+}
+html.dark .lm-app .lm-title .lm-sep { color: #3d4d63; }
+.lm-app .lm-title .lm-crumb-cur {
+  flex: 0 1 auto;
+  min-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lrp-ink);
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+.lm-app .lm-title .lm-crumb-les.lrp-les-idx {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--lrp-line);
+  background: var(--lrp-rail-bg);
+  color: var(--lrp-mut);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  margin-left: 2px;
+}
+
+/* Right cluster: unified recessed telemetry bar + tactile utility switches */
+.lm-app .lm-top-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.lm-app .lm-meta-bar {
+  display: inline-flex;
+  align-items: stretch;
+  height: 32px;
+  gap: 0;
+  padding: 0 2px;
+  background: var(--lrp-rail-bg);
+  border: 1px solid var(--lrp-line);
+  border-radius: 7px;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, .05);
+  overflow: hidden;
+}
+html.dark .lm-app .lm-meta-bar { box-shadow: inset 0 1px 2px rgba(0, 0, 0, .28); }
+.lm-app .lm-meta-bar > .lm-meta-sep { display: none; }
+
+/* Order cells cleanly: Completion % + Step -> XP -> Timer -> Daily Goal Ring */
+.lm-app .lm-meta-bar > .lm-stepn {
+  order: 1;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 0 10px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-mut);
+  border-right: 1px solid var(--lrp-line);
+}
+.lm-app .lm-meta-bar > .lm-stepn::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: var(--lrp-comp-w, 0%);
+  background: var(--lrp-accent);
+  transition: width .28s cubic-bezier(.22, 1, .36, 1);
+}
+.lm-app .lm-stepn .lm-stepw { display: none; }
+.lm-app .lm-stepn .lrp-comp-pct {
+  color: var(--lrp-accent);
+  font-weight: 700;
+}
+.lm-app .lm-stepn .lrp-comp-dot {
+  color: var(--lrp-faint);
+  font-weight: 400;
+  margin: 0 6px;
+}
+.lm-app .lm-stepn b.lm-cur { color: var(--lrp-ink); font-weight: 600; margin-right: 1px; }
+
+.lm-app .lm-meta-bar > .lm-xp-cluster {
+  order: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-right: 1px solid var(--lrp-line);
+}
+.lm-app .lm-xp-chip {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-mut);
+}
+.lm-app .lm-xp-chip b { color: var(--lrp-ink); font-weight: 700; }
+.lm-app .lm-xp-chip .lm-xp-unit { font-size: 10.5px; color: var(--lrp-faint); letter-spacing: .04em; margin-left: 3.5px; }
+.lm-app .lm-xp-chip.has-xp,
+.lm-app .lm-xp-chip.has-xp b { color: var(--lrp-accent); }
+.lm-app .lm-xp-chip.has-xp .lm-xp-unit { color: color-mix(in srgb, var(--lrp-accent) 76%, var(--lrp-mut)); }
+
+.lm-app .lm-meta-bar > .lm-timer {
+  order: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-mut);
+  border-right: 1px solid var(--lrp-line);
+}
+.lm-app .lm-timer svg { width: 13.5px; height: 13.5px; color: var(--lrp-faint); }
+
+.lm-app .lm-meta-bar > .lm-ring-btn {
+  order: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px 0 8px;
+  border: 0;
+  border-radius: 0 5px 5px 0;
+  background: transparent;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  color: var(--lrp-mut);
+  transition: background-color .12s, color .12s;
+}
+.lm-app .lm-meta-bar > .lm-ring-btn:hover,
+.lm-app .lm-meta-bar > .lm-ring-btn.active {
+  background: rgba(15, 23, 42, .05);
+  border-color: transparent;
+  color: var(--lrp-ink);
+}
+html.dark .lm-app .lm-meta-bar > .lm-ring-btn:hover,
+html.dark .lm-app .lm-meta-bar > .lm-ring-btn.active { background: rgba(255, 255, 255, .07); }
+.lm-app .lm-ring-svg { width: 17px; height: 17px; }
+.lm-app .lm-ring-txt { display: inline-flex; align-items: baseline; gap: 3px; font-variant-numeric: tabular-nums; }
+.lm-app .lrp-ring-lbl { font-size: 11px; color: var(--lrp-faint); font-weight: 500; }
+.lm-app .lm-ring-txt b { font-family: "IBM Plex Mono", monospace; font-size: 11.5px; font-weight: 650; color: var(--lrp-ink); }
+
+/* Mechanical keycap: Quests button */
+.lm-app .lm-quest-btn {
+  height: 29px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  color: var(--lrp-mut);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 2px 0 var(--lrp-key-lip), 0 3px 5px -2px rgba(15, 23, 42, .12);
+  transform: translateY(-1px);
+  transition: transform 70ms cubic-bezier(.2, .8, .2, 1), box-shadow 70ms cubic-bezier(.2, .8, .2, 1), border-color .12s, color .12s;
+}
+html.dark .lm-app .lm-quest-btn { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 2px 0 var(--lrp-key-lip); }
+.lm-app .lm-quest-btn:hover {
+  color: var(--lrp-ink);
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lm-app .lm-quest-btn:active,
+.lm-app .lm-quest-btn.active {
+  transform: translateY(1px);
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  color: var(--lrp-key-on-ink);
+  box-shadow: inset 0 2px 4px rgba(13, 40, 31, .18), 0 0 0 var(--lrp-key-lip);
+}
+.lm-app .lm-quest-btn svg { width: 14px; height: 14px; }
+.lm-app .lm-q-count { font-size: 11px; font-weight: 650; }
+
+/* Paired mechanical switch tray for Sound + Fullscreen */
+.lm-app .lrp-util-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--lrp-key-bezel);
+  border: 1px solid var(--lrp-key-border);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, .09);
+}
+.lm-app .lrp-util-grp > .lm-sound,
+.lm-app .lrp-util-grp > .lm-fs {
+  width: 27px;
+  height: 25px;
+  padding: 0;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  color: var(--lrp-mut);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 1.5px 0 var(--lrp-key-lip), 0 2px 3px rgba(15, 23, 42, .09);
+  transform: translateY(-0.5px);
+  transition: transform 70ms cubic-bezier(.2, .8, .2, 1), box-shadow 70ms cubic-bezier(.2, .8, .2, 1), color .12s, border-color .12s;
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound,
+html.dark .lm-app .lrp-util-grp > .lm-fs { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 1.5px 0 var(--lrp-key-lip); }
+.lm-app .lrp-util-grp > .lm-sound:hover,
+.lm-app .lrp-util-grp > .lm-fs:hover {
+  color: var(--lrp-ink);
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lm-app .lrp-util-grp > .lm-sound:active,
+.lm-app .lrp-util-grp > .lm-fs:active,
+.lm-app .lrp-util-grp > .lm-sound.is-muted,
+.lm-app .lrp-util-grp > .lm-fs.is-fs {
+  transform: translateY(1px);
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  color: var(--lrp-key-on-ink);
+  box-shadow: inset 0 2px 3px rgba(13, 40, 31, .20), 0 0 0 var(--lrp-key-lip);
+}
+.lm-app .lrp-util-grp > .lm-sound.is-muted {
+  background: linear-gradient(180deg, #e7edf4 0%, #eef2f7 100%);
+  border-color: #94a3b8;
+  color: var(--lrp-mut);
+  box-shadow: inset 0 2px 3px rgba(15, 23, 42, .16);
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound.is-muted {
+  background: #101723;
+  border-color: #475569;
+  color: var(--lrp-faint);
+}
+.lm-app .lrp-util-grp svg { width: 14px; height: 14px; }
+
+/* Restrained Deep Forest outline CTA (harmonizes with side rail, zero loud black slab) */
+.lm-app .lm-cert {
+  height: 29px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -.005em;
+  background: linear-gradient(180deg, #ffffff 0%, #f4f8f6 100%);
+  color: #0d281f !important;
+  border: 1px solid rgba(13, 40, 31, .34);
+  border-bottom-color: rgba(13, 40, 31, .52);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2px 0 rgba(13, 40, 31, .22);
+  transform: translateY(-1px);
+  transition: transform 70ms cubic-bezier(.2, .8, .2, 1), box-shadow 70ms cubic-bezier(.2, .8, .2, 1), background-color .13s, color .13s, border-color .13s;
+}
+html.dark .lm-app .lm-cert {
+  background: linear-gradient(180deg, #163328 0%, #10261e 100%);
+  color: #a7f3d0 !important;
+  border-color: rgba(74, 222, 128, .35);
+  box-shadow: 0 2px 0 #071510;
+}
+.lm-app .lm-cert:hover,
+.lm-app .lm-cert:focus {
+  background: #0d281f;
+  color: #ffffff !important;
+  border-color: #0d281f;
+  box-shadow: 0 2px 0 #061510, 0 4px 10px -4px rgba(13, 40, 31, .36);
+}
+.lm-app .lm-cert:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .24);
+}
+
+/* Responsive top-chrome shedding (never clips telemetry or overflows right edge) */
+@media (max-width: 1220px) {
+  .lm-app .lrp-ring-lbl { display: none; }
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-track,
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-track + .lm-sep { display: none; }
+}
+@media (max-width: 980px) {
+  .lm-app .lm-top { padding: 0 14px; gap: 8px; }
+  .lm-app .lm-ring-txt { display: none; }
+  .lm-app .lm-cert { display: none; }
+}
+@media (max-width: 860px) {
+  .lm-app .lm-title.lm-crumbs a,
+  .lm-app .lm-title.lm-crumbs .lm-sep { display: none; }
+}
+@media (max-width: 680px) {
+  .lm-app .lm-meta-bar > .lm-timer { display: none; }
+  .lm-app .lm-meta-bar > .lm-stepn,
+  .lm-app .lm-meta-bar > .lm-xp-cluster { padding: 0 8px; }
+  .lm-app .lm-quest-btn .lm-q-count { display: none; }
+  .lm-app .lm-fs { display: none; }
+}
+@media (max-width: 480px) {
+  .lm-app .lm-top { padding: 0 10px; gap: 6px; }
+  .lm-app .lm-title { display: none; }
+  .lm-app .lm-meta-bar > .lm-ring-btn { padding: 0 6px; }
+}
 
 /* ---- 1. Unified Reading Column: prose, code, tables, and cards share one crisp 780px rail ---- */
 .lm-stage .lesson-step {
@@ -1304,16 +1710,17 @@ html.dark .lrp-j-check { border-color: #3b4b63; }
 .lm-stage.lm-gate-checking > .lrp-comfort-bar,
 .lrp-comfort-bar[hidden] { display: none !important; }
 
-/* ---- 2b. Fixed-Position Reading Comfort Bar (exact 780px left/right alignment) ---- */
+/* ---- 2b. Fixed-Position Reading Comfort Bar (3D Mechanical Keycap Controls, exact 780px alignment) ---- */
 .lrp-comfort-bar {
   max-width: 780px;
   margin: 14px auto 0;
-  padding: 0 32px;
+  padding: 0 32px 4px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 28px;
+  min-height: 34px;
+  overflow: visible;
 }
 .lrp-cb-left {
   font-family: "IBM Plex Sans", system-ui, sans-serif;
@@ -1326,57 +1733,160 @@ html.dark .lrp-j-check { border-color: #3b4b63; }
 .lrp-cb-right {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
 }
+
+/* Tactile mechanical toggle keycap: pressed-out (raised) vs pressed-in (latched down) */
 .lrp-cb-btn {
+  position: relative;
   appearance: none;
-  background: var(--lrp-surface);
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
   color: var(--lrp-mut);
-  border: 1px solid var(--lrp-line);
-  border-radius: 5px;
-  padding: 4px 10px;
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  border-radius: 6px;
+  padding: 5px 11px 5px 9px;
   font-family: "IBM Plex Sans", system-ui, sans-serif;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.25;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  transition: border-color .13s, color .13s, background-color .13s;
+  gap: 7px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .92),
+    0 2.5px 0 var(--lrp-key-lip),
+    0 4px 7px -3px rgba(15, 23, 42, .16);
+  transform: translateY(-1px);
+  transition:
+    transform 75ms cubic-bezier(.2, .8, .2, 1),
+    box-shadow 75ms cubic-bezier(.2, .8, .2, 1),
+    background-color 110ms ease,
+    border-color 110ms ease,
+    color 110ms ease;
 }
-.lrp-cb-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+html.dark .lrp-cb-btn {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .07),
+    0 2.5px 0 var(--lrp-key-lip),
+    0 4px 8px -3px rgba(0, 0, 0, .45);
+}
+/* Built-in square mechanical status LED (fixed width -> zero horizontal shift) */
+.lrp-cb-btn::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 1.5px;
+  flex: none;
+  background: #cbd5e1;
+  box-shadow: inset 0 1px 1px rgba(15, 23, 42, .22);
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+html.dark .lrp-cb-btn::before { background: #334155; box-shadow: inset 0 1px 1px rgba(0, 0, 0, .5); }
+
+.lrp-cb-btn:hover {
+  border-color: #94a3b8;
+  border-bottom-color: #7c8b9e;
+  color: var(--lrp-ink);
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lrp-cb-btn:active {
+  transform: translateY(1.5px);
+  box-shadow:
+    inset 0 2px 4px rgba(15, 23, 42, .18),
+    0 0 0 var(--lrp-key-lip);
+}
 .lrp-cb-btn:focus:not(:focus-visible),
 .lrp-cb-grp button:focus:not(:focus-visible) { outline: none; }
+
+/* Latched pressed-in mechanical state */
 .lrp-cb-btn.is-on {
-  background: var(--lrp-accent-soft);
-  border-color: var(--lrp-accent);
-  color: var(--lrp-accent);
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  border-top-color: color-mix(in srgb, var(--lrp-key-on-border) 82%, #000);
+  color: var(--lrp-key-on-ink);
+  transform: translateY(1.5px);
+  box-shadow:
+    inset 0 2px 4px rgba(13, 40, 31, .22),
+    inset 0 1px 1px rgba(13, 40, 31, .14),
+    0 0.5px 0 rgba(255, 255, 255, .85);
 }
+html.dark .lrp-cb-btn.is-on {
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, .55),
+    0 0.5px 0 rgba(74, 222, 128, .22);
+}
+.lrp-cb-btn.is-on::before {
+  background: #16a34a;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, .22);
+}
+html.dark .lrp-cb-btn.is-on::before {
+  background: #4ade80;
+  box-shadow: 0 0 6px rgba(74, 222, 128, .55);
+}
+
+/* Segmented 3-key tactile rocker inside recessed aluminum bezel (A- | A | A+) */
 .lrp-cb-grp {
   display: inline-flex;
-  border: 1px solid var(--lrp-line);
-  border-radius: 5px;
-  overflow: hidden;
-  background: var(--lrp-surface);
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--lrp-key-border);
+  border-radius: 7px;
+  background: var(--lrp-key-bezel);
+  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, .11);
 }
+html.dark .lrp-cb-grp { box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, .45); }
 .lrp-cb-grp button {
   appearance: none;
-  background: transparent;
-  border: 0;
-  border-right: 1px solid var(--lrp-line);
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  border-radius: 5px;
   color: var(--lrp-mut);
-  padding: 4px 8px;
+  padding: 3.5px 8px;
   font-family: "IBM Plex Sans", system-ui, sans-serif;
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 1.25;
   cursor: pointer;
-  min-width: 28px;
+  min-width: 29px;
   text-align: center;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .9),
+    0 1.5px 0 var(--lrp-key-lip),
+    0 2px 3px rgba(15, 23, 42, .09);
+  transform: translateY(-0.5px);
+  transition:
+    transform 70ms cubic-bezier(.2, .8, .2, 1),
+    box-shadow 70ms cubic-bezier(.2, .8, .2, 1),
+    color 100ms ease,
+    border-color 100ms ease;
 }
-.lrp-cb-grp button:last-child { border-right: 0; }
-.lrp-cb-grp button.is-on { background: var(--lrp-accent-soft); color: var(--lrp-accent); }
+html.dark .lrp-cb-grp button {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 1.5px 0 var(--lrp-key-lip);
+}
+.lrp-cb-grp button:hover {
+  color: var(--lrp-ink);
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lrp-cb-grp button:active,
+.lrp-cb-grp button.is-on {
+  transform: translateY(1px);
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  color: var(--lrp-key-on-ink);
+  box-shadow:
+    inset 0 2px 4px rgba(13, 40, 31, .22),
+    inset 0 1px 1px rgba(13, 40, 31, .14),
+    0 0 0 var(--lrp-key-lip);
+}
+html.dark .lrp-cb-grp button.is-on {
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .55);
+}
 .lrp-cb-wide { display: none; }
 @media (min-width: 1180px) { .lrp-cb-wide { display: inline-flex; } }
 @media (max-width: 680px) {
@@ -1384,7 +1894,7 @@ html.dark .lrp-j-check { border-color: #3b4b63; }
   .lrp-j-track { min-width: 10px; height: 5px; }
   .lrp-j-check { width: 11px; height: 11px; border-radius: 3px; border-width: 1.3px; }
   .lrp-j-check svg { width: 7px; height: 7px; }
-  .lrp-comfort-bar { padding: 0 18px; justify-content: flex-end; }
+  .lrp-comfort-bar { padding: 0 18px 4px; justify-content: flex-end; }
   .lrp-cb-left { display: none; }
 }
 
@@ -2363,18 +2873,25 @@ html.dark .lrp-out-tbl th { background: #101722; }
 }
 .lrp-next-beat-btn {
   appearance: none;
-  background: var(--lrp-surface);
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
   color: var(--lrp-accent);
   border: 1px solid var(--lrp-accent);
+  border-bottom-color: color-mix(in srgb, var(--lrp-accent) 80%, #000);
   border-radius: 7px;
   padding: 8px 16px;
   font-family: "IBM Plex Sans", system-ui, sans-serif;
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color .13s, color .13s;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2.5px 0 rgba(22, 107, 72, .28), 0 4px 8px -3px rgba(15, 23, 42, .14);
+  transform: translateY(-1px);
+  transition: transform 75ms cubic-bezier(.2, .8, .2, 1), box-shadow 75ms cubic-bezier(.2, .8, .2, 1), background-color .13s, color .13s;
 }
 .lrp-next-beat-btn:hover { background: var(--lrp-accent); color: #ffffff; }
+.lrp-next-beat-btn:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 2px 4px rgba(13, 40, 31, .28), 0 0 0 transparent;
+}
 .lrp-next-beat-hint {
   font-size: 12px;
   color: var(--lrp-faint);
@@ -2565,6 +3082,147 @@ LRP_RUNTIME_JS = r"""
   function initLRP(app, stage) {
     if (app.dataset.lrpInit === '1') return;
     app.dataset.lrpInit = '1';
+
+    /* ---- 0. Architectural Top Chrome (Deduplicated Breadcrumb + Completion % + Daily Label + Utility Tray) ---- */
+    var compPctEl = null;
+    var stepnEl = null;
+    (function upgradeTopChrome() {
+      var topBar = app.querySelector('.lm-top');
+      if (!topBar) return;
+
+      /* A. Deduplicate breadcrumb text cleanly whenever lesson-mode.js renders or updates .lm-title */
+      var titleEl = topBar.querySelector('.lm-title');
+      function polishCrumbs() {
+        if (!titleEl) return;
+        var rawSig = titleEl.textContent || '';
+        if (titleEl.dataset.lrpCrumbSig === rawSig) return;
+
+        if (titleEl.classList.contains('lm-crumbs')) {
+          var links = Array.prototype.slice.call(titleEl.querySelectorAll('a'));
+          /* Drop redundant "Roadmap" root crumb when Track + Course links are already present */
+          if (links.length >= 3 && /^roadmap$/i.test((links[0].textContent || '').trim())) {
+            var nextSep = links[0].nextElementSibling;
+            links[0].remove();
+            if (nextSep && nextSep.classList.contains('lm-sep')) nextSep.remove();
+            links.shift();
+          }
+          if (links.length >= 2) {
+            links[0].classList.add('lrp-crumb-track');
+          }
+          links.forEach(function (a) {
+            if (!a.getAttribute('title')) a.setAttribute('title', (a.textContent || '').trim());
+          });
+
+          /* Replace noisy chevron separators with crisp architectural slashes */
+          Array.prototype.forEach.call(titleEl.querySelectorAll('.lm-sep'), function (s) {
+            s.textContent = '/';
+          });
+
+          /* Strip duplicated "<Course Title> Lesson N: " prefix from current lesson crumb */
+          var cur = titleEl.querySelector('.lm-crumb-cur');
+          if (cur) {
+            var fullT = (cur.getAttribute('data-full-title') || cur.textContent || '').trim();
+            cur.setAttribute('data-full-title', fullT);
+            cur.setAttribute('title', fullT);
+            var cleanT = fullT.replace(/^.+?\bLesson\s+\d+\s*:\s*/i, '').trim();
+            if (!cleanT || cleanT === fullT) {
+              var courseLink = links.length ? links[links.length - 1] : null;
+              var cName = courseLink ? (courseLink.textContent || '').trim() : '';
+              if (cName && fullT.toLowerCase().indexOf(cName.toLowerCase()) === 0) {
+                var rest = fullT.slice(cName.length).replace(/^\s*[:\-]\s*/, '').trim();
+                if (rest) cleanT = rest;
+              }
+            }
+            if (cleanT) cur.textContent = cleanT;
+          }
+
+          /* Convert "· Lesson 2 of 7" into compact tabular index frame "2/7" */
+          var les = titleEl.querySelector('.lm-crumb-les');
+          if (les) {
+            var lTxt = (les.textContent || '').trim();
+            var m = lTxt.match(/Lesson\s+(\d+)\s+of\s+(\d+)/i);
+            if (m) {
+              les.textContent = m[1] + '/' + m[2];
+              les.setAttribute('title', 'Lesson ' + m[1] + ' of ' + m[2]);
+              les.classList.add('lrp-les-idx');
+            }
+          }
+        } else {
+          /* Fallback before/without courses.json roadmap: strip duplicated "<Course> Lesson N: " prefix */
+          var firstNode = titleEl.firstChild;
+          if (firstNode && firstNode.nodeType === 3) {
+            var txt = firstNode.nodeValue || '';
+            var cleaned = txt.replace(/^.+?\bLesson\s+\d+\s*:\s*/i, '');
+            if (cleaned !== txt) {
+              titleEl.setAttribute('title', txt.trim());
+              firstNode.nodeValue = cleaned;
+            }
+          }
+        }
+        titleEl.dataset.lrpCrumbSig = titleEl.textContent || '';
+      }
+
+      polishCrumbs();
+      if (titleEl) {
+        var cObs = new MutationObserver(polishCrumbs);
+        cObs.observe(titleEl, { childList: true, attributes: true, attributeFilter: ['class'] });
+      }
+
+      /* B. Add live Lesson Completion % prefix inside .lm-stepn */
+      stepnEl = topBar.querySelector('.lm-stepn');
+      if (stepnEl && !stepnEl.querySelector('.lrp-comp-pct')) {
+        compPctEl = document.createElement('span');
+        compPctEl.className = 'lrp-comp-pct';
+        compPctEl.textContent = '0%';
+        var dot = document.createElement('span');
+        dot.className = 'lrp-comp-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        dot.textContent = '\u00b7';
+        stepnEl.insertBefore(dot, stepnEl.firstChild);
+        stepnEl.insertBefore(compPctEl, dot);
+        Array.prototype.forEach.call(stepnEl.childNodes, function (nd) {
+          if (nd.nodeType === 3 && /\s*\/\s*/.test(nd.nodeValue || '')) {
+            nd.nodeValue = (nd.nodeValue || '').replace(/\s*\/\s*/g, '/');
+          }
+        });
+        stepnEl.setAttribute('title', 'Lesson completion and current step');
+      }
+
+      /* C. Clarify Daily XP Goal ring so it is never confused with lesson completion % */
+      var ringBtn = topBar.querySelector('.lm-ring-btn');
+      var ringTxt = ringBtn && ringBtn.querySelector('.lm-ring-txt');
+      if (ringTxt && !ringTxt.querySelector('.lrp-ring-lbl')) {
+        var rLbl = document.createElement('span');
+        rLbl.className = 'lrp-ring-lbl';
+        rLbl.textContent = 'Daily';
+        ringTxt.insertBefore(rLbl, ringTxt.firstChild);
+        ringBtn.setAttribute('title', 'Daily XP goal (click for streak details)');
+      }
+
+      /* D. Add estimated target duration tooltip on timer */
+      var timerEl = topBar.querySelector('.lm-timer');
+      var metaEl = document.querySelector('.lm-meta[data-target-minutes]');
+      if (timerEl) {
+        var tMin = metaEl && metaEl.getAttribute('data-target-minutes');
+        timerEl.setAttribute('title', tMin ? ('Elapsed time (~' + tMin + ' min lesson)') : 'Elapsed lesson time');
+      }
+
+      /* E. Join Sound + Fullscreen into a crisp 2-keycap mechanical switch tray */
+      var soundBtn = topBar.querySelector('.lm-sound');
+      var fsBtn = topBar.querySelector('.lm-fs');
+      if (soundBtn && fsBtn && !soundBtn.closest('.lrp-util-grp')) {
+        var tray = document.createElement('span');
+        tray.className = 'lrp-util-grp';
+        tray.setAttribute('role', 'group');
+        tray.setAttribute('aria-label', 'Audio and display controls');
+        soundBtn.parentNode.insertBefore(tray, soundBtn);
+        tray.appendChild(soundBtn);
+        tray.appendChild(fsBtn);
+        document.addEventListener('fullscreenchange', function () {
+          fsBtn.classList.toggle('is-fs', !!document.fullscreenElement);
+        });
+      }
+    })();
 
     /* ---- 1. Light-backdrop SVG Lightbox ---- */
     var lb = document.createElement('div');
@@ -2998,6 +3656,15 @@ LRP_RUNTIME_JS = r"""
           }
         });
         if (partLabelEl && statusText) partLabelEl.textContent = statusText;
+        /* Sync live lesson completion percentage in top telemetry bar */
+        if (compPctEl && stepnEl && curIdx >= 0 && nativeSegs.length > 0) {
+          var compPct = nativeSegs.length > 1
+            ? Math.round((curIdx / (nativeSegs.length - 1)) * 100)
+            : 100;
+          compPct = Math.max(0, Math.min(100, compPct));
+          compPctEl.textContent = compPct + '%';
+          stepnEl.style.setProperty('--lrp-comp-w', compPct + '%');
+        }
         /* Hide Comfort Bar on completion celebration screen so the card centers cleanly */
         var curStepEl = (curIdx >= 0 && stage.querySelectorAll('.lesson-step')[curIdx]) ||
           stage.querySelector('.lesson-step.on, .lesson-step.lm-on');
