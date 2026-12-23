@@ -857,12 +857,18 @@ def transform_cover_step(soup, step):
         return
 
     # Lift final question sentence only when the cover genuinely ends with '?'
-    # AND no trailing list/widget follows the opening prose
+    # AND no trailing list/widget follows the opening prose.
+    # Supports both a standalone 1-sentence question paragraph AND a question
+    # appended at the end of a multi-sentence final paragraph.
     driving_q_html = None
     if not trailing_block:
         last_p = leading_ps[-1]
-        last_sents = _split_p_html_into_sentences(last_p.decode_contents().strip())
-        if len(last_sents) >= 2 and re.sub(r"<[^>]+>", "", last_sents[-1]).strip().endswith("?"):
+        last_html = last_p.decode_contents().strip()
+        last_sents = _split_p_html_into_sentences(last_html)
+        if len(leading_ps) >= 2 and len(last_sents) == 1 and re.sub(r"<[^>]+>", "", last_sents[0]).strip().endswith("?"):
+            driving_q_html = last_html
+            leading_ps.pop().extract()
+        elif len(last_sents) >= 2 and re.sub(r"<[^>]+>", "", last_sents[-1]).strip().endswith("?"):
             driving_q_html = last_sents.pop()
             rem_html = " ".join(last_sents).strip()
             last_p.clear()
@@ -876,6 +882,33 @@ def transform_cover_step(soup, step):
         all_ps.extend(split_dense_paragraph(soup, p, max_words=46))
     if all_ps:
         all_ps[0]["class"] = list(all_ps[0].get("class") or []) + ["lrp-cover-lead"]
+        # Deterministically anchor numeric figures in Slide 1 body paragraphs with
+        # subtle tabular semibold ink (zero boxes/pills, MathJax-safe)
+        num_re = re.compile(r"(?<![A-Za-z0-9_])([+-]?\d+(?:,\d{3})*(?:\.\d+)?%?)(?![A-Za-z0-9_])")
+        for bp in all_ps[1:]:
+            for node in list(bp.contents):
+                if isinstance(node, NavigableString):
+                    txt = str(node)
+                    if "\\(" in txt or "\\[" in txt or "$$" in txt or not num_re.search(txt):
+                        continue
+                    parts = num_re.split(txt)
+                    repl = []
+                    for idx, part in enumerate(parts):
+                        if not part:
+                            continue
+                        if idx % 2 == 1:
+                            sp = soup.new_tag("span", **{"class": "lrp-cover-num"})
+                            sp.string = part
+                            repl.append(sp)
+                        else:
+                            repl.append(NavigableString(part))
+                    if repl:
+                        first = repl[0]
+                        node.replace_with(first)
+                        cur = first
+                        for nxt in repl[1:]:
+                            cur.insert_after(nxt)
+                            cur = nxt
 
     # Unified white sheet with floated artwork so text wraps organically around & beneath it
     sheet = soup.new_tag("div", **{"class": "lrp-cover-sheet"})
@@ -1441,9 +1474,16 @@ html.dark .lrp-j-check { border-color: #3b4b63; }
 }
 .lrp-cover-body p.lrp-cover-lead {
   margin-top: 0;
-  font-size: calc(var(--lrp-prose-size) + 0.5px);
+  margin-bottom: 16px;
+  font-size: calc(var(--lrp-prose-size) + 2px);
+  line-height: 1.56;
   color: var(--lrp-ink);
-  font-weight: 400;
+  font-weight: 500;
+}
+.lrp-cover-body .lrp-cover-num {
+  font-weight: 600;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
 }
 /* Quiet inline typographic closing question directly on the white sheet (zero colored box) */
 .lrp-cover-body p.lrp-drive-q {
