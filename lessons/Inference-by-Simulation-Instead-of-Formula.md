@@ -1,13 +1,10 @@
 ---
 title: "Confidence Intervals and P-Values Lesson 3: Simulation-Based Inference"
-description: "Build a null distribution by shuffling group labels in R to test skewed statistics like median differences without bell-curve formulas."
-catalog_blurb: "Test skewed data by shuffling group labels instead of using formulas"
+description: "Build a null distribution by shuffling group labels in base R to test medians on skewed data without bell-curve formulas."
+keywords: "permutation test, randomization test, simulation-based inference, label shuffling, sample, replicate, base R, skewed data, median difference"
+catalog_blurb: "Test skewed group gaps by shuffling labels instead of assuming bell curves."
 post_type: "LESSON"
 curriculum_id: "4.30.3"
-webr: true
-mathjax: false
-lesson_access: "pro"
-target_minutes: "10"
 course_id: "res-inference"
 course_title: "Confidence Intervals and P-Values"
 course_lesson: "3"
@@ -15,431 +12,581 @@ course_total: "6"
 course_landing: "Confidence-Intervals-and-P-Values-Course.html"
 course_prev: "What-a-P-Value-Is-and-Is-Not.html"
 course_next: "Checking-That-Your-Intervals-Actually-Cover.html"
+lesson_access: "pro"
+webr: true
+mathjax: false
+target_minutes: "12"
 ---
 
 === step === cover
 ## Simulation-Based Inference
-<img src="www/lesson-scenes/Inference-by-Simulation-Instead-of-Formula.svg" alt="Flat textbook still-life of a prescription bottle, an analog stopwatch, and stacked pickup order cards" class="lesson-scene-img">
 
-You manage a neighborhood pharmacy and are deciding whether to install a new pre-packed refill shelf across every pickup counter. The shelving costs real money and takes up scarce wall space, so you only want to commit if it genuinely cuts the wait for everyday customers.
+<img src="www/lesson-scenes/Inference-by-Simulation-Instead-of-Formula.svg" alt="A flat vector illustration of a carry-on security bin on conveyor rollers, an analog stopwatch, and a fanned deck of lane tag cards" class="lesson-scene-img">
 
-Over two weeks, you timed 12 pickup orders from the old counter and 12 from the new pre-packed shelf. Most refills move fast, yet a couple of complicated insurance calls stall at the window for nearly an hour.
+You manage passenger flow at a regional airport security checkpoint. Operations wants to remodel all four carry-on lanes into a new **split-bin layout**, where three travelers load bins side by side instead of standing single file. Shutting down the checkpoint for a weekend remodel is expensive, so you ran a weekday trial: 12 morning travelers timed in the standard lane and 12 timed in the split lane, in minutes from joining the roller table to picking up their bag.
 
-At your counter, a typical customer waits around 15 minutes. With the new shelf, the middle customer waited only 9 minutes (a 6-minute drop), yet two slow insurance holds pushed the new shelf average to 17.5 minutes, slightly slower than the old counter at 17.0 minutes.
+A typical traveler cleared the standard lane in roughly 4.9 minutes and the split-bin lane in about 3.2 minutes. Yet two travelers in the split-bin lane were pulled aside for secondary bag checks that lasted 12.6 and 15.1 minutes, pulling the averages nearly to a tie (5.03 vs. 4.92 minutes), and a classic two-sample `t.test()` returned `p = 0.93`.
 
-When two rare delays throw off the average and no neat bell-curve formula exists for a gap in middle waits on 24 lopsided orders, how do you tell whether that 6-minute drop is real or pure luck?
-
-=== step === concept
-## Look at All 24 Wait Times
-
-Before choosing a test, inspect every single pickup time side by side. Toggle between `boxplot` (where the thick line inside each box marks the middle order) and `point` below, or press **Run** to render the full R plot, and notice where most orders cluster compared with the two longest waits.
-
-::widget chart-plotter {"data":[{"x":"new","y":6},{"x":"new","y":7},{"x":"new","y":7},{"x":"new","y":8},{"x":"new","y":8},{"x":"new","y":9},{"x":"new","y":9},{"x":"new","y":10},{"x":"new","y":12},{"x":"new","y":14},{"x":"new","y":54},{"x":"new","y":66},{"x":"old","y":10},{"x":"old","y":12},{"x":"old","y":13},{"x":"old","y":14},{"x":"old","y":14},{"x":"old","y":15},{"x":"old","y":15},{"x":"old","y":16},{"x":"old","y":18},{"x":"old","y":20},{"x":"old","y":23},{"x":"old","y":34}],"geoms":["boxplot","point"],"x":"shelf","y":"wait_min"}
-
-In the `new` group, 10 of the 12 customers waited 14 minutes or less, while two long insurance holds at 54 and 66 minutes sit far above the rest. The `old` counter also stretches upward, with a longest wait of 34 minutes.
-
-In the initial preview, the box's upper vertical whisker line stretches all the way to 66; pressing **Run** displays the standard R boxplot, where 54 and 66 appear as separate outlier dots.
+Should you scrap the remodel, or did the wrong test hide a real speedup? By the end, you will see how shuffling group labels in base R builds a custom null distribution for lopsided wait times and medians, without leaning on any bell-curve formula.
 
 === step === concept
-## Why the Middle Beats the Average
+## Meet the 24 Checkpoint Wait Times
 
-Seeing those two long holds explains why a plain average can point a manager the wrong way. Compute both the mean and the median in R, keeping the subtraction order `new - old` so a negative gap means the new shelf is faster.
+Start by putting the 24 morning wait times side by side. Each number is one traveler's total time in minutes, from stepping up to the roller table to lifting their carry-on bag off the belt.
 
 ```r
-# Compare mean and median wait times across both groups
-old <- c(10, 12, 13, 14, 14, 15, 15, 16, 18, 20, 23, 34)
-new <- c(6, 7, 7, 8, 8, 9, 9, 10, 12, 14, 54, 66)
+# Morning checkpoint wait times in minutes (12 travelers per lane)
+standard <- c(3.8, 4.1, 4.3, 4.5, 4.6, 4.8, 4.9, 5.1, 5.3, 5.6, 6.2, 7.1)
+split    <- c(2.2, 2.4, 2.6, 2.8, 2.9, 3.1, 3.3, 3.6, 4.0, 4.4, 12.6, 15.1)
 
-c(old_mean = mean(old), new_mean = mean(new), mean_gap = mean(new) - mean(old))
-#> old_mean new_mean mean_gap 
-#>     17.0     17.5      0.5
-
-c(old_med = median(old), new_med = median(new), med_gap = median(new) - median(old))
-#> old_med new_med med_gap 
-#>      15       9      -6
+cat("Standard (min):", standard, "\n")
+cat("Split    (min):", split, "\n")
+#> Standard (min): 3.8 4.1 4.3 4.5 4.6 4.8 4.9 5.1 5.3 5.6 6.2 7.1
+#> Split    (min): 2.2 2.4 2.6 2.8 2.9 3.1 3.3 3.6 4 4.4 12.6 15.1
 ```
 
-The mean gap is `+0.5` minutes, making the new shelf look slightly slower because those 54- and 66-minute insurance holds pull the average upward. The median gap is `-6` minutes (9 minus 15), showing that a typical refill customer left 6 minutes sooner.
+Ten of the twelve split-bin travelers cleared the lane in 2.2 to 4.4 minutes, faster than three-quarters of the standard lane (8 of 12 split-bin travelers even beat the fastest standard time of 3.8 minutes). Only two travelers waited past 12 minutes because of secondary bag inspections.
 
-Because insurance holds start before pickup begins, they can hit either shelf. When a manager asks how long an everyday customer waits, the **median** answers that question far better than the mean.
+=== step === widget
+## Inspect Both Lanes Side by Side
 
-=== step === concept
-## Why the Usual Formula Breaks Here
+Switch between `point`, `boxplot`, and `histogram` below to look at the same 24 waits three ways. Watch how the `point` view exposes the two lone delays, `boxplot` highlights the middle wait of each lane, and `histogram` pools all 24 times together so you can see the long right tail instead of a bell curve.
 
-Switching from the mean to the median solves one problem and exposes another. Most introductory formulas rely on two conditions that do not hold here:
-
-- Standard bell-curve shortcuts target the **mean** and expect either roughly symmetric data or a sample large enough for the average to settle into a bell shape.
-- Each group has only 12 orders that are heavily right-skewed (with a long tail of slow waits), and for a **median** gap of `-6` minutes there is no simple normal-curve formula ready to hand you a p-value.
-
-Step back to what a p-value really asks: if the new shelf actually had **no effect**, how often would pure chance produce a gap at least 6 minutes in size (as extreme as `-6` minutes)? Instead of looking up a formula, you can simulate that no-effect world right on your computer.
-
-=== step === concept
-## Shrink the Problem to Six Orders
-
-Before running code on all 24 orders, watch the core trick on just six orders: `14, 15, 22` minutes from the old counter and `8, 9, 10` minutes from the new shelf. The real median gap (`new - old`) is `9 - 15 = -6` minutes.
-
-Suppose the **null hypothesis** is true: the new shelf has zero effect, so each customer would have waited the exact same number of minutes under either label. In that world, the `old` and `new` tags carry no real information, so reassigning which three orders are labeled `old` and which three are labeled `new` is just as likely as the split you recorded.
-
-<img src="www/lesson-diagrams/Inference-by-Simulation-Instead-of-Formula/label-shuffle.svg" alt="Diagram showing six fixed wait times (14, 15, 22, 8, 9, 10 minutes) with real labels producing a median gap of minus 6 minutes, compared with one shuffled round producing a median gap of minus 4 minutes" class="lesson-diagram">
-
-Only the labels changed while every wait time stayed fixed, turning the `-6` minute gap into `-4` minutes. That single shuffle shows one outcome you could get by chance alone.
+::widget chart-plotter {"data":[{"x":"standard","y":3.8},{"x":"standard","y":4.1},{"x":"standard","y":4.3},{"x":"standard","y":4.5},{"x":"standard","y":4.6},{"x":"standard","y":4.8},{"x":"standard","y":4.9},{"x":"standard","y":5.1},{"x":"standard","y":5.3},{"x":"standard","y":5.6},{"x":"standard","y":6.2},{"x":"standard","y":7.1},{"x":"split","y":2.2},{"x":"split","y":2.4},{"x":"split","y":2.6},{"x":"split","y":2.8},{"x":"split","y":2.9},{"x":"split","y":3.1},{"x":"split","y":3.3},{"x":"split","y":3.6},{"x":"split","y":4.0},{"x":"split","y":4.4},{"x":"split","y":12.6},{"x":"split","y":15.1}],"geoms":["point","boxplot","histogram"],"x":"lane","y":"minutes","code":{"point":"ggplot(df, aes(lane, minutes)) + geom_point(size = 2.8, alpha = 0.8)","boxplot":"ggplot(df, aes(lane, minutes)) + geom_boxplot()","histogram":"ggplot(df, aes(minutes)) + geom_histogram(bins = 8)"}}
 
 === step === quiz
-## Predict What Shuffling Keeps Fixed
+## Quick Check: Pull of the Outliers
 
-Look at the six group labels from our small example: three `"old"` tags and three `"new"` tags. Before running it, predict what `table()` (which counts how many times each label appears) prints after calling `sample()` (which randomly reorders or draws items) on that vector.
+Before running a single summary function, predict how the two long bag-check waits (12.6 and 15.1 minutes) affect `mean(split)` compared to `median(split)`.
 
-::predict {"correct":1, "gate":true, "code":"table(sample(c(\"old\", \"old\", \"old\", \"new\", \"new\", \"new\")))", "ok":"Spot on. Calling sample() with no extra arguments rearranges every element without replacement, so you always get 3 old and 3 new tags.", "no":"Remember that sample() shuffles the existing labels without replacement, rather than drawing duplicates or sorting them. Count how many old and new labels start in the vector."}
-- Always 3 old and 3 new (the counts stay fixed even though the labels are shuffled)
-- A random count such as 4 old and 2 new, because labels can repeat
-- All 6 labels sorted alphabetically, with new first and old second
-::hint By default, `sample()` draws without replacement and returns a vector the same length as its input.
-::hint Shuffling a deck of 3 red cards and 3 green cards never turns a red card green.
+::predict {"correct":1, "gate":true, "code":"mean(split) vs. median(split)", "ok":"Right. Adding every wait together and dividing by 12 lets 12.6 and 15.1 pull the mean way above the middle traveler, while the median only cares about the middle two values.", "no":"Look at the top two split-bin dots. Does an average move when two values jump to 12.6 and 15.1, or does it stay put at the middle?"}
+- mean(split) is much higher than median(split)
+- mean(split) and median(split) are nearly equal
+- mean(split) is much lower than median(split)
+::hint Compare the position of the middle two sorted split-bin waits (3.1 and 3.3) with what happens when 12.6 and 15.1 enter a sum.
 
 === step === concept
-## Run One Label Shuffle in R
+## Why the Classic t-Test Stalls
 
-Now watch `sample()` reproduce the exact shuffle from the diagram on those six orders (`14, 15, 22` old and `8, 9, 10` new). Calling `set.seed(1)` locks the random shuffle so you see the exact same output every time you run it.
+Now compare the mean gap, the median gap, and a Welch two-sample `t.test()` (R's default) on the exact same vectors. Here we subtract `standard` from `split`, so a **negative** gap means the split-bin lane was faster.
 
 ```r
-# Shuffle only the group labels on six orders and recompute the median gap
-toy_w <- c(14, 15, 22, 8, 9, 10)
-toy_g <- c("old", "old", "old", "new", "new", "new")
+# Compare means, medians, and Welch two-sample t-test
+standard <- c(3.8, 4.1, 4.3, 4.5, 4.6, 4.8, 4.9, 5.1, 5.3, 5.6, 6.2, 7.1)
+split    <- c(2.2, 2.4, 2.6, 2.8, 2.9, 3.1, 3.3, 3.6, 4.0, 4.4, 12.6, 15.1)
 
-set.seed(1)
-shuf <- sample(toy_g)
-shuf
-#> [1] "old" "new" "old" "new" "old" "new"
-
-toy_w[shuf == "old"]
-#> [1] 14 22  9
-toy_w[shuf == "new"]
-#> [1] 15  8 10
-median(toy_w[shuf == "new"]) - median(toy_w[shuf == "old"])
-#> [1] -4
+cat("Mean gap (split - std):  ", round(mean(split) - mean(standard), 2), "min\n")
+cat("Median gap (split - std):", round(median(split) - median(standard), 2), "min\n")
+cat("Standard mean / median:  ", mean(standard), "/", median(standard), "\n")
+cat("Split mean / median:     ", round(mean(split), 2), "/", median(split), "\n")
+t.test(split, standard)
+#> Mean gap (split - std):   -0.11 min
+#> Median gap (split - std): -1.65 min
+#> Standard mean / median:   5.025 / 4.85
+#> Split mean / median:      4.92 / 3.2
+#>
+#> 	Welch Two Sample t-test
+#>
+#> data:  split and standard
+#> t = -0.086173, df = 12.048, p-value = 0.9327
+#> alternative hypothesis: true difference in means is not equal to 0
+#> 95 percent confidence interval:
+#>  -2.846249  2.629582
+#> sample estimates:
+#> mean of x mean of y
+#>  4.916667  5.025000
 ```
 
-The wait times in `toy_w` never changed, and `shuf` still holds three `"old"` and three `"new"` labels. Using `shuf` to split `toy_w` puts `9, 14, 22` into `old` (median `14`) and `8, 10, 15` into `new` (median `10`), producing a chance gap of `-4` minutes instead of `-6`.
+The mean gap is just `-0.11` minutes (about 7 seconds), so `t.test()` returns `p = 0.9327` and sees no signal at all. Yet the **median gap** is `-1.65` minutes (99 seconds faster for the everyday traveler).
 
-=== step === concept
-## Count All 20 Splits on Six Orders
-
-One random shuffle gives just one simulated gap. On our six orders (`8, 9, 10` and `14, 15, 22` minutes; three `old`, three `new`), there are only 20 possible ways to choose which three orders get the `"new"` label, so we can list every single median gap pure chance can create.
-
-| Shuffled median gap (`new - old`) | -6 | -5 | -4 | +4 | +5 | +6 |
-|---|---|---|---|---|---|---|
-| Number of splits (out of 20) | 2 | 4 | 4 | 4 | 4 | 2 |
-
-In any 3-vs-3 split, one group takes at least two waits from `8, 9, 10` (so its median is `10` or lower) and the other takes at least two from `14, 15, 22` (so its median is `14` or higher). That 4-minute gap prevents any median gap between `-4` and `+4`, so `0` never appears.
-
-=== step === concept
-## Meet the Permutation Null Distribution
-::prose-only explains the two-sided tail count and defines the permutation null distribution
-
-Look at the two ends of that 20-split table: `2` splits give `-6` and `2` give `+6`. We count both sides because before checking the data, pure chance could swing the gap either way, making the new shelf look faster or slower.
-
-Together, **4 out of 20** splits (`20%`) produce a gap at least 6 minutes away from zero in either direction, even when the shelf does nothing.
-
-That full collection of no-effect gaps is your **permutation null distribution**, and comparing your real result against it is called a **permutation test**. Notice that with only 6 orders, even the most extreme gap possible still occurs `20%` of the time by luck alone.
-
-=== step === concept
-## Scaling Up to 24 Orders With a Loop
-
-Returning to the full pharmacy study of 24 orders (12 `old`, 12 `new`), checking every possible split is no longer practical. There are `2,704,156` ways to choose which 12 orders get the `"new"` label.
-
-Instead of listing all 2.7 million splits, we randomly shuffle the labels `2,000` times inside a plain `for` loop to approximate the null distribution:
-
-1. Pool all 24 wait times into one vector (`waits`) and all 24 group labels into another (`grp`).
-2. Save the real observed median gap (`new - old`, which is `-6` minutes).
-3. Create an empty numeric vector of length `2,000` to hold one shuffled gap per pass.
-4. Loop `2,000` times: shuffle `grp` with `sample()`, split `waits` using the shuffled labels, and store the new median gap.
-5. Count how many simulated gaps are at least as extreme as the real gap in either direction, then compute the p-value.
+That leaves two separate problems. First, the mean is dragged up by two secondary bag checks, so it no longer summarizes the typical wait. Second, `t.test()` uses a bell-curve formula built for means, and it has no formula at all for a difference of **medians**.
 
 === step === quiz
-## Put the Permutation Steps in Order
+## Check What the t-Test Actually Tests
 
-Arrange these five steps into the exact order you run them to test a difference in medians by shuffling.
+Why did `t.test(split, standard)` return `p = 0.9327` even though ten of the twelve split-bin travelers finished faster than three-quarters of the standard lane?
 
-::reorder {"gate":true, "prompt":"Drag the five steps from first to last.", "ok":"Exact match. Pool the values and labels, record the real gap first, prepare storage, run the shuffling loop, and only then compare all simulated gaps against your observed gap.", "no":"Think about what you must have in hand before the loop starts, and what you can only compute after all 2,000 shuffles finish."}
-- Pool all 24 wait times and all 24 group labels into two matching vectors
-- Compute and save the real observed median gap (new minus old)
-- Create an empty numeric vector of length 2,000 to store the simulated gaps
-- Repeat 2,000 times: shuffle only the labels with sample() and save each median gap
-- Count how many simulated gaps are at least as far from zero as the real gap
-::hint Your loop cannot compute a p-value until you have both the real gap and the 2,000 simulated gaps.
-::hint Creating the empty storage vector belongs right before the loop starts filling it.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly. Two long bag checks pull the split-bin mean up to 4.92 minutes (close to 5.025), and the Welch t-test only compares means using a bell-curve approximation, not medians.", "no":"Compare the numbers tested by t.test(): it compares means (4.92 vs. 5.025 min), not medians (3.2 vs. 4.85 min)."}
+- It secretly dropped the two fastest split-bin travelers to balance the lanes.
+- It compares the two means (4.92 vs. 5.025), where the split-bin mean was dragged up toward the standard lane mean by two long bag checks, and cannot test medians.
+- It always returns a p-value above 0.9 whenever a sample has fewer than 30 travelers.
+::hint Recall the two pairs of figures: means 4.92 vs. 5.025 min, and medians 3.2 vs. 4.85 min.
 
 === step === concept
-## Run 2,000 Shuffles in R
+## Start Small: Shuffle Six Travelers
 
-Now translate that five-step plan into a plain `for` loop on all 24 pharmacy orders. Two small helpers set up the vectors before the loop: `rep("old", 12)` repeats `"old"` 12 times, and `numeric(n_perm)` creates 2,000 zero slots that `gaps[i]` fills one pass at a time.
+Because `t.test()` has no formula for medians, we can build our own reference distribution by shuffling lane labels instead. To see how one shuffle works, start small with just **six** morning waits: three from standard (4.1, 4.6, 5.1) and three from split (2.4, 2.9, 3.6). Here the observed median gap (`split - standard`) is `2.9 - 4.6 = -1.7` minutes.
+
+Suppose for a moment that lane layout truly made **zero difference**. Then each traveler's wait time would have been the exact same number no matter which lane they entered. In other words, the `"std"` (short for `standard`) and `"split"` tags would just be arbitrary stickers.
+
+<img src="www/lesson-diagrams/Inference-by-Simulation-Instead-of-Formula/label-shuffle.svg" alt="Six fixed traveler wait times with original lane tags above and one shuffled assignment of the same six tags below, changing the median gap from -1.7 to +1.0 minutes" class="lesson-diagram">
+
+Notice in the diagram that shuffling those six tags flips the median gap all the way from `-1.7` minutes to `+1.0` minute, without changing a single wait time.
+
+=== step === concept
+## Naming the Label-Shuffling Method
+
+That "lane layout changes nothing" assumption is the **null hypothesis**, and shuffling the tags across fixed wait times gives you a fake dataset from a world where the null hypothesis is true.
+
+Repeat that shuffle many times to build a **null distribution** of chance gaps, and you have a **permutation test** (also called a **randomization test**). Notice you never had to assume a bell curve or look up a formula.
+
+| Term | Meaning in this checkpoint trial |
+|---|---|
+| **Null hypothesis** | Lane layout changes nothing, so each traveler keeps the same wait time under either tag. |
+| **Null distribution** | The collection of median gaps produced by shuffling lane tags across fixed waits many times. |
+| **Permutation test** (randomization test) | Comparing your observed gap against that shuffled null distribution, with no bell-curve formula. |
+
+Next, let's run one shuffle of those six travelers in R and watch the median gap jump by chance.
+
+=== step === concept
+## Try One Shuffle in R
+
+In base R, `sample(x)` with no extra arguments reorders every element of `x`, **without replacement** (each tag is dealt once, never duplicated), keeping all six wait times and both 3-and-3 group sizes untouched. Putting `set.seed(12)` right before `sample(tiny_labels)` locks R's random number generator so you get the exact same single shuffle every time you run the block.
 
 ```r
-# Simulate 2,000 shuffled median gaps on the 24 pharmacy orders
-old <- c(10, 12, 13, 14, 14, 15, 15, 16, 18, 20, 23, 34)
-new <- c(6, 7, 7, 8, 8, 9, 9, 10, 12, 14, 54, 66)
-waits <- c(old, new)
-grp <- c(rep("old", 12), rep("new", 12))
-obs_gap <- median(new) - median(old)
-
-n_perm <- 2000
-gaps <- numeric(n_perm)
-set.seed(101)
-for (i in 1:n_perm) {
-  shuf <- sample(grp)
-  gaps[i] <- median(waits[shuf == "new"]) - median(waits[shuf == "old"])
-}
-obs_gap
-#> [1] -6
-head(gaps, 6)
-#> [1]  1.5  1.5  3.5 -0.5  0.5  0.0
-range(gaps)
-#> [1] -7.5  7.5
+# Shuffle lane tags once across six morning travelers
+tiny_waits  <- c(4.1, 4.6, 5.1, 2.4, 2.9, 3.6)
+tiny_labels <- c("standard", "standard", "standard", "split", "split", "split")
+tiny_obs    <- median(tiny_waits[tiny_labels == "split"]) -
+  median(tiny_waits[tiny_labels == "standard"])
+set.seed(12)
+shuf     <- sample(tiny_labels)
+shuf_gap <- median(tiny_waits[shuf == "split"]) -
+  median(tiny_waits[shuf == "standard"])
+cat("Observed gap:", tiny_obs, "min | Shuffled gap:", shuf_gap, "min\n")
+#> Observed gap: -1.7 min | Shuffled gap: 1.7 min
 ```
 
-Your real gap is `-6` minutes. `head(gaps, 6)` shows the first six shuffled gaps are mostly small, from `-0.5` to `3.5` minutes (`1.5, 1.5, 3.5, -0.5, 0.5, 0.0`). `range(gaps)` spans `-7.5` to `7.5` minutes across all 2,000 shuffles, putting `-6` near the far edge.
-
-=== step === concept
-## See the Whole Null Distribution
-
-Printing six gaps only gives a peek. Plotting all 2,000 shuffled median gaps from `set.seed(101)` reveals the entire no-effect world at once.
-
-<img src="www/lesson-diagrams/Inference-by-Simulation-Instead-of-Formula/permutation-null.svg" alt="Histogram of 2,000 shuffled median gaps from minus 7.5 to plus 7.5 minutes, peaking near zero, with 15 left-tail shuffles at minus 6.0 or lower and 13 right-tail shuffles at plus 6.0 or higher highlighted in ochre" class="lesson-diagram">
-
-Before collecting data, a new shelf could speed up pickups (negative gap) or accidentally slow them down (positive gap). Counting both outer tails (`-6.0` or lower **and** `+6.0` or higher) gives a **two-sided** p-value: it checks how often chance produces a gap at least `6.0` minutes away from zero in either direction.
-
-Notice the spikes at half-minute steps. For 12 whole-minute waits, the median averages the 6th and 7th sorted values: an odd sum averages to a half-minute like `(8 + 9) / 2 = 8.5`, while an even sum stays whole like `(8 + 10) / 2 = 9`.
-
-Whenever one group's median ends in `.5` and the other is a whole number, their difference lands on a half-minute. Your simulation captures those stepped spikes automatically, with no bell-curve assumption.
+Here, the random shuffle from `set.seed(12)` happens to be a different ordering than the diagram's `+1.0` minute example: it flips the median gap from `-1.7` minutes to `+1.7` minutes without altering a single wait time (two slides ahead, you will see its shuffled lane tags printed as Shuffle 1).
 
 === step === quiz
-## Estimate the Two-Sided P-Value
+## Check What Shuffling Holds Fixed
 
-Across 2,000 pure-chance shuffles of the 24 pharmacy orders, `15` gaps landed at `-6.0` minutes or lower and `13` gaps landed at `+6.0` minutes or higher. As a percentage, roughly what is the two-sided p-value?
+Complete the rule describing what one label shuffle does under the null hypothesis.
 
-::slider-guess {"gate":true, "min":0, "max":10, "step":0.1, "start":5.0, "answer":1.4, "tol":0.5, "label":"Two-sided p-value (%)", "unit":"%", "ok":"Nice estimate. Adding both tails gives 15 + 13 = 28 out of 2,000 shuffles, which is 0.014 (1.4%).", "no":"Make sure you add BOTH tails together (15 + 13) before dividing by 2,000, then convert the decimal to a percentage."}
-::hint Combine both extreme tails: 15 on the left plus 13 on the right equals 28 shuffles.
-::hint Divide 28 by 2,000 and multiply by 100 to turn it into a percentage.
+::fill-blank {"gate":true, "prompt":"Under the null hypothesis, shuffling keeps every wait time fixed while randomly reassigning the ___, building a ___ distribution with no bell-curve assumption.", "blanks":["lane labels","null"], "bank":["lane labels","null","wait times","normal","p-value"], "ok":"Spot on. The wait times never change or disappear; only the lane labels move, giving you a reference distribution generated straight from the null hypothesis.", "no":"Think about what moves in sample(tiny_labels) and what world that shuffle represents."}
+::hint Check which vector went inside sample() and which hypothesis says the two lanes behave identically.
 
 === step === concept
-## Count Both Tails With abs()
+## Repeat Four Shuffles in R
 
-To combine `-6.0` or lower and `+6.0` or higher in one line, wrap both sides in `abs()` to drop the minus sign. That turns `-6.0` and `+6.0` into the same distance `6` from zero, so `abs(gaps) >= abs(obs_gap)` returns `TRUE` for every shuffle at least `6` minutes away in either direction.
-
-Passing those `TRUE` and `FALSE` values to `sum()` treats `TRUE` as `1` and `FALSE` as `0`, giving the total count across both tails.
+Now repeat that exact six-traveler shuffle four times in base R using two short helpers:
+- `for (i in 1:4)` repeats the braced block four times, with `i` numbering shuffles `1` to `4`.
+- `paste(shuf, collapse = ", ")` joins the six shuffled tags with commas purely for printing.
 
 ```r
-# Count simulated gaps at least as extreme as obs_gap in either direction
-old <- c(10, 12, 13, 14, 14, 15, 15, 16, 18, 20, 23, 34)
-new <- c(6, 7, 7, 8, 8, 9, 9, 10, 12, 14, 54, 66)
-waits <- c(old, new)
-grp <- c(rep("old", 12), rep("new", 12))
-obs_gap <- median(new) - median(old)
+# Shuffle lane tags across six morning travelers
+tiny_waits  <- c(4.1, 4.6, 5.1, 2.4, 2.9, 3.6)
+tiny_labels <- c("standard", "standard", "standard", "split", "split", "split")
 
-n_perm <- 2000
-gaps <- numeric(n_perm)
-set.seed(101)
-for (i in 1:n_perm) {
-  shuf <- sample(grp)
-  gaps[i] <- median(waits[shuf == "new"]) - median(waits[shuf == "old"])
+tiny_obs <- median(tiny_waits[tiny_labels == "split"]) -
+  median(tiny_waits[tiny_labels == "standard"])
+cat("Observed median gap:", tiny_obs, "min\n")
+
+set.seed(12)
+for (i in 1:4) {
+  shuf <- sample(tiny_labels)
+  gap  <- median(tiny_waits[shuf == "split"]) -
+    median(tiny_waits[shuf == "standard"])
+  cat("Shuffle", i, "gap:", gap, "min | labels:", paste(shuf, collapse = ", "), "\n")
 }
-hits <- sum(abs(gaps) >= abs(obs_gap))
-hits
-#> [1] 28
+#> Observed median gap: -1.7 min
+#> Shuffle 1 gap: 1.7 min | labels: standard, split, split, standard, standard, split
+#> Shuffle 2 gap: 1.7 min | labels: split, split, split, standard, standard, standard
+#> Shuffle 3 gap: 1 min | labels: standard, split, split, standard, split, standard
+#> Shuffle 4 gap: -0.5 min | labels: standard, split, standard, standard, split, split
 ```
 
-That gives `28` shuffles out of `2,000` (`15` on the left tail plus `13` on the right tail).
+Shuffles 1 and 2 both hit `+1.7` minutes (Shuffle 2 swaps the two groups cleanly), Shuffle 3 hits `+1.0`, and Shuffle 4 lands at `-0.5`. Because just four random draws bounce from -0.5 to +1.7 minutes by luck, we need thousands of shuffles on all 24 travelers to see how rare an observed gap really is.
 
 === step === concept
-## Compute the P-Value Without Getting Zero
+## Scale Up to 4,999 Shuffles
 
-Even if `0` random shuffles match or beat your real gap, a simulation p-value should never read `0`, because the **real arrangement you observed** is itself one possible outcome under no effect. Adding `+ 1` to the numerator and `+ 1` to the denominator counts that real arrangement (`28 + 1` out of `2,000 + 1`).
+Now run the exact same label shuffle on all 24 morning travelers, repeated **4,999 times**. Why 4,999 instead of 5,000? In a moment, we will include our real observed lane assignment alongside the 4,999 shuffles, giving `4,999 + 1 = 5,000` total arrangements and clean decimal p-values.
+
+Two quick base R helpers do the heavy lifting below:
+- `rep(x, 12)` repeats a lane label 12 times so both groups keep their original size.
+- Given a repeat count `B`, `replicate(B, { ... })` runs the braced block `B` times and collects each block's last line into one numeric vector (`null_gaps`).
+
+Notice the two long bag-check waits (`12.6` and `15.1`) stay inside `waits` on every shuffle; nothing is deleted or clipped.
 
 ```r
-# Compute the two-sided simulation p-value with the +1 safeguard
-hits <- 28
-n_perm <- 2000
-p_val <- (hits + 1) / (n_perm + 1)
-round(p_val, 4)
-#> [1] 0.0145
+# Build a null distribution of median gaps with 4,999 label shuffles
+standard <- c(3.8, 4.1, 4.3, 4.5, 4.6, 4.8, 4.9, 5.1, 5.3, 5.6, 6.2, 7.1)
+split    <- c(2.2, 2.4, 2.6, 2.8, 2.9, 3.1, 3.3, 3.6, 4.0, 4.4, 12.6, 15.1)
+waits    <- c(standard, split)
+labels   <- c(rep("standard", 12), rep("split", 12))
+obs_gap  <- median(waits[labels == "split"]) - median(waits[labels == "standard"])
+
+set.seed(2026)
+B <- 4999
+null_gaps <- replicate(B, {
+  shuf <- sample(labels)
+  median(waits[shuf == "split"]) - median(waits[shuf == "standard"])
+})
+
+cat("Observed median gap:", obs_gap, "min\n")
+cat("Shuffled range:     ", min(null_gaps), "to", max(null_gaps), "min\n")
+#> Observed median gap: -1.65 min
+#> Shuffled range:      -2 to 1.85 min
 ```
 
-Including the real arrangement gives `29 / 2,001 = 0.0145` (about `1.45%`, or roughly 1 in 69 shuffles). In a world where the new shelf does nothing at all, a 6-minute median gap rarely happens just from luck alone.
+Across all 4,999 random relabelings, the median gaps spanned from `-2` to `+1.85` minutes, putting `-1.65` near the low edge of the range, though min and max alone cannot show how rarely shuffles land that low.
 
 === step === concept
-## Same Loop, Any Statistic You Want
+## Read the Middle 90% of Chance Gaps
 
-Here is the real payoff of simulating instead of memorizing formulas: when your practical question changes, you just swap the summary statistic inside the loop. Suppose you ask: **"How many fewer customers had to wait longer than 12 minutes?"**
-
-In our 24 orders, `10` of the `12` old-counter customers waited over 12 minutes, versus only `3` of the `12` new-shelf customers (a gap of `-7` orders). Replace `median()` with `sum(... > 12)` inside the exact same loop.
+The full min-to-max range only shows the two most extreme shuffles out of 4,999. To see where typical chance gaps land, call `quantile(null_gaps, c(0.05, 0.95))` to pull the 5th and 95th percentiles.
 
 ```r
-# Swap median() for count waiting over 12 minutes inside the same loop
-old <- c(10, 12, 13, 14, 14, 15, 15, 16, 18, 20, 23, 34)
-new <- c(6, 7, 7, 8, 8, 9, 9, 10, 12, 14, 54, 66)
-waits <- c(old, new)
-grp <- c(rep("old", 12), rep("new", 12))
-obs_over12 <- sum(new > 12) - sum(old > 12)
+# Find the middle 90% band of the 4,999 shuffled median gaps
+standard <- c(3.8, 4.1, 4.3, 4.5, 4.6, 4.8, 4.9, 5.1, 5.3, 5.6, 6.2, 7.1)
+split    <- c(2.2, 2.4, 2.6, 2.8, 2.9, 3.1, 3.3, 3.6, 4.0, 4.4, 12.6, 15.1)
+waits    <- c(standard, split)
+labels   <- c(rep("standard", 12), rep("split", 12))
+obs_gap  <- median(waits[labels == "split"]) - median(waits[labels == "standard"])
 
-n_perm <- 2000
-over12_gaps <- numeric(n_perm)
-set.seed(101)
-for (i in 1:n_perm) {
-  shuf <- sample(grp)
-  over12_gaps[i] <- sum(waits[shuf == "new"] > 12) - sum(waits[shuf == "old"] > 12)
-}
-hits_over12 <- sum(abs(over12_gaps) >= abs(obs_over12))
-c(obs_gap = obs_over12, hits = hits_over12, p_val = round((hits_over12 + 1) / (n_perm + 1), 4))
-#> obs_gap    hits   p_val 
-#>  -7.000  21.000   0.011
+set.seed(2026)
+B <- 4999
+null_gaps <- replicate(B, {
+  shuf <- sample(labels)
+  median(waits[shuf == "split"]) - median(waits[shuf == "standard"])
+})
+
+cat("Observed median gap:", obs_gap, "min\n")
+cat("Middle 90% of null: ", quantile(null_gaps, c(0.05, 0.95)), "\n")
+#> Observed median gap: -1.65 min
+#> Middle 90% of null:  -1 0.95
 ```
 
-Only `21` of `2,000` shuffles produce a gap of `7` or more long-wait customers in either direction, giving `p_val = 0.011` (`22 / 2,001`). Both the median (`0.0145`) and the over-12-minute count (`0.011`) tell the same clear story, using zero extra formulas.
+Look how sharply our observed `-1.65` minute gap stands out: about 90% of random shuffles landed between `-1.00` and `+0.95` minutes, putting `-1.65` well outside that middle band even with `12.6` and `15.1` sitting in the pool.
 
-=== step === concept
-## Why the Mean Missed the Story
-
-Run the exact same 2,000-shuffle loop one more time using `mean()` to see what happens when those two insurance holds (`54` and `66` minutes) stay in a summary that adds every minute of an extreme delay into the total.
-
-```r
-# Run the same permutation loop using mean() for comparison
-old <- c(10, 12, 13, 14, 14, 15, 15, 16, 18, 20, 23, 34)
-new <- c(6, 7, 7, 8, 8, 9, 9, 10, 12, 14, 54, 66)
-waits <- c(old, new)
-grp <- c(rep("old", 12), rep("new", 12))
-obs_mean_gap <- mean(new) - mean(old)
-
-n_perm <- 2000
-mean_gaps <- numeric(n_perm)
-set.seed(101)
-for (i in 1:n_perm) {
-  shuf <- sample(grp)
-  mean_gaps[i] <- mean(waits[shuf == "new"]) - mean(waits[shuf == "old"])
-}
-hits_mean <- sum(abs(mean_gaps) >= abs(obs_mean_gap))
-c(obs_gap = obs_mean_gap, hits = hits_mean, p_val = round((hits_mean + 1) / (n_perm + 1), 4))
-#>  obs_gap     hits    p_val 
-#>    0.500 1884.000    0.942
-```
-
-| Statistic (`new - old`) | Observed gap | Shuffles at least as extreme (of 2,000) | Two-sided p-value (+1 rule) |
-|---|---|---|---|
-| Mean wait time | +0.5 min | 1,884 | 0.9420 |
-| Median wait time | -6.0 min | 28 | 0.0145 |
-| Orders waiting over 12 min | -7 orders | 21 | 0.0110 |
-
-The shuffling test did not fail on the mean: it faithfully reported that a `+0.5` minute average gap happens about `94.2%` of the time when two 54- and 66-minute delays switch randomly between groups. Picking a summary statistic that matches your real decision matters just as much as the test itself.
+Keep in mind that shuffling is not magic if you pick the wrong summary. Swapping `median` back to `mean` still lets the two bag checks pull the observed gap near zero (-0.11 min), and shuffled mean gaps swing wider whenever 12.6 and 15.1 land in the same group, hiding the typical speedup.
 
 === step === quiz
-## What Does p = 0.0145 Actually Mean?
+## Put the Shuffle Steps in Order
 
-For the 24 pharmacy orders (`old` median `15` min, `new` median `9` min, real gap `-6` min), running 2,000 shuffles plus the real data gave a two-sided p-value of `0.0145`. Select every statement that is true.
+Arrange the five steps of a two-group simulation test from first to last.
 
-::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. A p-value describes how surprising the data are under no effect, and shuffling keeps all 24 original times (including the 54- and 66-minute holds) in the pool.", "no":"Watch out for two traps: a p-value is not the probability that the shelf has no effect, and the same shuffling loop works for many summaries beyond medians."}
-- If the new shelf truly had no effect, only about 1.45% of random label splits would produce a median gap of 6 minutes or larger in either direction
-- There is only a 1.45% chance that the new shelf has no real effect
-- Shuffling labels keeps the 54- and 66-minute insurance holds in the pool, so they still take part in every chance split
-- Testing a different summary such as the mean requires throwing out this shuffling loop and switching to a bell-curve formula
-::hint Check whether statement 2 confuses the probability of the data under no effect with the probability that no effect is true.
-::hint Remember that shuffling only rearranges the labels vector, leaving every wait time unchanged.
-
-=== step === concept
-## When Label Shuffling Is Fair
-
-::prose-only short conceptual guardrail on when label shuffling is valid
-
-Even without a bell-curve assumption, shuffling labels relies on one real-world requirement: if the new shelf had no effect, any customer's wait time could equally well have come from either group (**exchangeability**).
-
-Check two practical questions before trusting a shuffle:
-
-- **Are the orders independent?** If the same regular customer returned twice with a tangled insurance issue, those two waits are linked and are not independent observations.
-- **Were both groups measured under comparable conditions?** If all `new` orders came from a calm 9 AM hour and all `old` orders came from the 5 PM rush, shuffling labels cannot tell whether the shelf or the clock made the line faster.
-
-When orders are independent and collected under fair, comparable conditions, shuffling labels reproduces the exact no-effect world your p-value needs.
+::reorder {"gate":true, "prompt":"Order the five steps of the shuffle workflow (next you will build the loop, then turn the final count into a p-value):", "ok":"That is the full recipe: pool values with their original lane labels, measure the real gap, shuffle labels once, repeat B times to form the null distribution, and count how often pure shuffling matches or beats the real gap.", "no":"Start by pooling all wait times and lane labels into one dataset before computing the observed gap or touching sample()."}
+- Combine all wait times into one vector alongside their original lane labels
+- Compute the observed group gap using your chosen statistic (here, median difference)
+- Shuffle the lane labels without replacement using sample() and recompute the gap
+- Repeat that shuffle B times inside replicate() to build null_gaps
+- Count how many shuffled gaps are at least as extreme as the observed gap
+::hint First combine the wait times and labels, then compute the observed gap before any random shuffling, and count extreme results only after all B shuffles finish.
 
 === step === tryit
-## Your Turn: Test Saturday's Refill Line
+## Try It: Build the Shuffle Loop
 
-On Saturday, you timed a fresh batch of 16 orders: 8 from the old counter (median `15.5` min) and 8 from the new shelf (median `10.5` min), giving a median gap of `-5.0` minutes.
-
-Replace the two `____` blanks below to complete the permutation test:
-1. Assign `shuf` by shuffling the label vector `sat_grp` without replacement using `sample()`.
-2. Assign `p_val` to the two-sided simulation p-value across `gaps` compared with `obs_gap`, using `abs()` and the `+ 1` safeguard (counting the real arrangement in both numerator and denominator).
+Complete the two blanks (`____`) below so `replicate()` shuffles `labels` without replacement and subtracts the shuffled `standard` median from the shuffled `split` median. Then run the code to inspect `summary(null_gaps)` (min, quartiles, median, mean, and max). Notice the median and mean of `summary(null_gaps)` sit right near 0.
 
 ```r
-# Shuffle Saturday labels 1,000 times and compute the two-sided p-value
-sat_old <- c(11, 12, 14, 15, 16, 18, 21, 35)
-sat_new <- c(7, 8, 9, 10, 11, 13, 15, 49)
-sat_waits <- c(sat_old, sat_new)
-sat_grp <- c(rep("old", 8), rep("new", 8))
-obs_gap <- median(sat_new) - median(sat_old)
-n_perm <- 1000
-gaps <- numeric(n_perm)
+# Build the null distribution of shuffled median gaps
+standard <- c(3.8, 4.1, 4.3, 4.5, 4.6, 4.8, 4.9, 5.1, 5.3, 5.6, 6.2, 7.1)
+split    <- c(2.2, 2.4, 2.6, 2.8, 2.9, 3.1, 3.3, 3.6, 4.0, 4.4, 12.6, 15.1)
+waits    <- c(standard, split)
+labels   <- c(rep("standard", 12), rep("split", 12))
+B        <- 4999
 
-set.seed(12)
-for (i in 1:n_perm) {
-  shuf <- ____
-  gaps[i] <- median(sat_waits[shuf == "new"]) - median(sat_waits[shuf == "old"])
-}
-p_val <- ____
-p_val
+set.seed(2026)
+null_gaps <- replicate(B, {
+  shuf <- sample(____)
+  median(waits[shuf == "split"]) - median(waits[shuf == ____])
+})
+
+summary(null_gaps)
 ```
 
-::check {"regex":"^(?![\\s\\S]*____)(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?=[\\s\\S]*(?:^|\\n)[ \\t]*shuf[ \\t]*(?:<-|=)[ \\t]*sample[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?sat_grp(?:[ \\t]*,[ \\t]*(?:(?:size[ \\t]*=[ \\t]*)?(?:16|length[(][ \\t]*sat_grp[ \\t]*[)])(?:[ \\t]*,[ \\t]*(?:replace[ \\t]*=[ \\t]*)?(?:FALSE|F))?|replace[ \\t]*=[ \\t]*(?:FALSE|F)))?[ \\t]*[)][ \\t]*(?:#[^\\n]*)?(?:\\n|$))(?=[\\s\\S]*(?:^|\\n)[ \\t]*(?:p_val[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:sum[(][ \\t]*(?:abs[(][ \\t]*gaps[ \\t]*[)][ \\t]*>=[ \\t]*(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)|(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)[ \\t]*<=[ \\t]*abs[(][ \\t]*gaps[ \\t]*[)]|gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)]|gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)])[ \\t]*[)][ \\t]*\\+[ \\t]*1|1[ \\t]*\\+[ \\t]*sum[(][ \\t]*(?:abs[(][ \\t]*gaps[ \\t]*[)][ \\t]*>=[ \\t]*(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)|(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)[ \\t]*<=[ \\t]*abs[(][ \\t]*gaps[ \\t]*[)]|gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)]|gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*/[ \\t]*(?:[(][ \\t]*(?:(?:n_perm|1000)[ \\t]*\\+[ \\t]*1|1[ \\t]*\\+[ \\t]*(?:n_perm|1000))[ \\t]*[)]|1001)|[(][ \\t]*[(][ \\t]*(?:sum[(][ \\t]*(?:abs[(][ \\t]*gaps[ \\t]*[)][ \\t]*>=[ \\t]*(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)|(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)[ \\t]*<=[ \\t]*abs[(][ \\t]*gaps[ \\t]*[)]|gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)]|gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)])[ \\t]*[)][ \\t]*\\+[ \\t]*1|1[ \\t]*\\+[ \\t]*sum[(][ \\t]*(?:abs[(][ \\t]*gaps[ \\t]*[)][ \\t]*>=[ \\t]*(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)|(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)[ \\t]*<=[ \\t]*abs[(][ \\t]*gaps[ \\t]*[)]|gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)]|gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*/[ \\t]*(?:[(][ \\t]*(?:(?:n_perm|1000)[ \\t]*\\+[ \\t]*1|1[ \\t]*\\+[ \\t]*(?:n_perm|1000))[ \\t]*[)]|1001)[ \\t]*[)]|round[(][ \\t]*[(][ \\t]*(?:sum[(][ \\t]*(?:abs[(][ \\t]*gaps[ \\t]*[)][ \\t]*>=[ \\t]*(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)|(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)[ \\t]*<=[ \\t]*abs[(][ \\t]*gaps[ \\t]*[)]|gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)]|gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)])[ \\t]*[)][ \\t]*\\+[ \\t]*1|1[ \\t]*\\+[ \\t]*sum[(][ \\t]*(?:abs[(][ \\t]*gaps[ \\t]*[)][ \\t]*>=[ \\t]*(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)|(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)[ \\t]*<=[ \\t]*abs[(][ \\t]*gaps[ \\t]*[)]|gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)]|gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)])[ \\t]*[)])[ \\t]*[)][ \\t]*/[ \\t]*(?:[(][ \\t]*(?:(?:n_perm|1000)[ \\t]*\\+[ \\t]*1|1[ \\t]*\\+[ \\t]*(?:n_perm|1000))[ \\t]*[)]|1001)(?:[ \\t]*,[ \\t]*(?:digits[ \\t]*=[ \\t]*)?[0-9]+)?[ \\t]*[)])|hits[ \\t]*(?:<-|=)[ \\t]*sum[(][ \\t]*(?:abs[(][ \\t]*gaps[ \\t]*[)][ \\t]*>=[ \\t]*(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)|(?:abs[(][ \\t]*(?:obs_gap|-?5(?:\\.0)?)[ \\t]*[)]|5(?:\\.0)?)[ \\t]*<=[ \\t]*abs[(][ \\t]*gaps[ \\t]*[)]|gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)]|gaps[ \\t]*>=[ \\t]*abs[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*gaps[ \\t]*<=[ \\t]*-abs[(][ \\t]*obs_gap[ \\t]*[)])[ \\t]*[)](?:[ \\t]*(?:#[^\\n]*)?\\n)+[ \\t]*p_val[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:hits[ \\t]*\\+[ \\t]*1|1[ \\t]*\\+[ \\t]*hits)[ \\t]*[)][ \\t]*/[ \\t]*(?:[(][ \\t]*(?:(?:n_perm|1000)[ \\t]*\\+[ \\t]*1|1[ \\t]*\\+[ \\t]*(?:n_perm|1000))[ \\t]*[)]|1001)|[(][ \\t]*[(][ \\t]*(?:hits[ \\t]*\\+[ \\t]*1|1[ \\t]*\\+[ \\t]*hits)[ \\t]*[)][ \\t]*/[ \\t]*(?:[(][ \\t]*(?:(?:n_perm|1000)[ \\t]*\\+[ \\t]*1|1[ \\t]*\\+[ \\t]*(?:n_perm|1000))[ \\t]*[)]|1001)[ \\t]*[)]|round[(][ \\t]*[(][ \\t]*(?:hits[ \\t]*\\+[ \\t]*1|1[ \\t]*\\+[ \\t]*hits)[ \\t]*[)][ \\t]*/[ \\t]*(?:[(][ \\t]*(?:(?:n_perm|1000)[ \\t]*\\+[ \\t]*1|1[ \\t]*\\+[ \\t]*(?:n_perm|1000))[ \\t]*[)]|1001)(?:[ \\t]*,[ \\t]*(?:digits[ \\t]*=[ \\t]*)?[0-9]+)?[ \\t]*[)]))[ \\t]*(?:#[^\\n]*)?(?:\\n|$))[\\s\\S]+$", "gate":true, "ok":"Well done. Running 1,000 shuffles gives 53 hits at 5.0 minutes or farther from zero, so (53 + 1) / (1000 + 1) equals 0.0539.", "no":"Check two things: shuf should pass sat_grp (not sat_waits) to sample() with default no-replacement shuffling, and p_val should count abs(gaps) >= abs(obs_gap), add 1, and divide by (n_perm + 1)."}
-::hint Inside the loop, call `sample()` on the label vector `sat_grp` without `replace = TRUE`.
-::hint Use `sum(abs(gaps) >= abs(obs_gap))` to count both tails, then wrap the numerator and denominator in parentheses, like `(hits + 1) / (n_perm + 1)`.
+::check {"regex":"^(?![\\s\\S]*(?:#>|(?:^|\\n)[ \\t]*> |____|(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*B[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*B[ \\t]*(?:<-|=)(?![=])|(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*null_gaps[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*null_gaps[ \\t]*(?:<-|=)(?![=])|(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*shuf[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*shuf[ \\t]*(?:<-|=)(?![=])|(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*null_gaps[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bB\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*B[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:base::)?set\\.seed[ \\t]*[(][ \\t]*[0-9]+L?[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*B[ \\t]*(?:<-|=)[ \\t]*4999L?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*null_gaps[ \\t]*(?:<-|=)[ \\t]*(?:base::)?replicate[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?B\\b[ \\t]*,[ \\t]*(?:expr[ \\t]*=[ \\t]*)?[{](?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*shuf[ \\t]*(?:<-|=)[ \\t]*(?:base::)?sample[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?labels(?:[ \\t]*,[ \\t]*(?:(?:size[ \\t]*=[ \\t]*)?(?:length[ \\t]*[(][ \\t]*labels[ \\t]*[)]|24L?)(?:[ \\t]*,[ \\t]*(?:replace[ \\t]*=[ \\t]*)?(?:FALSE|F))?|replace[ \\t]*=[ \\t]*(?:FALSE|F)))?[ \\t]*[)][ \\t]*(?:;[ \\t]*(?:(?:#[^\\n]*)?\\n(?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*)?|(?:#[^\\n]*)?\\n(?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*)(?:([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?median[ \\t]*[(][ \\t]*waits[ \\t]*[[][ \\t]*(?:shuf[ \\t]*==[ \\t]*[\"']split[\"']|[\"']split[\"'][ \\t]*==[ \\t]*shuf)[ \\t]*\\](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)]\\s*-\\s*(?:stats::)?median[ \\t]*[(][ \\t]*waits[ \\t]*[[][ \\t]*(?:shuf[ \\t]*==[ \\t]*[\"']standard[\"']|[\"']standard[\"'][ \\t]*==[ \\t]*shuf)[ \\t]*\\](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)](?:[ \\t]*(?:;[ \\t]*(?:(?:#[^\\n]*)?\\n(?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*)?|(?:#[^\\n]*)?\\n(?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*)\\1)?|(?:base::)?return[ \\t]*[(][ \\t]*(?:stats::)?median[ \\t]*[(][ \\t]*waits[ \\t]*[[][ \\t]*(?:shuf[ \\t]*==[ \\t]*[\"']split[\"']|[\"']split[\"'][ \\t]*==[ \\t]*shuf)[ \\t]*\\](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)]\\s*-\\s*(?:stats::)?median[ \\t]*[(][ \\t]*waits[ \\t]*[[][ \\t]*(?:shuf[ \\t]*==[ \\t]*[\"']standard[\"']|[\"']standard[\"'][ \\t]*==[ \\t]*shuf)[ \\t]*\\](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)][ \\t]*[)]|(?:stats::)?median[ \\t]*[(][ \\t]*waits[ \\t]*[[][ \\t]*(?:shuf[ \\t]*==[ \\t]*[\"']split[\"']|[\"']split[\"'][ \\t]*==[ \\t]*shuf)[ \\t]*\\](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)]\\s*-\\s*(?:stats::)?median[ \\t]*[(][ \\t]*waits[ \\t]*[[][ \\t]*(?:shuf[ \\t]*==[ \\t]*[\"']standard[\"']|[\"']standard[\"'][ \\t]*==[ \\t]*shuf)[ \\t]*\\](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)])[ \\t]*(?:;[ \\t]*)?(?:(?:#[^\\n]*)?\\n(?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*)?[}](?:[ \\t]*,[ \\t]*(?:simplify[ \\t]*=[ \\t]*)?(?:TRUE|T|\"array\"|'array'))?[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*null_gaps[ \\t]*(?:<-|=)[ \\t]*(?:base::)?replicate[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?4999L?\\b[ \\t]*,[ \\t]*(?:expr[ \\t]*=[ \\t]*)?[{](?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*shuf[ \\t]*(?:<-|=)[ \\t]*(?:base::)?sample[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?labels(?:[ \\t]*,[ \\t]*(?:(?:size[ \\t]*=[ \\t]*)?(?:length[ \\t]*[(][ \\t]*labels[ \\t]*[)]|24L?)(?:[ \\t]*,[ \\t]*(?:replace[ \\t]*=[ \\t]*)?(?:FALSE|F))?|replace[ \\t]*=[ \\t]*(?:FALSE|F)))?[ \\t]*[)][ \\t]*(?:;[ \\t]*(?:(?:#[^\\n]*)?\\n(?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*)?|(?:#[^\\n]*)?\\n(?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*)(?:([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?median[ \\t]*[(][ \\t]*waits[ \\t]*[[][ \\t]*(?:shuf[ \\t]*==[ \\t]*[\"']split[\"']|[\"']split[\"'][ \\t]*==[ \\t]*shuf)[ \\t]*\\](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)]\\s*-\\s*(?:stats::)?median[ \\t]*[(][ \\t]*waits[ \\t]*[[][ \\t]*(?:shuf[ \\t]*==[ \\t]*[\"']standard[\"']|[\"']standard[\"'][ \\t]*==[ \\t]*shuf)[ \\t]*\\](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)](?:[ \\t]*(?:;[ \\t]*(?:(?:#[^\\n]*)?\\n(?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*)?|(?:#[^\\n]*)?\\n(?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*)\\2)?|(?:base::)?return[ \\t]*[(][ \\t]*(?:stats::)?median[ \\t]*[(][ \\t]*waits[ \\t]*[[][ \\t]*(?:shuf[ \\t]*==[ \\t]*[\"']split[\"']|[\"']split[\"'][ \\t]*==[ \\t]*shuf)[ \\t]*\\](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)]\\s*-\\s*(?:stats::)?median[ \\t]*[(][ \\t]*waits[ \\t]*[[][ \\t]*(?:shuf[ \\t]*==[ \\t]*[\"']standard[\"']|[\"']standard[\"'][ \\t]*==[ \\t]*shuf)[ \\t]*\\](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)][ \\t]*[)]|(?:stats::)?median[ \\t]*[(][ \\t]*waits[ \\t]*[[][ \\t]*(?:shuf[ \\t]*==[ \\t]*[\"']split[\"']|[\"']split[\"'][ \\t]*==[ \\t]*shuf)[ \\t]*\\](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)]\\s*-\\s*(?:stats::)?median[ \\t]*[(][ \\t]*waits[ \\t]*[[][ \\t]*(?:shuf[ \\t]*==[ \\t]*[\"']standard[\"']|[\"']standard[\"'][ \\t]*==[ \\t]*shuf)[ \\t]*\\](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)])[ \\t]*(?:;[ \\t]*)?(?:(?:#[^\\n]*)?\\n(?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*)?[}](?:[ \\t]*,[ \\t]*(?:simplify[ \\t]*=[ \\t]*)?(?:TRUE|T|\"array\"|'array'))?[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))[\\s\\S]*$","gate":true,"ok":"Nice work. You shuffled the labels vector without replacement and computed split minus standard medians across all 4,999 shuffles.","no":"Replace the first blank with the tag vector (labels), and the second blank with the quoted comparison lane name (\"standard\")."}
+::hint Shuffle the tags, not waits, so shuf == "split" and shuf == "standard" still match lane names.
+::hint Put quotes around the second lane name: "standard".
 ::solution
 ```r
-# Shuffle Saturday labels 1,000 times and compute the two-sided p-value
-sat_old <- c(11, 12, 14, 15, 16, 18, 21, 35)
-sat_new <- c(7, 8, 9, 10, 11, 13, 15, 49)
-sat_waits <- c(sat_old, sat_new)
-sat_grp <- c(rep("old", 8), rep("new", 8))
-obs_gap <- median(sat_new) - median(sat_old)
-n_perm <- 1000
-gaps <- numeric(n_perm)
+# Build the null distribution of shuffled median gaps
+standard <- c(3.8, 4.1, 4.3, 4.5, 4.6, 4.8, 4.9, 5.1, 5.3, 5.6, 6.2, 7.1)
+split    <- c(2.2, 2.4, 2.6, 2.8, 2.9, 3.1, 3.3, 3.6, 4.0, 4.4, 12.6, 15.1)
+waits    <- c(standard, split)
+labels   <- c(rep("standard", 12), rep("split", 12))
+B        <- 4999
 
-set.seed(12)
-for (i in 1:n_perm) {
-  shuf <- sample(sat_grp)
-  gaps[i] <- median(sat_waits[shuf == "new"]) - median(sat_waits[shuf == "old"])
-}
-p_val <- (sum(abs(gaps) >= abs(obs_gap)) + 1) / (n_perm + 1)
-p_val
-#> [1] 0.05394605
+set.seed(2026)
+null_gaps <- replicate(B, {
+  shuf <- sample(labels)
+  median(waits[shuf == "split"]) - median(waits[shuf == "standard"])
+})
+
+summary(null_gaps)
 ```
 
 === step === concept
-## Read Saturday's Result With Care
+## Read Both Tails of the Null
 
-::prose-only short practical interpretation contrasting first batch and Saturday p-values
+Now that you have built `null_gaps` yourself, here is a plot of all 4,999 shuffled median gaps from `set.seed(2026)`. The histogram peaks right around `0` minutes, because randomly mixed lanes usually produce nearly equal medians.
 
-On Saturday's smaller batch of 16 orders (`old` median `15.5` min, `new` median `10.5` min, gap `-5.0` min), `53` out of `1,000` shuffles landed at `-5.0` or `+5.0` or farther from zero. Adding the real arrangement gives `54 / 1,001 = 0.0539` (about `5.4%`, or roughly 1 in 19 shuffles).
+<img src="www/lesson-diagrams/Inference-by-Simulation-Instead-of-Formula/permutation-null.svg" alt="Histogram of 4,999 shuffled median gaps centered at 0, with dashed lines at -1.65 and +1.65 minutes and amber tail counts of 11 on the left and 6 on the right" class="lesson-diagram">
 
-That borderline number reflects both the smaller sample and the slightly smaller gap (`-5.0` vs. `-6.0` minutes). On only 16 orders, a 5-minute drop still shows up fairly often by pure luck, whereas the first batch of 24 orders with a 6-minute drop gave `0.0145`. Rather than treating `0.0539` as proof either way, a careful manager gathers more Saturday pickups before making a permanent shelving call.
+To turn that picture into a **two-sided simulated p-value**, we count shuffles at least `1.65` minutes away from `0` in **either** direction: `abs(null_gaps) >= abs(obs_gap)` (where `obs_gap = -1.65`). Checking both tails ensures you do not narrow the test to only the negative side after seeing the data.
+
+In the amber regions above, 11 shuffles fall at or below -1.65 and 6 land at or above +1.65. Together that gives 11 + 6 = 17 extreme shuffles; call that total count k (k = 17).
+
+=== step === concept
+## Why 11 Left and 6 Right?
+
+Our 4,999 shuffles are only a random sample from all possible ways to deal 12 standard and 12 split tags across the 24 travelers, so random luck makes the two tail counts slightly uneven (11 left vs. 6 right).
+
+Across every possible 12-and-12 assignment, swapping every split and standard tag flips each gap's sign (just like Shuffle 2 earlier flipped -1.7 to +1.7), so that complete distribution is symmetric around 0 even when the wait times are skewed.
+
+| View | Symmetry of Tail Counts |
+|---|---|
+| 4,999 random shuffles | Slightly uneven by chance (11 left vs. 6 right) |
+| All possible 12-and-12 swaps | Symmetric around 0 (every swap flips sign) |
+
+=== step === concept
+## Why We Add One to Both Counts
+
+Your real lane assignment is one more valid arrangement alongside the 4,999 shuffles, making `4,999 + 1 = 5,000` total. Because the observed gap (`-1.65` min) is obviously at least as extreme as itself, it also adds `1` to the extreme count: `17 + 1 = 18` out of `5,000`, giving `p = 0.0036`.
+
+In general, we compute `(k + 1) / (B + 1)` instead of `k / B`. Adding `1` to both top and bottom counts your **actually observed** labeling as one valid arrangement out of `B + 1` total arrangements.
+
+Even if `k = 0` out of `4,999` shuffles, your real data is still `1` arrangement out of `5,000`, so `p = 0.0002`, never `0`.
+
+| Scenario | Extreme shuffles (`k`) | Shuffles (`B`) | Plus-one fraction | Simulated p-value |
+|---|---|---|---|---|
+| Observed morning trial | 17 | 4,999 | 18 / 5,000 | 0.0036 |
+| Zero-extreme case | 0 | 4,999 | 1 / 5,000 | 0.0002 |
 
 === step === quiz
-## Lock In the Two Core Mechanics
+## Quick Check: Plus-One Probability
 
-Fill both blanks to confirm the exact rules behind a two-sided permutation test.
+Suppose you run `B = 99` shuffles and `k = 19` of them land at least as far from zero as your observed gap. What is the two-sided simulated p-value, expressed as a percent?
 
-::fill-blank {"gate":true, "prompt":"A permutation test mimics a no-effect world by shuffling group ___ without replacement, then takes the ___ value of every gap to count both tails at once.", "blanks":["labels","absolute"], "bank":["labels","absolute","wait times","negative","averages","squared"], "ok":"Locked in. Shuffling group labels leaves every measurement intact while preserving group sizes, and abs() turns both negative and positive tails into one distance from zero.", "no":"Look back at what stayed fixed in the loop: the wait times never moved, only the tags did. And remember which function drops the minus sign to check both directions."}
-::hint Ask yourself which vector went inside `sample()` inside the `for` loop.
-::hint Remember which function lets `-6` and `+6` both pass the `>= 6` check.
+::slider-guess {"gate":true, "min":0, "max":40, "step":1, "start":10, "answer":20, "tol":1, "label":"Two-sided p-value (k = 19, B = 99)", "unit":"%", "ok":"Exactly 20%. Adding 1 to both k and B gives (19 + 1) / (99 + 1) = 20 / 100 = 0.20.", "no":"Remember to include the observed labeling by adding 1 to both k and B before dividing."}
+::hint Compute (k + 1) / (B + 1), then multiply by 100 to read it as a percent.
+
+=== step === concept
+## Compute the Two-Sided P-Value
+
+In R, `abs(null_gaps) >= abs(obs_gap)` produces a vector of `TRUE` and `FALSE` values, and `sum()` counts `TRUE` as `1` and `FALSE` as `0`. Let's count the left tail, the right tail, and their total `k` for `set.seed(2026)`.
+
+```r
+# Count two-sided extreme shuffles for set.seed(2026)
+standard <- c(3.8, 4.1, 4.3, 4.5, 4.6, 4.8, 4.9, 5.1, 5.3, 5.6, 6.2, 7.1)
+split    <- c(2.2, 2.4, 2.6, 2.8, 2.9, 3.1, 3.3, 3.6, 4.0, 4.4, 12.6, 15.1)
+waits    <- c(standard, split)
+labels   <- c(rep("standard", 12), rep("split", 12))
+obs_gap  <- median(waits[labels == "split"]) - median(waits[labels == "standard"])
+B        <- 4999
+
+set.seed(2026)
+null_gaps <- replicate(B, {
+  shuf <- sample(labels)
+  median(waits[shuf == "split"]) - median(waits[shuf == "standard"])
+})
+
+k_left  <- sum(null_gaps <= -abs(obs_gap))
+k_right <- sum(null_gaps >= abs(obs_gap))
+k       <- sum(abs(null_gaps) >= abs(obs_gap))
+p_val   <- (k + 1) / (B + 1)
+
+cat("Left tail (<= -1.65):", k_left, "\n")
+cat("Right tail (>= 1.65):", k_right, "\n")
+cat("Total extreme k:     ", k, "\n")
+cat("Simulated p-value:   ", p_val, "\n")
+#> Left tail (<= -1.65): 11
+#> Right tail (>= 1.65): 6
+#> Total extreme k:      17
+#> Simulated p-value:    0.0036
+```
+
+Only `17` of `4,999` shuffles landed at least `1.65` minutes from zero (`11` at or below `-1.65`, `6` at or above `+1.65`), giving `p = (17 + 1) / (4,999 + 1) = 0.0036`. In plain terms, if lane layout truly made zero difference, a gap at least this large in either direction would appear in only about 18 out of every 5,000 random relabelings.
+
+=== step === concept
+## Check Stability Across Random Seeds
+
+One simulation depends on one random seed, so check whether a different seed changes the conclusion. Here we rerun the same `4,999` shuffles with three extra seeds (`7`, `99`, and `314`).
+
+```r
+# Verify p-value stability across three extra random seeds
+standard <- c(3.8, 4.1, 4.3, 4.5, 4.6, 4.8, 4.9, 5.1, 5.3, 5.6, 6.2, 7.1)
+split    <- c(2.2, 2.4, 2.6, 2.8, 2.9, 3.1, 3.3, 3.6, 4.0, 4.4, 12.6, 15.1)
+waits    <- c(standard, split)
+labels   <- c(rep("standard", 12), rep("split", 12))
+obs_gap  <- median(waits[labels == "split"]) - median(waits[labels == "standard"])
+B        <- 4999
+
+for (s in c(7, 99, 314)) {
+  set.seed(s)
+  ng <- replicate(B, {
+    shuf <- sample(labels)
+    median(waits[shuf == "split"]) - median(waits[shuf == "standard"])
+  })
+  kk <- sum(abs(ng) >= abs(obs_gap))
+  cat("Seed", s, "-> k =", kk, "| p =", (kk + 1) / (B + 1), "\n")
+}
+#> Seed 7 -> k = 25 | p = 0.0052
+#> Seed 99 -> k = 16 | p = 0.0034
+#> Seed 314 -> k = 19 | p = 0.004
+```
+
+Across all three extra seeds, the p-value moves only slightly between `0.0034` and `0.0052`, so the takeaway holds: a `-1.65` minute typical speedup would be very rare under pure relabeling.
+
+Keep `B` large and report the seed you used so someone else can reproduce the exact number. Still, before remodeling all four lanes, operations should check whether those two long bag checks were random bad luck or caused by the new bin layout itself.
+
+=== step === tryit
+## Try It: Score a Quieter Afternoon
+
+Now practice computing the p-value yourself on a second, quieter trial where the two lanes look much closer, so you can contrast a clear signal with a noisy null result. On Tuesday afternoon, traffic was lighter and you timed 9 travelers per lane.
+
+The loop already builds `null_gaps` from `B = 1999` shuffles. Fill in the two blanks (`____`) to count two-sided extreme shuffles `k` using `abs()`, then calculate the plus-one simulated p-value `p_val`.
+
+```r
+# Tuesday afternoon checkpoint check (9 travelers per lane)
+tue_std <- c(3.4, 3.6, 3.9, 4.0, 4.3, 4.6, 4.8, 5.2, 11.4)
+tue_spl <- c(3.1, 3.3, 3.7, 3.8, 4.1, 4.2, 4.7, 5.0, 10.8)
+waits   <- c(tue_std, tue_spl)
+labels  <- c(rep("standard", 9), rep("split", 9))
+obs_gap <- median(waits[labels == "split"]) - median(waits[labels == "standard"])
+B       <- 1999
+
+set.seed(101)
+null_gaps <- replicate(B, {
+  shuf <- sample(labels)
+  median(waits[shuf == "split"]) - median(waits[shuf == "standard"])
+})
+
+k     <- ____
+p_val <- ____
+cat("Observed gap:", obs_gap, "min | k =", k, "| p =", p_val, "\n")
+```
+
+::check {"regex":"^(?![\\s\\S]*(?:#>|(?:^|\\n)[ \\t]*> |____|(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*B[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*B[ \\t]*(?:<-|=)(?![=])|(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*k[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*k[ \\t]*(?:<-|=)(?![=])|(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_val[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*p_val[ \\t]*(?:<-|=)(?![=])|(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*null_gaps[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bB\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*B[ \\t]*(?:<-|=)(?![=])|(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_val[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bk\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*k[ \\t]*(?:<-|=)(?![=])|(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_val[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bB\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*B[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*B[ \\t]*(?:<-|=)[ \\t]*(?:1999L?|[(][ \\t]*(?:1999L?)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*k[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:(?:(?:base::)?abs[ \\t]*[(][ \\t]*null_gaps[ \\t]*[)][ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*<=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*null_gaps[ \\t]*[)]|null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)])|[(][ \\t]*(?:(?:base::)?abs[ \\t]*[(][ \\t]*null_gaps[ \\t]*[)][ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*<=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*null_gaps[ \\t]*[)]|null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)])[ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)]|(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|[(][ \\t]*null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)][ \\t]*\\+[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*(?:null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|[(][ \\t]*null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)]|(?:base::)?sum[ \\t]*[(][ \\t]*(?:null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|[(][ \\t]*null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)][ \\t]*\\+[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*(?:null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|[(][ \\t]*null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:(?:(?:base::)?abs[ \\t]*[(][ \\t]*null_gaps[ \\t]*[)][ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*<=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*null_gaps[ \\t]*[)]|null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)])|[(][ \\t]*(?:(?:base::)?abs[ \\t]*[(][ \\t]*null_gaps[ \\t]*[)][ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*<=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*null_gaps[ \\t]*[)]|null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*\\|[ \\t]*null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)])[ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)]|(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|[(][ \\t]*null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)][ \\t]*\\+[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*(?:null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|[(][ \\t]*null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)]|(?:base::)?sum[ \\t]*[(][ \\t]*(?:null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|[(][ \\t]*null_gaps[ \\t]*>=[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)][ \\t]*\\+[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*(?:null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)]|[(][ \\t]*null_gaps[ \\t]*<=[ \\t]*-[ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*obs_gap[ \\t]*[)][ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)])))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_val[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:k[ \\t]*\\+[ \\t]*1L?|1L?[ \\t]*\\+[ \\t]*k)[ \\t]*[)][ \\t]*/[ \\t]*(?:[(][ \\t]*(?:B[ \\t]*\\+[ \\t]*1L?|1L?[ \\t]*\\+[ \\t]*B|1999L?[ \\t]*\\+[ \\t]*1L?|1L?[ \\t]*\\+[ \\t]*1999L?|(?:base::)?length[ \\t]*[(][ \\t]*null_gaps[ \\t]*[)][ \\t]*\\+[ \\t]*1L?|1L?[ \\t]*\\+[ \\t]*(?:base::)?length[ \\t]*[(][ \\t]*null_gaps[ \\t]*[)])[ \\t]*[)]|[(][ \\t]*2000L?[ \\t]*[)]|2000L?)|[(][ \\t]*(?:[(][ \\t]*(?:k[ \\t]*\\+[ \\t]*1L?|1L?[ \\t]*\\+[ \\t]*k)[ \\t]*[)][ \\t]*/[ \\t]*(?:[(][ \\t]*(?:B[ \\t]*\\+[ \\t]*1L?|1L?[ \\t]*\\+[ \\t]*B|1999L?[ \\t]*\\+[ \\t]*1L?|1L?[ \\t]*\\+[ \\t]*1999L?|(?:base::)?length[ \\t]*[(][ \\t]*null_gaps[ \\t]*[)][ \\t]*\\+[ \\t]*1L?|1L?[ \\t]*\\+[ \\t]*(?:base::)?length[ \\t]*[(][ \\t]*null_gaps[ \\t]*[)])[ \\t]*[)]|[(][ \\t]*2000L?[ \\t]*[)]|2000L?))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$","gate":true,"ok":"Well done. You got k = 1576 and p = 0.7885: on a quiet afternoon, a -0.2 minute median gap looks completely ordinary under random relabeling.","no":"Use sum(abs(null_gaps) >= abs(obs_gap)) for k, and (k + 1) / (B + 1) for p_val."}
+::hint Count TRUE values with sum(), comparing abs(null_gaps) >= abs(obs_gap).
+::hint Put parentheses around both numerator and denominator: (k + 1) / (B + 1).
+::solution
+```r
+# Tuesday afternoon checkpoint check (9 travelers per lane)
+tue_std <- c(3.4, 3.6, 3.9, 4.0, 4.3, 4.6, 4.8, 5.2, 11.4)
+tue_spl <- c(3.1, 3.3, 3.7, 3.8, 4.1, 4.2, 4.7, 5.0, 10.8)
+waits   <- c(tue_std, tue_spl)
+labels  <- c(rep("standard", 9), rep("split", 9))
+obs_gap <- median(waits[labels == "split"]) - median(waits[labels == "standard"])
+B       <- 1999
+
+set.seed(101)
+null_gaps <- replicate(B, {
+  shuf <- sample(labels)
+  median(waits[shuf == "split"]) - median(waits[shuf == "standard"])
+})
+
+k     <- sum(abs(null_gaps) >= abs(obs_gap))
+p_val <- (k + 1) / (B + 1)
+cat("Observed gap:", obs_gap, "min | k =", k, "| p =", p_val, "\n")
+```
+
+=== step === concept
+## What Shuffling Solves (and What Needs Judgment)
+
+Simulation removes the bell-curve requirement, not the need for careful judgment. Notice in the Tuesday afternoon run that `p = 0.7885` tells you the `-0.2` minute gap is consistent with chance; it does **not** prove the two lanes have zero difference at all.
+
+| What shuffling handles well | What still needs your judgment |
+|---|---|
+| Skewed wait times and extreme delays kept inside the pool | Checking whether a new layout actually causes more secondary delays |
+| Non-standard statistics like median differences | Picking your statistic (median vs. mean) before peeking at p-values |
+| Avoiding normal or t bell-curve formulas | Making sure travelers are independent, not the same person timed twice |
+
+=== step === concept
+## Check Spread and Tails, Not Just Medians
+
+There is one more subtle limit worth knowing before you trust a label-shuffling test: what zero difference actually means when you shuffle labels.
+
+Suppose two lanes actually share the exact same long-run median wait of 4.0 minutes, yet Lane A stays tight (3.5 to 4.5 min) while Lane B swings from 2.0 to 15.0 min.
+
+| Lane | True Median | Wait Range |
+|---|---|---|
+| Lane A (tight) | 4.0 min | 3.5 to 4.5 min |
+| Lane B (wide) | 4.0 min | 2.0 to 15.0 min |
+
+Here is one small 6-per-lane draw from those two lanes:
+
+| Lane | Six Observed Waits | Sample Median |
+|---|---|---|
+| Lane A (tight) | 3.7, 3.8, 3.9, 4.1, 4.2, 4.4 | 4.0 min |
+| Lane B (wide) | 2.1, 2.4, 2.8, 3.2, 8.0, 14.5 | 3.0 min |
+
+By chance, four of Lane B's six waits fell below `4.0`, giving an observed gap (`Lane B - Lane A`) of `-1.0` min.
+
+=== step === concept
+## Why Shuffling Pins Both Medians Near 4.0
+
+In a typical 6-and-6 shuffle, each shuffled group gets three tight Lane A waits plus a mix of Lane B waits:
+
+| Shuffled Group | Six Mixed Waits | Sample Median |
+|---|---|---|
+| Shuffled Group 1 | 2.1, 2.8, 3.7, 3.9, 4.2, 14.5 | 3.8 min |
+| Shuffled Group 2 | 2.4, 3.2, 3.8, 4.1, 4.4, 8.0 | 3.95 min |
+
+That leaves a shuffled gap (`Group 1 - Group 2`) of only `-0.15` min.
+
+Pooling shares Lane A's tight `3.5 to 4.5` min waits across both shuffled groups, pinning both shuffled medians close to `4.0`. Meanwhile, the real Lane B holds none of those tight waits and can swing far above or below 4.0, making its `-1.0` min gap look unusually extreme.
+
+=== step === quiz
+## Why Did the Shuffled Medians Stay Close?
+
+Why did both shuffled medians stay near 4.0 minutes even though the real Lane B sample had a median of 3.0?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Pooling shares the tight 3.5 to 4.5 minute waits from Lane A across both shuffled groups, which pins both shuffled medians close to 4.0 while the real Lane B drifts freely.", "no":"Nothing is dropped during a shuffle, and six values per lane can still vary widely. Look at where the tight Lane A waits go once both lanes are pooled."}
+- Shuffling drops extreme waits like 14.5 before computing medians.
+- Pooling mixes Lane A tight 3.5 to 4.5 waits into both shuffled groups, anchoring both medians near 4.0.
+- Six travelers per lane is too few for any shuffle to differ from 4.0.
+::hint Compare the six values inside each shuffled group: each group holds three tight waits between 3.5 and 4.5 minutes.
+
+=== step === concept
+## Report Spread Alongside the P-Value
+
+As a result, shuffling can return small false-alarm p-values (such as `p < 0.05`) more often than 5% of the time even when both true medians tie at 4.0.
+
+That reveals one key limit: shuffling tests whether both groups share the exact same **overall distribution** of waits (center, spread, and tails), not just the same median.
+
+If one lane has wider spread or triggers more secondary bag checks, report those raw delays alongside your simulated p-value and observed median gap so operations can weigh both the typical speedup and the secondary-check risk.
+
+| What to Report | Morning Checkpoint Example |
+|---|---|
+| Median gap and p-value | -1.65 min, p = 0.0036 |
+| Spread and raw delays | 12.6 and 15.1 min secondary bag checks |
+
+=== step === quiz
+## Match Each Line to Its Job
+
+Pair each piece of base R code with the exact role it plays in the permutation test.
+
+::match {"gate":true, "prompt":"Match each line of R code to what it does:", "pairs":[["sample(labels)","Reorders lane tags without replacement"],["replicate(B, ...)","Repeats one shuffle B times into a vector"],["abs(null_gaps) >= abs(obs_gap)","Flags extreme gaps in either direction"],["(k + 1) / (B + 1)","Includes the observed labeling so p is never 0"]],"ok":"Every piece fits cleanly: sample() builds one null draw, replicate() collects B of them, abs() keeps the test two-sided, and plus-one includes your real data.", "no":"Look closely at what each function returns: a shuffled tag vector, a numeric vector of length B, a TRUE/FALSE check, or a tail probability."}
+::hint Start with sample(labels): it acts on the group tags once, before replicate() repeats it.
+
+=== step === quiz
+## Check Which Claims Hold Up
+
+Select every TRUE statement about simulation-based label-shuffling tests and how to read their p-values.
+
+::multi-select {"correct":[1,3,4], "gate":true, "ok":"Right. Label shuffling avoids normality, works for medians (and other statistics), and keeps a large p-value honest without claiming zero true difference.", "no":"Check the two myths: shuffling never deletes extreme values, and a large p-value (like 0.7885) only means the data fits chance, not that the lanes are proven identical."}
+- Shuffling labels builds a null distribution without assuming the data follow a bell curve.
+- A permutation test works by deleting extreme delays before recomputing the medians.
+- The exact same shuffling loop can test means, medians, or any other group gap you choose.
+- Changing set.seed() shifts the simulated p-value slightly, so report the seed and check a large B.
+- Tuesday's p = 0.7885 proves the two lanes are truly identical during light traffic.
+::hint Three of the five statements are true; look carefully at what happens to the 12.6 and 15.1 minute waits and what a large p-value can prove.
 
 === step === concept
 ## References
 
 ::prose-only the sources are text, not a visual
 
-- Phipson, B. & Smyth, G. K. (2010). [Permutation P-values should never be zero: calculating exact P-values when permutations are randomly drawn](https://pubmed.ncbi.nlm.nih.gov/21044043/). *Statistical Applications in Genetics and Molecular Biology*, 9(1), Article 39.
-- Ismay, C. & Kim, A. Y. [Statistical Inference via Data Science: A ModernDive into R and the Tidyverse, Chapter 9: Hypothesis Testing](https://moderndive.com/v2/09-hypothesis-testing.html).
-- Cetinkaya-Rundel, M. & Hardin, J. [Introduction to Modern Statistics, Chapter 11: Hypothesis Testing with Randomization](https://openintro-ims.netlify.app/foundations-randomization.html).
-- R Core Team. [Random Samples and Permutations (base R sample documentation)](https://stat.ethz.ch/R-manual/R-devel/library/base/html/sample.html).
+- [Phipson and Smyth (2010), Permutation P-values Should Never Be Zero](https://arxiv.org/abs/1603.05766)
+- [ModernDive, Chapter 9: Hypothesis Testing](https://moderndive.com/v2/09-hypothesis-testing.html)
+- [R Documentation: sample](https://stat.ethz.ch/R-manual/R-devel/library/base/html/sample.html)
+- [R Documentation: replicate and lapply](https://stat.ethz.ch/R-manual/R-devel/library/base/html/lapply.html)
 
 === step === complete
-## What You Can Now Do
+## Well Done
 
-You can explain why shuffling group labels without replacement builds a no-effect null distribution directly from your data, letting you test skewed statistics like median differences or threshold counts without needing a bell-curve formula.
-
-You also completed and interpreted a plain `for`-loop permutation test in R using `sample()`, `abs()`, and the `+ 1` safeguard to compute an honest two-sided simulation p-value, and checked when exchangeability and sample size support the conclusion.
+You can now explain why shuffling group labels under the null hypothesis builds an honest reference distribution for skewed data and median differences without relying on bell-curve formulas. You also completed and ran reproducible two-group permutation tests in base R with `set.seed()`, `sample()`, `replicate()`, `abs()`, and the plus-one formula `(k + 1) / (B + 1)`. Using those tools, you interpreted both a clear morning gap (`-1.65` min, `p = 0.0036`) and a quiet afternoon (`-0.2` min, `p = 0.7885`).

@@ -1,12 +1,9 @@
 ---
 title: "Confidence Intervals and P-Values Lesson 4: Interval Coverage and Calibration"
-description: "Check whether a 95% t confidence interval actually achieves 95% coverage using repeated-sample simulations in R, revealing when small-sample skew causes undercoverage."
-catalog_blurb: "Test whether a 95% confidence interval actually achieves 95% coverage."
-post_type: "LESSON"
+description: "Check whether a nominal 95% t confidence interval actually achieves 95% empirical coverage using base R simulation, and see why small skewed samples miss mostly low."
+keywords: "confidence interval coverage, nominal vs empirical coverage, t.test simulation, replicate R, skewed distribution coverage, interval calibration"
 curriculum_id: "4.30.4"
-webr: true
-mathjax: false
-lesson_access: "pro"
+post_type: "LESSON"
 course_id: "res-inference"
 course_title: "Confidence Intervals and P-Values"
 course_lesson: "4"
@@ -14,343 +11,520 @@ course_total: "6"
 course_landing: "Confidence-Intervals-and-P-Values-Course.html"
 course_prev: "Inference-by-Simulation-Instead-of-Formula.html"
 course_next: "Standard-Errors-You-Can-Trust.html"
-target_minutes: "11"
+lesson_access: "pro"
+webr: true
+mathjax: false
+catalog_blurb: "Verify whether 95% intervals actually trap the true mean"
+target_minutes: "12"
 ---
 
 === step === cover
 ## Interval Coverage and Calibration
 
-<img src="www/lesson-scenes/Checking-That-Your-Intervals-Actually-Cover.svg" alt="Flat editorial illustration of a pharmacy prescription bottle, a stopwatch timer, and a clipboard showing interval lines against a vertical target line" class="lesson-scene-img">
+<img src="www/lesson-scenes/Checking-That-Your-Intervals-Actually-Cover.svg" alt="Flat illustration of a tow truck, dispatch stopwatch, and clipboard showing five interval bars against a vertical target line with one bar missing low" class="lesson-scene-img">
 
-You help manage staffing at a neighborhood pharmacy. Each week, the shift lead times 5 random prescriptions from drop-off to pickup and feeds those 5 waits into a standard tool that reports a "95% confidence interval" for the true average wait. The manager uses that interval to decide whether to hire an extra afternoon technician, so trusting an unreliable interval risks leaving the counter short-handed during rush hour.
+You manage shift staffing at Harbor Road Assist, a regional roadside-assistance tow dispatch desk. Under your service contract, if the true long-run average arrival wait time exceeds **40 minutes**, you must add an extra overnight tow truck to the schedule.
 
-Most prescriptions are quick refills finished in under 10 minutes, but every so often an insurance callback or doctor check stretches a single wait to 40 or 60 minutes. A 95% confidence interval should miss the true average only about 1 time in 20. Yet when the pharmacy checks a full quarter of logged waits against its weekly 5-order spot checks, those small intervals miss the true average far more often than 1 time in 20, and almost always on the low side.
+To keep audits fast, your desk pulls **5 random dispatch tickets** each week and computes a 95% confidence interval for the mean wait time with `t.test()$conf.int`. Many local jump-starts take under 30 minutes, while a few highway breakdowns stretch past 90 minutes.
 
-How can you test whether a 95% confidence interval actually achieves 95% coverage on skewed wait times, and how many orders per check do you need before it becomes reliable again?
+With a "95%" label printed on the formula, you expect your weekly interval to miss the true mean only about 5% of the time, or roughly 1 week in 20. Yet when the true average wait is actually **42 minutes**, those 5-ticket intervals miss 42 roughly **11% to 12% of the time**, and almost always on the **low** side, sometimes looking safely under 40 minutes.
+
+How do you test whether a "95% confidence interval" actually covers the true average 95% of the time, and why does a small skewed sample fall short?
 
 === step === concept
-## One Interval Either Covers or Misses
+## Four Weekly Audits Against a True Mean of 42
 
-In real life, you never know the true long-run average wait at the pharmacy. To test a confidence interval method, you simulate data where you already know the true average wait is exactly **12 minutes**.
+Imagine you could peek behind the curtain at Harbor Road Assist and see the true average wait time: **42 minutes**. Here are four sample 5-ticket weekly audits drawn from that skewed wait-time world:
 
-Here are four simulated 5-order samples drawn from that 12-minute distribution, along with the 95% confidence interval each sample produces using R's standard `t.test()`:
+| Week | Five wait times (min) | Sample mean | Sample sd | 95% t interval | Traps 42? |
+| --- | --- | --- | --- | --- | --- |
+| Week 1 | 8, 28, 12, 2, 20 | 14.0 | 10.2 | [1.3, 26.7] | No (misses low) |
+| Week 2 | 62, 13, 17, 50, 30 | 34.4 | 21.1 | [8.2, 60.6] | Yes |
+| Week 3 | 13, 20, 26, 52, 16 | 25.4 | 15.6 | [6.0, 44.8] | Yes |
+| Week 4 | 30, 55, 12, 10, 54 | 32.2 | 21.8 | [5.1, 59.3] | Yes |
 
-| Check | Five waits (minutes) | Sample mean | 95% interval | Contains 12? |
-|---|---|---|---|---|
-| Week 1 | 3.5, 20.8, 22.2, 12.5, 4.7 | 12.7 | 1.9 to 23.6 | Yes |
-| Week 2 | 5.7, 14.9, 4.4, 7.9, 2.1 | 7.0 | 0.9 to 13.1 | Yes |
-| Week 3 | 12.7, 3.6, 2.6, 7.3, 6.2 | 6.5 | 1.6 to 11.4 | No (too low) |
-| Week 4 | 11.8, 5.5, 3.3, 22.3, 10.5 | 10.7 | 1.5 to 19.8 | Yes |
+Look at Week 1. The interval `[1.3, 26.7]` looks tight and reassuring, comfortably below your 40-minute staffing limit. Yet the true mean of 42 sits completely outside it.
 
-Look at Week 3: its 95% interval is **1.6 to 11.4 minutes**. Once you compute that single interval, there is no 95% chance that 12 happens to lie inside it. Either 12 is inside `1.6 to 11.4` or it is not, and here it is simply **outside**. The 95% describes **how often the method succeeds** across many repeated samples, not the probability for one completed interval.
+=== step === concept
+## What 95% Promises, and What It Does Not
+
+A single interval like `[1.3, 26.7]` never has a "95% chance" of trapping 42: either 42 is inside that interval or it is not. The percentage only makes sense as a rate across many repeated samples, which gives us two distinct terms to compare:
+
+| Term | What It Means |
+| --- | --- |
+| Nominal confidence level | The advertised label (95%) printed by the formula |
+| Empirical coverage | The observed share of repeated intervals that actually trap the true mean |
+
+When a procedure is well calibrated, empirical coverage matches the nominal level. When empirical coverage drops below 95%, the formula is **overconfident** and misses more often than its label claims.
 
 === step === quiz
-## Check: Reading a Single Interval
+## Nominal Label vs. Empirical Coverage
 
-Suppose a trustworthy 95% interval from one Tuesday morning batch of orders is **8.2 to 15.6 minutes**, and you do not know the true average wait. Which statement is accurate?
+You run a simulation that draws 1,000 samples of 5 tickets from a population whose true mean is 42 minutes, and builds a 95% t interval for each sample. Exactly 887 of those intervals contain 42.
 
-::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Once you compute one interval from one sample, the true average is fixed and either lies inside 8.2 to 15.6 or sits outside it. The 95% describes how often the method covers the true average across repeated samples.", "no":"Think about what moves across repeated samples: the interval shifts from sample to sample, while the true average stays fixed. Also, this interval is for the mean wait, not individual orders."}
-- There is a 95% chance that the true average wait is inside 8.2 to 15.6 minutes.
-- The true average wait is either inside 8.2 to 15.6 minutes or outside it; 95% is how often this method contains the true average across repeated samples.
-- About 95% of individual prescriptions on Tuesday took between 8.2 and 15.6 minutes.
-::hint Remember that the true average is a single fixed number, not a random value changing after you collect the data.
-::hint A confidence interval for the mean estimates the average wait across orders, not where individual prescription times fall.
+Which statement is right?
 
-=== step === concept
-## Nominal Level vs. Empirical Coverage
-::prose-only contrasts two core definitions before inspecting skewed data visually
-
-To check whether a confidence interval method is accurate, compare the coverage rate it claims with the rate it actually achieves:
-
-- **Nominal confidence level:** the claimed coverage rate, such as 95%.
-- **Empirical coverage:** the actual share of repeated-sample intervals that contain the true value across many simulated samples.
-
-When empirical coverage matches the nominal level (near 95% for a 95% interval), the method is **well-calibrated**. When empirical coverage falls noticeably below 95% (say, 86%), the method has **undercoverage**: it claims a 5% miss rate (1 in 20), yet misses far more often in practice.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right. The formula advertises a 95% nominal level, while the audit measures 88.7% empirical coverage.", "no":"Keep the two terms separate: nominal is the percentage written on the formula, and empirical coverage is the fraction of repeated intervals that actually trap the known true mean."}
+- The nominal confidence level is 88.7% and the empirical coverage is 95%.
+- The nominal confidence level is 95% and the empirical coverage is 88.7%.
+- Every single one of the 1,000 intervals has an 88.7% chance of containing 42.
+- The true mean 42 moved outside 113 of the intervals.
+::hint Look at which number came from the formula label and which number came from counting the 1,000 simulated intervals.
 
 === step === concept
-## Why Skewed Waits Cause Low Misses
+## Designing a Coverage Audit Loop
 
-Why would a 5-order interval miss so often, and almost always on the low side? It comes down to the shape of the wait times.
+In real life, you never see the true population mean. In R, you can play nature: pick a known `true_mean`, simulate fresh samples from a population with that mean, and check whether each interval traps it.
 
-Wait times are **bell-shaped** (symmetric) when values balance evenly around the mean, and **right-skewed** when most values bunch up low with a long tail of rare high values. That shape difference changes what happens inside a small sample of 5 orders.
+<img src="www/lesson-diagrams/Checking-That-Your-Intervals-Actually-Cover/coverage-audit-loop.svg" alt="Four-stage repeated-sample coverage audit loop: fix the true mean at 42, draw a fresh sample of n waits, build a 95 percent t interval, check whether 42 lies inside, repeat thousands of times with replicate, and average the TRUE and FALSE flags" class="lesson-diagram">
 
-<img src="www/lesson-diagrams/Checking-That-Your-Intervals-Actually-Cover/skewed-waits-miss-low.svg" alt="Two-panel comparison of bell-shaped waits centered at 12 minutes versus right-skewed pharmacy waits with median 8.3 minutes and mean 12 minutes, showing Week 3's five short waits producing a narrow interval from 1.6 to 11.4 minutes that misses 12 on the low side" class="lesson-diagram">
-
-On the left, bell-shaped waits balance symmetrically around 12 minutes, so misses split evenly between too low and too high. On the right, pharmacy waits have a median of just **8.3 minutes**, even though rare 40-to-60-minute holds pull the true mean up to **12 minutes**, so most 5-order samples consist mainly of short waits below 12.
+Before testing skewed wait times, we will test this loop on a **bell-shaped control** to verify our loop works and confirm `t.test()` hits 95% when its bell-shaped assumption holds.
 
 === step === concept
-## Why Both the Center and Width Shrink Together
+## Running One Bell-Shaped Control Draw
 
-To see how missing the longer waits both lowers and narrows an interval at once, compare Week 1 and Week 3 side by side.
+Start with a single simulated week from that bell-shaped control using `rnorm(5, mean = true_mean, sd = 12)` (keeping simulated waits mostly positive; we will verify after testing skewed waits why the exact SD value does not change bell-shaped coverage).
 
-| Check | Five waits (minutes) | Mean | Spread (`sd`) | 95% interval | Width |
-|---|---|---|---|---|---|
-| Week 1 | 3.5, 20.8, 22.2, 12.5, 4.7 | 12.7 | 8.7 | 1.9 to 23.6 | 21.7 |
-| Week 3 | 12.7, 3.6, 2.6, 7.3, 6.2 | 6.5 | 4.0 | 1.6 to 11.4 | 9.8 |
-
-Week 3 missed the longer waits, so its sample mean dropped to **6.5 minutes** *and* its spread (`sd`) shrank to **4.0 minutes** at the same time. Together, that smaller mean and smaller spread cut the interval width from **21.7 minutes** down to **9.8 minutes**. Because the interval shifted lower and narrowed at the same time, it stayed entirely below 12.
-
-=== step === quiz
-## Predict: Skewed Coverage at n = 5
-
-Before checking with a simulation, make a prediction. Suppose we draw thousands of samples of **n = 5** pharmacy waits from that right-skewed distribution (true mean = 12 minutes) and compute `t.test(x)$conf.int` at its default 95% level each time. Roughly what share of those intervals will actually contain 12 minutes?
-
-::predict {"correct":2, "gate":true, "code":"t.test(x)$conf.int", "ok":"Spot on. Because small samples often miss the rare long waits, both the sample mean and spread shrink together, lowering empirical coverage to roughly 88%.", "no":"Think about Week 3: when a sample of 5 misses the rare 40-minute holds, its interval shrinks right where it sits below 12, so it misses more often than 5% of the time."}
-- About 95%, because t.test adjusts for small samples
-- Around 88%, noticeably below the promised 95%
-- Around 99%, because rare long waits push intervals wider
-::hint The t cutoff helps account for estimating spread on bell-shaped data, not for a long right tail of rare holds.
-::hint Most samples of 5 contain zero extreme holds, so most intervals are too low and too narrow, not extra wide.
-
-=== step === concept
-## Check One Interval in R
-
-Let's test that prediction in R, starting with a single 5-order sample to see how we check whether an interval contains 12.
-
-- `rexp(5, rate = 1 / true_mean)` (R's exponential wait-time generator) draws 5 right-skewed waits averaging `12` minutes (`1/12` of an order per minute averages 12 minutes per wait).
-- `t.test(x)$conf.int` returns the default 95% interval as `ci[1]` (lower bound) and `ci[2]` (upper bound).
-- `&` returns `TRUE` only when both bounds bracket `true_mean` at once.
+We store both bounds in `ci`, where `ci[1]` is the lower bound and `ci[2]` is the upper bound, so we can check whether `true_mean` sits between them:
 
 ```r
-# Draw one skewed sample of 5 waits and check whether its 95% CI contains 12
-set.seed(12)
-true_mean <- 12
-x <- rexp(5, rate = 1 / true_mean)
-ci <- t.test(x)$conf.int
+# Run one bell-shaped 5-ticket draw and test whether the 95% CI traps 42
+set.seed(3)
+true_mean <- 42
 
-round(x, 1)
-#> [1] 26.3  7.6  1.4 34.3 21.8
-round(c(ci[1], ci[2]), 2)
-#> [1]  1.50 35.06
+x <- rnorm(5, mean = true_mean, sd = 12)
+ci <- t.test(x)$conf.int
+round(ci, 1)
+#> [1] 27.7 47.0
+#> attr(,"conf.level")
+#> [1] 0.95
 ci[1] <= true_mean & true_mean <= ci[2]
 #> [1] TRUE
 ```
 
-This sample included three waits over 20 minutes (`21.8`, `26.3`, and `34.3` minutes), so its interval (`1.50` to `35.06`) was wide and easily contained `12`. One sample alone cannot tell you whether the method is calibrated.
+This single interval is `[27.7, 47.0]`. Because `42` sits between `27.7` and `47.0`, the check prints `TRUE` (covered).
 
 === step === concept
-## Map the Coverage Audit Loop
+## Repeating the Draw 10 Times
 
-Now wrap those three inner steps (draw `x`, compute `ci`, and test whether `true_mean` sits between `ci[1]` and `ci[2]`) inside a `for` loop so R repeats the check `reps` times, such as 2,000 times, and records every hit or miss.
-
-<img src="www/lesson-diagrams/Checking-That-Your-Intervals-Actually-Cover/coverage-audit-loop.svg" alt="Flowchart of the four-step R coverage audit loop: draw sample with rexp, build 95 percent CI with t.test, check whether ci[1] <= 12 and 12 <= ci[2], repeat inside a for loop, and average the TRUE or FALSE vector with mean(covered) to get empirical coverage" class="lesson-diagram">
-
-Before the loop starts, `covered <- logical(reps)` creates a blank storage vector of `reps` slots (the number of simulated checks, such as 2,000, starting as `FALSE`). Inside the loop, `covered[i]` saves `TRUE` or `FALSE` for check `i`.
-
-When the loop finishes, `mean(covered)` gives the empirical coverage directly because R treats `TRUE` as `1` and `FALSE` as `0`: for example, `mean(c(TRUE, TRUE, FALSE, TRUE))` equals `0.75`. The average of ones and zeros is the exact fraction of intervals that contained `true_mean`.
-
-=== step === quiz
-## Check: Order the Coverage Audit
-
-Put these four actions in the order R executes them to run a coverage audit.
-
-::reorder {"gate":true, "prompt":"Arrange the steps from first to last.", "ok":"Exact order. First draw a sample with a known true mean, next compute the interval, then record whether it contains the true mean, and finally average those TRUE/FALSE results after the loop finishes.", "no":"Think about dependencies: you cannot compute an interval without a sample, cannot test coverage without an interval, and cannot average results until the loop finishes."}
-- Pick a known true mean and draw one simulated sample of size n.
-- Build the 95% interval from that sample using t.test(x)$conf.int.
-- Test ci[1] <= true_mean & true_mean <= ci[2] and store TRUE or FALSE.
-- Take mean(covered) to get empirical coverage once all loop results are stored.
-::hint Every pass through the loop needs a fresh sample before anything else can happen.
-::hint Averaging happens once, after all repeated checks have been recorded.
-
-=== step === concept
-## Audit the Baseline: Bell-Shaped Data
-
-Good practice is to verify your audit loop on a case where `t.test()` is known to work well: bell-shaped data. If our code works, empirical coverage should land right near **0.95** (95%).
-
-Here `rnorm(n, mean = true_mean, sd = 3)` draws symmetric waits centered at `12` minutes. Using `sd = 3` keeps almost every wait positive, between roughly 5 and 19 minutes.
+One draw only gives a single `TRUE` or `FALSE`. Wrap the exact same lines inside `replicate(10, { ... })` to repeat the 5-ticket draw 10 times and collect 10 coverage flags. Because `mean()` treats `TRUE` as 1 and `FALSE` as 0, averaging those flags immediately gives the empirical coverage proportion:
 
 ```r
-# Audit 2,000 simulated 95% t-intervals on bell-shaped waits (n = 5)
-set.seed(101)
-true_mean <- 12
-reps <- 2000
-n <- 5
-covered <- logical(reps)
+# Repeat the same 5-ticket bell-shaped audit 10 times with replicate()
+set.seed(14)
+true_mean <- 42
 
-for (i in 1:reps) {
-  x <- rnorm(n, mean = true_mean, sd = 3)
+covered_10 <- replicate(10, {
+  x <- rnorm(5, mean = true_mean, sd = 12)
   ci <- t.test(x)$conf.int
-  covered[i] <- (ci[1] <= true_mean & true_mean <= ci[2])
-}
-
-mean(covered)
-#> [1] 0.9525
+  ci[1] <= true_mean & true_mean <= ci[2]
+})
+covered_10
+#>  [1]  TRUE  TRUE  TRUE FALSE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE
+mean(covered_10)
+#> [1] 0.9
 ```
 
-Empirical coverage lands at **0.9525** (95.3%), matching the 95% nominal level. Our audit loop works, and on bell-shaped waits, `t.test()` stays well-calibrated even at `n = 5`.
+Nine draws trap 42 and one draw misses (the 4th draw prints `FALSE`), giving `covered_10` an average of **0.9**. Ten repetitions is far too noisy to judge a 95% claim: a single miss drops the score from `1.0` to `0.9`. To measure coverage reliably, we need thousands of repetitions.
+
+=== step === quiz
+## Order the Coverage Audit
+
+Put the four parts of a repeated-sample coverage audit in the order R executes them.
+
+::reorder {"gate":true, "prompt":"Arrange the audit workflow from first to last:", "ok":"Clean order. Fix the known truth first, draw fresh data, build the interval, and finally test capture and average across repetitions.", "no":"Think about what must exist before the next line can run: you cannot build an interval before drawing a sample, and you cannot check capture before the interval exists."}
+- Set the known true mean and choose a population shape.
+- Draw a fresh random sample of size n from that population.
+- Compute the 95% t interval using `t.test(x)$conf.int`.
+- Test whether the true mean sits between `ci[1]` and `ci[2]`, then take `mean()` across repetitions.
+::hint Start with the value you pretend nature handed you, and end with the summary proportion across all simulated samples.
 
 === step === concept
-## Audit the Pharmacy Waits at n = 5
+## Tracking Which Side Misses Land On
 
-Swap `rnorm(...)` for `rexp(...)` and add two extra trackers to see which side misses land on. Here `miss_low` records when the **upper** bound `ci[2]` stops below `12`, and `miss_high` records when the **lower** bound `ci[1]` sits above `12`.
+Now that you have the audit workflow in order, track not only whether an interval misses 42, but also **which side** each miss lands on, since missing low is the mistake that hides a true wait above your 40-minute limit.
+
+Check two intervals against `true_mean = 42`: Week 1's `[1.3, 26.7]` gives `26.7 < 42`, which evaluates to `TRUE` (`miss_low`), while an interval sitting entirely above 42, like `[45.0, 68.0]`, gives `45.0 > 42`, which evaluates to `TRUE` (`miss_high`).
+
+| Flag | R condition | Meaning |
+| --- | --- | --- |
+| `miss_low` | `ci[2] < true_mean` | Upper bound falls below 42 (whole interval sits too low) |
+| `miss_high` | `ci[1] > true_mean` | Lower bound rises above 42 (whole interval sits too high) |
+
+=== step === concept
+## Collecting Three Flags with rowMeans()
+
+Inside `replicate()`, return all three checks together as a named 3-vector: `c(coverage = ..., miss_low = ..., miss_high = ...)`. For three illustrative simulated weeks, stacking each run's flags side by side looks like this:
+
+| Flag | Run 1 (hit) | Run 2 (low miss) | Run 3 (hit) | `rowMeans()` |
+| --- | --- | --- | --- | --- |
+| `coverage` | `TRUE` | `FALSE` | `TRUE` | 0.67 |
+| `miss_low` | `FALSE` | `TRUE` | `FALSE` | 0.33 |
+| `miss_high` | `FALSE` | `FALSE` | `FALSE` | 0.00 |
+
+Because `replicate()` places every repetition side by side as a column, the output forms a 3-row matrix (one row per flag, one column per run). Calling `rowMeans()` averages across each row separately, treating `TRUE` as 1 and `FALSE` as 0.
+
+=== step === concept
+## Testing the Formula on a Bell-Shaped Baseline
+
+Before blaming `t.test()` for Harbor Road Assist's misses, run 3,000 bell-shaped control samples (`true_mean = 42`, `sd = 12`, `n = 5`, `reps = 3000`), where every assumption behind the t formula holds:
 
 ```r
-# Audit 2,000 simulated 95% t-intervals on skewed waits (n = 5)
-set.seed(202)
-true_mean <- 12
-reps <- 2000
-n <- 5
-covered <- logical(reps)
-miss_low <- logical(reps)
-miss_high <- logical(reps)
+# Audit 3,000 bell-shaped samples of n = 5 and check both miss directions
+set.seed(42)
+true_mean <- 42
+reps <- 3000
 
-for (i in 1:reps) {
-  x <- rexp(n, rate = 1 / true_mean)
+res_norm <- replicate(reps, {
+  x <- rnorm(5, mean = true_mean, sd = 12)
   ci <- t.test(x)$conf.int
-  covered[i] <- (ci[1] <= true_mean & true_mean <= ci[2])
-  miss_low[i] <- (ci[2] < true_mean)
-  miss_high[i] <- (ci[1] > true_mean)
-}
+  c(
+    coverage  = ci[1] <= true_mean & true_mean <= ci[2],
+    miss_low  = ci[2] < true_mean,
+    miss_high = ci[1] > true_mean
+  )
+})
 
-c(covered = mean(covered), miss_low = mean(miss_low), miss_high = mean(miss_high))
-#>   covered  miss_low miss_high
-#>    0.8795    0.1140    0.0065
+round(rowMeans(res_norm), 3)
+#>  coverage  miss_low miss_high 
+#>     0.954     0.023     0.022
 ```
 
-At `n = 5`, empirical coverage drops to **0.8795** (88.0%), more than 7 percentage points below the 95% target. Just as the pharmacy suspected, **11.4%** of intervals sit entirely below 12 minutes, while only **0.7%** sit entirely above it.
+Notice the clean control result: `coverage` lands at **0.954** (right on the 0.950 target), and the misses split evenly between low (**0.023**) and high (**0.022**). When the underlying wait times really are bell-shaped, `t.test()` keeps its 95% promise even at `n = 5`, because the t cutoff widens the interval to pay for estimating `sd(x)`.
+
+*(With 3,000 simulated weeks, the coverage rate has a small random simulation wiggle of roughly half a percentage point, so 0.954 is indistinguishable from 0.950. Also notice the three rounded numbers add to 0.999 instead of 1.000 simply from rounding each value to three decimals.)*
 
 === step === quiz
-## Check: Fill in the Coverage Test
+## Predict the Coverage Proportion
 
-Complete the sentence about checking misses and summarizing the results of a coverage loop.
+Trace this check on five intervals when the known true mean is 42. R checks each `ci_low` and `ci_high` pair side by side.
 
-::fill-blank {"gate":true, "prompt":"A 95% interval stored in ci misses low when ___ is below true_mean, and taking ___ of the TRUE/FALSE vector covered gives empirical coverage.", "blanks":["ci[2]","mean(covered)"], "bank":["ci[2]","mean(covered)","ci[1]","sd(covered)","sum(covered)"], "ok":"Correct. If even the upper bound ci[2] sits below true_mean, the whole interval fell short; mean(covered) turns the TRUE/FALSE results into a coverage proportion between 0 and 1.", "no":"Check which endpoint of ci is the upper bound, and remember that empirical coverage is a fraction, not a total count or spread."}
-::hint For an entire interval to sit below 12, even its higher end has to be less than 12.
-::hint R treats TRUE as 1 and FALSE as 0, so the average of a logical vector is the proportion of TRUE entries.
-
-=== step === concept
-## How Larger Samples Restore Calibration
-
-Skew hurts `t.test()` most when `n` is tiny. Repeat the pharmacy audit across five sample sizes (`5, 10, 20, 40, 80`) to see how fast larger sample sizes restore coverage.
-
-Here `numeric(length(n_values))` creates a 5-slot numeric vector to store each coverage result, and `seq_along(n_values)` produces positions `1, 2, 3, 4, 5` so the outer loop saves each sample size's coverage cleanly in `coverage[k]`.
-
-```r
-# Compare empirical coverage across n = 5, 10, 20, 40, 80 on skewed waits
-set.seed(303)
-true_mean <- 12
-reps <- 2000
-n_values <- c(5, 10, 20, 40, 80)
-coverage <- numeric(length(n_values))
-
-for (k in seq_along(n_values)) {
-  n <- n_values[k]
-  covered <- logical(reps)
-  for (i in 1:reps) {
-    x <- rexp(n, rate = 1 / true_mean)
-    ci <- t.test(x)$conf.int
-    covered[i] <- (ci[1] <= true_mean & true_mean <= ci[2])
-  }
-  coverage[k] <- mean(covered)
-}
-
-data.frame(n = n_values, coverage = round(coverage, 3))
-#>    n coverage
-#> 1  5    0.876
-#> 2 10    0.886
-#> 3 20    0.919
-#> 4 40    0.925
-#> 5 80    0.936
-```
-
-Empirical coverage climbs steadily from **0.876** at `n = 5` (slightly different from the earlier `0.8795` only because this run uses a fresh random seed) to **0.886** (`n = 10`), **0.919** (`n = 20`), **0.925** (`n = 40`), and **0.936** (`n = 80`). Larger samples include more of the long tail and make sample means more symmetric, bringing coverage back toward 0.95.
-
-Back to the pharmacy staffing question: taking 5 orders misses 12 about **12%** of the time (more than double the intended 5%). Moving to **20 to 40 orders** per check closes most of that gap (though even at `n = 80`, coverage is `93.6%`, still slightly shy of 95%).
-
-=== step === widget
-## Explore the Coverage Curve
-
-Switch between `bar` and `line` below to inspect those exact five coverage results (`coverage_pct` is `coverage * 100`).
-
-::widget chart-plotter {"data":[{"x":5,"y":87.6},{"x":10,"y":88.6},{"x":20,"y":91.9},{"x":40,"y":92.5},{"x":80,"y":93.6}], "geoms":["bar","line"], "x":"sample_size", "y":"coverage_pct"}
-
-Compare how each view frames the climb toward 95%:
-
-- Start on `bar` to place the five sample sizes as evenly spaced categories side by side, making it easy to compare bar heights from **87.6%** (`n = 5`) to **93.6%** (`n = 80`) even though the sample size doubles each step.
-- Switch to `line` to see true numeric sample-size spacing from `5` to `80`: the climb is steep from `n = 5` (**87.6%**) to `n = 20` (**91.9%**), then flattens toward 95% as you go from `n = 40` (**92.5%**) to `n = 80` (**93.6%**). Press **Run** to draw the full R plot zoomed into the **87%** to **94%** range.
-
-=== step === concept
-## Sample Size n vs. Loop Runs reps
-::prose-only clarifies sample size versus simulation count before the final check
-
-It is easy to confuse the two numbers inside our sample-size simulation, because both sound like "more data." They do completely different jobs:
-
-- **Orders per sample** (`n`) changes the **procedure's true coverage**. Going from `n = 5` to `n = 80` gives each `t.test()` interval more information about the skewed tail, bringing the true coverage rate toward 95%.
-- **Simulated runs** (`reps`) only reduces **simulation wobble** around that same true coverage rate. Notice that `n = 5` at `reps = 2,000` gave **0.880** on the pharmacy audit and **0.876** on the scaling table: only a **0.4-point** wobble from random draws.
-
-With a tiny loop like `reps = 50`, every single miss shifts the result by 2 percentage points, so repeated runs bounce noticeably around 88%. Raising `reps` makes your estimate more precise, yet it never turns 88% actual coverage into 95%.
-
-=== step === quiz
-## Check: What Fixes Undercoverage?
-
-Your pharmacy audit shows that a 95% `t.test()` interval covers the true average only about **88%** of the time when `n = 5` on right-skewed waits. Which **two** changes actually move the procedure's true coverage closer to 95%?
-
-::multi-select {"correct":[1,3], "gate":true, "ok":"Right. Raising sample size n or working with bell-shaped data fixes the underlying interval calibration. Raising reps only sharpens your measurement of that 88%, and changing the seed just draws a fresh batch of random samples.", "no":"Separate changes to the data-generating sample (which alter how well t.test performs) from simulation settings like reps or set.seed() (which only alter how precisely you measure that performance)."}
-- Increasing each sample's size n from 5 prescriptions to 80 prescriptions.
-- Raising reps in the simulation loop from 2,000 to 10,000.
-- Running t.test() on bell-shaped measurements instead of strongly skewed waits.
-- Changing set.seed() to a new number before running the loop.
-::hint Running more simulations makes your estimate of 88% steadier, without fixing the 88% itself.
-::hint Remember why the baseline test at n = 5 landed on 95.3% while the skewed test at n = 5 fell to 88.0%.
+::predict {"correct":3, "gate":true, "code":"ci_low  <- c(12, 5, 22, 31, 18)\nci_high <- c(55, 36, 61, 74, 49)\nmean(ci_low <= 42 & 42 <= ci_high)", "ok":"Right. Intervals 1, 3, 4, and 5 all trap 42, while interval 2 ([5, 36]) misses low. That is 4 out of 5, or 0.8.", "no":"Check each pair (ci_low, ci_high) one at a time against 42. Count how many pairs have 42 between the lower and upper bound, then divide by 5."}
+- 0.2
+- 0.6
+- 0.8
+- 1.0
+::hint Look closely at the second interval: lower bound 5, upper bound 36. Does it reach 42?
 
 === step === tryit
-## Practice: Audit After-Hours Callback Waits
+## Audit 1,000 Normal Dispatch Weeks
 
-The pharmacy also tracks after-hours refill callbacks. Those waits are strongly right-skewed with a known average of **20 minutes**, and staff want to audit just **8 callbacks** per check (`n <- 8`) across 1,000 simulated checks.
-
-Replace the two `____` blanks below: store the 95% interval from `t.test(x)` in `ci`, and store `TRUE` or `FALSE` in `covered[i]` based on whether `ci` contains `true_mean`. Run the code to see whether `n = 8` reaches 95% coverage.
+Complete the two blanks below to run a 1,000-sample coverage audit for 5-ticket samples from a bell-shaped population (`mean = 42`, `sd = 12`). Build each 95% t interval from `x`, and compute the empirical coverage proportion at the end.
 
 ```r
-# Audit 95% t-intervals on 1,000 skewed callback samples (n = 8)
-set.seed(404)
-true_mean <- 20
-reps <- 1000
-n <- 8
-covered <- logical(reps)
-
-for (i in 1:reps) {
-  x <- rexp(n, rate = 1 / true_mean)
-  ci <- ____
-  covered[i] <- ____
-}
-
-mean(covered)
+# Audit 1,000 bell-shaped 5-ticket samples for 95% t-interval coverage
+set.seed(7)
+true_mean <- 42
+covered <- replicate(1000, {
+  x <- rnorm(5, mean = true_mean, sd = 12)
+  ci <- t.test(____)$conf.int
+  ci[1] <= true_mean & true_mean <= ci[2]
+})
+mean(____)
 ```
 
-::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*(?:^|\\n)[ \\t]*true_mean[ \\t]*(?:<-|=)[ \\t]*20(?![\\d.])[ \\t]*(?:;[ \\t]*)?(?:#[^\\n]*)?(?:\\r?\\n|$))(?=[\\s\\S]*(?:^|\\n)[ \\t]*n[ \\t]*(?:<-|=)[ \\t]*8(?![\\d.])[ \\t]*(?:;[ \\t]*)?(?:#[^\\n]*)?(?:\\r?\\n|$))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\brexp\\s*[(]\\s*n\\s*,\\s*rate\\s*=\\s*1\\s*/\\s*true_mean\\s*[)])(?=[\\s\\S]*(?:^|\\n)[ \\t]*for\\s*[(]\\s*i\\s+in\\s+(?:1\\s*:\\s*reps|seq_len\\s*[(]\\s*reps\\s*[)]|seq_along\\s*[(]\\s*covered\\s*[)])\\s*[)])(?=[\\s\\S]*(?:^|\\n)[ \\t]*ci[ \\t]*(?:<-|=)[ \\t]*t[.]test[ \\t]*[(][ \\t]*x(?:[ \\t]*,[ \\t]*conf[.]level[ \\t]*=[ \\t]*0?[.]95)?[ \\t]*[)][ \\t]*[$][ \\t]*conf[.]int(?:[ \\t]*[[][ \\t]*1[ \\t]*:[ \\t]*2[ \\t]*])?[ \\t]*(?:;[ \\t]*)?(?:#[^\\n]*)?(?:\\r?\\n|$))(?=[\\s\\S]*(?:^|\\n)[ \\t]*covered[ \\t]*[[][ \\t]*i[ \\t]*][ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:(?:[(][ \\t]*(?:ci[ \\t]*[[][ \\t]*1[ \\t]*][ \\t]*<=?[ \\t]*true_mean|true_mean[ \\t]*>=?[ \\t]*ci[ \\t]*[[][ \\t]*1[ \\t]*])[ \\t]*[)]|(?:ci[ \\t]*[[][ \\t]*1[ \\t]*][ \\t]*<=?[ \\t]*true_mean|true_mean[ \\t]*>=?[ \\t]*ci[ \\t]*[[][ \\t]*1[ \\t]*]))[ \\t]*&&?[ \\t]*(?:[(][ \\t]*(?:true_mean[ \\t]*<=?[ \\t]*ci[ \\t]*[[][ \\t]*2[ \\t]*]|ci[ \\t]*[[][ \\t]*2[ \\t]*][ \\t]*>=?[ \\t]*true_mean)[ \\t]*[)]|(?:true_mean[ \\t]*<=?[ \\t]*ci[ \\t]*[[][ \\t]*2[ \\t]*]|ci[ \\t]*[[][ \\t]*2[ \\t]*][ \\t]*>=?[ \\t]*true_mean))|(?:[(][ \\t]*(?:true_mean[ \\t]*<=?[ \\t]*ci[ \\t]*[[][ \\t]*2[ \\t]*]|ci[ \\t]*[[][ \\t]*2[ \\t]*][ \\t]*>=?[ \\t]*true_mean)[ \\t]*[)]|(?:true_mean[ \\t]*<=?[ \\t]*ci[ \\t]*[[][ \\t]*2[ \\t]*]|ci[ \\t]*[[][ \\t]*2[ \\t]*][ \\t]*>=?[ \\t]*true_mean))[ \\t]*&&?[ \\t]*(?:[(][ \\t]*(?:ci[ \\t]*[[][ \\t]*1[ \\t]*][ \\t]*<=?[ \\t]*true_mean|true_mean[ \\t]*>=?[ \\t]*ci[ \\t]*[[][ \\t]*1[ \\t]*])[ \\t]*[)]|(?:ci[ \\t]*[[][ \\t]*1[ \\t]*][ \\t]*<=?[ \\t]*true_mean|true_mean[ \\t]*>=?[ \\t]*ci[ \\t]*[[][ \\t]*1[ \\t]*])))[ \\t]*[)]|(?:(?:[(][ \\t]*(?:ci[ \\t]*[[][ \\t]*1[ \\t]*][ \\t]*<=?[ \\t]*true_mean|true_mean[ \\t]*>=?[ \\t]*ci[ \\t]*[[][ \\t]*1[ \\t]*])[ \\t]*[)]|(?:ci[ \\t]*[[][ \\t]*1[ \\t]*][ \\t]*<=?[ \\t]*true_mean|true_mean[ \\t]*>=?[ \\t]*ci[ \\t]*[[][ \\t]*1[ \\t]*]))[ \\t]*&&?[ \\t]*(?:[(][ \\t]*(?:true_mean[ \\t]*<=?[ \\t]*ci[ \\t]*[[][ \\t]*2[ \\t]*]|ci[ \\t]*[[][ \\t]*2[ \\t]*][ \\t]*>=?[ \\t]*true_mean)[ \\t]*[)]|(?:true_mean[ \\t]*<=?[ \\t]*ci[ \\t]*[[][ \\t]*2[ \\t]*]|ci[ \\t]*[[][ \\t]*2[ \\t]*][ \\t]*>=?[ \\t]*true_mean))|(?:[(][ \\t]*(?:true_mean[ \\t]*<=?[ \\t]*ci[ \\t]*[[][ \\t]*2[ \\t]*]|ci[ \\t]*[[][ \\t]*2[ \\t]*][ \\t]*>=?[ \\t]*true_mean)[ \\t]*[)]|(?:true_mean[ \\t]*<=?[ \\t]*ci[ \\t]*[[][ \\t]*2[ \\t]*]|ci[ \\t]*[[][ \\t]*2[ \\t]*][ \\t]*>=?[ \\t]*true_mean))[ \\t]*&&?[ \\t]*(?:[(][ \\t]*(?:ci[ \\t]*[[][ \\t]*1[ \\t]*][ \\t]*<=?[ \\t]*true_mean|true_mean[ \\t]*>=?[ \\t]*ci[ \\t]*[[][ \\t]*1[ \\t]*])[ \\t]*[)]|(?:ci[ \\t]*[[][ \\t]*1[ \\t]*][ \\t]*<=?[ \\t]*true_mean|true_mean[ \\t]*>=?[ \\t]*ci[ \\t]*[[][ \\t]*1[ \\t]*]))))[ \\t]*(?:;[ \\t]*)?(?:#[^\\n]*)?(?:\\r?\\n|$))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bmean\\s*[(]\\s*covered\\s*[)])[\\s\\S]*$", "gate":true, "ok":"Well done. At n = 8, empirical coverage is 0.892 (89.2%), still nearly 6 percentage points below the 95% target, so 8 callbacks per check is not enough for a calibrated t interval.", "no":"Check both blanks: extract the interval vector from t.test(x) using $conf.int, and verify both bounds around true_mean with ci[1] <= true_mean & true_mean <= ci[2]."}
-::hint Use t.test(x)$conf.int for the first blank so ci holds the lower bound in ci[1] and the upper bound in ci[2].
-::hint For the second blank, join both comparisons with & so covered[i] is TRUE only when true_mean sits between ci[1] and ci[2].
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*true_mean[ \\t]*(?:<-|=)(?![=])(?![ \\t]*42(?:\\.0+)?(?![0-9A-Za-z_.])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))(?=(?![\\s\\S]*(?:^|\\n)[^#\\n]*\\btrue_mean\\b)|[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*true_mean[ \\t]*(?:<-|=)[ \\t]*42(?:\\.0+)?(?![0-9A-Za-z_.])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=(?![\\s\\S]*(?:^|\\n)[^#\\n]*(?:base::)?replicate[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?\\b1000(?:\\.0+)?(?![0-9.])[ \\t]*,[ \\t]*\\x7b)|[\\s\\S]*(?:^|\\n)[^#\\n]*(?:base::)?replicate[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?\\b1000(?:\\.0+)?(?![0-9.])[ \\t]*,[ \\t]*\\x7b[^\\x7d]*\\x7d[ \\t]*(?:#[^\\n]*)?(?:\\n[ \\t]*(?:#[^\\n]*)?)*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:base::)?replicate[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?\\b1000(?:\\.0+)?(?![0-9.]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:stats::)?rnorm[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?\\b5(?:\\.0+)?(?![0-9.])[ \\t]*,[ \\t]*(?:mean[ \\t]*=[ \\t]*)?(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*,[ \\t]*(?:sd[ \\t]*=[ \\t]*)?\\b12(?:\\.0+)?(?![0-9.])[ \\t]*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:stats::)?t\\.test[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?x(?:[ \\t]*,[ \\t]*(?:conf\\.level[ \\t]*=[ \\t]*0?\\.95(?![0-9.])|mu[ \\t]*=[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|alternative[ \\t]*=[ \\t]*(?:\"|\\x27)two\\.sided(?:\"|\\x27))){0,3}[ \\t]*[)][ \\t]*(?:\\$[ \\t]*conf\\.int(?![A-Za-z0-9_.]|[ \\t]*\\x5b)|\\x5b[ \\t]*\\x5b[ \\t]*(?:\"|\\x27)conf\\.int(?:\"|\\x27)[ \\t]*\\x5d[ \\t]*\\x5d(?![A-Za-z0-9_.]|[ \\t]*\\x5b)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*|return[ \\t]*[(][ \\t]*)?(?:[(][ \\t]*(?:(?:[(][ \\t]*(?:ci\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*>=?[ \\t]*ci\\x5b[ \\t]*1[ \\t]*\\x5d)[ \\t]*[)]|(?:ci\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*>=?[ \\t]*ci\\x5b[ \\t]*1[ \\t]*\\x5d))[ \\t]*&&?[ \\t]*(?:[(][ \\t]*(?:(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*<=?[ \\t]*ci\\x5b[ \\t]*2[ \\t]*\\x5d|ci\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.]))[ \\t]*[)]|(?:(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*<=?[ \\t]*ci\\x5b[ \\t]*2[ \\t]*\\x5d|ci\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])))|(?:[(][ \\t]*(?:(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*<=?[ \\t]*ci\\x5b[ \\t]*2[ \\t]*\\x5d|ci\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.]))[ \\t]*[)]|(?:(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*<=?[ \\t]*ci\\x5b[ \\t]*2[ \\t]*\\x5d|ci\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])))[ \\t]*&&?[ \\t]*(?:[(][ \\t]*(?:ci\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*>=?[ \\t]*ci\\x5b[ \\t]*1[ \\t]*\\x5d)[ \\t]*[)]|(?:ci\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*>=?[ \\t]*ci\\x5b[ \\t]*1[ \\t]*\\x5d)))[ \\t]*[)]|(?:(?:[(][ \\t]*(?:ci\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*>=?[ \\t]*ci\\x5b[ \\t]*1[ \\t]*\\x5d)[ \\t]*[)]|(?:ci\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*>=?[ \\t]*ci\\x5b[ \\t]*1[ \\t]*\\x5d))[ \\t]*&&?[ \\t]*(?:[(][ \\t]*(?:(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*<=?[ \\t]*ci\\x5b[ \\t]*2[ \\t]*\\x5d|ci\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.]))[ \\t]*[)]|(?:(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*<=?[ \\t]*ci\\x5b[ \\t]*2[ \\t]*\\x5d|ci\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])))|(?:[(][ \\t]*(?:(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*<=?[ \\t]*ci\\x5b[ \\t]*2[ \\t]*\\x5d|ci\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.]))[ \\t]*[)]|(?:(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*<=?[ \\t]*ci\\x5b[ \\t]*2[ \\t]*\\x5d|ci\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*>=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])))[ \\t]*&&?[ \\t]*(?:[(][ \\t]*(?:ci\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*>=?[ \\t]*ci\\x5b[ \\t]*1[ \\t]*\\x5d)[ \\t]*[)]|(?:ci\\x5b[ \\t]*1[ \\t]*\\x5d[ \\t]*<=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*>=?[ \\t]*ci\\x5b[ \\t]*1[ \\t]*\\x5d))))[ \\t]*(?:[});]|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?covered(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)][ \\t]*[)]|(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?covered(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)])[ \\t]*(?:#[^\\n]*)?(?:\\n[ \\t]*(?:#[^\\n]*)?)*$)[\\s\\S]*$", "gate":true, "ok":"Nice work. Running that in R gives 0.94, sitting right around the 0.95 nominal mark across 1,000 draws.", "no":"Pass x into t.test(x)$conf.int, and pass covered into mean(covered) to average the TRUE and FALSE flags."}
+::hint The first blank is the name of the sample vector created on the line just above it.
+::hint The second blank is the logical vector of 1,000 TRUE/FALSE values returned by replicate().
 ::solution
 ```r
-# Audit 95% t-intervals on 1,000 skewed callback samples (n = 8)
-set.seed(404)
-true_mean <- 20
-reps <- 1000
-n <- 8
-covered <- logical(reps)
-
-for (i in 1:reps) {
-  x <- rexp(n, rate = 1 / true_mean)
+# Audit 1,000 bell-shaped 5-ticket samples for 95% t-interval coverage
+set.seed(7)
+true_mean <- 42
+covered <- replicate(1000, {
+  x <- rnorm(5, mean = true_mean, sd = 12)
   ci <- t.test(x)$conf.int
-  covered[i] <- (ci[1] <= true_mean & true_mean <= ci[2])
-}
-
+  ci[1] <= true_mean & true_mean <= ci[2]
+})
 mean(covered)
-#> [1] 0.892
 ```
+
+=== step === concept
+## Testing Skewed Wait Times
+
+Now replace the bell-shaped population with a right-skewed model of Harbor Road Assist's waits from `rexp(5, rate = 1 / true_mean)`.
+
+For an exponential distribution, both the true mean and true SD equal `1 / rate`. Setting `rate = 1 / 42` keeps the true mean at **42 minutes** and the true SD at **42 minutes**, giving mostly short jobs and occasional long tows.
+
+Everything else in the audit stays identical: same `n = 5`, same `true_mean = 42`, same `3,000` repetitions, and the exact same `t.test(x)$conf.int` call (we will see shortly why right skew, not the larger SD, breaks coverage).
+
+```r
+# Audit 3,000 right-skewed samples of n = 5 against the same true mean 42
+set.seed(42)
+true_mean <- 42
+reps <- 3000
+
+res_skew <- replicate(reps, {
+  x <- rexp(5, rate = 1 / true_mean)
+  ci <- t.test(x)$conf.int
+  c(
+    coverage  = ci[1] <= true_mean & true_mean <= ci[2],
+    miss_low  = ci[2] < true_mean,
+    miss_high = ci[1] > true_mean
+  )
+})
+
+round(rowMeans(res_skew), 3)
+#>  coverage  miss_low miss_high 
+#>     0.887     0.109     0.004
+```
+
+Compare those two audits side by side:
+
+| Population (n = 5) | Coverage | Miss low (below 42) | Miss high (above 42) |
+| --- | --- | --- | --- |
+| Bell-shaped (`rnorm`) | 0.954 | 0.023 | 0.022 |
+| Right-skewed (`rexp`) | 0.887 | 0.109 | 0.004 |
+
+Coverage drops from **95.4%** to **88.7%**: more than double the advertised 5% miss rate (11.3% vs. 5%). Even more striking, the misses stop being symmetric: **10.9%** miss low while only **0.4%** miss high, roughly 27 times as many low misses as high misses.
+
+=== step === quiz
+## Complete the Calibration Finding
+
+Fill in the three blanks to summarize what changed when we switched from bell-shaped waits to skewed 5-ticket waits.
+
+::fill-blank {"gate":true, "prompt":"At n = 5 on skewed wait times, the ___ confidence level is still 95%, but the ___ coverage drops to 88.7%, and nearly all misses fall on the ___ side.", "blanks":["nominal","empirical","low"], "bank":["nominal","empirical","low","high","random"], "ok":"Spot on. The label stays 95%, actual coverage falls to 88.7%, and misses pile up on the low side.", "no":"Match each slot: the advertised level is nominal, the measured rate is empirical, and 10.9% versus 0.4% sits on the low side."}
+::hint The first word names what the formula advertises; the second names what the simulation measures.
+::hint Compare miss_low (0.109) with miss_high (0.004) for the third blank.
+
+=== step === concept
+## Why Small Skewed Samples Miss Low
+
+Why did Week 1 (`c(8, 28, 12, 2, 20)`) miss 42 by such a wide margin?
+
+<img src="www/lesson-diagrams/Checking-That-Your-Intervals-Actually-Cover/skewed-waits-miss-low.svg" alt="Two-panel diagram showing a right-skewed exponential wait-time distribution with true mean 42 minutes on the left, and Week 1 five-ticket sample 2, 8, 12, 20, 28 with a narrow 95 percent t interval from 1.3 to 26.7 minutes missing low by 15.3 minutes on the right" class="lesson-diagram">
+
+Let R verify those exact Week 1 numbers directly:
+
+```r
+# Inspect Week 1 to see the two effects behind a low miss
+waits_wk1 <- c(8, 28, 12, 2, 20)
+mean(waits_wk1)
+#> [1] 14
+round(sd(waits_wk1), 1)
+#> [1] 10.2
+round(t.test(waits_wk1)$conf.int, 1)
+#> [1]  1.3 26.7
+#> attr(,"conf.level")
+#> [1] 0.95
+```
+
+Week 1 gives a mean of **14** minutes, a sample SD of **10.2** minutes, and a 95% t interval of **[1.3, 26.7]**, far below 42.
+
+=== step === concept
+## Two Effects Behind the Low Miss
+
+In a small right-skewed sample like Week 1, two things go wrong at the exact same moment:
+
+1. **The center sits too low:** Because rare long highway tows pull the mean up to 42, 5 tickets often catch only short calls. Week 1 averages **14.0 minutes**.
+2. **The spread shrinks too small:** Recall `SD = mean = 42` for exponential waits. Five clustered short calls yield a sample SD of **10.2 minutes**, making the interval narrower than it should be.
+
+| Effect | Week 1 (skewed n = 5) | Impact on 95% CI |
+| --- | --- | --- |
+| Low center | Sample mean 14.0 vs. true mean 42 | Pulls the interval left |
+| Tiny spread | Sample SD 10.2 vs. true SD 42 | Shrinks the interval too narrow |
+
+=== step === concept
+## The Double Squeeze vs. Rare Long Tows
+
+Those two errors hit together in what we call a **double squeeze**: the low sample mean pulls the interval left while the tiny sample SD shrinks its width. Compare Week 1 with Week 2 (which caught a 62-minute call and a 50-minute call) from our opening audit table:
+
+| Sample | Wait times (min) | Mean | Sample SD | 95% t interval | Width | Traps 42? |
+| --- | --- | --- | --- | --- | --- | --- |
+| Week 1 | 8, 28, 12, 2, 20 | 14.0 | 10.2 | [1.3, 26.7] | 25.3 | No (misses low by 15.3) |
+| Week 2 | 62, 13, 17, 50, 30 | 34.4 | 21.1 | [8.2, 60.6] | 52.5 | Yes |
+
+In Week 1, the double squeeze stops the interval at **26.7 minutes**, missing 42 by **15.3 minutes** (widths in the table come from unrounded bounds).
+
+In Week 2, catching the 62- and 50-minute tows raises the mean to 34.4 and doubles the interval width from 25.3 to 52.5 minutes, easily spanning 42. Even when an extreme breakdown pushes the sample mean above 42, the sample SD jumps sharply upward with it, so the wide interval easily reaches back down to cover 42 (`miss_high = 0.004`).
+
+=== step === quiz
+## Diagnose the Double Squeeze
+
+Which two statements correctly explain why 5-ticket 95% t intervals from right-skewed wait times miss mostly on the low side?
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. Small samples of mostly short jobs pull the sample mean down and shrink the sample SD at the same time.", "no":"Look back at Week 1: t.test() still uses the t cutoff, and nothing drops long tows automatically. The issue is what happens when 5 tickets happen to contain only short waits."}
+- Small samples often miss the rare long tows, pulling the sample mean well below the true mean.
+- The `t.test()` function forgets to widen its t cutoff when `n = 5`, ignoring that `sd(x)` is estimated.
+- Five clustered short waits produce a tiny sample SD, making the interval too narrow to reach up to the true mean.
+- The `t.test()` function automatically trims values above 90 minutes before computing the interval.
+::hint Remember the two things that happen inside `c(8, 28, 12, 2, 20)`: one moves the center, the other shrinks the width.
+
+=== step === concept
+## Why Larger SD Alone Does Not Break Coverage
+
+Our exponential wait times had `SD = 42`, which is 3.5 times larger than our bell-shaped control's `sd = 12`. Could that wider spread alone explain the drop in coverage?
+
+Suppose a bell-shaped sample with `sd = 12` lands 10 minutes below 42 and builds a 15-minute margin (covering 42).
+
+Now stretch every ticket's distance from 42 by 3.5x (turning sd = 12 into sd = 42): that stretched draw now lands 35 minutes below 42 (3.5 x 10) with a 52.5-minute margin (3.5 x 15), still covering 42.
+
+| Bell-Shaped SD | Sample Gap Below 42 | Margin (Half-Width) | Covers 42? |
+| --- | --- | --- | --- |
+| `sd = 12` | 10.0 min | 15.0 min | Yes |
+| `sd = 42` (3.5x) | 35.0 min | 52.5 min | Yes |
+
+Both the sample mean's spread and the interval width scale by 3.5 in lockstep. The 3.5x factor cancels out, leaving normal 95% coverage completely unchanged at 95%: it is the right skew, not the larger SD, that breaks coverage.
+
+=== step === widget
+## Explore the Skewed Coverage Curve
+
+Now ask the practical question: if Harbor Road Assist pulls more tickets each week, does coverage recover? Here are the results from repeating the same 3,000-sample exponential audit (`mean = 42`) from `n = 5` up to `n = 80` (we will run the R loop right after a quick estimate).
+
+Click **Run** on `line` to see the zoomed 80% to 100% curve with the dashed **95% nominal line**, then toggle to `bar` to see the full 0% to 100% scale. (The quick preview starts at 0 without the dashed target line.)
+
+::widget chart-plotter {"data":[{"x":5,"y":88.7},{"x":10,"y":89.7},{"x":20,"y":91.5},{"x":40,"y":93.1},{"x":80,"y":94.1}],"geoms":["line","bar"],"x":"tickets","y":"coverage_pct","code":{"line":"ggplot(df, aes(tickets, coverage_pct)) +\n  geom_line() +\n  geom_point() +\n  geom_hline(yintercept = 95, linetype = \"dashed\") +\n  coord_cartesian(ylim = c(80, 100))","bar":"ggplot(df, aes(factor(tickets), coverage_pct)) +\n  geom_col() +\n  geom_hline(yintercept = 95, linetype = \"dashed\") +\n  coord_cartesian(ylim = c(0, 100))"}}
+
+On the `line` plot, watch coverage climb fastest at small `n` (**88.7%** at 5 tickets to **91.5%** at 20), then flatten out below 95% as ticket count reaches 80 (**94.1%**).
+
+=== step === quiz
+## Estimate Low Misses at 20 Tickets
+
+At `n = 5` on exponential skewed waits, our 3,000-sample audit missed **low** **10.9%** of the time. By `n = 80`, the low-miss rate falls to **4.9%**.
+
+Based on that recovery pattern, estimate the low-miss percentage (`miss_low`) of a nominal 95% t interval at **n = 20** on exponential skewed waits. Remember the curved climb you just saw: recovery is steepest at small n and flattens out later.
+
+::slider-guess {"gate":true, "min":2, "max":14, "step":0.2, "start":4, "answer":7.8, "tol":1.5, "label":"Estimated low-miss rate at n = 20 (%):", "unit":"%", "ok":"Good eye. Across 3,000 simulated weeks at n = 20, miss_low is 7.8%: better than 10.9%, yet still well above the balanced 2.5% you would see on bell-shaped waits.", "no":"Look between the two anchors: n = 5 misses low 10.9% of the time and n = 80 misses low 4.9% of the time. At n = 20, low misses have dropped roughly halfway down."}
+::hint It must be lower than 10.9% and higher than 4.9%, sitting near the middle of that drop.
+
+=== step === concept
+## Set Up the Sample-Size Audit Table
+
+Now run the R loop that generated the curve and your 20-ticket estimate.
+
+Store the five sample sizes in `sizes <- c(5, 10, 20, 40, 80)`, and build `out <- data.frame(n = sizes, coverage = NA, miss_low = NA, miss_high = NA)` as a 5-row results skeleton filled with `NA` placeholders. Call `print(out, row.names = FALSE)` to display the table without the extra 1 to 5 row numbers:
+
+```r
+# Set up a 5-row results skeleton for sample sizes 5 through 80
+sizes <- c(5, 10, 20, 40, 80)
+out <- data.frame(n = sizes, coverage = NA, miss_low = NA, miss_high = NA)
+print(out, row.names = FALSE)
+#>   n coverage miss_low miss_high
+#>   5       NA       NA        NA
+#>  10       NA       NA        NA
+#>  20       NA       NA        NA
+#>  40       NA       NA        NA
+#>  80       NA       NA        NA
+```
+
+That 5-row skeleton is now ready to fill row by row.
+
+=== step === concept
+## Run the Sample-Size Audit in Base R
+
+Next, `for (k in 1:5)` loops `k` from 1 to 5 (one pass per `sizes[k]`), runs 3,000 `rexp()` draws, and writes `round(rowMeans(res), 3)` into row `k`, columns 2 to 4 of `out`. We drop flag names inside `c(...)` since `out` already names those columns, keeping `sizes` and `out` inside so this block runs standalone:
+
+```r
+# Sweep sample size n from 5 to 80 on skewed waits (mean = 42 min)
+set.seed(42)
+true_mean <- 42
+sizes <- c(5, 10, 20, 40, 80)
+out <- data.frame(n = sizes, coverage = NA, miss_low = NA, miss_high = NA)
+for (k in 1:5) {
+  res <- replicate(3000, {
+    x <- rexp(sizes[k], rate = 1 / true_mean)
+    ci <- t.test(x)$conf.int
+    c(
+      ci[1] <= true_mean & true_mean <= ci[2],
+      ci[2] < true_mean,
+      ci[1] > true_mean
+    )
+  })
+  out[k, 2:4] <- round(rowMeans(res), 3)
+}
+print(out, row.names = FALSE)
+#>   n coverage miss_low miss_high
+#>   5    0.887    0.109     0.004
+#>  10    0.897    0.102     0.001
+#>  20    0.915    0.078     0.007
+#>  40    0.931    0.061     0.008
+#>  80    0.941    0.049     0.010
+```
+
+As `n` grows from 5 to 80, `coverage` climbs from **0.887** to **0.941** while `miss_low` drops from **0.109** to **0.049**. Meanwhile, `miss_high` stays around **0.010** or below throughout this run.
+
+=== step === concept
+## Why Calibration Recovers Slowly
+
+Comparing the two ends of that audit shows how slowly a skewed 95% t interval recovers:
+
+| Weekly Tickets (n) | Empirical Coverage | Low Misses | High Misses |
+| --- | --- | --- | --- |
+| 5 | 88.7% | 10.9% | 0.4% |
+| 80 | 94.1% | 4.9% | 1.0% |
+
+Larger samples catch the rare long highway tows regularly, which breaks the double squeeze: across repeated weeks, the distribution of sample means becomes less skewed and the sample SD collapses to tiny values far less often.
+
+For Harbor Road Assist, pulling **5** tickets a week is not enough to trust a 95% label. Even at `n = 80`, misses still lean low (**4.9%** vs. **1.0%**), so the common textbook "n = 30" rule of thumb (that 30 rows is always enough) is unreliable on heavily skewed data.
+
+=== step === tryit
+## Audit Skewed Waits and Low Misses
+
+Now complete the skewed audit yourself. Complete the two blanks so R draws 5-ticket samples from an exponential distribution with true mean 42 using `rexp()`, then checks whether each 95% t interval misses completely **below** 42.
+
+```r
+# Measure how often 5-ticket skewed intervals miss completely below 42
+set.seed(11)
+true_mean <- 42
+miss_low <- replicate(1000, {
+  x <- rexp(5, rate = ____)
+  ci <- t.test(x)$conf.int
+  ____
+})
+mean(miss_low)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*true_mean[ \\t]*(?:<-|=)(?![=])(?![ \\t]*42(?:\\.0+)?(?![0-9A-Za-z_.])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))(?=(?![\\s\\S]*(?:^|\\n)[^#\\n]*\\btrue_mean\\b)|[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*true_mean[ \\t]*(?:<-|=)[ \\t]*42(?:\\.0+)?(?![0-9A-Za-z_.])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=(?![\\s\\S]*(?:^|\\n)[^#\\n]*(?:base::)?replicate[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?\\b1000(?:\\.0+)?(?![0-9.])[ \\t]*,[ \\t]*\\x7b)|[\\s\\S]*(?:^|\\n)[^#\\n]*(?:base::)?replicate[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?\\b1000(?:\\.0+)?(?![0-9.])[ \\t]*,[ \\t]*\\x7b[^\\x7d]*\\x7d[ \\t]*(?:#[^\\n]*)?(?:\\n[ \\t]*(?:#[^\\n]*)?)*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:base::)?replicate[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?\\b1000(?:\\.0+)?(?![0-9.]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:stats::)?rexp[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?\\b5(?:\\.0+)?(?![0-9.])[ \\t]*,[ \\t]*(?:rate[ \\t]*=[ \\t]*)?(?:[(][ \\t]*\\b1(?:\\.0+)?(?![0-9.])[ \\t]*/[ \\t]*(?:(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|[(][ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*[)])[ \\t]*[)]|\\b1(?:\\.0+)?(?![0-9.])[ \\t]*/[ \\t]*(?:(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|[(][ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*[)]))[ \\t]*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*(?:stats::)?t\\.test[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?x(?:[ \\t]*,[ \\t]*(?:conf\\.level[ \\t]*=[ \\t]*0?\\.95(?![0-9.])|mu[ \\t]*=[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|alternative[ \\t]*=[ \\t]*(?:\"|\\x27)two\\.sided(?:\"|\\x27))){0,3}[ \\t]*[)][ \\t]*(?:\\$[ \\t]*conf\\.int(?![A-Za-z0-9_.]|[ \\t]*\\x5b)|\\x5b[ \\t]*\\x5b[ \\t]*(?:\"|\\x27)conf\\.int(?:\"|\\x27)[ \\t]*\\x5d[ \\t]*\\x5d(?![A-Za-z0-9_.]|[ \\t]*\\x5b)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*|return[ \\t]*[(][ \\t]*)?(?:[(][ \\t]*(?:ci\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*<=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*>=?[ \\t]*ci\\x5b[ \\t]*2[ \\t]*\\x5d)[ \\t]*[)]|(?:ci\\x5b[ \\t]*2[ \\t]*\\x5d[ \\t]*<=?[ \\t]*(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])|(?:\\btrue_mean|\\b42(?:\\.0+)?)(?![0-9A-Za-z_.])[ \\t]*>=?[ \\t]*ci\\x5b[ \\t]*2[ \\t]*\\x5d))[ \\t]*(?:[});]|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?miss_low(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)][ \\t]*[)]|(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?miss_low(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)])[ \\t]*(?:#[^\\n]*)?(?:\\n[ \\t]*(?:#[^\\n]*)?)*$)[\\s\\S]*$", "gate":true, "ok":"Well done. At seed 11, that prints 0.106, more than 10% of 5-ticket skewed intervals miss completely below the true mean of 42.", "no":"Set rate = 1 / true_mean (or 1 / 42) so the exponential mean is 42, and test ci[2] below true_mean."}
+::hint For `rexp()`, the population mean is `1 / rate`, so divide 1 by `true_mean`.
+::hint An interval sits completely below 42 when its upper endpoint `ci[2]` is less than `true_mean`.
+::solution
+```r
+# Measure how often 5-ticket skewed intervals miss completely below 42
+set.seed(11)
+true_mean <- 42
+miss_low <- replicate(1000, {
+  x <- rexp(5, rate = 1 / true_mean)
+  ci <- t.test(x)$conf.int
+  ci[2] < true_mean
+})
+mean(miss_low)
+```
+
+=== step === concept
+## Reading Any Coverage Table
+
+Any time you audit a confidence interval procedure in R, read three numbers together: **total coverage**, **miss low**, and **miss high**. That trio tells you both *whether* calibration holds and *how* it fails.
+
+| Audit pattern (nominal 95%) | What it tells you | Practical response |
+| --- | --- | --- |
+| ~95% coverage, ~2.5% low, ~2.5% high | Well calibrated and symmetric | Trust the interval width and error rate |
+| Below 95% coverage, misses piled on one side | Small-sample skew causing a double squeeze | Collect a larger sample before trusting the t interval |
+| Near 94% coverage, misses still leaning to one side (low for right-skewed waits) | Mostly recovered, slight skew leftover | Acceptable for rough work; gather more data for tight cutoffs |
+
+When you only have one real dataset in front of you, run a quick simulation matching its rough shape and sample size before acting on a narrow interval near a hard contract limit like 40 minutes. A five-line audit with `replicate()` and `t.test()$conf.int` catches overconfidence before it costs you a staffing mistake.
+
+=== step === quiz
+## Match Each Audit Result to Its Diagnosis
+
+Match each simulated output or interval result with the conclusion it supports.
+
+::match {"gate":true, "prompt":"Pair each result on the left with its correct diagnosis on the right:", "pairs":[["95.4% coverage (2.3% low, 2.2% high)","Calibrated procedure with balanced tail misses"],["88.7% coverage (10.9% low, 0.4% high)","Small skewed sample undercovers due to double squeeze"],["94.1% coverage (4.9% low, 1.0% high)","Larger n restores most coverage, slight skew remains"],["Single Week 1 interval [1.3, 26.7]","Either traps 42 or misses; one interval cannot reveal coverage"]], "ok":"All four matched cleanly. You can read total coverage, miss asymmetry, sample-size recovery, and single-interval limits at a glance.", "no":"Look at both the total percentage and the balance between low and high misses. Also remember a single interval gives no coverage rate by itself."}
+::hint Compare the gap from 95% and whether low misses roughly match high misses.
+::hint One item describes just a single observed interval rather than repeated samples.
 
 === step === concept
 ## References
+
 ::prose-only the sources are text, not a visual
 
-- [R Core Team: t.test documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html)
-- [R Core Team: Probability distributions (rexp and rnorm)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Distributions.html)
-- [OpenIntro Statistics: Foundations for Inference](https://www.openintro.org/book/os/)
-- [NIST Engineering Statistics Handbook: Confidence Limits for the Mean](https://www.itl.nist.gov/div898/handbook/eda/section3/eda352.htm)
+- [NIST/SEMATECH e-Handbook of Statistical Methods, Section 7.1.4: What are confidence intervals?](https://www.itl.nist.gov/div898/handbook/prc/section1/prc14.htm)
+- [Penn State STAT 500, Lesson 5: Confidence Intervals](https://online.stat.psu.edu/stat500/lesson/5)
+- [R Documentation: Student's t-Test (t.test)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html)
+- [OpenIntro: Introduction to Modern Statistics](https://www.openintro.org/book/ims/)
 
 === step === complete
-## Well Done
+## Coverage Checked, Decision Secured
 
-You can now separate a **nominal confidence level** (the claimed 95%) from **empirical coverage** (the observed share of repeated-sample intervals that contain the true value), and explain why any single interval either covers or misses. Using a plain `for` loop with `t.test(x)$conf.int`, you verified that bell-shaped waits hit about 95% even at `n = 5`, while skewed waits suffer undercoverage (~88% at `n = 5`, mostly missing low) until larger samples bring coverage back toward 95%.
+You separated the **nominal confidence level** advertised on a formula from the **empirical coverage** measured across repeated samples, and verified that a single interval alone cannot tell you whether the method keeps its promise.
 
-Next, you will examine standard errors that stay trustworthy when data break simple assumptions.
+Using base R (`replicate()`, `t.test()$conf.int`, and `mean()` on `TRUE`/`FALSE`), you audited both a bell-shaped baseline (95.4%, balanced misses) and right-skewed tow waits at Harbor Road Assist (88.7% at `n = 5`, with 10.9% low vs. 0.4% high misses). You traced that one-sided shortfall to the double squeeze of a low mean and a narrow sample SD, and watched coverage climb back to 94.1% by `n = 80`.

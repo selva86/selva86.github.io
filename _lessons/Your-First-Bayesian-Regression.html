@@ -1,7 +1,6 @@
 ---
 title: "Bayesian Data Analysis Lesson 3: Bayesian Linear Regression in R"
-description: "Refit a least-squares regression as Bayesian under a weak prior. Coefficients barely move, but the posterior adds a probability no confidence interval gives."
-keywords: "Bayesian regression, Gibbs sampler, posterior distribution, credible interval, weak prior, posterior probability, brms, rstanarm, conjugate prior, Markov chain Monte Carlo, R"
+description: "Refit an ordinary linear regression in Bayesian terms using pure base R to get credible intervals and direct threshold probabilities."
 mathjax: false
 webr: true
 curriculum_id: "4.110.3"
@@ -11,49 +10,64 @@ course_title: "Bayesian Data Analysis"
 course_lesson: "3"
 course_total: "8"
 course_landing: "Bayesian-Data-Analysis-Course.html"
-course_next: "Partial-Pooling-and-the-Shrinkage-It-Buys"
-course_prev: "Why-Sampling-Works-When-Algebra-Does-Not"
+course_next: "Partial-Pooling-and-the-Shrinkage-It-Buys.html"
+course_prev: "Why-Sampling-Works-When-Algebra-Does-Not.html"
 lesson_access: "pro"
-catalog_blurb: "Refit a least-squares regression as Bayesian and read what its posterior adds."
+catalog_blurb: "Refit linear regression to get credible intervals and threshold probabilities"
+target_minutes: "13"
 ---
 {% raw %}
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="13" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Bayesian Linear Regression in R</h2>
 
-<p>Today let's take a regression you already know how to fit the usual way, and fit it again the Bayesian way, so you can see exactly what stays the same and what is genuinely different.</p>
+<img src="www/lesson-scenes/Your-First-Bayesian-Regression.svg" alt="Flat illustration of a green express bus on a painted ochre lane beside a stopwatch and a clipboard chart" class="lesson-scene-img">
 
-<p>Twenty-four small retail stores each spent some money on online ads last month, and each tracked how much it sold online that same month, both numbers in thousands of dollars. The chart below plots all twenty-four stores: one point per store, ad spend on the x-axis against sales on the y-axis.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":11.1,"y":82},{"x":11.4,"y":90.8},{"x":4.9,"y":69.7},{"x":10.3,"y":93.5},{"x":8.4,"y":80.6},{"x":7.2,"y":59.9},{"x":9.4,"y":68.9},{"x":3.3,"y":74.5},{"x":8.6,"y":81.1},{"x":9.1,"y":72.5},{"x":6.6,"y":75.2},{"x":9.2,"y":93.8},{"x":11.3,"y":105.7},{"x":4.6,"y":66.6},{"x":6.6,"y":74.6},{"x":11.4,"y":80.4},{"x":11.8,"y":97.3},{"x":3.2,"y":60.4},{"x":6.7,"y":80},{"x":7.6,"y":84.8},{"x":11,"y":98.6},{"x":3.4,"y":61.3},{"x":11.9,"y":98},{"x":11.5,"y":81.1}],"geoms":["point"],"x":"spend","y":"sales"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>That rising scatter, with real noise scattered around the trend, is the one example this whole lesson runs on.</p>
+<p>You are a transit analyst advising a city council on a major capital vote: whether to fund 20 more miles of painted express bus lanes. The council set one clear break-even bar. Each extra mile of express lane needs to cut morning commute times by more than 1.0 minute, or the budget would be better spent elsewhere.</p>
+
+<p>Over the past season, your team tracked 12 newly upgraded corridors ranging from 2.0 to 11.8 miles long and recorded each corridor's average morning minutes saved. When you fit an ordinary linear regression with <code>lm()</code>, the estimated slope looks encouraging at 1.17 minutes saved per mile. Yet the 95% confidence interval runs from 0.88 to 1.46 minutes per mile, dipping below the 1.0 break-even mark.</p>
+
+<p>At the briefing, the council chair asks the exact question every decision-maker asks: "So what is the probability the true saving is above 1.0 minute per mile?" An ordinary <code>lm()</code> confidence interval cannot answer that question directly. What stays almost the same when you refit this regression as Bayesian, what new probability answers appear, and how do you compute them in pure base R?</p>
 </section>
 
-<section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>The same linear model, a different account of uncertainty</h2>
+<section class="lesson-step" data-step="2" data-step-type="widget">
+<h2>Meet the Twelve Bus Corridors</h2>
 
-<p>The chart you just saw has a clear trend: more spend lines up with more sales. The usual way to put a number on that trend is ordinary least squares, the regression that fits a straight line through the points, choosing the line that makes the squared vertical gaps between the points and the line as small as possible.</p>
+<p>Before fitting any line, look at the 12 corridors sorted from shortest (2.0 miles) to longest (11.8 miles). Longer dedicated lanes generally save more minutes, though real traffic noise pulls individual corridors above and below the trend.</p>
 
-<p>The equation behind that line is simple. Sales equals an intercept, plus a slope times spend, plus noise for everything the line does not explain:</p>
+<p>Toggle between <strong>point</strong> and <strong>line</strong> below to see the upward relationship and its correlation (<code>r = 0.942</code>, rounded to <code>0.94</code> on the preview). Press Run to draw the same chart in R.</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":2.0,"y":2.1},{"x":2.8,"y":4.6},{"x":3.5,"y":5.1},{"x":4.2,"y":3.4},{"x":5.0,"y":7.4},{"x":5.8,"y":6.2},{"x":6.6,"y":6.8},{"x":7.5,"y":11.1},{"x":8.4,"y":8.2},{"x":9.5,"y":12.6},{"x":10.6,"y":11.9},{"x":11.8,"y":14.5}],"geoms":["point","line"],"x":"express_miles","y":"minutes_saved","code":{"point":"ggplot(corridors, aes(express_miles, minutes_saved)) +\n  geom_point(size = 3)","line":"ggplot(corridors, aes(express_miles, minutes_saved)) +\n  geom_line() +\n  geom_point(size = 2)"}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+</section>
 
-<p>sales = b0 + b1 * spend + noise</p>
+<section class="lesson-step" data-step="3" data-step-type="concept">
+<h2>The Ordinary Regression Baseline</h2>
 
-<p>b0 is what sales would be at zero spend, and b1 is how many extra thousand dollars of sales one extra thousand dollars of spend buys, on average.</p>
+<p>Start with the standard <code>lm()</code> fit you already know. That gives us the exact slope estimate, its standard error, the residual noise size (<code>sigma</code>), and the 95% frequentist (repeated-sample) confidence interval.</p>
 
-<p>Fit that line with <code>lm()</code> and read off its three numbers.</p>
+<p>Run the block below to inspect the corridor baseline in base R.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Fit the regression with ordinary least squares
-set.seed(42)
-spend &lt;- round(runif(24, 2, 12), 1)
-sales &lt;- round(54 + 3.4 * spend + rnorm(24, 0, 7), 1)
-stores &lt;- data.frame(spend, sales)
-
-fit &lt;- lm(sales ~ spend, data = stores)
-round(coef(summary(fit))[, 1:2], 2)
-round(summary(fit)$sigma, 2)</div>
+    <div class="webr-editor" data-language="r"># Fit ordinary least squares and inspect slope, SE, CI, and residual SD
+corridors &lt;- data.frame(
+  express_miles = c(2.0, 2.8, 3.5, 4.2, 5.0, 5.8, 6.6, 7.5, 8.4, 9.5, 10.6, 11.8),
+  minutes_saved = c(2.1, 4.6, 5.1, 3.4, 7.4, 6.2, 6.8, 11.1, 8.2, 12.6, 11.9, 14.5)
+)
+fit &lt;- lm(minutes_saved ~ express_miles, data = corridors)
+round(summary(fit)$coefficients, 4)
+round(confint(fit), 3)
+round(summary(fit)$sigma, 3)
+#&gt;               Estimate Std. Error t value Pr(&gt;|t|)
+#&gt; (Intercept)     0.2479     0.9402  0.2637   0.7974
+#&gt; express_miles   1.1702     0.1316  8.8928   0.0000
+#&gt;                2.5 % 97.5 %
+#&gt; (Intercept)   -1.847  2.343
+#&gt; express_miles  0.877  1.463
+#&gt; [1] 1.377</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -63,185 +77,260 @@ round(summary(fit)$sigma, 2)</div>
   <div class="webr-plot-output"></div>
 </div>
 
-<pre><code>#&gt;             Estimate Std. Error
-#&gt; (Intercept)    52.43       5.42
-#&gt; spend           3.36       0.61
-#&gt; [1] 8.59</code></pre>
-
-<p>Read the three numbers in dollars. A store spending nothing would be expected to sell about $52,430 (the intercept, 52.43 thousand). Each extra $1,000 of monthly spend lines up with about $3,360 more in monthly sales (the slope, 3.36 thousand). And a typical store's actual sales miss this line by about $8,590 (the residual standard error, 8.59 thousand).</p>
-
-<p>That is what least squares hands you: one number for b0, one number for b1, and one standard error attached to each. A Bayesian fit keeps the exact same equation, the same sales, the same spend, the same noise term. What it replaces is the single number and its standard error for b0 and for b1, swapping each one out for a full range of plausible values, built by combining a prior belief with this same data. That is the only difference between the two.</p>
-
-<p>Same model, same data, a different account of the uncertainty around the two numbers that describe it.</p>
+<p>Each extra mile of express lane is estimated to save <strong>1.170 minutes</strong> (standard error <code>0.1316</code>), with corridor noise around <strong>1.377 minutes</strong>. Because the 95% interval <code>[0.877, 1.463]</code> crosses <code>1.0</code>, the council cannot treat success as guaranteed.</p>
 </section>
 
-<section class="lesson-step" data-step="3" data-step-type="widget">
-<h2>What a weak prior actually costs you</h2>
+<section class="lesson-step" data-step="4" data-step-type="quiz" data-gate="1">
+<h2>Check the Estimated Corridor Slope</h2>
 
-<p>Before fitting the regression the Bayesian way, it helps to see the one calculation running underneath it, on something simpler than a whole regression: a single mean.</p>
+<p>The city needs more than <code>1.0</code> minute saved per extra mile to justify the project. From <code>lm()</code>, the two coefficient estimates were:</p>
 
-<p>A prior is a distribution over the plausible values of something, stated before you look at any data. A posterior is that same distribution after the data has been folded in. When a prior is weak, spread wide and flat over a huge range of values, it barely argues with the data, and the posterior ends up close to what the data alone would say. When a prior is strong, narrow and confident about one value, it pulls the posterior toward itself, and it takes a lot of data to drag the posterior away again.</p>
+<ul>
 
-<p>The widget below runs that exact calculation on a prior mean and a stream of data. Drag the prior's confidence from narrow to wide, and drag the number of data points from a handful up toward two hundred, and watch where the posterior ends up.</p>
-<div class="lesson-widget" data-widget-type="bayes-update" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>With a narrow, confident prior and only a little data, the posterior barely moves from the prior's own mean. Widen the prior, or pile on more data points, and the posterior slides away from the prior and lands close to the data's own average instead. That slide, the prior pulling one way and the data pulling the other, is exactly the arithmetic a Bayesian regression runs for its intercept and its slope. Statisticians call how tightly a distribution is bunched around its own centre its precision, and whichever side carries more of it, a narrow prior or a big enough pile of data, wins the slide. A regression just runs that same pull twice, once for each coefficient, cycling between them.</p>
+<li><code>(Intercept)</code>: <code>0.2479</code> minutes</li>
+
+<li><code>express_miles</code>: <code>1.1702</code> minutes per mile</li>
+
+</ul>
+
+<p>Set the slider to the <code>lm()</code> estimated slope (not the <code>1.0</code> break-even bar).</p>
+<section class="exercise" data-exercise-id="Your-First-Bayesian-Regression-step4" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-slider" data-min="0.5" data-max="1.8" data-step="0.01" data-answer="1.17" data-tol="0.05" data-unit=" min/mi"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Slide to the estimated slope (minutes saved per mile) returned by lm() for these 12 corridors.</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">0.85 min/mi</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Pick the express_miles coefficient listed above (just above 1.15), not the intercept.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0.5" max="1.8" step="0.01" value="0.85"><div class="lesson-slider-ticks"><span>0.5 min/mi</span><span>1.8 min/mi</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on. The ordinary regression slope is 1.170 minutes saved per extra mile, just above the 1.0 break-even mark.</div><div class="lesson-qfb lesson-qfb-no">Use the express_miles estimate listed above, not the intercept or the 1.0 break-even bar.</div></div>
 </section>
-
-<section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>A Gibbs sampler for a regression: three familiar updates, cycled</h2>
-
-<p>The regression has three unknown quantities: the intercept b0, the slope b1, and the noise variance, how spread out the leftover noise around the line is. Finding their joint posterior directly has no neat formula once all three are tangled together. A Gibbs sampler sidesteps that problem by updating one quantity at a time, holding the other two fixed at their current value, and cycling through all three over and over.</p>
-
-<p>The first two updates inside that cycle are exactly the same precision-weighted blend the widget above just showed you, run once for each coefficient:</p>
-
-<ol>
-
-<li>Draw b0, treating b1 and the noise variance as if they were known and fixed.</li>
-
-<li>Draw b1, treating b0 and the noise variance as if they were known and fixed.</li>
-
-<li>Draw the noise variance, treating b0 and b1 as if they were known and fixed. This third draw works differently: it blends the prior's own guess about the spread with how far the data's residuals actually spread, and it comes from a distribution called the inverse gamma, the standard choice for a variance because it only ever produces positive numbers, which a variance must be.</li>
-
-</ol>
-
-<p>Repeat that three-step cycle thousands of times, and even though each single step only ever updates one quantity, the three numbers together end up with the right joint posterior.</p>
-
-<p>The priors going in are weak on purpose, the same kind of wide prior the widget above let you drag out: b0 and b1 each start from a normal distribution centred at zero with a standard deviation of 100, and the noise variance starts from a nearly flat inverse gamma. Run the cycle 6,000 times, throw away the first 1,000 as burn-in, since those early draws are still wandering away from a starting guess of zero and have not settled into the posterior yet, and keep the remaining 5,000.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Draw from the posterior with a hand-written Gibbs sampler
-set.seed(42)
-x &lt;- stores$spend
-y &lt;- stores$sales
-n &lt;- length(y)
-
-n_iter &lt;- 6000
-burn_in &lt;- 1000
-tau2 &lt;- 100^2          # prior variance for the intercept and the slope
-a0 &lt;- 0.01; r0 &lt;- 0.01 # prior shape and rate for the noise variance
-
-b0 &lt;- 0; b1 &lt;- 0; sigma2 &lt;- 1
-b0_draws &lt;- numeric(n_iter)
-b1_draws &lt;- numeric(n_iter)
-sigma2_draws &lt;- numeric(n_iter)
-
-for (i in 1:n_iter) {
-  resid0 &lt;- y - b1 * x
-  prec0 &lt;- n / sigma2 + 1 / tau2
-  b0 &lt;- rnorm(1, sum(resid0) / sigma2 / prec0, sqrt(1 / prec0))
-
-  resid1 &lt;- y - b0
-  prec1 &lt;- sum(x^2) / sigma2 + 1 / tau2
-  b1 &lt;- rnorm(1, sum(x * resid1) / sigma2 / prec1, sqrt(1 / prec1))
-
-  e &lt;- y - b0 - b1 * x
-  sigma2 &lt;- 1 / rgamma(1, shape = a0 + n / 2, rate = r0 + sum(e^2) / 2)
-
-  b0_draws[i] &lt;- b0
-  b1_draws[i] &lt;- b1
-  sigma2_draws[i] &lt;- sigma2
-}
-
-b0_draws &lt;- b0_draws[(burn_in + 1):n_iter]
-b1_draws &lt;- b1_draws[(burn_in + 1):n_iter]
-sigma2_draws &lt;- sigma2_draws[(burn_in + 1):n_iter]
-
-data.frame(
-  parameter = c(&quot;intercept&quot;, &quot;slope&quot;),
-  gibbs_mean = round(c(mean(b0_draws), mean(b1_draws)), 2),
-  gibbs_sd   = round(c(sd(b0_draws), sd(b1_draws)), 2),
-  least_squares = round(as.numeric(coef(fit)), 2),
-  ls_se = round(as.numeric(coef(summary(fit))[, 2]), 2),
-  row.names = NULL
-)</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<pre><code>#&gt;   parameter gibbs_mean gibbs_sd least_squares ls_se
-#&gt; 1 intercept      52.45     5.70         52.43  5.42
-#&gt; 2     slope       3.36     0.64          3.36  0.61</code></pre>
-
-<p>Look at the match. The Gibbs sampler's own slope, computed with no formula for the joint posterior at all, lands at 3.36, the same number ordinary least squares reported two steps back. Its standard deviation, 0.64, sits close to least squares' own standard error of 0.61. The weak prior from the widget, spread with a standard deviation of 100 around a coefficient that turns out to be near 3.36, barely argued with the data at all, so the data got almost the entire say.</p>
-
-<p>That is the teaching point of this whole lesson. A Bayesian regression under a weak prior is not a different model. It is the same model, reporting its uncertainty a different way.</p>
 </section>
 
 <section class="lesson-step" data-step="5" data-step-type="widget">
-<h2>What the full posterior shows that a point estimate throws away</h2>
+<h2>Feel the Single Best-Fit Line</h2>
 
-<p>The table above gave you two numbers for the slope: a mean of 3.36 and a standard deviation of 0.64. But the Gibbs sampler actually produced 5,000 separate draws of the slope, one per kept cycle, and those two numbers are only a summary of all 5,000. Plot a sample of them, and you see the whole shape those two numbers were compressing.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":3.12},{"x":3.24},{"x":2.98},{"x":3.32},{"x":3.99},{"x":3.49},{"x":3.02},{"x":3.16},{"x":3.05},{"x":3.29},{"x":3.1},{"x":3.02},{"x":3.01},{"x":3.02},{"x":3.7},{"x":2.29},{"x":3.97},{"x":3.7},{"x":3.48},{"x":3.4},{"x":3.37},{"x":3.11},{"x":2.96},{"x":3.76},{"x":2.74},{"x":2.58},{"x":3.26},{"x":2.84},{"x":4.46},{"x":3.66},{"x":2.71},{"x":4.26},{"x":4.68},{"x":3.66},{"x":3.58},{"x":4.39},{"x":4.21},{"x":3.69},{"x":2.48},{"x":3.79},{"x":2.63},{"x":3.67},{"x":4.15},{"x":3.48},{"x":4.31},{"x":4.15},{"x":2.55},{"x":2.16},{"x":3.98},{"x":4.05},{"x":3.51},{"x":3.71},{"x":3.12},{"x":3.18},{"x":3.75},{"x":3.2},{"x":3},{"x":3.66},{"x":3.31},{"x":3.86},{"x":2.48},{"x":4.2},{"x":3.8},{"x":3.38},{"x":3.05},{"x":3.09},{"x":4.15},{"x":3.29},{"x":4.4},{"x":2.53},{"x":1.81},{"x":2.53},{"x":3.37},{"x":2.71},{"x":2.56},{"x":2.85},{"x":2.54},{"x":4},{"x":4.15},{"x":3.15},{"x":2.05},{"x":2.98},{"x":3.64},{"x":2.58},{"x":4.26},{"x":2.76},{"x":3.63},{"x":3.22},{"x":2.5},{"x":3.93},{"x":4.11},{"x":3.12},{"x":2.97},{"x":3.03},{"x":3.46},{"x":3.46},{"x":3.4},{"x":2.63},{"x":2.58},{"x":4.07},{"x":2.94},{"x":3.44},{"x":4.06},{"x":4.78},{"x":3.02},{"x":4.75},{"x":3.32},{"x":3.64},{"x":2.83},{"x":3.93},{"x":3.02},{"x":3.06},{"x":2.7},{"x":3.56},{"x":2.81},{"x":3.87},{"x":3.75},{"x":4.47},{"x":3.47},{"x":3.59},{"x":3.52},{"x":3.03},{"x":3.76},{"x":4.06},{"x":3.61},{"x":3.35},{"x":2.8},{"x":5.65},{"x":3.7},{"x":2.94},{"x":2.95},{"x":3.96},{"x":3.95},{"x":3.99},{"x":3.2},{"x":2.45},{"x":2.73},{"x":3.4},{"x":3.54},{"x":2.5},{"x":2.48},{"x":3.28},{"x":3.85},{"x":3.61},{"x":4.35},{"x":3.79},{"x":3.07},{"x":3.13},{"x":2.53},{"x":3.89},{"x":3.42},{"x":4.46},{"x":2.71},{"x":3.72},{"x":3.63},{"x":3.1},{"x":3.46},{"x":2.72},{"x":3.78},{"x":3.08},{"x":3.27},{"x":2.61},{"x":4},{"x":3},{"x":4.15},{"x":2.83},{"x":3.55},{"x":2.68},{"x":3.62},{"x":3.95},{"x":3.13},{"x":2.29},{"x":3.91},{"x":3.09},{"x":3.58},{"x":3.6},{"x":3.33},{"x":2.54},{"x":3.34},{"x":3.88},{"x":3.31},{"x":2.49},{"x":3.24},{"x":2.93},{"x":4.15},{"x":1.76},{"x":3.88},{"x":4.73},{"x":3.59},{"x":3.67},{"x":2},{"x":3.04},{"x":3.67},{"x":2.85},{"x":4.3},{"x":2.81},{"x":3.2},{"x":3.19},{"x":3.66},{"x":4.07},{"x":3.12},{"x":3.78},{"x":3.94},{"x":2.45},{"x":1.39},{"x":3.28},{"x":2.84},{"x":1.47},{"x":4.25},{"x":2.72},{"x":2.58},{"x":3.06},{"x":4.12},{"x":2.92},{"x":2.37},{"x":2.97},{"x":4.46},{"x":3.92},{"x":3.54},{"x":2.56},{"x":3.14},{"x":2.95},{"x":4.3},{"x":3.03},{"x":3.03},{"x":2.88},{"x":2.92},{"x":3.95},{"x":3.56},{"x":3.6},{"x":3.41},{"x":3.09},{"x":3.29},{"x":3.62},{"x":3.64},{"x":3.1},{"x":3.45},{"x":2.62},{"x":3.07},{"x":3.32},{"x":2.51},{"x":2.49},{"x":2.38},{"x":4.14},{"x":3.9},{"x":2.23},{"x":4.21},{"x":2.96},{"x":3.21},{"x":4.43},{"x":4.03},{"x":2.92},{"x":3.5},{"x":3.71},{"x":3.13},{"x":2.41},{"x":4.28},{"x":3.75},{"x":3.21},{"x":3.85},{"x":3.84},{"x":3.31},{"x":4.28},{"x":3.84},{"x":2.98},{"x":3.75},{"x":3.6},{"x":2.52},{"x":2.07},{"x":3.52},{"x":5.25},{"x":4.68},{"x":3.89},{"x":4.27},{"x":3.1},{"x":2.73},{"x":3.63},{"x":3.72},{"x":3.04},{"x":3.3},{"x":3.15},{"x":3.24},{"x":3.78},{"x":2.99},{"x":4.11},{"x":2.17},{"x":3.04},{"x":3.06},{"x":2.84},{"x":2.24},{"x":2.28},{"x":3.19},{"x":4.07},{"x":3.98},{"x":3.33},{"x":3.96},{"x":3.96},{"x":1.9},{"x":3.05},{"x":3.36}],"geoms":["histogram"],"x":"slope"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>The shape is one hump, roughly symmetric, centred close to 3.36. Most draws fall between about 2.5 and 4.5, with a few straying out past 5 on one side and down near 2 on the other.</p>
+<p>Ordinary least squares (OLS) chooses <strong>one</strong> slope and <strong>one</strong> intercept to make the sum of squared residuals as small as possible. Drag the sliders below to shrink the red error squares, then press <strong>Snap to least squares</strong> to watch the line jump to the exact <code>lm()</code> fit (<code>1.17</code> slope, <code>0.25</code> intercept).</p>
 
-<p>A mean and a standard deviation only describe a bell curve's centre and its width, and they assume the shape genuinely is that clean. A real posterior can be lopsided, or carry a long tail, and a point estimate alone would never tell you. Having all 5,000 draws in hand means you never have to assume the shape.</p>
-
-<p>You can just look at it.</p>
+<p>Notice what this tool gives you: one single best line, not a full probability curve over competing slopes.</p>
+<div class="lesson-widget" data-widget-type="ols-fit" data-widget-config='{"points":[{"x":2.0,"y":2.1},{"x":2.8,"y":4.6},{"x":3.5,"y":5.1},{"x":4.2,"y":3.4},{"x":5.0,"y":7.4},{"x":5.8,"y":6.2},{"x":6.6,"y":6.8},{"x":7.5,"y":11.1},{"x":8.4,"y":8.2},{"x":9.5,"y":12.6},{"x":10.6,"y":11.9},{"x":11.8,"y":14.5}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
 </section>
 
 <section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>Three ways to summarize one posterior: mean, median, interval</h2>
+<h2>What a Confidence Interval Cannot Answer</h2>
 
-<p>That histogram can be boiled back down to numbers, and there are three standard ways practitioners do it. Compute all three directly from the 5,000 slope draws.</p>
+<p>Here is the real mismatch behind the chair's question. A frequentist 95% confidence interval (<code>[0.877, 1.463]</code>) describes a repeated-sample procedure: if you repeated this 12-corridor study many times, about 95% of the resulting intervals would trap the fixed true slope.</p>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Summarize the slope's posterior three ways
-round(mean(b1_draws), 2)
-round(median(b1_draws), 2)
-round(quantile(b1_draws, c(0.05, 0.95)), 2)</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+<p>A Bayesian <strong>posterior distribution</strong> puts probability directly on plausible values of the slope itself, given our data. From that curve, we can read a 95% <strong>credible interval</strong> (where 95% of our posterior probability sits) and directly shade the share above <code>1.0</code> (<code>89.8%</code>, which you will compute in R shortly).</p>
 
-<pre><code>#&gt; [1] 3.36
-#&gt; [1] 3.34
-#&gt;   5%  95% 
-#&gt; 2.33 4.42 </code></pre>
-
-<p>The mean, 3.36, is the posterior's average value across all 5,000 draws, and it is the number closest to what least squares reported. The median, 3.34, is the value sitting exactly in the middle of the 5,000 draws when sorted, and it is almost identical to the mean here because the histogram you just saw is close to symmetric. If the posterior had a long tail on one side, mean and median would pull apart, with the mean dragged toward the tail.</p>
-
-<p>The third number is a range rather than a single value: 2.33 to 4.42. That range is called a 90% credible interval, and here is exactly how it was built: sort all 5,000 draws, trim away the bottom 5% and the top 5%, and what remains in the middle, 2.33 to 4.42, is the interval.</p>
+<img src="www/lesson-diagrams/Your-First-Bayesian-Regression/ci-vs-posterior.svg" alt="Side by side diagram comparing six repeated-sample frequentist 95 percent confidence intervals against one Bayesian posterior bell curve with 89.8 percent shaded above 1.0" class="lesson-diagram">
 </section>
 
 <section class="lesson-step" data-step="7" data-step-type="quiz" data-gate="1">
-<h2>Quick check: what a credible interval actually means</h2>
-<section class="exercise" data-exercise-id="Your-First-Bayesian-Regression-step7" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Given this data and this prior, there is a 90% probability that the slope's true value lies between 2.33 and 4.42.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">If you repeated this exact study many times and built an interval the same way each time, 90% of those intervals would contain the true slope.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">90% of the 24 stores have a spend-to-sales ratio that falls between 2.33 and 4.42.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">There is at least a 90% chance that the slope is a positive number.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Exactly. A credible interval is a direct probability statement about the parameter itself, given the prior and the data you actually have. That is the one thing a confidence interval can never promise, because a confidence interval's 90% describes the procedure across imaginary repeats of the study, not this one interval.</div><div class="lesson-qfb lesson-qfb-no">A credible interval is a probability statement about where the parameter itself lies, not a one-sided claim about its sign and not a description of the 24 stores in front of you. It is also not the repeated-sampling promise a confidence interval makes. Read it as written: given this data and this prior, there is a 90% chance the true slope sits between 2.33 and 4.42.</div></div>
+<h2>Spot the Valid Probability Statements</h2>
+
+<p>Suppose a Bayesian fit with a very wide, uninformative prior reports a 95% credible interval of <code>[0.910, 1.428]</code> (which you will compute in R shortly), while <code>lm()</code> reports a 95% confidence interval of <code>[0.877, 1.463]</code>. Select every statement that is <strong>true</strong>.</p>
+<section class="exercise" data-exercise-id="Your-First-Bayesian-Regression-step7" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Match "95% probability for this slope" to the Bayesian posterior, and "95% of repeated studies" to lm().</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> An interval that reaches below 1.0 cannot guarantee a 95% chance of staying above 1.0.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Given our model and data, there is a 95% probability the slope sits between 0.910 and 1.428.</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">The lm() confidence interval proves there is a 95% chance the true slope lies between 0.877 and 1.463.</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">About 95% of intervals built the lm() way across repeated studies would capture a fixed true slope.</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Because the 95% credible interval contains 1.0, the probability the slope beats 1.0 must be 95%.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Correct. A credible interval gives direct probability statements about the slope given the data, while a confidence interval describes long-run capture across repeated samples.</div><div class="lesson-qfb lesson-qfb-no">Remember which framework treats the slope as fixed versus giving the slope its own probability distribution. Only two statements hold.</div></div>
 </section>
 </section>
 
 <section class="lesson-step" data-step="8" data-step-type="concept">
-<h2>Computing a posterior probability from the draws</h2>
+<h2>Two Bell Curves: Weak Prior and Data Likelihood</h2>
 
-<p>You now have three summaries of the posterior: its mean, its median, its credible interval. But the full set of 5,000 draws can answer a sharper question than any of those three alone, not just where the slope probably sits, but how likely one specific claim about it really is.</p>
+<p>To turn <code>lm()</code>'s corridor estimate into a Bayesian posterior in base R, we combine two bell curves: a starting guess (<strong>prior</strong>) before seeing these 12 corridors, and the curve supported by the data itself (the <strong>likelihood</strong>).</p>
 
-<p>Suppose someone asks: can we be confident that every extra $1,000 of monthly ad spend buys back more than $2,000 in monthly sales? Least squares alone has no way to answer that directly, since it only hands you a point estimate and a standard error. A confidence interval cannot answer it either, since its coverage promise is about the procedure, not about this specific claim. With 5,000 posterior draws sitting in memory, you can just count.</p>
+<p>For the starting guess, pick a wide <strong>weak prior</strong> <code>N(0, 10)</code>: centered at <code>0</code> with SD <code>10</code>, so almost any plausible slope is allowed.</p>
 
-<p>Count what share of the 5,000 draws exceed 2, directly.</p>
+<p>For the data likelihood, center it at <code>b_hat</code> (<code>1.1702</code>) with SD equal to <code>se_b</code> (<code>0.13159</code> unrounded, printed as <code>0.1316</code> in the baseline output). That standard error measures uncertainty in the slope estimate itself, distinct from the <code>1.377</code>-minute scatter of individual corridors around the line.</p>
+
+<p>That narrow likelihood (<code>SD = 0.13159</code>) is far more concentrated than the wide <code>N(0, 10)</code> prior (<code>SD = 10</code>):</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Curve</th>
+<th>Center</th>
+<th>SD</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Weak prior <code>N(0, 10)</code></td>
+<td><code>0</code></td>
+<td><code>10</code></td>
+</tr>
+<tr>
+<td>Data likelihood</td>
+<td><code>1.1702</code></td>
+<td><code>0.13159</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="concept">
+<h2>Measure Curve Strength with Precision</h2>
+
+<p>Cutting a bell curve's SD in half takes four times as much data. Here the likelihood's SD (<code>0.13159</code>) is roughly 76 times narrower than the prior's SD (<code>10</code>), so the data carry roughly <code>(10 / 0.13159)^2 = 5,775</code> times as much information.</p>
+
+<p>In a Bayesian update, the prior and likelihood combine on the <strong>precision</strong> (<code>1 / SD^2</code>) scale, giving narrower curves sharply more weight (with <code>variance = SD^2 = 1 / precision</code>):</p>
+
+<ul>
+
+<li>Weak prior precision: <code>1 / 10^2 = 0.01</code></li>
+
+<li>Data likelihood precision: <code>1 / 0.13159^2 = 57.75</code> (using rounded <code>0.1316</code> gives <code>57.74</code>)</li>
+
+<li>Total precision: <code>0.01 + 57.75 = 57.76</code></li>
+
+</ul>
+
+<p>Divide each precision by the total to get its weight: <code>0.01 / 57.76 = 0.0002</code> (<code>0.02%</code>) for the prior and <code>57.75 / 57.76 = 0.9998</code> (<code>99.98%</code>) for the data.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Curve</th>
+<th>Precision (<code>1 / SD^2</code>)</th>
+<th>Share of total</th>
+<th>Weight</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Weak prior <code>N(0, 10)</code></td>
+<td><code>0.01</code></td>
+<td><code>0.01 / 57.76</code></td>
+<td><code>0.02%</code></td>
+</tr>
+<tr>
+<td>Data likelihood</td>
+<td><code>57.75</code></td>
+<td><code>57.75 / 57.76</code></td>
+<td><code>99.98%</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="concept">
+<h2>Blend Them: The Normal-Normal Update</h2>
+
+<p>With the weak prior mean (<code>prior_mean = 0</code>) and both precisions ready (<code>prior_prec = 0.01</code> and <code>data_prec = 57.75</code>), add the precisions and take a precision-weighted average of the two means:</p>
+
+<ul>
+
+<li>Total precision: <code>0.01 + 57.75 = 57.76</code></li>
+
+<li>Weighted mean: <code>0.02% * 0 + 99.98% * 1.1702 = 1.1700</code></li>
+
+<li>Posterior SD: <code>sqrt(1 / 57.76) = 0.1316</code></li>
+
+</ul>
+
+<p>That gives the <strong>posterior</strong>: mean <code>1.1700</code>, SD <code>0.1316</code>, and precision <code>57.76</code>.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Source</th>
+<th>Mean</th>
+<th>SD</th>
+<th>Precision (<code>1 / SD^2</code>)</th>
+<th>Weight</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Weak prior <code>N(0, 10)</code></td>
+<td><code>0</code></td>
+<td><code>10</code></td>
+<td><code>0.01</code></td>
+<td><code>0.02%</code></td>
+</tr>
+<tr>
+<td>Data likelihood (<code>lm()</code>)</td>
+<td><code>1.1702</code></td>
+<td><code>0.13159</code></td>
+<td><code>57.75</code></td>
+<td><code>99.98%</code></td>
+</tr>
+<tr>
+<td><strong>Posterior</strong></td>
+<td><code>1.1700</code></td>
+<td><code>0.1316</code></td>
+<td><code>57.76</code></td>
+<td><code>100.00%</code></td>
+</tr>
+</tbody>
+</table>
+
+<p>This exact blend is the <strong>Normal-Normal update</strong>. It assumes a flat prior on the intercept (treating all intercepts as equally plausible) and holds residual noise fixed at the <code>1.377</code>-minute <code>lm()</code> residual SD for now. Later you will check what happens when you relax that fixed-noise assumption.</p>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="quiz" data-gate="1">
+<h2>Check Which Side Drives the Posterior</h2>
+
+<p>With prior precision <code>0.01</code> and data precision <code>57.75</code>, which side controls the posterior slope?</p>
+<section class="exercise" data-exercise-id="Your-First-Bayesian-Regression-step11" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Higher precision (1 / SD^2), not larger SD, earns the larger share of the weight.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The weak prior dominates because its SD is larger</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Both split the weight 50/50</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">The data likelihood dominates (~99.98%) because its precision is vastly higher</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. Because the data likelihood has precision 57.75 against 0.01 for the weak prior, the data earns about 99.98% of the weight and controls the posterior slope.</div><div class="lesson-qfb lesson-qfb-no">Compare precision (1 / SD^2), not raw SD. A wider SD produces much smaller precision and therefore very little weight.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>Factoring the Formula for Base R</h2>
+
+<p>In symbol form, that precision-weighted average is:</p>
+
+<pre><code>(prior_mean * prior_prec + b_hat * data_prec) / (prior_prec + data_prec)</code></pre>
+
+<p>Because <code>post_var &lt;- 1 / (prior_prec + data_prec)</code> is the posterior variance (<code>SD^2</code>), factoring out <code>post_var</code> gives <code>post_mean &lt;- post_var * (prior_mean * prior_prec + b_hat * data_prec)</code>, so you reuse <code>post_var</code> for both the mean and <code>post_sd</code> next:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Quantity</th>
+<th>R formula</th>
+<th>Weak-prior value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Posterior variance (<code>SD^2</code>)</td>
+<td><code>post_var &lt;- 1 / (prior_prec + data_prec)</code></td>
+<td><code>0.0173</code> (SD <code>0.1316</code>)</td>
+</tr>
+<tr>
+<td>Posterior mean</td>
+<td><code>post_mean &lt;- post_var * (prior_mean * prior_prec + b_hat * data_prec)</code></td>
+<td><code>1.1700</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="concept">
+<h2>Run the Weak-Prior Update in Base R</h2>
+
+<p>Run the formula from above with <code>lm()</code>'s unrounded slope standard error (<code>se_b = 0.13159</code>) and the weak <code>N(0, 10)</code> prior to check the exact data share, posterior mean, and posterior SD.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Compute the posterior probability that the slope exceeds 2
-round(mean(b1_draws &gt; 2), 3)</div>
+    <div class="webr-editor" data-language="r"># Compute exact Normal-Normal posterior mean and SD under a weak N(0, 10) prior
+b_hat &lt;- 1.1702
+se_b &lt;- 0.13159
+prior_mean &lt;- 0
+prior_sd &lt;- 10
+prior_prec &lt;- 1 / prior_sd^2
+data_prec &lt;- 1 / se_b^2
+post_var &lt;- 1 / (prior_prec + data_prec)
+post_mean &lt;- post_var * (prior_mean * prior_prec + b_hat * data_prec)
+post_sd &lt;- sqrt(post_var)
+data_share &lt;- data_prec / (prior_prec + data_prec)
+round(c(data_share = data_share, post_mean = post_mean, post_sd = post_sd), 4)
+#&gt; data_share  post_mean    post_sd 
+#&gt;     0.9998     1.1700     0.1316</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -251,91 +340,417 @@ round(mean(b1_draws &gt; 2), 3)</div>
   <div class="webr-plot-output"></div>
 </div>
 
-<pre><code>#&gt; [1] 0.982</code></pre>
-
-<p><code>b1_draws &gt; 2</code> turns each of the 5,000 draws into TRUE or FALSE, one for every draw above 2 and the other for every draw at or below it. <code>mean()</code> on a vector of TRUE and FALSE values gives the share that are TRUE, so 0.982 means 98.2% of the 5,000 draws sat above 2.</p>
-
-<p>That is a direct posterior probability: given this data and this prior, there is a 98% chance each extra $1,000 of monthly ad spend buys back more than $2,000 in monthly sales. No single least-squares number, and no confidence interval, supports a sentence shaped like that one. A confidence interval can hand you a range. It cannot hand you a probability for one specific claim about the parameter the way a full posterior can.</p>
+<p>The data receives <strong>99.98%</strong> of the total weight, so the Bayesian slope (<code>1.1700</code>) and SD (<code>0.1316</code>) match <code>lm()</code> almost identically.</p>
 </section>
 
-<section class="lesson-step" data-step="9" data-step-type="concept">
-<h2>Why brms and rstanarm exist</h2>
+<section class="lesson-step" data-step="14" data-step-type="quiz" data-gate="1">
+<h2>Predict the Weak-Prior Slope</h2>
 
-<p>Writing your own Gibbs sampler is a good way to see exactly what a Bayesian regression is doing: cycling through precision-weighted updates until the draws settle into the right joint posterior. It is not how anyone fits one in practice.</p>
-
-<p>Two R packages do this for a living. <code>brms</code> and <code>rstanarm</code> both take a familiar model formula, let you write a prior in one line, and fit the model with Hamiltonian Monte Carlo, a sampling method built for large, complicated models where a simple Gibbs cycle like the one above would be too slow. Here is what the identical regression looks like fit with each. This is reference code only, meant to run locally, not on this page.</p>
-
-<pre><code class="language-r"># Run this locally: the same regression fit with Hamiltonian Monte Carlo
-library(brms)
-brm(sales ~ spend, data = stores,
-    prior = prior(normal(0, 100), class = &quot;b&quot;))
-
-library(rstanarm)
-stan_glm(sales ~ spend, data = stores,
-         prior = normal(0, 100))</code></pre>
-
-<p>Both calls fit the exact same model this lesson built by hand: the same equation, the same weak priors, and both would return coefficients close to the 52.45 and 3.36 this lesson's own sampler found. They are shown as reference only, not run on this page, because they need more computing power than a browser tab wants to spend on a single lesson.</p>
-</section>
-
-<section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
-<h2>Quick check: reading the Gibbs result against least squares</h2>
-<section class="exercise" data-exercise-id="Your-First-Bayesian-Regression-step10" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">With a prior this weak and this much data, the data dominates the update, so the Bayesian point estimate lands close to the least-squares one. That is not guaranteed for every prior and every sample size.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The prior was ignored entirely in the calculation.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">The two methods are proven to always agree, for any prior and any dataset.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">The match proves the posterior probability of a positive slope is 100%.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Exactly. A weak prior, spread with a standard deviation of 100 around a coefficient near 3.36, barely competes with 24 stores' worth of data, so the posterior lands almost where least squares already was. Make the prior narrow and confident instead, or shrink the data down to a handful of stores, and the two would pull apart.</div><div class="lesson-qfb lesson-qfb-no">The prior was not ignored, it is still part of every one of the three cycling updates; it was simply too weak, relative to 24 stores of data, to pull the posterior away from what the data alone would say. Nothing here proves the two methods always agree for any prior or dataset, either. And the posterior probability of a positive slope is not 100%: this lesson's own calculation already found a 98% probability that the slope exceeds 2, which tells you it is comfortably positive, but "comfortably positive" and "100% certain" are not the same claim.</div></div>
+<p>What happens when you replace a weak prior <code>N(0, 10)</code> with the even weaker prior <code>N(0, 100)</code> on these same 12 corridors (where <code>lm()</code> returned <code>1.1702</code>)?</p>
+<section class="exercise" data-exercise-id="Your-First-Bayesian-Regression-step14" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Larger SD means smaller precision (1 / SD^2).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Divide 57.75 by (0.0001 + 57.75) to see how much weight the data gets.</div></div></div><pre class="lesson-predict-code"><code>prior_mean &lt;- 0; prior_sd &lt;- 100
+prior_prec &lt;- 1 / prior_sd^2
+data_prec &lt;- 57.75
+post_mean &lt;- (prior_mean * prior_prec + 1.1702 * data_prec) / (prior_prec + data_prec)
+round(post_mean, 4)</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">0.5851, halfway between 0 and 1.1702</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">1.1702, virtually identical to the lm() slope</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">0.0001, pulled all the way down to the prior mean</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. A prior SD of 100 gives prior precision 0.0001, so the data carries virtually 100% of the weight and post_mean stays at 1.1702.</div><div class="lesson-qfb lesson-qfb-no">Compare 1 / 100^2 (0.0001) against data precision (57.75). Almost zero weight goes to 0.</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="11" data-step-type="tryit" data-gate="1">
-<h2>Your turn: compute a different posterior probability</h2>
-<section class="exercise" data-exercise-id="Your-First-Bayesian-Regression-step11" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-tryit" data-check-regex="mean\s*[(]\s*b1_draws\s*&gt;\s*3\s*[)]"><textarea class="lesson-tryit-input" spellcheck="false"># b1_draws still holds the Gibbs sampler's 5,000 slope draws.
-# Compute the posterior probability that the slope exceeds 3:
-# the share of those 5,000 draws above 3.
-# One line. Press Check when you have it.</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: about 0.72, a 72% chance each extra $1,000 of monthly spend buys back more than $3,000 in sales. That is a less certain statement than the one two steps back, because 3 sits further out in the histogram than 2 does.</span><span class="lesson-tryit-fb lesson-tryit-no">Reuse the counting move from two steps back and move the bar from 2 to 3: mean(b1_draws > 3).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute the posterior probability that the slope exceeds 3
-mean(b1_draws &gt; 3)
-#&gt; [1] 0.717</code></pre></details></div>
+<section class="lesson-step" data-step="15" data-step-type="concept">
+<h2>Draw Posterior Slopes and Read Probabilities</h2>
+
+<p>With <code>post_mean</code> and <code>post_sd</code> in hand, draw 10,000 plausible slopes from the posterior using <code>rnorm()</code>. Turning a distribution into a vector of draws makes every decision question a one-liner:</p>
+
+<ul>
+
+<li><code>quantile(draws_weak, c(0.025, 0.975))</code> leaves <code>2.5%</code> in each tail, capturing the <code>95%</code> <strong>credible interval</strong> in the middle.</li>
+
+<li><code>draws_weak &gt; 1.0</code> returns <code>TRUE</code>/<code>FALSE</code> values that R counts as <code>1</code>/<code>0</code>, so <code>mean()</code> returns the proportion above <code>1.0</code> (for example, <code>mean(c(0.95, 1.05, 1.20) &gt; 1.0)</code> is <code>2/3 = 0.667</code>).</li>
+
+</ul>
+
+<p>Run this block to answer the council chair's question under the weak prior.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Draw 10,000 weak-prior slopes and compute the 95% CrI and P(slope &gt; 1.0 | data)
+set.seed(42)
+post_mean &lt;- 1.1700
+post_sd &lt;- 0.1316
+draws_weak &lt;- rnorm(10000, mean = post_mean, sd = post_sd)
+
+round(quantile(draws_weak, c(0.025, 0.975)), 3)
+round(mean(draws_weak &gt; 1.0), 3)
+#&gt;  2.5% 97.5% 
+#&gt; 0.910 1.428 
+#&gt; [1] 0.898</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>That gives <strong>95% credible interval [0.910, 1.428]</strong> and <code>P(slope &gt; 1.0 | data) = 0.898</code> (read the vertical bar as "given the data"), or <strong>89.8%</strong>. For comparison, the exact Normal area above <code>1.0</code> is <code>90.2%</code>, and the small gap is random noise across 10,000 draws.</p>
+
+<p>Nearly 9 out of 10 plausible slopes beat the break-even bar, though about 1 in 10 fall short.</p>
+</section>
+
+<section class="lesson-step" data-step="16" data-step-type="tryit" data-gate="1">
+<h2>Compute the Decision Probability Yourself</h2>
+
+<p>The weak-prior posterior draws are already generated in <code>draws</code>. Fill the two <code>____</code> blanks below: store the 95% credible interval in <code>cri</code> using <code>quantile()</code>, and store the probability the slope beats <code>1.0</code> in <code>prob_above_1</code> using <code>mean()</code>.</p>
+<section class="exercise" data-exercise-id="Your-First-Bayesian-Regression-step16" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*cri[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*cri[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*prob_above_1[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*prob_above_1[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*cri[ \t]*(?:&lt;-|=)(?![=])[^\n#;]*\bdraws\b(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*draws[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*prob_above_1[ \t]*(?:&lt;-|=)(?![=])[^\n#;]*\bdraws\b(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*draws[ \t]*(?:&lt;-|=)(?![=]))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*cri[ \t]*(?:&lt;-|=)[ \t]*(?:(?:stats::)?quantile[(][ \t]*(?:(?:x[ \t]*=[ \t]*)?draws[ \t]*,[ \t]*(?:probs[ \t]*=[ \t]*)?c[(][ \t]*(?:0?\.0250*[ \t]*,[ \t]*0?\.9750*|0?\.9750*[ \t]*,[ \t]*0?\.0250*)[ \t]*[)]|probs[ \t]*=[ \t]*c[(][ \t]*(?:0?\.0250*[ \t]*,[ \t]*0?\.9750*|0?\.9750*[ \t]*,[ \t]*0?\.0250*)[ \t]*[)][ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?draws)(?:[ \t]*,[ \t]*(?:na\.rm|names|type)[ \t]*=[ \t]*[\w.]+)*[ \t]*[)]|[(][ \t]*(?:(?:stats::)?quantile[(][ \t]*(?:(?:x[ \t]*=[ \t]*)?draws[ \t]*,[ \t]*(?:probs[ \t]*=[ \t]*)?c[(][ \t]*(?:0?\.0250*[ \t]*,[ \t]*0?\.9750*|0?\.9750*[ \t]*,[ \t]*0?\.0250*)[ \t]*[)]|probs[ \t]*=[ \t]*c[(][ \t]*(?:0?\.0250*[ \t]*,[ \t]*0?\.9750*|0?\.9750*[ \t]*,[ \t]*0?\.0250*)[ \t]*[)][ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?draws)(?:[ \t]*,[ \t]*(?:na\.rm|names|type)[ \t]*=[ \t]*[\w.]+)*[ \t]*[)])[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*prob_above_1[ \t]*(?:&lt;-|=)[ \t]*(?:(?:base::)?mean[(][ \t]*(?:x[ \t]*=[ \t]*)?(?:draws[ \t]*&gt;[ \t]*1(?:\.0*)?|[(][ \t]*draws[ \t]*&gt;[ \t]*1(?:\.0*)?[ \t]*[)]|1(?:\.0*)?[ \t]*&lt;[ \t]*draws|[(][ \t]*1(?:\.0*)?[ \t]*&lt;[ \t]*draws[ \t]*[)])(?:[ \t]*,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T|FALSE|F))?[ \t]*[)]|[(][ \t]*(?:(?:base::)?mean[(][ \t]*(?:x[ \t]*=[ \t]*)?(?:draws[ \t]*&gt;[ \t]*1(?:\.0*)?|[(][ \t]*draws[ \t]*&gt;[ \t]*1(?:\.0*)?[ \t]*[)]|1(?:\.0*)?[ \t]*&lt;[ \t]*draws|[(][ \t]*1(?:\.0*)?[ \t]*&lt;[ \t]*draws[ \t]*[)])(?:[ \t]*,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T|FALSE|F))?[ \t]*[)])[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> For a central 95% interval, leave 2.5% in each tail: c(0.025, 0.975).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Logical comparisons using the greater-than operator return TRUE/FALSE values, and mean() converts those directly into a proportion.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute the 95% credible interval and P(slope &gt; 1.0 | data)
+set.seed(42)
+post_mean &lt;- 1.1700
+post_sd &lt;- 0.1316
+draws &lt;- rnorm(10000, mean = post_mean, sd = post_sd)
+
+cri &lt;- ____
+prob_above_1 &lt;- ____
+round(cri, 3)
+round(prob_above_1, 3)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Clean work. You extracted [0.910, 1.428] with quantile() and found the 0.898 (89.8%) chance of beating 1.0 minute per mile.</span><span class="lesson-tryit-fb lesson-tryit-no">Use quantile() on draws with c(0.025, 0.975) for the central 95% interval, and mean() over a greater-than 1.0 comparison for the share exceeding 1.0.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute the 95% credible interval and P(slope &gt; 1.0 | data)
+set.seed(42)
+post_mean &lt;- 1.1700
+post_sd &lt;- 0.1316
+draws &lt;- rnorm(10000, mean = post_mean, sd = post_sd)
+
+cri &lt;- quantile(draws, c(0.025, 0.975))
+prob_above_1 &lt;- mean(draws &gt; 1.0)
+round(cri, 3)
+round(prob_above_1, 3)</code></pre></details></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="12" data-step-type="concept">
+<section class="lesson-step" data-step="17" data-step-type="concept">
+<h2>Why a Peer-City Prior Changes the Answer</h2>
+
+<p>Under a weak prior, the Bayesian slope simply echoes <code>lm()</code>. Now suppose evaluations from peer cities with painted express bus lanes average <strong>0.85 minutes saved per mile</strong> with an SD of <strong>0.20</strong> (<code>N(0.85, 0.20)</code>). That is an <strong>informative prior</strong>: narrow enough to carry real precision (<code>1 / 0.20^2 = 25.0</code>).</p>
+
+<p>Compare both panels below on the exact same horizontal scale. Two things shift when peer-city evidence enters: the posterior center gets <strong>pulled toward 0.85</strong>, and the bell <strong>grows taller and narrower</strong> because two independent sources of evidence are now combined.</p>
+
+<img src="www/lesson-diagrams/Your-First-Bayesian-Regression/prior-likelihood-posterior.svg" alt="Two stacked density panels on the same axis showing weak prior N(0, 10) leaving the posterior at 1.170 versus peer-city prior N(0.85, 0.20) pulling the posterior to 1.073 and narrowing it" class="lesson-diagram">
+</section>
+
+<section class="lesson-step" data-step="18" data-step-type="concept">
+<h2>Refit with the Peer-City Prior in Base R</h2>
+
+<p>The update formula matches the weak-prior step; only the prior mean (<code>0.85</code>) and prior SD (<code>0.20</code>) change, then we draw 10,000 posterior slopes. Notice how <code>prior_share</code> jumps from <code>0.02%</code> to <strong>30.2%</strong> (<code>25.0 / (25.0 + 57.75)</code>, using data precision <code>57.75</code>).</p>
+
+<p>Run the block to see how peer-city evidence moves both the credible interval and the vote probability.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Refit with informative peer-city prior N(0.85, 0.20) and draw 10,000 slopes
+b_hat &lt;- 1.1702
+se_b &lt;- 0.13159
+prior_prec &lt;- 1 / 0.20^2
+data_prec &lt;- 1 / se_b^2
+post_var &lt;- 1 / (prior_prec + data_prec)
+post_mean &lt;- post_var * (0.85 * prior_prec + b_hat * data_prec)
+post_sd &lt;- sqrt(post_var)
+set.seed(42)
+draws_peer &lt;- rnorm(10000, mean = post_mean, sd = post_sd)
+round(c(prior_share = prior_prec / (prior_prec + data_prec), post_mean = post_mean, post_sd = post_sd), 4)
+round(quantile(draws_peer, c(0.025, 0.975)), 3)
+round(mean(draws_peer &gt; 1.0), 3)
+#&gt; prior_share   post_mean     post_sd 
+#&gt;      0.3021      1.0735      0.1099 
+#&gt;  2.5% 97.5% 
+#&gt; 0.856 1.289 
+#&gt; [1] 0.744</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The posterior slope drops from <code>1.170</code> to <strong>1.073</strong>, its SD shrinks from <code>0.132</code> to <strong>0.110</strong>, and the 95% credible interval shifts downward and narrows from <code>[0.910, 1.428]</code> to <strong>[0.856, 1.289]</strong>. The chance of beating <code>1.0</code> falls from <strong>89.8%</strong> down to <strong>74.4%</strong>, the difference between "nearly 9 in 10" and "roughly 3 in 4."</p>
+</section>
+
+<section class="lesson-step" data-step="19" data-step-type="quiz" data-gate="1">
+<h2>Match Each Prior to Its Effect</h2>
+
+<p>Pair each Bayesian piece with what it actually does in the express-lane regression.</p>
+<section class="exercise" data-exercise-id="Your-First-Bayesian-Regression-step19" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each input or summary expression to its role.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Recall which prior carried 30.2% of the total precision.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>Weak prior N(0, 10)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>Peer-city prior N(0.85, 0.20)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>mean() over draws above 1.0</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Matches lm() closely and carries 0.02% weight</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Pulls slope to 1.073 and narrows SD to 0.110</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Share of posterior slopes clearing break-even</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right. Weak priors let the data speak; informative priors shift and tighten the posterior; mean() turns draws into a threshold probability.</div><div class="lesson-qfb lesson-qfb-no">Look at the numbers each piece moves: N(0, 10) barely pulls, N(0.85, 0.20) carries 30.2% weight, and mean() evaluates a logical vector.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="20" data-step-type="tryit" data-gate="1">
+<h2>Test a Skeptical Downtown Prior</h2>
+
+<p>A reviewer flags studies from dense downtown corridors reporting <code>prior_mean = 0.80</code> min/mile with an even tighter <code>prior_sd = 0.15</code> (<code>prior_prec = 44.44</code>). Fill the two <code>____</code> blanks to compute <code>post_var</code> and <code>post_mean</code> from <code>prior_prec</code>, <code>data_prec</code>, <code>prior_mean</code>, and <code>b_hat</code>, then run to watch the decision probability shift down from 89.8% (weak prior) and 74.4% (peer-city prior).</p>
+<section class="exercise" data-exercise-id="Your-First-Bayesian-Regression-step20" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*(post_var|post_mean|prior_prec|data_prec|prior_mean|b_hat)[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*\1[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*post_mean[ \t]*(?:&lt;-|=)(?![=])[^\n#;]*\bpost_var\b(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*post_var[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*post_var[ \t]*(?:&lt;-|=)(?![=])[^\n#;]*\b(prior_prec|data_prec)\b(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*\2[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*post_mean[ \t]*(?:&lt;-|=)(?![=])[^\n#;]*\b(prior_prec|data_prec|prior_mean|b_hat)\b(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*\3[ \t]*(?:&lt;-|=)(?![=]))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*post_var[ \t]*(?:&lt;-|=)[ \t]*(?:(?:1(?:\.0*)?[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*\^[ \t]*(?:[(][ \t]*-1[ \t]*[)]|-1))|[(][ \t]*(?:(?:1(?:\.0*)?[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*\^[ \t]*(?:[(][ \t]*-1[ \t]*[)]|-1)))[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*post_mean[ \t]*(?:&lt;-|=)[ \t]*(?:(?:(?:post_var|(?:1(?:\.0*)?[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*1(?:\.0*)?[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)]))[ \t]*\*[ \t]*[(][ \t]*(?:(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])[ \t]*\+[ \t]*(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])|(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])[ \t]*\+[ \t]*(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)]))[ \t]*[)]|[(][ \t]*(?:(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])[ \t]*\+[ \t]*(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])|(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])[ \t]*\+[ \t]*(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)]))[ \t]*[)][ \t]*\*[ \t]*(?:post_var|[(][ \t]*1(?:\.0*)?[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)])|[(][ \t]*(?:(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])[ \t]*\+[ \t]*(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])|(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])[ \t]*\+[ \t]*(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)]))[ \t]*[)][ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|(?:(?:post_var[ \t]*\*[ \t]*(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])|(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])[ \t]*\*[ \t]*post_var|prior_mean[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*prior_mean)[ \t]*\+[ \t]*(?:post_var[ \t]*\*[ \t]*(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])|(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])[ \t]*\*[ \t]*post_var|b_hat[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*b_hat)|(?:post_var[ \t]*\*[ \t]*(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])|(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])[ \t]*\*[ \t]*post_var|b_hat[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*b_hat)[ \t]*\+[ \t]*(?:post_var[ \t]*\*[ \t]*(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])|(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])[ \t]*\*[ \t]*post_var|prior_mean[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*prior_mean))|(?:(?:(?:prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)])[ \t]*\*[ \t]*prior_mean|prior_mean[ \t]*\*[ \t]*(?:prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)]))[ \t]*\+[ \t]*(?:(?:data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)])[ \t]*\*[ \t]*b_hat|b_hat[ \t]*\*[ \t]*(?:data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)]))|(?:(?:data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)])[ \t]*\*[ \t]*b_hat|b_hat[ \t]*\*[ \t]*(?:data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)]))[ \t]*\+[ \t]*(?:(?:prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)])[ \t]*\*[ \t]*prior_mean|prior_mean[ \t]*\*[ \t]*(?:prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)]))))|[(][ \t]*(?:(?:(?:post_var|(?:1(?:\.0*)?[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*1(?:\.0*)?[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)]))[ \t]*\*[ \t]*[(][ \t]*(?:(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])[ \t]*\+[ \t]*(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])|(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])[ \t]*\+[ \t]*(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)]))[ \t]*[)]|[(][ \t]*(?:(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])[ \t]*\+[ \t]*(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])|(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])[ \t]*\+[ \t]*(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)]))[ \t]*[)][ \t]*\*[ \t]*(?:post_var|[(][ \t]*1(?:\.0*)?[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)])|[(][ \t]*(?:(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])[ \t]*\+[ \t]*(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])|(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])[ \t]*\+[ \t]*(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)]))[ \t]*[)][ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|(?:(?:post_var[ \t]*\*[ \t]*(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])|(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])[ \t]*\*[ \t]*post_var|prior_mean[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*prior_mean)[ \t]*\+[ \t]*(?:post_var[ \t]*\*[ \t]*(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])|(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])[ \t]*\*[ \t]*post_var|b_hat[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*b_hat)|(?:post_var[ \t]*\*[ \t]*(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])|(?:(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)|[(][ \t]*(?:b_hat[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*b_hat)[ \t]*[)])[ \t]*\*[ \t]*post_var|b_hat[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*data_prec|data_prec[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*b_hat)[ \t]*\+[ \t]*(?:post_var[ \t]*\*[ \t]*(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])|(?:(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)|[(][ \t]*(?:prior_mean[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*prior_mean)[ \t]*[)])[ \t]*\*[ \t]*post_var|prior_mean[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*prior_prec|prior_prec[ \t]*\*[ \t]*post_var[ \t]*\*[ \t]*prior_mean))|(?:(?:(?:prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)])[ \t]*\*[ \t]*prior_mean|prior_mean[ \t]*\*[ \t]*(?:prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)]))[ \t]*\+[ \t]*(?:(?:data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)])[ \t]*\*[ \t]*b_hat|b_hat[ \t]*\*[ \t]*(?:data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)]))|(?:(?:data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)])[ \t]*\*[ \t]*b_hat|b_hat[ \t]*\*[ \t]*(?:data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*data_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)]))[ \t]*\+[ \t]*(?:(?:prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)])[ \t]*\*[ \t]*prior_mean|prior_mean[ \t]*\*[ \t]*(?:prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)]|[(][ \t]*prior_prec[ \t]*/[ \t]*[(][ \t]*(?:prior_prec[ \t]*\+[ \t]*data_prec|data_prec[ \t]*\+[ \t]*prior_prec)[ \t]*[)][ \t]*[)])))))[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Total posterior precision equals prior_prec + data_prec; variance is 1 divided by that sum.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Multiply each mean by its own precision, add them, and multiply by post_var.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute the posterior variance and mean for a skeptical downtown prior N(0.80, 0.15)
+b_hat &lt;- 1.1702
+se_b &lt;- 0.13159
+prior_mean &lt;- 0.80
+prior_sd &lt;- 0.15
+prior_prec &lt;- 1 / prior_sd^2
+data_prec &lt;- 1 / se_b^2
+
+post_var &lt;- ____
+post_mean &lt;- ____
+post_sd &lt;- sqrt(post_var)
+
+set.seed(7)
+draws_down &lt;- rnorm(10000, mean = post_mean, sd = post_sd)
+round(c(post_mean = post_mean, post_sd = post_sd, prob = mean(draws_down &gt; 1.0)), 3)
+round(quantile(draws_down, c(0.025, 0.975)), 3)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work. Under the skeptical N(0.80, 0.15) prior, the posterior drops to 1.009 (SD 0.099) and the probability of beating 1.0 sinks to 54.0%, barely above a coin flip.</span><span class="lesson-tryit-fb lesson-tryit-no">Invert the summed precisions for post_var using 1 / (prior_prec + data_prec), then multiply post_var by the sum of each mean times its own precision.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute the posterior variance and mean for a skeptical downtown prior N(0.80, 0.15)
+b_hat &lt;- 1.1702
+se_b &lt;- 0.13159
+prior_mean &lt;- 0.80
+prior_sd &lt;- 0.15
+prior_prec &lt;- 1 / prior_sd^2
+data_prec &lt;- 1 / se_b^2
+
+post_var &lt;- 1 / (prior_prec + data_prec)
+post_mean &lt;- post_var * (prior_mean * prior_prec + b_hat * data_prec)
+post_sd &lt;- sqrt(post_var)
+
+set.seed(7)
+draws_down &lt;- rnorm(10000, mean = post_mean, sd = post_sd)
+round(c(post_mean = post_mean, post_sd = post_sd, prob = mean(draws_down &gt; 1.0)), 3)
+round(quantile(draws_down, c(0.025, 0.975)), 3)</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="21" data-step-type="concept">
+<h2>Compare All Four Fits Side by Side</h2>
+
+<p>Putting every fit in one table makes both lessons clear at a glance. Weak priors match <code>lm()</code> closely while unlocking direct probability answers; stronger priors pull the slope toward prior evidence and shrink its uncertainty.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Model</th>
+<th>Slope estimate</th>
+<th>Spread (SE or SD)</th>
+<th>95% interval</th>
+<th>P(slope above 1.0)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lm()</code> ordinary regression</td>
+<td>1.170</td>
+<td>0.132</td>
+<td>[0.877, 1.463]</td>
+<td>Not given</td>
+</tr>
+<tr>
+<td>Bayesian weak <code>N(0, 10)</code></td>
+<td>1.170</td>
+<td>0.132</td>
+<td>[0.910, 1.428]</td>
+<td>89.8%</td>
+</tr>
+<tr>
+<td>Bayesian peer-city <code>N(0.85, 0.20)</code></td>
+<td>1.073</td>
+<td>0.110</td>
+<td>[0.856, 1.289]</td>
+<td>74.4%</td>
+</tr>
+<tr>
+<td>Bayesian downtown <code>N(0.80, 0.15)</code></td>
+<td>1.009</td>
+<td>0.099</td>
+<td>[0.816, 1.207]</td>
+<td>54.0%</td>
+</tr>
+</tbody>
+</table>
+
+<p>Notice why stating your prior openly matters to the city council: with 12 corridors, the same data supports anywhere from an <strong>89.8%</strong> chance to a <strong>54.0%</strong> chance of clearing the bar depending on which outside evidence belongs in the decision.</p>
+</section>
+
+<section class="lesson-step" data-step="22" data-step-type="quiz" data-gate="1">
+<h2>Check the Four-Fit Pattern</h2>
+
+<p>Fill each blank with the word that summarizes how Bayesian linear regression compares to <code>lm()</code>.</p>
+<section class="exercise" data-exercise-id="Your-First-Bayesian-Regression-step22" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The first blank names the ordinary regression method lm() fits.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> The last blank is the quantity an lm() confidence interval cannot give directly.</div></div></div><div class="lesson-fill-sent">With a weak prior, the Bayesian slope matches <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="OLS">___</button> closely. Adding an informative prior shifts the posterior toward the <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="prior">___</button> and shrinks its <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="spread">___</button>. Once you draw posterior slopes, the mean of draws above 1 gives a direct <button type="button" class="lesson-blank-slot" data-slot="3" data-answer="probability">___</button>.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="OLS">OLS</button><button type="button" class="lesson-chip" data-chip="1" data-val="prior">prior</button><button type="button" class="lesson-chip" data-chip="2" data-val="spread">spread</button><button type="button" class="lesson-chip" data-chip="3" data-val="probability">probability</button><button type="button" class="lesson-chip" data-chip="4" data-val="sample size">sample size</button><button type="button" class="lesson-chip" data-chip="5" data-val="intercept">intercept</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">All four fit cleanly. Weak priors echo OLS, informative priors pull and tighten the posterior, and posterior draws turn thresholds into direct probabilities.</div><div class="lesson-qfb lesson-qfb-no">Think about the table you just read: weak priors match lm() (OLS), informative priors pull toward themselves and tighten SD (spread), and mean() over a greater-than-1 test computes a probability.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="23" data-step-type="concept">
+<h2>Why Fixed Noise Narrows the Interval</h2>
+
+<p>Look back at the four-fit table: the weak-prior Normal interval <code>[0.910, 1.428]</code> is slightly narrower than <code>lm()</code>'s <code>[0.877, 1.463]</code>. Why? Our simple update treated the corridor residual noise as known and fixed at <code>1.377</code> minutes, so it left out uncertainty about the noise itself on just 12 corridors.</p>
+
+<p>Instead of holding noise fixed, put a standard noninformative prior on the intercept, slope, and unknown noise so the model avoids favoring any particular noise size before seeing the data. That yields an exact Student-t posterior with <code>df = nrow(corridors) - 2 = 10</code> degrees of freedom (<code>12</code> corridors minus <code>2</code> estimated parameters: intercept and slope).</p>
+
+<p>A Student-t curve has <strong>heavier tails</strong> than a Normal bell: it places slightly more probability in the outer edges, widening the interval to reflect that extra noise uncertainty.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Residual noise assumption</th>
+<th>Posterior shape</th>
+<th>Tail behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fixed at <code>1.377</code> minutes</td>
+<td>Normal (<code>mean = b_hat</code>, <code>sd = se_b</code>)</td>
+<td>Thinner tails (<code>[0.910, 1.428]</code>)</td>
+</tr>
+<tr>
+<td>Unknown (<code>sigma</code> estimated from 12 corridors)</td>
+<td>Student-t (<code>df = 10</code>)</td>
+<td>Wider, heavier tails</td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section class="lesson-step" data-step="24" data-step-type="concept">
+<h2>Scaling Student-t Draws with rt()</h2>
+
+<p>To sample from that Student-t posterior in base R, use <code>rt()</code>, R's random generator for a standard Student-t curve centered at <code>0</code>. Unlike <code>rnorm()</code>, <code>rt()</code> has no <code>mean</code> or <code>sd</code> arguments.</p>
+
+<p>Multiply each draw by <code>se_b</code> to scale it and add <code>b_hat</code> to shift the center: <code>b_hat + se_b * rt(10000, df = nrow(corridors) - 2)</code>. For instance, if <code>rt()</code> returns <code>-1.0</code>, the scaled slope is <code>1.1702 + 0.13159 * (-1.0) = 1.039</code>.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Noise assumption</th>
+<th>Base R draw expression</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fixed noise (Normal)</td>
+<td><code>rnorm(10000, mean = b_hat, sd = se_b)</code></td>
+</tr>
+<tr>
+<td>Unknown noise (Student-t)</td>
+<td><code>b_hat + se_b * rt(10000, df = nrow(corridors) - 2)</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section class="lesson-step" data-step="25" data-step-type="concept">
+<h2>Check the Student-t Draws in Base R</h2>
+
+<p>Run this side-by-side comparison to see how accounting for unknown residual noise widens the interval and shifts the break-even probability on the 12 bus corridors.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compare fixed-noise Normal draws against exact noninformative Student-t(10) draws
+corridors &lt;- data.frame(
+  express_miles = c(2.0, 2.8, 3.5, 4.2, 5.0, 5.8, 6.6, 7.5, 8.4, 9.5, 10.6, 11.8),
+  minutes_saved = c(2.1, 4.6, 5.1, 3.4, 7.4, 6.2, 6.8, 11.1, 8.2, 12.6, 11.9, 14.5)
+)
+fit &lt;- lm(minutes_saved ~ express_miles, data = corridors)
+b_hat &lt;- coef(fit)[[&quot;express_miles&quot;]]
+se_b &lt;- summary(fit)$coefficients[&quot;express_miles&quot;, &quot;Std. Error&quot;]
+
+set.seed(42)
+draws_norm &lt;- rnorm(10000, mean = b_hat, sd = se_b)
+set.seed(42)
+draws_t &lt;- b_hat + se_b * rt(10000, df = nrow(corridors) - 2)
+cat(&quot;Normal (fixed noise):\n&quot;)
+round(quantile(draws_norm, c(0.025, 0.975)), 3)
+round(mean(draws_norm &gt; 1.0), 3)
+cat(&quot;Student-t (unknown noise):\n&quot;)
+round(quantile(draws_t, c(0.025, 0.975)), 3)
+round(mean(draws_t &gt; 1.0), 3)
+#&gt; Normal (fixed noise):
+#&gt;  2.5% 97.5% 
+#&gt; 0.910 1.428 
+#&gt; [1] 0.899
+#&gt; Student-t (unknown noise):
+#&gt;  2.5% 97.5% 
+#&gt; 0.877 1.464 
+#&gt; [1] 0.883</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Notice the tiny gap from the earlier weak-prior block (<code>0.898</code> vs. <code>0.899</code>): here <code>lm()</code> supplies unrounded <code>b_hat</code> and <code>se_b</code> with no prior pull, nudging the rounded share by <code>0.001</code> (only <code>3</code> draws out of <code>10,000</code> crossing the rounding boundary).</p>
+
+<p>Accounting for unknown noise widens the 95% credible interval back to <strong>[0.877, 1.464]</strong>, virtually matching <code>lm()</code> (within 0.001 simulation noise), and lowers the break-even probability slightly to <strong>88.3%</strong>.</p>
+
+<p>In real projects with multiple predictors, unknown noise, or non-linear terms, packages such as <code>brms</code> automate this posterior sampling without needing closed-form formulas.</p>
+</section>
+
+<section class="lesson-step" data-step="26" data-step-type="quiz" data-gate="1">
+<h2>Order the Bayesian Regression Steps</h2>
+
+<p>Arrange the workflow in the order you build and read a Bayesian slope estimate.</p>
+<section class="exercise" data-exercise-id="Your-First-Bayesian-Regression-step26" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Drag the four steps into logical order from start to decision.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> You cannot blend prior and data until both the prior and the likelihood are specified.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">State a prior mean and SD for the slope before checking these corridors</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Fit the data likelihood using the observed slope and standard error</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Combine prior precision and data precision into the posterior mean and SD</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Draw posterior slopes to compute credible intervals and threshold probabilities</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Right order: state the prior, estimate the likelihood from data, combine precisions into the posterior, then draw slopes to answer the decision question.</div><div class="lesson-qfb lesson-qfb-no">Begin with what you believe before seeing these 12 corridors, then bring in the corridor data, blend both, and end by summarizing posterior draws.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="27" data-step-type="quiz" data-gate="1">
+<h2>Advise the Transit Council Chair</h2>
+
+<p>The council chair looks at the weak-prior 95% credible interval <code>[0.910, 1.428]</code> and asks: "So there is a 95% chance the new bus lanes beat our 1.0 minute-per-mile bar, right?" Which reply is right?</p>
+<section class="exercise" data-exercise-id="Your-First-Bayesian-Regression-step27" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Remember our direct posterior counts: 0.898 for the weak prior and 0.744 for the peer-city prior.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Yes. Any 95% interval whose mean exceeds 1.0 gives a 95% chance of clearing 1.0.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">No. Neither Bayesian nor frequentist models can compute a probability that a slope exceeds 1.0.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">No. The interval dips below 1.0; the chance of beating 1.0 is about 90% under the weak prior and 74% with peer-city evidence.</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Yes, as long as we keep the residual noise fixed at 1.377 minutes.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Clear and accurate. Because 1.0 sits inside [0.910, 1.428], you must check the share of posterior slopes above 1.0 directly, and disclose how outside priors shift that probability.</div><div class="lesson-qfb lesson-qfb-no">Check whether 1.0 sits inside [0.910, 1.428]. If values below 1.0 are inside the interval, the chance of beating 1.0 must be lower than 95%, and it depends on the prior.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="28" data-step-type="concept">
 <h2>References</h2>
 
 <ul>
 
-<li><a href="https://avehtari.github.io/ROS-Examples/">Regression and Other Stories</a> - Gelman, Hill and Vehtari (2020), Cambridge University Press. The regression chapters this lesson's Bayesian fit follows most closely.</li>
+<li>Johnson, A. A., Ott, M. Q., and Dogucu, M. <a href="https://www.bayesrulesbook.com/">Bayes Rules! An Introduction to Applied Bayesian Modeling</a> (open-access textbook covering priors, likelihoods, posteriors, and Bayesian regression).</li>
 
-<li>Gelman, A., Carlin, J.B., Stern, H.S., et al. (2013). <em>Bayesian Data Analysis</em>, 3rd ed. CRC Press. The standard reference for the priors and the Gibbs sampler built here.</li>
+<li>Gelman, A., Carlin, J. B., Stern, H. S., Dunson, D. B., Vehtari, A., and Rubin, D. B. <a href="https://stat.columbia.edu/~gelman/book/">Bayesian Data Analysis, 3rd Edition</a> (official book page with full-text PDF and R resources).</li>
 
-<li><a href="https://doi.org/10.1080/00031305.1992.10475878">Explaining the Gibbs Sampler</a> - Casella and George (1992), The American Statistician 46(3), 167-174. A clear derivation of the cycling update this lesson built by hand.</li>
+<li>McElreath, R. <a href="https://xcelab.net/rm/statistical-rethinking/">Statistical Rethinking</a> (companion lectures, datasets, and code translations for Bayesian modeling in R).</li>
 
-<li><a href="https://doi.org/10.18637/jss.v080.i01">brms: An R Package for Bayesian Multilevel Models Using Stan</a> - Burkner (2017), Journal of Statistical Software 80(1). The package behind the first reference call in this lesson's last code block.</li>
-
-<li><a href="https://mc-stan.org/rstanarm/">rstanarm package documentation</a> - Goodrich, Gabry, Ali and Brilleman. The second reference call's package.</li>
+<li>R Core Team. <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html">Fitting Linear Models: stats::lm Documentation</a> (official manual for ordinary least squares estimation in base R).</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="13" data-step-type="complete">
-<h2>A Bayesian workflow you can now run yourself</h2>
+<section class="lesson-step" data-step="29" data-step-type="complete">
+<h2>What You Can Now Do</h2>
 
-<p>Let's put together everything this lesson built, starting from a least-squares fit you already knew how to run.</p>
+<p>You can refit a simple linear regression in Bayesian terms using pure base R, see why a weak prior recovers nearly the same slope as <code>lm()</code>, and explain why a posterior distribution gives direct probability statements that a frequentist confidence interval cannot.</p>
 
-<ul>
-
-<li>A full posterior for each coefficient, not just one number and one standard error. The slope's posterior was a whole histogram of 5,000 plausible values, not a single point.</li>
-
-<li>A credible interval that supports a sentence a confidence interval cannot: a 90% probability, given the data and the prior, that the true slope sits in that range.</li>
-
-<li>A posterior probability that answers one specific question directly: a 98% chance that each extra $1,000 of monthly spend buys back more than $2,000 in monthly sales.</li>
-
-<li>A one-line path to the same result at scale, through <code>brms</code> or <code>rstanarm</code>, for when a hand-written Gibbs sampler would be too slow or too limited to use.</li>
-
-</ul>
-
-<p>None of this changed what the regression says about spend and sales. The coefficients landed almost exactly where least squares put them, because the prior was weak and the data did the talking. What changed is how much you now know about the uncertainty around those numbers, and what you can honestly say about them.</p>
+<p>You can also blend prior and data precisions, draw posterior slopes with <code>rnorm()</code>, read a 95% credible interval with <code>quantile()</code>, and calculate decision-threshold probabilities with <code>mean(draws &gt; threshold)</code>. Next up in the course, you will extend this exact idea across multiple groups to see how partial pooling shrinks noisy estimates.</p>
 </section>
 
 {% endraw %}
