@@ -1,45 +1,57 @@
-// Abandoned-checkout recovery (owner-approved 2026-07-23: 15% off, ONE email
-// at the 2-hour mark).
+// Abandoned-checkout recovery. THREE touches since the daily-funnel playbook
+// (Section 5C.1): rescue friction at FULL PRICE first, discount only if the
+// price really was the blocker, then one clean close.
 //
-// The pricing page captures the visitor's email the moment they type it into
-// the Paddle overlay (intent_signals row, signal=checkout_lead, meta=email).
-// This sweep finds leads 2-48h old with no completed purchase, mints a
-// single-use 15% Paddle discount (24h expiry, restricted to the price they
-// chose when known) and sends one service-toned recovery email via ZeptoMail.
+//   touch 1   1 to 2h    ZERO discount. Names the real reasons a checkout
+//                        stalls, and answers the two questions that actually
+//                        hold people up: the 14-day refund and the
+//                        company-ready invoice.
+//   touch 2   22 to 24h  Single-use 15% Paddle code, 24h expiry, restricted to
+//                        the price they were looking at where we know it.
+//   touch 3   44 to 46h  The code has 2 to 4h left. Last note, then silence.
 //
-// No cron exists on Pages Functions, so the sweep piggybacks on traffic:
-// /api/signal and /api/admin/stats call it via waitUntil, and a KV timestamp
-// throttles it to one real run per 30 minutes. Gated by KV flag
-// `flag:cart-recovery`. Dedup marker = a server-inserted intent_signals row
-// (signal=recovery_sent, meta=email): queryable, visible on the dashboard,
-// and immune to KV eventual consistency across sweeps.
-
+// What changed and why: the old flow led with 15% off at the 2h mark. That
+// answered a question most leads had not asked, left full-price revenue on the
+// table, and taught anyone who noticed that abandoning a checkout is worth 15%.
+// Moving the code to touch 2 means the discount is only ever spent on the
+// people who did not come back without one.
+//
+// Copy lives in _data/lifecycle-emails.json under cart-recovery-1/2/3 and
+// renders through the LIFECYCLE registry, so the admin dashboard can edit it
+// like every other email. It used to be inline string arrays in this file,
+// which is why it was the last copy nobody could edit without a deploy.
+//
+// Sender is Akshay, like every other non-receipt email (playbook Section 3).
 import type { Env } from "../_middleware";
 import { ensureIntentTable } from "../api/signal";
 import { paddleApiBase } from "./paddle";
 import { sendMail } from "./email";
-import { renderPersonalNote, SALES_SENDER, SALES_REPLY_TO, type TemplateData } from "./email-templates";
+import { renderEmail, SENDER, REPLY_TO, type TemplateData } from "./email-templates";
 // Recovery mail is part of buying, so it comes from Guyen, who looks after
 // buying and support (owner, 2026-10-18; Akshay keeps the lessons). From a
 // person, like every other non-receipt email on this site: a support alias
 // offering a coupon reads as marketing, a note from a person asking what went
 // wrong reads as a question, and it is the reply that is actually useful.
-const RECOVERY_SENDER = SALES_SENDER;
-const RECOVERY_REPLY_TO = SALES_REPLY_TO;
+const RECOVERY_SENDER = SENDER;
+const RECOVERY_REPLY_TO = REPLY_TO;
 import { notifyAdminEvent } from "./notify";
 
 const SWEEP_INTERVAL = 1800;          // seconds between real runs
-const MIN_AGE = 2 * 3600;             // lead must be at least 2h old
-const MAX_AGE = 48 * 3600;            // and at most 48h old
+// Touch 1 band. The playbook says 1 to 2h; the band is widened to 4h on
+// purpose, because the sweep is throttled to one run per 30 minutes and capped
+// at MAX_SENDS_PER_SWEEP, so a 2h band can silently drop a lead on a busy
+// afternoon and a friction rescue at 3h is still a friction rescue. The old
+// band ran to 48h, which is why nothing was ever dropped before.
+const MIN_AGE = 1 * 3600;
+const MAX_AGE = 4 * 3600;
 const MAX_SENDS_PER_SWEEP = 10;
-
-/* How long a recovery code lives, and when the reminder lands. REMIND_MIN/MAX
-   are ages of the touch-1 send, so 20-22h puts the reminder 2-4 hours before a
-   24h code dies. Keep the band at least 2h wide: the sweep runs at most every
-   30 minutes off an hourly cron, and a narrower window can be stepped over. */
-const CODE_HOURS = 24;
-const REMIND_MIN = 20 * 3600;
-const REMIND_MAX = 22 * 3600;
+// Touch 2 mints the code, so its clock starts at touch 2, not at the lead.
+const T2_MIN = 22 * 3600;
+const T2_MAX = 24 * 3600;
+const CODE_HOURS = 24;                // how long the touch-2 code lives
+// Touch 3 lands 22h after touch 2, which leaves the code 2 to 4h of life.
+const T3_MIN = 20 * 3600;
+const T3_MAX = 22 * 3600;
 
 interface PaddleEnv { PADDLE_API_KEY?: string }
 
@@ -201,77 +213,108 @@ async function logSent(env: TrackEnv, uid: string | null, email: string, key: st
   ).bind(uid, email, key, Math.floor(Date.now() / 1000), meta.slice(0, 180)).run().catch(() => {});
 }
 
-export function recoveryEmail(code: string, data: TemplateData = {}): { subject: string; html: string; text: string } {
-  const link = `https://r-statistics.co/pricing.html?code=${encodeURIComponent(code)}&src=recovery`;
-  /* Names the three real reasons someone stops at a checkout instead of
-     assuming it was the price. Leading with the discount answers a question
-     most of them did not ask, and teaches the ones who notice that abandoning
-     is worth 15%. */
-  const body = [
-    "Hi,",
-    "",
-    "You got as far as the checkout page at r-statistics.co earlier and then stopped. In my experience that is one of three things: the price, something that did not work, or you just wanted to think it over.",
-    "",
-    "If it was the price, this code takes 15% off. It works once, and it stops working in 24 hours.",
-    "",
-    code,
-    "",
-    `[Pick up where you left off -> ${link}]`,
-    "",
-    "The code applies itself through that link, so there is nothing to type in. And every plan has a 14 day refund, so if you join and it turns out not to be what you wanted, you are not stuck with it.",
-    "",
-    "If it was one of the other two, reply and tell me what happened. I read every one.",
-    "",
-    "Guyen",
-  ].join("\n");
-  const r = renderPersonalNote({
-    key: "cart-recovery", category: "offers",
-    reason: "you started a checkout at r-statistics.co",
-    subject: "Did something go wrong at checkout?",
-    preheader: "There is a 15% code in here if the price was the sticking point.",
-    body, data,
-  });
-  return { subject: r.subject, html: r.html, text: r.text };
+function recoveryLink(code: string, src: string): string {
+  return `https://r-statistics.co/pricing.html?code=${encodeURIComponent(code)}&src=${src}`;
 }
 
+function rendered(template: string, d: TemplateData): { subject: string; html: string; text: string } | null {
+  const r = renderEmail(template, d);
+  return r ? { subject: r.subject, html: r.html, text: r.text } : null;
+}
+
+/** Touch 1, 1 to 2h, no discount. Kept as a named export because the admin
+ *  recovery-test endpoint renders it for preview. */
+export function recoveryEmail(_code: string, data: TemplateData = {}): { subject: string; html: string; text: string } {
+  return rendered("cart-recovery-1", { ...data, checkout_url: "https://r-statistics.co/pricing.html?src=recovery" })
+    ?? { subject: "", html: "", text: "" };
+}
+
+/** Touch 2, 22 to 24h, carries the 15% code. */
+export function recoveryCodeEmail(code: string, data: TemplateData = {}): { subject: string; html: string; text: string } {
+  return rendered("cart-recovery-2", { ...data, code, checkout_url: recoveryLink(code, "recovery2") })
+    ?? { subject: "", html: "", text: "" };
+}
+
+/** Touch 3, the final 2 to 4h reminder. */
 export function reminderEmail(code: string, hoursLeft = 3, data: TemplateData = {}): { subject: string; html: string; text: string } {
-  const link = `https://r-statistics.co/pricing.html?code=${encodeURIComponent(code)}&src=recovery2`;
-  const body = [
-    "Hi,",
-    "",
-    "One note and then I will leave you alone.",
-    "",
-    `The 15% code from your checkout, ${code}, has not been used and stops working in about ${hoursLeft} ${hoursLeft === 1 ? "hour" : "hours"}.`,
-    "",
-    `[Use it here -> ${link}]`,
-    "",
-    "If the price was never the problem, that is genuinely fine and you can ignore this. But if something about the checkout itself did not work, reply and tell me what happened. Every reply gets read.",
-    "",
-    "Guyen",
-  ].join("\n");
-  const r = renderPersonalNote({
-    key: "cart-recovery-2", category: "offers",
-    reason: "you started a checkout at r-statistics.co",
-    subject: "That 15% code runs out in a few hours",
-    preheader: "One note, then I will stop.",
-    body, data,
-  });
-  return { subject: r.subject, html: r.html, text: r.text };
+  return rendered("cart-recovery-3", { ...data, code, hours_left: hoursLeft, checkout_url: recoveryLink(code, "recovery3") })
+    ?? { subject: "", html: "", text: "" };
 }
 
-// Touch 2: for every touch-1 recovery REMIND_MIN..REMIND_MAX old, still
-// unpurchased, sent so it lands a few hours BEFORE the code dies rather than
-// send ONE expiry reminder with the same code. Older touch-1 sends that
-// predate code storage simply never match (no recovery_code row).
-async function sweepExpiryReminders(env: Env & PaddleEnv, now: number): Promise<void> {
+// Touch 2: every touch-1 recovery T2_MIN..T2_MAX old whose lead still has not
+// bought. This is where the 15% code is MINTED, which is the whole point of the
+// three-touch shape: a lead who came back on touch 1 never costs a discount.
+// Leads that predate this change already carry a recovery_code row from their
+// touch 1; the JOIN below tolerates that, it simply reuses the stored code
+// instead of minting a second one.
+async function sweepCodeOffers(env: Env & PaddleEnv, now: number): Promise<void> {
   const due = await env.DB.prepare(
-    "SELECT r.meta AS email, r.user_id, r.anon_id, r.at AS sent_at, c.path AS code FROM intent_signals r " +
-    "JOIN intent_signals c ON c.signal = 'recovery_code' AND c.meta = r.meta " +
+    "SELECT r.meta AS email, r.user_id, r.anon_id, r.at AS sent_at, r.path AS price_id, " +
+    "       (SELECT c.path FROM intent_signals c WHERE c.signal = 'recovery_code' AND c.meta = r.meta " +
+    "        ORDER BY c.at DESC LIMIT 1) AS code " +
+    "FROM intent_signals r " +
     "WHERE r.signal = 'recovery_sent' AND r.path != 'skipped:purchased' " +
     "AND r.at BETWEEN ?1 AND ?2 " +
     "AND r.meta NOT IN (SELECT meta FROM intent_signals WHERE signal = 'recovery2_sent') " +
     "GROUP BY r.meta LIMIT 10"
-  ).bind(now - REMIND_MAX, now - REMIND_MIN)
+  ).bind(now - T2_MAX, now - T2_MIN)
+    .all<{ email: string; user_id: string | null; anon_id: string | null; sent_at: number; price_id: string | null; code: string | null }>();
+
+  for (const d of due.results ?? []) {
+    const email = (d.email || "").trim().toLowerCase();
+    if (!looksLikeEmail(email)) continue;
+    if (await hasPurchased(env, email)) {
+      await env.DB.prepare(
+        "INSERT INTO intent_signals (at, user_id, anon_id, signal, path, meta) VALUES (?, ?, ?, 'recovery2_sent', 'skipped:purchased', ?)"
+      ).bind(now, d.user_id, d.anon_id, email).run().catch(() => {});
+      continue;
+    }
+    const priceId = d.price_id && /^pri_/.test(d.price_id) ? d.price_id : null;
+    let code = d.code;
+    let minted = false;
+    if (!code) {
+      code = genCode();
+      if (!(await createDiscount(env, code, priceId))) continue;  // no marker: retried next sweep
+      minted = true;
+    }
+    const uid = await accountFor(env, d.user_id, email);
+    const mail = recoveryCodeEmail(code, await trackData(env, uid, "cart-recovery-2"));
+    if (!mail.subject) continue;
+    const res = await sendMail(env, {
+      to: { email }, subject: mail.subject, htmlBody: mail.html, textBody: mail.text,
+      from: RECOVERY_SENDER, replyTo: RECOVERY_REPLY_TO,
+    });
+    if (!res.ok) continue;   // no marker: retried on a later sweep inside the band
+    await logSent(env, uid, email, "cart-recovery-2", `code ${code}, ${priceId || "any plan"}`);
+    await env.DB.prepare(
+      "INSERT INTO intent_signals (at, user_id, anon_id, signal, path, meta) VALUES (?, ?, ?, 'recovery2_sent', ?, ?)"
+    ).bind(now, d.user_id, d.anon_id, code, email).run().catch(() => {});
+    if (minted) {
+      // The code and the hour it was minted, so touch 3 can state real hours left.
+      await env.DB.prepare(
+        "INSERT INTO intent_signals (at, user_id, anon_id, signal, path, meta) VALUES (?, ?, ?, 'recovery_code', ?, ?)"
+      ).bind(now, d.user_id, d.anon_id, code, email).run().catch(() => {});
+    }
+    await notifyAdminEvent(env, {
+      subject: `Recovery code sent: ${email}`,
+      headline: "Checkout recovery touch 2 sent (15% code)",
+      rows: [["Lead", email], ["Code", code], ["Price", priceId || "any plan"]],
+      replyTo: email,
+    });
+  }
+}
+
+// Touch 3: the close. Fires T3_MIN..T3_MAX after touch 2, which leaves the
+// 24h code 2 to 4h of life, and states the real figure rather than a fixed
+// phrase, because the band is two hours wide.
+async function sweepFinalReminders(env: Env & PaddleEnv, now: number): Promise<void> {
+  const due = await env.DB.prepare(
+    "SELECT r.meta AS email, r.user_id, r.anon_id, r.at AS sent_at, r.path AS code FROM intent_signals r " +
+    "WHERE r.signal = 'recovery2_sent' AND r.path != 'skipped:purchased' AND r.path != '' " +
+    "AND r.at BETWEEN ?1 AND ?2 " +
+    "AND r.meta NOT IN (SELECT meta FROM intent_signals WHERE signal = 'recovery3_sent') " +
+    "GROUP BY r.meta LIMIT 10"
+  ).bind(now - T3_MAX, now - T3_MIN)
     .all<{ email: string; user_id: string | null; anon_id: string | null; sent_at: number; code: string }>();
 
   for (const d of due.results ?? []) {
@@ -279,33 +322,23 @@ async function sweepExpiryReminders(env: Env & PaddleEnv, now: number): Promise<
     if (!looksLikeEmail(email) || !d.code) continue;
     if (await hasPurchased(env, email)) {
       await env.DB.prepare(
-        "INSERT INTO intent_signals (at, user_id, anon_id, signal, path, meta) VALUES (?, ?, ?, 'recovery2_sent', 'skipped:purchased', ?)"
+        "INSERT INTO intent_signals (at, user_id, anon_id, signal, path, meta) VALUES (?, ?, ?, 'recovery3_sent', 'skipped:purchased', ?)"
       ).bind(now, d.user_id, d.anon_id, email).run().catch(() => {});
       continue;
     }
-    // Real hours left, not a fixed phrase: the band is two hours wide, so a
-    // hardcoded number would be wrong at one end of it.
     const hoursLeft = Math.max(1, Math.round((d.sent_at + CODE_HOURS * 3600 - now) / 3600));
     const uid = await accountFor(env, d.user_id, email);
-    const mail = reminderEmail(d.code, hoursLeft, await trackData(env, uid, "cart-recovery-2"));
+    const mail = reminderEmail(d.code, hoursLeft, await trackData(env, uid, "cart-recovery-3"));
+    if (!mail.subject) continue;
     const res = await sendMail(env, {
-      to: { email },
-      subject: mail.subject,
-      htmlBody: mail.html,
-      textBody: mail.text,
+      to: { email }, subject: mail.subject, htmlBody: mail.html, textBody: mail.text,
       from: RECOVERY_SENDER, replyTo: RECOVERY_REPLY_TO,
     });
-    if (!res.ok) continue;   // no marker: retried on a later sweep inside the band
-    await logSent(env, uid, email, "cart-recovery-2", `code ${d.code}, ${hoursLeft}h left`);
+    if (!res.ok) continue;
+    await logSent(env, uid, email, "cart-recovery-3", `code ${d.code}, ${hoursLeft}h left`);
     await env.DB.prepare(
-      "INSERT INTO intent_signals (at, user_id, anon_id, signal, path, meta) VALUES (?, ?, ?, 'recovery2_sent', ?, ?)"
+      "INSERT INTO intent_signals (at, user_id, anon_id, signal, path, meta) VALUES (?, ?, ?, 'recovery3_sent', ?, ?)"
     ).bind(now, d.user_id, d.anon_id, d.code, email).run().catch(() => {});
-    await notifyAdminEvent(env, {
-      subject: `Expiry reminder sent: ${email}`,
-      headline: "Checkout recovery reminder (touch 2) sent",
-      rows: [["Lead", email], ["Code", d.code]],
-      replyTo: email,
-    });
   }
 }
 
@@ -350,13 +383,11 @@ export async function sweepAbandonedCheckouts(env: Env & PaddleEnv): Promise<voi
       ).bind(lead.anon_id, lead.user_id).first<{ meta: string | null }>().catch(() => null);
       const priceId = ps?.meta && /^pri_/.test(ps.meta) ? ps.meta : null;
 
-      const code = genCode();
-      if (!(await createDiscount(env, code, priceId))) {
-        // no marker: retried on a later sweep
-        continue;
-      }
+      // No code at touch 1. That is the change: the discount is minted at touch
+      // 2, and only for leads who did not come back without one.
       const uid = await accountFor(env, lead.user_id, email);
-      const mail = recoveryEmail(code, await trackData(env, uid, "cart-recovery"));
+      const mail = recoveryEmail("", await trackData(env, uid, "cart-recovery-1"));
+      if (!mail.subject) continue;
       const res = await sendMail(env, {
         to: { email },
         subject: mail.subject,
@@ -365,24 +396,21 @@ export async function sweepAbandonedCheckouts(env: Env & PaddleEnv): Promise<voi
         from: RECOVERY_SENDER, replyTo: RECOVERY_REPLY_TO,
       });
       if (!res.ok) continue;   // no marker: retried later
-      await logSent(env, uid, email, "cart-recovery", `code ${code}, ${priceId || "any plan"}`);
+      await logSent(env, uid, email, "cart-recovery-1", `no discount, ${priceId || "any plan"}`);
 
       sent++;
       await env.DB.prepare(
         "INSERT INTO intent_signals (at, user_id, anon_id, signal, path, meta) VALUES (?, ?, ?, 'recovery_sent', ?, ?)"
       ).bind(now, lead.user_id, lead.anon_id, priceId || "", email).run().catch(() => {});
-      // The code itself, for the expiry reminder (touch 2) 46h later.
-      await env.DB.prepare(
-        "INSERT INTO intent_signals (at, user_id, anon_id, signal, path, meta) VALUES (?, ?, ?, 'recovery_code', ?, ?)"
-      ).bind(now, lead.user_id, lead.anon_id, code, email).run().catch(() => {});
       await notifyAdminEvent(env, {
         subject: `Recovery email sent: ${email}`,
-        headline: "Abandoned-checkout recovery email sent",
-        rows: [["Lead", email], ["Code", code], ["Price", priceId || "any plan"]],
+        headline: "Checkout recovery touch 1 sent (no discount)",
+        rows: [["Lead", email], ["Price", priceId || "any plan"]],
         replyTo: email,
       });
     }
-    await sweepExpiryReminders(env, now);
+    await sweepCodeOffers(env, now);
+    await sweepFinalReminders(env, now);
   } catch (e) {
     console.warn(`[cart-recovery] sweep failed: ${(e as Error).message}`);
   }

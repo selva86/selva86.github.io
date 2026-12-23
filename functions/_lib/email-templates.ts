@@ -13,6 +13,8 @@
 // Token rule (P3): a line whose data is missing is DROPPED, never faked.
 
 import lifecycleJson from "../_data/lifecycle-emails.json";
+import tracksJson from "../_data/tracks.json";
+import { DEFAULT_OFFER } from "./offer";
 
 export type EmailCategory = "account" | "progress" | "nurture" | "offers";
 
@@ -28,10 +30,19 @@ export const REPLY_TO = { email: "akshay@r-statistics.co", name: "Akshay" };
 export const SALES_SENDER = { email: "guyenmai@r-statistics.co", name: "Guyen from r-statistics.co" };
 export const SALES_REPLY_TO = { email: "guyenmai@r-statistics.co", name: "Guyen" };
 
-export function senderFor(category: EmailCategory): { from: typeof SENDER; replyTo: typeof REPLY_TO } {
-  return category === "offers"
-    ? { from: SALES_SENDER, replyTo: SALES_REPLY_TO }
-    : { from: SENDER, replyTo: REPLY_TO };
+// ONE sender for every non-receipt email (owner, playbook Section 3). Gmail
+// scores Primary Tab placement per (sender, recipient) relationship, so the
+// old Akshay/Guyen split reset that trust on exactly the offers and cart
+// recovery that most needed the Primary Tab. The category argument stays in
+// the signature because every call site passes it and the footer reason still
+// varies by category; it simply no longer picks a mailbox.
+//
+// Operational consequence, deliberate: replies to offers and cart recovery now
+// land in akshay@ instead of guyenmai@. Both mailboxes keep their Cloudflare
+// Email Routing rules, so nothing bounces, and SALES_SENDER stays exported for
+// the contact centre, which is a human conversation rather than a broadcast.
+export function senderFor(_category: EmailCategory): { from: typeof SENDER; replyTo: typeof REPLY_TO } {
+  return { from: SENDER, replyTo: REPLY_TO };
 }
 
 export interface RenderedEmail {
@@ -95,7 +106,26 @@ export interface TemplateData {
   track?: { uid: string; sig: string; key: string };
   free_url?: string;           // alert-unsure: the free way to judge it
   closed_count?: number | string;  // closed-shelf: how many shut on them
-  lesson_list?: string;        // closed-shelf: a few of their titles
+  lesson_list?: string;
+  // ---- flagship daily funnel (playbook Sections 5 and 5B) ----------------
+  step_num?: number;            // where the reader stopped inside a daily lesson
+  mins_left?: number;           // hours left on the 48h window, rendered as minutes of work
+  closes_line?: string;         // "Thursday, 18 December, 1:00 PM UTC"
+  done_count?: number;          // lessons finished in the course this email is about
+  total_count?: number;
+  remaining_count?: number;
+  completed_total?: number;     // lessons finished across the whole daily series
+  overview_url?: string;        // the track roadmap
+  pricing_url?: string;
+  billing_url?: string;
+  checkout_url?: string;
+  hours_left?: number;          // cart recovery touch 3
+  current_track_name?: string;  // track-expansion: the track they already paid for
+  target_track_name?: string;   // track-expansion: the one they just hit a gate in
+  recommended_track_name?: string;
+  completed_milestone?: string; // free-track-grad: what they just finished
+  minutes_line?: string;        // "About 12 minutes." or empty, never invented
+  track_count?: number;         // how many tracks actually carry lessons        // closed-shelf: a few of their titles
 }
 
 const SITE = "https://r-statistics.co";
@@ -221,6 +251,25 @@ interface LifecycleMeta {
 
 function firstName(d: TemplateData): string {
   return (d.first_name || "").trim().split(/\s+/)[0] || "there";
+}
+
+// How many career tracks a buyer actually gets. DERIVED from tracks.json, which
+// the CI build regenerates from courses.json on every push, so the number in an
+// email cannot drift from the number of tracks that really carry lessons. It is
+// a token rather than a word in the copy because three different counts were in
+// circulation when this was written: the playbook said six, tracks.json defined
+// seven of which five carried lessons on the committed file, and pricing.html
+// still says "All four tracks". The page is the one that needs an owner edit;
+// the email at least cannot be wrong about its own data.
+const TRACK_COUNT = ((tracksJson as { tracks?: { lessons?: number }[] }).tracks ?? [])
+  .filter((t) => (t.lessons ?? 0) > 0).length;
+
+// "About 12 minutes." when the lesson records an estimate, nothing at all when it
+// does not. The ported MLPlus copy claimed a flat 15 minutes and the playbook a
+// flat 7; the real spread across the 31 flagship lessons is 6 to 15 and nine of
+// them record nothing, so an invented number was the likeliest thing to ship.
+function minutesLine(d: TemplateData): string {
+  return d.minutes_line || "";
 }
 
 export const LIFECYCLE: Record<string, LifecycleMeta> = {
@@ -439,6 +488,191 @@ Object.assign(LIFECYCLE, {
       keep_url: d.keep_url || PREFS_URL,
     }),
   },
+
+  // ---- the flagship daily funnel (playbook Section 5) --------------------
+  // All seven come from Akshay in plain text. Six are "offers" and so obey the
+  // 5-day conversion cooldown in brain.ts; daily-mid-rescue is "progress",
+  // because it carries no pitch at all and exists only to save a half-finished
+  // lesson before its window shuts.
+  "daily-mid-rescue": {
+    key: "daily-mid-rescue", category: "progress",
+    reason: "you started a daily lesson that is still open",
+    linkTokens: ["lesson_url"], required: ["lesson_url", "lesson_title"],
+    fills: (d) => ({
+      first_name: firstName(d),
+      lesson_title: d.lesson_title || "your daily lesson",
+      lesson_url: utm(d.lesson_url || "/dashboard.html", "daily-mid-rescue"),
+      step_num: String(d.step_num ?? 2),
+      mins_left: String(d.mins_left ?? 10),
+      closes_line: d.closes_line || "the window closes",
+      course_title: d.course_title || "the course",
+    }),
+  },
+  "daily-momentum": {
+    key: "daily-momentum", category: "offers",
+    reason: "you have been finishing the daily lessons",
+    linkTokens: ["offer_url"], required: ["offer_url", "course_title"],
+    fills: (d) => ({
+      first_name: firstName(d),
+      course_title: d.course_title || "this course",
+      track_name: d.track_name || "your track",
+      done_count: String(d.done_count ?? 0),
+      total_count: String(d.total_count ?? 0),
+      remaining_count: String(d.remaining_count ?? 0),
+      track_count: String(d.track_count ?? TRACK_COUNT),
+      offer_url: utm(d.offer_url || "/pricing.html", "daily-momentum"),
+    }),
+  },
+  "daily-reopen": {
+    key: "daily-reopen", category: "offers",
+    reason: "daily lessons closed on your account while you were away",
+    linkTokens: ["offer_url"], required: ["offer_url", "lesson_list"],
+    fills: (d) => ({
+      first_name: firstName(d),
+      closed_count: String(d.closed_count ?? 0),
+      lesson_list: d.lesson_list || "",
+      track_count: String(d.track_count ?? TRACK_COUNT),
+      offer_url: utm(d.offer_url || "/pricing.html", "daily-reopen"),
+    }),
+  },
+  "daily-founder-offer": {
+    key: "daily-founder-offer", category: "offers",
+    reason: "you have completed several daily lessons",
+    linkTokens: ["offer_url"], required: ["offer_url", "code", "expires_line"],
+    fills: (d) => ({
+      first_name: firstName(d),
+      completed_total: String(d.completed_total ?? 0),
+      track_name: d.track_name || "your track",
+      track_count: String(d.track_count ?? TRACK_COUNT),
+      code: d.code || "",
+      expires_line: d.expires_line || "",
+      offer_url: utm(d.offer_url || "/pricing.html", "daily-founder-offer"),
+    }),
+  },
+  "daily-expense-kit": {
+    key: "daily-expense-kit", category: "offers",
+    reason: "you are on the daily lessons",
+    linkTokens: ["pricing_url"], required: ["pricing_url"],
+    fills: (d) => ({
+      first_name: firstName(d),
+      track_count: String(d.track_count ?? TRACK_COUNT),
+      pricing_url: utm(d.pricing_url || "/pricing.html", "daily-expense-kit"),
+    }),
+  },
+  "daily-track-match": {
+    key: "daily-track-match", category: "offers",
+    reason: "you are on the daily lessons",
+    linkTokens: ["overview_url"], required: ["overview_url", "track_name"],
+    fills: (d) => ({
+      first_name: firstName(d),
+      track_name: d.track_name || "your track",
+      overview_url: utm(d.overview_url || "/roadmap/", "daily-track-match"),
+    }),
+  },
+  // Zero links on purpose (playbook Section 5, email 7): the only call to
+  // action is a reply, which is also the strongest Primary Tab signal Gmail
+  // reads. linkTokens is empty and nothing here resolves to a URL.
+  "daily-objection-check": {
+    key: "daily-objection-check", category: "offers",
+    reason: "you have completed several daily lessons",
+    linkTokens: [], required: [],
+    fills: (d) => ({
+      first_name: firstName(d),
+      completed_total: String(d.completed_total ?? 0),
+    }),
+  },
+
+  // ---- the three sitewide triggers (playbook Section 5B) ----------------
+  "pricing-browse": {
+    key: "pricing-browse", category: "offers",
+    reason: "you looked at the Pro plans recently",
+    linkTokens: ["pricing_url"], required: ["pricing_url"],
+    fills: (d) => ({
+      first_name: firstName(d),
+      track_count: String(d.track_count ?? TRACK_COUNT),
+      pricing_url: utm(d.pricing_url || "/pricing.html", "pricing-browse"),
+    }),
+  },
+  // The one conversion email a PAYING member can receive. Pro suppression in
+  // brain.ts exempts it, because a Single Track member hitting a gate in a
+  // second track is the one case where the paid plan genuinely does not cover
+  // what they just tried to open.
+  "track-expansion": {
+    key: "track-expansion", category: "offers",
+    reason: "you opened a lesson outside your current track",
+    linkTokens: ["billing_url"], required: ["billing_url", "current_track_name"],
+    fills: (d) => ({
+      first_name: firstName(d),
+      current_track_name: d.current_track_name || "your track",
+      target_track_name: d.target_track_name || "another track",
+      track_count: String(d.track_count ?? TRACK_COUNT),
+      billing_url: utm(d.billing_url || "/pricing.html", "track-expansion"),
+    }),
+  },
+  "free-track-grad": {
+    key: "free-track-grad", category: "offers",
+    reason: "you finished a free course on r-statistics.co",
+    linkTokens: ["offer_url"], required: ["offer_url", "code", "completed_milestone"],
+    fills: (d) => ({
+      first_name: firstName(d),
+      completed_milestone: d.completed_milestone || "the free foundation",
+      recommended_track_name: d.recommended_track_name || "your next",
+      code: d.code || "",
+      expires_line: d.expires_line || "",
+      offer_url: utm(d.offer_url || "/pricing.html", "free-track-grad"),
+    }),
+  },
+
+  // ---- abandoned checkout, three touches (playbook Section 5C.1) --------
+  // Rendered from _lib/cartrecovery.ts, which owns the timing and the Paddle
+  // code. {link} is the pricing page with the code pre-applied; touch 1 has no
+  // code, so its link is the plain checkout return.
+  "cart-recovery-1": {
+    key: "cart-recovery-1", category: "offers",
+    reason: "you started a checkout at r-statistics.co",
+    linkTokens: ["checkout_url"], required: ["checkout_url"],
+    fills: (d) => ({
+      first_name: firstName(d),
+      checkout_url: utm(d.checkout_url || "/pricing.html?src=recovery", "cart-recovery-1"),
+    }),
+  },
+  "cart-recovery-2": {
+    key: "cart-recovery-2", category: "offers",
+    reason: "you started a checkout at r-statistics.co",
+    linkTokens: ["link"], required: ["link", "code"],
+    fills: (d) => ({
+      first_name: firstName(d),
+      code: d.code || "",
+      link: utm(d.checkout_url || "/pricing.html?src=recovery2", "cart-recovery-2"),
+    }),
+  },
+  "cart-recovery-3": {
+    key: "cart-recovery-3", category: "offers",
+    reason: "you started a checkout at r-statistics.co",
+    linkTokens: ["link"], required: ["link", "code"],
+    fills: (d) => ({
+      first_name: firstName(d),
+      code: d.code || "",
+      hours_left: String(d.hours_left ?? 3),
+      link: utm(d.checkout_url || "/pricing.html?src=recovery3", "cart-recovery-3"),
+    }),
+  },
+
+  // ---- week 9+ evergreen spotlight (playbook Section 2, taper row) -------
+  // Written here rather than lifted from the playbook, which specifies the
+  // cadence for this send but no copy. Category is "nurture", not "offers":
+  // it IS the lesson, so it must not be rationed by the conversion cooldown.
+  "daily-taper": {
+    key: "daily-taper", category: "nurture",
+    reason: "you turned on the daily lesson series",
+    linkTokens: ["lesson_url"], required: ["lesson_url", "lesson_title"],
+    fills: (d) => ({
+      first_name: firstName(d),
+      lesson_title: d.lesson_title || "this week's lesson",
+      track_name: d.track_name || "your",
+      lesson_url: utm(d.lesson_url || "/dashboard.html", "daily-taper"),
+    }),
+  },
 } as Record<string, LifecycleMeta>);
 
 export const TEMPLATES: Record<string, true> = Object.fromEntries(
@@ -453,7 +687,22 @@ export function renderEmail(template: string, d: TemplateData, copy?: EmailCopy 
   const meta = LIFECYCLE[template];
   const c = copy ?? DEFAULT_COPY[template];
   if (!meta || !c) return null;
-  const map = meta.fills(d);
+  // Two tokens every template may use without declaring them. Both exist to
+  // stop a number being typed into copy: track_count is derived from
+  // tracks.json and minutes_line from the lesson's own target_minutes. A
+  // template's own fills still win, because meta.fills(d) is spread last.
+  const map: Record<string, string> = {
+    track_count: String(TRACK_COUNT),
+    minutes_line: minutesLine(d),
+    // The discount percentage. alert-offer and alert-closed have BOTH used
+    // {percent} in their copy since they were written and neither declared it
+    // in fills, so both have been rendering a literal "{percent}% off" to real
+    // price-alert subscribers. Caught 2026-12-23 by the render test, which
+    // asserts that no template leaves a token behind. Defaulted here rather
+    // than in those two entries so the same cannot happen to a third.
+    percent: String(d.percent ?? DEFAULT_OFFER.percent),
+    ...meta.fills(d),
+  };
   const fill = (t: string) => t.replace(/\{([a-z_]+)\}/g, (_m, k) => (map[k] !== undefined ? map[k] : `{${k}}`));
   return assemble({
     key: meta.key, category: meta.category, reason: meta.reason,
@@ -465,6 +714,9 @@ export function lifecycleTokens(template: string): { allowed: string[]; required
   const meta = LIFECYCLE[template];
   if (!meta) return null;
   const sample = meta.fills({});
-  return { allowed: Object.keys(sample), required: meta.required };
+  // The dashboard editor validates copy against this list, so the two global
+  // tokens have to appear here too or it would reject copy that renders fine.
+  const allowed = [...new Set(["track_count", "minutes_line", "percent", ...Object.keys(sample)])];
+  return { allowed, required: meta.required };
 }
 
