@@ -1,298 +1,568 @@
 ---
 title: "Causal Inference from Data Lesson 3: Propensity Scores and IPW"
-catalog_blurb: "Weighting by a propensity score to recover the effect a naive comparison overstates."
-description: "A gym offers a free trainer session to members who already visit more, so a raw comparison is unfair. See how weighting by a propensity score fixes it."
-keywords: "propensity score, inverse probability weighting, IPW, covariate balance, standardized mean difference, confounding, causal inference, R"
-post_type: "LESSON"
+description: "Estimate propensity scores in base R, compute inverse probability weights for an average treatment effect, and check covariate balance and overlap."
+catalog_blurb: "Reweight observational groups with propensity scores and verify balance."
+post_type: LESSON
 curriculum_id: "4.130.3"
-webr: true
-mathjax: false
-lesson_access: "pro"
 course_id: "res-causal"
 course_title: "Causal Inference from Data"
 course_lesson: "3"
 course_total: "8"
 course_landing: "Causal-Inference-from-Data-Course.html"
-course_next: "Matching-and-What-It-Throws-Away"
 course_prev: "Drawing-the-Assumptions-You-Cannot-Test"
+course_next: "Matching-and-What-It-Throws-Away"
+lesson_access: "pro"
+webr: true
+mathjax: false
+target_minutes: "13"
 ---
 
 === step === cover
 ## Propensity Scores and IPW
 
-Today let's look at what happens when a business hands out an offer unevenly, and work out how to still get a fair read on whether that offer worked.
+<img src="www/lesson-scenes/Propensity-Scores-and-Inverse-Probability-Weights.svg" alt="Flat illustration of a balanced two-pan scale, a wooden produce basket filled with greens and fruit, and a mailed voucher card" class="lesson-scene-img">
 
-Meridian Fitness has 300 new members. In each member's first month, the gym recorded how many times they visited: that's month1_visits. Then, leaning toward the members who had already visited more, Meridian offered some of them a free one-on-one trainer session. Four months later, the gym recorded month4_visits: how many times that same member visited in month 4.
+You analyze data for Harborview Co-op, a member-owned regional grocery store. Next quarter, the board wants to decide whether to mail a $15 fresh-produce voucher to every member household. Rolling it out across all 400 households is expensive, so they need to know whether the voucher genuinely lifts produce spending by more than its cost.
 
-Here are 7 of those 300 members, chosen to span the full range of month-1 visits.
+Last month, marketing piloted the voucher on 212 of those 400 households and held back 188. Instead of assigning vouchers at random, marketing mostly mailed them to loyal shoppers who already spent more on produce, visited the store more often, and had larger households.
 
-::widget styled-table {"cols": ["member", "month1_visits", "offered", "month4_visits"], "rows": [[35, 1, 0, 12.4], [43, 3, 0, 10.3], [6, 7, 1, 15.7], [30, 10, 0, 13.9], [23, 14, 1, 18.7], [235, 15, 1, 18.5], [288, 2, 1, 11.1]], "title": "Meridian Fitness: who got offered the trainer session", "note": "7 of the 300 Meridian Fitness members, spanning the range of month-1 visits."}
-
-Look at month1_visits next to offered. There is a clear lean: the members who visited 14 or 15 times both got the offer, and the members who visited only once or three times both did not. But it is not a strict rule. Member 288 visited only twice, yet got the offer anyway.
-
-So before the session ever happened, were these members already different from each other, just based on how often they used to show up?
+A quick raw comparison looks thrilling: voucher households spent $29.13 more on fresh produce the following month, nearly twice the $15 face value of the voucher. How much of that $29.13 jump came from the voucher itself rather than from who received it, and how can we reweight the data for a fair comparison?
 
 === step === concept
-## Why comparing the two groups directly is unfair
+## Why the Raw $29.13 Gap Misleads
 
-The 7 spotlight members hinted at something: members who visited more in month 1 were also more likely to get offered the session. That same month1_visits also affects how much a member visits in month 4, offer or no offer, since people who show up a lot tend to keep showing up. A variable like this, one that affects both who receives a treatment and the outcome you are trying to measure, is called a confounder. Comparing offered members to not-offered members directly mixes the session's real effect together with this confounder's effect, and there is no way to tell how much of the gap is which.
+To test propensity scores and reweighting against a known answer, we work with a simulated copy of Harborview Co-op's 400 households. It records `voucher` (1 if mailed, 0 if not), three traits measured before the mailing (`prior_spend`, `trips`, and `hh_size`), and next month's produce total (`spend_next`).
 
-Let's build the full 300-member dataset and compute that naive gap for real.
+Run the block below to inspect the group counts, group averages, raw gaps, and the first four households.
 
 ```r
-# Build the 300-member data and compute the naive gap in month4_visits
-set.seed(42)
-n <- 300
-month1_visits <- pmin(rpois(n, 7), 20)
-offered <- rbinom(n, 1, plogis(-2.5 + 0.3 * month1_visits))
-month4_visits <- 10 + 3 * offered + 0.4 * month1_visits + rnorm(n, 0, 2)
-members <- data.frame(member = seq_len(n), month1_visits, offered, month4_visits)
+# Simulate Harborview Co-op data (n = 400) and inspect raw gaps
+set.seed(437)
+n <- 400
+prior_spend <- round(pmin(pmax(rnorm(n, 72, 22), 20), 140), 1)
+trips <- pmin(pmax(round(2 + 0.05 * prior_spend + rnorm(n, 0, 1.5)), 1), 12)
+hh_size <- sample(1:5, n, replace = TRUE, prob = c(0.15, 0.30, 0.25, 0.20, 0.10))
+# plogis(): linear score to 0-1 probability
+voucher <- rbinom(n, 1, plogis(-3.8 + 0.032 * prior_spend + 0.22 * trips + 0.22 * hh_size))
+spend_next <- round(14 + 0.85 * prior_spend + 2.8 * trips + 3.2 * hh_size + 9 * voucher + rnorm(n, 0, 12), 2)
+coop <- data.frame(voucher, prior_spend, trips, hh_size, spend_next)
 
-naive_gap <- mean(members$month4_visits[members$offered == 1]) -
-  mean(members$month4_visits[members$offered == 0])
-round(naive_gap, 2)
-#> [1] 3.65
+table(coop$voucher)
+#> 
+#>   0   1 
+#> 188 212 
+# . means all other columns
+round(aggregate(. ~ voucher, data = coop, mean), 2)
+#>   voucher prior_spend trips hh_size spend_next
+#> 1       0       61.18  4.76    2.49      87.58
+#> 2       1       78.73  6.00    3.01     116.71
+round(mean(coop$spend_next[coop$voucher == 1]) - mean(coop$spend_next[coop$voucher == 0]), 2)
+#> [1] 29.13
+round(mean(coop$prior_spend[coop$voucher == 1]) - mean(coop$prior_spend[coop$voucher == 0]), 2)
+#> [1] 17.55
+head(coop, 4)
+#>   voucher prior_spend trips hh_size spend_next
+#> 1       1        77.2     5       3     118.12
+#> 2       0        75.3     6       4     113.85
+#> 3       0        25.3     4       3      54.77
+#> 4       1       109.7     6       4     164.58
 ```
 
-rpois(n, 7) draws 300 random counts that scatter around a typical value of 7, one for each member's month-1 visits, and pmin(..., 20) caps that count at 20 so nobody's number looks impossible. Then rbinom(n, 1, p) flips a weighted coin for each member to decide offered, 1 or 0, where the chance of landing on 1 is plogis(-2.5 + 0.3 * month1_visits), a formula that climbs the more a member already visited.
-
-month4_visits is then built directly from a formula: 10, plus 3 if the member was offered, plus 0.4 times month1_visits, plus some random noise from rnorm(n, 0, 2) standing in for everything else that nudges a visit count up or down. Because we built it ourselves, we know the session's true effect is exactly 3, the number we used to generate the data. In the real world you would never know that true number. Here, knowing it lets us check whether a method's estimate actually lands close to it.
-
-That naive gap comes out to 3.65, not 3. It overstates the session's real effect, because the members who got offered were already the kind of members who visited more, even before the session happened.
+Voucher households averaged $116.71 next month versus $87.58 without the voucher, a $29.13 gap. They also spent $17.55 more the month *before* the voucher even existed ($78.73 versus $61.18), averaged 6.00 trips versus 4.76, and had larger households (3.01 versus 2.49). Comparing these two groups raw mixes the voucher's real effect with who marketing chose to mail.
 
 === step === concept
-## The propensity score: a fitted probability of being offered
+## One Score for All Three Traits
 
-The propensity score is exactly what it sounds like: the probability that a given member was offered the session, based only on what you know about them before the offer. For Meridian, that information is just month1_visits, so the propensity score here is P(offered given month1_visits). We do not know this probability. We have to estimate it from the data, the same way we estimate anything else.
+To compare similar shoppers fairly, you might first try sorting 400 households into separate buckets for every combination of `prior_spend`, `trips`, and `hh_size`. That leaves tiny cells with only a shopper or two.
 
-A logistic regression does exactly that: it fits a model that always outputs a number between 0 and 1, which you can read as a probability. In R, you fit one with glm() and family = binomial.
+Compare two households from the previous step: Household 3 ($25.30 prior spend, 4 trips, 3 people) and Household 4 ($109.70 prior spend, 6 trips, 4 people). Rather than matching on all three numbers separately, we collapse them into one score.
 
-Let's fit it on all 300 members and see what it estimates.
-
-```r
-# Fit the propensity score: a model of who gets offered, based on month1_visits
-fit <- glm(offered ~ month1_visits, data = members, family = binomial)
-round(coef(fit), 4)
-#>   (Intercept) month1_visits 
-#>       -3.2531        0.4019 
-```
-
-Those two numbers feed into one formula, the same plogis() we used to build the data a moment ago: ps_hat = plogis(-3.2531 + 0.4019 * month1_visits). The more a member visited in month 1, the higher that probability climbs toward 1.
-
-Notice these numbers, -3.2531 and 0.4019, are close to but not the same as the -2.5 and 0.3 we used to generate offered in the first place. With just 300 members, the model cannot recover the exact formula; it only estimates one from the data it has. That is exactly the situation you are in with real data: you never know the true formula, only the model's best estimate of it.
-
-fitted(fit) reads that probability straight off the model, for every one of the 300 members. Let's add it to our spotlight table and see what it gives each of our 7 members.
+A **propensity score**, written `p`, is a unit's probability of receiving treatment given its observed pre-treatment traits. Because `voucher` is 0 or 1, logistic regression with `glm(..., family = binomial)` estimates `p` directly, and `fitted()` pulls out one probability per household.
 
 ```r
-# Add the fitted propensity score to the spotlight table
-members$ps_hat <- fitted(fit)
+# Estimate propensity scores from the three pre-treatment traits
+set.seed(437)
+n <- 400
+prior_spend <- round(pmin(pmax(rnorm(n, 72, 22), 20), 140), 1)
+trips <- pmin(pmax(round(2 + 0.05 * prior_spend + rnorm(n, 0, 1.5)), 1), 12)
+hh_size <- sample(1:5, n, replace = TRUE, prob = c(0.15, 0.30, 0.25, 0.20, 0.10))
+voucher <- rbinom(n, 1, plogis(-3.8 + 0.032 * prior_spend + 0.22 * trips + 0.22 * hh_size))
+spend_next <- round(14 + 0.85 * prior_spend + 2.8 * trips + 3.2 * hh_size + 9 * voucher + rnorm(n, 0, 12), 2)
+coop <- data.frame(voucher, prior_spend, trips, hh_size, spend_next)
 
-spot <- members[match(c(35, 43, 6, 30, 23, 235, 288), members$member), ]
-rownames(spot) <- NULL
-spot$ps_hat <- round(spot$ps_hat, 3)
-spot$month4_visits <- round(spot$month4_visits, 1)
-spot[, c("member", "month1_visits", "offered", "month4_visits", "ps_hat")]
-#>   member month1_visits offered month4_visits ps_hat
-#> 1     35             1       0          12.4  0.055
-#> 2     43             3       0          10.3  0.114
-#> 3      6             7       1          15.7  0.392
-#> 4     30            10       0          13.9  0.683
-#> 5     23            14       1          18.7  0.915
-#> 6    235            15       1          18.5  0.941
-#> 7    288             2       1          11.1  0.079
+ps_mod <- glm(voucher ~ prior_spend + trips + hh_size, family = binomial, data = coop)
+ps <- fitted(ps_mod)
+round(range(ps), 3)
+#> [1] 0.054 0.965
+round(head(data.frame(coop[, 1:4], ps = ps), 4), 3)
+#>   voucher prior_spend trips hh_size    ps
+#> 1       1        77.2     5       3 0.604
+#> 2       0        75.3     6       4 0.723
+#> 3       0        25.3     4       3 0.156
+#> 4       1       109.7     6       4 0.903
 ```
 
-Member 35 visited once and was not offered; the model gives them a propensity of 0.055, a 5.5% chance. Member 30 visited 10 times and was also not offered, despite a propensity of 0.683, a 68.3% chance, which is exactly the kind of thing that happens when an offer leans on a probability rather than a fixed rule. And member 288 is the one worth watching closely: with only 2 visits, their estimated chance of being offered was just 7.9%. But they were offered anyway.
+Combined across all three traits, Household 3 ($25.30 prior spend, 4 trips, 3 people) has a 0.156 chance of getting the voucher. Household 4 ($109.70 prior spend, 6 trips, 4 people) has a 0.903 chance. Every score sits strictly between 0 and 1, ranging from 0.054 to 0.965.
 
-=== step === concept
-## Turning a propensity score into a weight
-
-A propensity score alone does not fix anything. It has to become a weight first.
-
-The rule is simple: weight = 1 / ps_hat if the member was offered, and weight = 1 / (1 - ps_hat) if they were not. Either way, you are dividing by the chance of the thing that actually happened to that member.
-
-A member who looked very likely to be offered, and was, gets a weight close to 1, since that was already the likely outcome. A member who looked very unlikely to be offered, and was offered anyway, gets a large weight, because that one member now has to stand in for every other member who looked just as unlikely but was not offered.
-
-Let's add that weight to the spotlight table.
-
-```r
-# Add each spotlight member's inverse-probability weight
-ps_hat_precise <- members$ps_hat[match(spot$member, members$member)]
-spot$weight <- ifelse(spot$offered == 1, 1 / ps_hat_precise, 1 / (1 - ps_hat_precise))
-spot$weight <- round(spot$weight, 2)
-spot[, c("member", "month1_visits", "offered", "month4_visits", "ps_hat", "weight")]
-#>   member month1_visits offered month4_visits ps_hat weight
-#> 1     35             1       0          12.4  0.055   1.06
-#> 2     43             3       0          10.3  0.114   1.13
-#> 3      6             7       1          15.7  0.392   2.55
-#> 4     30            10       0          13.9  0.683   3.15
-#> 5     23            14       1          18.7  0.915   1.09
-#> 6    235            15       1          18.5  0.941   1.06
-#> 7    288             2       1          11.1  0.079  12.58
-```
-
-Member 35's weight is 1.06, barely above 1, since someone with 1 visit was already unlikely to be offered, so little needs correcting. Member 288's weight is 12.58, by far the largest in the table. A member with only 2 visits had an estimated chance under 8% of being offered; since they were offered anyway, weighting makes their outcome count for about twelve and a half members like them, to make up for how rare that combination was.
-
-=== step === concept
-## The weighted estimate lands closer to the truth
-
-Weighting is not just a spotlight-table trick. Apply it to every one of the 300 members, and the comparison between offered and not-offered members changes.
-
-Let's weight all 300 members and compute the weighted version of the gap.
-
-```r
-# Weight every one of the 300 members and recompute the gap between the groups
-members$weight <- ifelse(members$offered == 1, 1 / members$ps_hat, 1 / (1 - members$ps_hat))
-
-weighted_estimate <- mean(members$offered * members$month4_visits * members$weight) -
-  mean((1 - members$offered) * members$month4_visits * members$weight)
-
-round(c(naive = naive_gap, weighted = weighted_estimate, true_effect = 3), 2)
-#>       naive    weighted true_effect 
-#>        3.65        2.92        3.00 
-```
-
-The first half of that calculation multiplies every offered member's month4_visits by their own weight, then averages across all 300 members; the not-offered members contribute 0 to this half, since multiplying by offered zeroes them out. The second half does the same for the not-offered members, using their weight instead. Subtracting the two gives the weighted estimate: 2.92.
-
-Why does this land closer to 3, the true effect? Weighting up a rare combination, like member 288's, and weighting down a common one reshapes the crowd: it makes month1_visits spread out the same way among offered members as it does among not-offered members. Statisticians call this reshaped version of the data a pseudo-population, the same 300 members, just counted different amounts, so that the one thing that used to differ between the groups no longer does.
-
-Once month1_visits is balanced between the two groups, whatever gap remains between them is no longer explained by month1_visits. The naive gap was 3.65. The weighted gap is 2.92, much closer to the true effect of 3, because weighting removed most, though not all, of the confounding month1_visits was causing.
+Notice that `spend_next` never enters this model. Propensity scores only use traits measured *before* treatment is assigned, never the outcome.
 
 === step === quiz
-## Quick check: what the inverse-probability weight is doing
+## Check: What Goes Into the Model?
 
-Before moving on, check what you would say the weighting actually did.
+Which variables belong on the right-hand side of `glm(voucher ~ ..., family = binomial)` when estimating Harborview Co-op propensity scores?
 
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- The weight tells you how much extra effect the session had for that one member. ::no
-- Weighting makes month1_visits spread out similarly in both groups, so the comparison is no longer confounded by it. ::ok Exactly. The weight never changes a member's own outcome. It changes how much each member counts, enough to make month1_visits line up between the two groups, which is what removes its influence on the comparison.
-- Weighting proves the session has no effect by itself. ::no Weighting does not prove anything about whether the session worked. It only removes one specific source of bias, from month1_visits, from the comparison that follows next.
+::multi-select {"correct":[1,3,4], "gate":true, "ok":"Right. Propensity scores only use pre-treatment confounders (prior spend, trips, and household size). Next month's spending is the outcome and must stay out of the model.", "no":"Check when each variable was measured. Include every pre-treatment trait that drives voucher assignment, and leave out any outcome measured after the voucher went out."}
+- `prior_spend` (last month's produce spending)
+- `spend_next` (next month's produce spending)
+- `trips` (store visits last month)
+- `hh_size` (number of people in the household)
+::hint Ask which variables already existed on the day marketing decided who received a voucher.
+::hint A post-treatment outcome cannot cause a voucher that was mailed earlier.
 
-=== step === widget
-## Checking covariate balance before and after weighting
+=== step === concept
+## Upweighting the Surprising Shoppers
 
-So far we have watched one number, the estimate, move from 3.65 to 2.92. But there is a more direct way to check whether the weighting actually did its job: look at whether month1_visits itself is now balanced between the two groups. The number for that is called the standardized mean difference, or SMD: the gap between the two groups' averages on a variable, divided by how spread out that variable typically is.
+To compare treated and control shoppers fairly, we need each group to look like the whole co-op. The trick is to give extra copies to shoppers who landed in an *unlikely* group for their profile, and smaller weights to shoppers who landed in the expected group.
 
-A rule of thumb many practitioners use is that an SMD under 0.1 counts as good balance.
+Look at four simplified shopper examples, where low-spend shoppers have a 25% chance (`p = 0.25`) of getting a voucher and high-spend shoppers have a 75% chance (`p = 0.75`):
 
-Let's compute the SMD on month1_visits, before and after weighting.
+| Shopper | Prior spend | Voucher? | Score (`p`) | Why rare or common | Copies (`w`) |
+| --- | --- | --- | --- | --- | --- |
+| A | $40 | Yes (1) | 0.25 | 1 in 4 low-spenders got it | `1 / 0.25 = 4.00` |
+| B | $40 | No (0) | 0.25 | 3 in 4 low-spenders skipped it | `1 / (1 - 0.25) = 1 / 0.75 = 1.33` |
+| C | $110 | Yes (1) | 0.75 | 3 in 4 high-spenders got it | `1 / 0.75 = 1.33` |
+| D | $110 | No (0) | 0.75 | 1 in 4 high-spenders skipped it | `1 / (1 - 0.75) = 1 / 0.25 = 4.00` |
 
-```r
-# Check whether weighting balanced month1_visits between the two groups
-smd <- function(x, g, w = NULL) {
-  if (is.null(w)) {
-    m1 <- mean(x[g == 1]); m0 <- mean(x[g == 0])
-  } else {
-    m1 <- sum(x[g == 1] * w[g == 1]) / sum(w[g == 1])
-    m0 <- sum(x[g == 0] * w[g == 0]) / sum(w[g == 0])
-  }
-  v1 <- var(x[g == 1]); v0 <- var(x[g == 0])
-  (m1 - m0) / sqrt((v1 + v0) / 2)
-}
+Shopper A is rare: only 1 in 4 shoppers like her received the voucher, so she stands in for 4 low-spend shoppers in the treated group. Shopper B is common (3 in 4 skipped it), so she only needs 1.33 copies.
 
-smd_before <- smd(members$month1_visits, members$offered)
-smd_after  <- smd(members$month1_visits, members$offered, members$weight)
-round(c(before = smd_before, after = smd_after), 2)
-#> before  after 
-#>   0.97   0.01 
-```
+This rule is called **inverse probability weighting (IPW)**:
 
-Before weighting, the two groups differ by 0.97 standard deviations on month1_visits, nearly a full standard deviation apart, and nowhere close to the 0.1 rule of thumb. After weighting, that gap shrinks to 0.01. On month1_visits at least, the weighted comparison now looks as if the two groups had been split at random.
+- Treated units (`voucher = 1`) get weight `1 / p`.
+- Control units (`voucher = 0`) get weight `1 / (1 - p)`.
 
-Here is the same idea shown a different way, on a different, simulated population, using matching instead of weighting to do the rebalancing.
+Because each weight is the inverse of the probability of the treatment that unit actually received, both groups (arms) expand to resemble the entire population. That targets the full-population **average treatment effect (ATE)**, the average spending lift if every household received the voucher compared with if none did, though other weighting formulas exist for a narrower subgroup.
 
-::widget matching-overlap {}
+=== step === concept
+## Building the Balanced Pseudo-Population
 
-This widget builds 600 of its own units, fits its own propensity score, and matches each treated unit to the untreated unit with the closest score, rather than weighting every unit the way we did. Switch between Before matching and After matching, and watch its two histograms move from piled up at opposite ends to lined up on top of each other. Its own standardized mean difference drops from 0.74 to 0.01, the same kind of drop our own weighting produced on month1_visits. In this widget, treated plays the part of our offered members, and control plays not-offered.
+Put four low-spend shoppers (`p = 0.25`: 1 voucher, 3 no voucher) beside four high-spend shoppers (`p = 0.75`: 3 voucher, 1 no voucher). Multiplying each shopper by her IPW weight turns those 8 skewed shoppers into a balanced **pseudo-population** of 16 copies:
 
-=== step === widget
-## Why a propensity near zero or one is dangerous
+<img src="www/lesson-diagrams/Propensity-Scores-and-Inverse-Probability-Weights/pseudo-population.svg" alt="Diagram showing 8 observed co-op shoppers reweighted by inverse probability weights into 16 balanced pseudo-population copies" class="lesson-diagram">
 
-Member 288's weight of 12.58 was not a one-off curiosity. It points at a real danger in this method: a propensity score close to 0 or close to 1 can create a weight large enough to run the whole estimate by itself.
+Count the copies using exact weights (`1 / 0.25 = 4` and `1 / 0.75 = 1.333...`). In the voucher arm, `1 * 4 = 4` low-spend copies join `3 * (1 / 0.75) = 4` high-spend copies. In the no-voucher arm, `3 * (1 / 0.75) = 4` low-spend copies join `1 * 4 = 4` high-spend copies.
 
-Let's see exactly how much one member's weight can move the final number.
+=== step === concept
+## Checking the Mini Pseudo-Population in R
+
+Now verify that 8-shopper mini-co-op in R. Add a true voucher lift of `$10` to every treated shopper's spending and watch `ifelse()` weights and `weighted.mean()` pull the baseline gap to zero and the treatment estimate straight to `$10`.
 
 ```r
-# See how extreme one member's weight is, and how much it moves the estimate
-round(c(mean_weight = mean(members$weight), median_weight = median(members$weight)), 2)
-#>   mean_weight median_weight 
-#>          2.00          1.64 
-
-extreme <- members[members$month1_visits == 2 & members$offered == 1, ]
-extreme$ps_hat <- round(extreme$ps_hat, 3)
-extreme$weight <- round(extreme$weight, 2)
-extreme[, c("member", "ps_hat", "weight")]
-#>     member ps_hat weight
-#> 288    288  0.079  12.58
-
-members_dropped <- members[members$member != 288, ]
-estimate_dropped <- mean(members_dropped$offered * members_dropped$month4_visits * members_dropped$weight) -
-  mean((1 - members_dropped$offered) * members_dropped$month4_visits * members_dropped$weight)
-
-round(c(with_member_288 = weighted_estimate, without_member_288 = estimate_dropped), 2)
-#>    with_member_288 without_member_288 
-#>               2.92               2.47 
+# Verify IPW balance and ATE on an 8-shopper mini-co-op
+mini <- data.frame(
+  prior_spend = c(40, 40, 40, 40, 110, 110, 110, 110),
+  voucher     = c(1,  0,  0,  0,  1,   1,   1,   0),
+  ps          = c(0.25, 0.25, 0.25, 0.25, 0.75, 0.75, 0.75, 0.75)
+)
+mini$spend_next <- mini$prior_spend + 10 * mini$voucher
+mini$w <- ifelse(mini$voucher == 1, 1 / mini$ps, 1 / (1 - mini$ps))
+round(c(
+  raw_prior_gap = mean(mini$prior_spend[mini$voucher == 1]) - mean(mini$prior_spend[mini$voucher == 0]),
+  wt_prior_gap  = weighted.mean(mini$prior_spend[mini$voucher == 1], mini$w[mini$voucher == 1]) -
+                  weighted.mean(mini$prior_spend[mini$voucher == 0], mini$w[mini$voucher == 0]),
+  naive_ate     = mean(mini$spend_next[mini$voucher == 1]) - mean(mini$spend_next[mini$voucher == 0]),
+  ipw_ate       = weighted.mean(mini$spend_next[mini$voucher == 1], mini$w[mini$voucher == 1]) -
+                  weighted.mean(mini$spend_next[mini$voucher == 0], mini$w[mini$voucher == 0])
+), 2)
+#> raw_prior_gap  wt_prior_gap     naive_ate       ipw_ate 
+#>            35             0            45            10
 ```
 
-The average weight across all 300 members is 2.00, and the typical, or median, weight is 1.64. Member 288's weight of 12.58 is six to eight times that, by far the largest in the data. Drop that single member from the 300, recompute the same weighted estimate on the remaining 299, and it moves from 2.92 to 2.47, a swing of 0.45 from just one member.
-
-Here is every one of the 300 members plotted by their own ps_hat and weight.
-
-::widget chart-plotter {"data": [{"x":0.763,"y":1.31},{"x":0.763,"y":1.31},{"x":0.224,"y":1.29},{"x":0.59,"y":1.69},{"x":0.491,"y":2.04},{"x":0.392,"y":2.55},{"x":0.59,"y":1.69},{"x":0.162,"y":1.19},{"x":0.491,"y":1.96},{"x":0.491,"y":1.96},{"x":0.392,"y":1.64},{"x":0.491,"y":2.04},{"x":0.763,"y":1.31},{"x":0.224,"y":1.29},{"x":0.392,"y":1.64},{"x":0.763,"y":4.22},{"x":0.878,"y":1.14},{"x":0.162,"y":1.19},{"x":0.392,"y":2.55},{"x":0.392,"y":2.55},{"x":0.763,"y":1.31},{"x":0.162,"y":1.19},{"x":0.915,"y":1.09},{"x":0.828,"y":1.21},{"x":0.162,"y":1.19},{"x":0.392,"y":2.55},{"x":0.301,"y":1.43},{"x":0.763,"y":4.22},{"x":0.301,"y":3.32},{"x":0.683,"y":3.15},{"x":0.59,"y":2.44},{"x":0.59,"y":1.69},{"x":0.301,"y":1.43},{"x":0.491,"y":1.96},{"x":0.055,"y":1.06},{"x":0.683,"y":1.46},{"x":0.079,"y":1.09},{"x":0.224,"y":1.29},{"x":0.763,"y":4.22},{"x":0.491,"y":1.96},{"x":0.301,"y":1.43},{"x":0.301,"y":1.43},{"x":0.114,"y":1.13},{"x":0.878,"y":1.14},{"x":0.301,"y":1.43},{"x":0.828,"y":1.21},{"x":0.683,"y":3.15},{"x":0.491,"y":1.96},{"x":0.828,"y":5.81},{"x":0.491,"y":2.04},{"x":0.301,"y":1.43},{"x":0.301,"y":1.43},{"x":0.301,"y":1.43},{"x":0.59,"y":1.69},{"x":0.114,"y":1.13},{"x":0.59,"y":1.69},{"x":0.491,"y":2.04},{"x":0.162,"y":6.18},{"x":0.224,"y":1.29},{"x":0.392,"y":1.64},{"x":0.491,"y":2.04},{"x":0.878,"y":1.14},{"x":0.59,"y":1.69},{"x":0.392,"y":2.55},{"x":0.683,"y":3.15},{"x":0.224,"y":1.29},{"x":0.224,"y":1.29},{"x":0.59,"y":2.44},{"x":0.491,"y":1.96},{"x":0.224,"y":1.29},{"x":0.114,"y":1.13},{"x":0.162,"y":1.19},{"x":0.224,"y":4.47},{"x":0.392,"y":1.64},{"x":0.224,"y":1.29},{"x":0.491,"y":2.04},{"x":0.079,"y":1.09},{"x":0.301,"y":1.43},{"x":0.392,"y":1.64},{"x":0.055,"y":1.06},{"x":0.392,"y":1.64},{"x":0.162,"y":1.19},{"x":0.301,"y":1.43},{"x":0.491,"y":1.96},{"x":0.59,"y":2.44},{"x":0.392,"y":2.55},{"x":0.224,"y":1.29},{"x":0.162,"y":6.18},{"x":0.162,"y":1.19},{"x":0.301,"y":1.43},{"x":0.491,"y":2.04},{"x":0.037,"y":1.04},{"x":0.224,"y":1.29},{"x":0.763,"y":1.31},{"x":0.763,"y":4.22},{"x":0.59,"y":1.69},{"x":0.301,"y":3.32},{"x":0.392,"y":2.55},{"x":0.59,"y":2.44},{"x":0.491,"y":1.96},{"x":0.491,"y":1.96},{"x":0.224,"y":1.29},{"x":0.224,"y":1.29},{"x":0.301,"y":1.43},{"x":0.763,"y":4.22},{"x":0.828,"y":1.21},{"x":0.59,"y":2.44},{"x":0.59,"y":1.69},{"x":0.392,"y":1.64},{"x":0.055,"y":1.06},{"x":0.491,"y":1.96},{"x":0.683,"y":1.46},{"x":0.59,"y":1.69},{"x":0.392,"y":2.55},{"x":0.392,"y":1.64},{"x":0.392,"y":1.64},{"x":0.055,"y":1.06},{"x":0.301,"y":3.32},{"x":0.491,"y":1.96},{"x":0.59,"y":1.69},{"x":0.301,"y":1.43},{"x":0.301,"y":1.43},{"x":0.392,"y":2.55},{"x":0.392,"y":2.55},{"x":0.491,"y":2.04},{"x":0.301,"y":1.43},{"x":0.763,"y":1.31},{"x":0.828,"y":1.21},{"x":0.224,"y":1.29},{"x":0.491,"y":1.96},{"x":0.763,"y":1.31},{"x":0.491,"y":2.04},{"x":0.491,"y":1.96},{"x":0.763,"y":1.31},{"x":0.683,"y":3.15},{"x":0.392,"y":1.64},{"x":0.59,"y":1.69},{"x":0.162,"y":1.19},{"x":0.59,"y":1.69},{"x":0.491,"y":1.96},{"x":0.162,"y":1.19},{"x":0.114,"y":8.75},{"x":0.392,"y":1.64},{"x":0.59,"y":2.44},{"x":0.59,"y":1.69},{"x":0.59,"y":1.69},{"x":0.162,"y":1.19},{"x":0.763,"y":4.22},{"x":0.224,"y":1.29},{"x":0.162,"y":1.19},{"x":0.491,"y":1.96},{"x":0.301,"y":1.43},{"x":0.59,"y":2.44},{"x":0.301,"y":1.43},{"x":0.491,"y":1.96},{"x":0.59,"y":1.69},{"x":0.224,"y":1.29},{"x":0.079,"y":1.09},{"x":0.162,"y":6.18},{"x":0.491,"y":2.04},{"x":0.763,"y":1.31},{"x":0.392,"y":1.64},{"x":0.491,"y":2.04},{"x":0.224,"y":1.29},{"x":0.392,"y":1.64},{"x":0.224,"y":1.29},{"x":0.392,"y":1.64},{"x":0.301,"y":1.43},{"x":0.162,"y":1.19},{"x":0.224,"y":4.47},{"x":0.59,"y":1.69},{"x":0.301,"y":1.43},{"x":0.301,"y":3.32},{"x":0.392,"y":2.55},{"x":0.301,"y":1.43},{"x":0.162,"y":1.19},{"x":0.59,"y":2.44},{"x":0.392,"y":2.55},{"x":0.59,"y":1.69},{"x":0.59,"y":2.44},{"x":0.763,"y":1.31},{"x":0.683,"y":1.46},{"x":0.301,"y":3.32},{"x":0.224,"y":1.29},{"x":0.59,"y":2.44},{"x":0.59,"y":1.69},{"x":0.763,"y":4.22},{"x":0.59,"y":1.69},{"x":0.162,"y":1.19},{"x":0.224,"y":1.29},{"x":0.224,"y":4.47},{"x":0.59,"y":1.69},{"x":0.162,"y":6.18},{"x":0.162,"y":1.19},{"x":0.114,"y":1.13},{"x":0.114,"y":1.13},{"x":0.392,"y":2.55},{"x":0.162,"y":1.19},{"x":0.59,"y":1.69},{"x":0.59,"y":1.69},{"x":0.683,"y":1.46},{"x":0.392,"y":1.64},{"x":0.683,"y":1.46},{"x":0.301,"y":3.32},{"x":0.162,"y":1.19},{"x":0.301,"y":3.32},{"x":0.828,"y":1.21},{"x":0.392,"y":1.64},{"x":0.224,"y":4.47},{"x":0.224,"y":1.29},{"x":0.392,"y":1.64},{"x":0.491,"y":2.04},{"x":0.301,"y":1.43},{"x":0.114,"y":1.13},{"x":0.392,"y":1.64},{"x":0.683,"y":1.46},{"x":0.392,"y":1.64},{"x":0.301,"y":1.43},{"x":0.392,"y":1.64},{"x":0.683,"y":1.46},{"x":0.392,"y":2.55},{"x":0.162,"y":6.18},{"x":0.392,"y":2.55},{"x":0.828,"y":1.21},{"x":0.301,"y":1.43},{"x":0.59,"y":2.44},{"x":0.301,"y":1.43},{"x":0.224,"y":4.47},{"x":0.114,"y":1.13},{"x":0.224,"y":1.29},{"x":0.301,"y":3.32},{"x":0.162,"y":1.19},{"x":0.301,"y":3.32},{"x":0.079,"y":1.09},{"x":0.941,"y":1.06},{"x":0.59,"y":1.69},{"x":0.162,"y":1.19},{"x":0.683,"y":1.46},{"x":0.392,"y":1.64},{"x":0.301,"y":1.43},{"x":0.114,"y":1.13},{"x":0.392,"y":2.55},{"x":0.114,"y":1.13},{"x":0.224,"y":1.29},{"x":0.392,"y":1.64},{"x":0.392,"y":2.55},{"x":0.162,"y":1.19},{"x":0.162,"y":1.19},{"x":0.392,"y":1.64},{"x":0.763,"y":1.31},{"x":0.301,"y":3.32},{"x":0.224,"y":1.29},{"x":0.224,"y":1.29},{"x":0.392,"y":1.64},{"x":0.079,"y":1.09},{"x":0.59,"y":1.69},{"x":0.162,"y":6.18},{"x":0.392,"y":1.64},{"x":0.392,"y":2.55},{"x":0.491,"y":2.04},{"x":0.491,"y":2.04},{"x":0.162,"y":1.19},{"x":0.301,"y":1.43},{"x":0.763,"y":1.31},{"x":0.392,"y":1.64},{"x":0.162,"y":1.19},{"x":0.683,"y":3.15},{"x":0.224,"y":1.29},{"x":0.763,"y":1.31},{"x":0.683,"y":3.15},{"x":0.162,"y":1.19},{"x":0.59,"y":1.69},{"x":0.392,"y":2.55},{"x":0.162,"y":1.19},{"x":0.683,"y":1.46},{"x":0.301,"y":1.43},{"x":0.301,"y":1.43},{"x":0.301,"y":1.43},{"x":0.392,"y":2.55},{"x":0.301,"y":1.43},{"x":0.392,"y":1.64},{"x":0.114,"y":8.75},{"x":0.224,"y":1.29},{"x":0.878,"y":1.14},{"x":0.301,"y":1.43},{"x":0.162,"y":1.19},{"x":0.392,"y":2.55},{"x":0.079,"y":12.58},{"x":0.301,"y":1.43},{"x":0.114,"y":1.13},{"x":0.683,"y":1.46},{"x":0.59,"y":2.44},{"x":0.301,"y":1.43},{"x":0.301,"y":3.32},{"x":0.301,"y":3.32},{"x":0.162,"y":1.19},{"x":0.59,"y":1.69},{"x":0.491,"y":1.96},{"x":0.162,"y":1.19},{"x":0.114,"y":1.13}], "geoms": ["point", "histogram"], "x": "ps_hat", "y": "weight"}
-
-Switch to the point view and look for the one point sitting far above all the others, up near weight 12.58, at ps_hat 0.079. That is member 288. Switch to the histogram, and you can see why propensity scores near 0 or 1 are rare to begin with: most of the 300 members sit somewhere in the comfortable middle, and only a handful sit out near either edge. The members out at the edges are exactly the ones whose weight can run away, so a careful weighted analysis always checks for them before trusting the final number.
+The raw $35.00 baseline gap vanishes completely, pulling the $45.00 naive gap down to the exact $10.00 voucher effect.
 
 === step === quiz
-## Quick check: reading balance and spotting an unstable weight
+## Predict the Weight
 
-One more check, connecting the last two steps.
+Before running it, predict what this R expression prints for a shopper who did *not* receive the voucher (`voucher = 0`) with a low propensity score (`ps = 0.20`):
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- A balanced SMD guarantees the weighted estimate is exactly right. ::no
-- A weight of 12.58 just means that member visited the gym a lot. ::no A weight is not a measurement of how much someone visited. It is a correction for how rare their combination of month1_visits and offered status was, and a large one is a warning sign about stability, not a fact about their behavior.
-- An SMD near 0 shows the groups are balanced on average, but a single weight like 12.58 can still make the estimate unstable. ::ok Right. Balance and stability are two different questions. The SMD check says the groups now look alike on month1_visits on average, but it says nothing about whether one member's weight is large enough to swing the estimate by itself, which is exactly what member 288's weight can do.
+::predict {"correct":1, "gate":true, "code":"ps <- 0.20; voucher <- 0; ifelse(voucher == 1, 1 / ps, 1 / (1 - ps))", "ok":"Exactly right. Because voucher is 0, the shopper uses the control formula 1 / (1 - 0.20) = 1 / 0.80 = 1.25. Not getting a voucher was the common outcome for her.", "no":"Look at which branch ifelse() takes when voucher equals 0. A control unit gets weight 1 / (1 - ps), not 1 / ps."}
+- `1.25`
+- `5.00`
+- `0.80`
+::hint When voucher is 0, ifelse() skips the first formula and evaluates 1 / (1 - ps).
+::hint Substitute 0.20 into 1 / (1 - 0.20), which equals 1 / 0.80.
+
+=== step === concept
+## Estimating the Full Co-op Voucher Lift
+
+Now apply that exact same weight formula to all 400 Harborview Co-op households. Once we have `w`, we can compute the ATE in two equivalent ways in base R: subtracting the two `weighted.mean()` averages, or fitting `lm(spend_next ~ voucher, weights = w)`.
+
+```r
+# Compute IPW weights and the voucher ATE on all 400 households
+set.seed(437)
+n <- 400
+prior_spend <- round(pmin(pmax(rnorm(n, 72, 22), 20), 140), 1)
+trips <- pmin(pmax(round(2 + 0.05 * prior_spend + rnorm(n, 0, 1.5)), 1), 12)
+hh_size <- sample(1:5, n, replace = TRUE, prob = c(0.15, 0.30, 0.25, 0.20, 0.10))
+voucher <- rbinom(n, 1, plogis(-3.8 + 0.032 * prior_spend + 0.22 * trips + 0.22 * hh_size))
+spend_next <- round(14 + 0.85 * prior_spend + 2.8 * trips + 3.2 * hh_size + 9 * voucher + rnorm(n, 0, 12), 2)
+coop <- data.frame(voucher, prior_spend, trips, hh_size, spend_next)
+
+ps <- fitted(glm(voucher ~ prior_spend + trips + hh_size, family = binomial, data = coop))
+w <- ifelse(coop$voucher == 1, 1 / ps, 1 / (1 - ps))
+t_idx <- coop$voucher == 1
+m1 <- weighted.mean(coop$spend_next[t_idx], w[t_idx])
+m0 <- weighted.mean(coop$spend_next[!t_idx], w[!t_idx])
+ate_wm <- m1 - m0
+# unname() strips the "voucher" label
+ate_lm <- unname(coef(lm(spend_next ~ voucher, data = coop, weights = w))["voucher"])
+round(c(copies_treated = sum(w[t_idx]), copies_control = sum(w[!t_idx]),
+        mean_treated = m1, mean_control = m0,
+        ate_wm = ate_wm, ate_lm = ate_lm), 2)
+#> copies_treated copies_control   mean_treated   mean_control         ate_wm 
+#>         401.27         394.53         106.44          97.13           9.32 
+#>         ate_lm 
+#>           9.32 
+```
+
+Look at those two sanity checks. First, the pseudo-population sums to 401.27 treated copies and 394.53 control copies, both hovering right around the full sample size of 400.
+
+Second, both `weighted.mean()` and weighted `lm()` return **$9.32** (weighted treated mean $106.44 minus control mean $97.13, or $9.32 before rounding). In this simulation, the true hidden voucher lift was **$9.00** (see `9 * voucher` in the code above). The naive $29.13 gap was more than triple the real lift!
 
 === step === tryit
-## Your turn: compute a member's propensity weight
+## Your Turn: Compute IPW Weights and ATE
 
-Try this yourself on a brand new member, one who was never part of the 300: 5 visits in month 1, and offered the session.
+Replace the two `____` blanks inside `ifelse()` so treated households (`coop$voucher == 1`) receive weight `1 / ps` and control households receive `1 / (1 - ps)`. Run the code to confirm the estimated lift drops from $29.13 to $9.32.
 
 ```r
-# A new member, not one of the 300: 5 visits in month 1, who WAS offered
-# the trainer session.
-new_member_month1_visits <- 5
+# Compute IPW weights and the average voucher lift
+set.seed(437)
+n <- 400
+prior_spend <- round(pmin(pmax(rnorm(n, 72, 22), 20), 140), 1)
+trips <- pmin(pmax(round(2 + 0.05 * prior_spend + rnorm(n, 0, 1.5)), 1), 12)
+hh_size <- sample(1:5, n, replace = TRUE, prob = c(0.15, 0.30, 0.25, 0.20, 0.10))
+voucher <- rbinom(n, 1, plogis(-3.8 + 0.032 * prior_spend + 0.22 * trips + 0.22 * hh_size))
+spend_next <- round(14 + 0.85 * prior_spend + 2.8 * trips + 3.2 * hh_size + 9 * voucher + rnorm(n, 0, 12), 2)
+coop <- data.frame(voucher, prior_spend, trips, hh_size, spend_next)
+ps <- fitted(glm(voucher ~ prior_spend + trips + hh_size, family = binomial, data = coop))
 
-# Use fit's coefficients, coef(fit), to compute this member's ps_hat with
-# plogis(), then their inverse-probability weight, 1 / ps_hat.
-# Two lines. Press Check when you have them.
+# Replace the blanks with treated and control IPW formulas
+w <- ifelse(coop$voucher == 1, ____, ____)
+
+ate_ipw <- weighted.mean(coop$spend_next[coop$voucher == 1], w[coop$voucher == 1]) -
+  weighted.mean(coop$spend_next[coop$voucher == 0], w[coop$voucher == 0])
+round(ate_ipw, 2)
 ```
-::check {"regex": "plogis[(][\\s\\S]*new_member_month1_visits[\\s\\S]*1\\s*/\\s*", "gate": true, "difficulty": "intermediate", "ok": "Right: a propensity of about 0.224 and a weight of about 4.47. Elevated above the typical 1 to 3, since a 5-visit member had just over a 1-in-5 estimated chance of being offered, but nowhere near as extreme as member 288's 12.58.", "no": "Compute ps_hat with plogis(coef(fit)[1] + coef(fit)[2] * new_member_month1_visits), then divide 1 by that to get the weight."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?:(?!(?:[^#\\n]*;)?[ \\t]*(?:w[ \\t]*(?:<-|=)(?![=])|ate_ipw[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bw\\b))[^\\n]*\\n)*(?:(?!(?:[^#\\n]*;)?[ \\t]*ate_ipw[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bw\\b)[^#\\n]*;)?[ \\t]*w[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?ifelse[ \\t\\n]*[(][ \\t\\n]*(?:(?:test[ \\t\\n]*=[ \\t\\n]*)?(?:(?:coop\\$)?voucher[ \\t]*==[ \\t]*1(?:\\.0+)?L?|1(?:\\.0+)?L?[ \\t]*==[ \\t]*(?:coop\\$)?voucher|(?:coop\\$)?voucher)[ \\t\\n]*,[ \\t\\n]*(?:yes[ \\t\\n]*=[ \\t\\n]*)?(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:ps|[(][ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*ps[ \\t\\n]*[)])[ \\t\\n]*,[ \\t\\n]*(?:no[ \\t\\n]*=[ \\t\\n]*)?(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])[ \\t\\n]*[)])|(?:test[ \\t\\n]*=[ \\t\\n]*)?(?:(?:coop\\$)?voucher[ \\t]*==[ \\t]*1(?:\\.0+)?L?|1(?:\\.0+)?L?[ \\t]*==[ \\t]*(?:coop\\$)?voucher|(?:coop\\$)?voucher)[ \\t\\n]*,[ \\t\\n]*no[ \\t\\n]*=[ \\t\\n]*(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])[ \\t\\n]*[)])[ \\t\\n]*,[ \\t\\n]*yes[ \\t\\n]*=[ \\t\\n]*(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:ps|[(][ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*ps[ \\t\\n]*[)])|(?:test[ \\t\\n]*=[ \\t\\n]*)?(?:(?:coop\\$)?voucher[ \\t]*==[ \\t]*0(?:\\.0+)?L?|0(?:\\.0+)?L?[ \\t]*==[ \\t]*(?:coop\\$)?voucher|![ \\t]*(?:coop\\$)?voucher)[ \\t\\n]*,[ \\t\\n]*(?:yes[ \\t\\n]*=[ \\t\\n]*)?(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])[ \\t\\n]*[)])[ \\t\\n]*,[ \\t\\n]*(?:no[ \\t\\n]*=[ \\t\\n]*)?(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:ps|[(][ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*ps[ \\t\\n]*[)])|(?:test[ \\t\\n]*=[ \\t\\n]*)?(?:(?:coop\\$)?voucher[ \\t]*==[ \\t]*0(?:\\.0+)?L?|0(?:\\.0+)?L?[ \\t]*==[ \\t]*(?:coop\\$)?voucher|![ \\t]*(?:coop\\$)?voucher)[ \\t\\n]*,[ \\t\\n]*no[ \\t\\n]*=[ \\t\\n]*(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:ps|[(][ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*ps[ \\t\\n]*[)])[ \\t\\n]*,[ \\t\\n]*yes[ \\t\\n]*=[ \\t\\n]*(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])[ \\t\\n]*[)]))[ \\t\\n]*[)]|[(][ \\t\\n]*(?:base::)?ifelse[ \\t\\n]*[(][ \\t\\n]*(?:(?:test[ \\t\\n]*=[ \\t\\n]*)?(?:(?:coop\\$)?voucher[ \\t]*==[ \\t]*1(?:\\.0+)?L?|1(?:\\.0+)?L?[ \\t]*==[ \\t]*(?:coop\\$)?voucher|(?:coop\\$)?voucher)[ \\t\\n]*,[ \\t\\n]*(?:yes[ \\t\\n]*=[ \\t\\n]*)?(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:ps|[(][ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*ps[ \\t\\n]*[)])[ \\t\\n]*,[ \\t\\n]*(?:no[ \\t\\n]*=[ \\t\\n]*)?(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])[ \\t\\n]*[)])|(?:test[ \\t\\n]*=[ \\t\\n]*)?(?:(?:coop\\$)?voucher[ \\t]*==[ \\t]*1(?:\\.0+)?L?|1(?:\\.0+)?L?[ \\t]*==[ \\t]*(?:coop\\$)?voucher|(?:coop\\$)?voucher)[ \\t\\n]*,[ \\t\\n]*no[ \\t\\n]*=[ \\t\\n]*(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])[ \\t\\n]*[)])[ \\t\\n]*,[ \\t\\n]*yes[ \\t\\n]*=[ \\t\\n]*(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:ps|[(][ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*ps[ \\t\\n]*[)])|(?:test[ \\t\\n]*=[ \\t\\n]*)?(?:(?:coop\\$)?voucher[ \\t]*==[ \\t]*0(?:\\.0+)?L?|0(?:\\.0+)?L?[ \\t]*==[ \\t]*(?:coop\\$)?voucher|![ \\t]*(?:coop\\$)?voucher)[ \\t\\n]*,[ \\t\\n]*(?:yes[ \\t\\n]*=[ \\t\\n]*)?(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])[ \\t\\n]*[)])[ \\t\\n]*,[ \\t\\n]*(?:no[ \\t\\n]*=[ \\t\\n]*)?(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:ps|[(][ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*ps[ \\t\\n]*[)])|(?:test[ \\t\\n]*=[ \\t\\n]*)?(?:(?:coop\\$)?voucher[ \\t]*==[ \\t]*0(?:\\.0+)?L?|0(?:\\.0+)?L?[ \\t]*==[ \\t]*(?:coop\\$)?voucher|![ \\t]*(?:coop\\$)?voucher)[ \\t\\n]*,[ \\t\\n]*no[ \\t\\n]*=[ \\t\\n]*(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:ps|[(][ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*ps[ \\t\\n]*[)])[ \\t\\n]*,[ \\t\\n]*yes[ \\t\\n]*=[ \\t\\n]*(?:1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])|[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*/[ \\t\\n]*(?:[(][ \\t\\n]*1(?:\\.0+)?[ \\t\\n]*-[ \\t\\n]*ps[ \\t\\n]*[)])[ \\t\\n]*[)]))[ \\t\\n]*[)][ \\t\\n]*[)])(?:[ \\t]*(?:#[^\\n]*)?(?:\\n|$)|[ \\t]*;(?!(?:[^#\\n]*;)?[ \\t]*w[ \\t]*(?:<-|=)(?![=]))[^\\n]*(?:\\n|$))(?:(?!(?:[^#\\n]*;)?[ \\t]*w[ \\t]*(?:<-|=)(?![=]))[^\\n]*(?:\\n|$))*$", "gate":true, "ok":"Nice work. Those two inverse probabilities balance the co-op sample and bring the estimated lift down from $29.13 to $9.32.", "no":"Check both branches of ifelse(). When coop$voucher == 1, use 1 / ps. For the second branch, wrap 1 - ps in parentheses: 1 / (1 - ps)."}
+::hint Use 1 / ps as the first value after the comma, for households that got the voucher.
+::hint For the second value (no voucher), write 1 / (1 - ps) with parentheses around 1 - ps.
 ::solution
 ```r
-# Compute the new member's propensity score, then their inverse-probability weight
-ps_hat_new <- plogis(unname(coef(fit)[1]) + unname(coef(fit)[2]) * new_member_month1_visits)
-weight_new <- 1 / ps_hat_new
-round(c(ps_hat = ps_hat_new, weight = weight_new), 3)
-#>  ps_hat  weight 
-#>   0.224   4.467 
+# Compute IPW weights and the average voucher lift
+set.seed(437)
+n <- 400
+prior_spend <- round(pmin(pmax(rnorm(n, 72, 22), 20), 140), 1)
+trips <- pmin(pmax(round(2 + 0.05 * prior_spend + rnorm(n, 0, 1.5)), 1), 12)
+hh_size <- sample(1:5, n, replace = TRUE, prob = c(0.15, 0.30, 0.25, 0.20, 0.10))
+voucher <- rbinom(n, 1, plogis(-3.8 + 0.032 * prior_spend + 0.22 * trips + 0.22 * hh_size))
+spend_next <- round(14 + 0.85 * prior_spend + 2.8 * trips + 3.2 * hh_size + 9 * voucher + rnorm(n, 0, 12), 2)
+coop <- data.frame(voucher, prior_spend, trips, hh_size, spend_next)
+ps <- fitted(glm(voucher ~ prior_spend + trips + hh_size, family = binomial, data = coop))
+
+# Replace the blanks with treated and control IPW formulas
+w <- ifelse(coop$voucher == 1, 1 / ps, 1 / (1 - ps))
+
+ate_ipw <- weighted.mean(coop$spend_next[coop$voucher == 1], w[coop$voucher == 1]) -
+  weighted.mean(coop$spend_next[coop$voucher == 0], w[coop$voucher == 0])
+round(ate_ipw, 2)
 ```
+
+=== step === concept
+## Measuring Balance on One Common Scale
+
+A weighting estimate is only credible if the pseudo-population actually balanced our baseline traits. You cannot compare raw gaps side by side because `prior_spend` is in dollars, `trips` is in visits, and `hh_size` is in people: a gap of 1 dollar is not the same size as a gap of 1 person.
+
+Look at `prior_spend` first. Before weighting, voucher households spent $78.73 on average and control households spent $61.18, a raw gap of $17.55. Dividing by their unweighted pooled standard deviation of $19.87 (`17.55 / 19.87`) shows the gap is `0.883` standard deviations wide.
+
+A **standardized mean difference (SMD)** applies that same ruler to every trait: `(mean_treated - mean_control) / pooled_sd`. Here `pooled_sd` is the square root of the average of the two groups' unweighted variances (`sqrt((var_treated + var_control) / 2)`), kept fixed before and after weighting so reweighting cannot shrink the yardstick.
+
+- Good balance: `|SMD| < 0.1` (groups sit within one tenth of a standard deviation).
+- Clear imbalance: `|SMD| > 0.2` (groups still differ meaningfully before or after weighting).
+
+=== step === concept
+## Checking All Three Traits in R
+
+Now compute the raw and IPW-weighted SMD across `prior_spend`, `trips`, and `hh_size` in one table. Run the block below to confirm every trait drops well inside the `0.1` target.
+
+```r
+# Compare raw vs weighted SMD across all three confounders
+set.seed(437)
+n <- 400
+prior_spend <- round(pmin(pmax(rnorm(n, 72, 22), 20), 140), 1)
+trips <- pmin(pmax(round(2 + 0.05 * prior_spend + rnorm(n, 0, 1.5)), 1), 12)
+hh_size <- sample(1:5, n, replace = TRUE, prob = c(0.15, 0.30, 0.25, 0.20, 0.10))
+voucher <- rbinom(n, 1, plogis(-3.8 + 0.032 * prior_spend + 0.22 * trips + 0.22 * hh_size))
+spend_next <- round(14 + 0.85 * prior_spend + 2.8 * trips + 3.2 * hh_size + 9 * voucher + rnorm(n, 0, 12), 2)
+coop <- data.frame(voucher, prior_spend, trips, hh_size, spend_next)
+ps <- fitted(glm(voucher ~ prior_spend + trips + hh_size, family = binomial, data = coop))
+w <- ifelse(coop$voucher == 1, 1 / ps, 1 / (1 - ps))
+
+# wt defaults to all 1s (unweighted)
+smd <- function(x, tr, wt = rep(1, length(x))) {
+  s_pool <- sqrt((var(x[tr == 1]) + var(x[tr == 0])) / 2)
+  (weighted.mean(x[tr == 1], wt[tr == 1]) - weighted.mean(x[tr == 0], wt[tr == 0])) / s_pool
+}
+v <- c("prior_spend", "trips", "hh_size")
+# sapply() runs smd() on each column name in v
+# coop[[k]] extracts column k by name
+round(data.frame(raw_smd = sapply(v, function(k) smd(coop[[k]], coop$voucher)),
+                 ipw_smd = sapply(v, function(k) smd(coop[[k]], coop$voucher, w))), 3)
+#>             raw_smd ipw_smd
+#> prior_spend   0.883   0.051
+#> trips         0.699   0.065
+#> hh_size       0.426  -0.046
+```
+
+Before weighting, every confounder sat far past `0.2` (`0.883`, `0.699`, and `0.426`). After IPW, all three sit well inside the `0.1` balance target: `prior_spend` falls to `0.051`, `trips` to `0.065`, and `hh_size` to `-0.046` (the negative sign means slightly smaller weighted household size in the treated group).
+
+=== step === quiz
+## Match the Balance Diagnostic
+
+Match each IPW diagnostic term or value to what it tells you.
+
+::match {"gate":true, "prompt":"Pair each balance check term on the left with its meaning on the right.", "pairs":[["|SMD| = 0.05","Well balanced under the 0.1 target"],["|SMD| = 0.88","Large baseline gap between groups"],["Unweighted pooled SD","Keeps the SMD yardstick fixed before and after weighting"]], "ok":"All three matched. Dividing by the fixed unweighted pooled SD puts dollars, trips, and people on one fair scale, where values under 0.1 signal good balance.", "no":"Remember the 0.1 threshold for good balance and why the denominator stays fixed at the unweighted pooled SD."}
+::hint Compare each absolute SMD value against the 0.1 target.
+::hint Reweighting should change the numerator gap, not the ruler you divide by.
+
+=== step === tryit
+## Practice: Weighted SMD for Prior Spend
+
+Fill in the two `____` blanks to compute `m0_w` with `weighted.mean()` and `smd_w` with the SMD formula, then run the block to verify `abs(smd_w) < 0.1` returns `1.000` (`TRUE`; `c()` converts logical `TRUE` to `1.000` when mixed with numbers).
+
+```r
+# Compute the weighted SMD for prior_spend
+set.seed(437)
+n <- 400
+prior_spend <- round(pmin(pmax(rnorm(n, 72, 22), 20), 140), 1)
+trips <- pmin(pmax(round(2 + 0.05 * prior_spend + rnorm(n, 0, 1.5)), 1), 12)
+hh_size <- sample(1:5, n, replace = TRUE, prob = c(0.15, 0.30, 0.25, 0.20, 0.10))
+voucher <- rbinom(n, 1, plogis(-3.8 + 0.032 * prior_spend + 0.22 * trips + 0.22 * hh_size))
+spend_next <- round(14 + 0.85 * prior_spend + 2.8 * trips + 3.2 * hh_size + 9 * voucher + rnorm(n, 0, 12), 2)
+coop <- data.frame(voucher, prior_spend, trips, hh_size, spend_next)
+ps <- fitted(glm(voucher ~ prior_spend + trips + hh_size, family = binomial, data = coop))
+w <- ifelse(coop$voucher == 1, 1 / ps, 1 / (1 - ps))
+
+t_idx <- coop$voucher == 1
+sd_pool <- sqrt((var(coop$prior_spend[t_idx]) + var(coop$prior_spend[!t_idx])) / 2)
+m1_w <- weighted.mean(coop$prior_spend[t_idx], w[t_idx])
+
+# Replace the blanks to compute the control mean and weighted SMD
+m0_w <- ____
+smd_w <- ____
+c(smd = round(smd_w, 3), balanced = abs(smd_w) < 0.1)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?:(?!(?:[^#\\n]*;)?[ \\t]*(?:m0_w|smd_w)[ \\t]*(?:<-|=)(?![=]))[^\\n]*\\n)*(?:(?!(?:[^#\\n]*;)?[ \\t]*smd_w[ \\t]*(?:<-|=)(?![=]))[^#\\n]*;)?[ \\t]*m0_w[ \\t]*(?:<-|=)[ \\t]*(?:(?:stats::)?weighted\\.mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?(?:coop\\$)?prior_spend[ \\t]*\\x5B[ \\t]*(?:![ \\t]*t_idx|t_idx[ \\t]*==[ \\t]*FALSE|FALSE[ \\t]*==[ \\t]*t_idx|(?:coop\\$)?voucher[ \\t]*==[ \\t]*0L?|0L?[ \\t]*==[ \\t]*(?:coop\\$)?voucher)[ \\t]*\\x5D[ \\t]*,[ \\t]*(?:w[ \\t]*=[ \\t]*)?w[ \\t]*\\x5B[ \\t]*(?:![ \\t]*t_idx|t_idx[ \\t]*==[ \\t]*FALSE|FALSE[ \\t]*==[ \\t]*t_idx|(?:coop\\$)?voucher[ \\t]*==[ \\t]*0L?|0L?[ \\t]*==[ \\t]*(?:coop\\$)?voucher)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*TRUE)?[ \\t]*[)]|[(][ \\t]*(?:stats::)?weighted\\.mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?(?:coop\\$)?prior_spend[ \\t]*\\x5B[ \\t]*(?:![ \\t]*t_idx|t_idx[ \\t]*==[ \\t]*FALSE|FALSE[ \\t]*==[ \\t]*t_idx|(?:coop\\$)?voucher[ \\t]*==[ \\t]*0L?|0L?[ \\t]*==[ \\t]*(?:coop\\$)?voucher)[ \\t]*\\x5D[ \\t]*,[ \\t]*(?:w[ \\t]*=[ \\t]*)?w[ \\t]*\\x5B[ \\t]*(?:![ \\t]*t_idx|t_idx[ \\t]*==[ \\t]*FALSE|FALSE[ \\t]*==[ \\t]*t_idx|(?:coop\\$)?voucher[ \\t]*==[ \\t]*0L?|0L?[ \\t]*==[ \\t]*(?:coop\\$)?voucher)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*TRUE)?[ \\t]*[)][ \\t]*[)])(?:[ \\t]*;(?:(?!(?:[^#\\n]*;)?[ \\t]*m0_w[ \\t]*(?:<-|=)(?![=]))[^#\\n]*;)?[ \\t]*smd_w[ \\t]*(?:<-|=)[ \\t]*(?:(?:[(][ \\t]*m1_w[ \\t]*-[ \\t]*m0_w[ \\t]*[)][ \\t]*/[ \\t]*sd_pool|abs[ \\t]*[(][ \\t]*m1_w[ \\t]*-[ \\t]*m0_w[ \\t]*[)][ \\t]*/[ \\t]*sd_pool|abs[ \\t]*[(][ \\t]*[(][ \\t]*m1_w[ \\t]*-[ \\t]*m0_w[ \\t]*[)][ \\t]*/[ \\t]*sd_pool[ \\t]*[)])|[(][ \\t]*(?:[(][ \\t]*m1_w[ \\t]*-[ \\t]*m0_w[ \\t]*[)][ \\t]*/[ \\t]*sd_pool|abs[ \\t]*[(][ \\t]*m1_w[ \\t]*-[ \\t]*m0_w[ \\t]*[)][ \\t]*/[ \\t]*sd_pool|abs[ \\t]*[(][ \\t]*[(][ \\t]*m1_w[ \\t]*-[ \\t]*m0_w[ \\t]*[)][ \\t]*/[ \\t]*sd_pool[ \\t]*[)])[ \\t]*[)])(?:[ \\t]*(?:#[^\\n]*)?(?:\\n|$)|[ \\t]*;(?!(?:[^#\\n]*;)?[ \\t]*(?:m0_w|smd_w)[ \\t]*(?:<-|=)(?![=]))[^\\n]*(?:\\n|$))(?:(?!(?:[^#\\n]*;)?[ \\t]*(?:m0_w|smd_w)[ \\t]*(?:<-|=)(?![=]))[^\\n]*(?:\\n|$))*|(?:[ \\t]*(?:#[^\\n]*)?(?:\\n|$)|[ \\t]*;(?!(?:[^#\\n]*;)?[ \\t]*(?:m0_w|smd_w)[ \\t]*(?:<-|=)(?![=]))[^\\n]*(?:\\n|$))(?:(?!(?:[^#\\n]*;)?[ \\t]*(?:m0_w|smd_w)[ \\t]*(?:<-|=)(?![=]))[^\\n]*\\n)*(?:(?!(?:[^#\\n]*;)?[ \\t]*m0_w[ \\t]*(?:<-|=)(?![=]))[^#\\n]*;)?[ \\t]*smd_w[ \\t]*(?:<-|=)[ \\t]*(?:(?:[(][ \\t]*m1_w[ \\t]*-[ \\t]*m0_w[ \\t]*[)][ \\t]*/[ \\t]*sd_pool|abs[ \\t]*[(][ \\t]*m1_w[ \\t]*-[ \\t]*m0_w[ \\t]*[)][ \\t]*/[ \\t]*sd_pool|abs[ \\t]*[(][ \\t]*[(][ \\t]*m1_w[ \\t]*-[ \\t]*m0_w[ \\t]*[)][ \\t]*/[ \\t]*sd_pool[ \\t]*[)])|[(][ \\t]*(?:[(][ \\t]*m1_w[ \\t]*-[ \\t]*m0_w[ \\t]*[)][ \\t]*/[ \\t]*sd_pool|abs[ \\t]*[(][ \\t]*m1_w[ \\t]*-[ \\t]*m0_w[ \\t]*[)][ \\t]*/[ \\t]*sd_pool|abs[ \\t]*[(][ \\t]*[(][ \\t]*m1_w[ \\t]*-[ \\t]*m0_w[ \\t]*[)][ \\t]*/[ \\t]*sd_pool[ \\t]*[)])[ \\t]*[)])(?:[ \\t]*(?:#[^\\n]*)?(?:\\n|$)|[ \\t]*;(?!(?:[^#\\n]*;)?[ \\t]*(?:m0_w|smd_w)[ \\t]*(?:<-|=)(?![=]))[^\\n]*(?:\\n|$))(?:(?!(?:[^#\\n]*;)?[ \\t]*(?:m0_w|smd_w)[ \\t]*(?:<-|=)(?![=]))[^\\n]*(?:\\n|$))*)$", "gate":true, "ok":"Spot on. The weighted control mean is $69.21 versus $70.23 for treated shoppers, giving SMD = 0.051, well under the 0.1 balance threshold.", "no":"Mirror the m1_w line using !t_idx for control shoppers in m0_w, then compute (m1_w - m0_w) / sd_pool with parentheses around the numerator."}
+::hint For m0_w, swap t_idx for !t_idx in both arguments to weighted.mean().
+::hint For smd_w, subtract m0_w from m1_w inside parentheses, then divide by sd_pool.
+::solution
+```r
+# Compute the weighted SMD for prior_spend
+set.seed(437)
+n <- 400
+prior_spend <- round(pmin(pmax(rnorm(n, 72, 22), 20), 140), 1)
+trips <- pmin(pmax(round(2 + 0.05 * prior_spend + rnorm(n, 0, 1.5)), 1), 12)
+hh_size <- sample(1:5, n, replace = TRUE, prob = c(0.15, 0.30, 0.25, 0.20, 0.10))
+voucher <- rbinom(n, 1, plogis(-3.8 + 0.032 * prior_spend + 0.22 * trips + 0.22 * hh_size))
+spend_next <- round(14 + 0.85 * prior_spend + 2.8 * trips + 3.2 * hh_size + 9 * voucher + rnorm(n, 0, 12), 2)
+coop <- data.frame(voucher, prior_spend, trips, hh_size, spend_next)
+ps <- fitted(glm(voucher ~ prior_spend + trips + hh_size, family = binomial, data = coop))
+w <- ifelse(coop$voucher == 1, 1 / ps, 1 / (1 - ps))
+
+t_idx <- coop$voucher == 1
+sd_pool <- sqrt((var(coop$prior_spend[t_idx]) + var(coop$prior_spend[!t_idx])) / 2)
+m1_w <- weighted.mean(coop$prior_spend[t_idx], w[t_idx])
+
+# Replace the blanks to compute the control mean and weighted SMD
+m0_w <- weighted.mean(coop$prior_spend[!t_idx], w[!t_idx])
+smd_w <- (m1_w - m0_w) / sd_pool
+c(smd = round(smd_w, 3), balanced = abs(smd_w) < 0.1)
+```
+
+=== step === concept
+## Did Everyone Have a Chance at Both Arms?
+
+Low SMDs alone do not guarantee a trustworthy estimate. Suppose no control shoppers exist near `p = 0.95`: then nobody in the data represents what high-spend shoppers would have spent without the voucher, so reweighting cannot invent a missing comparison group.
+
+That requirement is called **overlap** (often called **positivity**): every kind of shopper needs a non-zero chance of both getting and skipping the voucher (`0 < p < 1`). Compare Harborview Co-op's real score distribution on the left against a broken positivity violation on the right:
+
+<img src="www/lesson-diagrams/Propensity-Scores-and-Inverse-Probability-Weights/overlap-positivity.svg" alt="Mirrored propensity-score histograms comparing Harborview Co-op overlap against a positivity violation with missing controls" class="lesson-diagram">
+
+Harborview Co-op has both arms in every 0.1 bin across the range, which is why IPW works here. Still, notice the thin right tail: between `0.9` and `1.0`, there are 18 treated households and just **1 control household**.
+
+=== step === concept
+## Watch One Shopper Dominate the Weights
+
+When one arm gets thin in a tail, the lone shopper there gets a huge inverse weight. Below, we inspect the four heaviest weights and test how much the estimated voucher lift moves when we remove the single heaviest row (`-231` drops row 231).
+
+```r
+# Inspect top weights and single-row sensitivity
+set.seed(437)
+n <- 400
+prior_spend <- round(pmin(pmax(rnorm(n, 72, 22), 20), 140), 1)
+trips <- pmin(pmax(round(2 + 0.05 * prior_spend + rnorm(n, 0, 1.5)), 1), 12)
+hh_size <- sample(1:5, n, replace = TRUE, prob = c(0.15, 0.30, 0.25, 0.20, 0.10))
+voucher <- rbinom(n, 1, plogis(-3.8 + 0.032 * prior_spend + 0.22 * trips + 0.22 * hh_size))
+spend_next <- round(14 + 0.85 * prior_spend + 2.8 * trips + 3.2 * hh_size + 9 * voucher + rnorm(n, 0, 12), 2)
+coop <- data.frame(voucher, prior_spend, trips, hh_size, spend_next)
+ps <- fitted(glm(voucher ~ prior_spend + trips + hh_size, family = binomial, data = coop))
+w <- ifelse(coop$voucher == 1, 1 / ps, 1 / (1 - ps))
+
+top_i <- order(w, decreasing = TRUE)[1:4]
+round(cbind(coop[top_i, 1:4], ps = ps[top_i], w = w[top_i]), 3)
+#>     voucher prior_spend trips hh_size    ps      w
+#> 231       0       109.5     7       5 0.944 17.961
+#> 111       1        44.1     2       1 0.099 10.067
+#> 104       0        99.9     7       4 0.887  8.861
+#> 45        0        91.6     8       4 0.875  8.014
+tr <- coop$voucher == 1
+ate_full <- weighted.mean(coop$spend_next[tr], w[tr]) - weighted.mean(coop$spend_next[!tr], w[!tr])
+# -231 drops row 231 from coop, w, and logical index tr
+no231 <- coop[-231, ]
+w_no231 <- w[-231]
+ate_no231 <- weighted.mean(no231$spend_next[tr[-231]], w_no231[tr[-231]]) - weighted.mean(no231$spend_next[!tr[-231]], w_no231[!tr[-231]])
+round(c(share_pct = 100 * w[231] / sum(w[!tr]), ate_no231 = ate_no231, swing = ate_no231 - ate_full), 2)
+#> share_pct ate_no231     swing 
+#>      4.55     11.36      2.05 
+```
+
+Row 231 is a single big-spending household (`$109.50`, 7 trips, 5 people, `ps = 0.944`) that did not receive a voucher. Its weight of `17.96` makes up **4.55%** of the entire control pseudo-population. Dropping row 231 alone shifts the voucher lift from $9.32 to $11.36, about a **$2.05 swing** (before rounding; $2.04 from the rounded figures).
+
+=== step === concept
+## Measuring Precision With Effective Sample Size
+
+Uneven weights do not only let one row pull the estimate; they also reduce how many independent shoppers the sample effectively carries. Compare two tiny 4-shopper groups:
+
+- Equal weights `c(1, 1, 1, 1)` give `(1 + 1 + 1 + 1)^2 / (1^2 + 1^2 + 1^2 + 1^2) = 16 / 4 = 4.00` effective shoppers.
+- Uneven weights `c(10, 1, 1, 1)` give `13^2 / 103 = 169 / 103 = 1.64` effective shoppers because one heavy row dominates.
+
+That ratio is the **effective sample size (ESS)** = `sum(w)^2 / sum(w^2)`, which drops sharply with uneven weights because squaring the weights inflates the denominator whenever one row dominates. Run the block below to verify the 4-shopper contrast and measure how much precision Harborview Co-op loses in each arm.
+
+```r
+# Compute ESS on a 4-shopper contrast and on Harborview Co-op weights
+set.seed(437)
+n <- 400
+prior_spend <- round(pmin(pmax(rnorm(n, 72, 22), 20), 140), 1)
+trips <- pmin(pmax(round(2 + 0.05 * prior_spend + rnorm(n, 0, 1.5)), 1), 12)
+hh_size <- sample(1:5, n, replace = TRUE, prob = c(0.15, 0.30, 0.25, 0.20, 0.10))
+voucher <- rbinom(n, 1, plogis(-3.8 + 0.032 * prior_spend + 0.22 * trips + 0.22 * hh_size))
+spend_next <- round(14 + 0.85 * prior_spend + 2.8 * trips + 3.2 * hh_size + 9 * voucher + rnorm(n, 0, 12), 2)
+coop <- data.frame(voucher, prior_spend, trips, hh_size, spend_next)
+ps <- fitted(glm(voucher ~ prior_spend + trips + hh_size, family = binomial, data = coop))
+w <- ifelse(coop$voucher == 1, 1 / ps, 1 / (1 - ps))
+
+ess <- function(wt) sum(wt)^2 / sum(wt^2)
+round(c(equal_4 = ess(c(1, 1, 1, 1)), skewed_4 = ess(c(10, 1, 1, 1))), 2)
+#>  equal_4 skewed_4 
+#>     4.00     1.64 
+round(c(ess_t = ess(w[coop$voucher == 1]), ess_c = ess(w[coop$voucher == 0])), 1)
+#> ess_t ess_c 
+#> 158.1 119.4 
+```
+
+After weighting, Harborview Co-op's 212 treated households behave like 158.1 equal-weight shoppers, and the 188 control households behave like just 119.4.
+
+=== step === quiz
+## Estimate the Extreme Weight
+
+Suppose marketing almost never mails vouchers to shoppers with low prior spend, leaving one treated shopper with a propensity score of `p = 0.04`. Slide to estimate her IPW weight (`1 / p`).
+
+::slider-guess {"gate":true, "min":5, "max":50, "step":1, "start":15, "answer":25, "tol":1, "label":"IPW weight for a treated shopper with p = 0.04", "unit":" copies", "ok":"Right: 1 / 0.04 = 25 copies. A single rare shopper carrying weight 25 can dominate a small dataset and swing the entire estimate.", "no":"Divide 1 by 0.04. That tells you how many shoppers have p = 0.04 for every one who actually gets treated."}
+::hint A probability of 0.04 means 4 out of 100, or 1 out of 25.
+::hint Compute 1 / 0.04 by thinking how many 0.04 steps fit inside 1.
+
+=== step === widget
+## Explore Harborview Co-op Weights by Score Bin
+
+Switch between `bar` and `line` below to inspect Harborview Co-op's **largest IPW weight** inside five propensity-score bins (`0.0-0.2` through `0.8-1.0`). Notice how weights stay modest near `0.5` and climb sharply at both tails where one arm grows scarce.
+
+::widget chart-plotter {"data":[{"x":"0.0-0.2","y":10.07},{"x":"0.2-0.4","y":4.96},{"x":"0.4-0.6","y":2.49},{"x":"0.6-0.8","y":5.00},{"x":"0.8-1.0","y":17.96}], "geoms":["bar","line"], "x":"ps_bin", "y":"max_weight", "code":{"bar":"ggplot(df, aes(factor(ps_bin, levels = ps_bin), max_weight)) +\n  geom_col() +\n  labs(x = \"Propensity score bin\", y = \"Maximum IPW weight\")", "line":"ggplot(df, aes(factor(ps_bin, levels = ps_bin), max_weight, group = 1)) +\n  geom_line() +\n  geom_point() +\n  labs(x = \"Propensity score bin\", y = \"Maximum IPW weight\")"}}
+
+Toggle to `line` to see the U-shape clearly: `10.07` on the left tail (row 111, treated, p = 0.099), down to `2.49` near the middle, then spiking to `17.96` on the right tail (row 231, control, p = 0.944). Press Run to render the live chart with R.
+
+=== step === quiz
+## Fill in the Positivity Rule
+
+Complete the rule connecting propensity scores, weights, and effective sample size.
+
+::fill-blank {"gate":true, "prompt":"Weights stay small near a propensity score of ___ and grow huge near ___ or 1, shrinking the effective sample size and letting one ___ shopper swing the estimate.", "blanks":["0.5","0","extreme"], "bank":["0.5","0","extreme","0.1","2","average"], "ok":"Exactly right. At 0.5, both 1 / 0.5 and 1 / (1 - 0.5) equal 2. As scores approach 0 or 1, one arm runs out of units and extreme weights destabilize the estimate.", "no":"Think about where p and 1 - p are balanced (smallest weights) versus where one of them shrinks toward nothing."}
+::hint When treated and control chances are equal, the propensity score sits halfway between 0 and 1.
+::hint Division explodes whenever the denominator approaches zero, which happens when p nears 0 or 1.
+
+=== step === concept
+## Should Harborview Co-op Roll Out the Voucher?
+
+Pull every check together into one decision table for the Harborview Co-op board:
+
+| Estimate | Estimated lift | Largest abs. SMD | What it tells us |
+| --- | --- | --- | --- |
+| Naive comparison | `$29.13` | `0.883` | Misleading; mixes voucher with baseline spend |
+| Full IPW (all 400 rows) | `$9.32` | `0.065` | Balanced across measured traits; ESS drops from 212 to 158.1 (treated) and 188 to 119.4 (control) |
+| IPW dropping row 231 | `$11.36` | not recomputed | Sensitivity check; shows one heavy tail row shifts lift by `$2.05` (before rounding) |
+
+Even accounting for the `$2.05` sensitivity swing from row 231, the voucher's estimated lift (`$9.32` to `$11.36`) sits well below its `$15` face value. The board should **not** roll out the `$15` voucher blindly to all 400 households based on the `$29.13` raw headline.
+
+=== step === quiz
+## Order the Full IPW Workflow
+
+Arrange the four steps of an IPW analysis in the order you should run them.
+
+::reorder {"gate":true, "prompt":"Drag each step into the right order, from start to finish.", "ok":"Clean workflow. You fit the propensity score model first, check overlap, build weights and check balance/extreme weights, and only then estimate the outcome difference.", "no":"Check the dependency order: you need propensity scores before weights, and you should verify overlap and balance before trusting the weighted outcome gap."}
+- Fit `glm(..., family = binomial)` predicting treatment from pre-treatment confounders.
+- Extract propensity scores with `fitted()` and inspect overlap across both arms.
+- Compute `1 / p` and `1 / (1 - p)` weights, then check weighted SMDs, top weights, and ESS.
+- Estimate the weighted outcome difference (ATE) with `weighted.mean()` or weighted `lm()`.
+::hint You cannot build inverse weights before you have the probability p for each household.
+::hint Treat the outcome calculation as the last step, after diagnostics check whether the weights are trustworthy.
+
+=== step === concept
+## The Assumption No Balance Table Can Check
+
+Passing every SMD and overlap diagnostic is reassuring, yet one crucial assumption stays hidden from any diagnostic table. IPW only balances the confounders we **measured and included** in the logistic regression.
+
+| Confounder type | Example at Harborview Co-op | Fixed by IPW? |
+| --- | --- | --- |
+| Measured | `prior_spend`, `trips`, `hh_size` | Yes, once balanced (abs. SMD under 0.1) |
+| Unmeasured | Hidden email alert sent only to health-focused members | No, still biases the estimate |
+
+Always state which confounders sit inside your propensity model, and remind decision-makers that an unmeasured driver can still tilt the estimate even when every visible balance check passes.
+
+=== step === quiz
+## Check: What IPW Cannot Fix
+
+Suppose Harborview Co-op learns that a hidden loyalty-app alert (not stored in our dataset) pushed health-focused shoppers both to receive the voucher and to buy extra produce. All three measured `|SMD|` values remain below `0.1`. What happens to our IPW estimate?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Correct. Weighting only balances the confounders included in the propensity model. An unmeasured confounder stays imbalanced and can still bias the voucher lift even when measured SMDs look spotless.", "no":"Remember what enters glm(voucher ~ prior_spend + trips + hh_size). Variables outside the dataset are never adjusted by the weights."}
+- It stays unbiased because the propensity score automatically captures hidden traits.
+- It can still be biased because IPW only balances the measured confounders inside the model.
+- Increasing the largest weights near `0` and `1` corrects for the missing variable.
+- Calling `weighted.mean()` adjusts for unmeasured traits in the outcome step.
+::hint Did the hidden loyalty-app alert appear anywhere in the glm() formula?
+::hint Balance tables can only inspect columns that actually exist in the data frame.
 
 === step === concept
 ## References
+
 ::prose-only the sources are text, not a visual
 
-- [The central role of the propensity score in observational studies for causal effects](https://doi.org/10.1093/biomet/70.1.41) - Rosenbaum, P.R., Rubin, D.B. (1983), Biometrika, 70(1), 41-55. The paper that introduced the propensity score and its balancing property.
-- [Marginal structural models and causal inference in epidemiology](https://doi.org/10.1097/00001648-200009000-00011) - Robins, J.M., Hernan, M.A., Brumback, B. (2000), Epidemiology, 11(5), 550-560. The paper behind the inverse probability weighting used in this lesson.
-- [An introduction to propensity score methods for reducing the effects of confounding in observational studies](https://doi.org/10.1080/00273171.2011.568786) - Austin, P.C. (2011), Multivariate Behavioral Research, 46(3), 399-424. A practical guide to fitting, weighting and checking balance with the standardized mean difference.
-- [Causal Inference: What If](https://www.hsph.harvard.edu/miguel-hernan/causal-inference-book/) - Hernan, M.A., Robins, J.M. (2020), Chapman and Hall/CRC. A free, rigorous text covering propensity scores and weighting in full.
+- Rosenbaum, P. R., and Rubin, D. B. (1983). [The central role of the propensity score in observational studies for causal effects](https://doi.org/10.1093/biomet/70.1.41). *Biometrika*, 70(1), 41-55.
+- Austin, P. C. (2011). [An Introduction to Propensity Score Methods for Reducing the Effects of Confounding in Observational Studies](https://pmc.ncbi.nlm.nih.gov/articles/PMC3144483/). *Multivariate Behavioral Research*, 46(3), 399-424.
+- Hernan, M. A., and Robins, J. M. (2020). [Causal Inference: What If](https://miguelhernan.org/whatifbook). Chapman and Hall/CRC.
+- R Core Team. [Fitting Generalized Linear Models: stats::glm](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html). R Documentation.
 
 === step === complete
-## What you can now ask of any weighted or matched estimate
+## Lesson Complete
 
-Here is Meridian's honest answer. The trainer session raises month-4 visits by about 3, not the naive 3.65, once the comparison is reweighted so that month1_visits no longer differs between the offered and not-offered members.
+You collapsed three pre-treatment confounders into one propensity score with `glm(..., family = binomial)` and built inverse probability weights (`1 / p` for treated, `1 / (1 - p)` for control). On Harborview Co-op's 400 households, those weights pulled the estimated voucher lift down from a confounded $29.13 to $9.32.
 
-But a weighted estimate is only as trustworthy as two checks you ran along the way. Did the covariate balance actually improve, the way the standardized mean difference showed it did here, dropping from 0.97 to 0.01? And is any single member's weight, like member 288's 12.58, large enough to be quietly running the result by itself?
-
-Ask both questions of any weighted or matched estimate you come across, including your own, before you trust the number it hands back.
-
-Next: matching, which answers the same confounding problem by throwing away the units that cannot be matched, instead of reweighting all of them.
+You also checked whether the weights deserved trust by verifying covariate balance (`|SMD| < 0.1`), checking overlap across score bins, inspecting extreme weights and effective sample size, and recognizing the unmeasured confounding limit. Next, you can compare reweighting against methods that match similar shoppers directly and discard unmatched tails.
