@@ -77,10 +77,22 @@ const REFUND_LINE =
 const TRACKS: Record<string, { name: string; path: string }> = {
   ds: { name: "Data Scientist", path: "/roadmap/v2/data-scientist.html" },
   ts: { name: "Forecaster", path: "/roadmap/v2/forecaster.html" },
-  researcher: { name: "Researcher", path: "/roadmap/v2/researcher.html" },
+  /* "Applied Statistician" since 2026-12-23, to match the pricing chip a
+     buyer actually clicked. The KEY stays `researcher`: it is written into
+     KV tracks:<uid> for every single-track buyer of this track, and
+     renaming it would revoke their access. Only the label moved. The
+     roadmap page keeps its own filename for the same reason. */
+  researcher: { name: "Applied Statistician", path: "/roadmap/v2/researcher.html" },
   developer: { name: "R Developer", path: "/roadmap/v2/r-developer.html" },
   analyst: { name: "Data Analyst", path: "/roadmap/v2/data-analyst.html" },
   foundations: { name: "New to R", path: "/roadmap/v2/new-to-r.html" },
+  /* Added 2026-12-23, with the pricing chip that made this track
+     buyable. Its absence was not an error anyone would have seen until
+     the first sale: describePlan falls through to the generic branch
+     when the key is missing, so the receipt would have read "your
+     r-statistics.co plan" instead of naming the track, and sent the
+     buyer to the dashboard rather than the roadmap they just paid for. */
+  "product-ds": { name: "Product Data Scientist", path: "/roadmap/v2/product-data-scientist.html" },
 };
 
 // Currencies with no minor unit. Paddle amounts are always in the lowest
