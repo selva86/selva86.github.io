@@ -29,6 +29,12 @@ import { meterMonth, METER_LIMIT } from "./meter";
 import { sendMail, emailLive } from "./email";
 import { renderEmail, senderFor, type TemplateData, type EmailCategory } from "./email-templates";
 import { seqSendable, seqUrl, renderSeqEmail, getSeqCopy, getSeqPlan, SEQ_ITEMS } from "./nurture";
+import { SENDS, LAST_SEND, sendDue, taperDue, nextSendFrom, dailyKeyFor, minutesLineFor } from "./dailycadence";
+import { renderDailyEmail, getDailyCopy, dailyUrl, taperPick, titleFromSlug } from "./dailyemails";
+import { DAILY_WINDOW_SEC, DAILY_COUPON_HOURS, mintDailyCoupon } from "./dailyflagship";
+import { COMPLETE_RATIO } from "./dailycadence";
+import { createPaddleDiscount } from "./cartrecovery";
+import exerciseManifestJson from "../_data/exercise-manifest.json";
 import { SITE_KEY } from "./site-key";
 
 export interface BrainEnv {
@@ -54,6 +60,18 @@ const TRACK_NAMES: Record<string, string> = {
   developer: "R Developer", mleng: "ML Engineer",
 };
 const PRO_LESSON_TRACK = proLessonsJson as Record<string, string>;
+// Gated checks per lesson hub. The SAME source badges-mini.ts counts against,
+// so "finished" means one thing on a badge, on a certificate and on a daily
+// window. CI regenerates it from the lesson fragments on every push.
+const EX_HUBS = (exerciseManifestJson as { hubs?: Record<string, Record<string, unknown>> }).hubs ?? {};
+// Track key to roadmap page. Hardcoded because the roadmap filenames are not
+// derivable from the track key and there are only seven of them; a wrong link
+// here is a 404 in an email, so it is listed rather than guessed.
+const ROADMAP_PAGE: Record<string, string> = {
+  foundations: "new-to-r", analyst: "data-analyst", ds: "data-scientist",
+  ts: "forecaster", researcher: "applied-statistician", developer: "r-developer",
+  productds: "product-data-scientist",
+};
 
 /* The wall email answers "what is behind it" with the track's own figures
    instead of adjectives, so both halves of that answer are derived here from
@@ -118,6 +136,47 @@ export interface BrainResult {
 }
 
 const DAILY_HOUR_UTC = 13;
+
+/* ---- global conversion guardrails (playbook Sections 2 and 5) -------------
+ *
+ * Three rules sit above every individual trigger, because a trigger that is
+ * correct on its own can still be wrong in company. They are enforced once, in
+ * arbitration, rather than re-stated inside each block, so a new trigger
+ * inherits them by existing rather than by remembering to.
+ *
+ *  1. At most ONE conversion email per reader every 5 days. Two exemptions,
+ *     both deliberate: daily-mid-rescue carries no pitch at all and exists to
+ *     save a half-finished lesson before its clock runs out, and cart recovery
+ *     is a transaction the reader themselves started.
+ *  2. The moment a reader becomes Pro, every conversion trigger stops. One
+ *     exemption: track-expansion, which is the single case where a PAYING
+ *     member hit something their plan genuinely does not cover.
+ *  3. Silence ends the series rather than feeding an inbox nobody opens.
+ */
+const CONVERSION_COOLDOWN_DAYS = 5;
+
+// Conversion mail, for the purposes of rule 1. Everything else (welcomes,
+// receipts, the lesson sends themselves) is outside it.
+const CONVERSION_KEYS = new Set([
+  "daily-momentum", "daily-reopen", "daily-founder-offer", "daily-expense-kit",
+  "daily-track-match", "daily-objection-check", "pricing-browse", "track-expansion",
+  "free-track-grad", "wall", "cap", "pass-23", "pass-27", "pass-30", "pass-31",
+  "alert-offer", "alert-reminder", "alert-last30", "alert-closed", "alert-unsure",
+  "alert-confirm",
+]);
+// Inside the cooldown but outside the 5-day limit: pure helper, and a checkout
+// the reader started themselves.
+const COOLDOWN_EXEMPT = new Set([
+  "daily-mid-rescue", "cart-recovery-1", "cart-recovery-2", "cart-recovery-3",
+]);
+// The one conversion email a paying member may still receive.
+const PRO_ALLOWED = new Set(["track-expansion"]);
+
+/** Is this reader Pro right now? -1 means Lifetime. */
+function isPro(u: { pro_until: number | null }, now: number): boolean {
+  const p = u.pro_until ?? 0;
+  return p === -1 || p > now;
+}
 const MAX_SENDS_PER_RUN = 200;
 const DEFAULT_ALLOWLIST = "selva@r-statistics.co,selva86@gmail.com";
 const SITE = "https://r-statistics.co";
@@ -202,6 +261,10 @@ export async function runBrain(
     flip: (await env.KV.get("flag:flip-broadcast")) === "on",
     closedShelf: (await env.KV.get("flag:closed-shelf")) === "on",
     activate: (await env.KV.get("flag:activate-email")) === "on",
+    // The whole flagship daily funnel, cadence and all ten conversion
+    // triggers, behind ONE switch. Off means nothing below changes what any
+    // current subscriber receives.
+    dailyFunnel: (await env.KV.get("flag:daily-funnel")) === "on",
   };
 
   const candidates: Candidate[] = [];
@@ -418,7 +481,13 @@ export async function runBrain(
      never opened anything that they had "missed" a great deal, which is both
      untrue in spirit and the fastest way to get marked as spam. Once per
      person, ever. ---------------------------------------------------------- */
-  if (flags.closedShelf && dailyRun) {
+  // closed-shelf is RETIRED (playbook Section 5C.5), replaced by daily-reopen,
+  // which says the same thing without the guilt framing and counts the windows
+  // that actually closed. The block stays behind its own flag so an operator
+  // can still run the old copy for a cohort mid-flight, but flag:daily-funnel
+  // now switches it OFF: running both would mail two versions of one idea to
+  // the same reader, five days apart, and the cooldown cannot tell them apart.
+  if (flags.closedShelf && !flags.dailyFunnel && dailyRun) {
     const CLOSED_MIN = 9;
     const ENGAGED_MIN = 2;
     const WINDOW_SEC = 72 * 3600;
@@ -570,6 +639,445 @@ export async function runBrain(
     }
   }
 
+
+
+  /* ---- the daily funnel's shared facts -------------------------------------
+   *
+   * Ten triggers below all want the same two things: how much of the flagship
+   * series each reader has actually finished, and what they have been clicking
+   * on. Both are fetched ONCE per run, in bulk, rather than per reader. The
+   * brain has died on the Workers subrequest cap before (2026-08-25), and ten
+   * triggers times two thousand readers is exactly how that happens again.
+   */
+  const dailyDone = new Map<string, Set<string>>();      // user -> finished flagship slugs
+  const dailyStarted = new Map<string, Set<string>>();   // user -> flagship slugs touched at all
+  const signalsByUser = new Map<string, Array<{ signal: string; at: number; path: string | null }>>();
+  if (flags.dailyFunnel && dailyRun) {
+    const slugs = SENDS.filter((x) => x.kind === "lesson").map((x) => x.slug);
+    const need = new Map<string, number>();
+    for (const s of slugs) need.set(s, Object.keys(EX_HUBS[s] ?? {}).length);
+    const ph = slugs.map(() => "?").join(",");
+    const att = (await env.DB.prepare(
+      `SELECT user_id, hub_slug, COUNT(DISTINCT exercise_id) AS n
+       FROM exercise_attempts WHERE passed = 1 AND hub_slug IN (${ph})
+       GROUP BY user_id, hub_slug`,
+    ).bind(...slugs).all<{ user_id: string; hub_slug: string; n: number }>()).results ?? [];
+    for (const r of att) {
+      let st = dailyStarted.get(r.user_id);
+      if (!st) { st = new Set(); dailyStarted.set(r.user_id, st); }
+      st.add(r.hub_slug);
+      const want = need.get(r.hub_slug) ?? 0;
+      // complete_ratio is the dial: 1.0 means every gated check. The Wave 1
+      // rebuild took some of these lessons from 3 gated checks to 13, so this
+      // is what decides how reachable "finish it to keep it unlocked" is.
+      if (want > 0 && r.n >= Math.ceil(want * COMPLETE_RATIO)) {
+        let dn = dailyDone.get(r.user_id);
+        if (!dn) { dn = new Set(); dailyDone.set(r.user_id, dn); }
+        dn.add(r.hub_slug);
+      }
+    }
+    const sig = (await env.DB.prepare(
+      `SELECT user_id, signal, at, path FROM intent_signals
+       WHERE user_id IS NOT NULL AND at >= ?1
+         AND signal IN ('pricing_view','checkout_start','pro_wall_hit','paywall_hit','lesson_start','lesson_complete')
+       ORDER BY at DESC LIMIT 20000`,
+    ).bind(now - 60 * 86400).all<{ user_id: string; signal: string; at: number; path: string | null }>()).results ?? [];
+    for (const r of sig) {
+      let a = signalsByUser.get(r.user_id);
+      if (!a) { a = []; signalsByUser.set(r.user_id, a); }
+      a.push({ signal: r.signal, at: r.at, path: r.path });
+    }
+  }
+
+  /** Which track a reader leans toward, from the flagship lessons they have
+   *  finished. Ties go to the first in registry order, which is the series'
+   *  own opening track, so a reader with no clear lean is not told a random
+   *  one is "already building". */
+  function dominantTrack(uid: string, keys: string[], done: Map<string, Set<string>>): string | null {
+    const tally = new Map<string, number>();
+    const finished = done.get(uid) ?? new Set<string>();
+    for (const k of keys) {
+      if (!k.startsWith("dseq:")) continue;
+      const it = SENDS[parseInt(k.slice(5), 10) - 1];
+      if (!it || !it.track) continue;
+      const weight = finished.has(it.slug) ? 3 : 1;   // finishing counts for more than receiving
+      tally.set(it.track, (tally.get(it.track) ?? 0) + weight);
+    }
+    let best: string | null = null, bestN = 0;
+    for (const it of SENDS) {
+      if (!it.track) continue;
+      const n = tally.get(it.track) ?? 0;
+      if (n > bestN) { bestN = n; best = it.track; }
+    }
+    return bestN > 0 ? best : null;
+  }
+
+  /** The reader-facing name of a track, taken from the registry's own labels
+   *  so an email and a roadmap page never call the same track two things. */
+  function trackLabel(track: string | null): string {
+    if (!track) return "your track";
+    for (const it of SENDS) if (it.track === track && it.track_label) return it.track_label;
+    return "your track";
+  }
+
+  /* ---- the ten behavioural conversion triggers (playbook 5 and 5B) ---------
+   *
+   * Each one only QUEUES a candidate. The three global guardrails (5-day
+   * conversion cooldown, Pro suppression, one email a day) are applied once in
+   * arbitration, so nothing here repeats them and a new trigger inherits them.
+   */
+  if (flags.dailyFunnel && dailyRun) {
+    const rows = await env.DB.prepare(
+      `SELECT u.id, u.email, u.display_name, u.created_at, u.pro_until,
+              u.signup_gate, u.signup_slug, u.email_status, u.email_progress,
+              u.email_optin_decided_at, u.nurture_paused_until
+       FROM users u
+       WHERE u.deleted_at IS NULL AND u.email_nurture = 1
+       LIMIT 2000`,
+    ).all<UserRow & { email_optin_decided_at: number | null; nurture_paused_until: number | null }>();
+
+    for (const u of rows.results ?? []) {
+      if (u.nurture_paused_until && u.nurture_paused_until > now) continue;
+      const mine = ledger.get(u.id);
+      const keys = [...(mine?.keys() ?? [])];
+      const dseqKeys = keys.filter((k) => k.startsWith("dseq:"));
+      if (!dseqKeys.length) continue;             // not on the flagship series yet
+
+      const finished = dailyDone.get(u.id) ?? new Set<string>();
+      const started = dailyStarted.get(u.id) ?? new Set<string>();
+      const sigs = signalsByUser.get(u.id) ?? [];
+      const pro = isPro(u, now);
+      const seriesStart = Math.min(...dseqKeys.map((k) => mine?.get(k) ?? now));
+      const day = Math.floor((now - seriesStart) / 86400) + 1;
+      const completedTotal = finished.size;
+      const had = (k: string) => !!mine?.has(k);
+      const sentAt = (k: string) => mine?.get(k) ?? 0;
+
+      // --- 1. daily-mid-rescue (progress, no pitch, max 1 per 14d) ---------
+      // Started a daily lesson, has not finished it, and the 48h clock is
+      // still running. "Started" is a passed-or-attempted check on that hub,
+      // because nothing records a step number; what it really proves is that
+      // they got far enough in to touch a graded check, which is the state the
+      // email describes.
+      if (!pro) {
+        const lastRescue = sentAt("daily-mid-rescue");
+        if (!lastRescue || now - lastRescue > 14 * 86400) {
+          for (const k of dseqKeys) {
+            const n = parseInt(k.slice(5), 10);
+            const it = SENDS[n - 1];
+            if (!it || it.kind !== "lesson" || it.always_open) continue;
+            const age = now - sentAt(k);
+            if (age < 18 * 3600 || age > 24 * 3600) continue;     // the 18 to 24h band
+            if (finished.has(it.slug) || !started.has(it.slug)) continue;
+            const closesAt = sentAt(k) + DAILY_WINDOW_SEC;
+            if (closesAt <= now) continue;                        // window already shut
+            candidates.push({
+              u, key: "daily-mid-rescue", template: "daily-mid-rescue", category: "progress", priority: 5,
+              data: {
+                first_name: u.display_name, lesson_title: it.course_title || titleFromSlug(it.slug),
+                lesson_url: `${SITE}/${it.slug}.html`, course_title: it.course_title || "the course",
+                step_num: 2, mins_left: Math.max(1, Math.round((closesAt - now) / 3600)),
+                closes_line: fmtHour(closesAt),
+              },
+              why: `mid-lesson rescue on ${it.slug}, ${Math.round(age / 3600)}h in, window open`,
+            });
+            break;
+          }
+        }
+      }
+
+      // --- 2. daily-momentum (once ever) ------------------------------------
+      if (!pro && !had("daily-momentum")) {
+        let recent = 0;
+        for (const k of dseqKeys) {
+          const it = SENDS[parseInt(k.slice(5), 10) - 1];
+          if (it && finished.has(it.slug) && now - sentAt(k) <= 7 * 86400) recent++;
+        }
+        // Or halfway through a flagship course, which is the certificate pull.
+        let bestCourse: { title: string; pos: number; total: number; track: string | null } | null = null;
+        const byCourse = new Map<string, { done: number; total: number; title: string; track: string | null }>();
+        for (const it of SENDS) {
+          if (it.kind !== "lesson" || !it.course) continue;
+          const e = byCourse.get(it.course) ?? { done: 0, total: it.course_total ?? 0, title: it.course_title ?? it.course, track: it.track ?? null };
+          if (finished.has(it.slug)) e.done++;
+          byCourse.set(it.course, e);
+        }
+        for (const [, e] of byCourse) {
+          if (e.total > 0 && e.done / e.total >= 0.5 && (!bestCourse || e.done > bestCourse.pos)) {
+            bestCourse = { title: e.title, pos: e.done, total: e.total, track: e.track };
+          }
+        }
+        if (recent >= 3 || bestCourse) {
+          const c = bestCourse ?? { title: "your current course", pos: completedTotal, total: completedTotal, track: dominantTrack(u.id, keys, dailyDone) };
+          candidates.push({
+            u, key: "daily-momentum", template: "daily-momentum", category: "offers", priority: 6,
+            data: {
+              first_name: u.display_name, course_title: c.title, track_name: trackLabel(c.track),
+              done_count: c.pos, total_count: c.total, remaining_count: Math.max(0, c.total - c.pos),
+              offer_url: `${SITE}/pricing.html?src=daily-momentum`,
+            },
+            why: bestCourse ? `${c.pos}/${c.total} of ${c.title}` : `${recent} lessons finished in 7 days`,
+          });
+        }
+      }
+
+      // --- 3. daily-reopen (max 1 per 30d; replaces closed-shelf) -----------
+      if (!pro) {
+        const lastReopen = sentAt("daily-reopen");
+        if ((!lastReopen || now - lastReopen > 30 * 86400) && completedTotal >= 1) {
+          const closed: string[] = [];
+          for (const k of dseqKeys) {
+            const it = SENDS[parseInt(k.slice(5), 10) - 1];
+            if (!it || it.kind !== "lesson" || it.always_open) continue;
+            if (finished.has(it.slug)) continue;
+            if (now - sentAt(k) > DAILY_WINDOW_SEC) closed.push(it.course_title || titleFromSlug(it.slug));
+          }
+          if (closed.length >= 3) {
+            candidates.push({
+              u, key: `daily-reopen:${Math.floor(now / 86400)}`, template: "daily-reopen", category: "offers", priority: 6,
+              data: {
+                first_name: u.display_name, closed_count: closed.length,
+                lesson_list: closed.slice(0, 5).map((t) => `- ${t}`).join("\\n"),
+                offer_url: `${SITE}/pricing.html?src=daily-reopen`,
+              },
+              why: `${closed.length} windows closed, ${completedTotal} finished`,
+            });
+          }
+        }
+      }
+
+      // --- 4. daily-founder-offer (day 10 to 14, >= 2 finished, once ever) --
+      if (!pro && !had("daily-founder-offer") && day >= 10 && day <= 14 && completedTotal >= 2) {
+        const c = env.PADDLE_API_KEY
+          ? await mintDailyCoupon(env, "founder", u.id, createPaddleDiscount, now)
+          : { code: "DAILY23PREVIEW", expires_at: now + DAILY_COUPON_HOURS * 3600 };
+        if (c) {
+          candidates.push({
+            u, key: "daily-founder-offer", template: "daily-founder-offer", category: "offers", priority: 4,
+            data: {
+              first_name: u.display_name, completed_total: completedTotal,
+              track_name: trackLabel(dominantTrack(u.id, keys, dailyDone)),
+              code: c.code, expires_line: fmtHour(c.expires_at),
+              offer_url: `${SITE}/pricing.html?code=${encodeURIComponent(c.code)}&src=daily-founder&exp=${c.expires_at}`,
+            },
+            why: `day ${day}, ${completedTotal} finished, code ${c.code}`,
+          });
+        }
+      }
+
+      // --- 5. daily-expense-kit (day 16 to 18, once ever) -------------------
+      if (!pro && !had("daily-expense-kit") && day >= 16 && day <= 18) {
+        const sawPricing = sigs.some((x) => x.signal === "pricing_view");
+        if (completedTotal >= 2 || sawPricing) {
+          candidates.push({
+            u, key: "daily-expense-kit", template: "daily-expense-kit", category: "offers", priority: 6,
+            data: { first_name: u.display_name, pricing_url: `${SITE}/pricing.html?src=daily-expense` },
+            why: `day ${day}, ${completedTotal} finished${sawPricing ? ", saw pricing" : ""}`,
+          });
+        }
+      }
+
+      // --- 6. daily-track-match (day 21, once ever) -------------------------
+      if (!pro && !had("daily-track-match") && day >= 21 && day <= 23) {
+        const track = dominantTrack(u.id, keys, dailyDone);
+        const opened = sigs.filter((x) => x.signal === "lesson_start" || x.signal === "lesson_complete").length;
+        if (track && (completedTotal >= 2 || opened >= 2)) {
+          const label = trackLabel(track);
+          candidates.push({
+            u, key: "daily-track-match", template: "daily-track-match", category: "offers", priority: 6,
+            data: {
+              first_name: u.display_name, track_name: label,
+              overview_url: `${SITE}/roadmap/v2/${ROADMAP_PAGE[track] ?? "data-analyst"}.html?src=daily-track-match`,
+            },
+            why: `day ${day}, dominant track ${track}`,
+          });
+        }
+      }
+
+      // --- 7. daily-objection-check (day 28, >= 4 finished, ZERO links) -----
+      if (!pro && !had("daily-objection-check") && day >= 28 && day <= 30 && completedTotal >= 4) {
+        candidates.push({
+          u, key: "daily-objection-check", template: "daily-objection-check", category: "offers", priority: 6,
+          data: { first_name: u.display_name, completed_total: completedTotal },
+          why: `day ${day}, ${completedTotal} finished, still free`,
+        });
+      }
+
+      // --- 8. pricing-browse (>= 2 views in 48h, no checkout, max 1 per 30d) -
+      if (!pro) {
+        const last = sentAt("pricing-browse");
+        if (!last || now - last > 30 * 86400) {
+          const views = sigs.filter((x) => x.signal === "pricing_view" && now - x.at <= 48 * 3600)
+                            .sort((a, b) => a.at - b.at);
+          if (views.length >= 2) {
+            const second = views[1].at;
+            const startedCheckout = sigs.some((x) => x.signal === "checkout_start" && x.at >= second);
+            const sinceSecond = now - second;
+            // 3 to 4h after the second view, per the playbook. The brain runs
+            // hourly, so the band is widened by an hour to survive a skipped run.
+            if (!startedCheckout && sinceSecond >= 3 * 3600 && sinceSecond <= 8 * 3600) {
+              candidates.push({
+                u, key: `pricing-browse:${Math.floor(now / 86400)}`, template: "pricing-browse", category: "offers", priority: 5,
+                data: { first_name: u.display_name, pricing_url: `${SITE}/pricing.html?src=pricing-browse` },
+                why: `${views.length} pricing views in 48h, no checkout`,
+              });
+            }
+          }
+        }
+      }
+
+      // --- 9. track-expansion (the one conversion email a PAYING member gets) -
+      // A Single Track member hit a gate in a different track. KV tracks:<uid>
+      // holds their one paid track; no key means All-Access, which has nothing
+      // to expand into.
+      if (pro) {
+        const last = sentAt("track-expansion");
+        if (!last || now - last > 60 * 86400) {
+          const scope = await env.KV.get(`tracks:${u.id}`);
+          const owned = (scope || "").split(",").map((x) => x.trim()).filter(Boolean);
+          if (owned.length === 1) {
+            const gate = sigs.find((x) =>
+              (x.signal === "pro_wall_hit" || x.signal === "paywall_hit") &&
+              now - x.at >= 4 * 3600 && now - x.at <= 12 * 3600 &&
+              !!x.path && !!PRO_LESSON_TRACK[x.path] && PRO_LESSON_TRACK[x.path] !== owned[0]);
+            if (gate && gate.path) {
+              candidates.push({
+                u, key: `track-expansion:${Math.floor(now / 86400)}`, template: "track-expansion", category: "offers", priority: 4,
+                data: {
+                  first_name: u.display_name,
+                  current_track_name: trackLabel(owned[0]),
+                  target_track_name: trackLabel(PRO_LESSON_TRACK[gate.path]),
+                  billing_url: `${SITE}/pricing.html?src=track-expansion`,
+                },
+                why: `single-track ${owned[0]} hit a gate in ${PRO_LESSON_TRACK[gate.path]}`,
+              });
+            }
+          }
+        }
+      }
+
+      // --- 10. free-track-grad (once ever, 23% graduate code) ---------------
+      // Finished the free foundation: every gated lesson of the New to R track
+      // that this reader has been sent, or three flagship course openers.
+      if (!pro && !had("free-track-grad") && completedTotal >= 3) {
+        const openers = [...finished].filter((slug) => {
+          const it = SENDS.find((x) => x.slug === slug);
+          return !!it && it.course_pos === 1;
+        }).length;
+        const milestone = openers >= 3 ? "three course openers" : null;
+        if (milestone) {
+          const c = env.PADDLE_API_KEY
+            ? await mintDailyCoupon(env, "grad", u.id, createPaddleDiscount, now)
+            : { code: "GRAD23PREVIEW", expires_at: now + DAILY_COUPON_HOURS * 3600 };
+          if (c) {
+            candidates.push({
+              u, key: "free-track-grad", template: "free-track-grad", category: "offers", priority: 4,
+              data: {
+                first_name: u.display_name, completed_milestone: milestone,
+                recommended_track_name: trackLabel(dominantTrack(u.id, keys, dailyDone)),
+                code: c.code, expires_line: fmtHour(c.expires_at),
+                offer_url: `${SITE}/pricing.html?code=${encodeURIComponent(c.code)}&src=free-grad&exp=${c.expires_at}`,
+              },
+              why: `finished ${milestone}, code ${c.code}`,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  /* ---- the flagship daily series (nurture, DAILY; flag:daily-funnel) -------
+   *
+   * The 31-send, 8-week walk from Plans/01_email_and_nurture/daily-email-playbook.md.
+   * It runs BESIDE the legacy mini-course sequence above rather than replacing
+   * it, and the two never touch the same reader: a reader who already has seq:
+   * rows and no dseq: rows stays on the legacy walk until it finishes, so the
+   * windowed links already in their inbox keep working exactly as they did.
+   * New readers, and anyone already on a dseq: row, walk the flagship series.
+   *
+   * The ledger key is dseq:N. The 48h window and the always-open first lesson
+   * are enforced at the edge by _middleware.ts reading the same registry, so
+   * the email and the page cannot disagree about what is open.
+   */
+  if (flags.dailyFunnel && dailyRun) {
+    const rows = await env.DB.prepare(
+      `SELECT u.id, u.email, u.display_name, u.created_at, u.pro_until,
+              u.signup_gate, u.signup_slug, u.email_status, u.email_progress,
+              u.email_optin_decided_at, u.nurture_paused_until
+       FROM users u
+       WHERE u.deleted_at IS NULL AND u.email_nurture = 1
+       LIMIT 2000`,
+    ).all<UserRow & { email_optin_decided_at: number | null; nurture_paused_until: number | null }>();
+
+    for (const u of rows.results ?? []) {
+      if (u.nurture_paused_until && u.nurture_paused_until > now) continue;
+      const mine = ledger.get(u.id);
+      const keys = [...(mine?.keys() ?? [])];
+      const hasLegacy = keys.some((k) => k.startsWith("seq:"));
+      const hasFlagship = keys.some((k) => k.startsWith("dseq:"));
+      // A reader mid-way through the legacy walk is left on it. Moving them
+      // would restart their series from lesson one and strand every link they
+      // already have.
+      if (hasLegacy && !hasFlagship) continue;
+
+      const nextSend = nextSendFrom(keys);
+      // Their series start: the first flagship send if they have had one,
+      // otherwise the day they opted in, otherwise the day the account was
+      // made. Derived rather than stored, so this needed no migration.
+      let startedAt = u.email_optin_decided_at || u.created_at;
+      let lastSentAt = 0;
+      for (const [k, at] of mine ?? []) {
+        if (!k.startsWith("dseq:")) continue;
+        if (at > lastSentAt) lastSentAt = at;
+        if (!startedAt || at < startedAt) startedAt = at;
+      }
+      if (hasFlagship) {
+        let first = Number.MAX_SAFE_INTEGER;
+        for (const [k, at] of mine ?? []) if (k.startsWith("dseq:") && at < first) first = at;
+        if (first !== Number.MAX_SAFE_INTEGER) startedAt = first;
+      }
+
+      if (nextSend > LAST_SEND) {
+        // Week 9 and on: one spotlight a week, Tuesday, for readers who are
+        // still engaged and still free. A Pro reader has the whole catalogue
+        // already, so the taper would be noise.
+        if (isPro(u, now)) continue;
+        const t = taperDue({ nowSec: now, seriesStartedAt: startedAt, lastSentAt });
+        if (!t.due) continue;
+        // Their dominant track, inferred from the flagship lessons they
+        // actually finished; null simply means the pool is walked in catalogue
+        // order rather than theirs.
+        const pick = taperPick(dominantTrack(u.id, keys, dailyDone), keys);
+        if (!pick) continue;
+        candidates.push({
+          u, key: `dtaper:${pick.slug}`, template: "daily-taper", category: "nurture", priority: 9,
+          data: {
+            first_name: u.display_name,
+            lesson_title: pick.title,
+            lesson_url: `${SITE}/${pick.slug}.html`,
+            track_name: trackLabel(pick.track),
+          },
+          why: `${t.reason}, spotlight ${pick.slug}`,
+        });
+        continue;
+      }
+
+      const verdict = sendDue({ nextSend, nowSec: now, lastSentAt, seriesStartedAt: startedAt });
+      if (!verdict.due) continue;
+      const item = SENDS[nextSend - 1];
+      candidates.push({
+        u, key: dailyKeyFor(nextSend), template: `dseq:${nextSend}`, category: "nurture", priority: 8,
+        data: {
+          first_name: u.display_name,
+          seq_day: nextSend,
+          minutes_line: minutesLineFor(nextSend),
+          lesson_title: item.course_title,
+        },
+        why: `flagship send ${nextSend} (${item.kind}), ${verdict.reason}`,
+      });
+    }
+  }
+
   /* ---- the silence ladder (nurture, DAILY; flag:quiet-probe).
    *
    * A reader who stops opening used to get one question, once, ever. Ignore
@@ -597,12 +1105,19 @@ export async function runBrain(
    * at the start of it would scroll out of the window and be miscounted as
    * silence. ------------------------------------------------------------- */
   if (flags.seq && dailyRun && (await env.KV.get("flag:quiet-probe")) === "on") {
-    const QUIET_STEP = 15;        // unopened lessons between rungs
+    // 5 unopened, not 15 (playbook Sections 2 and 3). The old rung was written
+    // for a six-a-week cadence, where 15 unopened was two and a half weeks of
+    // silence. The flagship series settles at three a week, so 15 would be five
+    // weeks of mailing someone who has stopped reading, which is the exact
+    // thing that decides whether anyone else's mail reaches an inbox. At three
+    // a week, 5 unopened is a little under a fortnight: close to what the old
+    // number meant in time, and far less in wasted sends.
+    const QUIET_STEP = flags.dailyFunnel ? 5 : 15;
     const PARK_SECONDS = 3650 * 86400;
     const engagedKeys = new Set<string>();
     const ev = (await env.DB.prepare(
       `SELECT DISTINCT user_id, email_key FROM email_events
-       WHERE event IN ('open','click') AND email_key LIKE 'seq:%' AND at >= ?1`,
+       WHERE event IN ('open','click') AND (email_key LIKE 'seq:%' OR email_key LIKE 'dseq:%') AND at >= ?1`,
     ).bind(now - 180 * 86400).all<{ user_id: string; email_key: string }>()).results ?? [];
     for (const r of ev) engagedKeys.add(`${r.user_id}|${r.email_key}`);
     const rows = await env.DB.prepare(
@@ -617,7 +1132,11 @@ export async function runBrain(
       if (u.nurture_paused_until && u.nurture_paused_until > now) continue;
       const mine = ledger.get(u.id);
       const seqSends: Array<{ key: string; at: number }> = [];
-      for (const [k, at] of mine ?? []) if (k.startsWith("seq:")) seqSends.push({ key: k, at });
+      // Both series count toward the same ladder. A reader who ignored ten
+      // legacy lessons and then five flagship ones has ignored fifteen, and
+      // counting only one namespace would reset their silence to zero the day
+      // they were moved across.
+      for (const [k, at] of mine ?? []) if (k.startsWith("seq:") || k.startsWith("dseq:")) seqSends.push({ key: k, at });
       if (seqSends.length < QUIET_STEP) continue;
       seqSends.sort((a, b) => b.at - a.at);
       // give the newest lesson a day to be opened before counting it against them
@@ -800,6 +1319,7 @@ export async function runBrain(
   // that is racing a wall-clock limit. Fetch each one once per run instead.
   const copyCache = new Map<string, unknown>();
   const seqCopyCache = new Map<number, Awaited<ReturnType<typeof getSeqCopy>>>();
+  const dailyCopyCache = new Map<number, Awaited<ReturnType<typeof getDailyCopy>>>();
 
   // Yield before the platform cuts us off. The daily run had grown long enough
   // to be killed in mid-loop, and an abrupt kill is not free: the ledger row is
@@ -840,10 +1360,50 @@ export async function runBrain(
       decisions.push({ user_id: userId, email: u.email, key: c.key, template: c.template, category: c.category, action: "skipped", reason: "consent: progress opted out" });
     }
     if (!allowed.length) continue;
+    let allowedCands: Candidate[] = allowed;
+
+    // ---- guardrail 2: Pro suppression ------------------------------------
+    // Checked here rather than in each block so an upgrade that lands between a
+    // block queueing a candidate and the send loop reaching it still stops the
+    // email. The ledger dedupe above cannot do this: nothing was sent, so there
+    // is no row to dedupe against.
+    const pro = isPro(u, now);
+    if (pro) {
+      const blocked = allowedCands.filter((c) => CONVERSION_KEYS.has(c.template) && !PRO_ALLOWED.has(c.template));
+      for (const c of blocked) {
+        decisions.push({ user_id: userId, email: u.email, key: c.key, template: c.template, category: c.category, action: "skipped", reason: "pro: conversion triggers suppressed on upgrade" });
+      }
+      allowedCands = allowedCands.filter((c) => !blocked.includes(c));
+      if (!allowedCands.length) continue;
+    }
+
+    // ---- guardrail 1: one conversion email every 5 days -------------------
+    // Measured from the last conversion email actually SENT, read off the same
+    // ledger snapshot, so no extra query. A reader can still receive a lesson
+    // or a welcome inside the window; only selling is rationed.
+    const convCands = allowedCands.filter((c) => CONVERSION_KEYS.has(c.template) && !COOLDOWN_EXEMPT.has(c.template));
+    if (convCands.length) {
+      let lastConv = 0;
+      let lastConvKey = "";
+      for (const [k, at] of userLedger ?? []) {
+        const base = k.includes(":") ? k.slice(0, k.indexOf(":")) : k;
+        if ((CONVERSION_KEYS.has(k) || CONVERSION_KEYS.has(base)) && !COOLDOWN_EXEMPT.has(base) && at > lastConv) {
+          lastConv = at; lastConvKey = k;
+        }
+      }
+      if (lastConv && now - lastConv < CONVERSION_COOLDOWN_DAYS * 86400) {
+        const daysAgo = Math.floor((now - lastConv) / 86400);
+        for (const c of convCands) {
+          decisions.push({ user_id: userId, email: u.email, key: c.key, template: c.template, category: c.category, action: "skipped", reason: `conversion cooldown: ${lastConvKey} sent ${daysAgo}d ago, limit 1 per ${CONVERSION_COOLDOWN_DAYS}d` });
+        }
+        allowedCands = allowedCands.filter((c) => !convCands.includes(c));
+        if (!allowedCands.length) continue;
+      }
+    }
 
     // One non-account email per user per day; account emails ride along free.
-    const accountMails = allowed.filter((c) => c.category === "account");
-    let others = allowed.filter((c) => c.category !== "account").sort((a, b) => a.priority - b.priority);
+    const accountMails = allowedCands.filter((c) => c.category === "account");
+    let others = allowedCands.filter((c) => c.category !== "account").sort((a, b) => a.priority - b.priority);
     if (others.length) {
       let sentTodayKey: string | null = null;
       if (userLedger) {
@@ -911,6 +1471,20 @@ export async function runBrain(
           c.data.vote_down_url = vb + "down";
         }
         r = dest ? renderSeqEmail(seqN, dest, c.data, copy) : null;
+      } else if (c.template.startsWith("dseq:")) {
+        // The flagship series. Same two-step shape as the legacy walk above:
+        // a signed URL so the click works signed-out, and a per-send KV copy
+        // override fetched once per run rather than once per reader.
+        const sendN = parseInt(c.template.slice(5), 10);
+        const dest = dailyUrl(sendN, userId, sig);
+        if (!dailyCopyCache.has(sendN)) dailyCopyCache.set(sendN, await getDailyCopy(env.KV, sendN));
+        const copy = dailyCopyCache.get(sendN) ?? null;
+        if (sig) {
+          const vb = `${SITE}/api/email/vote?u=${encodeURIComponent(userId)}&k=${encodeURIComponent(c.key)}&t=${sig}&v=`;
+          c.data.vote_up_url = vb + "up";
+          c.data.vote_down_url = vb + "down";
+        }
+        r = dest ? renderDailyEmail(sendN, dest, c.data, copy) : null;
       } else {
         if (!copyCache.has(c.template)) {
           let o: unknown = null;

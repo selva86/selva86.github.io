@@ -233,3 +233,62 @@ export async function activeWindows(
     return empty;
   }
 }
+
+/* ---- the 23% founder / graduate coupon ------------------------------------
+ *
+ * Modelled on mintPassCoupon in _lib/pass.ts, with its own KV namespace per
+ * reason so a reader who earns a founder code and later a graduate code gets
+ * two distinct single-use codes rather than one shared one. Returns the
+ * existing code when there already is a live one, so a retried run never mints
+ * a second discount against the same reader.
+ */
+export interface DailyCoupon { code: string; expires_at: number }
+
+export const DAILY_COUPON_HOURS = 72;
+export const DAILY_COUPON_PERCENT = "23";
+
+type CouponEnv = {
+  KV: KVNamespace; PADDLE_API_KEY?: string;
+  PADDLE_PRICE_SINGLE_MONTH?: string; PADDLE_PRICE_SINGLE_YEAR?: string;
+  PADDLE_PRICE_AA_MONTH?: string; PADDLE_PRICE_AA_YEAR?: string;
+};
+
+export async function dailyCoupon(
+  env: { KV: KVNamespace }, kind: string, userId: string, nowSec = Math.floor(Date.now() / 1000),
+): Promise<DailyCoupon | null> {
+  try {
+    const raw = await env.KV.get(`dailycode:${kind}:${userId}`);
+    if (!raw) return null;
+    const c = JSON.parse(raw) as DailyCoupon;
+    return c && c.code && c.expires_at > nowSec ? c : null;
+  } catch { return null; }
+}
+
+export async function mintDailyCoupon(
+  env: CouponEnv,
+  kind: "founder" | "grad",
+  userId: string,
+  mint: (e: CouponEnv, o: { code: string; percent: string; expiresAt: number; priceIds?: string[]; description: string; recur: boolean }) => Promise<boolean>,
+  nowSec = Math.floor(Date.now() / 1000),
+): Promise<DailyCoupon | null> {
+  const have = await dailyCoupon(env, kind, userId, nowSec);
+  if (have) return have;
+  if (!env.PADDLE_API_KEY) return null;
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = kind === "founder" ? "DAILY23" : "GRAD23";
+  const b = new Uint8Array(6); crypto.getRandomValues(b);
+  for (const x of b) code += A[x % A.length];
+  const expiresAt = nowSec + DAILY_COUPON_HOURS * 3600;
+  const priceIds = [env.PADDLE_PRICE_SINGLE_MONTH, env.PADDLE_PRICE_SINGLE_YEAR,
+                    env.PADDLE_PRICE_AA_MONTH, env.PADDLE_PRICE_AA_YEAR]
+    .filter((x): x is string => !!x);
+  const ok = await mint(env, {
+    code, percent: DAILY_COUPON_PERCENT, expiresAt, priceIds, recur: true,
+    description: `Daily series ${kind} code for user ${userId}`,
+  });
+  if (!ok) return null;
+  const c: DailyCoupon = { code, expires_at: expiresAt };
+  await env.KV.put(`dailycode:${kind}:${userId}`, JSON.stringify(c),
+    { expirationTtl: DAILY_COUPON_HOURS * 3600 + 86400 }).catch(() => undefined);
+  return c;
+}
