@@ -18,6 +18,7 @@ import { resolveScope, scopeCovers } from "./_lib/entitlement";
 import { claimPass, PASS_TRACK } from "./_lib/pass";
 import { isProActive } from "./_lib/db";
 import { readCookie, verifyIdCookie, ID_COOKIE } from "./_lib/idcookie";
+import { resolveDailyAccess, flagshipLesson, type DailyAccess } from "./_lib/dailyflagship";
 import proLessonsJson from "./_data/pro-lessons.json";
 import renamedPagesJson from "./_data/renamed-pages.json";
 import miniCoursesJson from "./_data/mini-courses.json";
@@ -144,6 +145,36 @@ async function grandfathered(
   }
 }
 
+/* Who is asking, for a page that an EMAIL may have sent them to.
+   The signed link token (?u&t, the same per-user HMAC as unsubscribe and click
+   tracking) wins over the session, exactly as serveWindowedLesson resolves it,
+   so a daily email opened on a phone that was never signed in still works.
+   Falls back to the identity cookie or a bearer token. Never throws. */
+async function requesterSubOrLink(context: { request: Request; env: Env }): Promise<string | null> {
+  try {
+    const url = new URL(context.request.url);
+    const tu = url.searchParams.get("u"), tt = url.searchParams.get("t");
+    const secret = (context.env as { EMAIL_UNSUB_SECRET?: string }).EMAIL_UNSUB_SECRET || "";
+    if (tu && tt && secret && (await hmacHexMw(secret, tu)) === tt.toLowerCase()) return tu;
+  } catch { /* fall through to the session */ }
+  return requesterSub(context);
+}
+
+/* Stamp the daily-email state the player reads. Used on BOTH paths: the open
+   window (unstripped) and the expired one (stripped), because the player needs
+   to tell "you have time left" from "your window closed" and renders a
+   different thing for each. */
+function stampDaily(res: Response, daily: DailyAccess): Response {
+  return new HTMLRewriter()
+    .on("body", {
+      element(el) {
+        el.setAttribute("data-daily-state", daily.state);
+        if (daily.closesAt) el.setAttribute("data-daily-closes-at", String(daily.closesAt));
+      },
+    })
+    .transform(res);
+}
+
 async function serveProLesson(
   context: { request: Request; env: Env },
   res: Response,
@@ -161,6 +192,21 @@ async function serveProLesson(
   // which is public: it is a list of who read what. 49 users, 146 pairs,
   // taken from reading_progress on the day of the change.
   if (await grandfathered(context, lessonSlug)) return out;
+  // Flagship daily-email access (playbook sections 1 and 6). One of the 26
+  // lessons the daily series drips into, opened by someone we actually sent
+  // there, serves in full for the life of their window and forever once they
+  // finish it. This grants ONE LESSON, never the track: `scope` is untouched,
+  // so the rail, the certificate and every other Pro lesson stay locked.
+  //
+  // The in-memory slug lookup comes first so the other 419 Pro lessons never
+  // pay for a D1 read. Fail-closed throughout: no row, a shut window, or any
+  // error leaves `state` at "none" and the strip below runs as it always has.
+  let daily: DailyAccess = { state: "none", closesAt: 0, send: 0 };
+  if (flagshipLesson(lessonSlug)) {
+    const uid = await requesterSubOrLink(context);
+    if (uid) daily = await resolveDailyAccess(context.env.DB, uid, lessonSlug);
+    if (daily.state === "always" || daily.state === "open") return stampDaily(out, daily);
+  }
   // Claim-to-start DA pass: a signed-in free user opening a gated DA-track
   // lesson for the first time claims their 30 days right here, and this very
   // page serves in full. The KV scope cache is busted so the claim takes
@@ -183,7 +229,20 @@ async function serveProLesson(
   }
   let stepIdx = 0;
   return new HTMLRewriter()
-    .on("body", { element(el) { el.setAttribute("data-stripped", "1"); } })
+    .on("body", {
+      element(el) {
+        el.setAttribute("data-stripped", "1");
+        // An expired 48h window is stripped like any other locked page, but it
+        // is NOT the same situation and must not read as one. The playbook
+        // retires the 302 to lesson-locked.html for these: the reader keeps a
+        // playable first two steps and the player shows the "your 48-hour
+        // window closed" modal on Continue instead of a cold redirect.
+        if (daily.state === "expired") {
+          el.setAttribute("data-daily-state", "expired");
+          if (daily.closesAt) el.setAttribute("data-daily-closes-at", String(daily.closesAt));
+        }
+      },
+    })
     .on("section.lesson-step", {
       element(el) { if (stepIdx++ >= LESSON_PREVIEW_STEPS) el.setInnerContent("", { html: false }); },
     })
