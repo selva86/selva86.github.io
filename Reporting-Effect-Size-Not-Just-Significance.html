@@ -3,8 +3,8 @@
   <head>
     <title>Choosing Statistical Tests Lesson 5: Effect Sizes Beyond P-Values</title>
     <meta charset="utf-8">
-    <meta name="Description" content="A tutoring pilot's t-test gives p = 0.037. Cohen's d, a correlation and a risk ratio show how big that effect actually is, and why size and significance differ.">
-    <meta name="Keywords" content="Cohen's d, effect size, point-biserial correlation, risk ratio, statistical significance vs effect size, confidence interval for effect size, Hedges and Olkin standard error, effect size in R, p-value and effect size, R">
+    <meta name="Description" content="Separate statistical significance from practical magnitude using raw 95% confidence intervals, Cohen's d, Hedges' g, and correlation r squared in base R.">
+    <meta name="Keywords" content="R, Tutorial, Machine learning, Statistics, Data Mining, Analytics, Data science, Linear Regression, Logistic Regression, Time series, Forecasting">
     <meta name="Distribution" content="Global">
     <meta name="Author" content="Selva Prabhakaran">
     <meta name="Robots" content="index, follow">
@@ -663,14 +663,14 @@
     </style>
     <!-- Open Graph -->
     <meta property="og:title" content="Choosing Statistical Tests Lesson 5: Effect Sizes Beyond P-Values">
-    <meta property="og:description" content="A tutoring pilot's t-test gives p = 0.037. Cohen's d, a correlation and a risk ratio show how big that effect actually is, and why size and significance differ.">
+    <meta property="og:description" content="Separate statistical significance from practical magnitude using raw 95% confidence intervals, Cohen's d, Hedges' g, and correlation r squared in base R.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://r-statistics.co/Reporting-Effect-Size-Not-Just-Significance.html">
     <meta property="og:site_name" content="r-statistics.co">
     <meta property="og:image" content="https://r-statistics.co/screenshots/og/Reporting-Effect-Size-Not-Just-Significance.png">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Choosing Statistical Tests Lesson 5: Effect Sizes Beyond P-Values">
-    <meta name="twitter:description" content="A tutoring pilot's t-test gives p = 0.037. Cohen's d, a correlation and a risk ratio show how big that effect actually is, and why size and significance differ.">
+    <meta name="twitter:description" content="Separate statistical significance from practical magnitude using raw 95% confidence intervals, Cohen's d, Hedges' g, and correlation r squared in base R.">
     <meta name="twitter:image" content="https://r-statistics.co/screenshots/og/Reporting-Effect-Size-Not-Just-Significance.png">
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
@@ -678,12 +678,12 @@
       "@context": "https://schema.org",
       "@type": ["TechArticle", "LearningResource"],
       "headline": "Choosing Statistical Tests Lesson 5: Effect Sizes Beyond P-Values",
-      "description": "A tutoring pilot's t-test gives p = 0.037. Cohen's d, a correlation and a risk ratio show how big that effect actually is, and why size and significance differ.",
+      "description": "Separate statistical significance from practical magnitude using raw 95% confidence intervals, Cohen's d, Hedges' g, and correlation r squared in base R.",
       "author": {"@type": "Person", "name": "Selva Prabhakaran", "url": "https://r-statistics.co/about/", "jobTitle": "Data Scientist"},
       "publisher": {"@type": "Organization", "name": "r-statistics.co", "url": "https://r-statistics.co/", "logo": {"@type": "ImageObject", "url": "https://r-statistics.co/icon-512.png"}},
       "url": "https://r-statistics.co/Reporting-Effect-Size-Not-Just-Significance.html",
-      "datePublished": "2026-12-18",
-      "dateModified": "2026-12-18",
+      "datePublished": "2026-12-23",
+      "dateModified": "2026-12-23",
       "inLanguage": "en",
       "educationalLevel": "Intermediate",
       "programmingLanguage": "R",
@@ -783,408 +783,881 @@
           <nav class="breadcrumb-nav" aria-label="Breadcrumb"><a href="/">Home</a> <span class="breadcrumb-sep">&rsaquo;</span> <span class="breadcrumb-current">Choosing Statistical Tests Lesson 5: Effect Sizes Beyond P-Values</span></nav>
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="12" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Effect Sizes Beyond P-Values</h2>
 
-<p>Today let's understand effect size: the question a p-value never answers, which is how big a result actually is.</p>
+<img src="www/lesson-scenes/Reporting-Effect-Size-Not-Just-Significance.svg" alt="Flat editorial illustration of a coffee mug, a bedside alarm clock, and two sleep-duration bars resting on a horizontal ruler" class="lesson-scene-img">
 
-<p>Here is the pilot we will use throughout. A school tries out a weekly tutoring program. 12 students get the tutoring, another 12 get the standard program instead, and after a term all 24 sit the same 50-point test. The tutored group averages 36.5. The standard group averages 31.17. A t-test run on these 24 scores gives t = 2.22, p = 0.037, so the gap clears the usual 0.05 bar.</p>
+<p>You are a clinical researcher at a sleep clinic deciding whether to ask patients to stop drinking coffee earlier than 6 PM. Changing a patient's daily caffeine habit takes real effort, so doctors agree the rule is only worth updating if it adds at least <strong>20 minutes</strong> of nightly sleep.</p>
 
-<p>But p = 0.037 only says the gap is unlikely to be pure noise. It says nothing about whether 5.33 points, out of 50, is a result worth changing a program for. That is a separate question, and it is the one this lesson answers.</p>
+<p>Two datasets land on your desk. The first comes from a massive <code>n = 2,000</code> sleep-tracker app rollout comparing two separate groups of sleepers (1,000 per group) on a 2 PM cutoff against 6 PM. The second is a small <code>n = 24</code> lab pilot comparing two separate groups (12 per group) on a stricter noon cutoff against 6 PM.</p>
 
-<p>The chart below shows the 24 scores split by group. Switch between the boxplot and the point view to see the same gap two ways.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":"tutored","y":38},{"x":"tutored","y":37},{"x":"tutored","y":30},{"x":"tutored","y":34},{"x":"tutored","y":40},{"x":"tutored","y":40},{"x":"tutored","y":31},{"x":"tutored","y":36},{"x":"tutored","y":28},{"x":"tutored","y":36},{"x":"tutored","y":45},{"x":"tutored","y":43},{"x":"standard","y":32},{"x":"standard","y":39},{"x":"standard","y":37},{"x":"standard","y":34},{"x":"standard","y":27},{"x":"standard","y":32},{"x":"standard","y":39},{"x":"standard","y":36},{"x":"standard","y":29},{"x":"standard","y":20},{"x":"standard","y":29},{"x":"standard","y":20}],"geoms":["boxplot","point"],"x":"group","y":"score"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>You might expect the stronger evidence to be whichever test prints the smaller p-value. Instead, the app rollout reports <code>p &lt; 0.001</code> for a gain of just <strong>4 minutes</strong>, barely longer than brushing your teeth, while the lab pilot finds a <strong>26-minute</strong> gain that misses the usual 0.05 cutoff (<code>p = 0.075</code>).</p>
+
+<p>How do you separate statistical significance from real-world size, pick the right effect-size metric, and report results doctors can actually act on?</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>The raw difference, in the test's own units</h2>
+<h2>Two Studies, One Flipped Verdict</h2>
 
-<p>Start with the plainest number there is: how far apart are the two group averages, in the units the test was actually scored in.</p>
+<p>A <strong>p-value</strong> only asks whether the data would look surprising if the true difference were exactly zero. It does not tell you whether the difference is big enough to change a patient's night.</p>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute each group&#39;s mean score and the raw gap between them</span></span>
-<span class="cl">tutored <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">38</span>, <span class="m">37</span>, <span class="m">30</span>, <span class="m">34</span>, <span class="m">40</span>, <span class="m">40</span>, <span class="m">31</span>, <span class="m">36</span>, <span class="m">28</span>, <span class="m">36</span>, <span class="m">45</span>, <span class="m">43</span>)</span>
-<span class="cl">standard <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">32</span>, <span class="m">39</span>, <span class="m">37</span>, <span class="m">34</span>, <span class="m">27</span>, <span class="m">32</span>, <span class="m">39</span>, <span class="m">36</span>, <span class="m">29</span>, <span class="m">20</span>, <span class="m">29</span>, <span class="m">20</span>)</span>
-<span class="cl"></span>
-<span class="cl">group_means <span class="o">&lt;-</span> <span class="nf">tapply</span>(<span class="nf">c</span>(tutored, standard), <span class="nf">rep</span>(<span class="nf">c</span>(<span class="s">&quot;tutored&quot;</span>, <span class="s">&quot;standard&quot;</span>), each <span class="o">=</span> <span class="m">12</span>), mean)</span>
-<span class="cl">group_means</span>
-<span class="cl"><span class="nf">round</span>(group_means[<span class="s">&quot;tutored&quot;</span>] <span class="o">-</span> group_means[<span class="s">&quot;standard&quot;</span>], <span class="m">2</span>)</span>
-<span class="cl"><span class="c1">#&gt; standard  tutored </span></span>
-<span class="cl"><span class="c1">#&gt; 31.16667 36.50000 </span></span>
-<span class="cl"><span class="c1">#&gt; tutored </span></span>
-<span class="cl"><span class="c1">#&gt;    5.33 </span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+<p>Plot both 95% confidence intervals against two landmarks: <strong>0 minutes</strong> (no change) and the clinic's <strong>20-minute</strong> goal.</p>
 
-<p>The tutored group scores 5.33 points higher on average. That is the <strong>raw difference</strong>, and it is already a complete, meaningful number: a teacher reading this result does not need anything standardized to understand it. 5.33 points, out of 50, is just 5.33 points.</p>
+<img src="www/lesson-diagrams/Reporting-Effect-Size-Not-Just-Significance/ci-vs-threshold.svg" alt="95 percent confidence intervals for the app rollout (+4.0 minutes, 1.8 to 6.2) and lab pilot (+26.0 minutes, -2.9 to 54.9) plotted against 0 minutes and the 20-minute clinical goal" class="lesson-diagram">
 
-<p>But the raw difference has a limit. It is tied to this test's own scale. If the test had been out of 100 instead of 50, the same underlying improvement could show up as twice the gap, a bigger-looking number for the exact same effect. So a raw difference from one test cannot be compared to a raw difference from a different test, or a different outcome, unless both are measured on the same scale.</p>
+<p>The blue app rollout interval is razor-thin and sits completely above zero, so the data strongly disagree with zero gain. Yet even its upper bound (<code>6.2</code> minutes) sits far below the 20-minute clinical goal.</p>
 
-<p>That is the gap the next few numbers are built to close.</p>
+<p>The amber lab pilot tells the opposite story. Its wide interval crosses zero (<code>-2.9</code> minutes), which is why <code>p = 0.075</code>, yet it stretches all the way to <code>+54.9</code> minutes. The pilot does not prove a noon cutoff fails; it is simply too small to settle the question.</p>
 </section>
 
-<section class="lesson-step" data-step="3" data-step-type="concept">
-<h2>Cohen's d: the raw difference standardized by the pooled spread</h2>
+<section class="lesson-step" data-step="3" data-step-type="quiz" data-gate="1">
+<h2>Check: Reading Both Intervals</h2>
 
-<p>To compare an effect across different scales, divide the raw gap by something both groups share: how spread out their scores are.</p>
-
-<p>First, compute each group's own spread, its standard deviation:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute the pooled standard deviation and Cohen&#39;s d by hand</span></span>
-<span class="cl">tutored <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">38</span>, <span class="m">37</span>, <span class="m">30</span>, <span class="m">34</span>, <span class="m">40</span>, <span class="m">40</span>, <span class="m">31</span>, <span class="m">36</span>, <span class="m">28</span>, <span class="m">36</span>, <span class="m">45</span>, <span class="m">43</span>)</span>
-<span class="cl">standard <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">32</span>, <span class="m">39</span>, <span class="m">37</span>, <span class="m">34</span>, <span class="m">27</span>, <span class="m">32</span>, <span class="m">39</span>, <span class="m">36</span>, <span class="m">29</span>, <span class="m">20</span>, <span class="m">29</span>, <span class="m">20</span>)</span>
-<span class="cl">n1 <span class="o">&lt;-</span> <span class="nf">length</span>(tutored)</span>
-<span class="cl">n2 <span class="o">&lt;-</span> <span class="nf">length</span>(standard)</span>
-<span class="cl"></span>
-<span class="cl">pooled_sd <span class="o">&lt;-</span> <span class="nf">sqrt</span>(((n1 <span class="o">-</span> <span class="m">1</span>) <span class="o">*</span> <span class="nf">var</span>(tutored) <span class="o">+</span> (n2 <span class="o">-</span> <span class="m">1</span>) <span class="o">*</span> <span class="nf">var</span>(standard)) <span class="o">/</span> (n1 <span class="o">+</span> n2 <span class="o">-</span> <span class="m">2</span>))</span>
-<span class="cl">d <span class="o">&lt;-</span> (<span class="nf">mean</span>(tutored) <span class="o">-</span> <span class="nf">mean</span>(standard)) <span class="o">/</span> pooled_sd</span>
-<span class="cl"></span>
-<span class="cl"><span class="nf">round</span>(pooled_sd, <span class="m">2</span>)</span>
-<span class="cl"><span class="nf">round</span>(d, <span class="m">2</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 5.87</span></span>
-<span class="cl"><span class="c1">#&gt; [1] 0.91</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The tutored group's scores spread with a standard deviation of 5.16. The standard group's scores spread wider, with a standard deviation of 6.51. <code>pooled_sd</code> blends the two into one number, 5.87, weighted by each group's sample size, which here is the same for both. This pooled standard deviation is the spread the data themselves show, combining both groups into a single yardstick.</p>
-
-<p>Now divide the raw gap by that yardstick. This is <strong>Cohen's d</strong>:</p>
-
-<p>\[ d = \frac{\bar{x}_{tutored} - \bar{x}_{standard}}{s_p} \]</p>
-
-<p>where \(\bar{x}_{tutored}\) and \(\bar{x}_{standard}\) are the two group means and \(s_p\) is the pooled standard deviation:</p>
-
-<p>\[ s_p = \sqrt{\frac{(n_1-1)s_1^2 + (n_2-1)s_2^2}{n_1+n_2-2}} \]</p>
-
-<p>d comes out to 0.91. Because d divides points by points, the units cancel, and what is left is a count of pooled standard deviations: the tutored group sits 0.91 pooled standard deviations above the standard group. That count means the same thing on any test, out of 50 or out of 500, a property the raw difference does not have.</p>
-
-<p>Jacob Cohen, who introduced this measure, proposed rough bands for reading it: 0.2 is a small effect, 0.5 a medium one, 0.8 a large one. At 0.91, this pilot's effect counts as large by that convention.</p>
+<p>Both 95% confidence intervals are plotted against the 20-minute clinical goal (app rollout, 2 PM cutoff: +4.0 min, 95% CI [1.8, 6.2], <code>p &lt; 0.001</code>; lab pilot, noon cutoff: +26.0 min, 95% CI [-2.9, 54.9], <code>p = 0.075</code>). Which conclusion fits the evidence best?</p>
+<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step3" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Check whether the app rollout upper bound (6.2 min) even comes close to the 20-minute clinical goal.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Remember that an interval running from -2.9 to +54.9 minutes leaves huge room for a meaningful gain.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Adopt the 2 PM cutoff because p below 0.001 proves it delivers strong clinical value.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Skip the 2 PM cutoff because its entire interval sits well below 20 minutes, and test the noon cutoff in a larger study.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Drop the noon cutoff permanently because p = 0.075 proves it does not improve sleep.</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Conclude both cutoffs add about the same number of minutes per night.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Exactly right. The app rollout gives a precise but tiny gain well under 20 minutes, while the pilot is compatible with both a slight loss and a huge gain.</div><div class="lesson-qfb lesson-qfb-no">Look at where each interval sits relative to 0 and 20 minutes. A narrow bar below 20 rules out a big gain; a wide bar crossing 0 is inconclusive, not proof of zero effect.</div></div>
+</section>
 </section>
 
 <section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>A correlation effect size for the same two groups</h2>
+<h2>Why Huge Samples Shrink Standard Errors</h2>
 
-<p>d standardizes a difference between two means. There is a second way to size up the same two groups, built instead on correlation, which you already know from any other pair of numeric variables.</p>
+<p>Why did a tiny 4-minute gain crush <code>p &lt; 0.001</code>? Start with two concrete studies sharing the exact same 4-minute gain and 25-minute standard deviation:</p>
 
-<p>Code which program each student was in as a number, 1 for tutored and 0 for standard, and correlate that code with the score:</p>
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Total sample size (n)</th>
+<th>Per group (n / 2)</th>
+<th>Standard error (SE)</th>
+<th>Test statistic (t = 4 / SE)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>50</td>
+<td>25</td>
+<td>7.07</td>
+<td>0.57</td>
+</tr>
+<tr>
+<td>2,000</td>
+<td>1,000</td>
+<td>1.12</td>
+<td>3.58</td>
+</tr>
+</tbody>
+</table>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Code the group as 1 for tutored and 0 for standard, then correlate it with the score</span></span>
-<span class="cl">tutored <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">38</span>, <span class="m">37</span>, <span class="m">30</span>, <span class="m">34</span>, <span class="m">40</span>, <span class="m">40</span>, <span class="m">31</span>, <span class="m">36</span>, <span class="m">28</span>, <span class="m">36</span>, <span class="m">45</span>, <span class="m">43</span>)</span>
-<span class="cl">standard <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">32</span>, <span class="m">39</span>, <span class="m">37</span>, <span class="m">34</span>, <span class="m">27</span>, <span class="m">32</span>, <span class="m">39</span>, <span class="m">36</span>, <span class="m">29</span>, <span class="m">20</span>, <span class="m">29</span>, <span class="m">20</span>)</span>
-<span class="cl"></span>
-<span class="cl">score <span class="o">&lt;-</span> <span class="nf">c</span>(tutored, standard)</span>
-<span class="cl">group_code <span class="o">&lt;-</span> <span class="nf">rep</span>(<span class="nf">c</span>(<span class="m">1</span>, <span class="m">0</span>), each <span class="o">=</span> <span class="m">12</span>)</span>
-<span class="cl"></span>
-<span class="cl"><span class="nf">round</span>(<span class="nf">cor</span>(group_code, score), <span class="m">2</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.43</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+<p>The sleep gain never budged from 4 minutes, yet the <strong>standard error (SE)</strong> (how much the sample mean gap wobbles from study to study) collapsed from <code>7.07</code> to <code>1.12</code>, pushing <code>t</code> from <code>0.57</code> out to <code>3.58</code>.</p>
 
-<p>That 0.43 is a <strong>point-biserial correlation</strong>: an ordinary Pearson correlation, computed exactly the way you would for any two numeric columns, except one of the two columns here only ever takes the values 0 and 1. It still lands on the familiar -1 to 1 scale, with 0 meaning the group a student was in told you nothing about their score, and 1 meaning it told you everything.</p>
-
-<p>d and the point-biserial correlation are measuring the same 24 scores, but they answer two different questions. d asks how far apart the two group means sit, in pooled standard deviations. The correlation asks how strongly knowing a student's group lets you predict their score. They will not generally agree in size, because they are not the same question asked twice.</p>
-</section>
-
-<section class="lesson-step" data-step="5" data-step-type="widget">
-<h2>A risk ratio: effect size for a yes-or-no reading of the same data</h2>
-
-<p>d and the correlation both treat the score as a number on a scale. Sometimes the question that actually matters is simpler than that: did the test take the student over some line, pass or fail, yes or no.</p>
-
-<p>Pick a line. Call 36 points or more a pass. Count how often each group clears it.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Dichotomize both groups at 36 points and compute the risk ratio</span></span>
-<span class="cl">tutored <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">38</span>, <span class="m">37</span>, <span class="m">30</span>, <span class="m">34</span>, <span class="m">40</span>, <span class="m">40</span>, <span class="m">31</span>, <span class="m">36</span>, <span class="m">28</span>, <span class="m">36</span>, <span class="m">45</span>, <span class="m">43</span>)</span>
-<span class="cl">standard <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">32</span>, <span class="m">39</span>, <span class="m">37</span>, <span class="m">34</span>, <span class="m">27</span>, <span class="m">32</span>, <span class="m">39</span>, <span class="m">36</span>, <span class="m">29</span>, <span class="m">20</span>, <span class="m">29</span>, <span class="m">20</span>)</span>
-<span class="cl"></span>
-<span class="cl">tutored_pass_rate <span class="o">&lt;-</span> <span class="nf">mean</span>(tutored <span class="o">&gt;=</span> <span class="m">36</span>)</span>
-<span class="cl">standard_pass_rate <span class="o">&lt;-</span> <span class="nf">mean</span>(standard <span class="o">&gt;=</span> <span class="m">36</span>)</span>
-<span class="cl"></span>
-<span class="cl"><span class="nf">round</span>(tutored_pass_rate, <span class="m">3</span>)</span>
-<span class="cl"><span class="nf">round</span>(standard_pass_rate, <span class="m">3</span>)</span>
-<span class="cl"><span class="nf">round</span>(tutored_pass_rate <span class="o">/</span> standard_pass_rate, <span class="m">2</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.667</span></span>
-<span class="cl"><span class="c1">#&gt; [1] 0.333</span></span>
-<span class="cl"><span class="c1">#&gt; [1] 2</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>8 of the 12 tutored students pass, a rate of 0.667. 4 of the 12 standard students pass, a rate of 0.333. Divide one rate by the other and you get a <strong>risk ratio</strong> of 2.0: a tutored student is twice as likely to pass as a standard student.</p>
-
-<p>This collapses the same 24 continuous scores already used above down to a single yes-or-no line. That throws information away, so it is not always the right choice. But it is sometimes exactly the question a stakeholder is asking, not "how many points higher" or "how strongly correlated," but plainly, did this work.</p>
-
-<p>The chart below plots the two pass rates side by side.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":"tutored","y":0.667},{"x":"standard","y":0.333}],"geoms":["bar"],"x":"group","y":"pass rate"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-</section>
-
-<section class="lesson-step" data-step="6" data-step-type="quiz" data-gate="1">
-<h2>Quick check: three readings of one gap</h2>
-
-<p>A colleague reports a result from this same pilot: "the risk ratio was 2.0." Which of the four numbers computed so far is that?</p>
-<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step6" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="3"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Cohen's d, the raw gap divided by the pooled standard deviation.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The point-biserial correlation between group and score.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">The risk ratio: the tutored pass rate divided by the standard pass rate.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">The raw difference in points between the two group means.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. A risk ratio compares two proportions, the tutored pass rate over the standard pass rate, 0.667 over 0.333, giving 2.0. Cohen's d and the point-biserial correlation are both built from the raw scores, not from pass rates, and the raw difference, 5.33 points, carries no ratio in it at all.</div><div class="lesson-qfb lesson-qfb-no">Cohen's d divides the mean gap by the pooled standard deviation, giving 0.91, a count of standard deviations, not a ratio of proportions. The point-biserial correlation, 0.43, sits on the familiar -1 to 1 scale, not a ratio either. The raw difference, 5.33 points, is in the test's own units, with no standardizing or ratio involved. Only the risk ratio, 2.0, compares two proportions directly.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="widget">
-<h2>Significance and magnitude are not the same axis</h2>
-
-<p>Every number so far has measured size. None of them has anything to do with whether a gap is statistically significant. The next two pilots show why confusing the two is a mistake worth guarding against.</p>
-
-<p>First, imagine the tutoring program rolled out to 4,000 students per arm, and imagine its true effect is tiny, d = 0.05.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Simulate a 4,000-per-arm rollout with a true effect too small to matter, d = 0.05</span></span>
-<span class="cl"><span class="nf">set.seed</span>(<span class="m">1</span>)</span>
-<span class="cl">standard_big <span class="o">&lt;-</span> <span class="nf">rnorm</span>(<span class="m">4000</span>, mean <span class="o">=</span> <span class="m">32</span>, sd <span class="o">=</span> <span class="m">6</span>)</span>
-<span class="cl">tutored_big <span class="o">&lt;-</span> <span class="nf">rnorm</span>(<span class="m">4000</span>, mean <span class="o">=</span> <span class="m">32.4</span>, sd <span class="o">=</span> <span class="m">6</span>)</span>
-<span class="cl"></span>
-<span class="cl">pooled_sd_big <span class="o">&lt;-</span> <span class="nf">sqrt</span>((<span class="nf">var</span>(tutored_big) <span class="o">+</span> <span class="nf">var</span>(standard_big)) <span class="o">/</span> <span class="m">2</span>)</span>
-<span class="cl">d_big <span class="o">&lt;-</span> (<span class="nf">mean</span>(tutored_big) <span class="o">-</span> <span class="nf">mean</span>(standard_big)) <span class="o">/</span> pooled_sd_big</span>
-<span class="cl"><span class="nf">round</span>(d_big, <span class="m">2</span>)</span>
-<span class="cl"></span>
-<span class="cl"><span class="nf">t.test</span>(tutored_big, standard_big)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.05</span></span>
-<span class="cl"><span class="c1">#&gt; </span></span>
-<span class="cl"><span class="c1">#&gt; 	Welch Two Sample t-test</span></span>
-<span class="cl"><span class="c1">#&gt; </span></span>
-<span class="cl"><span class="c1">#&gt; data:  tutored_big and standard_big</span></span>
-<span class="cl"><span class="c1">#&gt; t = 2.2587, df = 7989.1, p-value = 0.02393</span></span>
-<span class="cl"><span class="c1">#&gt; alternative hypothesis: true difference in means is not equal to 0</span></span>
-<span class="cl"><span class="c1">#&gt; 95 percent confidence interval:</span></span>
-<span class="cl"><span class="c1">#&gt;  0.04080851 0.57683123</span></span>
-<span class="cl"><span class="c1">#&gt; sample estimates:</span></span>
-<span class="cl"><span class="c1">#&gt; mean of x mean of y </span></span>
-<span class="cl"><span class="c1">#&gt;  32.31500  32.00618 </span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>d = 0.05 is tiny, a quarter of what Cohen called a small effect. But with 4,000 students in each arm, the t-test still clears the 0.05 bar: p = 0.024. A large enough sample can make almost any real difference, however small, come back significant.</p>
-
-<p>The picture below is the shape behind that p-value: a null distribution, standardized so that any t-statistic can be placed on it, with the p-value read off as the shaded tail. Drag the marker and watch the shaded area change.</p>
-<div class="lesson-widget" data-widget-type="null-distribution" data-widget-config='{"tails":2,"max":3,"start":2.26,"label":"t, 4000 per arm"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Now the opposite pilot. A true effect large enough to matter, d = 1.49, but tried on only 5 students per arm.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Simulate a 5-per-arm pilot with a true effect large enough to matter, d = 1.49</span></span>
-<span class="cl"><span class="nf">set.seed</span>(<span class="m">4</span>)</span>
-<span class="cl">standard_small <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">5</span>, mean <span class="o">=</span> <span class="m">32</span>, sd <span class="o">=</span> <span class="m">6</span>))</span>
-<span class="cl">tutored_small <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">5</span>, mean <span class="o">=</span> <span class="m">42</span>, sd <span class="o">=</span> <span class="m">6</span>))</span>
-<span class="cl"></span>
-<span class="cl">pooled_sd_small <span class="o">&lt;-</span> <span class="nf">sqrt</span>((<span class="m">4</span> <span class="o">*</span> <span class="nf">var</span>(tutored_small) <span class="o">+</span> <span class="m">4</span> <span class="o">*</span> <span class="nf">var</span>(standard_small)) <span class="o">/</span> <span class="m">8</span>)</span>
-<span class="cl">d_small <span class="o">&lt;-</span> (<span class="nf">mean</span>(tutored_small) <span class="o">-</span> <span class="nf">mean</span>(standard_small)) <span class="o">/</span> pooled_sd_small</span>
-<span class="cl"><span class="nf">round</span>(d_small, <span class="m">2</span>)</span>
-<span class="cl"></span>
-<span class="cl"><span class="nf">t.test</span>(tutored_small, standard_small)</span>
-<span class="cl"><span class="c1">#&gt; [1] 1.49</span></span>
-<span class="cl"><span class="c1">#&gt; </span></span>
-<span class="cl"><span class="c1">#&gt; 	Welch Two Sample t-test</span></span>
-<span class="cl"><span class="c1">#&gt; </span></span>
-<span class="cl"><span class="c1">#&gt; data:  tutored_small and standard_small</span></span>
-<span class="cl"><span class="c1">#&gt; t = 2.3623, df = 6.5024, p-value = 0.05289</span></span>
-<span class="cl"><span class="c1">#&gt; alternative hypothesis: true difference in means is not equal to 0</span></span>
-<span class="cl"><span class="c1">#&gt; 95 percent confidence interval:</span></span>
-<span class="cl"><span class="c1">#&gt;  -0.16733 20.16733</span></span>
-<span class="cl"><span class="c1">#&gt; sample estimates:</span></span>
-<span class="cl"><span class="c1">#&gt; mean of x mean of y </span></span>
-<span class="cl"><span class="c1">#&gt;      45.4      35.4 </span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>d = 1.49 is well past Cohen's large band. But with only 5 students in each arm, the same t-test misses the bar: p = 0.053. A real, sizeable effect can fail to reach significance simply because too few students were tested.</p>
-
-<p>Put the two pilots side by side. A large sample turned a trivial effect significant. A small sample kept a large effect from reaching significance. Significance answers "how sure are we this is not noise." Effect size answers "how big is it." A result can be one without being the other.</p>
-</section>
-
-<section class="lesson-step" data-step="8" data-step-type="concept">
-<h2>The interval around an effect size most papers leave off</h2>
-
-<p>d = 0.91 is a single number, a point estimate. Like any estimate from a sample, it carries uncertainty, and that uncertainty is rarely reported alongside it.</p>
-
-<p>Hedges and Olkin worked out an approximate standard error for d, built from the two sample sizes and d itself:</p>
-
-<p>\[ SE(d) = \sqrt{\frac{n_1+n_2}{n_1 n_2} + \frac{d^2}{2(n_1+n_2-2)}} \]</p>
-
-<p>Apply it to this pilot's own numbers, n1 = 12, n2 = 12, d = 0.91, and build a 95% interval around d the same way you would around any estimate, plus or minus 1.96 standard errors:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute the standard error of Cohen&#39;s d (Hedges and Olkin) and its 95% interval</span></span>
-<span class="cl">tutored <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">38</span>, <span class="m">37</span>, <span class="m">30</span>, <span class="m">34</span>, <span class="m">40</span>, <span class="m">40</span>, <span class="m">31</span>, <span class="m">36</span>, <span class="m">28</span>, <span class="m">36</span>, <span class="m">45</span>, <span class="m">43</span>)</span>
-<span class="cl">standard <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">32</span>, <span class="m">39</span>, <span class="m">37</span>, <span class="m">34</span>, <span class="m">27</span>, <span class="m">32</span>, <span class="m">39</span>, <span class="m">36</span>, <span class="m">29</span>, <span class="m">20</span>, <span class="m">29</span>, <span class="m">20</span>)</span>
-<span class="cl">n1 <span class="o">&lt;-</span> <span class="nf">length</span>(tutored)</span>
-<span class="cl">n2 <span class="o">&lt;-</span> <span class="nf">length</span>(standard)</span>
-<span class="cl"></span>
-<span class="cl">pooled_sd <span class="o">&lt;-</span> <span class="nf">sqrt</span>(((n1 <span class="o">-</span> <span class="m">1</span>) <span class="o">*</span> <span class="nf">var</span>(tutored) <span class="o">+</span> (n2 <span class="o">-</span> <span class="m">1</span>) <span class="o">*</span> <span class="nf">var</span>(standard)) <span class="o">/</span> (n1 <span class="o">+</span> n2 <span class="o">-</span> <span class="m">2</span>))</span>
-<span class="cl">d <span class="o">&lt;-</span> (<span class="nf">mean</span>(tutored) <span class="o">-</span> <span class="nf">mean</span>(standard)) <span class="o">/</span> pooled_sd</span>
-<span class="cl"></span>
-<span class="cl">se_d <span class="o">&lt;-</span> <span class="nf">sqrt</span>((n1 <span class="o">+</span> n2) <span class="o">/</span> (n1 <span class="o">*</span> n2) <span class="o">+</span> d<span class="o">^</span><span class="m">2</span> <span class="o">/</span> (<span class="m">2</span> <span class="o">*</span> (n1 <span class="o">+</span> n2 <span class="o">-</span> <span class="m">2</span>)))</span>
-<span class="cl">ci_lower <span class="o">&lt;-</span> d <span class="o">-</span> <span class="m">1.96</span> <span class="o">*</span> se_d</span>
-<span class="cl">ci_upper <span class="o">&lt;-</span> d <span class="o">+</span> <span class="m">1.96</span> <span class="o">*</span> se_d</span>
-<span class="cl"></span>
-<span class="cl"><span class="nf">round</span>(se_d, <span class="m">2</span>)</span>
-<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(ci_lower, ci_upper), <span class="m">2</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.43</span></span>
-<span class="cl"><span class="c1">#&gt; [1] 0.06 1.75</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The standard error of d is 0.43, and the 95% interval runs from 0.06 to 1.75.</p>
-
-<p>Read "d = 0.91, a large effect" on its own and the result sounds settled. But the interval it actually sits inside stretches from 0.06, barely above zero, all the way to 1.75, more than Cohen's large band on its own. With only 12 students per arm, this pilot's d could just as easily describe a nearly negligible effect as a huge one. That range is invisible unless it is reported beside the point estimate, which is exactly why it is worth computing.</p>
-</section>
-
-<section class="lesson-step" data-step="9" data-step-type="quiz" data-gate="1">
-<h2>Quick check: what to report, and what the data support</h2>
-
-<p>A new two-group study, run on a very large sample, reports p = 0.01. Its own write-up adds that the actual gap between the two groups is tiny next to how much the outcome naturally varies. What should you do before deciding this result is worth acting on?</p>
-<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step9" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Treat p = 0.01 as proof the effect is big enough to matter.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Ask for the effect size and its confidence interval before deciding whether the result is worth acting on.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Since the gap sounds small, conclude there is no real effect at all.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Rerun the same test on an even bigger sample to get a clearer answer.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. A p-value on its own never says how big an effect is, however large the sample. Ask for the effect size and its interval first, the way the tutoring pilot's own d and its 0.06-to-1.75 interval were asked for here, before deciding a result is worth acting on.</div><div class="lesson-qfb lesson-qfb-no">A small p-value at a large sample size can come from a tiny, unimportant effect, the same way the 4,000-per-arm rollout reached p = 0.024 on a d of just 0.05. A result that misses significance is not proof of zero effect either, the way the 5-per-arm pilot missed 0.05 on a d of 1.49. And a bigger sample does not fix a missing number: it only answers the significance question more precisely, while the effect size itself still has to be computed and reported.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="10" data-step-type="tryit" data-gate="1">
-<h2>Your turn: size a new result</h2>
-
-<p>A customer-support team tests two onboarding scripts on new hires. Script A is tried by 10 new hires, Script B by another 10, and each new hire is scored out of 100 by a trainer after their first week.</p>
-
-<p>Fill in the pooled standard deviation, Cohen's d, and the standard error of d, then say in a comment whether the 95% interval crosses zero.</p>
-<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step10" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="(?=[\s\S]*sqrt[(])(?=[\s\S]*(var[(]|sd[(]))(?=[\s\S]*1\.96)"><textarea class="lesson-tryit-input" spellcheck="false"># Fill in the pooled sd, Cohen's d, and the standard error of d, then say whether the interval crosses zero
-groupA &lt;- c(81, 65, 73, 75, 73, 69, 82, 69, 86, 69)
-groupB &lt;- c(71, 79, 50, 59, 60, 66, 59, 40, 41, 72)
-n1 &lt;- length(groupA)
-n2 &lt;- length(groupB)
-
-# Compute the pooled standard deviation here, using var() and sqrt(), the same way as the tutoring pilot
-pooled_sd &lt;- NA
-
-# Compute Cohen's d here: the mean difference over the pooled sd
-d &lt;- NA
-
-# Compute the standard error of d here (Hedges and Olkin), using sqrt(), then build the 95% interval with 1.96
-se_d &lt;- NA
-ci_lower &lt;- d - 1.96 * se_d
-ci_upper &lt;- d + 1.96 * se_d
-
-round(d, 2)
-round(c(ci_lower, ci_upper), 2)
-
-# Does the 95% interval cross zero? Answer here:</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: pooled sd = 10.38, d = 1.4, and a 95% interval running from 0.41 to 2.38. That interval sits entirely above zero, so this is unlikely to be nothing.</span><span class="lesson-tryit-fb lesson-tryit-no">Build pooled_sd from var() and sqrt(), the same way the tutoring pilot's calculation did. Then get se_d with sqrt() again, and the interval with 1.96 times se_d on each side of d.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Complete the pooled sd, Cohen's d, and the standard error of d, then say whether the interval crosses zero
-groupA &lt;- c(81, 65, 73, 75, 73, 69, 82, 69, 86, 69)
-groupB &lt;- c(71, 79, 50, 59, 60, 66, 59, 40, 41, 72)
-n1 &lt;- length(groupA)
-n2 &lt;- length(groupB)
-
-pooled_sd &lt;- sqrt(((n1 - 1) * var(groupA) + (n2 - 1) * var(groupB)) / (n1 + n2 - 2))
-d &lt;- (mean(groupA) - mean(groupB)) / pooled_sd
-
-se_d &lt;- sqrt((n1 + n2) / (n1 * n2) + d^2 / (2 * (n1 + n2 - 2)))
-ci_lower &lt;- d - 1.96 * se_d
-ci_upper &lt;- d + 1.96 * se_d
-
-round(d, 2)
-round(c(ci_lower, ci_upper), 2)
-#&gt; [1] 1.4
-#&gt; [1] 0.41 2.38
-
-# Does the 95% interval cross zero? No, it runs from 0.41 to 2.38, entirely above zero.</code></pre></details></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="11" data-step-type="concept">
-<h2>References</h2>
+<p>Here is why. Even when you subtract one group mean from another, independent noise from both groups stacks up in the difference, so their variances add:</p>
 
 <ul>
 
-<li><a href="https://search.worldcat.org/title/17877467">Statistical Power Analysis for the Behavioral Sciences</a> - Cohen, J. (1988). The source of the small, medium and large bands, 0.2, 0.5 and 0.8, used to read Cohen's d in this lesson.</li>
+<li>Each group of <code>n / 2</code> sleepers has a sample-mean variance of <code>SD^2 / (n / 2)</code>.</li>
 
-<li><a href="https://shop.elsevier.com/books/statistical-methods-for-meta-analysis/hedges/978-0-12-336380-0">Statistical Methods for Meta-Analysis</a> - Hedges, L.V. & Olkin, I. (1985). The source of the standard error of d used to build the confidence interval around it.</li>
+<li>Adding both groups gives <code>2 * SD^2 / (n / 2) = 4 * SD^2 / n</code> (since dividing by <code>n / 2</code> multiplies by <code>2</code>).</li>
 
-<li><a href="https://doi.org/10.1080/00031305.2016.1154108">The ASA Statement on p-Values: Context, Process, and Purpose</a> - Wasserstein, R.L. & Lazar, N.A. (2016), The American Statistician 70(2), 129-133. A formal statement on what a p-value does and does not measure, including that it is not a measure of effect size.</li>
+<li>Taking the square root gives <code>SE = SD * sqrt(4 / n)</code>, so here <code>SE = 25 * sqrt(4 / n)</code> and <code>t = mean_diff / SE</code>.</li>
 
-<li><a href="https://www.routledge.com/Understanding-The-New-Statistics-Effect-Sizes-Confidence-Intervals-and/Cumming/p/book/9780415879682">Understanding the New Statistics: Effect Sizes, Confidence Intervals, and Meta-Analysis</a> - Cumming, G. (2012). A full treatment of reporting effect sizes and their intervals in place of a bare significance verdict.</li>
+</ul>
 
-<li><a href="https://doi.org/10.1038/nrn3475">Power failure: why small sample size undermines the reliability of neuroscience</a> - Button, K.S. et al. (2013), Nature Reviews Neuroscience. A worked case for why a small study's effect size estimate, like the tutoring pilot's own, carries more uncertainty than a lone point estimate reveals.</li>
+<p>A shrinking denominator inflates <code>t</code> even when the true difference stays frozen at 4 minutes.</p>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>Watching t Climb and p Collapse in Base R</h2>
+
+<p>Now turn those rising <code>t</code> values into p-values across four sample sizes using two base R pieces (putting degrees of freedom in <code>df_vals</code>, test statistics in <code>t_vals</code>, and the resulting two-sided p-values in <code>p_vals</code> below):</p>
+
+<ul>
+
+<li><strong>Degrees of freedom:</strong> <code>df = total_n - 2</code>, subtracting one estimated mean per group across the two groups.</li>
+
+<li><strong>Two-sided p-value:</strong> <code>2 * pt(-abs(t), df = df)</code>. Because <code>pt()</code> returns the left-tail area of the t distribution, <code>-abs(t)</code> places any positive or negative <code>t</code> in the lower tail and <code>2 *</code> doubles it to cover both outer tails.</li>
+
+</ul>
+
+<p>R applies each line below element-by-element to all four sample sizes at once. Run this block to watch the exact same 4-minute difference drop below <code>p = 0.05</code> simply by collecting more participants.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute SE, t, and two-sided p-values for a fixed 4-minute gain (SD = 25)</span></span>
+<span class="cl">total_n <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">50</span>, <span class="m">200</span>, <span class="m">800</span>, <span class="m">2000</span>)</span>
+<span class="cl">df_vals <span class="o">&lt;-</span> total_n <span class="o">-</span> <span class="m">2</span></span>
+<span class="cl">se_vals <span class="o">&lt;-</span> <span class="m">25</span> <span class="o">*</span> <span class="nf">sqrt</span>(<span class="m">4</span> <span class="o">/</span> total_n)</span>
+<span class="cl">t_vals <span class="o">&lt;-</span> <span class="m">4</span> <span class="o">/</span> se_vals</span>
+<span class="cl">p_vals <span class="o">&lt;-</span> <span class="m">2</span> <span class="o">*</span> <span class="nf">pt</span>(<span class="o">-</span><span class="nf">abs</span>(t_vals), df <span class="o">=</span> df_vals)</span>
+<span class="cl"></span>
+<span class="cl"><span class="nf">data.frame</span>(</span>
+<span class="cl">  total_n <span class="o">=</span> total_n,</span>
+<span class="cl">  se <span class="o">=</span> <span class="nf">round</span>(se_vals, <span class="m">2</span>),</span>
+<span class="cl">  t <span class="o">=</span> <span class="nf">round</span>(t_vals, <span class="m">2</span>),</span>
+<span class="cl">  p_value <span class="o">=</span> <span class="nf">round</span>(p_vals, <span class="m">4</span>)</span>
+<span class="cl">)</span>
+<span class="cl"><span class="c1">#&gt;   total_n   se    t p_value</span></span>
+<span class="cl"><span class="c1">#&gt; 1      50 7.07 0.57  0.5742</span></span>
+<span class="cl"><span class="c1">#&gt; 2     200 3.54 1.13  0.2593</span></span>
+<span class="cl"><span class="c1">#&gt; 3     800 1.77 2.26  0.0239</span></span>
+<span class="cl"><span class="c1">#&gt; 4    2000 1.12 3.58  0.0004</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>At <code>n = 50</code>, a 4-minute gain looks indistinguishable from chance (<code>p = 0.5742</code>). With <code>n = 2,000</code>, the exact same 4-minute gain looks overwhelming (<code>p = 0.0004</code>).</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="widget">
+<h2>Watch a 4-Minute Gain Turn Significant</h2>
+
+<p>Switch between <strong>bar</strong> and <strong>line</strong> below to trace the two-sided p-value for a fixed 4-minute sleep gain (<code>SD = 25</code> minutes) from <code>n = 50</code> up to <code>n = 2,000</code>. Press <strong>Run this chart</strong> to render the dashed <code>p = 0.05</code> line in R, and watch which sample size first pushes the 4-minute gap below that line.</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":50,"y":0.5742},{"x":100,"y":0.4256},{"x":200,"y":0.2593},{"x":400,"y":0.1104},{"x":800,"y":0.0239},{"x":1200,"y":0.0057},{"x":1600,"y":0.0014},{"x":2000,"y":0.0004}],"geoms":["bar","line"],"x":"total_n","y":"p_value","code":{"bar":"ggplot(df, aes(factor(total_n), p_value)) +\n  geom_col(fill = \"#1f7a55\") +\n  geom_hline(yintercept = 0.05, linetype = \"dashed\", color = \"#b5631a\") +\n  labs(x = \"Total sample size (n)\", y = \"Two-sided p-value\")","line":"ggplot(df, aes(total_n, p_value)) +\n  geom_line(color = \"#1f7a55\", linewidth = 1) +\n  geom_point(color = \"#1f7a55\", size = 2.5) +\n  geom_hline(yintercept = 0.05, linetype = \"dashed\", color = \"#b5631a\") +\n  labs(x = \"Total sample size (n)\", y = \"Two-sided p-value\")"}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>The real effect never improved by a single second. Between <code>n = 400</code> and <code>n = 800</code>, sample size alone pushed the exact same 4-minute gap under the 0.05 threshold.</p>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="quiz" data-gate="1">
+<h2>Check: Predict the P-Value</h2>
+
+<p>Suppose another sleep tracker reports a fixed 4-minute gain (<code>SD = 25</code>) with <code>total_n = 200</code>, getting <code>t = 1.13</code> and <code>p = 0.259</code>. Now suppose the team quadruples total enrollment to <code>total_n = 800</code> and sees the exact same 4-minute difference and 25-minute SD.</p>
+<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step7" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> What is sqrt(4)? Dividing SE by that factor doubles t.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> A two-sided t value above 2.0 with large degrees of freedom always yields p below 0.05.</div></div></div><pre class="lesson-predict-code"><code>se_800 &lt;- 25 * sqrt(4 / 800)
+t_800 &lt;- 4 / se_800
+2 * pt(-abs(t_800), df = 798)</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Roughly 0.26, because the sleep gain stayed fixed at 4 minutes.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Roughly 0.52, because four times more data adds more noise.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Roughly 0.024, because SE halves and t doubles from 1.13 to 2.26.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right! Quadrupling n cuts the standard error in half (3.54 to 1.77), doubling t from 1.13 to 2.26 and dropping p below 0.05 to about 0.024.</div><div class="lesson-qfb lesson-qfb-no">Remember how sqrt(n) scales standard error. Four times the participants cuts SE in half, so t doubles and the tail area (p-value) shrinks sharply.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>Start With Natural Units</h2>
+
+<p>Because p-values depend so heavily on <code>n</code>, you need a number that measures <strong>how big</strong> the gap is, not just how surprising it is. Whenever an outcome lives in everyday units like minutes of sleep, dollars, or blood pressure, report the <strong>raw difference</strong> and its <strong>95% confidence interval</strong> first.</p>
+
+<p>No other metric replaces a plain minute count that patients and doctors already understand. The app rollout report gave us these summary stats (roughly 6 h 52 m vs 6 h 56 m of nightly sleep):</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Cutoff group</th>
+<th>Sleepers (n)</th>
+<th>Mean sleep (min)</th>
+<th>SD (min)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6 PM cutoff</td>
+<td>1,000</td>
+<td>412</td>
+<td>25</td>
+</tr>
+<tr>
+<td>2 PM cutoff</td>
+<td>1,000</td>
+<td>416</td>
+<td>25</td>
+</tr>
+</tbody>
+</table>
+
+<p>Because a two-sample <code>t.test()</code> depends only on each group's <code>n</code>, mean, and SD, any pair of vectors with those exact summaries produces the exact same t-test and 95% CI. Next, we rebuild those two vectors in R.</p>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="concept">
+<h2>Rebuild the App Rollout in R</h2>
+
+<p>To recreate two vectors matching those exact summary stats (<code>n = 1,000</code> each, means <code>412</code> and <code>416</code>, <code>SD = 25</code>), we use a small ready-made helper <code>make_exact(n, m, s)</code> (taking group size <code>n</code>, target mean <code>m</code>, and target SD <code>s</code>). Treat this as a setup block that rebuilds the report's vectors; you do not need to memorize <code>rnorm()</code> or <code>scale()</code>.</p>
+
+<ul>
+
+<li><code>set.seed(42)</code> locks the random draw so your numbers match ours.</li>
+
+<li><code>raw &lt;- rnorm(n)</code> draws <code>n</code> standard normal (bell-curve) values.</li>
+
+<li><code>scale(raw)</code> resets their mean to <code>0</code> and SD to <code>1</code>; because <code>scale()</code> wraps its output in a matrix format, <code>as.numeric()</code> flattens it back into a plain vector <code>z</code>.</li>
+
+<li><code>m + s * z</code> multiplies by <code>s</code> to hit exact SD <code>s</code>, then adds <code>m</code> to hit exact mean <code>m</code>.</li>
+
+</ul>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Rebuild and verify the n = 2,000 app rollout (means 412 and 416, SD = 25)</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
+<span class="cl">make_exact <span class="o">&lt;-</span> <span class="kr">function</span>(n, m, s) {</span>
+<span class="cl">  raw <span class="o">&lt;-</span> <span class="nf">rnorm</span>(n)</span>
+<span class="cl">  z <span class="o">&lt;-</span> <span class="nf">as.numeric</span>(<span class="nf">scale</span>(raw))</span>
+<span class="cl">  m <span class="o">+</span> s <span class="o">*</span> z</span>
+<span class="cl">}</span>
+<span class="cl">app_6pm <span class="o">&lt;-</span> <span class="nf">make_exact</span>(<span class="m">1000</span>, <span class="m">412</span>, <span class="m">25</span>)</span>
+<span class="cl">app_2pm <span class="o">&lt;-</span> <span class="nf">make_exact</span>(<span class="m">1000</span>, <span class="m">416</span>, <span class="m">25</span>)</span>
+<span class="cl"></span>
+<span class="cl"><span class="nf">data.frame</span>(</span>
+<span class="cl">  group <span class="o">=</span> <span class="nf">c</span>(<span class="s">&quot;6 PM&quot;</span>, <span class="s">&quot;2 PM&quot;</span>),</span>
+<span class="cl">  n <span class="o">=</span> <span class="nf">c</span>(<span class="nf">length</span>(app_6pm), <span class="nf">length</span>(app_2pm)),</span>
+<span class="cl">  mean <span class="o">=</span> <span class="nf">c</span>(<span class="nf">mean</span>(app_6pm), <span class="nf">mean</span>(app_2pm)),</span>
+<span class="cl">  sd <span class="o">=</span> <span class="nf">c</span>(<span class="nf">sd</span>(app_6pm), <span class="nf">sd</span>(app_2pm))</span>
+<span class="cl">)</span>
+<span class="cl"><span class="c1">#&gt;   group    n mean sd</span></span>
+<span class="cl"><span class="c1">#&gt; 1  6 PM 1000  412 25</span></span>
+<span class="cl"><span class="c1">#&gt; 2  2 PM 1000  416 25</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Both groups match the target summaries (<code>n = 1,000</code> each, mean <code>412</code> vs <code>416</code> minutes, SD <code>25</code>). Next, run <code>t.test()</code> on these vectors to extract the raw gap and its 95% confidence interval.</p>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="concept">
+<h2>Running t.test() for the Raw Gap and 95% CI</h2>
+
+<p>Run <code>t.test(app_2pm, app_6pm, var.equal = TRUE)</code> to pull the raw difference, its 95% CI, and the p-value in one call. Passing <code>app_2pm</code> first puts its mean in <code>tt_app$estimate[1]</code>, so subtracting <code>tt_app$estimate[2]</code> computes 2 PM minus 6 PM, and <code>unname()</code> strips R's <code>&quot;mean of x&quot;</code> label from the result.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Rebuild app rollout and extract the raw gap, 95% CI, and p-value</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
+<span class="cl">make_exact <span class="o">&lt;-</span> <span class="kr">function</span>(n, m, s) {</span>
+<span class="cl">  raw <span class="o">&lt;-</span> <span class="nf">rnorm</span>(n)</span>
+<span class="cl">  z <span class="o">&lt;-</span> <span class="nf">as.numeric</span>(<span class="nf">scale</span>(raw))</span>
+<span class="cl">  m <span class="o">+</span> s <span class="o">*</span> z</span>
+<span class="cl">}</span>
+<span class="cl">app_6pm <span class="o">&lt;-</span> <span class="nf">make_exact</span>(<span class="m">1000</span>, <span class="m">412</span>, <span class="m">25</span>)</span>
+<span class="cl">app_2pm <span class="o">&lt;-</span> <span class="nf">make_exact</span>(<span class="m">1000</span>, <span class="m">416</span>, <span class="m">25</span>)</span>
+<span class="cl"></span>
+<span class="cl">tt_app <span class="o">&lt;-</span> <span class="nf">t.test</span>(app_2pm, app_6pm, var.equal <span class="o">=</span> <span class="kc">TRUE</span>)</span>
+<span class="cl">raw_diff <span class="o">&lt;-</span> <span class="nf">unname</span>(tt_app<span class="o">$</span>estimate[<span class="m">1</span>] <span class="o">-</span> tt_app<span class="o">$</span>estimate[<span class="m">2</span>])</span>
+<span class="cl"><span class="nf">c</span>(diff_min <span class="o">=</span> <span class="nf">round</span>(raw_diff, <span class="m">2</span>),</span>
+<span class="cl">  ci_lo <span class="o">=</span> <span class="nf">round</span>(tt_app<span class="o">$</span>conf.int[<span class="m">1</span>], <span class="m">2</span>),</span>
+<span class="cl">  ci_hi <span class="o">=</span> <span class="nf">round</span>(tt_app<span class="o">$</span>conf.int[<span class="m">2</span>], <span class="m">2</span>),</span>
+<span class="cl">  p_value <span class="o">=</span> <span class="nf">round</span>(tt_app<span class="o">$</span>p.value, <span class="m">5</span>))</span>
+<span class="cl"><span class="c1">#&gt; diff_min    ci_lo    ci_hi  p_value </span></span>
+<span class="cl"><span class="c1">#&gt;  4.00000  1.81000  6.19000  0.00035</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Notice <code>round(raw_diff, 2)</code> prints <code>4.00000</code> because R formats every entry of a numeric vector to match the five decimal places needed by <code>p_value</code>. In clinic terms, the 2 PM cutoff adds <code>+4.0 min, 95% CI [1.81, 6.19], p = 0.00035</code>, so even the <code>6.19</code>-minute upper bound sits far below the 20-minute clinic goal.</p>
+
+<p>We pass <code>var.equal = TRUE</code> so <code>t.test()</code> uses Student's pooled degrees of freedom (<code>n1 + n2 - 2</code>) instead of Welch's default, matching the pooled standard deviation we use next. When two groups have similar spreads, the mean difference and CI barely change compared with Welch's default.</p>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="quiz" data-gate="1">
+<h2>Check: Why Natural Units Come First</h2>
+
+<p>The app rollout <code>t.test()</code> returned a raw gain of <code>+4.0</code> minutes (<code>95% CI [1.81, 6.19]</code>, <code>p = 0.00035</code>) against the clinic's 20-minute goal. Why does reporting the raw gap and its 95% CI matter most here?</p>
+<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step11" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="1" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Compare the upper bound (6.19 minutes) against the 20-minute rule doctors agreed on.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Natural units answer whether an effect is big enough in real life, without switching scales.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">It compares the plausible minute gain ([1.81, 6.19]) directly against the 20-minute clinical goal, showing the effect is too small to act on.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">It proves that p = 0.00035 was a calculation error caused by var.equal = TRUE.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">It raises the p-value above 0.05 so the clinic can safely ignore the app rollout.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Exactly right. Putting the 95% CI [1.81, 6.19] directly beside the 20-minute clinical goal immediately shows the gain is far too small to justify changing patient habits.</div><div class="lesson-qfb lesson-qfb-no">Look at what the clinic needs in order to decide: compare the 95% CI bounds [1.81, 6.19] directly against the 20-minute threshold.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>Standardizing a Gap: Cohen's d</h2>
+
+<p>Raw minutes work beautifully inside one sleep clinic. Now suppose a partner lab measures sleep using a 0-to-100 questionnaire instead of minutes, and you want to compare the two studies on a common ruler.</p>
+
+<p>Look first at four sleepers from each cutoff before looking at any formula:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Group</th>
+<th>Sleep (minutes)</th>
+<th>Mean</th>
+<th>SD</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6 PM cutoff</td>
+<td>382, 398, 422, 438</td>
+<td>410</td>
+<td>24.87</td>
+</tr>
+<tr>
+<td>Noon cutoff</td>
+<td>394, 426, 444, 476</td>
+<td>435</td>
+<td>34.27</td>
+</tr>
+</tbody>
+</table>
+
+<p>The mean gap is <code>25</code> minutes. To express that gap in standard-deviation units instead of minutes, combine both group spreads into one <strong>pooled standard deviation</strong> (<code>sp</code>):</p>
+
+<ul>
+
+<li>Weight each group's variance by its degrees of freedom (<code>n1 - 1 = 3</code> and <code>n2 - 1 = 3</code>, so larger groups count more when sizes differ), divide by their sum (<code>3 + 3 = 6</code>), and take the square root so units return to minutes.</li>
+
+<li>Divide the raw mean difference by <code>sp</code> to get <strong>Cohen's d</strong>: <code>d = mean_diff / sp</code>.</li>
+
+</ul>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute pooled SD and Cohen&#39;s d on a 4-per-group example</span></span>
+<span class="cl">mini_6pm <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">382</span>, <span class="m">398</span>, <span class="m">422</span>, <span class="m">438</span>)</span>
+<span class="cl">mini_noon <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">394</span>, <span class="m">426</span>, <span class="m">444</span>, <span class="m">476</span>)</span>
+<span class="cl"></span>
+<span class="cl">sp_mini <span class="o">&lt;-</span> <span class="nf">sqrt</span>((<span class="m">3</span> <span class="o">*</span> <span class="nf">var</span>(mini_6pm) <span class="o">+</span> <span class="m">3</span> <span class="o">*</span> <span class="nf">var</span>(mini_noon)) <span class="o">/</span> <span class="m">6</span>)</span>
+<span class="cl">d_mini <span class="o">&lt;-</span> (<span class="nf">mean</span>(mini_noon) <span class="o">-</span> <span class="nf">mean</span>(mini_6pm)) <span class="o">/</span> sp_mini</span>
+<span class="cl"><span class="nf">c</span>(diff_min <span class="o">=</span> <span class="nf">mean</span>(mini_noon) <span class="o">-</span> <span class="nf">mean</span>(mini_6pm),</span>
+<span class="cl">  sp <span class="o">=</span> <span class="nf">round</span>(sp_mini, <span class="m">2</span>),</span>
+<span class="cl">  cohens_d <span class="o">=</span> <span class="nf">round</span>(d_mini, <span class="m">2</span>))</span>
+<span class="cl"><span class="c1">#&gt; diff_min       sp cohens_d </span></span>
+<span class="cl"><span class="c1">#&gt;    25.00    29.94     0.83</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Notice <code>sp = 29.94</code> sits right between the two group SDs (<code>24.87</code> and <code>34.27</code>). Because <code>d</code> divides minutes by minutes, the units cancel out: a <code>d</code> of <code>0.83</code> means the noon group slept 0.83 standard deviations longer than the 6 PM group, a number you can compare directly against a questionnaire-based study.</p>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="quiz" data-gate="1">
+<h2>Check: Estimate Cohen's d</h2>
+
+<p>Slide to estimate Cohen's d using the rule <code>d = mean difference / pooled SD</code>.</p>
+<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step13" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-slider" data-min="0" data-max="1.5" data-step="0.05" data-answer="0.5" data-tol="0.05" data-unit=""><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">A bedtime-light rule adds 15 minutes of sleep with a pooled SD of 30 minutes. What is Cohen's d?</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">1.0</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Use the formula d = diff / sp with diff = 15 and sp = 30.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Fifteen is exactly half of thirty.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0" max="1.5" step="0.05" value="1.0"><div class="lesson-slider-ticks"><span>0</span><span>1.5</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on! Dividing 15 minutes by 30 minutes gives d = 0.50, half a standard deviation.</div><div class="lesson-qfb lesson-qfb-no">Divide the raw difference (15 minutes) by the pooled standard deviation (30 minutes).</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="concept">
+<h2>Compute d and t on Both Sleep Studies</h2>
+
+<p>Now apply the exact same formula to both clinic datasets before reading them side by side. In the <code>n = 2,000</code> app rollout, both groups share <code>SD = 25</code> with means <code>416</code> and <code>412</code> minutes, so <code>sp = 25</code> and <code>d_app = 4 / 25</code>.</p>
+
+<p>Run this block to compute <code>d_app</code> alongside the <code>n = 24</code> lab pilot's <code>t.test()</code> (pulling <code>df</code> from <code>$parameter</code> and <code>t</code> from <code>$statistic</code>), pooled SD (<code>sp</code>), and <code>d_pilot</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute app rollout Cohen&#39;s d and lab pilot t-test and Cohen&#39;s d</span></span>
+<span class="cl">d_app <span class="o">&lt;-</span> <span class="m">4</span> <span class="o">/</span> <span class="m">25</span></span>
+<span class="cl"></span>
+<span class="cl">pilot_6pm <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">425</span>, <span class="m">396</span>, <span class="m">417</span>, <span class="m">446</span>, <span class="m">346</span>, <span class="m">388</span>, <span class="m">442</span>, <span class="m">384</span>, <span class="m">472</span>, <span class="m">388</span>, <span class="m">394</span>, <span class="m">422</span>)</span>
+<span class="cl">pilot_noon <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">440</span>, <span class="m">441</span>, <span class="m">460</span>, <span class="m">464</span>, <span class="m">395</span>, <span class="m">475</span>, <span class="m">487</span>, <span class="m">426</span>, <span class="m">393</span>, <span class="m">400</span>, <span class="m">393</span>, <span class="m">458</span>)</span>
+<span class="cl"></span>
+<span class="cl">tt_pilot <span class="o">&lt;-</span> <span class="nf">t.test</span>(pilot_noon, pilot_6pm, var.equal <span class="o">=</span> <span class="kc">TRUE</span>)</span>
+<span class="cl">df_p <span class="o">&lt;-</span> <span class="nf">length</span>(pilot_6pm) <span class="o">+</span> <span class="nf">length</span>(pilot_noon) <span class="o">-</span> <span class="m">2</span></span>
+<span class="cl">sp_p <span class="o">&lt;-</span> <span class="nf">sqrt</span>(((<span class="nf">length</span>(pilot_6pm) <span class="o">-</span> <span class="m">1</span>) <span class="o">*</span> <span class="nf">var</span>(pilot_6pm) <span class="o">+</span> (<span class="nf">length</span>(pilot_noon) <span class="o">-</span> <span class="m">1</span>) <span class="o">*</span> <span class="nf">var</span>(pilot_noon)) <span class="o">/</span> df_p)</span>
+<span class="cl">d_pilot <span class="o">&lt;-</span> (<span class="nf">mean</span>(pilot_noon) <span class="o">-</span> <span class="nf">mean</span>(pilot_6pm)) <span class="o">/</span> sp_p</span>
+<span class="cl"></span>
+<span class="cl"><span class="nf">c</span>(d_app <span class="o">=</span> <span class="nf">round</span>(d_app, <span class="m">2</span>),</span>
+<span class="cl">  diff_p <span class="o">=</span> <span class="nf">round</span>(<span class="nf">unname</span>(tt_pilot<span class="o">$</span>estimate[<span class="m">1</span>] <span class="o">-</span> tt_pilot<span class="o">$</span>estimate[<span class="m">2</span>]), <span class="m">1</span>),</span>
+<span class="cl">  ci_lo <span class="o">=</span> <span class="nf">round</span>(tt_pilot<span class="o">$</span>conf.int[<span class="m">1</span>], <span class="m">2</span>),</span>
+<span class="cl">  ci_hi <span class="o">=</span> <span class="nf">round</span>(tt_pilot<span class="o">$</span>conf.int[<span class="m">2</span>], <span class="m">2</span>),</span>
+<span class="cl">  df <span class="o">=</span> <span class="nf">unname</span>(tt_pilot<span class="o">$</span>parameter),</span>
+<span class="cl">  t_stat <span class="o">=</span> <span class="nf">round</span>(<span class="nf">unname</span>(tt_pilot<span class="o">$</span>statistic), <span class="m">2</span>),</span>
+<span class="cl">  p_value <span class="o">=</span> <span class="nf">round</span>(tt_pilot<span class="o">$</span>p.value, <span class="m">3</span>),</span>
+<span class="cl">  sp <span class="o">=</span> <span class="nf">round</span>(sp_p, <span class="m">2</span>),</span>
+<span class="cl">  d_pilot <span class="o">=</span> <span class="nf">round</span>(d_pilot, <span class="m">2</span>))</span>
+<span class="cl"><span class="c1">#&gt;   d_app  diff_p   ci_lo   ci_hi      df  t_stat p_value      sp d_pilot </span></span>
+<span class="cl"><span class="c1">#&gt;   0.160  26.000  -2.860  54.860  22.000   1.870   0.075  34.080   0.760</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Now the numbers are all on the table: the app rollout gives a tiny <code>d = 0.16</code> despite <code>p = 0.00035</code>, while the lab pilot yields a <code>+26.0</code>-minute gain with <code>t(22) = 1.87</code> (<code>t = 1.87</code> with <code>df = 22</code>), <code>p = 0.075</code>, a wide <code>95% CI [-2.86, 54.86]</code>, and a much larger <code>d = 0.76</code> (using <code>sp = 34.08</code>).</p>
+</section>
+
+<section class="lesson-step" data-step="15" data-step-type="concept">
+<h2>Reading Cohen's d Visually</h2>
+
+<p>What do the two values you just computed (<code>d = 0.16</code> and <code>d = 0.76</code>) look like across actual sleepers? Draw both group distributions side by side on the exact same sleep-minute axis.</p>
+
+<img src="www/lesson-diagrams/Reporting-Effect-Size-Not-Just-Significance/cohens-d-overlap.svg" alt="Side-by-side normal distributions showing 93.6 percent overlap at d = 0.16 for the app rollout and 70.3 percent overlap at d = 0.76 for the lab pilot" class="lesson-diagram">
+
+<p>On the left, the app rollout curves (<code>d = 0.16</code>) sit almost right on top of each other, sharing <strong>93.6%</strong> of their area. On the right, the noon pilot curves (<code>d = 0.76</code>) pull noticeably apart, dropping shared area to <strong>70.3%</strong>.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Cohen's d</th>
+<th>Cohen's rule of thumb</th>
+<th>Typical use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.2</td>
+<td>Small</td>
+<td>Subtle shift; hard to notice night to night</td>
+</tr>
+<tr>
+<td>0.5</td>
+<td>Medium</td>
+<td>Noticeable shift across typical group spread</td>
+</tr>
+<tr>
+<td>0.8</td>
+<td>Large</td>
+<td>Clear shift visible across the distributions</td>
+</tr>
+</tbody>
+</table>
+
+<p>Treat these labels strictly as rough fallbacks when no clinical goal exists. In our sleep clinic, the <strong>20-minute</strong> practical goal always outranks a generic label like "medium" or "large."</p>
+</section>
+
+<section class="lesson-step" data-step="16" data-step-type="concept">
+<h2>Why Small Samples Inflate Cohen's d</h2>
+
+<p>Cohen's <code>d</code> puts both studies on one ruler, yet small samples introduce a subtle twist: when <code>sp</code> lands below the true SD, <code>d</code> jumps up more than an equally large rise in <code>sp</code> pulls <code>d</code> down.</p>
+
+<p>Suppose the true gap is <code>26</code> min and true SD is <code>30</code> min (<code>d = 0.87</code>):</p>
+
+<ul>
+
+<li>If a small sample dips by 10 to <code>sp = 20</code>, <code>d</code> jumps to <code>26 / 20 = 1.30</code> (<code>+0.43</code>).</li>
+
+<li>If it rises by the same 10 to <code>sp = 40</code>, <code>d</code> drops to <code>26 / 40 = 0.65</code> (<code>-0.22</code>).</li>
+
+</ul>
+
+<p>Their average is <code>0.98</code>, above <code>0.87</code>, so small-sample <code>d</code> runs slightly too large in magnitude on average. <strong>Hedges' g</strong> corrects that upward bias by multiplying <code>d</code> by Hedges' standard approximation <code>J = 1 - 3 / (4 * df - 1)</code>, where <code>df = n1 + n2 - 2</code>, giving <code>g = d * J</code>:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Study</th>
+<th>Total n</th>
+<th>df</th>
+<th>Correction factor J</th>
+<th>Adjustment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4-per-group check</td>
+<td>8</td>
+<td>6</td>
+<td>0.8696</td>
+<td>Shrinks d by 13.0%</td>
+</tr>
+<tr>
+<td>Lab pilot</td>
+<td>24</td>
+<td>22</td>
+<td>0.9655</td>
+<td>Shrinks d by 3.4%</td>
+</tr>
+<tr>
+<td>App rollout</td>
+<td>2,000</td>
+<td>1,998</td>
+<td>0.9996</td>
+<td>Shrinks d by 0.04%</td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section class="lesson-step" data-step="17" data-step-type="quiz" data-gate="1">
+<h2>Check: Where Hedges' J Matters Most</h2>
+
+<p>Compare the two sleep studies using <code>J = 1 - 3 / (4 * df - 1)</code>. Does Hedges' <code>J</code> shrink Cohen's <code>d</code> more in the <code>n = 24</code> lab pilot (<code>df = 22</code>) or the <code>n = 2,000</code> app rollout (<code>df = 1,998</code>)?</p>
+<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step17" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="1" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Plug df = 22 and df = 1,998 into 3 / (4 × df - 1) and compare which fraction is larger.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Smaller J means a stronger downward nudge on Cohen's d.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The n = 24 lab pilot (df = 22), because a smaller denominator makes 3 / (4 × df - 1) larger.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The n = 2,000 app rollout (df = 1,998), because larger studies need a bigger bias correction.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Both studies shrink by the exact same percentage, because J depends only on the true mean gap.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right! With df = 22, J is 0.9655 (shrinking d by 3.4%), while at df = 1,998, J is 0.9996 (barely moving d at all).</div><div class="lesson-qfb lesson-qfb-no">Look at the denominator 4 × df - 1: a smaller df makes the subtracted fraction larger, so J drops further below 1.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="18" data-step-type="concept">
+<h2>Computing Hedges' g on Both Sleep Studies</h2>
+
+<p>Now apply <code>J = 1 - 3 / (4 * df - 1)</code> in base R to compute <code>g = d * J</code> for both the <code>n = 2,000</code> app rollout and the <code>n = 24</code> lab pilot side by side.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare Cohen&#39;s d and Hedges&#39; g on both sleep studies</span></span>
+<span class="cl">d_app <span class="o">&lt;-</span> <span class="m">4</span> <span class="o">/</span> <span class="m">25</span></span>
+<span class="cl">J_app <span class="o">&lt;-</span> <span class="m">1</span> <span class="o">-</span> <span class="m">3</span> <span class="o">/</span> (<span class="m">4</span> <span class="o">*</span> <span class="m">1998</span> <span class="o">-</span> <span class="m">1</span>)</span>
+<span class="cl">g_app <span class="o">&lt;-</span> d_app <span class="o">*</span> J_app</span>
+<span class="cl"></span>
+<span class="cl">pilot_6pm <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">425</span>, <span class="m">396</span>, <span class="m">417</span>, <span class="m">446</span>, <span class="m">346</span>, <span class="m">388</span>, <span class="m">442</span>, <span class="m">384</span>, <span class="m">472</span>, <span class="m">388</span>, <span class="m">394</span>, <span class="m">422</span>)</span>
+<span class="cl">pilot_noon <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">440</span>, <span class="m">441</span>, <span class="m">460</span>, <span class="m">464</span>, <span class="m">395</span>, <span class="m">475</span>, <span class="m">487</span>, <span class="m">426</span>, <span class="m">393</span>, <span class="m">400</span>, <span class="m">393</span>, <span class="m">458</span>)</span>
+<span class="cl"></span>
+<span class="cl">df_p <span class="o">&lt;-</span> <span class="nf">length</span>(pilot_6pm) <span class="o">+</span> <span class="nf">length</span>(pilot_noon) <span class="o">-</span> <span class="m">2</span></span>
+<span class="cl">sp_p <span class="o">&lt;-</span> <span class="nf">sqrt</span>(((<span class="nf">length</span>(pilot_6pm) <span class="o">-</span> <span class="m">1</span>) <span class="o">*</span> <span class="nf">var</span>(pilot_6pm) <span class="o">+</span> (<span class="nf">length</span>(pilot_noon) <span class="o">-</span> <span class="m">1</span>) <span class="o">*</span> <span class="nf">var</span>(pilot_noon)) <span class="o">/</span> df_p)</span>
+<span class="cl">d_p <span class="o">&lt;-</span> (<span class="nf">mean</span>(pilot_noon) <span class="o">-</span> <span class="nf">mean</span>(pilot_6pm)) <span class="o">/</span> sp_p</span>
+<span class="cl">J_p <span class="o">&lt;-</span> <span class="m">1</span> <span class="o">-</span> <span class="m">3</span> <span class="o">/</span> (<span class="m">4</span> <span class="o">*</span> df_p <span class="o">-</span> <span class="m">1</span>)</span>
+<span class="cl">g_p <span class="o">&lt;-</span> d_p <span class="o">*</span> J_p</span>
+<span class="cl"></span>
+<span class="cl"><span class="nf">data.frame</span>(</span>
+<span class="cl">  study <span class="o">=</span> <span class="nf">c</span>(<span class="s">&quot;App rollout&quot;</span>, <span class="s">&quot;Lab pilot&quot;</span>),</span>
+<span class="cl">  df <span class="o">=</span> <span class="nf">c</span>(<span class="m">1998</span>, df_p),</span>
+<span class="cl">  d <span class="o">=</span> <span class="nf">c</span>(<span class="nf">round</span>(d_app, <span class="m">2</span>), <span class="nf">round</span>(d_p, <span class="m">2</span>)),</span>
+<span class="cl">  J <span class="o">=</span> <span class="nf">c</span>(<span class="nf">round</span>(J_app, <span class="m">4</span>), <span class="nf">round</span>(J_p, <span class="m">4</span>)),</span>
+<span class="cl">  g <span class="o">=</span> <span class="nf">c</span>(<span class="nf">round</span>(g_app, <span class="m">2</span>), <span class="nf">round</span>(g_p, <span class="m">2</span>))</span>
+<span class="cl">)</span>
+<span class="cl"><span class="c1">#&gt;         study   df    d      J    g</span></span>
+<span class="cl"><span class="c1">#&gt; 1 App rollout 1998 0.16 0.9996 0.16</span></span>
+<span class="cl"><span class="c1">#&gt; 2   Lab pilot   22 0.76 0.9655 0.74</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>In the <code>n = 2,000</code> app rollout, <code>d</code> and <code>g</code> both round to <code>0.16</code>. At <code>n = 24</code>, Hedges' <code>g</code> nudges the pilot effect gently downward from <code>0.76</code> to <code>0.74</code>. Whenever a group comparison is small (roughly under 30 to 40 participants per group), reporting <code>g</code> is the cleaner habit.</p>
+</section>
+
+<section class="lesson-step" data-step="19" data-step-type="tryit" data-gate="1">
+<h2>Try It: Compute Cohen's d and Hedges' g</h2>
+
+<p>Complete the two <code>____</code> blanks below to compute <code>d_pilot</code> (noon minus 6 PM divided by <code>sp</code>) and <code>g_pilot</code> (bias-corrected using <code>J</code>) on the 24-person lab pilot. Keep the variable names <code>d_pilot</code> and <code>g_pilot</code>.</p>
+<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step19" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*d_pilot[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*d_pilot[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*g_pilot[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*g_pilot[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*g_pilot[ \t]*(?:&lt;-|=)(?![=])[^\n#;]*\bd_pilot\b(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*d_pilot[ \t]*(?:&lt;-|=)(?![=]))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*d_pilot[ \t]*(?:&lt;-|=)[ \t]*(?:[(][ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_noon[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*-[ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_6pm[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*[)][ \t]*/[ \t]*sp|(?:base::)?abs[ \t]*[(][ \t]*(?:(?:base::)?mean[ \t]*[(][ \t]*pilot_noon[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*-[ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_6pm[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)]|(?:base::)?mean[ \t]*[(][ \t]*pilot_6pm[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*-[ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_noon[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)])[ \t]*[)][ \t]*/[ \t]*sp|(?:base::)?(?:unname|as\.numeric)[ \t]*[(][ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_noon[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*-[ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_6pm[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*[)][ \t]*/[ \t]*sp|(?:base::)?(?:unname|as\.numeric)[ \t]*[(][ \t]*[(][ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_noon[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*-[ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_6pm[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*[)][ \t]*/[ \t]*sp[ \t]*[)]|[(][ \t]*(?:[(][ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_noon[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*-[ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_6pm[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*[)][ \t]*/[ \t]*sp|(?:base::)?abs[ \t]*[(][ \t]*(?:(?:base::)?mean[ \t]*[(][ \t]*pilot_noon[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*-[ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_6pm[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)]|(?:base::)?mean[ \t]*[(][ \t]*pilot_6pm[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*-[ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_noon[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)])[ \t]*[)][ \t]*/[ \t]*sp|(?:base::)?(?:unname|as\.numeric)[ \t]*[(][ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_noon[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*-[ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_6pm[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*[)][ \t]*/[ \t]*sp|(?:base::)?(?:unname|as\.numeric)[ \t]*[(][ \t]*[(][ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_noon[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*-[ \t]*(?:base::)?mean[ \t]*[(][ \t]*pilot_6pm[ \t]*(?:,[ \t]*na\.rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*[)][ \t]*/[ \t]*sp[ \t]*[)])[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*g_pilot[ \t]*(?:&lt;-|=)[ \t]*(?:(?:d_pilot|[(][ \t]*d_pilot[ \t]*[)])[ \t]*\*[ \t]*(?:J|[(][ \t]*J[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*3[ \t]*/[ \t]*[(][ \t]*4[ \t]*\*[ \t]*df_p[ \t]*-[ \t]*1[ \t]*[)][ \t]*[)])|(?:J|[(][ \t]*J[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*3[ \t]*/[ \t]*[(][ \t]*4[ \t]*\*[ \t]*df_p[ \t]*-[ \t]*1[ \t]*[)][ \t]*[)])[ \t]*\*[ \t]*(?:d_pilot|[(][ \t]*d_pilot[ \t]*[)])|[(][ \t]*(?:(?:d_pilot|[(][ \t]*d_pilot[ \t]*[)])[ \t]*\*[ \t]*(?:J|[(][ \t]*J[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*3[ \t]*/[ \t]*[(][ \t]*4[ \t]*\*[ \t]*df_p[ \t]*-[ \t]*1[ \t]*[)][ \t]*[)])|(?:J|[(][ \t]*J[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*3[ \t]*/[ \t]*[(][ \t]*4[ \t]*\*[ \t]*df_p[ \t]*-[ \t]*1[ \t]*[)][ \t]*[)])[ \t]*\*[ \t]*(?:d_pilot|[(][ \t]*d_pilot[ \t]*[)]))[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Put parentheses around the mean difference before dividing by sp so R subtracts first, then divides.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Multiply d_pilot by J for the Hedges' g correction.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute Cohen's d and Hedges' g for the 24-person lab pilot
+pilot_6pm &lt;- c(425, 396, 417, 446, 346, 388, 442, 384, 472, 388, 394, 422)
+pilot_noon &lt;- c(440, 441, 460, 464, 395, 475, 487, 426, 393, 400, 393, 458)
+
+df_p &lt;- length(pilot_6pm) + length(pilot_noon) - 2
+sp &lt;- sqrt((11 * var(pilot_6pm) + 11 * var(pilot_noon)) / df_p)
+
+d_pilot &lt;- ____
+J &lt;- 1 - 3 / (4 * df_p - 1)
+g_pilot &lt;- ____
+c(d = round(d_pilot, 2), g = round(g_pilot, 2))</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Clean work! You got d = 0.76 and bias-corrected Hedges' g = 0.74 for the 24-person lab pilot.</span><span class="lesson-tryit-fb lesson-tryit-no">Check both assignments: d_pilot should be (mean(pilot_noon) - mean(pilot_6pm)) / sp, and g_pilot should multiply d_pilot by J.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute Cohen's d and Hedges' g for the 24-person lab pilot
+pilot_6pm &lt;- c(425, 396, 417, 446, 346, 388, 442, 384, 472, 388, 394, 422)
+pilot_noon &lt;- c(440, 441, 460, 464, 395, 475, 487, 426, 393, 400, 393, 458)
+
+df_p &lt;- length(pilot_6pm) + length(pilot_noon) - 2
+sp &lt;- sqrt((11 * var(pilot_6pm) + 11 * var(pilot_noon)) / df_p)
+
+d_pilot &lt;- (mean(pilot_noon) - mean(pilot_6pm)) / sp
+J &lt;- 1 - 3 / (4 * df_p - 1)
+g_pilot &lt;- d_pilot * J
+c(d = round(d_pilot, 2), g = round(g_pilot, 2))</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="20" data-step-type="concept">
+<h2>Associations: Correlation r and Variance Shared</h2>
+
+<p>Not every sleep study compares two groups. Suppose you track 16 patients across caffeine cutoffs ranging from 2 to 12 hours before bed (<code>hrs_before_bed</code>), paired with <strong>total nightly sleep</strong> (<code>sleep_min</code>). Here are 4 patients from that group:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Hours caffeine-free before bed</th>
+<th>Nightly sleep (minutes)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2.5</td>
+<td>382</td>
+</tr>
+<tr>
+<td>5.0</td>
+<td>397</td>
+</tr>
+<tr>
+<td>8.0</td>
+<td>467</td>
+</tr>
+<tr>
+<td>11.0</td>
+<td>476</td>
+</tr>
+</tbody>
+</table>
+
+<p>Patients who stop caffeine earlier tend to sleep longer. For two numeric variables, <strong>Pearson's r</strong> scores that straight-line trend from <code>-1</code> to <code>+1</code>, and base R's <code>cor.test()</code> returns <code>r</code>, its 95% CI, and the p-value in one call.</p>
+
+<p>Squaring <code>r</code> gives <strong>r squared</strong> (<code>r^2</code>), the fraction of total sleep variance that moves in step with caffeine timing (so weak correlations shrink sharply once squared; for example, <code>r = 0.10</code> squares to <code>0.01</code>).</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute Pearson r, its 95% CI, and r squared for 16 clinic patients</span></span>
+<span class="cl">hrs_before_bed <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">2</span>, <span class="m">2.5</span>, <span class="m">3</span>, <span class="m">4</span>, <span class="m">4.5</span>, <span class="m">5</span>, <span class="m">6</span>, <span class="m">6.5</span>, <span class="m">7</span>, <span class="m">8</span>, <span class="m">8.5</span>, <span class="m">9</span>, <span class="m">10</span>, <span class="m">10.5</span>, <span class="m">11</span>, <span class="m">12</span>)</span>
+<span class="cl">sleep_min <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">442</span>, <span class="m">382</span>, <span class="m">393</span>, <span class="m">403</span>, <span class="m">395</span>, <span class="m">397</span>, <span class="m">432</span>, <span class="m">419</span>, <span class="m">426</span>, <span class="m">467</span>, <span class="m">437</span>, <span class="m">481</span>, <span class="m">478</span>, <span class="m">445</span>, <span class="m">476</span>, <span class="m">454</span>)</span>
+<span class="cl"></span>
+<span class="cl">ct <span class="o">&lt;-</span> <span class="nf">cor.test</span>(hrs_before_bed, sleep_min)</span>
+<span class="cl">r_val <span class="o">&lt;-</span> <span class="nf">unname</span>(ct<span class="o">$</span>estimate)</span>
+<span class="cl"><span class="nf">c</span>(r <span class="o">=</span> <span class="nf">round</span>(r_val, <span class="m">3</span>),</span>
+<span class="cl">  r_sq <span class="o">=</span> <span class="nf">round</span>(r_val<span class="o">^</span><span class="m">2</span>, <span class="m">3</span>),</span>
+<span class="cl">  ci_lo <span class="o">=</span> <span class="nf">round</span>(ct<span class="o">$</span>conf.int[<span class="m">1</span>], <span class="m">3</span>),</span>
+<span class="cl">  ci_hi <span class="o">=</span> <span class="nf">round</span>(ct<span class="o">$</span>conf.int[<span class="m">2</span>], <span class="m">3</span>),</span>
+<span class="cl">  p_value <span class="o">=</span> <span class="nf">round</span>(ct<span class="o">$</span>p.value, <span class="m">5</span>))</span>
+<span class="cl"><span class="c1">#&gt;       r    r_sq   ci_lo   ci_hi p_value </span></span>
+<span class="cl"><span class="c1">#&gt; 0.76900 0.59200 0.44300 0.91600 0.00049</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Across all 16 patients, <code>r = 0.769</code> (<code>95% CI [0.443, 0.916]</code>) and <code>r^2 = 0.592</code>, meaning about <strong>59%</strong> of the variance in nightly sleep lines up with caffeine timing.</p>
+</section>
+
+<section class="lesson-step" data-step="21" data-step-type="concept">
+<h2>The Same Large-Sample Trap in Correlations</h2>
+
+<p>Because <code>cor.test()</code> turns <code>r</code> and <code>n</code> into a <code>t</code>-test under the hood, large samples create the exact same trap here as in a two-group comparison:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Dataset</th>
+<th>Sample size (n)</th>
+<th>Correlation (r)</th>
+<th>Variance shared (<code>r^2</code>)</th>
+<th>Two-sided p-value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>16-patient clinic study</td>
+<td>16</td>
+<td>0.77</td>
+<td>59.2% (<code>0.592</code>)</td>
+<td>0.00049</td>
+</tr>
+<tr>
+<td>Large app dataset</td>
+<td>2,000</td>
+<td>0.08</td>
+<td>0.64% (<code>0.0064</code>)</td>
+<td>0.00034</td>
+</tr>
+</tbody>
+</table>
+
+<p>At <code>n = 2,000</code>, a weak correlation of <code>r = 0.08</code> reaches an even smaller p-value (<code>p = 0.00034</code>) than our strong <code>16</code>-patient link, yet shares only <code>r^2 = 0.0064</code> (under <strong>1%</strong>) of the variance in sleep. Always check <code>r</code> and <code>r^2</code> beside the p-value.</p>
+</section>
+
+<section class="lesson-step" data-step="22" data-step-type="quiz" data-gate="1">
+<h2>Check: Match Question to Effect Size</h2>
+<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step22" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each sleep-clinic question with the effect-size metric that fits it best:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> When a metric shares the exact decision threshold (minutes), keep it in natural units.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Remember which standardized difference includes the small-sample correction factor J.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>How many extra minutes of sleep does the clinic expect, directly compared with the 20-minute goal?</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>How does our minute-based study compare with a partner lab using a 0 to 100 sleep-quality score?</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>How should we report a standardized two-group gap from a small n = 24 pilot with upward bias reduced?</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>How strongly does hours caffeine-free before bed track with nightly sleep minutes?</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Raw mean difference with 95% CI</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Cohen's d</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Hedges' g</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>Pearson r and r squared</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">All four matched cleanly! Lead with natural units for decisions, use d or g to compare across scales or small groups, and use r / r squared for continuous pairs.</div><div class="lesson-qfb lesson-qfb-no">Look at the units and sample size in each question: natural units need raw differences, cross-scale gaps use d, tiny groups adjust to g, and two numeric variables use r and r squared.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="23" data-step-type="tryit" data-gate="1">
+<h2>Try It: Correlation and Variance Explained</h2>
+
+<p>Fill both <code>____</code> blanks to extract Pearson's <code>r</code> from <code>ct</code> (or compute it directly with <code>cor()</code>, which takes the two vectors and returns <code>r</code> without running the hypothesis test) and calculate <code>r_sq</code> (variance explained). Keep the variable names <code>r_val</code> and <code>r_sq</code>.</p>
+<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step23" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*r_val[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*r_val[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*r_sq[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*r_sq[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*r_sq[ \t]*(?:&lt;-|=)(?![=])[^\n#;]*\br_val\b(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*r_val[ \t]*(?:&lt;-|=)(?![=]))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*r_val[ \t]*(?:&lt;-|=)[ \t]*(?:(?:(?:(?:base::)?unname|(?:base::)?as\.numeric)[ \t]*[(][ \t]*ct(?:\$estimate(?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?|[[][ \t]*[[][ \t]*[&quot;&#x27;]estimate[&quot;&#x27;][ \t]*\][ \t]*\](?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?)[ \t]*[)]|ct(?:\$estimate(?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?|[[][ \t]*[[][ \t]*[&quot;&#x27;]estimate[&quot;&#x27;][ \t]*\][ \t]*\](?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?)|(?:stats::)?cor[ \t]*[(][ \t]*(?:(?:x[ \t]*=[ \t]*)?hrs_before_bed[ \t]*,[ \t]*(?:y[ \t]*=[ \t]*)?sleep_min|(?:y[ \t]*=[ \t]*)?sleep_min[ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?hrs_before_bed|(?:x[ \t]*=[ \t]*)?sleep_min[ \t]*,[ \t]*(?:y[ \t]*=[ \t]*)?hrs_before_bed|(?:y[ \t]*=[ \t]*)?hrs_before_bed[ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?sleep_min)(?:,[ \t]*method[ \t]*=[ \t]*[&quot;&#x27;]pearson[&quot;&#x27;](?:,[ \t]*use[ \t]*=[ \t]*[&quot;&#x27;]complete\.obs[&quot;&#x27;])?|,[ \t]*use[ \t]*=[ \t]*[&quot;&#x27;]complete\.obs[&quot;&#x27;](?:,[ \t]*method[ \t]*=[ \t]*[&quot;&#x27;]pearson[&quot;&#x27;])?)?[ \t]*[)])|[(][ \t]*(?:(?:(?:base::)?unname|(?:base::)?as\.numeric)[ \t]*[(][ \t]*ct(?:\$estimate(?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?|[[][ \t]*[[][ \t]*[&quot;&#x27;]estimate[&quot;&#x27;][ \t]*\][ \t]*\](?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?)[ \t]*[)]|ct(?:\$estimate(?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?|[[][ \t]*[[][ \t]*[&quot;&#x27;]estimate[&quot;&#x27;][ \t]*\][ \t]*\](?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?)|(?:stats::)?cor[ \t]*[(][ \t]*(?:(?:x[ \t]*=[ \t]*)?hrs_before_bed[ \t]*,[ \t]*(?:y[ \t]*=[ \t]*)?sleep_min|(?:y[ \t]*=[ \t]*)?sleep_min[ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?hrs_before_bed|(?:x[ \t]*=[ \t]*)?sleep_min[ \t]*,[ \t]*(?:y[ \t]*=[ \t]*)?hrs_before_bed|(?:y[ \t]*=[ \t]*)?hrs_before_bed[ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?sleep_min)(?:,[ \t]*method[ \t]*=[ \t]*[&quot;&#x27;]pearson[&quot;&#x27;](?:,[ \t]*use[ \t]*=[ \t]*[&quot;&#x27;]complete\.obs[&quot;&#x27;])?|,[ \t]*use[ \t]*=[ \t]*[&quot;&#x27;]complete\.obs[&quot;&#x27;](?:,[ \t]*method[ \t]*=[ \t]*[&quot;&#x27;]pearson[&quot;&#x27;])?)?[ \t]*[)])[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*r_sq[ \t]*(?:&lt;-|=)[ \t]*(?:(?:(?:r_val|[(][ \t]*r_val[ \t]*[)])|(?:base::)?(?:unname|as\.numeric)[ \t]*[(][ \t]*(?:r_val|[(][ \t]*r_val[ \t]*[)])[ \t]*[)]|[(][ \t]*(?:base::)?(?:unname|as\.numeric)[ \t]*[(][ \t]*(?:r_val|[(][ \t]*r_val[ \t]*[)])[ \t]*[)][ \t]*[)])[ \t]*(?:\^|\*\*)[ \t]*2|(?:(?:r_val|[(][ \t]*r_val[ \t]*[)])|(?:base::)?(?:unname|as\.numeric)[ \t]*[(][ \t]*(?:r_val|[(][ \t]*r_val[ \t]*[)])[ \t]*[)]|[(][ \t]*(?:base::)?(?:unname|as\.numeric)[ \t]*[(][ \t]*(?:r_val|[(][ \t]*r_val[ \t]*[)])[ \t]*[)][ \t]*[)])[ \t]*\*[ \t]*(?:(?:r_val|[(][ \t]*r_val[ \t]*[)])|(?:base::)?(?:unname|as\.numeric)[ \t]*[(][ \t]*(?:r_val|[(][ \t]*r_val[ \t]*[)])[ \t]*[)]|[(][ \t]*(?:base::)?(?:unname|as\.numeric)[ \t]*[(][ \t]*(?:r_val|[(][ \t]*r_val[ \t]*[)])[ \t]*[)][ \t]*[)])|(?:base::)?(?:unname|as\.numeric)[ \t]*[(][ \t]*(?:r_val|[(][ \t]*r_val[ \t]*[)])[ \t]*(?:(?:\^|\*\*)[ \t]*2|\*[ \t]*(?:r_val|[(][ \t]*r_val[ \t]*[)]))[ \t]*[)]|(?:(?:(?:base::)?unname|(?:base::)?as\.numeric)[ \t]*[(][ \t]*ct(?:\$estimate(?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?|[[][ \t]*[[][ \t]*[&quot;&#x27;]estimate[&quot;&#x27;][ \t]*\][ \t]*\](?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?)[ \t]*[)]|ct(?:\$estimate(?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?|[[][ \t]*[[][ \t]*[&quot;&#x27;]estimate[&quot;&#x27;][ \t]*\][ \t]*\](?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?)|(?:stats::)?cor[ \t]*[(][ \t]*(?:(?:x[ \t]*=[ \t]*)?hrs_before_bed[ \t]*,[ \t]*(?:y[ \t]*=[ \t]*)?sleep_min|(?:y[ \t]*=[ \t]*)?sleep_min[ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?hrs_before_bed|(?:x[ \t]*=[ \t]*)?sleep_min[ \t]*,[ \t]*(?:y[ \t]*=[ \t]*)?hrs_before_bed|(?:y[ \t]*=[ \t]*)?hrs_before_bed[ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?sleep_min)(?:,[ \t]*method[ \t]*=[ \t]*[&quot;&#x27;]pearson[&quot;&#x27;](?:,[ \t]*use[ \t]*=[ \t]*[&quot;&#x27;]complete\.obs[&quot;&#x27;])?|,[ \t]*use[ \t]*=[ \t]*[&quot;&#x27;]complete\.obs[&quot;&#x27;](?:,[ \t]*method[ \t]*=[ \t]*[&quot;&#x27;]pearson[&quot;&#x27;])?)?[ \t]*[)])[ \t]*(?:\^|\*\*)[ \t]*2|[(][ \t]*(?:(?:(?:base::)?unname|(?:base::)?as\.numeric)[ \t]*[(][ \t]*ct(?:\$estimate(?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?|[[][ \t]*[[][ \t]*[&quot;&#x27;]estimate[&quot;&#x27;][ \t]*\][ \t]*\](?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?)[ \t]*[)]|ct(?:\$estimate(?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?|[[][ \t]*[[][ \t]*[&quot;&#x27;]estimate[&quot;&#x27;][ \t]*\][ \t]*\](?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?)|(?:stats::)?cor[ \t]*[(][ \t]*(?:(?:x[ \t]*=[ \t]*)?hrs_before_bed[ \t]*,[ \t]*(?:y[ \t]*=[ \t]*)?sleep_min|(?:y[ \t]*=[ \t]*)?sleep_min[ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?hrs_before_bed|(?:x[ \t]*=[ \t]*)?sleep_min[ \t]*,[ \t]*(?:y[ \t]*=[ \t]*)?hrs_before_bed|(?:y[ \t]*=[ \t]*)?hrs_before_bed[ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?sleep_min)(?:,[ \t]*method[ \t]*=[ \t]*[&quot;&#x27;]pearson[&quot;&#x27;](?:,[ \t]*use[ \t]*=[ \t]*[&quot;&#x27;]complete\.obs[&quot;&#x27;])?|,[ \t]*use[ \t]*=[ \t]*[&quot;&#x27;]complete\.obs[&quot;&#x27;](?:,[ \t]*method[ \t]*=[ \t]*[&quot;&#x27;]pearson[&quot;&#x27;])?)?[ \t]*[)])[ \t]*[)][ \t]*(?:\^|\*\*)[ \t]*2|(?:(?:base::)?unname|(?:base::)?as\.numeric)[ \t]*[(][ \t]*(?:ct(?:\$estimate(?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?|[[][ \t]*[[][ \t]*[&quot;&#x27;]estimate[&quot;&#x27;][ \t]*\][ \t]*\](?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?)|[(][ \t]*ct(?:\$estimate(?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?|[[][ \t]*[[][ \t]*[&quot;&#x27;]estimate[&quot;&#x27;][ \t]*\][ \t]*\](?:[[][ \t]*1[ \t]*\]|[[][ \t]*[[][ \t]*1[ \t]*\][ \t]*\])?)[ \t]*[)]|(?:stats::)?cor[ \t]*[(][ \t]*(?:(?:x[ \t]*=[ \t]*)?hrs_before_bed[ \t]*,[ \t]*(?:y[ \t]*=[ \t]*)?sleep_min|(?:y[ \t]*=[ \t]*)?sleep_min[ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?hrs_before_bed|(?:x[ \t]*=[ \t]*)?sleep_min[ \t]*,[ \t]*(?:y[ \t]*=[ \t]*)?hrs_before_bed|(?:y[ \t]*=[ \t]*)?hrs_before_bed[ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?sleep_min)(?:,[ \t]*method[ \t]*=[ \t]*[&quot;&#x27;]pearson[&quot;&#x27;](?:,[ \t]*use[ \t]*=[ \t]*[&quot;&#x27;]complete\.obs[&quot;&#x27;])?|,[ \t]*use[ \t]*=[ \t]*[&quot;&#x27;]complete\.obs[&quot;&#x27;](?:,[ \t]*method[ \t]*=[ \t]*[&quot;&#x27;]pearson[&quot;&#x27;])?)?[ \t]*[)]|[(][ \t]*(?:stats::)?cor[ \t]*[(][ \t]*(?:(?:x[ \t]*=[ \t]*)?hrs_before_bed[ \t]*,[ \t]*(?:y[ \t]*=[ \t]*)?sleep_min|(?:y[ \t]*=[ \t]*)?sleep_min[ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?hrs_before_bed|(?:x[ \t]*=[ \t]*)?sleep_min[ \t]*,[ \t]*(?:y[ \t]*=[ \t]*)?hrs_before_bed|(?:y[ \t]*=[ \t]*)?hrs_before_bed[ \t]*,[ \t]*(?:x[ \t]*=[ \t]*)?sleep_min)(?:,[ \t]*method[ \t]*=[ \t]*[&quot;&#x27;]pearson[&quot;&#x27;](?:,[ \t]*use[ \t]*=[ \t]*[&quot;&#x27;]complete\.obs[&quot;&#x27;])?|,[ \t]*use[ \t]*=[ \t]*[&quot;&#x27;]complete\.obs[&quot;&#x27;](?:,[ \t]*method[ \t]*=[ \t]*[&quot;&#x27;]pearson[&quot;&#x27;])?)?[ \t]*[)][ \t]*[)])[ \t]*(?:\^|\*\*)[ \t]*2[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Use ct$estimate wrapped in unname() or call cor() on the two vectors.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Square r_val using ^2 or multiply r_val by itself.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Extract Pearson r and compute r squared for caffeine timing and sleep
+hrs_before_bed &lt;- c(2, 2.5, 3, 4, 4.5, 5, 6, 6.5, 7, 8, 8.5, 9, 10, 10.5, 11, 12)
+sleep_min &lt;- c(442, 382, 393, 403, 395, 397, 432, 419, 426, 467, 437, 481, 478, 445, 476, 454)
+
+ct &lt;- cor.test(hrs_before_bed, sleep_min)
+r_val &lt;- ____
+r_sq &lt;- ____
+c(r = round(r_val, 3), r_sq = round(r_sq, 3))</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice! You extracted r = 0.769 and computed r squared = 0.592 (about 59% variance shared).</span><span class="lesson-tryit-fb lesson-tryit-no">Assign r_val using unname(ct$estimate) or cor(hrs_before_bed, sleep_min), then square it for r_sq with ^2 or by multiplying r_val by itself.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Extract Pearson r and compute r squared for caffeine timing and sleep
+hrs_before_bed &lt;- c(2, 2.5, 3, 4, 4.5, 5, 6, 6.5, 7, 8, 8.5, 9, 10, 10.5, 11, 12)
+sleep_min &lt;- c(442, 382, 393, 403, 395, 397, 432, 419, 426, 467, 437, 481, 478, 445, 476, 454)
+
+ct &lt;- cor.test(hrs_before_bed, sleep_min)
+r_val &lt;- unname(ct$estimate)
+r_sq &lt;- r_val^2
+c(r = round(r_val, 3), r_sq = round(r_sq, 3))</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="24" data-step-type="concept">
+<h2>Writing a Decision-Ready Reporting Sentence</h2>
+
+<p>You have computed every piece in R; now put all four into one compact summary so a busy clinician never has to guess what the test means:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Piece</th>
+<th>What to include</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Raw estimate</td>
+<td>Difference in natural units</td>
+<td>Grounds the result in real life</td>
+</tr>
+<tr>
+<td>2. 95% CI</td>
+<td>Lower and upper bounds</td>
+<td>Shows precision and rules values in or out</td>
+</tr>
+<tr>
+<td>3. Effect size + test</td>
+<td><code>d</code> or <code>g</code> with <code>t(df)</code> and p-value (exact when at least 0.001, or <code>p &lt; 0.001</code>), or <code>r</code> and <code>r^2</code> for correlations</td>
+<td>Lets readers compare studies and verify math</td>
+</tr>
+<tr>
+<td>4. Practical verdict</td>
+<td>Compare CI to the domain goal</td>
+<td>Turns statistics into a clear next step</td>
+</tr>
+</tbody>
+</table>
+
+<p>Here is how both caffeine studies read with that structure:</p>
+
+<ul>
+
+<li><strong>App rollout (n = 2,000):</strong> Moving the caffeine cutoff from 6 PM to 2 PM increased nightly sleep by <strong>4.0 minutes</strong> (95% CI [1.8, 6.2], d = 0.16, g = 0.16, t(1998) = 3.58, exact p = 0.00035; typically published as <code>p &lt; 0.001</code>). Although statistically detectable, even the upper bound falls far below our 20-minute clinical goal, so this shift does not justify changing patient advice.</li>
+
+<li><strong>Lab pilot (n = 24):</strong> Moving the cutoff from 6 PM to noon increased nightly sleep by <strong>26.0 minutes</strong> (95% CI [-2.9, 54.9], d = 0.76, g = 0.74, t(22) = 1.87, p = 0.075). The result misses <code>p &lt; 0.05</code> yet leaves large gains plausible, so a larger confirmatory trial is warranted.</li>
+
+<li><strong>Timing correlation (n = 16):</strong> Earlier caffeine cutoffs tracked strongly with longer nightly sleep (<code>r = 0.769</code>, <code>95% CI [0.443, 0.916]</code>, <code>r^2 = 0.592</code>, <code>p = 0.00049</code>), explaining about 59% of sleep variance and supporting a larger trial.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="12" data-step-type="complete">
-<h2>Report the size, not just the verdict</h2>
+<section class="lesson-step" data-step="25" data-step-type="quiz" data-gate="1">
+<h2>Check: Build the Summary Rule</h2>
+<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step25" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Recall the 4-minute app rollout vs the 26-minute lab pilot.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> The missing phrase is the range of plausible effect values around the point estimate.</div></div></div><div class="lesson-fill-sent">Huge samples shrink standard error and can push <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="tiny">___</button> effects below p = 0.05, while small samples can leave <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="large">___</button> effects statistically inconclusive. Always pair the p-value with an effect size (plus a <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="95% confidence interval">___</button> when reporting differences or correlations).</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="tiny">tiny</button><button type="button" class="lesson-chip" data-chip="1" data-val="large">large</button><button type="button" class="lesson-chip" data-chip="2" data-val="95% confidence interval">95% confidence interval</button><button type="button" class="lesson-chip" data-chip="3" data-val="sample size">sample size</button><button type="button" class="lesson-chip" data-chip="4" data-val="higher cutoff">higher cutoff</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right. Effect sizes measure magnitude and 95% confidence intervals show what remains plausible.</div><div class="lesson-qfb lesson-qfb-no">Think about the two traps from the app rollout and lab pilot, and what interval tells you the range of plausible true effects.</div></div>
+</section>
+</section>
 
-<p>The same 24 students, tutored and standard, gave four separate numbers in this lesson: a raw difference of 5.33 points, a Cohen's d of 0.91, a point-biserial correlation of 0.43, and a risk ratio of 2.0. None of those four is more correct than the others. Each answers a different question about the same gap, in points, in pooled standard deviations, in correlation, in pass rates, and a reader gets to pick whichever one answers the question they actually have.</p>
+<section class="lesson-step" data-step="26" data-step-type="concept">
+<h2>Three Reporting Mistakes to Avoid</h2>
 
-<p>The two simulated pilots then separated that size question from the significance question. 4,000 students per arm turned a d of 0.05, trivial by any standard, into p = 0.024, well below 0.05. 5 students per arm kept a d of 1.49, well past Cohen's large band, at p = 0.053, just above 0.05. Significant and large are not names for the same thing.</p>
+<p>Even with <code>d</code>, <code>g</code>, and <code>r^2</code> in hand, three wording slips routinely mislead readers:</p>
 
-<p>And the interval around this pilot's own d, running from 0.06 to 1.75, showed that even a single point estimate like "d = 0.91" can overstate how settled a result really is.</p>
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Common mistake</th>
+<th>Plain fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Calling <code>p &lt; 0.001</code> a "highly important" or "large" effect</td>
+<td>State the raw size and standardized effect right beside <code>p</code></td>
+</tr>
+<tr>
+<td>Writing <code>p = 0.075</code> means "no effect" or "the intervention failed"</td>
+<td>Report the 95% CI to show how wide the remaining uncertainty is</td>
+</tr>
+<tr>
+<td>Using Cohen's 0.2 / 0.5 / 0.8 labels while ignoring a real threshold</td>
+<td>Compare the raw CI directly against the clinic's 20-minute goal</td>
+</tr>
+</tbody>
+</table>
 
-<p>So when a result comes in, report the effect size next to the p-value, and report the interval around that effect size too. A verdict of significant or not significant is never the whole answer.</p>
+<p>Spotting these three traps takes five seconds during review and saves teams from abandoning promising ideas or rolling out useless changes.</p>
+</section>
+
+<section class="lesson-step" data-step="27" data-step-type="quiz" data-gate="1">
+<h2>Check: Which Claims Hold Up?</h2>
+
+<p>Based on both caffeine-cutoff studies and the effect-size calculations above, select every statement that is accurate.</p>
+<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step27" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-multi" data-correct="1,3,4"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Compare the pilot interval [-2.9, 54.9] to zero and to +20 minutes.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Recall J = 1 - 3 / (4 × df - 1): is J smaller or larger when df = 22 versus df = 1,998?</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">In the app rollout (n = 2,000), a statistically significant p below 0.001 still represents a tiny, clinically negligible 4-minute gain.</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Because the lab pilot returned p = 0.075, it proves a noon caffeine cutoff has zero effect on sleep.</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Hedges' g adjusts d downward noticeably more in the n = 24 pilot (df = 22, J = 0.9655, shrinking d by 3.4%) than in the n = 2,000 rollout (df = 1,998, J = 0.9996, shrinking d by 0.04%).</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">A weak correlation such as r = 0.08 (at n = 2,000, p = 0.00034) can hit p below 0.001 while sharing less than 1% of the variance (r squared = 0.0064).</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Every valid point selected! Large n collapses p without enlarging d, the pilot stays inconclusive, and Hedges' g nudges small-sample d downward.</div><div class="lesson-qfb lesson-qfb-no">Recheck the two intervals and Hedges' correction factor J. Remember that a wide CI crossing zero never proves an effect is zero, and J shrinks d rather than enlarging it.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="28" data-step-type="quiz" data-gate="1">
+<h2>Check: Order a Complete Reporting Sentence</h2>
+<section class="exercise" data-exercise-id="Reporting-Effect-Size-Not-Just-Significance-step28" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Arrange the four parts of a decision-ready sleep-clinic result from first to last:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Lead with the number a doctor or patient understands without any statistical jargon.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> End with what the clinic should actually do next.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Raw estimate in natural units: moving the cutoff to noon added 26.0 minutes of nightly sleep.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Precision range: 95% CI [-2.9, 54.9] minutes.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Standardized effect and test details: d = 0.76, g = 0.74, t(22) = 1.87, p = 0.075.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Practical verdict: inconclusive at n = 24, yet large gains past the 20-minute goal remain plausible, so run a larger trial.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Exact order! Readers see how big the effect is in minutes, how precise that estimate is, how it compares on standardized and test scales, and what action follows.</div><div class="lesson-qfb lesson-qfb-no">Start with the natural-unit estimate and its precision, add the standardized effect and test details, and finish with the plain-language decision.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="29" data-step-type="concept">
+<h2>References</h2>
+
+<ul>
+
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html">R stats::t.test documentation</a></li>
+
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/cor.test.html">R stats::cor.test documentation</a></li>
+
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/cor.html">R stats::cor and var documentation</a></li>
+
+<li><a href="https://doi.org/10.3389/fpsyg.2013.00863">Lakens (2013), Calculating and reporting effect sizes to facilitate cumulative science</a></li>
+
+<li><a href="https://www.tandfonline.com/doi/full/10.1080/00031305.2016.1154108">Wasserstein and Lazar (2016), The ASA Statement on p-Values</a></li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="30" data-step-type="complete">
+<p>You can now separate statistical significance from real-world magnitude, explain why huge samples push tiny effects under <code>p = 0.05</code>, and choose between raw differences, Cohen's <code>d</code>, Hedges' <code>g</code>, and correlation <code>r</code> / <code>r^2</code>. You also computed each metric in base R and assembled complete reporting sentences that pair point estimates, 95% confidence intervals, effect sizes, exact p-values, and domain thresholds.</p>
+
+<p>Next, you can take the <code>n = 2,000</code> app rollout one step further with equivalence testing (TOST) to formally test whether a narrow interval like <code>[1.8, 6.2]</code> minutes sits completely inside a <code>[-20, +20]</code> minute practical-zero band.</p>
 </section>
 
 
@@ -1278,23 +1751,6 @@ round(c(ci_lower, ci_upper), 2)
   <script src="www/toc.min.js?h=fd37f6da"></script>
   <!-- MathJax Script -->
   
-  <script type="text/x-mathjax-config">
-    MathJax.Hub.Config({
-      tex2jax: {
-        inlineMath: [['$','$'], ['\\(','\\)']],
-        displayMath: [['$$','$$'], ['\\[','\\]']],
-        processEscapes: true,
-        // Never treat R code as math. MathJax v2 skips <pre>/<code> but NOT the
-        // <div class="webr-editor"> code boxes, so `df$col ... fit$index` was being
-        // read as an inline `$...$` math span and mangled. Ignore all WebR code.
-        ignoreClass: "tex2jax_ignore|webr-container|webr-editor|webr-output"
-      }
-    });
-  </script>
-  <script type="text/javascript" async
-    src="https://cdn.jsdelivr.net/npm/mathjax@2/MathJax.js?config=TeX-AMS-MML_HTMLorMML">
-  </script>
-
   <!-- WebR Interactive Code -->
     <script src="www/editor-bundle.min.js?h=d779de1e"></script>
   <script src="www/webr-init.min.js?h=ed8c84a9"></script>

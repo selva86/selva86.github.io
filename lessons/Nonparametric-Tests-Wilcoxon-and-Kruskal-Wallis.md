@@ -1,345 +1,662 @@
 ---
 title: "Choosing Statistical Tests Lesson 3: Wilcoxon and Kruskal-Wallis Rank Tests"
-catalog_blurb: "Why one outlier changes the mean but not a rank-based test's answer."
-description: "A checkout-time study with one 150-second outlier shows why the Wilcoxon and Kruskal-Wallis tests work on ranks instead of means, and what that trade costs you."
-keywords: "Wilcoxon rank-sum test, Mann-Whitney U, Kruskal-Wallis test, nonparametric test, rank-based test, wilcox.test, kruskal.test, median vs mean, outlier-resistant test, chi-squared distribution, R"
+description: "Learn how converting skewed or outlier-heavy data into ranks powers Wilcoxon rank-sum, Wilcoxon signed-rank, and Kruskal-Wallis tests in base R stats."
 post_type: "LESSON"
 curriculum_id: "4.40.3"
 webr: true
-mathjax: true
+mathjax: false
 lesson_access: "pro"
 course_id: "res-test-selection"
 course_title: "Choosing Statistical Tests"
 course_lesson: "3"
 course_total: "6"
 course_landing: "Choosing-Statistical-Tests-Course.html"
-course_next: "Permutation-and-Randomization-Tests.html"
 course_prev: "Checking-Assumptions-and-What-Breaks-Them.html"
+course_next: "Permutation-and-Randomization-Tests.html"
+catalog_blurb: "Compare skewed groups with rank tests when means mislead."
+target_minutes: "12"
 ---
 
 === step === cover
 ## Wilcoxon and Kruskal-Wallis Rank Tests
 
-Today let's understand two tests that work on the rank of a value instead of the value itself: the Wilcoxon rank-sum test and the Kruskal-Wallis test.
+<img src="www/lesson-scenes/Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis.svg" alt="Flat editorial illustration of a striped traffic cone, ascending rank blocks, and a public-works clipboard" class="lesson-scene-img">
 
-A company is comparing two designs for its checkout page, A and B. Design A was timed on 5 customers, in seconds: 38, 45, 52, 60 and 150. Design B was timed on 6 different customers: 30, 33, 41, 44, 48 and 55.
+You are a city public-works operations analyst reviewing pothole-repair wait times across three districts: North, East, and South. You also tracked before-and-after waits on 12 arterial corridors after launching a rapid-dispatch crew, and your director wants to know which crews actually need more budget and whether the rapid-dispatch crew sped up repairs.
 
-Design A's checkout times average 69 seconds. Design B's average 41.83 seconds, a 65% gap that makes A look much slower to check out with. But that gap is driven almost entirely by one customer on design A who took 150 seconds. Look at the middle value instead: design A's median is 52 seconds, design B's is 42.5, far closer together.
+Most potholes get patched in 10 to 30 hours, but a few severe sinkhole closures take 120 to 180 hours. When you run a standard t-test comparing North to East, North looks slower (mean 31.5 hours versus 26.8 hours, p = 0.78), even though 9 of North's 10 repairs finished faster than every single East repair.
 
-The chart below plots every one of those 11 checkout times, grouped by design.
-
-::widget chart-plotter {"data":[{"x":"A","y":38},{"x":"A","y":45},{"x":"A","y":52},{"x":"A","y":60},{"x":"A","y":150},{"x":"B","y":30},{"x":"B","y":33},{"x":"B","y":41},{"x":"B","y":44},{"x":"B","y":48},{"x":"B","y":55}],"geoms":["boxplot","point"],"x":"design","y":"seconds"}
-
-On the boxplot above, design A's box and whisker stretch much higher than design B's, pulled up by that single 150-second point sitting on its own near the top.
+One 180-hour sinkhole dragged the mean past East's mean. How do you compare skewed, outlier-heavy groups reliably in base R without letting one extreme closure hijack the verdict?
 
 === step === concept
-## One outlier, two very different averages
+## First Look at the Three Districts
 
-Start with the two numbers that make design A look so much slower: a mean of 69 seconds against design B's 41.83.
+Before running any test, inspect all 30 pothole-repair wait times (10 per district). Toggle between `boxplot`, `point`, and `histogram` below. In the boxplot and point views, the two sinkhole closures in North (180 h) and South (145 h) squash the typical 10 to 42 hour repairs against the bottom of the chart. In the histogram, those two extreme bars sit stranded far to the right.
 
-Compute all four numbers in R to see exactly how far apart they sit.
+::widget chart-plotter {"data":[{"x":"North","y":10},{"x":"North","y":12},{"x":"North","y":13},{"x":"North","y":14},{"x":"North","y":15},{"x":"North","y":16},{"x":"North","y":17},{"x":"North","y":18},{"x":"North","y":20},{"x":"North","y":180},{"x":"East","y":21},{"x":"East","y":22},{"x":"East","y":24},{"x":"East","y":25},{"x":"East","y":26},{"x":"East","y":27},{"x":"East","y":29},{"x":"East","y":30},{"x":"East","y":31},{"x":"East","y":33},{"x":"South","y":18},{"x":"South","y":22},{"x":"South","y":24},{"x":"South","y":24},{"x":"South","y":28},{"x":"South","y":30},{"x":"South","y":34},{"x":"South","y":38},{"x":"South","y":42},{"x":"South","y":145}],"geoms":["boxplot","point","histogram"],"x":"district","y":"hours","code":{"boxplot":"ggplot(waits, aes(factor(district, levels = c(\"North\", \"East\", \"South\")), hours)) +\n  geom_boxplot() +\n  labs(x = \"district\")","point":"ggplot(waits, aes(factor(district, levels = c(\"North\", \"East\", \"South\")), hours)) +\n  geom_point() +\n  labs(x = \"district\")","histogram":"ggplot(waits, aes(hours)) +\n  geom_histogram(bins = 8)"}}
 
-```r
-# Compare the mean and median checkout time for design A and design B
-A <- c(38, 45, 52, 60, 150)
-B <- c(30, 33, 41, 44, 48, 55)
-
-mean(A)
-#> [1] 69
-mean(B)
-#> [1] 41.83333
-median(A)
-#> [1] 52
-median(B)
-#> [1] 42.5
-```
-
-A mean adds up every value and divides by how many there are, so one unusually large value pulls it a long way. A median only looks at the middle value once the data are sorted, so it barely notices how large the largest value actually is, only that it is the largest.
-
-See how much of that mean comes from the single slowest checkout by dropping it and recomputing.
-
-```r
-# Recompute design A's mean with the 150-second checkout removed
-mean(A[A != 150])
-#> [1] 48.75
-```
-
-Removing one customer out of five drags design A's mean down from 69 to 48.75, a large swing for a single dropped value. Its median, 52, would barely move if that same customer dropped out, because the middle of five sorted values rarely depends on which value sits at the very end.
-
-That is exactly the property the Wilcoxon rank-sum test is built around: a statistic that, like the median, pays attention to where the 150 sits in the order of all the checkout times, never to how large it actually is.
+The boxes tell the real story at a glance: typical waits climb from North to East to South, while two rare sinkholes stretch the vertical scale up to 180 hours.
 
 === step === concept
-## From measurements to ranks
+## Why One Sinkhole Blinds the t-Test
 
-To build a test around that idea, pool every checkout time from both designs into one list of 11 numbers, sort it, and give each value a rank: 1 for the smallest, up to 11 for the largest.
-
-R's rank() function does exactly that.
+Now compare the mean, median, and standard deviation of North and East alongside a Welch two-sample `t.test()`. Run the block to see the numbers side by side.
 
 ```r
-# Pool A and B into one vector, then rank every value from smallest to largest
-pooled <- c(A, B)
-design <- c(rep("A", length(A)), rep("B", length(B)))
-ranks <- rank(pooled)
-
-data.frame(seconds = pooled, design = design, rank = ranks)
-#>    seconds design rank
-#> 1       38      A    3
-#> 2       45      A    6
-#> 3       52      A    8
-#> 4       60      A   10
-#> 5      150      A   11
-#> 6       30      B    1
-#> 7       33      B    2
-#> 8       41      B    4
-#> 9       44      B    5
-#> 10      48      B    7
-#> 11      55      B    9
+# Compare mean, median, SD, and Welch t-test for North vs East repairs
+north <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east <- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+round(c(north_mean = mean(north), north_med = median(north), north_sd = sd(north)), 2)
+round(c(east_mean = mean(east), east_med = median(east), east_sd = sd(east)), 2)
+t.test(north, east)
+#> north_mean  north_med   north_sd 
+#>      31.50      15.50      52.26 
+#> east_mean  east_med   east_sd 
+#>     26.80     26.50      3.94 
+#> 
+#> 	Welch Two Sample t-test
+#> 
+#> data:  north and east
+#> t = 0.28359, df = 9.1022, p-value = 0.7831
+#> alternative hypothesis: true difference in means is not equal to 0
+#> 95 percent confidence interval:
+#>  -32.72688  42.12688
+#> sample estimates:
+#> mean of x mean of y 
+#>      31.5      26.8 
 ```
 
-A rank records only where a value sits once every value is sorted, never how far apart two neighbouring values actually are. Design A's 150-second checkout gets rank 11, the largest, but it would get that exact same rank 11 if it had been 160 seconds or 400. That single fact is what makes a rank-based statistic resistant to an outlier like it.
+| District | Mean (h) | Median (h) | SD (h) |
+|---|---|---|---|
+| North | 31.50 | 15.50 | 52.26 |
+| East | 26.80 | 26.50 | 3.94 |
 
-=== step === concept
-## The rank-sum statistic, by hand
-
-Sum up each design's own ranks from the table above, and those two sums turn directly into the test's statistic.
-
-```r
-# Sum each design's ranks, and confirm the two sums cover every rank exactly once
-RA <- sum(ranks[design == "A"])
-RB <- sum(ranks[design == "B"])
-
-c(RA = RA, RB = RB, total = RA + RB)
-#>    RA    RB total 
-#>    38    28    66 
-```
-
-Design A's five ranks, 3, 6, 8, 10 and 11, sum to 38. Design B's six ranks, 1, 2, 4, 5, 7 and 9, sum to 28. Those two sums add to 66, exactly 11 times 12 over 2, the sum of every rank from 1 to 11. That check confirms no rank was missed or counted twice.
-
-Turn each rank sum into a statistic called \(U\) by subtracting that group's own no-difference baseline, \(n\) times \((n+1)\) over 2, where \(n\) is that group's own sample size.
-
-\[ U = R - \frac{n(n+1)}{2} \]
-
-```r
-# Subtract each design's own baseline from its rank sum to get U
-UA <- RA - 5 * 6 / 2
-UB <- RB - 6 * 7 / 2
-
-c(UA = UA, UB = UB, total = UA + UB)
-#>    UA    UB total 
-#>    23     7    30 
-```
-
-\(U_A\) works out to 38 minus 15, 23. \(U_B\) works out to 28 minus 21, 7. Those two \(U\) values add to 30, exactly 5 times 6, design A's sample size times design B's. That is a second check: whenever it holds, nothing went wrong in the arithmetic.
-
-=== step === concept
-## What the Wilcoxon rank-sum test actually tests
-
-\(U_A\), 23, counts something concrete. Out of all 5 times 6, 30 possible pairings between one of design A's times and one of design B's times, design A's value came out higher in 23 of them.
-
-A high count like that says design A's checkout times tend to sit above design B's once both are pooled and sorted, a claim about where the two designs sit relative to each other, never a claim about their means.
-
-Nothing in that count depends on how much higher the 150-second checkout sits, only that it sits highest. Swap that 150 for a 400 and \(U_A\) stays exactly 23, because in every pairing where design A's largest value already won, it would still win. That is why one extreme value cannot dominate this statistic the way it dominates a mean.
-
-=== step === widget
-## The null distribution and the p-value for U = 23
-
-See what \(U\) would look like if design A and design B truly performed identically, so that neither design's checkout times genuinely rank higher than the other's.
-
-Under that assumption, \(U\) averages \(n_A\) times \(n_B\) over 2, 15 here, and spreads out with a standard deviation of the square root of \(n_A\) times \(n_B\) times \((n_A+n_B+1)\), all over 12, which works out to 5.48. Standardizing the observed \(U_A\), 23, against that average and spread gives a z of about 1.46.
-
-Drag the slider to that z and read off the two-sided tail it shades.
-
-::widget null-distribution {"tails":2,"max":4,"start":1.46,"label":"standardized rank-sum statistic (z)"}
-
-At z = 1.46, the shaded two-sided tail comes to about 0.144. That is close to, but not the same as, R's own exact p-value, because this normal curve only approximates the true distribution of \(U\); for a sample this small, R works out that exact distribution directly instead.
+North's single 180-hour sinkhole inflates its standard deviation to 52.26 hours and flips the mean difference the wrong way (+4.7 hours slower), burying the real 11-hour median advantage in noise (`p = 0.783`).
 
 === step === quiz
-## Quick check: reading the null distribution
+## Predict the Outlier's Effect
 
-Suppose a different pair of designs gave a standardized rank-sum statistic of z = 1.46, the same z shaded above for design A against design B. What does that z sitting inside the shaded tail actually tell you?
+Suppose the North sinkhole closure dragged on for 240 hours instead of 180 hours. What will this R snippet print?
 
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- It is the probability that design A's checkout is slower than design B's. ::no
-- Weak evidence that design A's checkout times tend to rank higher than design B's, not proof that their means differ. ::ok Exactly. A standardized rank-sum statistic measures how far the ranks sit from where they would land if neither design ranked higher, not how far apart two means are.
-- A standardized difference between design A's and design B's means. ::no
-- Proof that the two designs differ, since z sits to the right of the centre. ::no A z this far from the centre only says the shaded tail area is not huge. It never proves two groups differ, and it says nothing about their means, since the rank-sum statistic is built entirely from ranks, not raw checkout times.
+::predict {"correct":2, "gate":true, "code":"north_240 <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 240)\nc(mean = mean(north_240), median = median(north_240))", "ok":"Exact. Adding 60 hours to the largest value adds 60 / 10 = 6 hours to the mean (31.5 to 37.5), while the middle two values (15 and 16) do not move, so the median stays 15.5.", "no":"Look at how each summary uses the largest value. The mean divides the total by 10, while the median only reads the two middle positions (15 and 16)."}
+- mean = 37.5, median = 21.5
+- mean = 37.5, median = 15.5
+- mean = 31.5, median = 15.5
+::hint Only one value changed, and it sits at the far right end of the sorted vector.
+::hint A mean adds up every hour; a median only cares about sorted order.
 
 === step === concept
-## Running wilcox.test() and matching the hand result
+## Turning Hours Into Ranks
 
-Run the actual test in R and check it against the \(U_A\) already worked out by hand.
+To see how rank tests tame that sinkhole, shrink the problem to three North repairs (`12, 15, 180`) and three East repairs (`21, 24, 27`). Pool all six waits together, sort them from shortest to longest, and replace each hour count with its position from 1 to 6.
+
+<img src="www/lesson-diagrams/Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis/hours-to-ranks.svg" alt="Diagram mapping raw pothole repair wait times in hours from 0 to 250 onto evenly spaced ranks 1 through 6, showing that moving 180 hours to 240 hours leaves rank 6 unchanged" class="lesson-diagram">
 
 ```r
-# Run the Wilcoxon rank-sum test on design A and design B
-wilcox.test(A, B)
+# Rank a tiny 3-vs-3 slice of North and East repair waits
+tn <- c(12, 15, 180)
+te <- c(21, 24, 27)
+r_all <- rank(c(tn, te))
+r_all
+sum(r_all[1:3])
+#> [1] 1 2 6 3 4 5
+#> [1] 9
+```
+
+**Nonparametric rank tests** (meaning they avoid assuming a bell-curve shape) discard the raw gaps between numbers and keep only their sorted order. `rank()` keeps each value in its original position inside `c(tn, te)` (`[1] 1 2 6 3 4 5`), then `sum()` adds North's first three ranks (`1 + 2 + 6 = 9`). Whether the worst sinkhole lasts 180 hours or 240 hours, it caps out at rank 6 and cannot pull the result any farther.
+
+=== step === quiz
+## Compute a Rank Sum
+
+Using the same 3-vs-3 slice, North holds `c(12, 15, 180)` and East holds `c(21, 24, 27)`. Suppose the 180-hour sinkhole drags on to 500 hours. Slide to North's new sum of ranks.
+
+::slider-guess {"gate":true, "min":6, "max":15, "step":1, "start":12, "answer":9, "tol":0, "label":"North's sum of ranks when 180 h becomes 500 h:", "unit":"", "ok":"Right at 9. The ranks stay 1, 2, and 6 (sum = 9) whether the largest wait is 180 hours, 240 hours, or 500 hours.", "no":"Check the sorted order of all six values: 12, 15, 21, 24, 27, 500. Add the positions of North's three values."}
+::hint 500 hours is still simply the largest of the six values, so it takes position 6.
+::hint Add the ranks of 12, 15, and 500: 1 + 2 + 6.
+
+=== step === concept
+## Two Independent Groups: Wilcoxon Rank-Sum
+
+Now apply the same ranking idea to all 10 North repairs and all 10 East repairs using the **Wilcoxon rank-sum test** (also called the **Mann-Whitney U test**).
+
+In base R `stats`, `wilcox.test()` returns a result object holding `$statistic` (labeled `"W"`) and `$p.value`, so `unname()` strips that `"W"` label when printing both together. Run it on `north` and again after stretching the 180-hour sinkhole to 240 hours.
+
+```r
+# Compare wilcox.test() before and after changing 180h to 240h
+north <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+north_240 <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 240)
+east <- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+res_180 <- wilcox.test(north, east)
+res_240 <- wilcox.test(north_240, east)
+c(W_180 = unname(res_180$statistic), p_180 = round(res_180$p.value, 6))
+c(W_240 = unname(res_240$statistic), p_240 = round(res_240$p.value, 6))
+#>     W_180     p_180 
+#> 10.000000  0.001505 
+#>     W_240     p_240 
+#> 10.000000  0.001505 
+```
+
+Contrast that directly with the earlier Welch t-test (`p = 0.783`): here `wilcox.test()` returns `p = 0.001505` for both versions. Moving the worst sinkhole from 180 hours to 240 hours leaves both `W = 10` and `p = 0.001505` completely unchanged.
+
+=== step === concept
+## What W Actually Counts
+
+Where does `W = 10` come from? Base R takes North's rank sum across all 20 pooled repairs and subtracts the lowest possible rank sum for 10 repairs (`1 + 2 + ... + 10 = 55`). Run the code to compute North's rank sum directly and cross-check the result with pairwise comparisons.
+
+```r
+# Verify W = 10 via pooled rank sum and pairwise comparisons
+north <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east <- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+north_rank_sum <- sum(rank(c(north, east))[1:10])
+c(rank_sum = north_rank_sum, W_from_ranks = north_rank_sum - 55)
+sum(outer(north, east, ">"))
+#>     rank_sum W_from_ranks 
+#>           65           10 
+#> [1] 10
+```
+
+North's pooled rank sum is `65`, so subtracting the minimum possible rank sum of `55` leaves `65 - 55 = 10`. That shifted rank sum (also called the Mann-Whitney `U` statistic) starts at `W = 0` when all 10 North waits take ranks 1 to 10, and rises by 1 for each pair where a North wait is longer than an East wait (each time a North wait moves past an East wait, its rank bumps up by 1).
+
+On the last line (producing the second output `[1] 10`), `outer()` builds a 10x10 grid of `TRUE`/`FALSE` comparisons and `sum()` counts every `TRUE` as 1. Only the 180-hour sinkhole is longer than all 10 East repairs (`1 x 10 = 10`), while the other 9 North repairs are shorter than every East repair.
+
+=== step === concept
+## Reading the Shift: conf.int = TRUE
+
+A p-value alone does not say *how many hours* faster North runs. Add `conf.int = TRUE` to `wilcox.test()` to get a confidence interval and a shift estimate (`as.vector()` flattens the 10x10 table of differences into one vector so `median()` can summarize all 100 values).
+
+```r
+# Compute Hodges-Lehmann shift and confidence interval for North vs East
+north <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east <- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+wilcox.test(north, east, conf.int = TRUE)
+median(as.vector(outer(north, east, "-")))
 #> 
 #> 	Wilcoxon rank sum exact test
 #> 
-#> data:  A and B
-#> W = 23, p-value = 0.1775
+#> data:  north and east
+#> W = 10, p-value = 0.001505
 #> alternative hypothesis: true location shift is not equal to 0
+#> 95.7 percent confidence interval:
+#>  -15  -7
+#> sample estimates:
+#> difference in location 
+#>                    -11 
+#> 
+#> [1] -11
 ```
 
-W, 23, is exactly \(U_A\), design A's rank sum minus its own baseline. The p-value, 0.1775, comes in higher than the 0.144 the standardized normal curve gave, because R defaults to the exact distribution of \(U\) for a sample this small with no tied values, rather than approximating it with a normal curve.
+In plain terms, North runs 11 hours faster than East overall, 95.7% CI: 7 to 15 hours faster (the negative signs simply mean `north - east` falls below zero). That `-11` hour **Hodges-Lehmann shift estimate** is *not* computed by subtracting the two group medians, even though `North 15.5 - East 26.5` happens to match here.
 
-At 0.1775, well above the usual 0.05 cutoff, the test fails to reject: these 11 checkout times do not give enough evidence that design A's times rank higher than design B's.
+Instead, it is the median of all 100 pairwise differences `north[i] - east[j]`. Also notice the label `95.7 percent confidence interval`: because exact rank probabilities jump in discrete steps, R chooses the closest achievable confidence level at or above 95%.
+
+=== step === quiz
+## Check What W Really Counts
+
+Complete this summary of the two-sample `wilcox.test()` output in base R.
+
+::fill-blank {"gate":true, "prompt":"In base R, the two-sample ___ statistic counts how many pairs have a value in the first group larger than one in the second (when there are no ties), while the ___ shift is the median of all pairwise differences rather than a difference of two ___.", "blanks":["W","Hodges-Lehmann","medians"], "bank":["W","Hodges-Lehmann","medians","t","means"], "ok":"Spot on. W tracks pairwise orderings (rank sum minus the minimum possible), and Hodges-Lehmann summarizes all n1 x n2 pairwise differences rather than subtracting the two sample medians.", "no":"Think back to sum(outer(north, east, \">\")) and median(as.vector(outer(north, east, \"-\"))). Those compute the test statistic and the shift estimate directly."}
+::hint The first blank is the single letter printed right before p-value in wilcox.test() output.
+::hint The shift estimate is named after two statisticians, and it differs in general from subtracting group medians.
 
 === step === concept
-## The mean's 65% gap, and what the test actually found
+## When Values Tie: Midranks
 
-Put every number from this comparison side by side, and the mismatch becomes obvious.
+Real dispatch logs round repair times to whole hours, so districts share identical values. On a tiny vector `c(12, 18, 18, 24)`, `rank()` gives both `18` values their **average rank** (also called a midrank): `(2 + 3) / 2 = 2.5`, keeping the total rank sum at 10.
+
+Now compare North and South, which share the value `18` across groups (South also has an internal tie at `24, 24`), and print `median(south)` alongside the exact test.
 
 ```r
-# Put design A and B's means, medians and the rank-sum test's p-value side by side
-cat("mean   A =", mean(A), " B =", mean(B), "\n")
-cat("median A =", median(A), " B =", median(B), "\n")
-cat("wilcox.test p-value =", round(wilcox.test(A, B)$p.value, 4), "\n")
-#> mean   A = 69  B = 41.83333 
-#> median A = 52  B = 42.5 
-#> wilcox.test p-value = 0.1775 
+# Show average ranks on a tiny tie and run the exact test with ties
+rank(c(12, 18, 18, 24))
+north <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+south <- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+median(south)
+wilcox.test(north, south, conf.int = TRUE)
+#> [1] 1.0 2.5 2.5 4.0
+#> [1] 29
+#> 
+#> 	Wilcoxon rank sum exact test
+#> 
+#> data:  north and south
+#> W = 11.5, p-value = 0.002241
+#> alternative hypothesis: true location shift is not equal to 0
+#> 95.5 percent confidence interval:
+#>  -22  -6
+#> sample estimates:
+#> difference in location 
+#>                  -12.5 
 ```
 
-Design A's mean sits 65% above design B's mean, 69 seconds against 41.83. Said out loud, "design A takes 65% longer on average," that sentence sounds decisive. But it is a statement about the mean, and almost all of that 65% gap comes from one customer's 150-second checkout, the same value the rank-sum test was built to ignore.
+Here `W = 11.5` (`p = 0.002241`): North runs about `12.5` hours faster than South (`95.5% CI: 6 to 22` hours faster), and the Hodges-Lehmann shift (`-12.5`) visibly differs from subtracting the two medians (`North 15.5 - South 29.0 = -13.5`). Next, see exactly where that `.5` in `W = 11.5` comes from.
 
-The rank-sum test looked at the same 11 checkout times and found no significant shift, p = 0.1775, well above the usual 0.05 cutoff. That is not the test failing to notice something real. It is the test doing exactly what it is built to do: judging the two designs by where their times rank against each other, not by how far one outlier pulls a mean.
+=== step === concept
+## Counting W With a Tie
 
-[WARNING]
-Citing design A's 65% higher mean next to a Wilcoxon result that failed to reject is misleading. The honest summary pairs the test's own conclusion with the medians it is actually built around, 52 seconds against 42.5, never with the mean it was built to resist.
+Here are the two sorted districts side by side:
 
-=== step === widget
-## A third design, ranking three groups, and the Kruskal-Wallis H statistic
+- **North (10 waits):** `10, 12, 13, 14, 15, 16, 17, 18, 20, 180`
+- **South (10 waits):** `18, 22, 24, 24, 28, 30, 34, 38, 42, 145`
 
-A rank-sum test only ever compares two groups. Add a third checkout design, C, timed on 5 more customers, 25, 29, 32, 35 and 38 seconds, and the question changes to whether any of the three designs differ, something a single rank-sum test cannot answer.
+In pairwise counting, a longer North wait adds `+1`, a shorter wait adds `0`, and a cross-group tie splits the difference at `+0.5`:
 
-Look at all three designs' checkout times together first.
+| North repair | Comparison against all 10 South waits | Contribution to `W` |
+|---|---|---|
+| `180` h | Longer than all 10 South waits | `+10` |
+| `20` h | Longer than South's `18` h | `+1` |
+| `18` h | Ties South's `18` h | `+0.5` |
+| `10` to `17` h | Shorter than every South wait | `0` |
 
-::widget chart-plotter {"data":[{"x":"A","y":38},{"x":"A","y":45},{"x":"A","y":52},{"x":"A","y":60},{"x":"A","y":150},{"x":"B","y":30},{"x":"B","y":33},{"x":"B","y":41},{"x":"B","y":44},{"x":"B","y":48},{"x":"B","y":55},{"x":"C","y":25},{"x":"C","y":29},{"x":"C","y":32},{"x":"C","y":35},{"x":"C","y":38}],"geoms":["boxplot","point"],"x":"design","y":"seconds"}
+Summing those contributions gives `W = 10 + 1 + 0.5 = 11.5`.
 
-Design C's times sit noticeably lower than both A and B's, with none of design A's spread.
+The pooled ranks give the exact same number. North's `10` to `17` take ranks `1` through `7`, the two tied `18`s share positions `8` and `9` at average rank `8.5`, North's `20` takes rank `10`, and `180` takes rank `20` (South's internal `24, 24` share ranks `12.5` without affecting North's ranks).
+
+Summing North's ranks gives `1 + 2 + 3 + 4 + 5 + 6 + 7 + 8.5 + 10 + 20 = 66.5`, and subtracting the minimum possible rank sum of `55` (`1 + 2 + ... + 10`) leaves `W = 66.5 - 55 = 11.5`.
+
+=== step === concept
+## Exact vs Normal Approximation With Ties
+
+With larger samples (or when you pass `exact = FALSE` explicitly), `wilcox.test()` uses a normal approximation instead of enumerating exact ranks. Run that version on North and South to compare it with the exact run.
 
 ```r
-# Add design C, pool all three groups, and rank every one of the 16 times
-C <- c(25, 29, 32, 35, 38)
-times <- c(A, B, C)
-design3 <- c(rep("A", 5), rep("B", 6), rep("C", 5))
-ranks3 <- rank(times)
-
-data.frame(seconds = times, design = design3, rank = ranks3)
-#>    seconds design rank
-#> 1       38      A  7.5
-#> 2       45      A 11.0
-#> 3       52      A 13.0
-#> 4       60      A 15.0
-#> 5      150      A 16.0
-#> 6       30      B  3.0
-#> 7       33      B  5.0
-#> 8       41      B  9.0
-#> 9       44      B 10.0
-#> 10      48      B 12.0
-#> 11      55      B 14.0
-#> 12      25      C  1.0
-#> 13      29      C  2.0
-#> 14      32      C  4.0
-#> 15      35      C  6.0
-#> 16      38      C  7.5
+# Run the normal approximation with continuity correction on North vs South
+north <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+south <- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+wilcox.test(north, south, exact = FALSE, conf.int = TRUE)
+#> 
+#> 	Wilcoxon rank sum test with continuity correction
+#> 
+#> data:  north and south
+#> W = 11.5, p-value = 0.004044
+#> alternative hypothesis: true location shift is not equal to 0
+#> 95 percent confidence interval:
+#>  -22.000016  -5.999995
+#> sample estimates:
+#> difference in location 
+#>               -12.9488 
 ```
 
-Design A's 38 and design C's 38 are tied for the same value, so instead of one taking rank 7 and the other rank 8, both get the average of those two ranks, 7.5. R's rank() function handles this automatically for any tie.
+A **continuity correction** is a small adjustment applied when a smooth normal curve approximates discrete rank jumps. Starting in R 4.6.0, `wilcox.test()` keeps exact p-values for small tied samples by default, whereas R 4.5 and earlier print a warning and fall back to the normal approximation (`exact = FALSE`) automatically.
+
+| Output | Exact (default in R 4.6.0) | Normal approx (`exact = FALSE`) |
+|---|---|---|
+| `W` | `11.5` | `11.5` |
+| `p-value` | `0.002241` | `0.004044` |
+| HL shift | `-12.5` hours | `-12.95` hours |
+| Interval | 95.5% CI: `-22` to `-6` | 95% CI: `-22.00` to `-6.00` |
+
+Both versions give `W = 11.5`, reject the null of no difference well below `0.005` (`p = 0.0022` exact and `p = 0.0040` normal approximation), and place North roughly 12.5 to 13 hours faster than South (CI about `-22` to `-6` h).
+
+=== step === tryit
+## Practice: Two-Sample Rank Test
+
+Replace `____` with a single `wilcox.test()` call comparing `north` and `south` (independent groups) that also computes the confidence interval and Hodges-Lehmann shift estimate.
 
 ```r
-# Sum each design's ranks, and confirm the three sums cover every rank once
-RA <- sum(ranks3[design3 == "A"])
-RB <- sum(ranks3[design3 == "B"])
-RC <- sum(ranks3[design3 == "C"])
-
-c(RA = RA, RB = RB, RC = RC, total = RA + RB + RC)
-#>    RA    RB    RC total 
-#>  62.5  53.0  20.5 136.0 
+# Run a two-sample Wilcoxon rank-sum test with confidence interval
+north <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+south <- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+____
 ```
 
-Those three sums add to 136, exactly 16 times 17 over 2, the sum of every rank from 1 to 16. That is the same kind of check already used for the two-group rank sums: if a rank got missed or doubled anywhere, the total would not land on 136.
-
-Turn those three rank sums into one statistic, \(H\), with this formula, where \(R_i\) is a group's rank sum, \(n_i\) is its sample size, and \(N\) is the total sample size across all groups.
-
-\[ H = \frac{12}{N(N+1)} \sum_{i} \frac{R_i^2}{n_i} - 3(N+1) \]
-
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)[\\s\\S]*?(?:^|\\n)[ \\t]*(?:print\\s*[(]\\s*(?:stats::)?wilcox\\.test\\s*[(](?=(?:[^)#]*[(,\\s=])?north(?=[),\\s]))(?=(?:[^)#]*[(,\\s=])?south(?=[),\\s]))(?=(?:[^)#]*[(,\\s])?conf\\.int\\s*=\\s*(?:TRUE|T)(?=[),\\s]))(?![^)#]*~)(?!(?:[^)#]*[(,\\s])?paired\\s*=\\s*(?:TRUE|T)(?=[),\\s]))[^)#]*[)]\\s*[)]|(?:[A-Za-z.][\\w.]*\\s*(?:<-|=)\\s*)?(?:stats::)?wilcox\\.test\\s*[(](?=(?:[^)#]*[(,\\s=])?north(?=[),\\s]))(?=(?:[^)#]*[(,\\s=])?south(?=[),\\s]))(?=(?:[^)#]*[(,\\s])?conf\\.int\\s*=\\s*(?:TRUE|T)(?=[),\\s]))(?![^)#]*~)(?!(?:[^)#]*[(,\\s])?paired\\s*=\\s*(?:TRUE|T)(?=[),\\s]))[^)#]*[)])(?:\\s*#[^\\n]*|(?:[ \\t]*;[ \\t]*|\\s+)print\\s*[(][^)#]*[)]|(?:[ \\t]*;[ \\t]*|\\s+)[A-Za-z.][\\w.]*(?:\\$[A-Za-z.][\\w.]*)?)*(?:[ \\t]*;)?\\s*$", "gate":true, "ok":"Clean call. You ran the independent two-sample Wilcoxon rank-sum test on north and south with conf.int = TRUE.", "no":"Call wilcox.test() with north, south, and conf.int = TRUE (leave paired as FALSE or omit it, and remove the ____ placeholder)."}
+::hint Pass north and south as the first two arguments to wilcox.test() for an independent two-sample test (paired = TRUE comes next).
+::hint Add conf.int = TRUE inside the parentheses so R prints the confidence interval and Hodges-Lehmann shift.
+::solution
 ```r
-# Compute H by hand from the three rank sums
-N <- 16
-H_hand <- (12 / (N * (N + 1))) * (RA^2 / 5 + RB^2 / 6 + RC^2 / 5) - 3 * (N + 1)
-round(H_hand, 4)
-#> [1] 7.8294
+# Run a two-sample Wilcoxon rank-sum test with confidence interval
+north <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+south <- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+wilcox.test(north, south, conf.int = TRUE)
 ```
 
-That hand-worked \(H\), 7.8294, uses only the plain rank sums. R's own kruskal.test() applies one small adjustment on top of it: a standard correction for tied ranks, since design A's and design C's 38s shared rank 7.5 instead of taking a rank outright. Run the real test and compare.
+=== step === concept
+## Paired Repairs: Signed Ranks
+
+Now switch to the 12 arterial corridors measured *before* and *after* launching the rapid-dispatch crew. Because each corridor appears twice, do not pool all 24 numbers together: start with the paired difference `before - after` for each corridor (positive means faster after the change).
+
+Here is a 5-corridor slice to trace the **Wilcoxon signed-rank test** by hand.
 
 ```r
-# Run the Kruskal-Wallis test on the three designs and compare it to the hand-worked H
-kruskal.test(times, design3)
+# Inspect signed ranks on 5 arterial corridors (before minus after)
+tb <- c(24, 18, 27, 21, 23)
+ta <- c(18, 14, 19, 24, 135)
+td <- tb - ta
+data.frame(diff = td, abs_diff = abs(td), rank = rank(abs(td)),
+           signed = sign(td) * rank(abs(td)))
+#>   diff abs_diff rank signed
+#> 1    6        6    3      3
+#> 2    4        4    2      2
+#> 3    8        8    4      4
+#> 4   -3        3    1     -1
+#> 5 -112      112    5     -5
+```
+
+| Direction | Differences (h) | Signed ranks | Sum |
+|---|---|---|---|
+| Faster after (positive) | +6, +4, +8 | +3, +2, +4 | +9 |
+| Slower after (negative) | -3, -112 | -1, -5 | -6 |
+
+First rank the *absolute* differences (ignoring sign), then put each sign back. The test statistic **V** is the sum of the *positive* signed ranks (`+9` in this tiny slice), so even a `-112` hour sinkhole only earns rank `-5`.
+
+=== step === concept
+## Running the Paired Test on 12 Corridors
+
+Now run both a paired `t.test()` and `wilcox.test(..., paired = TRUE, conf.int = TRUE)` on all 12 arterial corridors, where 10 improved by 4 to 8 hours, one slipped by 3 hours, and one suffered a freak 135-hour sinkhole *after* the rollout (`diff = -112`).
+
+```r
+# Compare paired t-test vs Wilcoxon signed-rank on 12 arterial corridors
+before <- c(24, 18, 27, 22, 31, 19, 25, 28, 21, 26, 20, 23)
+after <- c(18, 14, 19, 17, 24, 15, 20, 22, 24, 19, 15, 135)
+diff <- before - after
+round(c(mean_diff = mean(diff), median_diff = median(diff)), 2)
+t.test(before, after, paired = TRUE)
+wilcox.test(before, after, paired = TRUE, conf.int = TRUE)
+#>   mean_diff median_diff 
+#>       -4.83        5.00 
+#> 
+#> 	Paired t-test
+#> 
+#> data:  before and after
+#> t = -0.49444, df = 11, p-value = 0.6307
+#> alternative hypothesis: true mean difference is not equal to 0
+#> 95 percent confidence interval:
+#>  -26.34880  16.68214
+#> sample estimates:
+#> mean difference 
+#>       -4.833333 
+#> 
+#> 
+#> 	Wilcoxon signed rank exact test
+#> 
+#> data:  before and after
+#> V = 65, p-value = 0.03906
+#> alternative hypothesis: true location shift is not equal to 0
+#> 96.4 percent confidence interval:
+#>  0.5 6.5
+#> sample estimates:
+#> (pseudo)median 
+#>              5 
+```
+
+The paired t-test sees a `-4.83` hour setback (`p = 0.631`), whereas the median improvement is `+5.0` hours faster.
+
+Even with midrank ties among the 10 positive differences, the 12 ranks still sum to `1 + 2 + ... + 12 = 78`. The two negative gaps take rank `1` (`-3` h, smallest magnitude) and rank `12` (`-112` h, largest magnitude), leaving `V = 78 - (1 + 12) = 65`.
+
+That yields **V = 65, p = 0.039**, with a 96.4% confidence interval of `0.5` to `6.5` hours faster.
+
+=== step === concept
+## Reading the Pseudomedian
+
+Look back at the paired output (`V = 65`, `(pseudo)median = 5`). Where does that `(pseudo)median` come from?
+
+Take a tiny example with just two paired differences: `4` and `6`. Form every pair of differences (including pairing each value with itself, so the original values stay in the list) and average each pair:
+
+| Pair | Average `(a + b) / 2` |
+|---|---|
+| `(4, 4)` | `(4 + 4) / 2 = 4` |
+| `(4, 6)` | `(4 + 6) / 2 = 5` |
+| `(6, 6)` | `(6 + 6) / 2 = 6` |
+
+Those pairwise midpoints (`4, 5, 6`) are called **Walsh averages**. Whereas the two-sample Hodges-Lehmann shift takes the median of all cross-group *differences*, the paired Hodges-Lehmann **(pseudo)median** takes the median of all Walsh *averages* across your corridors (`5` here).
+
+=== step === quiz
+## Check: Finding a Walsh Average
+
+Suppose two corridors improved by `2` hours and `8` hours. What are the three Walsh averages you form from `2` and `8`?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exact. Pairing each difference with itself gives (2 + 2) / 2 = 2 and (8 + 8) / 2 = 8, and averaging the cross-pair gives (2 + 8) / 2 = 5, so the pseudomedian is 5.", "no":"Form all three pairs: (2, 2), (2, 8), and (8, 8), then average each pair."}
+- 2, 4, and 8
+- 2, 5, and 8
+- 4, 5, and 6
+- 2 and 8 only
+::hint Average (2 + 2) / 2, (2 + 8) / 2, and (8 + 8) / 2.
+
+=== step === concept
+## Symmetry and the Pseudomedian
+
+Before treating the signed-rank `(pseudo)median` as a plain median, check what strong skew does on a tiny 3-corridor example (`2, 4, 18` hours):
+
+| Summary on `2, 4, 18` | Calculation | Value |
+|---|---|---|
+| Raw median | Middle of `2, 4, 18` | `4` |
+| `(pseudo)median` | Median of the 6 Walsh averages (`2, 3, 4, 10, 11, 18`) | `7` |
+
+The `(pseudo)median` matches the raw median difference when paired differences are roughly symmetric around their center. On our 12 arterial corridors earlier, 10 differences clustered tightly in `4` to `8`, so the middle Walsh averages stayed near `5` despite one `-112` outlier. When differences are strongly skewed, the signed-rank test checks whether positive signed ranks outweigh negative ones rather than testing the raw median alone.
+
+=== step === concept
+## Exact Zero Differences
+
+What if a corridor finishes with the exact same wait time before and after (`before == after`, giving `diff = 0`)? Because zero has neither a positive nor a negative sign, R handles exact zeros in two ways depending on the path (`6, 0, -3` hours):
+
+| Path in R | How `6, 0, -3` is ranked | Resulting `V` |
+|---|---|---|
+| Classic (`exact = FALSE`, and R 4.5 and earlier) | Drops `0` before ranking (`-3` gets rank `1`, `6` gets rank `2`) | `V = 2` |
+| R 4.6.0 default exact test | Ranks `abs(diff)` with `0` at rank `1` (`-3` shifts to `2`, `6` shifts to `3`), then drops zero's rank when calculating the p-value | `V = 3` |
+
+Keeping `0` at rank `1` shifts every non-zero rank up by 1, which is why R 4.6.0 exact prints `V = 3` while `exact = FALSE` prints `V = 2`.
+
+Because `+` and `-` signs are equally likely under "no difference," R computes the exact p-value by checking every way the non-zero ranks can carry a `+` or `-` sign (here, ranks `2` and `3` give positive-rank sums of `0`, `2`, `3`, or `5`, each equally likely). Zero gets no sign of its own, even though holding rank `1` bumped the other two ranks up to `2` and `3`.
+
+=== step === quiz
+## Order the Signed-Rank Steps
+
+Arrange the four steps of the classic paired Wilcoxon signed-rank procedure (`wilcox.test(before, after, paired = TRUE, exact = FALSE)`) from first to last.
+
+::reorder {"gate":true, "prompt":"Drag (or use arrows) to put the classic signed-rank steps in order from first to last:", "ok":"Exact order. Differences come first, classic exact = FALSE drops exact zeros before ranking absolute magnitudes, and signs return only when summing positive ranks into V.", "no":"Start with pairing each corridor into a single difference, then strip the sign before ranking, and finish by summing positive signed ranks."}
+- Compute the paired difference (before minus after) for each corridor.
+- Drop any exact zero differences and take absolute values with abs().
+- Rank the absolute differences from smallest to largest (averaging ties).
+- Re-attach each original sign and sum the positive ranks to get V.
+::hint You cannot rank absolute differences until you subtract after from before.
+::hint Re-attaching the signs is what lets you sum only the positive ranks at the very end.
+
+=== step === concept
+## Three or More Districts: Kruskal-Wallis
+
+Now return to all three districts together: North, East, and South. Running three separate t-tests inflates false positives, and one-way ANOVA (`aov()`) gets blinded by the North (180 h) and South (145 h) sinkholes.
+
+The **Kruskal-Wallis test** (`kruskal.test()`) generalizes the rank-sum idea to three or more independent groups. It ranks all 30 repairs together from 1 to 30 and measures how far each district's mean rank sits from the overall average rank (`(30 + 1) / 2 = 15.5`).
+
+Below, `hours ~ district` tells R to group `hours` by `district`, and `tapply()` prints each district's mean rank.
+
+```r
+# Compare one-way ANOVA vs Kruskal-Wallis across all three districts
+north <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east <- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+south <- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+waits <- data.frame(
+  district = factor(rep(c("North", "East", "South"), each = 10),
+                    levels = c("North", "East", "South")),
+  hours = c(north, east, south)
+)
+summary(aov(hours ~ district, data = waits))
+kruskal.test(hours ~ district, data = waits)
+tapply(rank(waits$hours), waits$district, mean)
+#>             Df Sum Sq Mean Sq F value Pr(>F)
+#> district     2    969   484.6    0.35  0.708
+#> Residuals   27  37351  1383.4               
 #> 
 #> 	Kruskal-Wallis rank sum test
 #> 
-#> data:  times and design3
-#> Kruskal-Wallis chi-squared = 7.8409, df = 2, p-value = 0.01983
+#> data:  hours by district
+#> Kruskal-Wallis chi-squared = 12.167, df = 2, p-value = 0.002281
+#> 
+#> North  East South 
+#>  7.65 18.50 20.35 
 ```
 
-The tie correction nudges \(H\) from 7.8294 up to 7.8409, barely a change. Under "no real difference among the three designs," \(H\) follows a chi-squared distribution on groups minus 1 degrees of freedom, 2 here since there are three designs. R's own \(H\) clears that threshold at p = 0.0198, well below 0.05: this time, with design C added, the test does reject.
+ANOVA finds no clear difference (`F = 0.35, p = 0.708`), whereas Kruskal-Wallis spots a clear gap across districts (`chi-squared = 12.167, df = 2, p = 0.002281`, with each district's mean rank unpacked next).
 
-=== step === quiz
-## Quick check: three groups, one statistic
+=== step === concept
+## Reading the Mean Ranks and Omnibus Limit
 
-A call centre times 15 calls split evenly across three new scripts, five calls each. It pools and ranks all 15 call times, and gets rank sums of 71 for script X, 58 for script Y and 11 for script Z. What is the correct next step?
+Compare each district's mean rank against the pooled average of `15.5` across all 30 repairs:
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Convert the three rank sums into H and compare it to a chi-squared distribution on groups minus 1 degrees of freedom. ::ok Exactly right. H folds the three rank sums into one statistic, which gets compared to a chi-squared distribution on groups minus 1 degrees of freedom, 2 here since there are three scripts.
-- Run a two-sample Wilcoxon rank-sum test across all three scripts at once. ::no
-- Conclude that script Z, with the smallest rank sum, is already shown to be significantly different from the other two. ::no
-- Treat a significant Kruskal-Wallis result as already showing which two of the three scripts differ. ::no A Kruskal-Wallis test, like the rank-sum test, only tests whether the groups' ranks differ overall. It does not run a two-sample test across three groups at once, does not call the largest or smallest rank sum significant by itself, and a significant result only says some pair differs, never which pair.
+| District | Mean rank | Gap from 15.5 |
+|---|---|---|
+| North | `7.65` | `-7.85` (much faster) |
+| East | `18.50` | `+3.00` (slower) |
+| South | `20.35` | `+4.85` (slowest) |
+
+Larger `chi-squared` values mean the group mean ranks sit farther from `15.5`, producing a smaller p-value. R adjusts that statistic slightly for ties and compares it to a chi-squared distribution with `k - 1` degrees of freedom (`k` is the number of groups, so `3 - 1 = 2`).
+
+Note that `kruskal.test()` is an **omnibus test**: it tells you *at least one* district differs in rank ordering, not which exact pair differs.
 
 === step === tryit
-## Your turn: pick the test and read its p-value
+## Practice: Three-District Kruskal-Wallis Test
 
-Two clinics are piloting a faster check-in process, and the question is whether patients wait less at one branch than the other. Branch 1 timed 5 patients, in minutes: 12, 14, 15, 16 and 40. Branch 2 timed 7 different patients: 9, 10, 11, 13, 14, 15 and 17.
-
-Branch 1 has an obvious outlier of its own, that 40-minute wait, so this calls for the test built to shrug that off. Finish the line below and press Check.
+Replace `____` with a `kruskal.test()` call using the formula interface for `hours` grouped by `district` in the `waits` data frame.
 
 ```r
-# branch1 and branch2 hold the two clinics' wait times, in minutes
-branch1 <- c(12, 14, 15, 16, 40)
-branch2 <- c(9, 10, 11, 13, 14, 15, 17)
-
-# Compare the two branches with the right rank-based test
+# Run a Kruskal-Wallis rank sum test across the three districts
+north <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east <- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+south <- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+waits <- data.frame(
+  district = factor(rep(c("North", "East", "South"), each = 10),
+                    levels = c("North", "East", "South")),
+  hours = c(north, east, south)
+)
+____
 ```
-::check {"regex": "wilcox[.]test[(]\\s*branch1\\s*,\\s*branch2\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right. wilcox.test() returns p = 0.1944, so this gap is not statistically significant. Report branch 1's median, 15 minutes, beside branch 2's median, 13 minutes, next to that p-value, never the two means.", "no": "Two independent groups compared on a continuous outcome call for wilcox.test(), not kruskal.test(), which is for three or more groups. Call it as wilcox.test(branch1, branch2)."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)[\\s\\S]*?(?:^|\\n)[ \\t]*(?:print\\s*[(]\\s*(?:stats::)?kruskal\\.test\\s*[(](?=(?:[^)#]*[(,\\s]|[^)#]*\\bformula\\s*=\\s*)?hours\\s*~\\s*district\\s*(?=[),]))(?=(?:[^)#]*[(,\\s])?data\\s*=\\s*waits(?=[),\\s])|[^)#]*hours\\s*~\\s*district\\s*,\\s*waits(?=[),\\s]))(?![^)#]*\\bx\\s*=\\s*hours\\s*~)[^)#]*[)]\\s*[)]|(?:[A-Za-z.][\\w.]*\\s*(?:<-|=)\\s*)?(?:stats::)?kruskal\\.test\\s*[(](?=(?:[^)#]*[(,\\s]|[^)#]*\\bformula\\s*=\\s*)?hours\\s*~\\s*district\\s*(?=[),]))(?=(?:[^)#]*[(,\\s])?data\\s*=\\s*waits(?=[),\\s])|[^)#]*hours\\s*~\\s*district\\s*,\\s*waits(?=[),\\s]))(?![^)#]*\\bx\\s*=\\s*hours\\s*~)[^)#]*[)])(?:\\s*#[^\\n]*|(?:[ \\t]*;[ \\t]*|\\s+)print\\s*[(][^)#]*[)]|(?:[ \\t]*;[ \\t]*|\\s+)[A-Za-z.][\\w.]*(?:\\$[A-Za-z.][\\w.]*)?)*(?:[ \\t]*;)?\\s*$", "gate":true, "ok":"Well done. You ran the omnibus Kruskal-Wallis test across all three districts with the formula interface.", "no":"Use kruskal.test() with the formula hours ~ district and data = waits, and replace the ____ placeholder."}
+::hint Put the outcome on the left of the tilde and the grouping column on the right: hours ~ district.
+::hint Pass data = waits as the second argument inside kruskal.test(...).
 ::solution
 ```r
-# Compare the two clinics' wait times with the Wilcoxon rank-sum test
-wilcox.test(branch1, branch2)
+# Run a Kruskal-Wallis rank sum test across the three districts
+north <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east <- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+south <- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+waits <- data.frame(
+  district = factor(rep(c("North", "East", "South"), each = 10),
+                    levels = c("North", "East", "South")),
+  hours = c(north, east, south)
+)
+kruskal.test(hours ~ district, data = waits)
+```
+
+=== step === concept
+## Wait: Rank Tests Are Not Always Median Tests
+
+Before describing significant rank differences as different medians, check a common shortcut. Rank tests are often called "tests of medians," but that label breaks when two groups have very different shapes.
+
+In the diagram below, Zone A and Zone B (15 repairs each, 225 cross-zone pairs) share an **exact median of 20 hours**, yet Zone A is skewed left while Zone B is skewed right.
+
+<img src="www/lesson-diagrams/Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis/same-median-different-shape.svg" alt="Dot plot comparing Zone A and Zone B pothole repair hours where both groups share an exact median of 20 hours but opposite skew makes Zone A tend to be faster" class="lesson-diagram">
+
+Notice the 7 values on each side of `20 h`: Zone A clusters its upper 7 tightly in `21 to 27 h` while stretching its lower 7 down to `4 h`, whereas Zone B clusters its lower 7 in `13 to 19 h` while stretching its upper 7 up to `85 h`.
+
+=== step === concept
+## Testing Identical Medians With Opposite Skew
+
+Run `wilcox.test()` on `zone_a` and `zone_b` to see what happens when medians are identical (`20` h) but shapes pull opposite ways. In the code, `mean()` on `TRUE`/`FALSE` values from `outer(zone_a, zone_b, "<")` gives the proportion of pairs where Zone A is strictly faster.
+
+```r
+# Two zones with identical medians (20 h) but opposite skew
+zone_a <- c(4, 5, 6, 7, 8, 9, 10, 20, 21, 22, 23, 24, 25, 26, 27)
+zone_b <- c(13, 14, 15, 16, 17, 18, 19, 20, 35, 42, 48, 55, 63, 72, 85)
+c(med_a = median(zone_a), med_b = median(zone_b))
+round(c(mean_a = mean(zone_a), mean_b = mean(zone_b)), 1)
+round(mean(outer(zone_a, zone_b, "<")), 3)
+wilcox.test(zone_a, zone_b)
+#> med_a med_b 
+#>    20    20 
+#> mean_a mean_b 
+#>   15.8   35.5 
+#> [1] 0.716
 #> 
 #> 	Wilcoxon rank sum exact test
 #> 
-#> data:  branch1 and branch2
-#> W = 26, p-value = 0.1944
+#> data:  zone_a and zone_b
+#> W = 63.5, p-value = 0.04196
 #> alternative hypothesis: true location shift is not equal to 0
 ```
 
-Branch 1's median, 15 minutes, sits two minutes above branch 2's, 13. That is the number to say out loud beside this p-value, never the two means, since one of them is still carrying that 40-minute outlier.
+Even though both medians equal 20 hours, opposite skew pulls their means far apart (`15.8` h vs `35.5` h).
+
+Out of `225` cross-zone pairs, Zone A is strictly faster in `161` (`161 / 225 = 0.716`, matching `0.716` above, or `71.6%`), tied once at `20` hours, and slower in `63` (`225 - 161 - 1 = 63`).
+
+Because `W` counts pairs where Zone A is slower plus `0.5` per tie, R gets `W = 63 + 0.5 = 63.5` (`p = 0.042`).
+
+**Rank tests compare overall orderings (stochastic shift)**; they become pure tests of medians only when the groups have roughly the same distribution shape.
+
+=== step === quiz
+## Check Your Interpretation
+
+Which statements are true about Wilcoxon and Kruskal-Wallis rank tests?
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. Ranks cap extreme outliers and align with medians only when group shapes match; Kruskal-Wallis stays an omnibus test across all groups.", "no":"Re-check both shape assumptions and what an omnibus test outputs. One outlier cannot change its rank cap, and kruskal.test() never names a winning pair."}
+- Turning raw waits into ranks stops stretching North's 180-hour sinkhole to 240 hours from moving W or the p-value.
+- A significant wilcox.test() p-value always proves the two group medians differ, even when shapes are opposite.
+- When groups share roughly the same distribution shape, rank tests align closely with shifting medians.
+- kruskal.test() automatically identifies which specific pair of districts differs.
+::hint Remember Zone A and Zone B: identical medians of 20 h still produced p = 0.042.
+::hint Check the output of kruskal.test(): it prints one chi-squared statistic and one p-value for all groups together.
+
+=== step === concept
+## Picking the Right Rank Test
+
+Now that you have seen all three base R rank tests and their shape caveats, use this table to pick the right call for your study design:
+
+| Design | Base R call | Statistic | Tests (general / same shape) |
+|---|---|---|---|
+| 2 independent groups | `wilcox.test(x, y, conf.int = TRUE)` | `W` (shifted rank-sum / U) | Rank shift / medians |
+| Paired differences | `wilcox.test(x, y, paired = TRUE, conf.int = TRUE)` | `V` (positive signed ranks) | Signed-rank shift / median diff (if symmetric) |
+| 3+ independent groups | `kruskal.test(y ~ group, data = df)` | `chi-squared` (`df = k - 1`) | At least one rank shift / median |
+
+Next, pair those p-values with honest summaries for skewed wait times so you can deliver a clear verdict to your director.
+
+=== step === concept
+## Reporting Skewed Results and the Final Verdict
+
+For skewed repairs, pair the Hodges-Lehmann shift and confidence interval with each district's **median and interquartile range (IQR)** (the spread of the middle 50% of values).
+
+Below, `list()` groups the three vectors, and `sapply()` runs the short helper `function(v)` on each district's vector `v` in turn:
+
+```r
+# Compute median and IQR per district for reporting
+north <- c(10, 12, 13, 14, 15, 16, 17, 18, 20, 180)
+east <- c(21, 22, 24, 25, 26, 27, 29, 30, 31, 33)
+south <- c(18, 22, 24, 24, 28, 30, 34, 38, 42, 145)
+sapply(list(North = north, East = east, South = south),
+       function(v) c(median = median(v), IQR = IQR(v)))
+#>        North East South
+#> median  15.5 26.5    29
+#> IQR      4.5  5.5    13
+```
+
+Because the North sinkhole no longer dominates the summary, you can give your director a clear verdict:
+
+- **North:** fastest at a median of `15.5` hours (`IQR 4.5`), running about `11` to `12.5` hours faster than East and South by Hodges-Lehmann shift.
+- **East:** middle of the pack at a median of `26.5` hours (`IQR 5.5`).
+- **South:** slowest at a median of `29.0` hours (`IQR 13.0`), pointing to the strongest case for extra crew budget (though a direct East-vs-South follow-up test would confirm whether South truly trails East).
+- **Rapid-dispatch corridors:** cut waits by a `(pseudo)median` of `5` hours (`96.4% CI: 0.5 to 6.5` hours, `p = 0.039`).
+
+=== step === quiz
+## Match Each Question to Its Base R Call
+
+Match each public-works question on the left to the right base R rank test on the right.
+
+::match {"gate":true, "prompt":"Link each comparison design to the matching R function call:", "pairs":[["North vs East repairs (independent)","wilcox.test(north, east)"],["12 corridors before vs after rapid dispatch","wilcox.test(before, after, paired = TRUE)"],["North, East, and South all at once","kruskal.test(hours ~ district, data = waits)"]], "ok":"All three matched. Two independent groups use rank-sum, paired measurements add paired = TRUE for signed-rank, and three or more groups use kruskal.test().", "no":"Check whether you have 2 groups or 3 groups, and whether the same 12 corridors appear in both vectors."}
+::hint Three or more groups require Kruskal-Wallis rather than a single wilcox.test() call.
+::hint Re-measuring the same 12 corridors requires paired = TRUE.
 
 === step === concept
 ## References
 
-- Wilcoxon, F. (1945). "Individual Comparisons by Ranking Methods." Biometrics Bulletin, 1(6), 80-83. The paper behind the rank-sum test worked by hand earlier in this lesson.
-- Mann, H.B. and Whitney, D.R. (1947). "On a Test of Whether one of Two Random Variables is Stochastically Larger than the Other." Annals of Mathematical Statistics, 18(1), 50-60. The source of the U statistic computed by hand.
-- Kruskal, W.H. and Wallis, W.A. (1952). "Use of Ranks in One-Criterion Variance Analysis." Journal of the American Statistical Association, 47(260), 583-621. The source of the H statistic computed by hand for the three-design comparison.
-- [wilcox.test() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/wilcox.test.html) - R Core Team. The function used to run the Wilcoxon rank-sum test.
-- [kruskal.test() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/kruskal.test.html) - R Core Team. The function used to run the Kruskal-Wallis test.
-- [Wilcoxon, Mann-Whitney, and Kruskal-Wallis in R](https://r-statistics.co/Wilcoxon-Mann-Whitney-and-Kruskal-Wallis-in-R.html) - the companion reference tutorial with more worked cases and code.
+::prose-only the sources are text, not a visual
+
+- [R stats documentation for wilcox.test](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/wilcox.test.html) - official usage for two-sample rank-sum, paired signed-rank, ties, exact p-values, and Hodges-Lehmann confidence intervals.
+- [R stats documentation for kruskal.test](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/kruskal.test.html) - formula, vector, and list interfaces for the Kruskal-Wallis rank sum test.
+- [R base documentation for rank](https://stat.ethz.ch/R-manual/R-devel/library/base/html/rank.html) - default average-rank tie handling and missing-value rules.
+- [NIST/SEMATECH e-Handbook: Two-Process Rank Comparison](https://www.itl.nist.gov/div898/handbook/prc/section3/prc35.htm) - overview of the Mann-Whitney / Wilcoxon rank-sum test and its assumptions.
+- [UVA Library StatLab: The Wilcoxon Rank-Sum Test](https://library.virginia.edu/data/articles/the-wilcoxon-rank-sum-test) - practical guidance on running and interpreting rank-sum tests in R.
 
 === step === complete
-## What a rank test gives, and what it costs
+## Lesson Complete
 
-This checkout-time study produced two findings. Comparing just design A and design B's 11 checkout times, the rank-sum test found no significant shift, even though design A's mean sat 65% above design B's, because that gap was almost entirely one outlier's doing. Adding design C's 5 checkout times and comparing all three designs at once, the Kruskal-Wallis test did find a real shift, p = 0.0198.
+You can now explain why converting skewed measurements into ranks stops extreme outliers from hijacking group comparisons, and you can distinguish the Wilcoxon rank-sum (`W`), Wilcoxon signed-rank (`V`), and Kruskal-Wallis (`chi-squared`) tests in base R `stats`.
 
-Both tests bought the same thing: resistance to that kind of outlier, since a rank only records where a value sits in the order, never how far out it sits. And both tests made the same trade for it. A test on ranks can only say that one group's values tend to sit higher or lower than another's; it cannot hand back a difference measured in seconds, the way a difference in means can.
-
-So whenever one of these tests runs, the number worth saying out loud beside it is the groups' medians, 52 seconds for design A against 42.5 for design B here, never their means. The medians are what the test is actually built around; the means are exactly what it was built to ignore.
+You also ran `wilcox.test()` with `conf.int = TRUE` (reading Hodges-Lehmann shifts and tie handling) and `kruskal.test()`, and verified why rank tests compare overall orderings and match medians only when group shapes look similar.

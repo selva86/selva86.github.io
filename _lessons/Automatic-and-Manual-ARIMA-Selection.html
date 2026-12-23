@@ -1,7 +1,6 @@
 ---
 title: "ARIMA and Seasonal ARIMA Lesson 7: Automatic and manual ARIMA selection"
-description: "Compare ARIMA()'s automatic search against a fuller stepwise = FALSE search and a manual order, using AICc, coefficient p-values and a Ljung-Box test."
-keywords: "ARIMA automatic selection, stepwise ARIMA search, AICc model comparison, Ljung-Box test, ARIMA override, fable ARIMA, unitroot_ndiffs, aus_production Beer forecast"
+description: "See how greedy stepwise ARIMA search works, why it stalls in a local minimum, and how to audit any pick with AICc, standard errors, and Ljung-Box in base R."
 mathjax: false
 webr: true
 curriculum_id: "5.60.7"
@@ -14,51 +13,56 @@ course_landing: "ARIMA-and-Seasonal-ARIMA-Course.html"
 course_next: ""
 course_prev: "ARIMA-vs-ETS-When-to-Use-Each.html"
 lesson_access: "pro"
-catalog_blurb: "When to trust an automatic model search, and when a manual order beats it."
+catalog_blurb: "Audit automatic ARIMA picks with AICc, standard errors, and Ljung-Box."
+target_minutes: "15"
 ---
 {% raw %}
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="15" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Automatic and manual ARIMA selection</h2>
 
-<p>Today's lesson is about a question every forecaster runs into the moment <code>ARIMA()</code> hands back an order: is this the model to trust, or is there a better one sitting one search away?</p>
+<img src="www/lesson-scenes/Automatic-and-Manual-ARIMA-Selection.svg" alt="Flat textbook illustration of a sparkling water bottle, a kraft shipping crate, a model selection grid card, and a magnifying glass" class="lesson-scene-img">
 
-<p>The running example is Beer, Australian quarterly beer production in megalitres, 218 quarters from 1956 Q1 through 2010 Q2, part of the <code>aus_production</code> data built into the tsibbledata package. Two ARIMA models get fitted to that exact same series in this lesson, and each one comes back with a different order and a different AICc, the score fable uses to compare them.</p>
+<p>You are a supply-chain analyst at a regional sparkling-water distributor ordering weekly stock for independent grocery accounts. Ordering too few cases leaves empty shelves and risks store contracts, while ordering too many ties up cash and chilled warehouse space.</p>
 
-<p>Here they are, side by side.</p>
-<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["ARIMA model","AICc"],"rows":[["ARIMA(1,1,2)(0,1,1)[4]",1783.11],["ARIMA(0,1,2)(0,1,1)[4]",1781.08]],"title":"Two ARIMA orders fit to the same 218 quarters of Beer","note":"Both come out of the same fable ARIMA() function, on the exact same series."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Same series, but the two searches came back with different answers, an AICc gap of almost two points between them. That gap is the first thread to pull on.</p>
+<p>You have 160 weeks of case shipments, ranging from 335 to 541 cases per week, and you run an automatic ARIMA search (called stepwise) to pick the <code>(p, d, q)</code> order for next quarter. Normally, you expect the picker to find the best order quickly and leave behind random, unpredictable forecast errors.</p>
+
+<p>Instead, the automatic search stops at <code>ARIMA(2, 1, 3)</code> even though its forecast errors still pulse every four weeks, missing a cleaner <code>ARIMA(4, 1, 0)</code> order by about 20 AIC points (a model score where lower means a better balance of fit and simplicity).</p>
+
+<p>How does an automatic stepwise search pick an order, why can it stall on the wrong model, and how do you verify any automatic pick with three checks in base R?</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>What ARIMA() decides on its own</h2>
+<h2>Meet the 160 weekly shipments</h2>
 
-<p>Call <code>ARIMA()</code> on a series with no formula at all, no <code>pdq()</code>, no <code>PDQ()</code>, and it still hands back a complete order. It decides how many times to difference the series, and which of the four AR and MA integers, p, q, P and Q, actually go into the equation. Both of those decisions happen automatically, and it is worth knowing exactly how before you decide whether to trust what comes out.</p>
+<p>To mirror that distributor series with a known true pattern, the code below simulates 160 weekly case shipments with a four-week reversal echo (<code>ar = c(0, 0, 0, -0.58)</code>, lag 4 only: a week-to-week jump tends to reverse four weeks later).</p>
 
-<p>Build the Beer series first.</p>
+<p>With <code>d = 1</code>, <code>arima.sim()</code> prepends one starting value so <code>n = 159</code> returns <code>160</code> weeks. Here <code>520</code> sets the starting level, <code>sd = 18</code> sets weekly random noise, and <code>as.numeric()</code> turns the time-series result into a plain numeric vector.</p>
+
+<p>The code then checks the range and half-series averages and prints the first six autocorrelations, using <code>[-1]</code> to drop lag <code>0</code> (<code>1.000</code>).</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Build the Beer series: quarterly production in megalitres
-library(fable)
-library(tsibble)
-library(tsibbledata)
-library(feasts)
-library(dplyr)
+    <div class="webr-editor" data-language="r"># Simulate 160 weekly sparkling-water case shipments and check drift
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)),
+  n = 159, sd = 18
+)))
 
-beer &lt;- tsibbledata::aus_production |&gt; select(Quarter, Beer)
-beer
-#&gt; # A tsibble: 218 x 2 [1Q]
-#&gt;   Quarter  Beer
-#&gt;     &lt;qtr&gt; &lt;dbl&gt;
-#&gt; 1 1956 Q1   284
-#&gt; 2 1956 Q2   213
-#&gt; 3 1956 Q3   227
-#&gt; 4 1956 Q4   308
-#&gt; 5 1957 Q1   262
-#&gt; # ℹ 213 more rows</div>
+c(weeks = length(shipments), min = min(shipments), max = max(shipments))
+#&gt; weeks   min   max
+#&gt;   160   335   541
+c(first_80 = round(mean(shipments[1:80]), 1),
+  last_80 = round(mean(shipments[81:160]), 1))
+#&gt; first_80  last_80
+#&gt;    431.0    412.2
+round(acf(shipments, lag.max = 6, plot = FALSE)$acf[-1], 3)
+#&gt; [1] 0.883 0.733 0.579 0.453 0.450 0.488</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -68,85 +72,80 @@ beer
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Before it ever picks p, q, P or Q, <code>ARIMA()</code> runs two unit-root tests to decide d, the number of ordinary differences, and D, the number of seasonal differences. Both answer the same question: how many times does this series need to be differenced before its mean, variance and autocorrelation settle down instead of drifting or repeating a season? Run those same two tests directly with <code>unitroot_ndiffs()</code> and <code>unitroot_nsdiffs()</code>, the functions <code>ARIMA()</code> calls internally.</p>
+<p>Shipments range from <code>335</code> to <code>541</code> cases, and the average drops from <code>431.0</code> cases in the first 80 weeks to <code>412.2</code> in the last 80. Raw autocorrelations also stay high from <code>0.883</code> at lag 1 down to <code>0.45</code> to <code>0.49</code> across lags 4 to 6 instead of fading to zero.</p>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Check how many ordinary and seasonal differences the series needs
-beer |&gt; features(Beer, unitroot_ndiffs)
-#&gt; # A tibble: 1 × 1
-#&gt;   ndiffs
-#&gt;    &lt;int&gt;
-#&gt; 1      1
-beer |&gt; features(Beer, unitroot_nsdiffs)
-#&gt; # A tibble: 1 × 1
-#&gt;   nsdiffs
-#&gt;     &lt;int&gt;
-#&gt; 1       1</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Both come back 1. One ordinary difference, d = 1, removes the upward drift in Beer production. One seasonal difference at lag 4, D = 1, removes the yearly pattern that repeats every four quarters.</p>
-
-<p>With d and D already fixed, <code>ARIMA()</code> still has four more integers to choose: p and q, the non-seasonal AR and MA terms, and P and Q, their seasonal counterparts. It searches over combinations of those four, scores each candidate by AICc, a number that rewards a close fit and penalizes every extra parameter, and keeps whichever candidate scores lowest. Fit it and read the winner.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Fit ARIMA() with no formula and let it choose p, q, P and Q on its own
-fit &lt;- beer |&gt; model(auto = ARIMA(Beer))
-
-report(fit)
-#&gt; Series: Beer 
-#&gt; Model: ARIMA(1,1,2)(0,1,1)[4] 
-#&gt; 
-#&gt; Coefficients:
-#&gt;          ar1      ma1     ma2     sma1
-#&gt;       0.0495  -1.0091  0.3746  -0.7434
-#&gt; s.e.  0.1959   0.1826  0.1530   0.0502
-#&gt; 
-#&gt; sigma^2 estimated as 241.3:  log likelihood=-886.41
-#&gt; AIC=1782.82   AICc=1783.11   BIC=1799.63</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p><code>ARIMA(1,1,2)(0,1,1)[4]</code> reads as: one non-seasonal AR term, one ordinary difference, two non-seasonal MA terms, then no seasonal AR term, one seasonal difference and one seasonal MA term, all at a period of 4 quarters. Its AICc, 1783.11, is the number that just got beaten in the table on the cover.</p>
+<p>That slow drift tells us to work with week-to-week changes (<code>diff(shipments)</code>), which fixes <code>d = 1</code> for every model comparison that follows.</p>
 </section>
 
 <section class="lesson-step" data-step="3" data-step-type="concept">
-<h2>Why the stepwise search does not check every order</h2>
+<h2>Why short series need AICc</h2>
 
-<p><code>ARIMA()</code>'s default search is called stepwise for a reason: it does not try every combination of p, q, P and Q. It starts from a handful of simple orders, then nudges one integer at a time, refitting whichever neighboring order that move produces, and moves toward whatever improves AICc the most. It stops the moment no neighboring order improves it any further.</p>
+<p>With <code>d = 1</code> fixed, we need a score that ranks candidate <code>(p, 1, q)</code> orders without rewarding extra terms that just fit noise. For a model with <code>k = 5</code> estimated parameters (for example, four AR or MA terms plus the residual variance, not counting <code>d</code>), a small-sample correction adds very little on a long series and much more on a short one:</p>
 
-<p>That is a fast way to search, since checking about two dozen neighboring orders is far cheaper than checking every combination the search space allows. But it is a local search: it only ever explores the neighborhood of wherever it started, so it can settle on an order that is merely the best one nearby, not the best one out there. To move quickly between neighbors it also scores most candidates with an approximate likelihood instead of the exact one, saving the exact calculation for the final winner alone.</p>
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Series length (<code>n</code>)</th>
+<th>Parameters (<code>k</code>)</th>
+<th>Extra small-sample penalty</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>159 differenced weeks</td>
+<td>5</td>
+<td><code>0.39</code></td>
+</tr>
+<tr>
+<td>30 differenced weeks</td>
+<td>5</td>
+<td><code>2.50</code></td>
+</tr>
+</tbody>
+</table>
 
-<p>Check whether that approximation cost the auto search anything by looking at each of its coefficients on its own terms.</p>
+<p>Plain <code>AIC = -2 * logLik + 2 * k</code> lowers the score for higher <code>logLik</code> (log-likelihood, meaning better fit) and charges <code>2</code> points for each estimated parameter <code>k</code>. When <code>n</code> is small, that flat charge is too lenient: extra terms can soak up random bumps and still win on plain <code>AIC</code>.</p>
+
+<p><strong>AICc</strong> (corrected Akaike Information Criterion) adds a small-sample penalty: <code>AIC + (2 * k * (k + 1)) / (n - k - 1)</code>. At <code>n = 159</code> and <code>k = 5</code>, it adds <code>(2 * 5 * 6) / (159 - 5 - 1) = 0.39</code> points. On a shorter 30-week series, it jumps to <code>60 / 24 = 2.50</code>, sharply discouraging models that pile on extra terms to memorize noise.</p>
+
+<p>Using <code>AICc</code> everywhere costs almost nothing on longer series, protects shorter ones automatically, and is the default score inside automatic ARIMA pickers.</p>
+</section>
+
+<section class="lesson-step" data-step="4" data-step-type="quiz" data-gate="1">
+<h2>Quick check: size the AICc penalty</h2>
+
+<p>Suppose a small regional depot only has <code>n = 26</code> differenced observations and fits a model with <code>k = 5</code> estimated parameters (four AR/MA terms plus the residual variance). Using <code>(2 * k * (k + 1)) / (n - k - 1)</code>, estimate how much <code>AICc</code> adds on top of plain <code>AIC</code>.</p>
+<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step4" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-slider" data-min="0" data-max="6" data-step="0.5" data-answer="3" data-tol="0.5" data-unit=""><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Extra AICc penalty (n = 26, k = 5)</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">1</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Compute the numerator <code>2 * 5 * 6</code> and the denominator <code>26 - 5 - 1</code> separately.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Divide 60 by 20.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0" max="6" step="0.5" value="1"><div class="lesson-slider-ticks"><span>0</span><span>6</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Exact: (2 × 5 × 6) / (26 - 5 - 1) = 60 / 20 = 3.0 extra points, over seven times the 0.39 penalty for k = 5 at n = 159.</div><div class="lesson-qfb lesson-qfb-no">Plug k = 5 and n = 26 into (2 × k × (k + 1)) / (n - k - 1). Numerator is 60; denominator is 20.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>Define aicc() and score one model</h2>
+
+<p>Now turn that formula into a small base R helper. In base R <code>arima()</code>, <code>fit$mask</code> holds <code>TRUE</code> for each freely estimated parameter (any term not pinned to zero). Because R treats <code>TRUE</code> as <code>1</code> and <code>FALSE</code> as <code>0</code>, <code>sum(fit$mask) + 1</code> counts those parameters plus the residual variance to give <code>k</code>.</p>
+
+<p><code>fit$nobs</code> returns how many observations were actually modeled (<code>159</code> differenced weeks here).</p>
+
+<p>Define <code>aicc()</code> and score our opening automatic pick, <code>fit_213</code> (<code>ARIMA(2, 1, 3)</code>, <code>k = 6</code>), to inspect its plain <code>AIC</code>, small-sample penalty, and final <code>AICc</code>.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Check each coefficient's own estimate, standard error and p-value
-tidy(fit)
-#&gt; # A tibble: 4 × 6
-#&gt;   .model term  estimate std.error statistic  p.value
-#&gt;   &lt;chr&gt;  &lt;chr&gt;    &lt;dbl&gt;     &lt;dbl&gt;     &lt;dbl&gt;    &lt;dbl&gt;
-#&gt; 1 auto   ar1     0.0495    0.196      0.253 8.01e- 1
-#&gt; 2 auto   ma1    -1.01      0.183     -5.53  9.49e- 8
-#&gt; 3 auto   ma2     0.375     0.153      2.45  1.52e- 2
-#&gt; 4 auto   sma1   -0.743     0.0502   -14.8   1.29e-34</div>
+    <div class="webr-editor" data-language="r"># Define aicc() and score ARIMA(2, 1, 3)
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)), n = 159, sd = 18)))
+aicc &lt;- function(fit) {
+  k &lt;- sum(fit$mask) + 1
+  n &lt;- fit$nobs
+  AIC(fit) + (2 * k * (k + 1)) / (n - k - 1)
+}
+fit_213 &lt;- arima(shipments, order = c(2, 1, 3))
+round(c(AIC = AIC(fit_213), penalty = aicc(fit_213) - AIC(fit_213), AICc = aicc(fit_213)), 2)
+#&gt;     AIC penalty    AICc
+#&gt; 1421.89    0.55 1422.45</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -156,34 +155,39 @@ tidy(fit)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>A coefficient's p-value answers a specific question: if this term's true effect were actually zero, how often would you see an estimate this far from zero just by chance? sma1's p-value, 1.29e-34, is close enough to zero that there is no real doubt it belongs. ar1's p-value, 0.801, says the opposite: an estimate of 0.0495 is entirely ordinary even if ar1 does nothing at all. The stepwise search's fast, approximate scoring kept a term that, on a closer look, is not earning its place.</p>
+<p>With <code>n = 159</code> and <code>k = 6</code>, the small-sample correction adds only <code>0.55</code> points, moving <code>AIC = 1421.89</code> to <code>AICc = 1422.45</code> (rounded independently).</p>
 </section>
 
-<section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>A fuller search: stepwise = FALSE and approximation = FALSE</h2>
+<section class="lesson-step" data-step="6" data-step-type="concept">
+<h2>Compare three d = 1 orders</h2>
 
-<p>Two arguments turn off both shortcuts at once. <code>stepwise = FALSE</code> makes <code>ARIMA()</code> check every candidate order in its search space instead of nudging from a starting point. <code>approximation = FALSE</code> makes it score every one of those candidates by the same exact maximum likelihood it previously saved for the final winner alone. Together, they check all 139 candidate combinations of p, q, P and Q that fit within <code>ARIMA()</code>'s defaults, each one scored exactly. Refit Beer with both switched on.</p>
+<p>Now apply <code>aicc()</code> across three example <code>d = 1</code> orders fit to the same <code>n = 159</code> weeks, including our opening pick <code>(2, 1, 3)</code>: <code>ARIMA(1, 1, 0)</code> (<code>k = 2</code>), <code>ARIMA(2, 1, 2)</code> (<code>k = 5</code>), and <code>ARIMA(2, 1, 3)</code> (<code>k = 6</code>).</p>
+
+<p>The code below starts an empty result table with <code>out &lt;- NULL</code>, fits each order in a short <code>for</code> loop, and stacks each new row onto <code>out</code> with <code>rbind()</code>. It formats the order labels with <code>sprintf()</code>, where <code>%d</code> drops integers into text.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Force ARIMA() to check every candidate order by exact maximum likelihood
-fit &lt;- beer |&gt; model(
-  auto = ARIMA(Beer),
-  full = ARIMA(Beer, stepwise = FALSE, approximation = FALSE)
-)
-
-report(fit |&gt; select(full))
-#&gt; Series: Beer 
-#&gt; Model: ARIMA(0,1,2)(0,1,1)[4] 
-#&gt; 
-#&gt; Coefficients:
-#&gt;           ma1     ma2     sma1
-#&gt;       -0.9652  0.3396  -0.7393
-#&gt; s.e.   0.0664  0.0737   0.0480
-#&gt; 
-#&gt; sigma^2 estimated as 240.2:  log likelihood=-886.44
-#&gt; AIC=1780.88   AICc=1781.08   BIC=1794.33</div>
+    <div class="webr-editor" data-language="r"># Compare three d = 1 orders in a short loop
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)), n = 159, sd = 18)))
+aicc &lt;- function(fit) {
+  k &lt;- sum(fit$mask) + 1
+  AIC(fit) + (2 * k * (k + 1)) / (fit$nobs - k - 1)
+}
+out &lt;- NULL
+for (o in list(c(1, 1, 0), c(2, 1, 2), c(2, 1, 3))) {
+  f &lt;- arima(shipments, order = o)
+  out &lt;- rbind(out, data.frame(
+    order = sprintf(&quot;(%d,%d,%d)&quot;, o[1], o[2], o[3]), k = sum(f$mask) + 1,
+    AIC = round(AIC(f), 2), penalty = round(aicc(f) - AIC(f), 2), AICc = round(aicc(f), 2)))
+}
+out
+#&gt;     order k     AIC penalty    AICc
+#&gt; 1 (1,1,0) 2 1463.15    0.08 1463.23
+#&gt; 2 (2,1,2) 5 1449.68    0.39 1450.08
+#&gt; 3 (2,1,3) 6 1421.89    0.55 1422.45</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -193,122 +197,43 @@ report(fit |&gt; select(full))
   <div class="webr-plot-output"></div>
 </div>
 
-<p>The fuller search drops ar1 entirely, landing on <code>ARIMA(0,1,2)(0,1,1)[4]</code> instead. Check whether the three terms that remain earn their place any better than ar1 did.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Check whether every coefficient in the fuller search's order earns its place
-tidy(fit |&gt; select(full))
-#&gt; # A tibble: 3 × 6
-#&gt;   .model term  estimate std.error statistic  p.value
-#&gt;   &lt;chr&gt;  &lt;chr&gt;    &lt;dbl&gt;     &lt;dbl&gt;     &lt;dbl&gt;    &lt;dbl&gt;
-#&gt; 1 full   ma1     -0.965    0.0664    -14.5  9.90e-34
-#&gt; 2 full   ma2      0.340    0.0737      4.61 6.97e- 6
-#&gt; 3 full   sma1    -0.739    0.0480    -15.4  1.74e-36</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Every single p-value here is astronomically small: ma1, ma2 and sma1 all earn their place. And this happened while AICc actually went down, 1781.08 against 1783.11, with one fewer parameter to estimate. That is not a size-for-accuracy trade. It is a genuinely better model that the stepwise search's shortcuts happened to miss.</p>
-</section>
-
-<section class="lesson-step" data-step="5" data-step-type="widget">
-<h2>Three candidate orders, side by side</h2>
-
-<p>There is a third way to reach an order: specify p, d, q, P, D and Q by hand with <code>pdq()</code> and <code>PDQ()</code>, instead of letting <code>ARIMA()</code> search for them. Try an even simpler guess than the fuller search found, dropping ma2 too and keeping just one non-seasonal MA term.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Add a third, simpler order chosen by hand
-fit &lt;- beer |&gt; model(
-  auto   = ARIMA(Beer),
-  full   = ARIMA(Beer, stepwise = FALSE, approximation = FALSE),
-  manual = ARIMA(Beer ~ pdq(0, 1, 1) + PDQ(0, 1, 1))
-)
-
-report(fit |&gt; select(manual))
-#&gt; Series: Beer 
-#&gt; Model: ARIMA(0,1,1)(0,1,1)[4] 
-#&gt; 
-#&gt; Coefficients:
-#&gt;           ma1     sma1
-#&gt;       -0.7414  -0.6947
-#&gt; s.e.   0.0411   0.0569
-#&gt; 
-#&gt; sigma^2 estimated as 262.2:  log likelihood=-896.28
-#&gt; AIC=1798.56   AICc=1798.67   BIC=1808.64</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Both of manual's own coefficients look fine on their own terms, each one many standard errors from zero. So judging an order by its own coefficients is not enough by itself either. Put all three orders in one table and compare them properly.</p>
-<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["model","order","AICc","note"],"rows":[["auto","ARIMA(1,1,2)(0,1,1)[4]",1783.11,"ar1 not significant, p = 0.801"],["full","ARIMA(0,1,2)(0,1,1)[4]",1781.08,"every coefficient significant"],["manual","ARIMA(0,1,1)(0,1,1)[4]",1798.67,"both coefficients significant, but AICc far higher"]],"title":"Three orders fit to the same Beer series","note":"Significant here means the p-value from tidy() is small enough to trust the term is really nonzero."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>full wins on AICc, and every one of its coefficients is significant too, the best result on both counts. manual has the fewest parameters of the three, and both of them are significant, but its AICc is nearly 17.6 points higher than full's. Fewer terms did not mean a better model here. It meant a worse one that happens to look tidy.</p>
-</section>
-
-<section class="lesson-step" data-step="6" data-step-type="quiz" data-gate="1">
-<h2>Quick check: reading the comparison table</h2>
-
-<p>A colleague looks at auto's <code>tidy()</code> output and asks: "ar1's p-value is 0.801, does that actually matter?" What is the right answer?</p>
-<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step6" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Yes: it says ar1 is indistinguishable from zero, and dropping it is exactly what the fuller search's lower-AICc order did.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">No, once a model's residuals look like plain noise, its coefficients' own p-values stop mattering.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">No, more parameters always fit the data at least as well, so keeping ar1 can only help.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">No, one p-value near 1 says nothing about the model as a whole, since AICc already accounts for it.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. A p-value of 0.801 means the data give no evidence that ar1 differs from zero. The fuller, exact search dropped it and reached a lower AICc, 1781.08 against 1783.11, confirming the term was not earning its place.</div><div class="lesson-qfb lesson-qfb-no">A single coefficient's p-value and the whole model's AICc answer two different questions. AICc compares whole models against each other, while a coefficient's own p-value says whether that one term is doing real work. Here they agree: the term with the high p-value is exactly the one the lower-AICc model drops.</div></div>
-</section>
+<p>With <code>n = 159</code>, the extra penalty stays modest (<code>0.08</code> to <code>0.55</code>), and <code>ARIMA(2, 1, 3)</code> wins this trio at <code>1422.45</code> (rounded independently).</p>
 </section>
 
 <section class="lesson-step" data-step="7" data-step-type="concept">
-<h2>When a manual override is worth it, and when it is not</h2>
+<h2>Never compare AICc across different d</h2>
 
-<p>There are real reasons to specify an order by hand instead of letting <code>ARIMA()</code> search. Maybe an earlier study on a similar series already settled on a particular order, or maybe you need a simpler equation to explain to a non-technical audience, two fewer terms to describe out loud. Either reason is legitimate.</p>
-
-<p>What is not legitimate is assuming the override is cheap. The table above already gives the honest cost of this one: manual's AICc, 1798.67, sits nearly 17.6 points above full's 1781.08. That gap only shows up once you fit the override and compare it against the fuller search's own result, rather than trusting that fewer terms must mean a simpler, nearly-as-good answer.</p>
-
-<p>So the rule is not "never override." It is: fit the override, fit the fuller search too, and let the AICc gap between them tell you what the simplicity actually costs.</p>
-</section>
-
-<section class="lesson-step" data-step="8" data-step-type="widget">
-<h2>The Ljung-Box test: necessary, but not sufficient</h2>
-
-<p>AICc and a coefficient's p-value both judge the model from the outside, its fit and its terms. The Ljung-Box test looks at what the model left behind: the residuals, the gaps between what it predicted and what actually happened. If a real pattern is still sitting in those residuals, autocorrelation the model should have caught, the order is not finished, no matter how good its AICc looks.</p>
-
-<p>The test's lag argument sets how many of the residuals' own autocorrelations to check at once, 8 here. Its dof argument subtracts the number of AR and MA parameters the model already estimated, since those parameters already used up some of the data's own freedom to explain away autocorrelation. auto estimated 4 (ar1, ma1, ma2, sma1), full estimated 3 (ma1, ma2, sma1), and manual estimated 2 (ma1, sma1). Run the test on all three.</p>
+<p>It is tempting to put <code>d = 0</code> and <code>d = 1</code> models into one table and just grab the lowest <code>AICc</code>. That is like comparing model scores built on raw house prices against scores built on monthly price changes: the two models are predicting different target series.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Test each fitted model's residuals for leftover autocorrelation
-fit |&gt; select(auto) |&gt; augment() |&gt; features(.innov, ljung_box, lag = 8, dof = 4)
-#&gt; # A tibble: 1 × 3
-#&gt;   .model lb_stat lb_pvalue
-#&gt;   &lt;chr&gt;    &lt;dbl&gt;     &lt;dbl&gt;
-#&gt; 1 auto      4.06     0.397
+    <div class="webr-editor" data-language="r"># Inspect fit$nobs and AICc across d = 0 and d = 1
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)),
+  n = 159, sd = 18
+)))
 
-fit |&gt; select(full) |&gt; augment() |&gt; features(.innov, ljung_box, lag = 8, dof = 3)
-#&gt; # A tibble: 1 × 3
-#&gt;   .model lb_stat lb_pvalue
-#&gt;   &lt;chr&gt;    &lt;dbl&gt;     &lt;dbl&gt;
-#&gt; 1 full      4.18     0.524
+aicc &lt;- function(fit) {
+  k &lt;- sum(fit$mask) + 1
+  n &lt;- fit$nobs
+  AIC(fit) + (2 * k * (k + 1)) / (n - k - 1)
+}
 
-fit |&gt; select(manual) |&gt; augment() |&gt; features(.innov, ljung_box, lag = 8, dof = 2)
-#&gt; # A tibble: 1 × 3
-#&gt;   .model lb_stat lb_pvalue
-#&gt;   &lt;chr&gt;    &lt;dbl&gt;     &lt;dbl&gt;
-#&gt; 1 manual   19.4   0.00350</div>
+fit_000 &lt;- arima(shipments, order = c(0, 0, 0))
+fit_400 &lt;- arima(shipments, order = c(4, 0, 0))
+fit_410 &lt;- arima(shipments, order = c(4, 1, 0))
+
+data.frame(
+  order = c(&quot;(0,0,0)&quot;, &quot;(4,0,0)&quot;, &quot;(4,1,0)&quot;),
+  nobs = c(fit_000$nobs, fit_400$nobs, fit_410$nobs),
+  AICc = round(c(aicc(fit_000), aicc(fit_400), aicc(fit_410)), 2)
+)
+#&gt;     order nobs    AICc
+#&gt; 1 (0,0,0)  160 1730.77
+#&gt; 2 (4,0,0)  160 1469.24
+#&gt; 3 (4,1,0)  159 1402.39</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -318,124 +243,885 @@ fit |&gt; select(manual) |&gt; augment() |&gt; features(.innov, ljung_box, lag =
   <div class="webr-plot-output"></div>
 </div>
 
-<p>auto and full both pass comfortably, p = 0.397 and p = 0.524, well above the usual 0.05 cutoff: neither one's residuals show leftover autocorrelation. manual fails outright, p = 0.0035, its residuals still carrying a pattern the simpler order missed.</p>
+<p><strong>Rule: always fix d first, then compare AICc strictly among models with the same d.</strong> Look at the <code>nobs</code> column: <code>160</code> for <code>d = 0</code> versus <code>159</code> for <code>d = 1</code>. Because those models score different data vectors and incompatible likelihoods, comparing <code>1469.24</code> against <code>1402.39</code> directly is invalid.</p>
+</section>
 
-<p>Notice what this test could and could not tell you. It caught manual's real problem, the one AICc alone already flagged. But it passed both auto and full, the exact two orders whose AICc and coefficients told them apart. A Ljung-Box pass rules an order out when it fails; it does not crown a winner among the orders that pass.</p>
+<section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
+<h2>Quick check: spotting an invalid comparison</h2>
 
-<p>This widget's own healthy panel is the shape full's residuals actually take: scattered noise with no leftover pattern, the same conclusion its p-value of 0.524 already gave you as a number.</p>
-<div class="lesson-widget" data-widget-type="residual-plot" data-widget-config='{"start":"healthy"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>A teammate emails you a summary claiming <code>ARIMA(1, 0, 1)</code> (<code>AICc = 980.4</code>) beats <code>ARIMA(1, 1, 1)</code> (<code>AICc = 984.1</code>) because <code>980.4</code> is lower by <code>3.7</code> points. What is the flaw in that claim?</p>
+<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step8" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Compare the middle digit <code>d</code> in <code>(1, 0, 1)</code> and <code>(1, 1, 1)</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Remember what <code>fit$nobs</code> and the target series change to when <code>d</code> increases from <code>0</code> to <code>1</code>.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">A difference of 3.7 AICc points is too small to care about on any series.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The two models use different values of d, so their AICc scores come from incompatible likelihoods.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">ARIMA(1, 0, 1) always needs more parameters than ARIMA(1, 1, 1).</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right: changing d changes both the sample size and the target variable being modeled, so their AICc values are not on the same likelihood scale.</div><div class="lesson-qfb lesson-qfb-no">Look at the middle number in (1, 0, 1) versus (1, 1, 1): those models differ in d, which changes the series and observation count behind the likelihood.</div></div>
+</section>
 </section>
 
 <section class="lesson-step" data-step="9" data-step-type="concept">
-<h2>A checklist for choosing an ARIMA order</h2>
+<h2>Walk one concrete path on the grid</h2>
 
-<p>Put the last few steps together and you get a short, repeatable workflow. Run it in this order every time.</p>
+<img src="www/lesson-diagrams/Automatic-and-Manual-ARIMA-Selection/stepwise-grid.svg" alt="5 by 5 grid of AICc scores for ARIMA(p, 1, q) orders showing the four starting seeds, the stepwise move from (2, 1, 2) to (2, 1, 3) where all eight neighbors are worse, and the global best (4, 1, 0) at 1402.4 across the higher-scoring p equals 3 row" class="lesson-diagram">
 
-<ol>
+<p>With <code>d = 1</code> locked and <code>AICc</code> ready, trace how an automatic search walks across candidate <code>(p, q)</code> orders starting from four preset guesses (called seeds, distinct from R's <code>set.seed()</code>). Each grid cell displays <code>AICc</code> rounded to one decimal directly from R's unrounded score (so <code>1422.446</code> shows as <code>1422.4</code>).</p>
 
-<li>Fit <code>ARIMA()</code> plain, no arguments, for a fast baseline order.</li>
+<p>On our sparkling-water shipments, the best starting order is <code>(2, 1, 2)</code> at <code>1450.1</code>. One step right lands on <code>(2, 1, 3)</code> at <code>1422.4</code>, where every adjacent neighbor scores worse (<code>1423.6</code> to <code>1459.8</code>).</p>
 
-<li>Refit with <code>stepwise = FALSE, approximation = FALSE</code>, and compare its AICc against the baseline.</li>
-
-<li>Check each coefficient's p-value with <code>tidy()</code>, and question any term that is not significant.</li>
-
-<li>If you override the order by hand for a real reason, fit that order too, and compare its AICc honestly rather than assuming the simpler order is close enough.</li>
-
-<li>Run a Ljung-Box test on the order you are about to trust; remember it can rule an order out, but a pass alone cannot crown a winner among several that pass.</li>
-
-<li>Forecast forward from whichever order survives all of the above.</li>
-
-</ol>
-
-<p>On Beer, full is the order that survived every one of those checks: the lowest AICc, every coefficient significant, and a clean Ljung-Box result. Forecast 8 quarters ahead from it.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Forecast 8 quarters ahead from the fuller-search model
-fc &lt;- fit |&gt; select(full) |&gt; forecast(h = 8)
-
-fc |&gt; as_tibble() |&gt; select(Quarter, .mean) |&gt; mutate(.mean = round(.mean))
-#&gt; # A tibble: 8 × 2
-#&gt;   Quarter .mean
-#&gt;     &lt;qtr&gt; &lt;dbl&gt;
-#&gt; 1 2010 Q3   409
-#&gt; 2 2010 Q4   478
-#&gt; 3 2011 Q1   413
-#&gt; 4 2011 Q2   379
-#&gt; 5 2011 Q3   401
-#&gt; 6 2011 Q4   475
-#&gt; 7 2012 Q1   411
-#&gt; 8 2012 Q2   376</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>That gives 409, 478, 413, 379, 401, 475, 411 and 376 megalitres for 2010 Q3 through 2012 Q2, a forecast built on the order that earned its place at every step of the checklist, not just the first one that came out of <code>ARIMA()</code>.</p>
+<p>The search stops right there and never crosses the worse-scoring (higher <code>AICc</code>) <code>p = 3</code> row to see <code>(4, 1, 0)</code> sitting at <code>1402.4</code>.</p>
 </section>
 
-<section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
-<h2>Quick check: judging a simpler model</h2>
+<section class="lesson-step" data-step="10" data-step-type="concept">
+<h2>Name the greedy stepwise rule</h2>
 
-<p>A stakeholder asks you to use <code>ARIMA(Beer ~ pdq(0, 1, 0) + PDQ(0, 1, 1))</code>, the simplest order possible: no non-seasonal AR or MA terms at all, just the one seasonal MA term. What should you do?</p>
-<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step10" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Agree immediately, since fewer terms always generalize better to new data.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Fit it, then show them its AICc against 1781.08 and a Ljung-Box check on its residuals before agreeing or refusing.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Refuse outright, since a manually specified order is never valid to use.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Compare BIC instead of AICc, since BIC solves the problem of comparing models with different numbers of parameters.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. This order's real AICc comes out at 1924.05, more than 140 points above full's 1781.08, a cost the checklist's second step would have caught. Fitting it and running the same checks used throughout this lesson beats agreeing or refusing on instinct.</div><div class="lesson-qfb lesson-qfb-no">BIC and AICc both penalize extra parameters, just by different amounts, and neither one replaces actually fitting the candidate and checking its residuals. The size of the gap here settles it either way: 1924.05 against 1781.08 is decisive on any reasonable criterion.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="11" data-step-type="tryit" data-gate="1">
-<h2>Your turn: check whether a simpler order really is safe</h2>
-
-<p>manual, the order from a few steps back, <code>ARIMA(0,1,1)(0,1,1)[4]</code>, estimated exactly two coefficients: ma1 and sma1. Run its own Ljung-Box test and see whether it actually passes.</p>
-<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step11" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-tryit" data-check-regex="dof\s*=\s*2"><textarea class="lesson-tryit-input" spellcheck="false"># Test the manual order's residuals for leftover autocorrelation
-library(fable)
-
-# Complete this line: manual estimated two coefficients (ma1, sma1).
-# Set dof to that count inside ljung_box(), then press Check.
-</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: dof = 2 matches manual's two estimated coefficients. lb_stat comes out at 19.4, p = 0.0035, clearly below 0.05, so manual fails the Ljung-Box test, exactly the problem AICc alone did not show you.</span><span class="lesson-tryit-fb lesson-tryit-no">manual, ARIMA(0,1,1)(0,1,1)[4], estimated exactly two coefficients: ma1 and sma1. Set dof to 2 inside ljung_box(lag = 8, dof = 2).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Test the manual order's residuals for leftover autocorrelation
-fit |&gt; select(manual) |&gt; augment() |&gt; features(.innov, ljung_box, lag = 8, dof = 2)
-#&gt; # A tibble: 1 × 3
-#&gt;   .model lb_stat lb_pvalue
-#&gt;   &lt;chr&gt;    &lt;dbl&gt;     &lt;dbl&gt;
-#&gt; 1 manual   19.4   0.00350</code></pre></details></div>
-</section>
-<p>manual's Ljung-Box test fails clearly, p = 0.0035. Its AICc looked only mildly worse next to full's, but its residuals settle the question outright: this order left real autocorrelation behind, and no amount of coefficient tidiness makes up for that.</p>
-</section>
-
-<section class="lesson-step" data-step="12" data-step-type="concept">
-<h2>References</h2>
+<p>What you just walked through is a <strong>greedy stepwise search</strong>, popularized by Hyndman and Khandakar in the <code>forecast</code> package. Because checking every <code>(p, d, q)</code> combination can feel slow on large production jobs, wrappers such as <code>forecast::auto.arima()</code> and <code>fable::ARIMA()</code> run three quick rules:</p>
 
 <ul>
 
-<li><a href="https://doi.org/10.18637/jss.v027.i03">Hyndman, R.J. and Khandakar, Y. (2008), "Automatic Time Series Forecasting: The forecast Package for R", Journal of Statistical Software 27(3)</a> - describes the stepwise search over AICc that <code>ARIMA()</code>'s default still runs today.</li>
+<li><strong>Fix d and score four seeds:</strong> evaluate <code>(0, d, 0)</code>, <code>(1, d, 0)</code>, <code>(0, d, 1)</code>, and <code>(2, d, 2)</code>, and keep the lowest <code>AICc</code>.</li>
 
-<li><a href="https://otexts.com/fpp3">Forecasting: Principles and Practice (3rd ed.)</a>, the ARIMA and residual-diagnostics chapters - Hyndman and Athanasopoulos, the source for the differencing, coefficient and residual checks used throughout this lesson.</li>
+<li><strong>Move to the best +1/-1 neighbor:</strong> inspect only immediate steps of <code>+1</code> or <code>-1</code> on <code>p</code> and <code>q</code> (including diagonals), moving to the neighbor with the lowest <code>AICc</code>.</li>
 
-<li><a href="https://pkg.robjhyndman.com/fable">fable package documentation</a> - reference for <code>ARIMA()</code>'s <code>stepwise</code> and <code>approximation</code> arguments, <code>pdq()</code>, <code>PDQ()</code>, <code>report()</code> and <code>tidy()</code>.</li>
-
-<li><a href="https://doi.org/10.1093/biomet/65.2.297">Ljung, G.M. and Box, G.E.P. (1978), "On a Measure of Lack of Fit in Time Series Models", Biometrika 65(2)</a> - the residual test run in this lesson.</li>
-
-<li>Box, G.E.P., Jenkins, G.M., Reinsel, G.C. and Ljung, G.M., "Time Series Analysis: Forecasting and Control", Wiley - the classical reference behind the ARIMA notation used throughout.</li>
+<li><strong>Stop when stuck:</strong> exit the moment all surrounding neighbors (up to eight on interior cells) score worse.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="13" data-step-type="complete">
-<h2>From automatic search to a trusted order</h2>
+<section class="lesson-step" data-step="11" data-step-type="quiz" data-gate="1">
+<h2>Quick check: why did stepwise stop early?</h2>
 
-<p>Three orders came out of the same series: auto at AICc 1783.11 with a coefficient that did not earn its place, full at 1781.08 with every coefficient significant, and manual at 1798.67, tidy on paper but failing its own Ljung-Box test outright.</p>
+<p>In the grid we just traced, why did the automatic stepwise search stop at <code>ARIMA(2, 1, 3)</code> (<code>1422.4</code>) instead of jumping across the <code>p = 3</code> row to <code>ARIMA(4, 1, 0)</code> (<code>1402.4</code>)?</p>
+<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step11" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="1" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Both <code>(2, 1, 3)</code> and <code>(4, 1, 0)</code> sit on the same <code>d = 1</code> grid.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Look at the eight cells touching <code>(2, 1, 3)</code> in the grid diagram.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Because it only inspects immediate +1 or -1 neighbors, and all eight around (2, 1, 3) have higher AICc.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Because ARIMA(4, 1, 0) uses a different differencing order d, so its AICc score cannot be compared here.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Because greedy stepwise search skips models with q = 0 whenever it already has an MA term in the seed.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right: greedy stepwise search only inspects immediate +1 or -1 neighbors, and all eight neighbors around (2, 1, 3) have higher (worse) AICc, so it stops before crossing the p = 3 row.</div><div class="lesson-qfb lesson-qfb-no">Think about which cells a greedy stepwise search is allowed to check from (2, 1, 3). All eight surrounding cells score higher than 1422.4.</div></div>
+</section>
+</section>
 
-<p>You now have a workflow that would have caught every one of those problems: fit the plain automatic order as a baseline, force a fuller search and compare AICc, check every coefficient's p-value, price any manual override honestly against the fuller search, and run a Ljung-Box test before trusting any of them. None of those checks alone was enough. Together, they pointed to full as the order actually worth forecasting from.</p>
+<section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>Score the four starting seeds</h2>
+
+<p>First, reproduce the start of an automatic stepwise search in base R. At fixed <code>d = 1</code>, score the four classic starting seeds (<code>(0, 1, 0)</code>, <code>(1, 1, 0)</code>, <code>(0, 1, 1)</code>, and <code>(2, 1, 2)</code>) and see which one wins the opening round (<code>%.2f</code> formats two decimal places).</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Score the four classic starting seeds at d = 1
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)),
+  n = 159, sd = 18
+)))
+
+aicc &lt;- function(fit) {
+  k &lt;- sum(fit$mask) + 1
+  AIC(fit) + (2 * k * (k + 1)) / (fit$nobs - k - 1)
+}
+
+seeds &lt;- list(c(0, 0), c(1, 0), c(0, 1), c(2, 2))
+for (s in seeds) {
+  score &lt;- aicc(arima(shipments, order = c(s[1], 1, s[2])))
+  cat(sprintf(&quot;seed (%d,1,%d): %.2f\n&quot;, s[1], s[2], score))
+}
+#&gt; seed (0,1,0): 1464.34
+#&gt; seed (1,1,0): 1463.23
+#&gt; seed (0,1,1): 1463.50
+#&gt; seed (2,1,2): 1450.08</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p><code>(2, 1, 2)</code> starts best at <code>1450.08</code>, beating the next-closest seed by more than <code>13</code> points.</p>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="concept">
+<h2>Build the neighbor table and keys</h2>
+
+<p>Starting from <code>(2, 1, 2)</code> (<code>1450.08</code>), the next step tests its eight immediate <code>+-1</code> neighbors in <code>(p, q)</code>. Three tiny helpers build the candidate table cleanly:</p>
+
+<ul>
+
+<li><code>score(p, q)</code> bundles <code>arima()</code> and <code>aicc()</code> into one shortcut for a <code>(p, 1, q)</code> order.</li>
+
+<li><code>nb &lt;- expand.grid(p = 1:3, q = 1:3)</code> pairs every <code>p</code> in <code>1:3</code> with every <code>q</code> in <code>1:3</code> (the center <code>(2, 2)</code> plus its eight immediate neighbors).</li>
+
+<li><code>keys &lt;- paste(nb$p, nb$q, sep = &quot;,&quot;)</code> builds all nine text keys at once across whole columns so we can look up cached scores by label. Here are the first three rows of <code>nb</code> alongside <code>keys</code>:</li>
+
+</ul>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Row <code>i</code></th>
+<th><code>nb$p</code></th>
+<th><code>nb$q</code></th>
+<th><code>keys[i]</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>1</code></td>
+<td><code>1</code></td>
+<td><code>&quot;1,1&quot;</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>2</code></td>
+<td><code>1</code></td>
+<td><code>&quot;2,1&quot;</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>3</code></td>
+<td><code>1</code></td>
+<td><code>&quot;3,1&quot;</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="quiz" data-gate="1">
+<h2>Quick check: size the neighbor table</h2>
+
+<p>How many total <code>(p, q)</code> rows does <code>expand.grid(p = 1:3, q = 1:3)</code> create around <code>(2, 1, 2)</code>?</p>
+<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step14" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> <code>expand.grid()</code> pairs every value in the first vector with every value in the second vector.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Multiply the length of <code>1:3</code> by the length of <code>1:3</code>.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">6 rows (<code>3 + 3</code>)</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">9 rows (<code>3 x 3</code>, the center plus its 8 immediate neighbors)</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">25 rows (the full <code>0</code>-to-<code>4</code> grid)</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right: 3 values of p paired with 3 values of q give 3 × 3 = 9 rows (the center (2, 2) plus its 8 immediate neighbors).</div><div class="lesson-qfb lesson-qfb-no">Count all pairs formed by combining three values of p (1, 2, 3) with three values of q (1, 2, 3): 3 × 3 = 9 rows.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="15" data-step-type="concept">
+<h2>Cache finished scores in seen</h2>
+
+<p>Because stepping one cell over on the grid revisits several neighbors you already scored, save every finished <code>AICc</code> in a named vector <code>seen</code>, starting with the seed: <code>seen &lt;- c(&quot;2,2&quot; = 1450.08)</code>.</p>
+
+<p>Then loop across rows <code>1</code> through <code>nrow(nb)</code> with <code>for (i in seq_len(nrow(nb)))</code> and guard each fit with <code>if (!keys[i] %in% names(seen))</code>:</p>
+
+<ul>
+
+<li>When <code>keys[i]</code> is <code>&quot;2,2&quot;</code>, it is already inside <code>names(seen)</code>, so the loop skips refitting it.</li>
+
+<li>When <code>keys[i]</code> is <code>&quot;2,3&quot;</code>, it is missing from <code>names(seen)</code>, so the loop runs <code>score(2, 3)</code> and saves <code>seen[&quot;2,3&quot;]</code>.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="16" data-step-type="concept">
+<h2>Inspect the eight neighbors of (2, 1, 2)</h2>
+
+<p>Run that cached neighbor scan around <code>(2, 1, 2)</code> and sort <code>seen</code> from lowest <code>AICc</code> to highest:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Inspect the eight +-1 neighbors around (2, 1, 2) using a cache vector
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)), n = 159, sd = 18)))
+score &lt;- function(p, q) {
+  f &lt;- arima(shipments, order = c(p, 1, q))
+  k &lt;- sum(f$mask) + 1
+  AIC(f) + (2 * k * (k + 1)) / (f$nobs - k - 1)
+}
+seen &lt;- c(&quot;2,2&quot; = score(2, 2))
+nb &lt;- expand.grid(p = 1:3, q = 1:3)
+keys &lt;- paste(nb$p, nb$q, sep = &quot;,&quot;)
+for (i in seq_len(nrow(nb))) {
+  if (!keys[i] %in% names(seen)) seen[keys[i]] &lt;- score(nb$p[i], nb$q[i])
+}
+sort(round(seen, 2))
+#&gt;     2,3     3,2     3,3     3,1     1,3     2,2     1,2     1,1     2,1
+#&gt; 1422.45 1423.56 1423.89 1438.72 1443.86 1450.08 1459.82 1465.27 1467.17</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Among the eight neighbors of <code>(2, 1, 2)</code> (<code>1450.08</code>), <code>(2, 1, 3)</code> drops lowest at <code>1422.45</code>, so the search moves one step right.</p>
+</section>
+
+<section class="lesson-step" data-step="17" data-step-type="quiz" data-gate="1">
+<h2>Quick check: why cache scores in seen?</h2>
+
+<p>When the stepwise loop moves from <code>(2, 1, 2)</code> to <code>(2, 1, 3)</code>, several of <code>(2, 1, 3)</code>'s eight neighbors (like <code>(1, 1, 2)</code>, <code>(2, 1, 2)</code>, and <code>(3, 1, 2)</code>) were already fit one step earlier. What does <code>if (!keys[i] %in% names(seen))</code> do?</p>
+<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step17" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The leading <code>!</code> negates <code>%in%</code>, meaning "not yet inside".</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> When <code>keys[i]</code> is already in <code>names(seen)</code>, the <code>if</code> body does not run.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">It refits every neighbor twice so their <code>AICc</code> values can be averaged.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">It skips refitting any <code>(p, q)</code> order already stored in <code>seen</code>, reusing its saved <code>AICc</code> score.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">It deletes <code>(2, 1, 2)</code> from the grid so the search can jump across the <code>p = 3</code> row.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right: !keys[i] %in% names(seen) is TRUE only when that key is missing from seen, so previously fit (p, q) orders reuse their saved AICc score instead of being refit.</div><div class="lesson-qfb lesson-qfb-no">Look at the leading exclamation mark in !keys[i] %in% names(seen): it guards the score() call so the loop fits only orders not yet stored in seen.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="18" data-step-type="concept">
+<h2>Clamp neighbor ranges to 0..4</h2>
+
+<p>Now move to <code>(2, 1, 3)</code> (<code>cur &lt;- c(2, 3)</code>) on our 5-by-5 grid (which caps both <code>p</code> and <code>q</code> at <code>0</code> to <code>4</code>). Writing <code>max(0, cur[1] - 1):min(4, cur[1] + 1)</code> for <code>p</code> (and the same with <code>cur[2]</code> for <code>q</code>) keeps every neighbor inside <code>0</code> to <code>4</code> without extra <code>if</code> checks:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Current cell <code>cur</code></th>
+<th>Clamped <code>p</code> range</th>
+<th>Clamped <code>q</code> range</th>
+<th>Rows in <code>nb</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Interior <code>c(2, 3)</code></td>
+<td><code>1:3</code></td>
+<td><code>2:4</code></td>
+<td><code>9</code> rows</td>
+</tr>
+<tr>
+<td>Corner <code>c(4, 0)</code></td>
+<td><code>3:4</code> (stops at <code>4</code>, never <code>5</code>)</td>
+<td><code>0:1</code> (stops at <code>0</code>, never <code>-1</code>)</td>
+<td><code>4</code> rows</td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section class="lesson-step" data-step="19" data-step-type="concept">
+<h2>Extract the winning neighbor row</h2>
+
+<p>Once every row in <code>nb</code> is stored in <code>seen</code>, three tiny lookups pull out the best order and its <code>AICc</code>:</p>
+
+<ul>
+
+<li><strong>Read scores in row order:</strong> <code>seen[keys]</code> extracts the cached <code>AICc</code> for every row of <code>nb</code>.</li>
+
+<li><strong>Find the winning row position:</strong> <code>best_i &lt;- which.min(seen[keys])</code> returns the row index of the lowest <code>AICc</code> (for example, row <code>5</code> where <code>nb$p[5] = 2</code>, <code>nb$q[5] = 3</code>, and <code>keys[5] = &quot;2,3&quot;</code>).</li>
+
+<li><strong>Read the plain score:</strong> double brackets <code>seen[[keys[best_i]]]</code> (here <code>seen[[&quot;2,3&quot;]]</code>) return the plain number <code>1422.45</code> without its <code>&quot;2,3&quot;</code> label.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="20" data-step-type="concept">
+<h2>Scan the neighborhood around (2, 1, 3)</h2>
+
+<p>Run that clamped neighbor scan around <code>(2, 1, 3)</code> (<code>1422.45</code>) and check which row wins:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Scan the 9-cell neighborhood around (2, 1, 3) clamped to 0..4
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)), n = 159, sd = 18)))
+score &lt;- function(p, q) {
+  f &lt;- arima(shipments, order = c(p, 1, q))
+  k &lt;- sum(f$mask) + 1
+  AIC(f) + (2 * k * (k + 1)) / (f$nobs - k - 1)
+}
+
+cur &lt;- c(2, 3)
+seen &lt;- c(&quot;2,3&quot; = score(2, 3))
+nb &lt;- expand.grid(p = max(0, cur[1] - 1):min(4, cur[1] + 1),
+                  q = max(0, cur[2] - 1):min(4, cur[2] + 1))
+keys &lt;- paste(nb$p, nb$q, sep = &quot;,&quot;)
+for (i in seq_len(nrow(nb))) {
+  if (!keys[i] %in% names(seen)) seen[keys[i]] &lt;- score(nb$p[i], nb$q[i])
+}
+best_i &lt;- which.min(seen[keys])
+c(best_p = nb$p[best_i], best_q = nb$q[best_i], best_aicc = round(seen[[keys[best_i]]], 2))
+#&gt;    best_p    best_q best_aicc
+#&gt;      2.00      3.00   1422.45
+sort(round(seen, 2))
+#&gt;     2,3     3,2     3,3     1,4     2,4     3,4     1,3     2,2     1,2
+#&gt; 1422.45 1423.56 1423.89 1424.18 1426.36 1428.23 1443.86 1450.08 1459.82</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p><code>(2, 1, 3)</code> itself (<code>best_p = 2</code>, <code>best_q = 3</code>, <code>1422.45</code>) wins its entire 9-cell neighborhood, beating all eight surrounding neighbors (<code>1423.56</code> to <code>1459.82</code>). (R prints <code>2.00</code> and <code>3.00</code> to match the two decimals of <code>best_aicc</code>.)</p>
+</section>
+
+<section class="lesson-step" data-step="21" data-step-type="quiz" data-gate="1">
+<h2>Quick check: read the neighbor scan result</h2>
+
+<p>In the scan around <code>(2, 1, 3)</code> (<code>AICc = 1422.45</code>), the winning row is <code>(2, 1, 3)</code> itself while the closest surrounding neighbor <code>(3, 1, 2)</code> sits higher at <code>1423.56</code>. What does that tell a greedy stepwise search to do next?</p>
+<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step21" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="1" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Remember that lower <code>AICc</code> is better, and <code>(2, 1, 3)</code> already beat all eight surrounding cells.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Greedy stepwise search moves only when an immediate neighbor beats the current cell.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Stop at <code>(2, 1, 3)</code>, because none of its eight immediate neighbors lowers <code>AICc</code> below <code>1422.45</code>.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Move to <code>(3, 1, 2)</code> anyway so it can keep walking toward <code>p = 4</code>.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Refit <code>(2, 1, 3)</code> with <code>d = 0</code> to see if <code>AICc</code> drops further.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right: since no immediate neighbor lowers AICc below 1422.45, a greedy stepwise search stops at (2, 1, 3).</div><div class="lesson-qfb lesson-qfb-no">Compare the closest surrounding neighbor (1423.56) against the current cell (1422.45): lower AICc is better, so none of the eight neighbors improves the fit.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="22" data-step-type="concept">
+<h2>Trace Pass 1 and Pass 2 of the stepwise loop</h2>
+
+<p>To automate that exact scan from the four cached seeds (<code>(0, 0)</code>, <code>(1, 0)</code>, <code>(0, 1)</code>, <code>(2, 2)</code>), track <code>best_aicc</code> (the lowest <code>AICc</code> found so far, starting at <code>seen[[&quot;2,2&quot;]] = 1450.08</code>) inside a <code>repeat</code> loop (which keeps repeating until <code>break</code> exits it).</p>
+
+<p>Because <code>nb</code> includes <code>cur</code> itself, when no neighbor beats <code>cur</code>, <code>best_i</code> lands right back on <code>cur</code>. Checking <code>if (seen[[keys[best_i]]] &gt;= best_aicc - 1e-6) break</code> exits unless a neighbor lowers <code>best_aicc</code> by more than <code>1e-6</code> (<code>0.000001</code>), ignoring tiny floating-point ties:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Pass</th>
+<th>Starting <code>cur</code> (<code>best_aicc</code>)</th>
+<th>Cached vs. newly fit neighbors</th>
+<th>Outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pass 1</td>
+<td><code>(2, 2)</code> (<code>1450.08</code>)</td>
+<td><code>8</code> new neighbors fit around <code>(2, 2)</code></td>
+<td>Lowest is <code>(2, 3)</code> (<code>1422.45</code>); move to <code>(2, 3)</code></td>
+</tr>
+<tr>
+<td>Pass 2</td>
+<td><code>(2, 3)</code> (<code>1422.45</code>)</td>
+<td><code>5</code> already cached; <code>3</code> new (<code>(1, 4)</code>, <code>(2, 4)</code>, <code>(3, 4)</code>)</td>
+<td><code>best_i</code> stays on <code>(2, 3)</code>; <code>break</code> at <code>15 of 25</code> on the 5-by-5 (<code>0</code>-to-<code>4</code>) grid</td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section class="lesson-step" data-step="23" data-step-type="concept">
+<h2>Run the stepwise loop until stuck</h2>
+
+<p>Wrap that exact neighbor scan inside <code>repeat</code> starting from the four cached seeds and watch it stop after two passes:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># 1. Setup: simulate shipments and define score(p, q)
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)), n = 159, sd = 18)))
+score &lt;- function(p, q) {
+  f &lt;- arima(shipments, order = c(p, 1, q))
+  k &lt;- sum(f$mask) + 1
+  AIC(f) + (2 * k * (k + 1)) / (f$nobs - k - 1)
+}
+
+# 2. Start from the four cached seeds and the best seed (2, 2)
+seen &lt;- c(&quot;0,0&quot; = score(0, 0), &quot;1,0&quot; = score(1, 0),
+          &quot;0,1&quot; = score(0, 1), &quot;2,2&quot; = score(2, 2))
+cur &lt;- c(2, 2)
+best_aicc &lt;- seen[[&quot;2,2&quot;]]
+
+# 3. Repeat one-step neighbor scans until no neighbor improves AICc
+repeat {
+  nb &lt;- expand.grid(p = max(0, cur[1] - 1):min(4, cur[1] + 1),
+                    q = max(0, cur[2] - 1):min(4, cur[2] + 1))
+  keys &lt;- paste(nb$p, nb$q, sep = &quot;,&quot;)
+  for (i in seq_len(nrow(nb))) {
+    if (!keys[i] %in% names(seen)) seen[keys[i]] &lt;- score(nb$p[i], nb$q[i])
+  }
+  best_i &lt;- which.min(seen[keys])
+  if (seen[[keys[best_i]]] &gt;= best_aicc - 1e-6) break
+  cur &lt;- c(nb$p[best_i], nb$q[best_i])
+  best_aicc &lt;- seen[[keys[best_i]]]
+  cat(sprintf(&quot;move (%d,1,%d): %.2f\n&quot;, cur[1], cur[2], best_aicc))
+}
+cat(sprintf(&quot;stop (%d,1,%d): %.2f (%d of 25 fit)\n&quot;, cur[1], cur[2], best_aicc, length(seen)))
+#&gt; move (2,1,3): 1422.45
+#&gt; stop (2,1,3): 1422.45 (15 of 25 fit)</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>That <code>15 of 25</code> count in the 5-by-5 (<code>0</code>-to-<code>4</code>) grid covers the <code>4</code> seeds, the <code>8</code> neighbors of <code>(2, 2)</code>, and <code>3</code> new neighbors of <code>(2, 3)</code> (<code>(1, 4)</code>, <code>(2, 4)</code>, and <code>(3, 4)</code>), because the other five were already cached. Because <code>(2, 1, 3)</code> beats all eight of its immediate neighbors, greedy search stops at a <strong>local minimum</strong> without ever fitting <code>(4, 1, 0)</code>.</p>
+</section>
+
+<section class="lesson-step" data-step="24" data-step-type="quiz" data-gate="1">
+<h2>Quick check: order the stepwise loop</h2>
+
+<p>Drag these four steps into the order an automatic stepwise ARIMA search actually runs them.</p>
+<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step24" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Arrange the stepwise ARIMA search from first step to last.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> AICc cannot be compared across models until the first step is fixed.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> The loop only moves to neighbors after a starting seed is selected.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Fix the differencing order d before scoring any models</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Score the starting seed orders and keep the lowest AICc</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Test immediate +1/-1 neighbors in (p, q) and move to the best improvement</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Stop as soon as no immediate neighbor lowers AICc</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">That is the full loop: fix d first, pick the best seed, step locally by +-1 on (p, q), and stop when no immediate neighbor lowers AICc.</div><div class="lesson-qfb lesson-qfb-no">Think about what must be locked before AICc is valid, when the seeds run, and what triggers the exit.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="25" data-step-type="concept">
+<h2>Run the exhaustive grid search</h2>
+
+<p>When you suspect a greedy search stopped early, widen the search to check every candidate in a bounded <code>(p, q)</code> grid at the same <code>d</code>. In production packages, setting <code>stepwise = FALSE</code> in <code>forecast::auto.arima()</code> or <code>fable::ARIMA()</code> performs this broader search instead of stopping at the first local dip.</p>
+
+<p>In base R, <code>expand.grid(p = 0:4, q = 0:4)</code> builds all 25 <code>(p, q)</code> combinations, while <code>NA_integer_</code> and <code>NA_real_</code> pre-allocate typed empty placeholders for integers and decimals.</p>
+
+<p>A short <code>for</code> loop fits every <code>(p, 1, q)</code> order in under a second, sorts the rows by ascending <code>AICc</code> using <code>order(grid$AICc)</code> (which returns the sorted row indices), and prints <code>delta</code> (each model's gap above the lowest <code>AICc</code>).</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Exhaustive 5x5 grid search at d = 1 (similar to stepwise = FALSE)
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)),
+  n = 159, sd = 18
+)))
+
+aicc &lt;- function(fit) {
+  k &lt;- sum(fit$mask) + 1
+  AIC(fit) + (2 * k * (k + 1)) / (fit$nobs - k - 1)
+}
+
+grid &lt;- expand.grid(p = 0:4, q = 0:4)
+grid$k &lt;- NA_integer_
+grid$AICc &lt;- NA_real_
+for (i in seq_len(nrow(grid))) {
+  f &lt;- arima(shipments, order = c(grid$p[i], 1, grid$q[i]))
+  grid$k[i] &lt;- sum(f$mask) + 1
+  grid$AICc[i] &lt;- aicc(f)
+}
+grid &lt;- grid[order(grid$AICc), ]
+grid$order &lt;- sprintf(&quot;(%d,1,%d)&quot;, grid$p, grid$q)
+grid$delta &lt;- round(grid$AICc - min(grid$AICc), 2)
+grid$AICc &lt;- round(grid$AICc, 2)
+print(head(grid[, c(&quot;order&quot;, &quot;k&quot;, &quot;AICc&quot;, &quot;delta&quot;)], 7), row.names = FALSE)
+#&gt;   order k    AICc delta
+#&gt; (4,1,0) 5 1402.39  0.00
+#&gt; (4,1,1) 6 1403.09  0.70
+#&gt; (4,1,2) 7 1405.20  2.81
+#&gt; (4,1,3) 8 1406.90  4.51
+#&gt; (4,1,4) 9 1407.29  4.91
+#&gt; (0,1,4) 5 1422.14 19.75
+#&gt; (2,1,3) 6 1422.45 20.06</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Every <code>p = 4</code> model dominates the leaderboard. Stepwise's <code>(2, 1, 3)</code> sits back in seventh place, <code>20.06</code> <code>AICc</code> points worse than <code>ARIMA(4, 1, 0)</code> (<code>1402.39</code>), and uses one more parameter (<code>k = 6</code> versus <code>k = 5</code>).</p>
+</section>
+
+<section class="lesson-step" data-step="26" data-step-type="widget">
+<h2>Compare key candidates visually</h2>
+
+<p>Raw <code>AICc</code> numbers like <code>1402.39</code> and <code>1422.45</code> are easier to weigh as gaps above the best model (<code>delta_aicc = AICc - 1402.387</code>, subtracting the unrounded winner <code>AICc</code>), where <code>0</code> is the grid winner.</p>
+
+<p>Toggle between <code>bar</code> and <code>line</code> to see the flat cluster of top orders (<code>0</code> to <code>2.81</code>), followed by the steep jump to <code>(0, 1, 4)</code> (<code>19.75</code>) and the greedy pick <code>(2, 1, 3)</code> (<code>20.06</code>).</p>
+
+<p>Notice <code>(3, 1, 2)</code> (<code>21.18</code>, <code>AICc = 1423.56</code>) sitting right on the <code>p = 3</code> barrier between <code>(2, 1, 3)</code> and <code>(4, 1, 0)</code>, and the starting seed <code>(2, 1, 2)</code> far back at <code>47.69</code> (<code>AICc = 1450.08</code>).</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":"(4,1,0)","y":0},{"x":"(4,1,1)","y":0.7},{"x":"(4,1,2)","y":2.81},{"x":"(0,1,4)","y":19.75},{"x":"(2,1,3)","y":20.06},{"x":"(3,1,2)","y":21.18},{"x":"(2,1,2)","y":47.69}],"geoms":["bar","line"],"x":"order","y":"delta_aicc","code":{"bar":"ggplot(df, aes(factor(order, levels = order), delta_aicc)) + geom_col(fill = \"#1f7a55\") + labs(x = \"ARIMA(p,1,q) order\", y = \"AICc above (4,1,0)\")","line":"ggplot(df, aes(factor(order, levels = order), delta_aicc, group = 1)) + geom_line(color = \"#1f7a55\", linewidth = 1) + geom_point(color = \"#1f7a55\", size = 2.5) + labs(x = \"ARIMA(p,1,q) order\", y = \"AICc above (4,1,0)\")"}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Notice the second takeaway sitting right next to <code>(4, 1, 0)</code>: adding extra MA terms to get <code>(4, 1, 1)</code> or <code>(4, 1, 2)</code> moves <code>delta_aicc</code> upward (<code>+0.70</code> and <code>+2.81</code>), never downward. That is why <strong>parsimony</strong> (preferring fewer parameters when extra terms do not earn their keep) is the second check.</p>
+</section>
+
+<section class="lesson-step" data-step="27" data-step-type="quiz" data-gate="1">
+<h2>Predict the cost of one extra AR term</h2>
+
+<p>We already saw <code>ARIMA(4, 1, 0)</code> leads the 5-by-5 grid at <code>AICc = 1402.39</code> (<code>k = 5</code>, where the <code>n = 159</code> small-sample penalty is <code>0.39</code>). What if we step past the edge of the grid to <code>ARIMA(5, 1, 0)</code> (<code>k = 6</code>, penalty <code>0.55</code>)? Adding <code>ar5</code> raises the log-likelihood by <code>0.663</code> (from <code>-695.997</code> to <code>-695.334</code>). Predict what <code>aicc(fit_510) - aicc(fit_410)</code> will print.</p>
+<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step27" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Remember <code>AIC = -2 * logLik + 2 * k</code>, so one extra parameter starts with a <code>+2.00</code> penalty before the small-sample shift (<code>0.55 - 0.39 = +0.16</code>).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Subtract <code>2 * 0.663 = 1.33</code> from <code>+2.00 + 0.16 = +2.16</code>.</div></div></div><pre class="lesson-predict-code"><code>fit_410 &lt;- arima(shipments, order = c(4, 1, 0))
+fit_510 &lt;- arima(shipments, order = c(5, 1, 0))
+round(aicc(fit_510) - aicc(fit_410), 2)</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">About -1.33, because log-likelihood improved by 0.663</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">About +0.83, because the small fit gain does not pay for the extra parameter</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">About 0.00, because extra AR terms are free in AICc</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right: AIC subtracts 2 × logLik and adds 2 × k, so a 0.663 log-likelihood gain drops -2 × logLik by 1.33 while the extra parameter costs +2.00 plus +0.16 in small-sample penalty (0.55 - 0.39): +0.83 overall.</div><div class="lesson-qfb lesson-qfb-no">Compare the fit gain (2 × 0.663 = 1.33) against the cost of one extra parameter (+2.00 in AIC, plus +0.16 extra AICc penalty from 0.39 to 0.55).</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="28" data-step-type="concept">
+<h2>Check parsimony and coefficient standard errors</h2>
+
+<p>A low <code>AICc</code> tells you how a model ranks overall, not whether every single term inside it is doing real work. Always inspect <code>coef(fit)</code> alongside its standard error: the variance of each estimate sits on the diagonal of <code>fit$var.coef</code>, so <code>sqrt(diag(fit$var.coef))</code> gives the standard error showing how tightly the data pins each term down.</p>
+
+<p>Let us run that check on <code>ARIMA(4, 1, 0)</code> and <code>ARIMA(4, 1, 1)</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Inspect coefficients, standard errors, and ratios for (4,1,0) and (4,1,1)
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)),
+  n = 159, sd = 18
+)))
+
+show_se &lt;- function(fit) {
+  se &lt;- sqrt(diag(fit$var.coef))
+  round(data.frame(coef = coef(fit), se = se, ratio = coef(fit) / se), 3)
+}
+
+show_se(arima(shipments, order = c(4, 1, 0)))
+#&gt;       coef    se  ratio
+#&gt; ar1  0.051 0.064  0.800
+#&gt; ar2  0.079 0.065  1.218
+#&gt; ar3 -0.068 0.064 -1.066
+#&gt; ar4 -0.576 0.064 -8.953
+show_se(arima(shipments, order = c(4, 1, 1)))
+#&gt;       coef    se  ratio
+#&gt; ar1  0.166 0.115  1.445
+#&gt; ar2  0.063 0.069  0.915
+#&gt; ar3 -0.074 0.067 -1.113
+#&gt; ar4 -0.559 0.070 -8.044
+#&gt; ma1 -0.174 0.142 -1.230</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>As a practical rule of thumb (roughly matching whether a 95% confidence interval crosses zero), <strong>if |coef / se| is smaller than roughly 2, the estimate is indistinguishable from zero (just noise).</strong></p>
+
+<p>Two clues jump straight off the screen. First, in <code>ARIMA(4, 1, 1)</code>, the extra <code>ma1</code> term has a ratio of <code>-1.230</code>, confirming it is unnecessary. Second, even in <code>ARIMA(4, 1, 0)</code>, <code>ar1</code>, <code>ar2</code>, and <code>ar3</code> all sit near zero while <strong>ar4 is -0.576 (-8.953 standard errors from zero)</strong>, pointing to a four-week grocery replenishment echo.</p>
+</section>
+
+<section class="lesson-step" data-step="29" data-step-type="quiz" data-gate="1">
+<h2>Quick check: read coefficient standard errors</h2>
+
+<p>Which two statements describe trouble or wasted complexity when auditing a candidate ARIMA model?</p>
+<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step29" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Compute <code>|coef / se|</code> for each term and compare it to <code>2</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Remember that lower <code>AICc</code> with fewer parameters is a win, not a warning.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">A newly added ma1 term prints coef = -0.174 with se = 0.142.</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">The grid winner ar4 term prints coef = -0.576 with se = 0.064.</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Adding a parameter raises AICc from 1402.39 to 1403.09.</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">A model uses fewer parameters and achieves a lower AICc than its rival.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Correct: a term smaller than roughly two standard errors looks like noise, and adding a term that raises AICc fails parsimony.</div><div class="lesson-qfb lesson-qfb-no">Focus on which signals mean an extra term is NOT helping or is indistinguishable from zero.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="30" data-step-type="concept">
+<h2>Spot leftover echoes in the residual ACF</h2>
+
+<p>Now run the third check: inspect the residuals. If under-predicting shipments this week means tending to over-predict four weeks later, your errors still carry a repeating pattern. Even if a model wins its local search, it fails when those misses stay predictable. <strong>Residual autocorrelation</strong> means today's miss predicts a future miss, so the model left real signal behind.</p>
+
+<img src="www/lesson-diagrams/Automatic-and-Manual-ARIMA-Selection/residual-acf-compare.svg" alt="Side by side residual ACF bar charts for lags 1 to 8 comparing stepwise ARIMA(2,1,3) which spikes past the dashed 0.155 band at lags 4, 5, and 8 with Ljung-Box p-value 0.00004 against grid winner ARIMA(4,1,0) where all 8 bars stay inside the band with Ljung-Box p-value 0.331" class="lesson-diagram">
+
+<p>The Ljung-Box p-values printed at the top of each panel preview the formal residual test we run next, where a p-value below 0.05 flags leftover pattern (<code>0.00004</code> fails) and a p-value of 0.05 or higher passes (<code>0.331</code> passes).</p>
+
+<p>Recall the approximate 95 percent white-noise band for <code>n = 159</code> differenced weeks: <code>+-1.96 / sqrt(159) = +-0.155</code>. Stepwise <code>ARIMA(2, 1, 3)</code> breaks past that dashed band at lags 4 (<code>-0.256</code>), 5 (<code>+0.196</code>), and 8 (<code>+0.177</code>), while grid winner <code>ARIMA(4, 1, 0)</code> keeps all eight lags cleanly inside.</p>
+</section>
+
+<section class="lesson-step" data-step="31" data-step-type="concept">
+<h2>How the Ljung-Box test checks white noise</h2>
+
+<p>To check those residual spikes formally instead of relying on eyeballs alone, run the <strong>Ljung-Box test</strong> with <code>Box.test(..., lag = 10, type = &quot;Ljung-Box&quot;, fitdf = p + q)</code>. Checking up to <code>lag = 10</code> tests lags 1 through 10 jointly, safely past <code>p + q</code> (so <code>lag - (p + q)</code> stays positive).</p>
+
+<p>Passing <code>fitdf = p + q</code> subtracts one degree of freedom for each freely estimated AR or MA term (<code>df = lag - fitdf</code>), because fitting those terms already absorbs part of the variation in the residuals. Neither <code>k</code> nor <code>fitdf</code> counts <code>d</code>, and unlike <code>k</code> in <code>AICc</code>, <code>fitdf</code> also leaves out the residual variance.</p>
+
+<p>Read the result through <code>X-squared</code> (the Ljung-Box test statistic summarizing leftover lag correlations) and the <strong>p-value</strong> (distinct from the AR order <code>p</code>): <code>p-value &lt; 0.05</code> flags leftover pattern in the residuals, while <code>p-value &gt;= 0.05</code> shows no strong evidence against white noise, so the residuals pass.</p>
+</section>
+
+<section class="lesson-step" data-step="32" data-step-type="concept">
+<h2>Run Ljung-Box on the stepwise pick and grid winner</h2>
+
+<p>Compare <code>fit_213</code> (<code>fitdf = 2 + 3 = 5</code>) against <code>fit_410</code> (<code>fitdf = 4 + 0 = 4</code>) at <code>lag = 10</code>:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Run Ljung-Box residual tests on the stepwise pick and grid winner
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)),
+  n = 159, sd = 18
+)))
+
+fit_213 &lt;- arima(shipments, order = c(2, 1, 3))
+fit_410 &lt;- arima(shipments, order = c(4, 1, 0))
+
+Box.test(residuals(fit_213), lag = 10, type = &quot;Ljung-Box&quot;, fitdf = 5)
+#&gt; 
+#&gt; 	Box-Ljung test
+#&gt; 
+#&gt; data:  residuals(fit_213)
+#&gt; X-squared = 27.797, df = 5, p-value = 3.988e-05
+Box.test(residuals(fit_410), lag = 10, type = &quot;Ljung-Box&quot;, fitdf = 4)
+#&gt; 
+#&gt; 	Box-Ljung test
+#&gt; 
+#&gt; data:  residuals(fit_410)
+#&gt; X-squared = 6.89, df = 6, p-value = 0.3311</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p><code>ARIMA(2, 1, 3)</code> uses <code>df = 10 - 5 = 5</code> and fails decisively (<code>3.988e-05</code>, about <code>0.00004</code>). <code>ARIMA(4, 1, 0)</code> uses <code>df = 10 - 4 = 6</code> and passes cleanly with <code>p-value = 0.3311</code>.</p>
+</section>
+
+<section class="lesson-step" data-step="33" data-step-type="tryit" data-gate="1">
+<h2>Practice: audit the stepwise pick with Ljung-Box</h2>
+
+<p>Fill in the <code>fitdf</code> blank so <code>Box.test()</code> adjusts degrees of freedom accurately for <code>fit_213</code> (an <code>ARIMA(2, 1, 3)</code> model with <code>p = 2</code> and <code>q = 3</code>), then run the code to verify its p-value.</p>
+<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step33" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?:[^\n]*\n)*?[ \t]*lb_213[ \t]*(?:&lt;-|=)[ \t]*(?:stats::)?Box[.]test[ \t]*[(][ \t]*residuals[ \t]*[(][ \t]*fit_213[ \t]*[)][ \t]*,[ \t]*lag[ \t]*=[ \t]*10L?[ \t]*,[ \t]*type[ \t]*=[ \t]*(?:&quot;Ljung-Box&quot;|&#x27;Ljung-Box&#x27;)[ \t]*,[ \t]*fitdf[ \t]*=[ \t]*(?:5L?|2L?[ \t]*[+][ \t]*3L?|3L?[ \t]*[+][ \t]*2L?|sum[ \t]*[(][ \t]*fit_213[$]mask[ \t]*[)]|length[ \t]*[(][ \t]*coef[ \t]*[(][ \t]*fit_213[ \t]*[)][ \t]*[)])[ \t]*[)](?![\s\S]*?(?:\n|;)[ \t]*lb_213[ \t]*(?:&lt;-|=(?!=)))[ \t]*(?:#[^\n]*)?(?:\n|$)"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> For <code>ARIMA(p, d, q)</code>, pass <code>fitdf = p + q</code> (the number of AR plus MA terms).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Here <code>p = 2</code> and <code>q = 3</code>, so <code>p + q</code> is <code>5</code>.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Run the Ljung-Box residual check on the stepwise pick ARIMA(2, 1, 3)
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)),
+  n = 159, sd = 18
+)))
+fit_213 &lt;- arima(shipments, order = c(2, 1, 3))
+lb_213 &lt;- Box.test(residuals(fit_213), lag = 10, type = &quot;Ljung-Box&quot;, fitdf = ____)
+lb_213</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Spot on: fitdf = p + q = 2 + 3 = 5 leaves df = 10 - 5 = 5, returning X-squared = 27.797 and p-value = 3.988e-05.</span><span class="lesson-tryit-fb lesson-tryit-no">Set fitdf to p + q for ARIMA(2, 1, 3). Do not include d or the residual variance.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Run the Ljung-Box residual check on the stepwise pick ARIMA(2, 1, 3)
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)),
+  n = 159, sd = 18
+)))
+fit_213 &lt;- arima(shipments, order = c(2, 1, 3))
+lb_213 &lt;- Box.test(residuals(fit_213), lag = 10, type = &quot;Ljung-Box&quot;, fitdf = 5)
+lb_213</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="34" data-step-type="concept">
+<h2>Inspect the differenced PACF</h2>
+
+<p>Now that the grid winner <code>ARIMA(4, 1, 0)</code> passed the Ljung-Box check, inspect whether its three tiny terms (<code>ar1</code> to <code>ar3</code>) can be dropped while keeping its huge <code>ar4</code> (<code>-0.576</code>).</p>
+
+<p>Check <code>pacf(diff(shipments))</code> directly to see which lags carry real signal. Unlike <code>acf()</code>, <code>pacf()</code> starts at lag <code>1</code> directly (no <code>[-1]</code> needed, though base R still stores its values inside <code>$acf</code>), and <code>as.numeric()</code> turns R's result into a plain vector of lags <code>1</code> through <code>8</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Inspect partial autocorrelations of diff(shipments) at lags 1 to 8
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)),
+  n = 159, sd = 18
+)))
+
+round(as.numeric(pacf(diff(shipments), lag.max = 8, plot = FALSE)$acf), 3)
+#&gt; [1]  0.139  0.028 -0.152 -0.570 -0.089 -0.025 -0.108  0.054</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Lag 4 spikes sharply to <code>-0.570</code>, far outside the <code>+-0.155</code> white-noise band, while lags 1 to 3 and lags 5 to 8 all sit inside it. Even lag 3 at <code>-0.152</code> stays just inside the band before accounting for <code>ar4</code>. That single spike confirms the four-week restock echo.</p>
+</section>
+
+<section class="lesson-step" data-step="35" data-step-type="concept">
+<h2>Fit a sparse lag-4 model</h2>
+
+<p>To fit only lag 4, using <code>fixed = c(0, 0, 0, NA)</code> in <code>arima()</code> pins <code>ar1</code>, <code>ar2</code>, and <code>ar3</code> to <code>0</code> and estimates only <code>ar4</code> (<code>NA</code> means free to estimate). Adding <code>transform.pars = FALSE</code> turns off an internal AR parameter transformation that raises a warning when some lags are pinned to zero.</p>
+
+<p>Because only <code>ar4</code> is freely estimated (<code>sum(fit_sparse$mask)</code> is <code>1</code>, so <code>aicc(fit_sparse)</code> automatically uses <code>k = 2</code>), pass <code>fitdf = 1</code> to <code>Box.test()</code>. The snippet uses <code>unname()</code> (which strips the label so the vector prints cleanly) for <code>LB_Q</code> (the <code>X-squared</code> statistic) and <code>LB_p</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Fit a sparse lag-4 manual ARIMA(4, 1, 0) and audit residuals with fitdf = 1
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)),
+  n = 159, sd = 18
+)))
+
+aicc &lt;- function(fit) {
+  k &lt;- sum(fit$mask) + 1
+  AIC(fit) + (2 * k * (k + 1)) / (fit$nobs - k - 1)
+}
+
+fit_sparse &lt;- arima(shipments, order = c(4, 1, 0),
+                    fixed = c(0, 0, 0, NA), transform.pars = FALSE)
+lb_sparse &lt;- Box.test(residuals(fit_sparse), lag = 10, type = &quot;Ljung-Box&quot;, fitdf = 1)
+c(
+  ar4 = round(coef(fit_sparse)[[&quot;ar4&quot;]], 3),
+  se = round(sqrt(diag(fit_sparse$var.coef))[[&quot;ar4&quot;]], 3),
+  AICc = round(aicc(fit_sparse), 2),
+  LB_Q = round(unname(lb_sparse$statistic), 3),
+  LB_p = round(unname(lb_sparse$p.value), 4)
+)
+#&gt;       ar4        se      AICc      LB_Q      LB_p
+#&gt;   -0.5900    0.0630 1399.2500   11.9050    0.2187</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The single estimated lag holds at <code>ar4 = -0.5900</code> (<code>se = 0.0630</code>), and <code>AICc</code> drops to <code>1399.25</code>, beating full <code>ARIMA(4, 1, 0)</code> (<code>1402.39</code>) by <code>3.14</code> points. The Ljung-Box check gives <code>LB_Q = 11.905</code> and <code>LB_p = 0.2187</code>, showing no strong evidence against white noise. R pads every entry in the printed numeric vector to four decimals to match <code>LB_p</code>.</p>
+</section>
+
+<section class="lesson-step" data-step="36" data-step-type="concept">
+<h2>Compare all three models side by side</h2>
+
+<p>Put all three models on the same <code>d = 1</code> scoreboard. Here the sparse model's <code>ar4</code> (<code>-0.590</code>, <code>se = 0.063</code>) stays close to the full model's <code>-0.576</code>, and <code>fitdf = 1</code> applies to the sparse model because only one AR term was estimated.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Model</th>
+<th>Free AR/MA terms</th>
+<th>AICc (<code>d = 1</code>)</th>
+<th>Ljung-Box <code>p-value</code> (lag 10)</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stepwise <code>ARIMA(2, 1, 3)</code></td>
+<td>5</td>
+<td>1422.45</td>
+<td>0.00004</td>
+<td>Fail (local minimum, correlated errors)</td>
+</tr>
+<tr>
+<td>Grid <code>ARIMA(4, 1, 0)</code></td>
+<td>4</td>
+<td>1402.39</td>
+<td>0.3311</td>
+<td>Pass (clean residuals, beats stepwise by 20.06)</td>
+</tr>
+<tr>
+<td>Manual sparse <code>ARIMA(4, 1, 0)</code></td>
+<td>1</td>
+<td>1399.25</td>
+<td>0.2187</td>
+<td>Pass (fewest terms, lowest AICc by 3.14)</td>
+</tr>
+</tbody>
+</table>
+
+<p>Fixing zero lags works best when a real operational cycle (like a four-week grocery restock) justifies dropping the intermediate lags. Otherwise, keep the full <code>ARIMA(4, 1, 0)</code> so you do not prune out real signal by chasing sample noise.</p>
+</section>
+
+<section class="lesson-step" data-step="37" data-step-type="quiz" data-gate="1">
+<h2>Quick check: match each audit check to its job</h2>
+
+<p>Pair each of the three checks with the exact problem it is built to catch.</p>
+<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step37" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each ARIMA check to the failure mode it catches.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> One check looks at the residuals after fitting.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> One check divides each individual estimate by its uncertainty.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>AICc at fixed d</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>Coefficient standard errors</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>Ljung-Box test (fitdf = p + q)</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Ranks candidate orders without rewarding needless terms</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Flags AR or MA terms indistinguishable from zero</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Catches leftover autocorrelation in the residuals</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">All three matched: AICc compares candidates, standard errors prune weak terms, and Ljung-Box guards against correlated forecast errors.</div><div class="lesson-qfb lesson-qfb-no">Look at what each tool actually inspects: overall fit vs complexity, individual parameter precision, or residual correlation.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="38" data-step-type="tryit" data-gate="1">
+<h2>Practice: run the AICc and Ljung-Box audit on ARIMA(4, 1, 0)</h2>
+
+<p>Complete both blanks to compute the exact small-sample <code>AICc</code> denominator and the Ljung-Box <code>fitdf</code> for the grid winner <code>ARIMA(4, 1, 0)</code>.</p>
+<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step38" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?:[^\n]*\n)*?[ \t]*aicc_410[ \t]*(?:&lt;-|=)[ \t]*AIC[ \t]*[(][ \t]*fit_410[ \t]*[)][ \t]*[+][ \t]*[(][ \t]*2[ \t]*[*][ \t]*k[ \t]*[*][ \t]*[(][ \t]*k[ \t]*[+][ \t]*1[ \t]*[)][ \t]*[)][ \t]*/[ \t]*[(][ \t]*(?:(?:n|159L?|fit_410[$]nobs)[ \t]*-[ \t]*(?:(?:k|5L?)[ \t]*-[ \t]*1L?|1L?[ \t]*-[ \t]*(?:k|5L?)|[(][ \t]*(?:(?:k|5L?)[ \t]*[+][ \t]*1L?|1L?[ \t]*[+][ \t]*(?:k|5L?))[ \t]*[)]|6L?)|153L?)[ \t]*[)](?![\s\S]*?(?:\n|;)[ \t]*aicc_410[ \t]*(?:&lt;-|=(?!=)))[ \t]*(?:#[^\n]*)?\n(?:[ \t]*(?:#[^\n]*)?\n)*[ \t]*lb_410[ \t]*(?:&lt;-|=)[ \t]*(?:stats::)?Box[.]test[ \t]*[(][ \t]*residuals[ \t]*[(][ \t]*fit_410[ \t]*[)][ \t]*,[ \t]*lag[ \t]*=[ \t]*10L?[ \t]*,[ \t]*type[ \t]*=[ \t]*(?:&quot;Ljung-Box&quot;|&#x27;Ljung-Box&#x27;)[ \t]*,[ \t]*fitdf[ \t]*=[ \t]*(?:4L?|4L?[ \t]*[+][ \t]*0L?|0L?[ \t]*[+][ \t]*4L?|k[ \t]*-[ \t]*1L?|sum[ \t]*[(][ \t]*fit_410[$]mask[ \t]*[)]|length[ \t]*[(][ \t]*coef[ \t]*[(][ \t]*fit_410[ \t]*[)][ \t]*[)])[ \t]*[)](?![\s\S]*?(?:\n|;)[ \t]*lb_410[ \t]*(?:&lt;-|=(?!=)))[ \t]*(?:#[^\n]*)?(?:\n|$)"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The <code>AICc</code> denominator is <code>n - k - 1</code> (<code>159 - 5 - 1 = 153</code>).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> <code>ARIMA(4, 1, 0)</code> has <code>p = 4</code> and <code>q = 0</code>, so <code>fitdf = 4</code>.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute AICc and run the Ljung-Box check on ARIMA(4, 1, 0)
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)),
+  n = 159, sd = 18
+)))
+fit_410 &lt;- arima(shipments, order = c(4, 1, 0))
+n &lt;- fit_410$nobs
+k &lt;- sum(fit_410$mask) + 1
+aicc_410 &lt;- AIC(fit_410) + (2 * k * (k + 1)) / (____)
+lb_410 &lt;- Box.test(residuals(fit_410), lag = 10, type = &quot;Ljung-Box&quot;, fitdf = ____)
+c(AICc = round(aicc_410, 2), p_value = round(lb_410$p.value, 4))</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Clean pass: denominator n - k - 1 (153) gives AICc = 1402.39, and fitdf = 4 gives Ljung-Box p-value = 0.3311.</span><span class="lesson-tryit-fb lesson-tryit-no">First blank is the AICc denominator using n and k (n - k - 1). Second blank is p + q for ARIMA(4, 1, 0).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute AICc and run the Ljung-Box check on ARIMA(4, 1, 0)
+set.seed(29)
+shipments &lt;- round(520 + as.numeric(arima.sim(
+  model = list(order = c(4, 1, 0), ar = c(0, 0, 0, -0.58)),
+  n = 159, sd = 18
+)))
+fit_410 &lt;- arima(shipments, order = c(4, 1, 0))
+n &lt;- fit_410$nobs
+k &lt;- sum(fit_410$mask) + 1
+aicc_410 &lt;- AIC(fit_410) + (2 * k * (k + 1)) / (n - k - 1)
+lb_410 &lt;- Box.test(residuals(fit_410), lag = 10, type = &quot;Ljung-Box&quot;, fitdf = 4)
+c(AICc = round(aicc_410, 2), p_value = round(lb_410$p.value, 4))</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="39" data-step-type="concept">
+<h2>Your three-check audit habit</h2>
+
+<p>Whether you search with base R loops or call production wrappers like <code>forecast::auto.arima(stepwise = FALSE)</code> and <code>fable::ARIMA(stepwise = FALSE)</code>, run the same quick audit before sending forecasts to operations:</p>
+
+<ul>
+
+<li><strong>Fix d first, then check AICc on a wider grid:</strong> compare orders only at the same differencing order <code>d</code>, and verify the automatic winner holds up beyond immediate <code>+-1</code> neighbors.</li>
+
+<li><strong>Check parsimony and coefficient standard errors:</strong> question extra AR or MA terms that barely improve <code>AICc</code> or sit within roughly two standard errors of zero; inspect the ACF/PACF for domain-backed cycles such as a four-week restock echo.</li>
+
+<li><strong>Confirm white-noise residuals:</strong> run <code>Box.test(residuals(fit), lag = 10, type = &quot;Ljung-Box&quot;, fitdf = p + q)</code> (using the number of freely estimated AR/MA terms when lags are fixed) and investigate any <code>p-value &lt; 0.05</code>.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="40" data-step-type="quiz" data-gate="1">
+<h2>Final check: complete the audit rule</h2>
+
+<p>Fill in the three blanks from the word bank to summarize the audit sequence.</p>
+<section class="exercise" data-exercise-id="Automatic-and-Manual-ARIMA-Selection-step40" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The first blank is the differencing order that must stay equal across models.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> The second blank penalizes extra parameters on shorter series; the third blank is the Box.test() type.</div></div></div><div class="lesson-fill-sent">Before trusting an automatic ARIMA pick, fix <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="d">___</button> first, widen the search past greedy neighbors to compare <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="AICc">___</button>, and confirm residuals pass the <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="Ljung-Box">___</button> test with fitdf = p + q.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="d">d</button><button type="button" class="lesson-chip" data-chip="1" data-val="AICc">AICc</button><button type="button" class="lesson-chip" data-chip="2" data-val="Ljung-Box">Ljung-Box</button><button type="button" class="lesson-chip" data-chip="3" data-val="AIC">AIC</button><button type="button" class="lesson-chip" data-chip="4" data-val="p">p</button><button type="button" class="lesson-chip" data-chip="5" data-val="trend">trend</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right: lock d so likelihoods stay comparable, rank candidates by AICc on a wider grid, and verify white-noise residuals with Ljung-Box.</div><div class="lesson-qfb lesson-qfb-no">Think about the middle order digit that changes fit$nobs, the small-sample score used inside the grid, and the white-noise test in Box.test().</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="41" data-step-type="concept">
+<h2>References</h2>
+
+<ul>
+
+<li>Hyndman, R. J., and Khandakar, Y. (2008). <a href="https://www.jstatsoft.org/article/view/v027i03">Automatic Time Series Forecasting: The forecast Package for R</a>. Journal of Statistical Software, 27(3).</li>
+
+<li>Hyndman, R. J., and Athanasopoulos, G. <a href="https://otexts.com/fpp3/arima-r.html">Forecasting: Principles and Practice (3rd ed.), Section 9.7: ARIMA modelling in fable</a>.</li>
+
+<li>R Core Team. <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/arima.html">stats::arima documentation</a>.</li>
+
+<li>R Core Team. <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/box.test.html">stats::Box.test documentation</a>.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="42" data-step-type="complete">
+<h2>Lesson complete</h2>
+
+<p>You saw how an automatic stepwise search picks a starting seed, steps by <code>+1</code> or <code>-1</code> on <code>(p, q)</code>, and can stall in a local minimum (<code>ARIMA(2, 1, 3)</code>) even when a much cleaner model (<code>ARIMA(4, 1, 0)</code>) sits across the worse-scoring <code>p = 3</code> row.</p>
+
+<p>You audited candidate orders in base R with three checks: <code>AICc</code> at a fixed differencing order <code>d</code>, parameter parsimony and standard errors, and the Ljung-Box residual test with <code>fitdf = p + q</code>. From there, reading the PACF let you fit a 1-AR-term lag-4 model (<code>AICc = 1399.25</code>, <code>p-value = 0.2187</code>) that beats both the greedy search and the full grid.</p>
 </section>
 
 {% endraw %}

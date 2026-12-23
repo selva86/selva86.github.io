@@ -3,7 +3,7 @@
   <head>
     <title>Confidence Intervals and P-Values Lesson 2: What P-Values Mean (and Do Not Mean)</title>
     <meta charset="utf-8">
-    <meta name="Description" content="Learn how to compute exact and simulated p-values in R and avoid the three classic misreadings: flipped questions, tiny p-values from huge samples, and nonsignificant results treated as zero effect.">
+    <meta name="Description" content="Compute exact and simulated p-values in base R, explain what a p-value measures, and spot the three classic misreadings.">
     <meta name="Keywords" content="R, Tutorial, Machine learning, Statistics, Data Mining, Analytics, Data science, Linear Regression, Logistic Regression, Time series, Forecasting">
     <meta name="Distribution" content="Global">
     <meta name="Author" content="Selva Prabhakaran">
@@ -663,14 +663,14 @@
     </style>
     <!-- Open Graph -->
     <meta property="og:title" content="Confidence Intervals and P-Values Lesson 2: What P-Values Mean (and Do Not Mean)">
-    <meta property="og:description" content="Learn how to compute exact and simulated p-values in R and avoid the three classic misreadings: flipped questions, tiny p-values from huge samples, and nonsignificant results treated as zero effect.">
+    <meta property="og:description" content="Compute exact and simulated p-values in base R, explain what a p-value measures, and spot the three classic misreadings.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://r-statistics.co/What-a-P-Value-Is-and-Is-Not.html">
     <meta property="og:site_name" content="r-statistics.co">
     <meta property="og:image" content="https://r-statistics.co/screenshots/og/What-a-P-Value-Is-and-Is-Not.png">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Confidence Intervals and P-Values Lesson 2: What P-Values Mean (and Do Not Mean)">
-    <meta name="twitter:description" content="Learn how to compute exact and simulated p-values in R and avoid the three classic misreadings: flipped questions, tiny p-values from huge samples, and nonsignificant results treated as zero effect.">
+    <meta name="twitter:description" content="Compute exact and simulated p-values in base R, explain what a p-value measures, and spot the three classic misreadings.">
     <meta name="twitter:image" content="https://r-statistics.co/screenshots/og/What-a-P-Value-Is-and-Is-Not.png">
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
@@ -678,12 +678,12 @@
       "@context": "https://schema.org",
       "@type": ["TechArticle", "LearningResource"],
       "headline": "Confidence Intervals and P-Values Lesson 2: What P-Values Mean (and Do Not Mean)",
-      "description": "Learn how to compute exact and simulated p-values in R and avoid the three classic misreadings: flipped questions, tiny p-values from huge samples, and nonsignificant results treated as zero effect.",
+      "description": "Compute exact and simulated p-values in base R, explain what a p-value measures, and spot the three classic misreadings.",
       "author": {"@type": "Person", "name": "Selva Prabhakaran", "url": "https://r-statistics.co/about/", "jobTitle": "Data Scientist"},
       "publisher": {"@type": "Organization", "name": "r-statistics.co", "url": "https://r-statistics.co/", "logo": {"@type": "ImageObject", "url": "https://r-statistics.co/icon-512.png"}},
       "url": "https://r-statistics.co/What-a-P-Value-Is-and-Is-Not.html",
-      "datePublished": "2026-12-22",
-      "dateModified": "2026-12-22",
+      "datePublished": "2026-12-23",
+      "dateModified": "2026-12-23",
       "inLanguage": "en",
       "educationalLevel": "Intermediate",
       "programmingLanguage": "R",
@@ -783,76 +783,235 @@
           <nav class="breadcrumb-nav" aria-label="Breadcrumb"><a href="/">Home</a> <span class="breadcrumb-sep">&rsaquo;</span> <span class="breadcrumb-current">Confidence Intervals and P-Values Lesson 2: What P-Values Mean (and Do Not Mean)</span></nav>
 <!-- md2lesson:generated -->
 
-<div class="lm-meta" data-target-minutes="7" hidden></div>
+<div class="lm-meta" data-target-minutes="11" hidden></div>
 
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>What P-Values Mean (and Do Not Mean)</h2>
 
-<img src="www/lesson-scenes/What-a-P-Value-Is-and-Is-Not.svg" alt="An emerald olive-oil bottle beside two porcelain tasting cups filled with golden oil on a kraft tray, an olive sprig, and a brass coin" class="lesson-scene-img">
+<img src="www/lesson-scenes/What-a-P-Value-Is-and-Is-Not.svg" alt="Flat editorial illustration of a country sourdough loaf on an emerald cloth, two tasting plates holding bread slices, and a brass coin between them" class="lesson-scene-img">
 
-<p>Your kitchen buys a $14 pantry olive oil, and a supplier pitches a $38 estate bottle, insisting every cook can taste the difference. Before signing a year-long order, you pour two unlabeled cups for 12 cooks and ask each to pick the estate oil. Ten out of 12 pick right.</p>
+<p>You run a neighborhood bakery deciding whether to switch your country sourdough to a slower 36-hour fermentation recipe. Switching demands extra overnight fridge space and baker hours, so you only want to commit if customers actually prefer the new loaf rather than choosing it by luck.</p>
 
-<p>Before you nearly triple the oil budget, two practical questions decide what happens next:</p>
+<p>You invite 12 independent regular customers one at a time for a blind side-by-side tasting. Each person gets two unlabeled slices on left and right plates, with the left-right order flipped by a fair coin toss so plate position cannot bias the vote, and picks the single slice they like better.</p>
 
-<ul>
-
-<li>Could 10 out of 12 easily happen by pure guessing?</li>
-
-<li>When someone computes a p-value from that test, what does the number actually tell you?</li>
-
-</ul>
+<p>If both loaves really tasted the same, every customer would be guessing like a coin flip, giving roughly 6 picks for the new loaf out of 12. Instead, <strong>10 out of 12 customers</strong> pick the new sourdough. How often would pure guessing alone produce a result at least that lopsided, and what does that number actually tell you about the recipe?</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>Pretend the Two Oils Taste Identical</h2>
+<h2>Start with Pure Guessing on a Smaller Table</h2>
 
-<p>Start with a skeptic's baseline: suppose both bottles taste exactly the same. Then every cook is just flipping a fair coin, with a 50% per-cook guessing chance. Statisticians call that baseline the <strong>null hypothesis</strong>.</p>
+<p>Twelve tasters create 4,096 possible sequences of votes (2^12), which is too many to count in your head. Shrink the table first to just <strong>4 independent customers</strong> who are purely guessing between two identical slices.</p>
 
-<p>Picture 12 cooks guessing blindly:</p>
+<p>With 4 coin-flip choices, there are 16 equally likely outcomes:</p>
 
 <ul>
 
-<li><strong>6 out of 12</strong> is dead center, the single most common score (22.6% of guessing panels).</li>
+<li><strong>0 picks</strong> for the new loaf: 1 way (all 4 pick the regular loaf)</li>
 
-<li><strong>10 out of 12</strong> is what your kitchen just saw.</li>
+<li><strong>1 pick:</strong> 4 ways (any 1 of the 4 customers picks the new loaf)</li>
 
-<li><strong>11 or 12 out of 12</strong> are even more lopsided streaks of luck.</li>
+<li><strong>2 picks:</strong> 6 ways</li>
+
+<li><strong>3 picks:</strong> 4 ways</li>
+
+<li><strong>4 picks:</strong> 1 way (all 4 pick the new loaf)</li>
 
 </ul>
 
-<img src="www/lesson-diagrams/What-a-P-Value-Is-and-Is-Not/null-tail-bars.svg" alt="Exact binomial bar chart for 12 blind two-cup tastings under 50 percent guessing, highlighting the upper tail of 10, 11, and 12 right picks (79 of 4,096 outcomes, or 1.9 percent) and the mirror lower tail of 0, 1, and 2 right picks." class="lesson-diagram">
-
-<p>With 2 choices per cook across 12 cooks, there are 2^12 = 4,096 equally likely right/wrong sequences. Of those, 79 land in the upper tail (the rare high-end bars, 10 or higher), or 1.93% (rounded to 1.9%).</p>
-
-<p>If you also care about surprises in the other direction, where cooks prefer the cheaper oil, adding the mirror tail (<code>0</code>, <code>1</code>, <code>2</code>) gives 158 of 4,096 outcomes (3.86%, or 3.9% rounded).</p>
-</section>
-
-<section class="lesson-step" data-step="3" data-step-type="widget">
-<h2>Run 1,000 Guessing Panels Yourself</h2>
-
-<p>To see that 1.9% upper tail emerge by luck, click <strong>Run 1,000</strong> once or twice. Each panel has 12 cooks guessing at 50%, and the amber bars mark panels in the upper tail (10 or more right picks).</p>
-<div class="lesson-widget" data-widget-type="luck-simulator" data-widget-config='{"trials":12,"p":0.5,"observed":10,"unit":"right picks","seed":42}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Watch the amber fraction settle near 1.9%. That share is a <strong>p-value</strong>: assuming the null hypothesis is true, how often pure chance produces a result at least as extreme as yours.</p>
-
-<p>Checking only the high end makes it <strong>one-sided</strong>; a few steps ahead, we add the mirror tail in R for a two-sided p-value.</p>
-</section>
-
-<section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>Simulate the P-Value in R</h2>
-
-<p>Run the same 12-cook guessing test 10,000 times in R with <code>rbinom()</code> (random binomial, for yes/no coin flips). It takes panels (<code>10000</code>), cooks (<code>size = 12</code>), and guessing chance (<code>prob = 0.5</code>), returning 10,000 right-pick counts.</p>
-
-<p>Calling <code>set.seed(42)</code> first locks in the same random draws every time (42 is an arbitrary starting number).</p>
+<p>Suppose <strong>3 out of 4</strong> customers picked the new loaf. Run this base R block to check the total and find how often guessing produces <strong>3 or 4 picks</strong>:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Simulate 10,000 blind guessing panels of 12 cooks</span></span>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Count all 16 coin-flip sequences for 4 customers who are purely guessing</span></span>
+<span class="cl">ways <span class="o">&lt;-</span> <span class="nf">c</span>(<span class="m">1</span>, <span class="m">4</span>, <span class="m">6</span>, <span class="m">4</span>, <span class="m">1</span>)</span>
+<span class="cl"><span class="nf">sum</span>(ways)</span>
+<span class="cl"><span class="c1">#&gt; [1] 16</span></span>
+<span class="cl"></span>
+<span class="cl"><span class="c1"># Share of sequences with 3 or 4 picks for the new loaf</span></span>
+<span class="cl"><span class="nf">sum</span>(<span class="nf">c</span>(<span class="m">4</span>, <span class="m">1</span>)) <span class="o">/</span> <span class="nf">sum</span>(ways)</span>
+<span class="cl"><span class="c1">#&gt; [1] 0.3125</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The output shows 16 total sequences (2^4), and 0.3125 (about 31%, nearly 1 in 3 times) give 3 or 4 picks. With only 4 guessing customers, a 3-to-1 split happens all the time by luck.</p>
+
+<p>Notice why we added both 3 picks and 4 picks instead of stopping at 3 alone. When you judge how surprising a score looks under pure chance, you count the observed result <strong>plus every outcome even more extreme</strong>, because an even more lopsided result (like 4 out of 4) would be stronger evidence against pure guessing.</p>
+</section>
+
+<section class="lesson-step" data-step="3" data-step-type="quiz" data-gate="1">
+<h2>Predict Both Extremes at Once</h2>
+
+<p>With 4 customers purely guessing, the counts for 0, 1, 2, 3, and 4 picks are <code>c(1, 4, 6, 4, 1)</code> out of 16. Suppose you count a lopsided win in <strong>either</strong> direction (0 picks or 4 picks).</p>
+<section class="exercise" data-exercise-id="What-a-P-Value-Is-and-Is-Not-step3" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Add the first entry (0 picks) and the last entry (4 picks) of <code>c(1, 4, 6, 4, 1)</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Divide 2 by 16 as a decimal.</div></div></div><pre class="lesson-predict-code"><code>sum(c(1, 1)) / 16</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">0.0625 (1 in 16)</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">0.125 (2 in 16)</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">0.25 (4 in 16)</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">0.3125 (5 in 16)</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Exact match. Only 1 sequence gives 0 picks and 1 sequence gives 4 picks, so 2 out of 16 (0.125, or 12.5%) fall at either extreme.</div><div class="lesson-qfb lesson-qfb-no">Count only the two outer ends of c(1, 4, 6, 4, 1): 1 way for 0 picks and 1 way for 4 picks, divided by 16 total sequences.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="4" data-step-type="concept">
+<h2>Count Exact Chance Outcomes with dbinom()</h2>
+
+<p>Now bring back your real tasting of <strong>12 customers</strong>, where <strong>10 picked the new sourdough</strong>. First, name the baseline you are testing: the <strong>null hypothesis</strong> is the claim that both recipes taste equally good, so each independent customer picks the new loaf with probability <code>0.5</code>.</p>
+
+<p>In base R, <code>dbinom(k, size, prob)</code> computes the exact probability of seeing <strong>exactly</strong> <code>k</code> picks out of <code>size</code> coin flips with chance <code>prob</code>. The sequence <code>10:12</code> stands for <code>c(10, 11, 12)</code>, so <code>dbinom(10:12, ...)</code> returns all three probabilities at the high end for <code>sum()</code> to add up. Run both calculations side by side:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute the chance of exactly 10 picks, then 10 or more, under pure guessing</span></span>
+<span class="cl">p_exact_10 <span class="o">&lt;-</span> <span class="nf">dbinom</span>(<span class="m">10</span>, size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.5</span>)</span>
+<span class="cl">p_upper_tail <span class="o">&lt;-</span> <span class="nf">sum</span>(<span class="nf">dbinom</span>(<span class="m">10</span><span class="o">:</span><span class="m">12</span>, size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.5</span>))</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(exact_10 <span class="o">=</span> p_exact_10, ten_or_more <span class="o">=</span> p_upper_tail), <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt;    exact_10 ten_or_more </span></span>
+<span class="cl"><span class="c1">#&gt;      0.0161      0.0193</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Here, <code>exact_10 = 0.0161</code> (about 1.6% for seeing exactly 10 picks). Getting 10 or more picks under pure guessing happens <code>0.0193</code> of the time, or about 1.9% (about <code>0.0193 x 4,096</code>, or exactly 79 of the 4,096 possible <code>2^12</code> sequences).</p>
+
+<p>Because 10, 11, and 12 sit at the high end (the <strong>upper tail</strong>) of the possible counts, that share is called the <strong>one-sided p-value</strong>.</p>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>See the Full Null Distribution and Two-Sided Tail</h2>
+
+<p>Before running the tasting, the new 36-hour loaf could also have turned out worse than the old one. Ten picks sits 4 above the expected average of 6, and <strong>2 picks</strong> sits the exact same 4 steps below 6.</p>
+
+<img src="www/lesson-diagrams/What-a-P-Value-Is-and-Is-Not/null-tail-bars.svg" alt="Bar chart of the exact binomial distribution for 12 independent coin-flip guesses. The middle bars from 3 to 9 are slate grey. The observed upper tail at 10, 11, and 12 picks is amber and sums to 0.0193. The mirror lower tail at 0, 1, and 2 picks is light amber with dashed borders and sums to 0.0193. Together the two-sided p-value is 0.0386." class="lesson-diagram">
+
+<p>Because a fair coin is symmetric around 6, the <strong>null distribution</strong> (every possible count under pure guessing) gives the lower tail (<code>0, 1, or 2</code> picks) the exact same probability (<code>0.0193</code>) as the upper tail (<code>10, 11, or 12</code>). Adding both tails gives the <strong>two-sided p-value</strong> of <code>0.0386</code> (<code>2 x 79 = 158</code> of 4,096 sequences, about 3.9%).</p>
+
+<p>Put into one plain sentence, a <strong>p-value</strong> is the probability of getting data at least as extreme as yours, <em>assuming the null hypothesis is true</em>. It starts by pretending pure guessing is real, then measures how rare your result looks in that world.</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="quiz" data-gate="1">
+<h2>Estimate the Two-Sided P-Value</h2>
+
+<p>Suppose a different symmetric 50/50 tasting test has an upper tail of <strong>2.8%</strong> under pure guessing. Slide to the <strong>two-sided p-value</strong> (as a percentage) that counts both the upper tail and its mirror lower tail.</p>
+<section class="exercise" data-exercise-id="What-a-P-Value-Is-and-Is-Not-step6" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-slider" data-min="0" data-max="10" data-step="0.1" data-answer="5.6" data-tol="0.3" data-unit="%"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Two-sided p-value in percent:</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">3.0%</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The mirror lower tail is just as likely as the 2.8% upper tail.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Multiply <code>2.8</code> by <code>2</code>.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0" max="10" step="0.1" value="3.0"><div class="lesson-slider-ticks"><span>0%</span><span>10%</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Right. Doubling the 2.8% upper tail for a symmetric 50/50 test adds the matching 2.8% lower tail, giving 5.6% (0.028 x 2 = 0.056).</div><div class="lesson-qfb lesson-qfb-no">Because a 50/50 test is symmetric, both tails hold the same probability. Double 2.8% and try again.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="widget">
+<h2>Watch Pure Luck Play Out Live</h2>
+
+<p>Exact math says <code>10 or more</code> picks out of 12 happens about <code>1.9%</code> of the time by luck. Click <strong>Run 100</strong> or <strong>Run 1,000</strong> below to simulate groups of 12 guessing customers (50/50 each time) and watch how rarely the amber tail bars fill up:</p>
+<div class="lesson-widget" data-widget-type="luck-simulator" data-widget-config='{"trials":12,"p":0.5,"observed":10,"unit":"picks for the new loaf","seed":42}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Notice what the amber bars highlight: only <code>10, 11, or 12</code> picks, which matches the <strong>one-sided</strong> tail (<code>0.0193</code>, about 1.9%). A two-sided p-value counts the matching <code>0, 1, or 2</code> bars on the far left too, bringing the total close to 3.9%.</p>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>Compute a Tail Faster with pbinom()</h2>
+
+<p>That simulation shows pure luck in action. Back in exact math, adding <code>dbinom()</code> values by hand works nicely for small counts, and base R gives you two faster shortcuts: <code>pbinom()</code> for one tail and <code>binom.test()</code> for a full exact test.</p>
+
+<p>Start with <code>pbinom(q, size, prob)</code>. By default it returns the chance of getting <code>q</code> or fewer picks (where <code>q</code> is your cutoff count). Passing <code>lower.tail = FALSE</code> switches it to <strong>strictly more than</strong> <code>q</code> picks, so to include 10, 11, and 12 you pass <strong>9</strong>, not <code>10</code>:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Upper tail (10 or more picks) uses q = 9 because lower.tail = FALSE means strictly greater than 9</span></span>
+<span class="cl">p_one_sided <span class="o">&lt;-</span> <span class="nf">pbinom</span>(<span class="m">9</span>, size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.5</span>, lower.tail <span class="o">=</span> <span class="kc">FALSE</span>)</span>
+<span class="cl"><span class="nf">round</span>(p_one_sided, <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt; [1] 0.0193</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p><code>p_one_sided</code> lands right on <code>0.0193</code>, matching the exact <code>dbinom(10:12, ...)</code> sum in a single call.</p>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="concept">
+<h2>Run a Full Exact Test with binom.test()</h2>
+
+<p>When you want the two-sided p-value and a 95% confidence interval together, call <code>binom.test(successes, total, p = 0.5)</code>. Here the first two numbers are your observed count (<code>10</code>) and total tasters (<code>12</code>), and <code>p = 0.5</code> sets the null coin-flip probability (not the p-value):</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Exact two-sided binomial test against pure guessing (p = 0.5)</span></span>
+<span class="cl">sourdough_test <span class="o">&lt;-</span> <span class="nf">binom.test</span>(<span class="m">10</span>, <span class="m">12</span>, p <span class="o">=</span> <span class="m">0.5</span>)</span>
+<span class="cl">sourdough_test</span>
+<span class="cl"><span class="c1">#&gt; </span></span>
+<span class="cl"><span class="c1">#&gt; 	Exact binomial test</span></span>
+<span class="cl"><span class="c1">#&gt; </span></span>
+<span class="cl"><span class="c1">#&gt; data:  10 and 12</span></span>
+<span class="cl"><span class="c1">#&gt; number of successes = 10, number of trials = 12, p-value = 0.03857</span></span>
+<span class="cl"><span class="c1">#&gt; alternative hypothesis: true probability of success is not equal to 0.5</span></span>
+<span class="cl"><span class="c1">#&gt; 95 percent confidence interval:</span></span>
+<span class="cl"><span class="c1">#&gt;  0.5158623 0.9791375</span></span>
+<span class="cl"><span class="c1">#&gt; sample estimates:</span></span>
+<span class="cl"><span class="c1">#&gt; probability of success </span></span>
+<span class="cl"><span class="c1">#&gt;              0.8333333</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>By default, <code>binom.test()</code> runs a <strong>two-sided</strong> test (printed as <code>true probability of success is not equal to 0.5</code>) and returns <code>p-value = 0.03857</code>, matching <code>0.0386</code> (<code>158</code> of <code>4,096</code> sequences). It also prints the 95% confidence interval (<code>0.516</code> to <code>0.979</code>), showing the true preference could be barely above 50% or almost unanimous.</p>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="tryit" data-gate="1">
+<h2>Try It: Check a Cinnamon Roll Tasting</h2>
+
+<p>The next weekend, your bakery runs the same blind side-by-side test on a new cinnamon roll. Out of <strong>15</strong> independent customers, <strong>11</strong> pick the new roll.</p>
+
+<p>Replace the <code>____</code> blanks to run an exact two-sided <code>binom.test()</code> against pure guessing (<code>p = 0.5</code>). On the last line, <code>$p.value</code> pulls out just the p-value.</p>
+<section class="exercise" data-exercise-id="What-a-P-Value-Is-and-Is-Not-step10" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )[\s\S]*?(?:^|\n)[ \t]*(?:[A-Za-z.][\w.]*[ \t]*(?:&lt;-|=)[ \t]*)?binom\.test[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?11(?![0-9])[ \t]*,[ \t]*(?:n[ \t]*=[ \t]*)?15(?![0-9])[ \t]*,[ \t]*(?:p[ \t]*=[ \t]*)?0?\.50*(?![0-9.])(?:[ \t]*,[ \t]*alternative[ \t]*=[ \t]*[&quot;&#x27;]two\.sided[&quot;&#x27;])?[ \t]*[)]"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Put the number of customers who picked the new roll (<code>11</code>) first and the total (<code>15</code>) second.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Pure guessing sets <code>p = 0.5</code>, and <code>binom.test()</code> is two-sided by default.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute the exact two-sided p-value for 11 picks out of 15
+roll_test &lt;- binom.test(____, ____, p = ____)
+roll_test$p.value</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work. The exact two-sided p-value for 11 out of 15 is 0.1185 (nearly 12%), so pure guessing is still a plausible explanation.</span><span class="lesson-tryit-fb lesson-tryit-no">Call binom.test(11, 15, p = 0.5) with successes first (11), total tasters second (15), and null probability p = 0.5.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute the exact two-sided p-value for 11 picks out of 15
+roll_test &lt;- binom.test(11, 15, p = 0.5)
+roll_test$p.value</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>Simulate One Tail with rbinom() and a Loop</h2>
+
+<p>Exact formulas are not always handy, so statisticians also estimate p-values by simulating thousands of pretend null worlds in R. The function <code>rbinom(1, size = 12, prob = 0.5)</code> draws <strong>one</strong> random count of picks from 12 guessing customers.</p>
+
+<p>Start by creating a vector of 10,000 zeros with <code>numeric(10000)</code> to store each simulated night, then loop 10,000 times and check how often pure guessing hits 10 or more picks:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Simulate 10,000 blind tastings of 12 guessing customers (one-sided tail)</span></span>
 <span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
-<span class="cl">sim_hits <span class="o">&lt;-</span> <span class="nf">rbinom</span>(<span class="m">10000</span>, size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.5</span>)</span>
-<span class="cl"><span class="nf">sum</span>(sim_hits <span class="o">&gt;=</span> <span class="m">10</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 191</span></span>
-<span class="cl"><span class="nf">mean</span>(sim_hits <span class="o">&gt;=</span> <span class="m">10</span>)</span>
+<span class="cl">sim_picks <span class="o">&lt;-</span> <span class="nf">numeric</span>(<span class="m">10000</span>)</span>
+<span class="cl"><span class="kr">for</span> (i <span class="kr">in</span> <span class="m">1</span><span class="o">:</span><span class="m">10000</span>) {</span>
+<span class="cl">  sim_picks[i] <span class="o">&lt;-</span> <span class="nf">rbinom</span>(<span class="m">1</span>, size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.5</span>)</span>
+<span class="cl">}</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">mean</span>(sim_picks <span class="o">&gt;=</span> <span class="m">10</span>), <span class="m">4</span>)</span>
 <span class="cl"><span class="c1">#&gt; [1] 0.0191</span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
@@ -863,177 +1022,27 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>In R, <code>TRUE</code> counts as <code>1</code> and <code>FALSE</code> as <code>0</code>, so <code>sum()</code> counts the <code>191</code> panels scoring 10 or more and <code>mean()</code> averages those <code>1</code>s and <code>0</code>s into <code>0.0191</code>, right next to the exact 1.9%.</p>
-</section>
-
-<section class="lesson-step" data-step="5" data-step-type="quiz" data-gate="1">
-<h2>Predict a Stricter Score</h2>
-
-<p>Suppose 11 out of 12 cooks had picked the estate oil instead of 10. Before running the code, predict how the simulated tail share changes.</p>
-<section class="exercise" data-exercise-id="What-a-P-Value-Is-and-Is-Not-step5" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-predict" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> A p-value counts how often pure guessing hits at least that score. Is guessing 11+ out of 12 rarer or more common than guessing 10+?</div></div></div><pre class="lesson-predict-code"><code>mean(rbinom(10000, size = 12, prob = 0.5) &gt;= 11)</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">It jumps higher than 0.019 because 11 is harder to reach</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">It stays near 0.019 because the panel still has 12 cooks</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">It drops sharply below 0.019 (near 0.003)</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. Requiring 11 or 12 right picks leaves a much smaller slice of the guessing tail: the exact chance is 13 / 4,096 = 0.0032 (about 0.3%).</div><div class="lesson-qfb lesson-qfb-no">Moving the cutoff from 10 to 11 drops the tall 10 bar out of the tail, leaving only 11 and 12 right picks.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>Exact One-Sided P-Value With pbinom()</h2>
-
-<p>Simulation builds intuition, and <code>pbinom()</code> gives the exact binomial tail in one call. Setting <code>lower.tail = FALSE</code> adds up the chance strictly above your first input (<code>q</code>, the cutoff): "10 or more" passes <code>9</code>, because passing <code>10</code> counts only <code>11</code> and <code>12</code>.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Exact one-sided p-value for 10 or more right picks out of 12</span></span>
-<span class="cl">one_sided <span class="o">&lt;-</span> <span class="nf">pbinom</span>(<span class="m">9</span>, size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.5</span>, lower.tail <span class="o">=</span> <span class="kc">FALSE</span>)</span>
-<span class="cl">one_sided</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.01928711</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>That output (<code>one_sided</code>) rounds to <code>0.0193</code>, matching the exact <code>1.93%</code> upper tail. By default, <code>lower.tail = TRUE</code> gives the lower tail (<code>q</code> or fewer), so <code>1 - pbinom(9, size = 12, prob = 0.5)</code> produces the same upper tail.</p>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="tryit" data-gate="1">
-<h2>Try It: Check a Second Kitchen Batch</h2>
-
-<p>A sister restaurant repeats the blind two-cup test with <strong>16 cooks</strong>, and <strong>13</strong> pick the estate oil right. Use <code>pbinom()</code> to compute the exact <strong>one-sided</strong> p-value (the chance that pure 50% guessing gets 13 or more right picks).</p>
-<section class="exercise" data-exercise-id="What-a-P-Value-Is-and-Is-Not-step7" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?:[ \t]*(?:(?:n_cooks[ \t]*(?:&lt;-|=)[ \t]*16|right_picks[ \t]*(?:&lt;-|=)[ \t]*13)[ \t]*)?(?:#[^\r\n]*)?\r?\n)*(?:[ \t]*(?:(?:pbinom\s*[(]\s*(?:q\s*=\s*)?(?:12|(?:right_picks|13)[ \t]*-[ \t]*1)\s*,\s*(?:size\s*=\s*)?(?:16|n_cooks)\s*,\s*(?:(?:prob|p)\s*=\s*)?(?:0?\.50*|1[ \t]*/[ \t]*2)\s*,\s*(?:lower\.tail\s*=\s*)?(?:FALSE|F)\s*[)]|1[ \t]*-[ \t]*pbinom\s*[(]\s*(?:q\s*=\s*)?(?:12|(?:right_picks|13)[ \t]*-[ \t]*1)\s*,\s*(?:size\s*=\s*)?(?:16|n_cooks)\s*,\s*(?:(?:prob|p)\s*=\s*)?(?:0?\.50*|1[ \t]*/[ \t]*2)(?:\s*,\s*(?:lower\.tail\s*=\s*)?(?:TRUE|T))?\s*[)])|round\s*[(]\s*(?:pbinom\s*[(]\s*(?:q\s*=\s*)?(?:12|(?:right_picks|13)[ \t]*-[ \t]*1)\s*,\s*(?:size\s*=\s*)?(?:16|n_cooks)\s*,\s*(?:(?:prob|p)\s*=\s*)?(?:0?\.50*|1[ \t]*/[ \t]*2)\s*,\s*(?:lower\.tail\s*=\s*)?(?:FALSE|F)\s*[)]|1[ \t]*-[ \t]*pbinom\s*[(]\s*(?:q\s*=\s*)?(?:12|(?:right_picks|13)[ \t]*-[ \t]*1)\s*,\s*(?:size\s*=\s*)?(?:16|n_cooks)\s*,\s*(?:(?:prob|p)\s*=\s*)?(?:0?\.50*|1[ \t]*/[ \t]*2)(?:\s*,\s*(?:lower\.tail\s*=\s*)?(?:TRUE|T))?\s*[)])\s*,\s*(?:digits\s*=\s*)?(?:[2-9]|[1-9][0-9]+)\s*[)]|print\s*[(]\s*(?:(?:pbinom\s*[(]\s*(?:q\s*=\s*)?(?:12|(?:right_picks|13)[ \t]*-[ \t]*1)\s*,\s*(?:size\s*=\s*)?(?:16|n_cooks)\s*,\s*(?:(?:prob|p)\s*=\s*)?(?:0?\.50*|1[ \t]*/[ \t]*2)\s*,\s*(?:lower\.tail\s*=\s*)?(?:FALSE|F)\s*[)]|1[ \t]*-[ \t]*pbinom\s*[(]\s*(?:q\s*=\s*)?(?:12|(?:right_picks|13)[ \t]*-[ \t]*1)\s*,\s*(?:size\s*=\s*)?(?:16|n_cooks)\s*,\s*(?:(?:prob|p)\s*=\s*)?(?:0?\.50*|1[ \t]*/[ \t]*2)(?:\s*,\s*(?:lower\.tail\s*=\s*)?(?:TRUE|T))?\s*[)])|round\s*[(]\s*(?:pbinom\s*[(]\s*(?:q\s*=\s*)?(?:12|(?:right_picks|13)[ \t]*-[ \t]*1)\s*,\s*(?:size\s*=\s*)?(?:16|n_cooks)\s*,\s*(?:(?:prob|p)\s*=\s*)?(?:0?\.50*|1[ \t]*/[ \t]*2)\s*,\s*(?:lower\.tail\s*=\s*)?(?:FALSE|F)\s*[)]|1[ \t]*-[ \t]*pbinom\s*[(]\s*(?:q\s*=\s*)?(?:12|(?:right_picks|13)[ \t]*-[ \t]*1)\s*,\s*(?:size\s*=\s*)?(?:16|n_cooks)\s*,\s*(?:(?:prob|p)\s*=\s*)?(?:0?\.50*|1[ \t]*/[ \t]*2)(?:\s*,\s*(?:lower\.tail\s*=\s*)?(?:TRUE|T))?\s*[)])\s*,\s*(?:digits\s*=\s*)?(?:[2-9]|[1-9][0-9]+)\s*[)])\s*[)])[ \t]*(?:#[^\r\n]*)?|[ \t]*([A-Za-z._][A-Za-z0-9._]*)[ \t]*(?:&lt;-|=)[ \t]*(?:(?:pbinom\s*[(]\s*(?:q\s*=\s*)?(?:12|(?:right_picks|13)[ \t]*-[ \t]*1)\s*,\s*(?:size\s*=\s*)?(?:16|n_cooks)\s*,\s*(?:(?:prob|p)\s*=\s*)?(?:0?\.50*|1[ \t]*/[ \t]*2)\s*,\s*(?:lower\.tail\s*=\s*)?(?:FALSE|F)\s*[)]|1[ \t]*-[ \t]*pbinom\s*[(]\s*(?:q\s*=\s*)?(?:12|(?:right_picks|13)[ \t]*-[ \t]*1)\s*,\s*(?:size\s*=\s*)?(?:16|n_cooks)\s*,\s*(?:(?:prob|p)\s*=\s*)?(?:0?\.50*|1[ \t]*/[ \t]*2)(?:\s*,\s*(?:lower\.tail\s*=\s*)?(?:TRUE|T))?\s*[)])|round\s*[(]\s*(?:pbinom\s*[(]\s*(?:q\s*=\s*)?(?:12|(?:right_picks|13)[ \t]*-[ \t]*1)\s*,\s*(?:size\s*=\s*)?(?:16|n_cooks)\s*,\s*(?:(?:prob|p)\s*=\s*)?(?:0?\.50*|1[ \t]*/[ \t]*2)\s*,\s*(?:lower\.tail\s*=\s*)?(?:FALSE|F)\s*[)]|1[ \t]*-[ \t]*pbinom\s*[(]\s*(?:q\s*=\s*)?(?:12|(?:right_picks|13)[ \t]*-[ \t]*1)\s*,\s*(?:size\s*=\s*)?(?:16|n_cooks)\s*,\s*(?:(?:prob|p)\s*=\s*)?(?:0?\.50*|1[ \t]*/[ \t]*2)(?:\s*,\s*(?:lower\.tail\s*=\s*)?(?:TRUE|T))?\s*[)])\s*,\s*(?:digits\s*=\s*)?(?:[2-9]|[1-9][0-9]+)\s*[)])[ \t]*(?:#[^\r\n]*)?(?:\r?\n(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*[ \t]*(?:\1|round\s*[(]\s*\1\s*,\s*(?:digits\s*=\s*)?(?:[2-9]|[1-9][0-9]+)\s*[)]|print\s*[(]\s*(?:\1|round\s*[(]\s*\1\s*,\s*(?:digits\s*=\s*)?(?:[2-9]|[1-9][0-9]+)\s*[)])\s*[)])[ \t]*(?:#[^\r\n]*)?)?)(?:\r?\n[ \t]*(?:#[^\r\n]*)?)*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> With <code>lower.tail = FALSE</code>, <code>pbinom(q, size, prob, lower.tail = FALSE)</code> returns the probability of strictly more than <code>q</code> right picks.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Try <code>pbinom(right_picks - 1, size = n_cooks, prob = 0.5, lower.tail = FALSE)</code> (or subtract the lower tail from <code>1</code>).</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute the exact one-sided p-value for 13 or more out of 16
-n_cooks &lt;- 16
-right_picks &lt;- 13
-</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Spot on. Passing 12 with lower.tail = FALSE gives 0.0106 (about 1.1%), the exact chance of 13 to 16 right picks by guessing alone.</span><span class="lesson-tryit-fb lesson-tryit-no">Use pbinom() for the upper tail starting at 13 right picks. Remember that lower.tail = FALSE counts strictly above your first argument, so pass 12 (or right_picks - 1), size = 16, prob = 0.5, and leave out any 2 * multiplier or console output.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Exact one-sided p-value for 13 or more right picks out of 16
-n_cooks &lt;- 16
-right_picks &lt;- 13
-pbinom(right_picks - 1, size = n_cooks, prob = 0.5, lower.tail = FALSE)
-#&gt; [1] 0.01063538</code></pre></details></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="8" data-step-type="concept">
-<h2>Two-Sided P-Values With binom.test()</h2>
-
-<p>Back on our 12-cook panel (10 right), 50/50 guessing is symmetric, so doubling the one-sided <code>pbinom()</code> tail matches a two-sided <code>binom.test()</code> call.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare doubled one-sided pbinom() against two-sided binom.test()</span></span>
-<span class="cl">one_sided <span class="o">&lt;-</span> <span class="nf">pbinom</span>(<span class="m">9</span>, size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.5</span>, lower.tail <span class="o">=</span> <span class="kc">FALSE</span>)</span>
-<span class="cl"><span class="m">2</span> <span class="o">*</span> one_sided</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.03857422</span></span>
-<span class="cl"><span class="nf">binom.test</span>(<span class="m">10</span>, <span class="m">12</span>, p <span class="o">=</span> <span class="m">0.5</span>)<span class="o">$</span>p.value</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.03857422</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p><code>binom.test(10, 12, p = 0.5)</code> names the guessing chance <code>p</code> (instead of <code>prob</code>), takes the observed <code>10</code> out of <code>12</code>, and returns a bundle of named results. <code>$p.value</code> pulls the two-sided <code>0.0386</code>, matching <code>2 * one_sided</code> across <code>10 to 12</code> and <code>0 to 2</code>.</p>
-
-<p>Report a two-sided p-value by default whenever a surprise in either direction would matter (for example, if cooks consistently hated the estate oil and picked the pantry cup instead).</p>
-</section>
-
-<section class="lesson-step" data-step="9" data-step-type="concept">
-<h2>Trap 1: Flipping the Question Backward</h2>
-
-<p>Now that you can compute a p-value, here is where smart people trip up. A second-grader is almost certainly under age 10, yet someone under age 10 is usually <em>not</em> a second-grader. Flipping "given A, how likely is B?" into "given B, how likely is A?" changes the answer completely.</p>
-
-<p>A p-value answers <strong>P(data | null)</strong> (read <code>|</code> as "given"): <em>assuming the oils are identical</em>, how likely is 10 or more right out of 12 in a one-sided test? It does <strong>not</strong> answer <strong>P(null | data)</strong>: <em>after seeing 10 right out of 12</em>, how likely is it that the oils are identical?</p>
-</section>
-
-<section class="lesson-step" data-step="10" data-step-type="concept">
-<h2>Why the Flip Matters in 1,000 Kits</h2>
-
-<p>To keep the count simple, picture 1,000 blind 12-cook test kits where most supplier pitches are look-alikes, judged with the one-sided "10 or more right" rule:</p>
-
-<ul>
-
-<li><strong>900 identical-oil pairs:</strong> pure guessing scores 10 or higher about 1.9% of the time (about 17 of those 900 kits).</li>
-
-<li><strong>100 truly different pairs:</strong> suppose each cook picks the right cup 90% of the time (from <code>pbinom(9, size = 12, prob = 0.9, lower.tail = FALSE)</code>, about 88.9%, so roughly 89 of those 100 kits score 10 or higher).</li>
-
-</ul>
-
-<img src="www/lesson-diagrams/What-a-P-Value-Is-and-Is-Not/flipped-question-kits.svg" alt="Natural-frequency flow for 1,000 blind test kits: 900 identical-oil pairs produce about 17 false alarms at 10 or more right, and 100 genuinely different-oil pairs (illustrative assumption: cooks pick right 90 percent of tries) produce about 89 real detections at 10 or more right, so 17 of 106 winning kits (16 percent) are still identical oil." class="lesson-diagram">
-
-<p>Of the 106 kits that score 10 or higher (<code>17 + 89</code>), roughly 17 (16%) are still identical oil. That is over eight times larger than the 1.9% one-sided p-value for 10 out of 12, because the p-value never knew how many identical look-alikes entered the room.</p>
-</section>
-
-<section class="lesson-step" data-step="11" data-step-type="quiz" data-gate="1">
-<h2>Spot the Reversed Claim</h2>
-
-<p>Your kitchen manager reads the one-sided result (<code>p-value = 0.019</code> for 10 out of 12) and drafts four lines for a supplier memo. Which single sentence is actually correct?</p>
-<section class="exercise" data-exercise-id="What-a-P-Value-Is-and-Is-Not-step11" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Ask which sentence begins by <em>assuming</em> the null hypothesis is true, rather than judging how likely the null is afterward.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">There is only a 1.9% chance that the two oils taste identical.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">If both oils tasted identical, 10 or more right picks out of 12 would happen about 1.9% of the time.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">There is a 98.1% chance that the estate oil genuinely tastes different.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Exactly 1.9% of the 12 cooks were guessing blindly.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Exactly right. A p-value always starts by assuming the null is true (identical oils) and asks how surprising the observed score or higher would be under guessing alone.</div><div class="lesson-qfb lesson-qfb-no">Watch the direction of the assumption. A p-value cannot give the probability that the oils are identical or different, nor the fraction of individual cooks who guessed.</div></div>
-</section>
+<p>Comparisons like <code>sim_picks &gt;= 10</code> return <code>TRUE</code> or <code>FALSE</code> for each night. R treats <code>TRUE</code> as <code>1</code> and <code>FALSE</code> as <code>0</code>, so <code>mean()</code> directly returns the share of nights meeting the condition. Here <code>0.0191</code> lands right beside the exact one-sided p-value (<code>0.0193</code>).</p>
 </section>
 
 <section class="lesson-step" data-step="12" data-step-type="concept">
-<h2>Trap 2: Tiny P-Values From Tiny Gaps</h2>
+<h2>Count Both Tails in the Same Simulation</h2>
 
-<p>A huge sample size can make a trivial difference look dramatic. Imagine a regional food fair tests two oils on <strong>10,000 tasters</strong>, and <strong>5,150</strong> pick the pricier bottle (<code>51.5%</code>, just 1.5 percentage points above 50%).</p>
+<p>To estimate the <strong>two-sided</strong> p-value from those same 10,000 simulated nights, measure how far each count lands from the expected average of 6.</p>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Large-sample proportion test for 5,150 right out of 10,000</span></span>
-<span class="cl">fair_test <span class="o">&lt;-</span> <span class="nf">prop.test</span>(<span class="m">5150</span>, <span class="m">10000</span>, p <span class="o">=</span> <span class="m">0.5</span>)</span>
-<span class="cl">fair_test<span class="o">$</span>p.value</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.002789774</span></span>
-<span class="cl"><span class="nf">round</span>(fair_test<span class="o">$</span>conf.int, <span class="m">3</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.505 0.525</span></span>
-<span class="cl"><span class="c1">#&gt; attr(,&quot;conf.level&quot;)</span></span>
-<span class="cl"><span class="c1">#&gt; [1] 0.95</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Here <code>prop.test()</code> runs a fast large-sample proportion test and stores a bundle of results in <code>fair_test</code>; <code>$p.value</code> pulls the tiny two-sided <code>p-value = 0.0028</code> (<code>0.003</code> rounded).</p>
-
-<p>Meanwhile, <code>round(fair_test$conf.int, 3)</code> rounds the 95% confidence interval (<code>conf.level</code> <code>0.95</code>) to three decimals: <code>0.505</code> to <code>0.525</code> (<code>50.5%</code> to <code>52.5%</code>).</p>
-
-<p>A crowd picking the pricier bottle <code>50.5%</code> to <code>52.5%</code> of the time barely differs from a coin flip. A tiny p-value shows the data clash with pure <code>50/50</code>, never that the gap is worth paying nearly triple ($38 vs. $14) for.</p>
-</section>
-
-<section class="lesson-step" data-step="13" data-step-type="concept">
-<h2>Why Huge Samples Shrink the Guessing Wobble</h2>
-
-<p>Why did a tiny <code>1.5</code>-point gap (<code>51.5%</code> vs. <code>50%</code>) look so extreme across <code>10,000</code> tasters? Below, we simulate <code>10,000</code> pure <code>50/50</code> fairs (the first input to <code>rbinom()</code>) and divide each count by tasters per fair (<code>size</code>, or <code>n</code>) to get shares.</p>
-
-<p>Then <code>sd()</code> measures the standard deviation (typical spread) of those simulated shares. Here, that spread is the <strong>standard error</strong>:</p>
+<p>First, <code>sim_picks - 6</code> subtracts 6 from all 10,000 nights at once. Then <code>abs(sim_picks - 6) &gt;= 4</code> drops the plus or minus sign, since our observed 10 picks sits 4 steps above 6, flagging both <code>0, 1, 2</code> and <code>10, 11, 12</code>:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Typical 50/50 guessing wobble (standard error) at n = 100 vs. n = 10,000</span></span>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Repeat the same 10,000 simulated nights and check both tails at once</span></span>
 <span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
-<span class="cl">se_100   <span class="o">&lt;-</span> <span class="nf">sd</span>(<span class="nf">rbinom</span>(<span class="m">10000</span>, size <span class="o">=</span> <span class="m">100</span>,   prob <span class="o">=</span> <span class="m">0.5</span>) <span class="o">/</span> <span class="m">100</span>)</span>
-<span class="cl">se_10000 <span class="o">&lt;-</span> <span class="nf">sd</span>(<span class="nf">rbinom</span>(<span class="m">10000</span>, size <span class="o">=</span> <span class="m">10000</span>, prob <span class="o">=</span> <span class="m">0.5</span>) <span class="o">/</span> <span class="m">10000</span>)</span>
-<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(se_100, se_10000), <span class="m">3</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.049 0.005</span></span></div>
+<span class="cl">sim_picks <span class="o">&lt;-</span> <span class="nf">numeric</span>(<span class="m">10000</span>)</span>
+<span class="cl"><span class="kr">for</span> (i <span class="kr">in</span> <span class="m">1</span><span class="o">:</span><span class="m">10000</span>) {</span>
+<span class="cl">  sim_picks[i] <span class="o">&lt;-</span> <span class="nf">rbinom</span>(<span class="m">1</span>, size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.5</span>)</span>
+<span class="cl">}</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">mean</span>(<span class="nf">abs</span>(sim_picks <span class="o">-</span> <span class="m">6</span>) <span class="o">&gt;=</span> <span class="m">4</span>), <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt; [1] 0.0388</span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -1043,133 +1052,273 @@ pbinom(right_picks - 1, size = n_cooks, prob = 0.5, lower.tail = FALSE)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>With <code>100</code> tasters, pure guessing wobbles by about <code>5</code> percentage points (<code>0.049</code>), so <code>51.5%</code> blends right in. With <code>10,000</code> tasters, random flips cancel out more closely, shrinking the wobble tenfold to <code>0.5</code> percentage points (<code>0.005</code>), placing <code>51.5%</code> three standard errors (<code>1.5 / 0.5 = 3</code>) above <code>50%</code>.</p>
+<p>With 10,000 simulated nights, <code>0.0388</code> lands right beside the exact two-sided p-value (<code>0.0386</code>). Simulation and exact math answer the exact same question.</p>
 </section>
 
-<section class="lesson-step" data-step="14" data-step-type="widget">
-<h2>Slide the Cutoff on the Null Curve</h2>
+<section class="lesson-step" data-step="13" data-step-type="quiz" data-gate="1">
+<h2>Put the Simulation P-Value Recipe in Order</h2>
 
-<p>At <code>10,000</code> tasters, thousands of tiny guessing bars blend into a smooth bell curve measured in standard errors away from <code>50%</code> (a <strong>z-score</strong>, with <code>z = 0</code> at <code>50%</code>). Many teams flag any p-value below <code>0.05</code> (5%) as a reason to reject the null.</p>
+<p>Arrange the four actions from first to last to estimate a two-sided p-value for your 12-customer tasting by simulation.</p>
+<section class="exercise" data-exercise-id="What-a-P-Value-Is-and-Is-Not-step13" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Drag or use arrows to order the steps from first to last:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Before simulating a single number, you have to choose the probability rule <code>prob = 0.5</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Dividing by 10,000 (using <code>mean()</code>) turns the raw count into a probability at the end.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Assume pure guessing (each customer picks the new loaf with chance 0.5).</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Simulate 10,000 tasting nights of 12 independent guesses.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Count how many simulated nights land 4 or more picks away from 6 (2 or fewer, or 10 or more).</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Divide that count by 10,000 to estimate the two-sided p-value.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Clean order. You always fix the null assumption first, generate many null datasets, count outcomes at least as extreme, and divide by the total runs.</div><div class="lesson-qfb lesson-qfb-no">Think about the order of your loop in R: start with the null assumption, simulate rounds, count extreme nights, then convert that count to a share.</div></div>
+</section>
+</section>
 
-<p>The slider starts at our food-fair <code>z = 3.00</code> (two-sided <code>p-value = 0.003</code>, matching <code>0.0028</code> rounded):</p>
-<div class="lesson-widget" data-widget-type="null-distribution" data-widget-config='{"tails":2,"max":4,"start":3.0,"label":"observed z"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Drag the slider to <code>2.00</code> (<code>p-value = 0.046</code>), then one notch left to <code>1.95</code> (<code>p-value = 0.051</code>). Below <code>0.05</code> the readout switches to "reject H0" (reject the null); at <code>0.05</code> or above it reads "fail to reject H0."</p>
+<section class="lesson-step" data-step="14" data-step-type="concept">
+<h2>Trap 1: Flipping the Question</h2>
 
-<p>The label flips, yet the orange tail barely budged: <code>0.05</code> is a human convention on a smooth curve, not a cliff separating real effects from zero.</p>
+<p>Now that you can compute a p-value, watch out for the <strong>three classic misreadings</strong>. The first happens the moment someone looks at our 10-out-of-12 tasting (<code>p = 0.039</code>) and says: <em>"There is only a 3.9% chance the two recipes taste the same."</em></p>
+
+<p>To see why that reading fails, start with the conventional <code>p &lt; 0.05</code> flagging cutoff. Because the <code>p &lt; 0.05</code> cutoff flags the most extreme 5% of pure-luck outcomes, equal recipes still cross <code>p &lt; 0.05</code> about <strong>5%</strong> of the time by pure chance, creating a <strong>false alarm</strong> that labels an equal recipe "statistically significant" (unlikely under luck alone).</p>
+
+<p>Next, watch what happens when a bakery applies that <code>p &lt; 0.05</code> rule across an entire year of recipe tests.</p>
 </section>
 
 <section class="lesson-step" data-step="15" data-step-type="concept">
-<h2>Trap 3: Large P-Values Do Not Prove Zero</h2>
+<h2>One Year of 200 Bakery Recipe Tweaks</h2>
 
-<p>Now flip the sample size back down. Suppose your 12 cooks tasted a different bottle, and <strong>9 out of 12</strong> (<code>75%</code>) picked right.</p>
+<p>Picture a bakery testing <strong>200</strong> recipe tweaks over a year using the <code>p &lt; 0.05</code> cutoff under two illustrative assumptions:</p>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Small-sample p-values and 95% confidence interval for 9 out of 12</span></span>
-<span class="cl"><span class="nf">pbinom</span>(<span class="m">8</span>, size <span class="o">=</span> <span class="m">12</span>, prob <span class="o">=</span> <span class="m">0.5</span>, lower.tail <span class="o">=</span> <span class="kc">FALSE</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.07299805</span></span>
-<span class="cl">panel_test <span class="o">&lt;-</span> <span class="nf">binom.test</span>(<span class="m">9</span>, <span class="m">12</span>, p <span class="o">=</span> <span class="m">0.5</span>)</span>
-<span class="cl">panel_test<span class="o">$</span>p.value</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.1459961</span></span>
-<span class="cl"><span class="nf">round</span>(panel_test<span class="o">$</span>conf.int, <span class="m">3</span>)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.428 0.945</span></span>
-<span class="cl"><span class="c1">#&gt; attr(,&quot;conf.level&quot;)</span></span>
-<span class="cl"><span class="c1">#&gt; [1] 0.95</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+<ul>
 
-<p>Neither the one-sided (<code>0.073</code>) nor the two-sided (<code>0.146</code>) p-value falls below <code>0.05</code>. Does that prove the two oils taste the same? Look at the two trials side by side:</p>
+<li>Say <strong>180 tweaks</strong> truly taste the same as the house recipe (flagged <code>5%</code> of the time by pure luck).</li>
 
-<table class="table table-striped">
-<thead>
-<tr>
-<th>Trial</th>
-<th>Right picks</th>
-<th>Observed %</th>
-<th>Two-sided p-value</th>
-<th>95% interval</th>
-<th>What it actually says</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Food fair (<code>n = 10,000</code>)</td>
-<td>5,150</td>
-<td>51.5%</td>
-<td>0.003</td>
-<td>50.5% to 52.5%</td>
-<td>Pinpoints a tiny gap</td>
-</tr>
-<tr>
-<td>Kitchen panel (<code>n = 12</code>)</td>
-<td>9</td>
-<td>75.0%</td>
-<td>0.146</td>
-<td>42.8% to 94.5%</td>
-<td>Too few cooks to tell</td>
-</tr>
-</tbody>
-</table>
+<li>Say <strong>20 tweaks</strong> truly taste better, and the test has an <strong>80% detection rate</strong> (it flags 80% of truly better recipes).</li>
 
-<p>An interval from <code>42.8%</code> to <code>94.5%</code> fits pure guessing <em>and</em> fits a huge difference where nearly everyone tastes the oil. A large p-value simply means the data do not rule out the null; it is not evidence that the effect is zero.</p>
+</ul>
+
+<img src="www/lesson-diagrams/What-a-P-Value-Is-and-Is-Not/flipped-probability-ledger.svg" alt="Flow diagram showing 200 tested bakery recipe tweaks: 180 truly taste the same and 20 truly taste better. At a 5 percent false-alarm threshold, 9 of the 180 equal recipes are falsely flagged. At an 80 percent detection rate, 16 of the 20 better recipes are flagged. Out of 25 flagged recipes in total, 9 (36 percent) are false alarms, showing why P(flag given equal) differs sharply from P(equal given flag)." class="lesson-diagram">
+
+<p>The ledger puts concrete counts on both sides: <code>180</code> equal recipes yield <code>9</code> false flags (<code>180 x 0.05</code>), and <code>20</code> better recipes yield <code>16</code> real finds (<code>20 x 0.80</code>). Out of <code>25</code> flagged tweaks in total, <code>9 / 25 = 36%</code> are actually equal, far above <code>5%</code>.</p>
 </section>
 
-<section class="lesson-step" data-step="16" data-step-type="quiz" data-gate="1">
-<h2>Match Each Memo to Its Trap</h2>
+<section class="lesson-step" data-step="16" data-step-type="concept">
+<h2>Why P(data | null) Is Not P(null | data)</h2>
 
-<p>Pair each shaky takeaway from a blind taste test with the exact p-value trap behind it.</p>
-<section class="exercise" data-exercise-id="What-a-P-Value-Is-and-Is-Not-step16" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-match"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each claim on the left to the misreading on the right:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Match the claim about "chance both oils taste identical" to the reversed "given" question.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>Only a 1.9% chance both oils taste identical.</span></button>
-<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>p-value = 0.003, so switching oils transforms the dish.</span></button>
-<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>p-value = 0.146 proves both oils taste the same.</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Confuses P(data | null) with P(null | data)</span></button>
-<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Mistakes a small p-value for a big effect</span></button>
-<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Treats a p-value above 0.05 as proof of zero effect</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Clean sweep. Spotting those three habits protects you from overreacting to noisy claims and dismissing undersized tests.</div><div class="lesson-qfb lesson-qfb-no">Look at what each claim tries to conclude: the odds of the null itself, the real-world size of the gap, or proof of zero difference.</div></div>
-</section>
+<p>Why do <strong>5%</strong> and <strong>36%</strong> differ so sharply? The vertical bar <code>|</code> means <strong>"given"</strong>, and reading it backwards flips the whole question:</p>
+
+<ul>
+
+<li><code>P(data at least this extreme | null is true)</code> asks: <em>chance of data this extreme, given the two loaves taste equal.</em> That is what a p-value measures.</li>
+
+<li><code>P(null is true | data)</code> asks: <em>chance the two loaves taste equal, given our data.</em> A p-value cannot tell you this.</li>
+
+</ul>
+
+<p>In the bakery year, <strong>5%</strong> is <code>P(flagged | equal)</code>, while <strong>36%</strong> is <code>P(equal | flagged)</code>. So <code>p = 0.039</code> measures how surprising 10 picks out of 12 looks under pure guessing. Answering the flipped question also requires knowing how often tested ideas genuinely work beforehand (such as the 20 out of 200 starting split in the bakery year).</p>
 </section>
 
 <section class="lesson-step" data-step="17" data-step-type="quiz" data-gate="1">
-<h2>Check a Fresh Bakery Trial</h2>
+<h2>Fill In What a P-Value Actually Assumes</h2>
 
-<p>A bakery runs a blind salt-level tasting with <strong>4,000</strong> shoppers. Exactly <strong>2,080</strong> (<code>52%</code>) prefer the lower-salt loaf (<code>two-sided p-value = 0.012</code>, 95% confidence interval: <code>50.4% to 53.6%</code>). Select the <strong>two</strong> conclusions that hold up.</p>
+<p>Complete the plain-English definition so the assumption points the right way.</p>
 <section class="exercise" data-exercise-id="What-a-P-Value-Is-and-Is-Not-step17" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> A valid reading of a p-value starts with "If shoppers had no preference..." and leaves effect size to the observed percentage and confidence interval.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">If shoppers had no preference, seeing 52% or farther from 50% would happen about 1.2% of the time.</span></button>
-<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">There is a 98.8% chance that shoppers genuinely prefer the lower-salt loaf.</span></button>
-<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">The preference gap is small (roughly 0.4 to 3.6 percentage points above guessing), even though the p-value is tiny.</span></button>
-<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Because p-value = 0.012 is far below 0.05, shoppers strongly prefer the lower-salt loaf.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Well judged. You kept the assumption pointed in the right direction (given 50/50 guessing) and read the actual effect size from the interval instead of the p-value.</div><div class="lesson-qfb lesson-qfb-no">Exactly two statements are valid: one gives the true meaning of p-value = 0.012 under the 50/50 null, and the other reads the practical size from the 50.4% to 53.6% interval.</div></div>
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> What did the bakery assume when setting <code>prob = 0.5</code>?</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> The final blank names the baseline hypothesis you are testing against.</div></div></div><div class="lesson-fill-sent">A p-value assumes the recipes taste the <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="same">___</button> and measures how often chance produces data at least this <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="extreme">___</button>. It cannot tell you the probability that the <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="null">___</button> actually holds.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="same">same</button><button type="button" class="lesson-chip" data-chip="1" data-val="extreme">extreme</button><button type="button" class="lesson-chip" data-chip="2" data-val="null">null</button><button type="button" class="lesson-chip" data-chip="3" data-val="different">different</button><button type="button" class="lesson-chip" data-chip="4" data-val="small">small</button><button type="button" class="lesson-chip" data-chip="5" data-val="effect">effect</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on. The null assumption sits at the start of the calculation, so the p-value cannot turn around and measure the chance that the null itself is true.</div><div class="lesson-qfb lesson-qfb-no">Start with what the test pretends is true (recipes taste the same), then measure how extreme the data is. The p-value cannot score the probability of the null itself.</div></div>
 </section>
 </section>
 
 <section class="lesson-step" data-step="18" data-step-type="concept">
+<h2>Trap 2: Big Sample, Tiny Real Difference</h2>
+
+<p>The second misreading mistakes a tiny p-value for a big real-world win. Imagine a regional grocery bakery chain runs a blind tasting of a tiny flour-ratio tweak with <strong>10,000 shoppers</strong>. Out of 10,000, <strong>5,120</strong> pick the new loaf (<code>51.2%</code>) and <strong>4,880</strong> pick the old one (<code>48.8%</code>).</p>
+
+<p>For large samples, base R's <code>prop.test()</code> runs a fast test (an approximate proportion test that closely matches <code>binom.test()</code> on large samples) and reports a 95% confidence interval. In the printed output, you can ignore <code>X-squared</code> and <code>df</code> and read <code>p-value</code> and the 95% confidence interval:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare prop.test() and binom.test() on 5,120 picks out of 10,000 shoppers</span></span>
+<span class="cl">chain_test <span class="o">&lt;-</span> <span class="nf">prop.test</span>(<span class="m">5120</span>, <span class="m">10000</span>, p <span class="o">=</span> <span class="m">0.5</span>)</span>
+<span class="cl">chain_test</span>
+<span class="cl"><span class="c1">#&gt; </span></span>
+<span class="cl"><span class="c1">#&gt; 	1-sample proportions test with continuity correction</span></span>
+<span class="cl"><span class="c1">#&gt; </span></span>
+<span class="cl"><span class="c1">#&gt; data:  5120 out of 10000, null probability 0.5</span></span>
+<span class="cl"><span class="c1">#&gt; X-squared = 5.7121, df = 1, p-value = 0.01685</span></span>
+<span class="cl"><span class="c1">#&gt; alternative hypothesis: true p is not equal to 0.5</span></span>
+<span class="cl"><span class="c1">#&gt; 95 percent confidence interval:</span></span>
+<span class="cl"><span class="c1">#&gt;  0.5021503 0.5218405</span></span>
+<span class="cl"><span class="c1">#&gt; sample estimates:</span></span>
+<span class="cl"><span class="c1">#&gt;     p </span></span>
+<span class="cl"><span class="c1">#&gt; 0.512</span></span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">binom.test</span>(<span class="m">5120</span>, <span class="m">10000</span>, p <span class="o">=</span> <span class="m">0.5</span>)<span class="o">$</span>p.value, <span class="m">5</span>)</span>
+<span class="cl"><span class="c1">#&gt; [1] 0.01684</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Both tests give <code>p = 0.017</code>, comfortably below <code>0.05</code>. Yet the sample preference is <code>51.2%</code> (just 1.2 percentage points above 50%), and the 95% confidence interval spans only <code>50.2%</code> to <code>52.2%</code>. This is the gap between <strong>statistical significance</strong> (hard to blame on chance alone) and <strong>practical importance</strong> (worth retooling 40 ovens for).</p>
+</section>
+
+<section class="lesson-step" data-step="19" data-step-type="quiz" data-gate="1">
+<h2>Predict What Growing the Sample Does</h2>
+
+<p>Suppose the new loaf genuinely appeals to exactly <strong>52%</strong> of shoppers, and you compare a small tasting (<code>52</code> of <code>100</code>) with a massive survey (<code>5,200</code> of <code>10,000</code>). Both give the exact same <code>52%</code> share.</p>
+<section class="exercise" data-exercise-id="What-a-P-Value-Is-and-Is-Not-step19" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Think about how far 52% sits from 50% when you flip 100 coins versus 10,000 coins.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> A 2-point swing happens constantly in 100 flips (just 2 extra heads), but rarely in 10,000 flips (200 extra heads).</div></div></div><pre class="lesson-predict-code"><code>c(small = prop.test(52, 100, p = 0.5)$p.value,
+  large = prop.test(5200, 10000, p = 0.5)$p.value)</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Both p-values are identical because the preference is 52% in both groups.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The 100-person tasting gives the smaller p-value.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">The 10,000-person survey gives a much smaller p-value.</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Both p-values stay above 0.05 because 52% is close to 50%.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right call. With 52 out of 100, p = 0.764 (totally routine luck). With 5,200 out of 10,000, the exact same 52% rate drops to p = 0.00007 because more data shrinks random wiggle around 50%.</div><div class="lesson-qfb lesson-qfb-no">A bigger sample squeezes random guessing variation tightly around 50%, so the exact same 2-point gap looks much harder to produce by luck.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="20" data-step-type="concept">
+<h2>Trap 3: Treating p > 0.05 as Proof of Zero Effect</h2>
+
+<p>The third misreading swings to the opposite error: claiming a non-significant result proves no difference exists. Next weekend, your bakery tests a bold roasted-garlic sourdough, but only <strong>8 customers</strong> show up. <strong>6 out of 8</strong> pick the garlic loaf (<code>75%</code>).</p>
+
+<p>Run <code>binom.test()</code> and read both the p-value and the confidence interval right underneath it:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Exact two-sided test for 6 picks out of 8 tasters on the garlic sourdough</span></span>
+<span class="cl">garlic_test <span class="o">&lt;-</span> <span class="nf">binom.test</span>(<span class="m">6</span>, <span class="m">8</span>, p <span class="o">=</span> <span class="m">0.5</span>)</span>
+<span class="cl">garlic_test</span>
+<span class="cl"><span class="c1">#&gt; </span></span>
+<span class="cl"><span class="c1">#&gt; 	Exact binomial test</span></span>
+<span class="cl"><span class="c1">#&gt; </span></span>
+<span class="cl"><span class="c1">#&gt; data:  6 and 8</span></span>
+<span class="cl"><span class="c1">#&gt; number of successes = 6, number of trials = 8, p-value = 0.2891</span></span>
+<span class="cl"><span class="c1">#&gt; alternative hypothesis: true probability of success is not equal to 0.5</span></span>
+<span class="cl"><span class="c1">#&gt; 95 percent confidence interval:</span></span>
+<span class="cl"><span class="c1">#&gt;  0.3491442 0.9681460</span></span>
+<span class="cl"><span class="c1">#&gt; sample estimates:</span></span>
+<span class="cl"><span class="c1">#&gt; probability of success </span></span>
+<span class="cl"><span class="c1">#&gt;                   0.75</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Here <code>p = 0.289</code>, well above <code>0.05</code>. Does that prove the garlic loaf tastes identical to plain sourdough? Not at all! With only 8 voters, the 95% confidence interval stretches from <strong>35%</strong> (most prefer the regular loaf) all the way to <strong>97%</strong> (almost everyone loves it). Remember the core rule: <strong>absence of evidence is not evidence of absence</strong>.</p>
+</section>
+
+<section class="lesson-step" data-step="21" data-step-type="tryit" data-gate="1">
+<h2>Try It: Read Both P-Value and Interval</h2>
+
+<p>A partner pastry shop tests a honey-oat scone against its classic butter scone with <strong>20</strong> blind tasters, and <strong>14</strong> prefer the honey-oat scone (<code>70%</code>).</p>
+
+<p>Although <code>prop.test()</code> is built as a large-sample approximation, 20 tasters at <code>p = 0.5</code> is still large enough for a quick check. Fill in the <code>____</code> blanks to run <code>prop.test()</code> (with its default settings) against <code>p = 0.5</code>. Then <code>$p.value</code> pulls out just the p-value, and <code>$conf.int</code> pulls out the 95% confidence interval.</p>
+<section class="exercise" data-exercise-id="What-a-P-Value-Is-and-Is-Not-step21" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )[\s\S]*?(?:^|\n)[ \t]*(?:[A-Za-z.][\w.]*[ \t]*(?:&lt;-|=)[ \t]*)?prop\.test[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?14(?![0-9])[ \t]*,[ \t]*(?:n[ \t]*=[ \t]*)?20(?![0-9])[ \t]*,[ \t]*(?:p[ \t]*=[ \t]*)?0?\.50*(?![0-9.])(?:[ \t]*,[ \t]*(?:alternative[ \t]*=[ \t]*[&quot;&#x27;]two\.sided[&quot;&#x27;]|correct[ \t]*=[ \t]*(?:TRUE|T))){0,2}[ \t]*[)]"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Put <code>14</code> first, <code>20</code> second, and <code>0.5</code> after <code>p =</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Keep <code>prop.test()</code>'s default settings (pass only <code>14</code>, <code>20</code>, and <code>p = 0.5</code>).</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Run a proportion test for 14 picks out of 20 against p = 0.5
+honey_test &lt;- prop.test(____, ____, p = ____)
+honey_test$p.value
+honey_test$conf.int</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Well done. You get p = 0.1175 and a 95% interval from 0.457 to 0.872: 14 of 20 does not rule out 50/50 guessing, yet it also remains consistent with an 87% favorite.</span><span class="lesson-tryit-fb lesson-tryit-no">Call prop.test(14, 20, p = 0.5) with default settings (14 successes, 20 total tasters, null probability p = 0.5).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Run a proportion test for 14 picks out of 20 against p = 0.5
+honey_test &lt;- prop.test(14, 20, p = 0.5)
+honey_test$p.value
+honey_test$conf.int</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="22" data-step-type="concept">
+<h2>Side-by-Side Summary: Three Classic Traps</h2>
+
+<p>Whenever a report hands you a p-value, set it right beside the sample size and the 95% confidence interval before making a decision:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Tasting</th>
+<th>Picks and rate</th>
+<th>Tempting misreading</th>
+<th>Honest reading</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>36-hour sourdough</td>
+<td>10 of 12 (<code>83.3%</code>), <code>p = 0.039</code></td>
+<td>"Only a 3.9% chance both loaves taste equal."</td>
+<td>"If tasters only guessed, 10 or more (or 2 or fewer) picks would occur 3.9% of the time."</td>
+</tr>
+<tr>
+<td>Chain flour tweak</td>
+<td>5,120 of 10,000 (<code>51.2%</code>), <code>p = 0.017</code></td>
+<td>"Big proof we should retool every oven!"</td>
+<td>"Real edge likely exists, but 50.2% to 52.2% may be too tiny to matter."</td>
+</tr>
+<tr>
+<td>Garlic sourdough</td>
+<td>6 of 8 (<code>75.0%</code>), <code>p = 0.289</code></td>
+<td>"No difference; customers cannot tell."</td>
+<td>"Too small a test; the 95% interval spans 35% to 97%."</td>
+</tr>
+</tbody>
+</table>
+
+<p>Reading the <strong>direction</strong> of the probability, the <strong>size</strong> of the estimate, and the <strong>width</strong> of the interval keeps all three traps out of your decisions.</p>
+</section>
+
+<section class="lesson-step" data-step="23" data-step-type="quiz" data-gate="1">
+<h2>Match Each Result to Its Honest Reading</h2>
+
+<p>Pair each tasting output on the left with the conclusion it actually supports on the right.</p>
+<section class="exercise" data-exercise-id="What-a-P-Value-Is-and-Is-Not-step23" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each output to its honest plain-English conclusion:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Look for the result where 10,000 shoppers turned a tiny preference into a small p-value.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Remember which statistic tells you the plausible size of the preference rather than tail probability.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>p = 0.039 (10 of 12 picks)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>p = 0.017 (5,120 of 10,000)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>p = 0.289 (6 of 8 picks)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>95% confidence interval [0.502, 0.522]</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Under pure guessing, 10 or more (or 2 or fewer) picks happen about 3.9% of the time.</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Unlikely to be pure chance, yet too small a gap to blindly overhaul production.</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Sample is too small to tell a real favorite apart from lucky guessing.</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>Estimates the real size of the preference instead of giving a yes-or-no flag.</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Every pairing is right on the money. Pairing the p-value with sample size and the confidence interval prevents all three classic misreadings.</div><div class="lesson-qfb lesson-qfb-no">Check which tasting matches each claim: small n (6 of 8) means uncertainty, huge n (5,120 of 10,000) gives a tiny p for a small edge, and the confidence interval reports effect size.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="24" data-step-type="quiz" data-gate="1">
+<h2>Pick the Accurate Statements About P-Values</h2>
+
+<p>Check every statement below that accurately describes what a p-value does (and does not) tell you.</p>
+<section class="exercise" data-exercise-id="What-a-P-Value-Is-and-Is-Not-step24" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Watch out for flipped wording that turns the p-value into the probability that the null hypothesis is true.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Ask whether 8 customers giving p = 0.289 can truly rule out a large preference.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">A p-value of 0.039 assumes the two recipes taste the same and measures how often guessing gives a result at least that extreme.</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">A p-value of 0.039 means there is a 3.9% probability that the two recipes actually taste the same.</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">With 10,000 shoppers, a 1.2 percentage point edge can still produce a p-value below 0.05.</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">A p-value of 0.289 proves customers have zero preference between the two recipes.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Nailed it. A p-value assumes the null is true to measure how unusual the data looks, and large samples can make tiny gaps look statistically below 0.05. It never gives P(null | data) or proves zero effect.</div><div class="lesson-qfb lesson-qfb-no">Careful: select only statements that keep the conditional direction straight and avoid treating p > 0.05 as proof of zero difference.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="25" data-step-type="concept">
 <h2>References</h2>
 
 <ul>
 
-<li><a href="https://doi.org/10.1080/00031305.2016.1154108">Wasserstein and Lazar (2016), The ASA's Statement on p-Values: Context, Process, and Purpose</a></li>
+<li><a href="https://doi.org/10.1080/00031305.2016.1154108">The ASA's Statement on p-Values: Context, Process, and Purpose (Wasserstein & Lazar, 2016)</a> - the American Statistical Association's six plain-language principles on what p-values can and cannot mean.</li>
 
-<li><a href="https://doi.org/10.1007/s10654-016-0149-3">Greenland et al. (2016), Statistical tests, P values, confidence intervals, and power: a guide to misinterpretations</a></li>
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/binom.test.html">R stats documentation: binom.test()</a> - exact binomial test arguments, two-sided defaults, and confidence interval details.</li>
 
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Binomial.html">R Documentation: The Binomial Distribution (pbinom, rbinom)</a></li>
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/prop.test.html">R stats documentation: prop.test()</a> - large-sample proportion test details and continuity correction behavior.</li>
 
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/binom.test.html">R Documentation: Exact Binomial Test (binom.test)</a></li>
-
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/prop.test.html">R Documentation: Test of Equal or Given Proportions (prop.test)</a></li>
+<li><a href="https://www.openintro.org/book/os/">OpenIntro Statistics (Hypothesis Testing)</a> - open textbook chapters introducing null hypotheses, p-values, and confidence intervals side by side.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="19" data-step-type="complete">
-<h2>You Can Read a P-Value Straight</h2>
+<section class="lesson-step" data-step="26" data-step-type="complete">
+<h2>You Can Compute and Read P-Values Honestly</h2>
 
-<p>You can now simulate a null model in R, compute exact one- and two-sided binomial p-values with <code>pbinom()</code> and <code>binom.test()</code>, and judge large-sample tests with <code>prop.test()</code> alongside a confidence interval.</p>
+<p>You can now calculate exact one-sided and two-sided p-values with <code>dbinom()</code>, <code>pbinom()</code>, and <code>binom.test()</code>, run large-sample approximate proportion tests with <code>prop.test()</code>, verify them with a simple <code>rbinom()</code> simulation loop, and explain in plain English that a p-value assumes the null hypothesis is true.</p>
 
-<p>Just as important, you know how to stop three costly misreadings cold: flipping <code>P(data | null)</code> into <code>P(null | data)</code>, mistaking a small p-value from a huge sample for a meaningful gap, and treating a p-value above <code>0.05</code> as proof of zero effect.</p>
+<p>You can also spot all three classic traps: flipping <code>P(data | null)</code> into <code>P(null | data)</code>, mistaking a tiny p-value from a huge sample for a meaningful difference, and treating <code>p &gt; 0.05</code> as proof of zero effect. Next in the course, you will use simulation directly to build tests even when no tidy binomial formula exists.</p>
 </section>
 
 

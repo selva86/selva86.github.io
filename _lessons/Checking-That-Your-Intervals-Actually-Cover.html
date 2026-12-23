@@ -1,7 +1,6 @@
 ---
 title: "Confidence Intervals and P-Values Lesson 4: Interval Coverage and Calibration"
-description: "Audit whether a 95% confidence interval actually traps the true mean 95% of the time using repeated simulation in R."
-keywords: "confidence interval coverage, calibration, simulation, t-interval, skewed data, R, replicate"
+description: "Check whether a 95% t confidence interval actually achieves 95% coverage using repeated-sample simulations in R, revealing when small-sample skew causes undercoverage."
 mathjax: false
 webr: true
 curriculum_id: "4.30.4"
@@ -14,305 +13,201 @@ course_landing: "Confidence-Intervals-and-P-Values-Course.html"
 course_next: "Standard-Errors-You-Can-Trust.html"
 course_prev: "Inference-by-Simulation-Instead-of-Formula.html"
 lesson_access: "pro"
-catalog_blurb: "Test whether a 95% confidence interval truly hits its target across repeated samples."
-target_minutes: "6"
+catalog_blurb: "Test whether a 95% confidence interval actually achieves 95% coverage."
+target_minutes: "11"
 ---
 {% raw %}
 <!-- md2lesson:generated -->
 
-<div class="lm-meta" data-target-minutes="6" hidden></div>
+<div class="lm-meta" data-target-minutes="11" hidden></div>
 
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Interval Coverage and Calibration</h2>
 
-<img src="www/lesson-scenes/Checking-That-Your-Intervals-Actually-Cover.svg" alt="Two kraft shipping parcels sealed with emerald tape beside an analog stopwatch" class="lesson-scene-img">
+<img src="www/lesson-scenes/Checking-That-Your-Intervals-Actually-Cover.svg" alt="Flat editorial illustration of a pharmacy prescription bottle, a stopwatch timer, and a clipboard showing interval lines against a vertical target line" class="lesson-scene-img">
 
-<p>Every shift at a small fulfillment warehouse, a supervisor times 10 parcels from box pick to tape seal and reports a 95% confidence interval for the average packing time.</p>
+<p>You help manage staffing at a neighborhood pharmacy. Each week, the shift lead times 5 random prescriptions from drop-off to pickup and feeds those 5 waits into a standard tool that reports a "95% confidence interval" for the true average wait. The manager uses that interval to decide whether to hire an extra afternoon technician, so trusting an unreliable interval risks leaving the counter short-handed during rush hour.</p>
 
-<p>Most single-item orders fly off the bench in 1 to 4 minutes. A handful of fragile or custom orders stretch past 15 minutes, creating a right-skewed tail.</p>
+<p>Most prescriptions are quick refills finished in under 10 minutes, but every so often an insurance callback or doctor check stretches a single wait to 40 or 60 minutes. A 95% confidence interval should miss the true average only about 1 time in 20. Yet when the pharmacy checks a full quarter of logged waits against its weekly 5-order spot checks, those small intervals miss the true average far more often than 1 time in 20, and almost always on the low side.</p>
 
-<ul>
-
-<li>If the real average packing time is 4.0 minutes, does a standard 95% t-interval on 10 skewed parcels actually trap 4.0 minutes 95% of the time?</li>
-
-<li>How can you test that label directly in R before trusting a small batch?</li>
-
-</ul>
+<p>How can you test whether a 95% confidence interval actually achieves 95% coverage on skewed wait times, and how many orders per check do you need before it becomes reliable again?</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>One Interval Versus the Recipe</h2>
+<h2>One Interval Either Covers or Misses</h2>
 
-<p>Picture four shifts, each timing 10 parcels from the same right-skewed warehouse line whose true mean is 4.0 minutes:</p>
+<p>In real life, you never know the true long-run average wait at the pharmacy. To test a confidence interval method, you simulate data where you already know the true average wait is exactly <strong>12 minutes</strong>.</p>
 
-<ul>
+<p>Here are four simulated 5-order samples drawn from that 12-minute distribution, along with the 95% confidence interval each sample produces using R's standard <code>t.test()</code>:</p>
 
-<li>Shift 1 gives [1.74, 5.31] minutes (traps 4.0).</li>
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Check</th>
+<th>Five waits (minutes)</th>
+<th>Sample mean</th>
+<th>95% interval</th>
+<th>Contains 12?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Week 1</td>
+<td>3.5, 20.8, 22.2, 12.5, 4.7</td>
+<td>12.7</td>
+<td>1.9 to 23.6</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Week 2</td>
+<td>5.7, 14.9, 4.4, 7.9, 2.1</td>
+<td>7.0</td>
+<td>0.9 to 13.1</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Week 3</td>
+<td>12.7, 3.6, 2.6, 7.3, 6.2</td>
+<td>6.5</td>
+<td>1.6 to 11.4</td>
+<td>No (too low)</td>
+</tr>
+<tr>
+<td>Week 4</td>
+<td>11.8, 5.5, 3.3, 22.3, 10.5</td>
+<td>10.7</td>
+<td>1.5 to 19.8</td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table>
 
-<li>Shift 2 gives [2.49, 7.52] minutes (traps 4.0).</li>
-
-<li>Shift 3 gives [1.62, 6.83] minutes (traps 4.0).</li>
-
-<li>Shift 4 gives [1.85, 3.97] minutes (misses below 4.0).</li>
-
-</ul>
-
-<p>Looking at Shift 4 alone, nothing inside those two numbers warns you it missed. The promise behind "95%" applies to the <strong>recipe</strong> across many repeated samples, not to one pair of endpoints.</p>
-
-<img src="www/lesson-diagrams/Checking-That-Your-Intervals-Actually-Cover/packing-skew-and-coverage.svg" alt="Right-skewed parcel packing time distribution beside ten simulated 95 percent t-intervals, where eight trap 4.0 minutes and two miss below it" class="lesson-diagram">
-
-<p>The share of repeated intervals that trap the true value is called <strong>empirical coverage</strong>. When empirical coverage matches the number printed on the label (95% for a 95% interval), the recipe is <strong>calibrated</strong>.</p>
+<p>Look at Week 3: its 95% interval is <strong>1.6 to 11.4 minutes</strong>. Once you compute that single interval, there is no 95% chance that 12 happens to lie inside it. Either 12 is inside <code>1.6 to 11.4</code> or it is not, and here it is simply <strong>outside</strong>. The 95% describes <strong>how often the method succeeds</strong> across many repeated samples, not the probability for one completed interval.</p>
 </section>
 
 <section class="lesson-step" data-step="3" data-step-type="quiz" data-gate="1">
-<h2>Intuition Check: Which Side Misses More Often?</h2>
+<h2>Check: Reading a Single Interval</h2>
 
-<p>Most parcels finish in 1 to 4 minutes, while rare fragile orders take 12 to 20 minutes. A small sample of 10 parcels often misses those rare fragile orders completely.</p>
-
-<p>When a 95% t-interval on 10 skewed packing times misses the true mean of 4.0 minutes, which side do you expect it to miss on more often?</p>
+<p>Suppose a trustworthy 95% interval from one Tuesday morning batch of orders is <strong>8.2 to 15.6 minutes</strong>, and you do not know the true average wait. Which statement is accurate?</p>
 <section class="exercise" data-exercise-id="Checking-That-Your-Intervals-Actually-Cover-step3" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> A sample of 10 usually grabs quick single-item boxes and skips the long right tail.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Mostly above 4.0 minutes</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Equally often above and below 4.0 minutes</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Mostly below 4.0 minutes</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. A batch of 10 parcels rarely catches a long fragile order, so the sample mean and spread both look smaller than the real process, leaving the interval too far left.</div><div class="lesson-qfb lesson-qfb-no">Think about what happens when a small batch misses a rare 15-minute order. Both the sample average and the spread shrink, pulling the interval down.</div></div>
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Remember that the true average is a single fixed number, not a random value changing after you collect the data.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> A confidence interval for the mean estimates the average wait across orders, not where individual prescription times fall.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">There is a 95% chance that the true average wait is inside 8.2 to 15.6 minutes.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The true average wait is either inside 8.2 to 15.6 minutes or outside it; 95% is how often this method contains the true average across repeated samples.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">About 95% of individual prescriptions on Tuesday took between 8.2 and 15.6 minutes.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. Once you compute one interval from one sample, the true average is fixed and either lies inside 8.2 to 15.6 or sits outside it. The 95% describes how often the method covers the true average across repeated samples.</div><div class="lesson-qfb lesson-qfb-no">Think about what moves across repeated samples: the interval shifts from sample to sample, while the true average stays fixed. Also, this interval is for the mean wait, not individual orders.</div></div>
 </section>
 </section>
 
 <section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>Simulate One Shift With a Known True Mean</h2>
+<h2>Nominal Level vs. Empirical Coverage</h2>
 
-<p>To test your prediction in R, start with one shift of <code>n = 10</code> parcels whose true mean you know.</p>
-
-<p>Model each parcel as 1 base minute to grab and seal a box, plus extra minutes from <code>rexp()</code>, R's right-skewed <strong>exponential</strong> distribution: <code>1 + rexp(n, rate = 1/3)</code>.</p>
-
-<p>An exponential draw has mean and SD equal to <code>1 / rate</code>, so <code>rate = 1/3</code> gives <code>1 / (1/3) = 3</code>.</p>
-
-<p>Adding the constant <code>1</code> minute shifts the mean from <code>3.0</code> to <code>4.0</code> while leaving the spread at <code>3.0</code>:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Draw one 10-parcel shift from the 1 + rexp(n, rate = 1/3) rule
-set.seed(42)
-n &lt;- 10
-x &lt;- 1 + rexp(n, rate = 1/3)
-round(c(mean = mean(x), sd = sd(x)), 2)
-#&gt; mean   sd 
-#&gt; 2.72 1.35</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>This single shift gives <code>mean = 2.72</code> and <code>sd = 1.35</code>, far below the true mean of <code>4.0</code> and true spread of <code>3.0</code>.</p>
-</section>
-
-<section class="lesson-step" data-step="5" data-step-type="concept">
-<h2>Build the 95% Interval and Test Both Ends</h2>
-
-<p>Next, build a two-sided 95% t-interval from that shift and check whether it traps <code>4.0</code>.</p>
-
-<p>Here <code>se</code> is the standard error of the sample mean, and <code>0.975</code> leaves 2.5% in each tail for a two-sided 95% interval:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Build the 95% t-interval for this shift and test both ends
-se &lt;- sd(x) / sqrt(n)
-t_cut &lt;- qt(0.975, df = n - 1)
-lo &lt;- mean(x) - t_cut * se
-hi &lt;- mean(x) + t_cut * se
-round(c(lo = lo, hi = hi), 2)
-#&gt;   lo   hi 
-#&gt; 1.76 3.69
-lo &lt;= 4 &amp; 4 &lt;= hi
-#&gt; [1] FALSE</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Checking both ends with <code>&amp;</code> matters: <code>lo &lt;= 4</code> alone returns <code>TRUE</code> because <code>1.76 &lt;= 4</code>, while <code>&amp;</code> catches the upper-bound miss at <code>3.69</code> in <code>[1.76, 3.69]</code>.</p>
-
-<p>Running <code>t.test(x)$conf.int</code> returns the exact same <code>[1.76, 3.69]</code> interval.</p>
-</section>
-
-<section class="lesson-step" data-step="6" data-step-type="quiz" data-gate="1">
-<h2>Put the Coverage Audit in Order</h2>
-
-<p>Before scaling up to thousands of shifts, put the four steps of a coverage audit in the order you run them.</p>
-<section class="exercise" data-exercise-id="Checking-That-Your-Intervals-Actually-Cover-step6" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-reorder"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Drag or move each step from first to last:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> You cannot check whether an interval traps the true mean until you have both a known true mean and a sample interval.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Fix a known population rule and its true mean.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
-<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Draw one fresh sample of size n from that population.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
-<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Build the 95% interval and check whether both ends trap the true mean.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
-<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Repeat thousands of times and take the share of TRUE hits.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right. You fix a known truth, draw fresh data, test whether the interval traps it, then repeat and average the hits.</div><div class="lesson-qfb lesson-qfb-no">Start by setting up a world where the true value is known, then move through one sample before repeating thousands of times.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="concept">
-<h2>Repeat Thousands of Times</h2>
-
-<p>One <code>FALSE</code> tells you nothing about calibration, just as one tails flip cannot prove a coin is bent. Wrapping the shift check in <code>replicate(3000, ...)</code> simulates 3,000 independent shifts and stores 3,000 <code>TRUE</code> or <code>FALSE</code> outcomes.</p>
-
-<p>In R, <code>TRUE</code> counts as <code>1</code> and <code>FALSE</code> counts as <code>0</code>, so <code>mean(hits)</code> gives the empirical coverage directly:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Measure empirical coverage of a 95% t-interval across 3,000 shifts of n = 10
-set.seed(2026)
-true_mean &lt;- 4
-n &lt;- 10
-hits &lt;- replicate(3000, {
-  x &lt;- 1 + rexp(n, rate = 1/3)
-  se &lt;- sd(x) / sqrt(n)
-  t_cut &lt;- qt(0.975, df = n - 1)
-  lo &lt;- mean(x) - t_cut * se
-  hi &lt;- mean(x) + t_cut * se
-  lo &lt;= true_mean &amp; true_mean &lt;= hi
-})
-round(mean(hits), 3)
-#&gt; [1] 0.897</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>That is <strong>89.7%</strong>, about 5.3 percentage points below the 95% label. Roughly 10% of shifts miss the true mean instead of 5%, double the promised error rate.</p>
-</section>
-
-<section class="lesson-step" data-step="8" data-step-type="concept">
-<h2>More Replicates Sharpen the Audit, Not the Interval</h2>
-
-<p>How steady is that <code>89.7%</code> estimate, and why run 3,000 shifts instead of 100?</p>
-
-<p>Run with only 100 repetitions and two seeds (<code>2026</code> and <code>2027</code>) bounce from <strong>93.0%</strong> to <strong>88.0%</strong>.</p>
-
-<p>With 3,000 repetitions, those same two seeds (<code>2026</code> and <code>2027</code>) both land at <strong>89.7%</strong>. Matching to the tenth is luck here, though across many seeds 3,000 runs typically wobble by only about half a percentage point.</p>
-
-<p>More repetitions sharpen our <em>measurement</em> of coverage, leaving the <code>n = 10</code> t-interval's actual ~90% calibration completely unchanged.</p>
-</section>
-
-<section class="lesson-step" data-step="9" data-step-type="concept">
-<h2>Count Low Versus High Misses</h2>
-
-<p>Back on our <code>n = 10</code> right-skewed shifts, that shortfall from 95% (<code>89.7%</code> coverage, or roughly 10% misses) is not spread evenly on both sides.</p>
-
-<p>Label each of the 3,000 shifts as <code>&quot;low&quot;</code> (entirely below 4.0), <code>&quot;high&quot;</code> (entirely above 4.0), or <code>&quot;hit&quot;</code>, then count with <code>table(outcome)</code> and divide by <code>length(outcome)</code>:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Count whether misses fall below or above the true mean of 4.0
-set.seed(2026)
-true_mean &lt;- 4
-n &lt;- 10
-outcome &lt;- replicate(3000, {
-  x &lt;- 1 + rexp(n, rate = 1/3)
-  se &lt;- sd(x) / sqrt(n)
-  t_cut &lt;- qt(0.975, df = n - 1)
-  lo &lt;- mean(x) - t_cut * se
-  hi &lt;- mean(x) + t_cut * se
-  if (hi &lt; true_mean) &quot;low&quot; else if (lo &gt; true_mean) &quot;high&quot; else &quot;hit&quot;
-})
-counts &lt;- table(outcome)
-counts
-#&gt; outcome
-#&gt; high  hit  low 
-#&gt;   13 2691  296
-round(counts / length(outcome), 3)
-#&gt; outcome
-#&gt;  high   hit   low 
-#&gt; 0.004 0.897 0.099</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Out of 3,000 shifts, <strong>296</strong> missed below 4.0 (<code>9.9%</code>) and only <strong>13</strong> missed above 4.0 (<code>0.4%</code>), more than 22 times as many low misses.</p>
-</section>
-
-<section class="lesson-step" data-step="10" data-step-type="concept">
-<h2>Why Missing a Fragile Order Hurts Twice</h2>
-
-<p>Look at two real 10-parcel shifts side by side to see why small skewed batches miss low so often:</p>
-
-<img src="www/lesson-diagrams/Checking-That-Your-Intervals-Actually-Cover/why-skew-misses-low.svg" alt="Comparison of two ten-parcel samples showing that skipping a rare fragile order lowers the sample mean and shrinks the interval width so it stops short of 4.0 minutes" class="lesson-diagram">
-
-<p>When a small batch skips the fragile tail, it suffers twice: the sample mean lands low, and <code>sd(x)</code> shrinks so the interval turns artificially narrow around that low mean.</p>
-</section>
-
-<section class="lesson-step" data-step="11" data-step-type="widget">
-<h2>Explore Sixty Intervals Side by Side</h2>
-
-<p>Next, watch 60 simulated intervals at once. This view draws <strong>Strongly skewed</strong> samples from <code>rexp(n, rate = 1)</code> (mean <code>1</code>, sd <code>1</code>).</p>
-
-<p>Subtracting 1 and dividing by 3 rescales our warehouse rule (<code>1 + rexp(n, rate = 1/3)</code>) to that scale. Our earlier single-shift interval <code>[1.76, 3.69]</code> and true mean <code>4.0</code> move together to <code>[0.25, 0.90]</code> and <code>1.0</code>, so coverage stays identical.</p>
-
-<p>It opens on <code>t interval</code>, <code>Strongly skewed</code>, <code>n = 10</code>, hitting <strong>55 of 60</strong> (<strong>92%</strong>; 5 red low misses).</p>
-<div class="lesson-widget" data-widget-type="ci-coverage" data-widget-config='{"method":"t","parent":"skew","n":10}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Try three quick checks:</p>
+<p>To check whether a confidence interval method is accurate, compare the coverage rate it claims with the rate it actually achieves:</p>
 
 <ul>
 
-<li>Switch to <strong>Bell-shaped</strong> (mean <code>0</code>, sd <code>1</code>) at <code>n = 10</code>: coverage jumps to <strong>58 of 60</strong> (<strong>97%</strong>).</li>
+<li><strong>Nominal confidence level:</strong> the claimed coverage rate, such as 95%.</li>
 
-<li>Back on <strong>Strongly skewed</strong>, drag <strong>Sample size</strong> from <code>5</code> (<strong>53/60</strong>, <strong>88%</strong>) to <code>40</code> (<strong>56/60</strong>, <strong>93%</strong>).</li>
-
-<li>Drag to <code>80</code>: this 60-draw batch still ties <code>n = 40</code> at <strong>56/60</strong> (<strong>93%</strong>), yet the bars turn far more even in width as larger batches dilute rare long orders.</li>
+<li><strong>Empirical coverage:</strong> the actual share of repeated-sample intervals that contain the true value across many simulated samples.</li>
 
 </ul>
 
-<p>Note: the widget's R code uses <code>&amp;&amp;</code>, which acts like <code>&amp;</code> on one interval.</p>
+<p>When empirical coverage matches the nominal level (near 95% for a 95% interval), the method is <strong>well-calibrated</strong>. When empirical coverage falls noticeably below 95% (say, 86%), the method has <strong>undercoverage</strong>: it claims a 5% miss rate (1 in 20), yet misses far more often in practice.</p>
 </section>
 
-<section class="lesson-step" data-step="12" data-step-type="quiz" data-gate="1">
-<h2>Complete the Calibration Pattern</h2>
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>Why Skewed Waits Cause Low Misses</h2>
 
-<p>Fill in the three blanks summarizing what you just saw on right-skewed data.</p>
-<section class="exercise" data-exercise-id="Checking-That-Your-Intervals-Actually-Cover-step12" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-fill"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Raising the number of replicates sharpens the measurement of coverage, not the interval itself.</div></div></div><div class="lesson-fill-sent">On a small right-skewed sample, empirical coverage of a 95% t-interval drops <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="below">___</button> the label, misses sit mostly on the <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="low">___</button> side, and coverage recovers as <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="sample size">___</button> grows.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="below">below</button><button type="button" class="lesson-chip" data-chip="1" data-val="above">above</button><button type="button" class="lesson-chip" data-chip="2" data-val="low">low</button><button type="button" class="lesson-chip" data-chip="3" data-val="high">high</button><button type="button" class="lesson-chip" data-chip="4" data-val="sample size">sample size</button><button type="button" class="lesson-chip" data-chip="5" data-val="number of replicates">number of replicates</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Clean summary. Only a larger sample size fixes under-coverage; adding replicates only makes your simulation estimate more precise.</div><div class="lesson-qfb lesson-qfb-no">Remember the difference between simulating more shifts and collecting more parcels per shift, and recall whether most misses sat low or high.</div></div>
+<p>Why would a 5-order interval miss so often, and almost always on the low side? It comes down to the shape of the wait times.</p>
+
+<p>Wait times are <strong>bell-shaped</strong> (symmetric) when values balance evenly around the mean, and <strong>right-skewed</strong> when most values bunch up low with a long tail of rare high values. That shape difference changes what happens inside a small sample of 5 orders.</p>
+
+<img src="www/lesson-diagrams/Checking-That-Your-Intervals-Actually-Cover/skewed-waits-miss-low.svg" alt="Two-panel comparison of bell-shaped waits centered at 12 minutes versus right-skewed pharmacy waits with median 8.3 minutes and mean 12 minutes, showing Week 3's five short waits producing a narrow interval from 1.6 to 11.4 minutes that misses 12 on the low side" class="lesson-diagram">
+
+<p>On the left, bell-shaped waits balance symmetrically around 12 minutes, so misses split evenly between too low and too high. On the right, pharmacy waits have a median of just <strong>8.3 minutes</strong>, even though rare 40-to-60-minute holds pull the true mean up to <strong>12 minutes</strong>, so most 5-order samples consist mainly of short waits below 12.</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="concept">
+<h2>Why Both the Center and Width Shrink Together</h2>
+
+<p>To see how missing the longer waits both lowers and narrows an interval at once, compare Week 1 and Week 3 side by side.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Check</th>
+<th>Five waits (minutes)</th>
+<th>Mean</th>
+<th>Spread (<code>sd</code>)</th>
+<th>95% interval</th>
+<th>Width</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Week 1</td>
+<td>3.5, 20.8, 22.2, 12.5, 4.7</td>
+<td>12.7</td>
+<td>8.7</td>
+<td>1.9 to 23.6</td>
+<td>21.7</td>
+</tr>
+<tr>
+<td>Week 3</td>
+<td>12.7, 3.6, 2.6, 7.3, 6.2</td>
+<td>6.5</td>
+<td>4.0</td>
+<td>1.6 to 11.4</td>
+<td>9.8</td>
+</tr>
+</tbody>
+</table>
+
+<p>Week 3 missed the longer waits, so its sample mean dropped to <strong>6.5 minutes</strong> <em>and</em> its spread (<code>sd</code>) shrank to <strong>4.0 minutes</strong> at the same time. Together, that smaller mean and smaller spread cut the interval width from <strong>21.7 minutes</strong> down to <strong>9.8 minutes</strong>. Because the interval shifted lower and narrowed at the same time, it stayed entirely below 12.</p>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="quiz" data-gate="1">
+<h2>Predict: Skewed Coverage at n = 5</h2>
+
+<p>Before checking with a simulation, make a prediction. Suppose we draw thousands of samples of <strong>n = 5</strong> pharmacy waits from that right-skewed distribution (true mean = 12 minutes) and compute <code>t.test(x)$conf.int</code> at its default 95% level each time. Roughly what share of those intervals will actually contain 12 minutes?</p>
+<section class="exercise" data-exercise-id="Checking-That-Your-Intervals-Actually-Cover-step7" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The t cutoff helps account for estimating spread on bell-shaped data, not for a long right tail of rare holds.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Most samples of 5 contain zero extreme holds, so most intervals are too low and too narrow, not extra wide.</div></div></div><pre class="lesson-predict-code"><code>t.test(x)$conf.int</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">About 95%, because t.test adjusts for small samples</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Around 88%, noticeably below the promised 95%</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Around 99%, because rare long waits push intervals wider</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Spot on. Because small samples often miss the rare long waits, both the sample mean and spread shrink together, lowering empirical coverage to roughly 88%.</div><div class="lesson-qfb lesson-qfb-no">Think about Week 3: when a sample of 5 misses the rare 40-minute holds, its interval shrinks right where it sits below 12, so it misses more often than 5% of the time.</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="13" data-step-type="concept">
-<h2>Watch Coverage Recover as n Grows</h2>
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>Check One Interval in R</h2>
 
-<p>Back on the warehouse rule (true mean 4 minutes), thousands of repetitions lock in a steadier curve than 60 samples can.</p>
+<p>Let's test that prediction in R, starting with a single 5-order sample to see how we check whether an interval contains 12.</p>
 
-<p>Below, <code>function(n, reps = 3000)</code> wraps the simulation (defaulting to 3,000 repeats) so we can swap in any sample size <code>n</code>, while <code>ci[1]</code> and <code>ci[2]</code> pull the lower and upper endpoints from <code>t.test(x)$conf.int</code>:</p>
+<ul>
+
+<li><code>rexp(5, rate = 1 / true_mean)</code> (R's exponential wait-time generator) draws 5 right-skewed waits averaging <code>12</code> minutes (<code>1/12</code> of an order per minute averages 12 minutes per wait).</li>
+
+<li><code>t.test(x)$conf.int</code> returns the default 95% interval as <code>ci[1]</code> (lower bound) and <code>ci[2]</code> (upper bound).</li>
+
+<li><code>&amp;</code> returns <code>TRUE</code> only when both bounds bracket <code>true_mean</code> at once.</li>
+
+</ul>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Compare 95% t-interval coverage across n = 10, 30, and 60 skewed parcels
-t_coverage &lt;- function(n, reps = 3000) {
-  mean(replicate(reps, {
-    x &lt;- 1 + rexp(n, rate = 1/3)
-    ci &lt;- t.test(x)$conf.int
-    ci[1] &lt;= 4 &amp; 4 &lt;= ci[2]
-  }))
-}
-set.seed(2026)
-round(c(n10 = t_coverage(10), n30 = t_coverage(30), n60 = t_coverage(60)), 3)
-#&gt;   n10   n30   n60 
-#&gt; 0.897 0.920 0.942</div>
+    <div class="webr-editor" data-language="r"># Draw one skewed sample of 5 waits and check whether its 95% CI contains 12
+set.seed(12)
+true_mean &lt;- 12
+x &lt;- rexp(5, rate = 1 / true_mean)
+ci &lt;- t.test(x)$conf.int
+
+round(x, 1)
+#&gt; [1] 26.3  7.6  1.4 34.3 21.8
+round(c(ci[1], ci[2]), 2)
+#&gt; [1]  1.50 35.06
+ci[1] &lt;= true_mean &amp; true_mean &lt;= ci[2]
+#&gt; [1] TRUE</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -322,27 +217,156 @@ round(c(n10 = t_coverage(10), n30 = t_coverage(30), n60 = t_coverage(60)), 3)
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Coverage climbs steadily as each shift catches more fragile orders: <strong>89.7%</strong> at <code>n = 10</code>, <strong>92.0%</strong> at <code>n = 30</code>, and <strong>94.2%</strong> at <code>n = 60</code>, approaching the 95% label.</p>
+<p>This sample included three waits over 20 minutes (<code>21.8</code>, <code>26.3</code>, and <code>34.3</code> minutes), so its interval (<code>1.50</code> to <code>35.06</code>) was wide and easily contained <code>12</code>. One sample alone cannot tell you whether the method is calibrated.</p>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="concept">
+<h2>Map the Coverage Audit Loop</h2>
+
+<p>Now wrap those three inner steps (draw <code>x</code>, compute <code>ci</code>, and test whether <code>true_mean</code> sits between <code>ci[1]</code> and <code>ci[2]</code>) inside a <code>for</code> loop so R repeats the check <code>reps</code> times, such as 2,000 times, and records every hit or miss.</p>
+
+<img src="www/lesson-diagrams/Checking-That-Your-Intervals-Actually-Cover/coverage-audit-loop.svg" alt="Flowchart of the four-step R coverage audit loop: draw sample with rexp, build 95 percent CI with t.test, check whether ci[1] <= 12 and 12 <= ci[2], repeat inside a for loop, and average the TRUE or FALSE vector with mean(covered) to get empirical coverage" class="lesson-diagram">
+
+<p>Before the loop starts, <code>covered &lt;- logical(reps)</code> creates a blank storage vector of <code>reps</code> slots (the number of simulated checks, such as 2,000, starting as <code>FALSE</code>). Inside the loop, <code>covered[i]</code> saves <code>TRUE</code> or <code>FALSE</code> for check <code>i</code>.</p>
+
+<p>When the loop finishes, <code>mean(covered)</code> gives the empirical coverage directly because R treats <code>TRUE</code> as <code>1</code> and <code>FALSE</code> as <code>0</code>: for example, <code>mean(c(TRUE, TRUE, FALSE, TRUE))</code> equals <code>0.75</code>. The average of ones and zeros is the exact fraction of intervals that contained <code>true_mean</code>.</p>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
+<h2>Check: Order the Coverage Audit</h2>
+
+<p>Put these four actions in the order R executes them to run a coverage audit.</p>
+<section class="exercise" data-exercise-id="Checking-That-Your-Intervals-Actually-Cover-step10" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Arrange the steps from first to last.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Every pass through the loop needs a fresh sample before anything else can happen.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Averaging happens once, after all repeated checks have been recorded.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Pick a known true mean and draw one simulated sample of size n.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Build the 95% interval from that sample using t.test(x)$conf.int.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Test ci[1] <= true_mean & true_mean <= ci[2] and store TRUE or FALSE.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Take mean(covered) to get empirical coverage once all loop results are stored.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Exact order. First draw a sample with a known true mean, next compute the interval, then record whether it contains the true mean, and finally average those TRUE/FALSE results after the loop finishes.</div><div class="lesson-qfb lesson-qfb-no">Think about dependencies: you cannot compute an interval without a sample, cannot test coverage without an interval, and cannot average results until the loop finishes.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>Audit the Baseline: Bell-Shaped Data</h2>
+
+<p>Good practice is to verify your audit loop on a case where <code>t.test()</code> is known to work well: bell-shaped data. If our code works, empirical coverage should land right near <strong>0.95</strong> (95%).</p>
+
+<p>Here <code>rnorm(n, mean = true_mean, sd = 3)</code> draws symmetric waits centered at <code>12</code> minutes. Using <code>sd = 3</code> keeps almost every wait positive, between roughly 5 and 19 minutes.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Audit 2,000 simulated 95% t-intervals on bell-shaped waits (n = 5)
+set.seed(101)
+true_mean &lt;- 12
+reps &lt;- 2000
+n &lt;- 5
+covered &lt;- logical(reps)
+
+for (i in 1:reps) {
+  x &lt;- rnorm(n, mean = true_mean, sd = 3)
+  ci &lt;- t.test(x)$conf.int
+  covered[i] &lt;- (ci[1] &lt;= true_mean &amp; true_mean &lt;= ci[2])
+}
+
+mean(covered)
+#&gt; [1] 0.9525</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Empirical coverage lands at <strong>0.9525</strong> (95.3%), matching the 95% nominal level. Our audit loop works, and on bell-shaped waits, <code>t.test()</code> stays well-calibrated even at <code>n = 5</code>.</p>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>Audit the Pharmacy Waits at n = 5</h2>
+
+<p>Swap <code>rnorm(...)</code> for <code>rexp(...)</code> and add two extra trackers to see which side misses land on. Here <code>miss_low</code> records when the <strong>upper</strong> bound <code>ci[2]</code> stops below <code>12</code>, and <code>miss_high</code> records when the <strong>lower</strong> bound <code>ci[1]</code> sits above <code>12</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Audit 2,000 simulated 95% t-intervals on skewed waits (n = 5)
+set.seed(202)
+true_mean &lt;- 12
+reps &lt;- 2000
+n &lt;- 5
+covered &lt;- logical(reps)
+miss_low &lt;- logical(reps)
+miss_high &lt;- logical(reps)
+
+for (i in 1:reps) {
+  x &lt;- rexp(n, rate = 1 / true_mean)
+  ci &lt;- t.test(x)$conf.int
+  covered[i] &lt;- (ci[1] &lt;= true_mean &amp; true_mean &lt;= ci[2])
+  miss_low[i] &lt;- (ci[2] &lt; true_mean)
+  miss_high[i] &lt;- (ci[1] &gt; true_mean)
+}
+
+c(covered = mean(covered), miss_low = mean(miss_low), miss_high = mean(miss_high))
+#&gt;   covered  miss_low miss_high
+#&gt;    0.8795    0.1140    0.0065</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>At <code>n = 5</code>, empirical coverage drops to <strong>0.8795</strong> (88.0%), more than 7 percentage points below the 95% target. Just as the pharmacy suspected, <strong>11.4%</strong> of intervals sit entirely below 12 minutes, while only <strong>0.7%</strong> sit entirely above it.</p>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="quiz" data-gate="1">
+<h2>Check: Fill in the Coverage Test</h2>
+
+<p>Complete the sentence about checking misses and summarizing the results of a coverage loop.</p>
+<section class="exercise" data-exercise-id="Checking-That-Your-Intervals-Actually-Cover-step13" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> For an entire interval to sit below 12, even its higher end has to be less than 12.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> R treats TRUE as 1 and FALSE as 0, so the average of a logical vector is the proportion of TRUE entries.</div></div></div><div class="lesson-fill-sent">A 95% interval stored in ci misses low when <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="ci[2]">___</button> is below true_mean, and taking <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="mean(covered)">___</button> of the TRUE/FALSE vector covered gives empirical coverage.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="ci[2]">ci[2]</button><button type="button" class="lesson-chip" data-chip="1" data-val="mean(covered)">mean(covered)</button><button type="button" class="lesson-chip" data-chip="2" data-val="ci[1]">ci[1]</button><button type="button" class="lesson-chip" data-chip="3" data-val="sd(covered)">sd(covered)</button><button type="button" class="lesson-chip" data-chip="4" data-val="sum(covered)">sum(covered)</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Correct. If even the upper bound ci[2] sits below true_mean, the whole interval fell short; mean(covered) turns the TRUE/FALSE results into a coverage proportion between 0 and 1.</div><div class="lesson-qfb lesson-qfb-no">Check which endpoint of ci is the upper bound, and remember that empirical coverage is a fraction, not a total count or spread.</div></div>
+</section>
 </section>
 
 <section class="lesson-step" data-step="14" data-step-type="concept">
-<h2>Check a Bell-Shaped Control at n = 10</h2>
+<h2>How Larger Samples Restore Calibration</h2>
 
-<p>To confirm the shortfall at <code>n = 10</code> comes from skewness rather than sample size alone, run the same 3,000-shift check on a symmetric bell curve where the t-interval's assumption holds.</p>
+<p>Skew hurts <code>t.test()</code> most when <code>n</code> is tiny. Repeat the pharmacy audit across five sample sizes (<code>5, 10, 20, 40, 80</code>) to see how fast larger sample sizes restore coverage.</p>
 
-<p>Here, <code>rnorm(10, mean = 4, sd = 3)</code> draws 10 values from a bell curve with mean <code>4</code> and <code>sd = 3</code>, matching the exponential packing line's true spread:</p>
+<p>Here <code>numeric(length(n_values))</code> creates a 5-slot numeric vector to store each coverage result, and <code>seq_along(n_values)</code> produces positions <code>1, 2, 3, 4, 5</code> so the outer loop saves each sample size's coverage cleanly in <code>coverage[k]</code>.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Control: bell-shaped data at n = 10 where the t assumption already holds
-set.seed(2026)
-round(mean(replicate(3000, {
-  x &lt;- rnorm(10, mean = 4, sd = 3)
-  ci &lt;- t.test(x)$conf.int
-  ci[1] &lt;= 4 &amp; 4 &lt;= ci[2]
-})), 3)
-#&gt; [1] 0.944</div>
+    <div class="webr-editor" data-language="r"># Compare empirical coverage across n = 5, 10, 20, 40, 80 on skewed waits
+set.seed(303)
+true_mean &lt;- 12
+reps &lt;- 2000
+n_values &lt;- c(5, 10, 20, 40, 80)
+coverage &lt;- numeric(length(n_values))
+
+for (k in seq_along(n_values)) {
+  n &lt;- n_values[k]
+  covered &lt;- logical(reps)
+  for (i in 1:reps) {
+    x &lt;- rexp(n, rate = 1 / true_mean)
+    ci &lt;- t.test(x)$conf.int
+    covered[i] &lt;- (ci[1] &lt;= true_mean &amp; true_mean &lt;= ci[2])
+  }
+  coverage[k] &lt;- mean(covered)
+}
+
+data.frame(n = n_values, coverage = round(coverage, 3))
+#&gt;    n coverage
+#&gt; 1  5    0.876
+#&gt; 2 10    0.886
+#&gt; 3 20    0.919
+#&gt; 4 40    0.925
+#&gt; 5 80    0.936</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -352,76 +376,117 @@ round(mean(replicate(3000, {
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Even with only 10 observations, the bell-shaped control hits <strong>94.4%</strong> (within 0.6 percentage points of 95%, ordinary noise across 3,000 draws). Skewness, not small <code>n</code> by itself, drove coverage down.</p>
+<p>Empirical coverage climbs steadily from <strong>0.876</strong> at <code>n = 5</code> (slightly different from the earlier <code>0.8795</code> only because this run uses a fresh random seed) to <strong>0.886</strong> (<code>n = 10</code>), <strong>0.919</strong> (<code>n = 20</code>), <strong>0.925</strong> (<code>n = 40</code>), and <strong>0.936</strong> (<code>n = 80</code>). Larger samples include more of the long tail and make sample means more symmetric, bringing coverage back toward 0.95.</p>
+
+<p>Back to the pharmacy staffing question: taking 5 orders misses 12 about <strong>12%</strong> of the time (more than double the intended 5%). Moving to <strong>20 to 40 orders</strong> per check closes most of that gap (though even at <code>n = 80</code>, coverage is <code>93.6%</code>, still slightly shy of 95%).</p>
 </section>
 
-<section class="lesson-step" data-step="15" data-step-type="quiz" data-gate="1">
-<h2>What a Coverage Audit Actually Tells You</h2>
+<section class="lesson-step" data-step="15" data-step-type="widget">
+<h2>Explore the Coverage Curve</h2>
 
-<p>Select every statement that holds true about auditing confidence interval coverage.</p>
-<section class="exercise" data-exercise-id="Checking-That-Your-Intervals-Actually-Cover-step15" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Re-read the difference between raising <code>n</code> and raising <code>reps</code>, and remember a single interval like <code>[1.85, 3.97]</code> looks completely ordinary on its own.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Increasing sample size n improves a 95% t-interval's actual coverage on right-skewed data.</span></button>
-<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Increasing the number of replicates fixes an under-covering 95% t-interval at n = 10.</span></button>
-<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Auditing empirical coverage requires knowing the true mean, which is why we simulate from a known rule.</span></button>
-<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Looking at a single real interval like [1.85, 3.97] tells you whether its recipe is well calibrated.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Right on both counts. Bigger samples improve actual coverage on skewed data, and simulation lets you check coverage because you control the true mean.</div><div class="lesson-qfb lesson-qfb-no">Carefully separate what changes the interval recipe (sample size) from what only reduces simulation noise (replicates), and remember one interval hides whether it hit or missed.</div></div>
+<p>Switch between <code>bar</code> and <code>line</code> below to inspect those exact five coverage results (<code>coverage_pct</code> is <code>coverage * 100</code>).</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":5,"y":87.6},{"x":10,"y":88.6},{"x":20,"y":91.9},{"x":40,"y":92.5},{"x":80,"y":93.6}],"geoms":["bar","line"],"x":"sample_size","y":"coverage_pct"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Compare how each view frames the climb toward 95%:</p>
+
+<ul>
+
+<li>Start on <code>bar</code> to place the five sample sizes as evenly spaced categories side by side, making it easy to compare bar heights from <strong>87.6%</strong> (<code>n = 5</code>) to <strong>93.6%</strong> (<code>n = 80</code>) even though the sample size doubles each step.</li>
+
+<li>Switch to <code>line</code> to see true numeric sample-size spacing from <code>5</code> to <code>80</code>: the climb is steep from <code>n = 5</code> (<strong>87.6%</strong>) to <code>n = 20</code> (<strong>91.9%</strong>), then flattens toward 95% as you go from <code>n = 40</code> (<strong>92.5%</strong>) to <code>n = 80</code> (<strong>93.6%</strong>). Press <strong>Run</strong> to draw the full R plot zoomed into the <strong>87%</strong> to <strong>94%</strong> range.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="16" data-step-type="concept">
+<h2>Sample Size n vs. Loop Runs reps</h2>
+
+<p>It is easy to confuse the two numbers inside our sample-size simulation, because both sound like "more data." They do completely different jobs:</p>
+
+<ul>
+
+<li><strong>Orders per sample</strong> (<code>n</code>) changes the <strong>procedure's true coverage</strong>. Going from <code>n = 5</code> to <code>n = 80</code> gives each <code>t.test()</code> interval more information about the skewed tail, bringing the true coverage rate toward 95%.</li>
+
+<li><strong>Simulated runs</strong> (<code>reps</code>) only reduces <strong>simulation wobble</strong> around that same true coverage rate. Notice that <code>n = 5</code> at <code>reps = 2,000</code> gave <strong>0.880</strong> on the pharmacy audit and <strong>0.876</strong> on the scaling table: only a <strong>0.4-point</strong> wobble from random draws.</li>
+
+</ul>
+
+<p>With a tiny loop like <code>reps = 50</code>, every single miss shifts the result by 2 percentage points, so repeated runs bounce noticeably around 88%. Raising <code>reps</code> makes your estimate more precise, yet it never turns 88% actual coverage into 95%.</p>
+</section>
+
+<section class="lesson-step" data-step="17" data-step-type="quiz" data-gate="1">
+<h2>Check: What Fixes Undercoverage?</h2>
+
+<p>Your pharmacy audit shows that a 95% <code>t.test()</code> interval covers the true average only about <strong>88%</strong> of the time when <code>n = 5</code> on right-skewed waits. Which <strong>two</strong> changes actually move the procedure's true coverage closer to 95%?</p>
+<section class="exercise" data-exercise-id="Checking-That-Your-Intervals-Actually-Cover-step17" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Running more simulations makes your estimate of 88% steadier, without fixing the 88% itself.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Remember why the baseline test at n = 5 landed on 95.3% while the skewed test at n = 5 fell to 88.0%.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Increasing each sample's size n from 5 prescriptions to 80 prescriptions.</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Raising reps in the simulation loop from 2,000 to 10,000.</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Running t.test() on bell-shaped measurements instead of strongly skewed waits.</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Changing set.seed() to a new number before running the loop.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Right. Raising sample size n or working with bell-shaped data fixes the underlying interval calibration. Raising reps only sharpens your measurement of that 88%, and changing the seed just draws a fresh batch of random samples.</div><div class="lesson-qfb lesson-qfb-no">Separate changes to the data-generating sample (which alter how well t.test performs) from simulation settings like reps or set.seed() (which only alter how precisely you measure that performance).</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="16" data-step-type="tryit" data-gate="1">
-<h2>Audit a Larger Batch Yourself</h2>
+<section class="lesson-step" data-step="18" data-step-type="tryit" data-gate="1">
+<h2>Practice: Audit After-Hours Callback Waits</h2>
 
-<p>Write a coverage simulation checking a <strong>95% t-interval</strong> on <code>n = 60</code> right-skewed packing times drawn from <code>1 + rexp(n, rate = 1/3)</code> (true mean <code>4</code>).</p>
+<p>The pharmacy also tracks after-hours refill callbacks. Those waits are strongly right-skewed with a known average of <strong>20 minutes</strong>, and staff want to audit just <strong>8 callbacks</strong> per check (<code>n &lt;- 8</code>) across 1,000 simulated checks.</p>
 
-<p>Use <code>replicate()</code> with at least 1,000 repetitions (for example <code>2000</code>), and build each interval with <code>t.test(x)$conf.int</code> (or <code>mean()</code>, <code>sd()</code>, and <code>qt()</code>). Check with <code>&lt;=</code> and <code>&amp;</code> that <code>true_mean</code> sits inside both bounds, then average the hits with <code>mean()</code>.</p>
-<section class="exercise" data-exercise-id="Checking-That-Your-Intervals-Actually-Cover-step16" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)(?:[ \t]*&gt;[ \t]|[^#\n]*(?:\brnorm\s*[(]|\bconf[.]level\s*=\s*(?!0?[.]950*(?![0-9]))[0-9.]|\balt(?:er(?:n(?:at(?:i(?:ve?)?)?)?)?)?\s*=\s*[&quot;\x27](?:g(?:reater)?|l(?:ess)?)[&quot;\x27]|\bqt\s*[(][ \t]*(?:(?:#[^\n]*)?\n[ \t]*){0,3}(?:p[ \t]*=[ \t]*)?(?!(?:0?[.]9750*|1[ \t]*-[ \t]*(?:0?[.]0250*|0?[.]050*[ \t]*/[ \t]*2))(?![0-9.eE])(?![ \t]*[+\-*/])(?![^)#\n]*(?:(?:#[^\n]*)?\n[^)#\n]*){0,3}\blower[.]tail[ \t]*=[ \t]*(?:FALSE|F)(?![A-Za-z0-9._])))(?!(?:0?[.]0250*|0?[.]050*[ \t]*/[ \t]*2)(?![0-9.eE])(?![ \t]*[+\-*/])[ \t]*,[^)#\n]*(?:(?:#[^\n]*)?\n[^)#\n]*){0,3}\blower[.]tail[ \t]*=[ \t]*(?:FALSE|F)(?![A-Za-z0-9._]))[0-9.]|\bqt\s*[(][^)#\n]*(?:(?:#[^\n]*)?\n[^)#\n]*){0,3}\bdf[ \t]*=[ \t]*(?!59(?:[.]0+|L)?(?![0-9.eE])(?![ \t]*[+\-*/^%])|60L?[ \t]*-[ \t]*1(?![0-9.eE])(?![ \t]*[+\-*/^%]))[0-9.]|\bqt\s*[(][^)#\n,]+,[ \t]*(?:(?:#[^\n]*)?\n[ \t]*){0,2}(?!df[ \t]*=)(?!lower[.]tail[ \t]*=)(?!59(?:[.]0+|L)?(?![0-9.eE])(?![ \t]*[+\-*/^%])|60L?[ \t]*-[ \t]*1(?![0-9.eE])(?![ \t]*[+\-*/^%]))[0-9.]|\brexp\s*[(][ \t]*(?:(?:#[^\n]*)?\n[ \t]*){0,2}(?:[^)#\n,]*,[ \t]*(?:(?:#[^\n]*)?\n[ \t]*){0,2}n[ \t]*=[ \t]*|(?:n[ \t]*=[ \t]*)?)(?!60L?(?![0-9.eE])(?![ \t]*[+\-*/^%]))[0-9.-])))(?![\s\S]*(?:^|\n|;|\{)[^#\n(;]*(?:\bn\s*(?:&lt;-|=)\s*(?!60L?(?![0-9.eE])(?![ \t]*[+\-*/^%]))[0-9.-]|\b(?!60L?(?![0-9.eE])(?![ \t]*(?:[+*/^%]|-(?!&gt;))))[0-9]+L?[ \t]*(?:(?:[+*/^%]|-(?!&gt;))[ \t]*[0-9.]+)?[ \t]*-&gt;\s*n(?![A-Za-z0-9._])|\btrue_mean\s*(?:&lt;-|=)\s*(?!4(?:[.]0+|L)?(?![0-9.eE])(?![ \t]*[+\-*/^%]))[0-9.-]|\b(?!4(?:[.]0+|L)?(?![0-9.eE])(?![ \t]*(?:[+*/^%]|-(?!&gt;))))[0-9]+(?:[.][0-9]+|L)?[ \t]*(?:(?:[+*/^%]|-(?!&gt;))[ \t]*[0-9.]+)?[ \t]*-&gt;\s*true_mean(?![A-Za-z0-9._])))(?=[\s\S]*(?:^|\n)[^#\n]*\bmean\s*[(])(?:(?=[\s\S]*(?:^|\n)[^#\n]*(?:\bn\s*(?:&lt;-|=)\s*60L?(?![0-9.eE])(?![ \t]*[+\-*/^%])|\b60L?(?![0-9.eE])(?![ \t]*(?:[+*/^%]|-(?!&gt;)))[ \t]*-&gt;\s*n(?![A-Za-z0-9._])|\brexp\s*[(][ \t]*(?:(?:#[^\n]*)?\n[ \t]*){0,2}(?:n[ \t]*=[ \t]*)?60L?(?![0-9.eE])(?![ \t]*[+\-*/^%])))|(?=[\s\S]*(?:^|\n|;|\{)[^#\n(;]*\b([A-Za-z][A-Za-z0-9._]*)\s*(?:&lt;-|=)\s*function\s*[(][^)#\n]*\bn\b[^)#\n]*[)])(?=[\s\S]*(?:^|\n)[^#\n]*\b\1\s*[(][ \t]*(?:n[ \t]*=[ \t]*)?60L?(?![0-9.eE])(?![ \t]*[+\-*/^%])(?![ \t]*,[ \t]*(?:[A-Za-z][A-Za-z0-9._]*[ \t]*=[ \t]*)?(?:[0-9]{1,3}L?|[1-9](?:[.][0-9]+)?[eE]\+?0*[0-2]L?)(?![0-9.eE]))))(?:(?=[\s\S]*(?:^|\n)[^#\n]*\breplicate\s*[(][ \t]*(?:n[ \t]*=[ \t]*)?(?:[1-9][0-9]{3,}(?:\.[0-9]+|L)?|[1-9](?:\.[0-9]+)?[eE]\+?0*[3-9]L?|[1-9](?:\.[0-9]+)?[eE]\+?[1-9][0-9]+L?)(?![0-9eE.])[ \t]*,)|(?=[\s\S]*(?:(?:^|\n)[ \t]*|(?:^|\n)[^#\n]*[ \t;{,(])([A-Za-z][A-Za-z0-9._]*)\s*(?:&lt;-|=)\s*(?:[1-9][0-9]{3,}(?:\.[0-9]+|L)?|[1-9](?:\.[0-9]+)?[eE]\+?0*[3-9]L?|[1-9](?:\.[0-9]+)?[eE]\+?[1-9][0-9]+L?)(?![0-9eE.])(?:[ \t]*[,;)\n#]|$))(?=[\s\S]*(?:^|\n)[^#\n]*\breplicate\s*[(][ \t]*(?:n[ \t]*=[ \t]*)?\2(?![A-Za-z0-9._])[ \t]*,)(?![\s\S]*(?:(?:^|\n)[ \t]*|(?:^|\n)[^#\n]*[ \t;{,(])\2(?![A-Za-z0-9._])\s*(?:&lt;-|=)\s*(?:[0-9]{1,3}L?|[1-9](?:[.][0-9]+)?[eE]\+?0*[0-2]L?)(?![0-9.eE]))(?![\s\S]*(?:^|\n)[^#\n]*\b(?:[0-9]{1,3}L?|[1-9](?:[.][0-9]+)?[eE]\+?0*[0-2]L?)(?![0-9.eE])[ \t]*-&gt;[ \t]*\2(?![A-Za-z0-9._]))|(?=[\s\S]*(?:^|\n|;|\{)[^#\n(;]*\b(?:[1-9][0-9]{3,}(?:\.[0-9]+|L)?|[1-9](?:\.[0-9]+)?[eE]\+?0*[3-9]L?|[1-9](?:\.[0-9]+)?[eE]\+?[1-9][0-9]+L?)(?![0-9eE.])[ \t]*-&gt;[ \t]*([A-Za-z][A-Za-z0-9._]*)(?![A-Za-z0-9._]))(?=[\s\S]*(?:^|\n)[^#\n]*\breplicate\s*[(][ \t]*(?:n[ \t]*=[ \t]*)?\3(?![A-Za-z0-9._])[ \t]*,)(?![\s\S]*(?:(?:^|\n)[ \t]*|(?:^|\n)[^#\n]*[ \t;{,(])\3(?![A-Za-z0-9._])\s*(?:&lt;-|=)\s*(?:[0-9]{1,3}L?|[1-9](?:[.][0-9]+)?[eE]\+?0*[0-2]L?)(?![0-9.eE]))(?![\s\S]*(?:^|\n)[^#\n]*\b(?:[0-9]{1,3}L?|[1-9](?:[.][0-9]+)?[eE]\+?0*[0-2]L?)(?![0-9.eE])[ \t]*-&gt;[ \t]*\3(?![A-Za-z0-9._])))(?=[\s\S]*(?:^|\n)(?:[^#\n]*(?:[;{,=(]|&lt;-))?[ \t]*(?:1[ \t]*[+][ \t]*(?:(?:#[^\n]*)?\n[ \t]*)?\brexp[ \t]*[(][^)#\n]*(?:(?:#[^\n]*)?\n[^)#\n]*){0,4}(?:1[ \t]*/[ \t]*3(?![0-9.])|0?[.]333+(?![0-9]))[^)#\n]*(?:(?:#[^\n]*)?\n[^)#\n]*){0,4}[)](?![ \t]*(?:[+*/]|-(?!&gt;)))|\brexp[ \t]*[(][^)#\n]*(?:(?:#[^\n]*)?\n[^)#\n]*){0,4}(?:1[ \t]*/[ \t]*3(?![0-9.])|0?[.]333+(?![0-9]))[^)#\n]*(?:(?:#[^\n]*)?\n[^)#\n]*){0,4}[)][ \t]*(?:(?:#[^\n]*)?\n[ \t]*)?[+][ \t]*1(?![0-9.eE])(?![ \t]*(?:[+*/]|-(?!&gt;)))))(?=[\s\S]*(?:^|\n)[^#\n]*\b(?:t[.]test|qt)\s*[(])(?=[\s\S]*(?:^|\n)[^#\n]*(?:^|[\n;{,( \t])(?:[(]?[ \t]*(?:(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\x5b\x5b?[ \t]*1L?[ \t]*\x5d\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][$][A-Za-z][A-Za-z0-9._]*\x5b\x5b?[ \t]*1L?[ \t]*\x5d\x5d?|min[ \t]*[(][^)#\n]+[)]|(?!(?:true_mean|hi|high|upper|upr|ub)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\x5b$])(?:[ \t]*-[ \t]*[^#&amp;&lt;&gt;=;\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][ \t]*-[ \t]*[^#&amp;&lt;&gt;=;\n)]+)[ \t]*(?:&lt;=|&lt;(?![=-]))[ \t]*(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\x5b$])|(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\x5b$])[ \t]*(?:&gt;=|&gt;(?!=))[ \t]*(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\x5b\x5b?[ \t]*1L?[ \t]*\x5d\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][$][A-Za-z][A-Za-z0-9._]*\x5b\x5b?[ \t]*1L?[ \t]*\x5d\x5d?|min[ \t]*[(][^)#\n]+[)]|(?!(?:true_mean|hi|high|upper|upr|ub)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\x5b$])(?:[ \t]*-[ \t]*[^#&amp;&lt;&gt;=;\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][ \t]*-[ \t]*[^#&amp;&lt;&gt;=;\n)]+))[ \t]*[)]?[ \t]*&amp;&amp;?[ \t]*(?:(?:#[^\n]*)?\n[ \t]*){0,5}[(]?[ \t]*(?:(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\x5b\x5b?[ \t]*2L?[ \t]*\x5d\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][$][A-Za-z][A-Za-z0-9._]*\x5b\x5b?[ \t]*2L?[ \t]*\x5d\x5d?|max[ \t]*[(][^)#\n]+[)]|(?!(?:true_mean|lo|low|lower|lwr|lb)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\x5b$])(?:[ \t]*[+][ \t]*[^#&amp;&lt;&gt;=;\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][ \t]*[+][ \t]*[^#&amp;&lt;&gt;=;\n)]+)[ \t]*(?:&gt;=|&gt;(?!=))[ \t]*(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\x5b$])|(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\x5b$])[ \t]*(?:&lt;=|&lt;(?![=-]))[ \t]*(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\x5b\x5b?[ \t]*2L?[ \t]*\x5d\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][$][A-Za-z][A-Za-z0-9._]*\x5b\x5b?[ \t]*2L?[ \t]*\x5d\x5d?|max[ \t]*[(][^)#\n]+[)]|(?!(?:true_mean|lo|low|lower|lwr|lb)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\x5b$])(?:[ \t]*[+][ \t]*[^#&amp;&lt;&gt;=;\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][ \t]*[+][ \t]*[^#&amp;&lt;&gt;=;\n)]+))[ \t]*[)]?|[(]?[ \t]*(?:(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\x5b\x5b?[ \t]*2L?[ \t]*\x5d\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][$][A-Za-z][A-Za-z0-9._]*\x5b\x5b?[ \t]*2L?[ \t]*\x5d\x5d?|max[ \t]*[(][^)#\n]+[)]|(?!(?:true_mean|lo|low|lower|lwr|lb)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\x5b$])(?:[ \t]*[+][ \t]*[^#&amp;&lt;&gt;=;\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][ \t]*[+][ \t]*[^#&amp;&lt;&gt;=;\n)]+)[ \t]*(?:&gt;=|&gt;(?!=))[ \t]*(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\x5b$])|(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\x5b$])[ \t]*(?:&lt;=|&lt;(?![=-]))[ \t]*(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\x5b\x5b?[ \t]*2L?[ \t]*\x5d\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][$][A-Za-z][A-Za-z0-9._]*\x5b\x5b?[ \t]*2L?[ \t]*\x5d\x5d?|max[ \t]*[(][^)#\n]+[)]|(?!(?:true_mean|lo|low|lower|lwr|lb)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\x5b$])(?:[ \t]*[+][ \t]*[^#&amp;&lt;&gt;=;\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][ \t]*[+][ \t]*[^#&amp;&lt;&gt;=;\n)]+))[ \t]*[)]?[ \t]*&amp;&amp;?[ \t]*(?:(?:#[^\n]*)?\n[ \t]*){0,5}[(]?[ \t]*(?:(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\x5b\x5b?[ \t]*1L?[ \t]*\x5d\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][$][A-Za-z][A-Za-z0-9._]*\x5b\x5b?[ \t]*1L?[ \t]*\x5d\x5d?|min[ \t]*[(][^)#\n]+[)]|(?!(?:true_mean|hi|high|upper|upr|ub)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\x5b$])(?:[ \t]*-[ \t]*[^#&amp;&lt;&gt;=;\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][ \t]*-[ \t]*[^#&amp;&lt;&gt;=;\n)]+)[ \t]*(?:&lt;=|&lt;(?![=-]))[ \t]*(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\x5b$])|(?:4(?:[.]0+|L)?|true_mean)(?![A-Za-z0-9._\x5b$])[ \t]*(?:&gt;=|&gt;(?!=))[ \t]*(?:[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*\x5b\x5b?[ \t]*1L?[ \t]*\x5d\x5d?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][$][A-Za-z][A-Za-z0-9._]*\x5b\x5b?[ \t]*1L?[ \t]*\x5d\x5d?|min[ \t]*[(][^)#\n]+[)]|(?!(?:true_mean|hi|high|upper|upr|ub)(?![A-Za-z0-9._$]))[A-Za-z][A-Za-z0-9._]*(?:[$][A-Za-z][A-Za-z0-9._]*)*(?![A-Za-z0-9._\x5b$])(?:[ \t]*-[ \t]*[^#&amp;&lt;&gt;=;\n)]+)?|[A-Za-z][A-Za-z0-9._]*[(][^)#\n]*[)][ \t]*-[ \t]*[^#&amp;&lt;&gt;=;\n)]+))[ \t]*[)]?))(?:(?=[\s\S]*(?:^|\n)[^#\n]*\bmean\s*[(][ \t]*(?:x[ \t]*=[ \t]*)?replicate\s*[(])|(?=[\s\S]*(?:^|\n)[^#\n]*\bmean\s*[(][ \t]*(?:x[ \t]*=[ \t]*)?([A-Za-z][A-Za-z0-9._]*)(?![A-Za-z0-9._])(?![ \t]*[&gt;&lt;=]))(?:(?=[\s\S]*(?:(?:^|\n)[ \t]*|(?:^|\n)[^#\n]*[ \t;{,(])\4(?![A-Za-z0-9._])\s*(?:&lt;-|=)\s*replicate\s*[(])|(?=[\s\S]*(?:^|\n)[^#\n]*[)][ \t]*-&gt;[ \t]*\4(?![A-Za-z0-9._])))|(?=[\s\S]*(?:(?:^|\n)[ \t]*|(?:^|\n)[^#\n]*[ \t;{,(])([A-Za-z][A-Za-z0-9._]*)[ \t]*(?:\n[ \t]*)?\|&gt;[ \t]*(?:\n[ \t]*)?mean[ \t]*[(][ \t]*[)])(?:(?=[\s\S]*(?:(?:^|\n)[ \t]*|(?:^|\n)[^#\n]*[ \t;{,(])\5(?![A-Za-z0-9._])\s*(?:&lt;-|=)\s*replicate\s*[(])|(?=[\s\S]*(?:^|\n)[^#\n]*[)][ \t]*-&gt;[ \t]*\5(?![A-Za-z0-9._])))|(?=[\s\S]*(?:^|\n)[^#\n]*(?:\}[ \t]*(?:\n[ \t]*)?\)|\breplicate[ \t]*[(][^\n]*\))[ \t]*(?:\n[ \t]*)?\|&gt;[ \t]*(?:\n[ \t]*)?mean[ \t]*[(][ \t]*[)]))[\s\S]+$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Inside <code>replicate(2000, { ... })</code>, draw <code>x &lt;- 1 + rexp(n, rate = 1/3)</code> and extract <code>ci &lt;- t.test(x)$conf.int</code>.</div>
-<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Check <code>ci[1] &lt;= true_mean &amp; true_mean &lt;= ci[2]</code> as the last line inside <code>replicate()</code>, then pass the result to <code>mean()</code>.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Estimate 95% t-interval coverage for n = 60 skewed packing times
-set.seed(123)
-true_mean &lt;- 4
-n &lt;- 60
-</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work. With set.seed(123) and 2,000 draws of n = 60, coverage lands around 93.3%, much closer to 95% than the 89.7% we saw at n = 10.</span><span class="lesson-tryit-fb lesson-tryit-no">Set n to 60, run at least 1,000 replicates of 1 + rexp(n, rate = 1/3) with a 95% t-interval, test both bounds around 4, average with mean(), and submit R code rather than console output.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Estimate 95% t-interval coverage for n = 60 skewed packing times
-set.seed(123)
-true_mean &lt;- 4
-n &lt;- 60
-hits &lt;- replicate(2000, {
-  x &lt;- 1 + rexp(n, rate = 1/3)
+<p>Replace the two <code>____</code> blanks below: store the 95% interval from <code>t.test(x)</code> in <code>ci</code>, and store <code>TRUE</code> or <code>FALSE</code> in <code>covered[i]</code> based on whether <code>ci</code> contains <code>true_mean</code>. Run the code to see whether <code>n = 8</code> reaches 95% coverage.</p>
+<section class="exercise" data-exercise-id="Checking-That-Your-Intervals-Actually-Cover-step18" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?=[\s\S]*(?:^|\n)[ \t]*true_mean[ \t]*(?:&lt;-|=)[ \t]*20(?![\d.])[ \t]*(?:;[ \t]*)?(?:#[^\n]*)?(?:\r?\n|$))(?=[\s\S]*(?:^|\n)[ \t]*n[ \t]*(?:&lt;-|=)[ \t]*8(?![\d.])[ \t]*(?:;[ \t]*)?(?:#[^\n]*)?(?:\r?\n|$))(?=[\s\S]*(?:^|\n)[^#\n]*\brexp\s*[(]\s*n\s*,\s*rate\s*=\s*1\s*/\s*true_mean\s*[)])(?=[\s\S]*(?:^|\n)[ \t]*for\s*[(]\s*i\s+in\s+(?:1\s*:\s*reps|seq_len\s*[(]\s*reps\s*[)]|seq_along\s*[(]\s*covered\s*[)])\s*[)])(?=[\s\S]*(?:^|\n)[ \t]*ci[ \t]*(?:&lt;-|=)[ \t]*t[.]test[ \t]*[(][ \t]*x(?:[ \t]*,[ \t]*conf[.]level[ \t]*=[ \t]*0?[.]95)?[ \t]*[)][ \t]*[$][ \t]*conf[.]int(?:[ \t]*[[][ \t]*1[ \t]*:[ \t]*2[ \t]*])?[ \t]*(?:;[ \t]*)?(?:#[^\n]*)?(?:\r?\n|$))(?=[\s\S]*(?:^|\n)[ \t]*covered[ \t]*[[][ \t]*i[ \t]*][ \t]*(?:&lt;-|=)[ \t]*(?:[(][ \t]*(?:(?:[(][ \t]*(?:ci[ \t]*[[][ \t]*1[ \t]*][ \t]*&lt;=?[ \t]*true_mean|true_mean[ \t]*&gt;=?[ \t]*ci[ \t]*[[][ \t]*1[ \t]*])[ \t]*[)]|(?:ci[ \t]*[[][ \t]*1[ \t]*][ \t]*&lt;=?[ \t]*true_mean|true_mean[ \t]*&gt;=?[ \t]*ci[ \t]*[[][ \t]*1[ \t]*]))[ \t]*&amp;&amp;?[ \t]*(?:[(][ \t]*(?:true_mean[ \t]*&lt;=?[ \t]*ci[ \t]*[[][ \t]*2[ \t]*]|ci[ \t]*[[][ \t]*2[ \t]*][ \t]*&gt;=?[ \t]*true_mean)[ \t]*[)]|(?:true_mean[ \t]*&lt;=?[ \t]*ci[ \t]*[[][ \t]*2[ \t]*]|ci[ \t]*[[][ \t]*2[ \t]*][ \t]*&gt;=?[ \t]*true_mean))|(?:[(][ \t]*(?:true_mean[ \t]*&lt;=?[ \t]*ci[ \t]*[[][ \t]*2[ \t]*]|ci[ \t]*[[][ \t]*2[ \t]*][ \t]*&gt;=?[ \t]*true_mean)[ \t]*[)]|(?:true_mean[ \t]*&lt;=?[ \t]*ci[ \t]*[[][ \t]*2[ \t]*]|ci[ \t]*[[][ \t]*2[ \t]*][ \t]*&gt;=?[ \t]*true_mean))[ \t]*&amp;&amp;?[ \t]*(?:[(][ \t]*(?:ci[ \t]*[[][ \t]*1[ \t]*][ \t]*&lt;=?[ \t]*true_mean|true_mean[ \t]*&gt;=?[ \t]*ci[ \t]*[[][ \t]*1[ \t]*])[ \t]*[)]|(?:ci[ \t]*[[][ \t]*1[ \t]*][ \t]*&lt;=?[ \t]*true_mean|true_mean[ \t]*&gt;=?[ \t]*ci[ \t]*[[][ \t]*1[ \t]*])))[ \t]*[)]|(?:(?:[(][ \t]*(?:ci[ \t]*[[][ \t]*1[ \t]*][ \t]*&lt;=?[ \t]*true_mean|true_mean[ \t]*&gt;=?[ \t]*ci[ \t]*[[][ \t]*1[ \t]*])[ \t]*[)]|(?:ci[ \t]*[[][ \t]*1[ \t]*][ \t]*&lt;=?[ \t]*true_mean|true_mean[ \t]*&gt;=?[ \t]*ci[ \t]*[[][ \t]*1[ \t]*]))[ \t]*&amp;&amp;?[ \t]*(?:[(][ \t]*(?:true_mean[ \t]*&lt;=?[ \t]*ci[ \t]*[[][ \t]*2[ \t]*]|ci[ \t]*[[][ \t]*2[ \t]*][ \t]*&gt;=?[ \t]*true_mean)[ \t]*[)]|(?:true_mean[ \t]*&lt;=?[ \t]*ci[ \t]*[[][ \t]*2[ \t]*]|ci[ \t]*[[][ \t]*2[ \t]*][ \t]*&gt;=?[ \t]*true_mean))|(?:[(][ \t]*(?:true_mean[ \t]*&lt;=?[ \t]*ci[ \t]*[[][ \t]*2[ \t]*]|ci[ \t]*[[][ \t]*2[ \t]*][ \t]*&gt;=?[ \t]*true_mean)[ \t]*[)]|(?:true_mean[ \t]*&lt;=?[ \t]*ci[ \t]*[[][ \t]*2[ \t]*]|ci[ \t]*[[][ \t]*2[ \t]*][ \t]*&gt;=?[ \t]*true_mean))[ \t]*&amp;&amp;?[ \t]*(?:[(][ \t]*(?:ci[ \t]*[[][ \t]*1[ \t]*][ \t]*&lt;=?[ \t]*true_mean|true_mean[ \t]*&gt;=?[ \t]*ci[ \t]*[[][ \t]*1[ \t]*])[ \t]*[)]|(?:ci[ \t]*[[][ \t]*1[ \t]*][ \t]*&lt;=?[ \t]*true_mean|true_mean[ \t]*&gt;=?[ \t]*ci[ \t]*[[][ \t]*1[ \t]*]))))[ \t]*(?:;[ \t]*)?(?:#[^\n]*)?(?:\r?\n|$))(?=[\s\S]*(?:^|\n)[^#\n]*\bmean\s*[(]\s*covered\s*[)])[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Use t.test(x)$conf.int for the first blank so ci holds the lower bound in ci[1] and the upper bound in ci[2].</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> For the second blank, join both comparisons with & so covered[i] is TRUE only when true_mean sits between ci[1] and ci[2].</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Audit 95% t-intervals on 1,000 skewed callback samples (n = 8)
+set.seed(404)
+true_mean &lt;- 20
+reps &lt;- 1000
+n &lt;- 8
+covered &lt;- logical(reps)
+
+for (i in 1:reps) {
+  x &lt;- rexp(n, rate = 1 / true_mean)
+  ci &lt;- ____
+  covered[i] &lt;- ____
+}
+
+mean(covered)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Well done. At n = 8, empirical coverage is 0.892 (89.2%), still nearly 6 percentage points below the 95% target, so 8 callbacks per check is not enough for a calibrated t interval.</span><span class="lesson-tryit-fb lesson-tryit-no">Check both blanks: extract the interval vector from t.test(x) using $conf.int, and verify both bounds around true_mean with ci[1] <= true_mean & true_mean <= ci[2].</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Audit 95% t-intervals on 1,000 skewed callback samples (n = 8)
+set.seed(404)
+true_mean &lt;- 20
+reps &lt;- 1000
+n &lt;- 8
+covered &lt;- logical(reps)
+
+for (i in 1:reps) {
+  x &lt;- rexp(n, rate = 1 / true_mean)
   ci &lt;- t.test(x)$conf.int
-  ci[1] &lt;= true_mean &amp; true_mean &lt;= ci[2]
-})
-round(mean(hits), 3)</code></pre></details></div>
+  covered[i] &lt;- (ci[1] &lt;= true_mean &amp; true_mean &lt;= ci[2])
+}
+
+mean(covered)
+#&gt; [1] 0.892</code></pre></details></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="17" data-step-type="concept">
+<section class="lesson-step" data-step="19" data-step-type="concept">
 <h2>References</h2>
 
 <ul>
 
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html">R documentation: Student's t-Test (t.test)</a></li>
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html">R Core Team: t.test documentation</a></li>
 
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Exponential.html">R documentation: Exponential Distribution (rexp)</a></li>
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Distributions.html">R Core Team: Probability distributions (rexp and rnorm)</a></li>
 
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/base/html/lapply.html">R documentation: replicate and lapply</a></li>
+<li><a href="https://www.openintro.org/book/os/">OpenIntro Statistics: Foundations for Inference</a></li>
 
-<li><a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda352.htm">NIST/SEMATECH e-Handbook: Confidence Limits for the Mean</a></li>
+<li><a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda352.htm">NIST Engineering Statistics Handbook: Confidence Limits for the Mean</a></li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="18" data-step-type="complete">
-<h2>Key Takeaway</h2>
+<section class="lesson-step" data-step="20" data-step-type="complete">
+<h2>Well Done</h2>
 
-<ul>
+<p>You can now separate a <strong>nominal confidence level</strong> (the claimed 95%) from <strong>empirical coverage</strong> (the observed share of repeated-sample intervals that contain the true value), and explain why any single interval either covers or misses. Using a plain <code>for</code> loop with <code>t.test(x)$conf.int</code>, you verified that bell-shaped waits hit about 95% even at <code>n = 5</code>, while skewed waits suffer undercoverage (~88% at <code>n = 5</code>, mostly missing low) until larger samples bring coverage back toward 95%.</p>
 
-<li>A "95%" confidence interval is a calibration claim about the recipe that builds it, never a guarantee about one pair of numbers.</li>
-
-<li>Simulating thousands of samples from a known truth with <code>replicate()</code> and averaging <code>lo &lt;= true_mean &amp; true_mean &lt;= hi</code> measures empirical coverage directly.</li>
-
-<li>On right-skewed data, a standard t-interval under-covers at <code>n = 10</code> (mostly missing low) and recovers steadily toward 95% by <code>n = 60</code>.</li>
-
-</ul>
-
-<p>Next, you can look at how to build standard errors that stay trustworthy when spread changes across values or observations come in groups.</p>
+<p>Next, you will examine standard errors that stay trustworthy when data break simple assumptions.</p>
 </section>
 
 {% endraw %}

@@ -1,8 +1,7 @@
 ---
 title: "ARIMA and Seasonal ARIMA Lesson 3: Reading the ACF and PACF to tell AR from MA"
-description: "What the PACF measures that the ACF misses, and how to read the ACF and PACF together to tell an AR process from an MA process on real and simulated series."
-keywords: "ACF, PACF, partial autocorrelation, autocorrelation function, AR process, MA process, ARIMA order identification, gg_tsdisplay, Box-Jenkins, time series R"
-mathjax: true
+description: "Read autocorrelation and partial autocorrelation plots side by side in base R to separate AR(p), MA(q), and white noise server-rack series."
+mathjax: false
 webr: true
 curriculum_id: "5.60.3"
 post_type: "LESSON"
@@ -14,305 +13,966 @@ course_landing: "ARIMA-and-Seasonal-ARIMA-Course.html"
 course_next: "Non-Seasonal-ARIMA-Models.html"
 course_prev: "Differencing-and-Seasonal-Differencing.html"
 lesson_access: "pro"
-catalog_blurb: "Tell an AR process from an MA process by reading two simple plots."
+catalog_blurb: "Tell AR, MA, and white noise apart using ACF and PACF."
+target_minutes: "15"
 ---
 {% raw %}
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="15" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Reading the ACF and PACF to tell AR from MA</h2>
 
-<p>Today let's understand two plots that, read together, tell you what kind of pattern is still hiding in a time series once the trend and the season are gone: the ACF, and a second plot called the PACF.</p>
+<img src="www/lesson-scenes/Reading-the-ACF-and-PACF.svg" alt="Server rack cabinet, dial temperature gauge, and two correlation bar cards side by side" class="lesson-scene-img">
 
-<p>The running example is AirPassengers, R's built-in monthly count of international airline passengers, in thousands, from January 1949 through December 1960. One ordinary difference and one seasonal difference, at lag 12, already removed its climbing trend and its yearly season, leaving 131 months behind.</p>
+<p>You are a data-center cooling engineer tuning hourly heat alarms on a row of server racks. A wrong forecast model either wakes the on-call team with false alerts or reacts too slowly when warmth starts building across an aisle.</p>
 
-<p>Here is what remains.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":1,"y":5},{"x":2,"y":1},{"x":3,"y":-3},{"x":4,"y":-2},{"x":5,"y":10},{"x":6,"y":8},{"x":7,"y":0},{"x":8,"y":0},{"x":9,"y":-8},{"x":10,"y":-4},{"x":11,"y":12},{"x":12,"y":8},{"x":13,"y":-6},{"x":14,"y":13},{"x":15,"y":-9},{"x":16,"y":19},{"x":17,"y":-18},{"x":18,"y":0},{"x":19,"y":0},{"x":20,"y":-3},{"x":21,"y":3},{"x":22,"y":3},{"x":23,"y":-6},{"x":24,"y":0},{"x":25,"y":4},{"x":26,"y":-15},{"x":27,"y":3},{"x":28,"y":-7},{"x":29,"y":29},{"x":30,"y":-9},{"x":31,"y":12},{"x":32,"y":-18},{"x":33,"y":4},{"x":34,"y":-3},{"x":35,"y":2},{"x":36,"y":-3},{"x":37,"y":-9},{"x":38,"y":27},{"x":39,"y":11},{"x":40,"y":-8},{"x":41,"y":-21},{"x":42,"y":9},{"x":43,"y":-4},{"x":44,"y":-2},{"x":45,"y":-8},{"x":46,"y":-12},{"x":47,"y":-1},{"x":48,"y":1},{"x":49,"y":-16},{"x":50,"y":7},{"x":51,"y":-7},{"x":52,"y":13},{"x":53,"y":16},{"x":54,"y":17},{"x":55,"y":-17},{"x":56,"y":1},{"x":57,"y":-4},{"x":58,"y":5},{"x":59,"y":5},{"x":60,"y":10},{"x":61,"y":7},{"x":62,"y":-13},{"x":63,"y":10},{"x":64,"y":-6},{"x":65,"y":15},{"x":66,"y":11},{"x":67,"y":-8},{"x":68,"y":-1},{"x":69,"y":-8},{"x":70,"y":-11},{"x":71,"y":15},{"x":72,"y":-7},{"x":73,"y":2},{"x":74,"y":6},{"x":75,"y":-6},{"x":76,"y":4},{"x":77,"y":11},{"x":78,"y":-10},{"x":79,"y":9},{"x":80,"y":-15},{"x":81,"y":-11},{"x":82,"y":2},{"x":83,"y":-6},{"x":84,"y":3},{"x":85,"y":-7},{"x":86,"y":15},{"x":87,"y":-4},{"x":88,"y":2},{"x":89,"y":11},{"x":90,"y":4},{"x":91,"y":10},{"x":92,"y":-13},{"x":93,"y":-8},{"x":94,"y":-7},{"x":95,"y":-4},{"x":96,"y":-5},{"x":97,"y":-8},{"x":98,"y":-11},{"x":99,"y":-6},{"x":100,"y":8},{"x":101,"y":5},{"x":102,"y":13},{"x":103,"y":12},{"x":104,"y":-38},{"x":105,"y":12},{"x":106,"y":-7},{"x":107,"y":-4},{"x":108,"y":19},{"x":109,"y":4},{"x":110,"y":20},{"x":111,"y":4},{"x":112,"y":9},{"x":113,"y":-20},{"x":114,"y":20},{"x":115,"y":-3},{"x":116,"y":5},{"x":117,"y":-11},{"x":118,"y":4},{"x":119,"y":16},{"x":120,"y":-11},{"x":121,"y":-8},{"x":122,"y":-36},{"x":123,"y":52},{"x":124,"y":-13},{"x":125,"y":11},{"x":126,"y":11},{"x":127,"y":-27},{"x":128,"y":-2},{"x":129,"y":9},{"x":130,"y":-26},{"x":131,"y":-1}],"geoms":["line"],"x":"index","y":"value"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>It wanders around zero with no obvious climb and no obvious yearly repeat left in it. But flat to the eye is not the same thing as free of pattern, and telling those two apart is exactly what the ACF and the PACF, read side by side, let you do.</p>
+<p>You pull 200 consecutive hourly temperature deviations from the aisle setpoint (target <code>0 C</code> deviation), already differenced so there is no upward drift and no repeating daily cycle left. Because the readings hover flat around <code>0 C</code>, you might expect every hour to behave like independent sensor jitter.</p>
+
+<p>Instead, two noisy racks act very differently: one warms gradually and stays above target for several hours, while another jumps after a heavy batch job, stays warm for just one extra hour, and resets. How do you tell lingering thermal inertia from a short batch-job echo, or from pure random jitter, by reading two correlation plots side by side?</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>What the ACF leaves out, and what the PACF adds</h2>
+<h2>Why a one-hour link creates multi-hour echoes</h2>
 
-<p>The ACF, short for autocorrelation function, measures how strongly a series is related to its own past. Its value at lag k is the correlation between the series and that same series shifted back k steps. A significance band, roughly plus or minus 2 divided by the square root of how many values you have, marks how far that correlation can wander by pure chance when there is really no dependence at that lag.</p>
+<p>Before naming any plots, track what happens to a single <code>+1.0 C</code> heat bump at hour 1 under two simple rack rules:</p>
 
-<p>But the ACF cannot separate a direct effect from an indirect one. Its value at lag 2 mixes the direct pull of lag 2 on today's value with an indirect pull that arrives secondhand: lag 2 helps shape lag 1, and lag 1 helps shape today, so part of what the ACF reports at lag 2 is really lag 1's influence passed along the chain, not lag 2 acting on its own.</p>
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Hour</th>
+<th>Carryover (keeps 0.7 of prior hour)</th>
+<th>One-hour echo (repeats 0.7 once, then 0)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>1.00</td>
+<td>1.00</td>
+</tr>
+<tr>
+<td>2</td>
+<td>0.70</td>
+<td>0.70</td>
+</tr>
+<tr>
+<td>3</td>
+<td>0.49</td>
+<td>0.00</td>
+</tr>
+<tr>
+<td>4</td>
+<td>0.34</td>
+<td>0.00</td>
+</tr>
+<tr>
+<td>5</td>
+<td>0.24</td>
+<td>0.00</td>
+</tr>
+<tr>
+<td>6</td>
+<td>0.17</td>
+<td>0.00</td>
+</tr>
+</tbody>
+</table>
 
-<p>The partial autocorrelation function, the PACF, strips that indirect part out. The PACF at lag k is the coefficient on the k-th lag when today's value is regressed on lags 1 through k all at once. With lags 1 through k-1 already sitting in that same regression, whatever coefficient lag k earns is its direct pull alone, once every indirect path through the closer lags has been accounted for.</p>
+<p>Notice the trap in the carryover column. Hour 1 only pushes hour 2 directly, yet hour 3 (two hours after hour 1) still holds <code>0.49</code> (<code>0.7 x 0.7</code>) and hour 6 still holds <code>0.17</code>.</p>
 
-<p>Write that regression out for lag k:</p>
+<p>By contrast, the one-hour echo column drops straight to <code>0.00</code> at hour 3 because the spike only repeats once (showing how far each effect reaches, before we compute exact correlations).</p>
 
-<p>\[ y_t = \alpha_1 y_{t-1} + \alpha_2 y_{t-2} + \cdots + \alpha_k y_{t-k} + \varepsilon_t \]</p>
-
-<p>The PACF at lag k is \(\alpha_k\), the coefficient on the k-th lag in that particular regression. Check a different lag and you run a different regression, one more lag long, and read off its own last coefficient.</p>
-
-<p>See that difference on a real series instead of in the abstract. Build a simulated series 200 points long, with a known rule linking each value to its own last two lags. Then compare the ACF's raw value at lag 2 against the lag-2 coefficient from regressing today's value on its first two lags together.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Compare the ACF at lag 2 with the lag-2 coefficient from a two-lag regression
-library(tsibble)
-library(feasts)
-library(dplyr)
-
-set.seed(6)
-ar2_y &lt;- as.numeric(arima.sim(list(ar = c(0.6, -0.3)), n = 200))
-ar2 &lt;- tsibble(t = 1:200, y = ar2_y, index = t)
-
-round((ar2 |&gt; ACF(y, lag_max = 2))$acf[2], 3)
-#&gt; [1] -0.062
-
-y_now &lt;- ar2_y[3:200]
-y_lag1 &lt;- ar2_y[2:199]
-y_lag2 &lt;- ar2_y[1:198]
-round(coef(lm(y_now ~ y_lag1 + y_lag2)), 3)
-#&gt; (Intercept)      y_lag1      y_lag2 
-#&gt;      -0.079       0.619      -0.350 
-
-round((ar2 |&gt; PACF(y, lag_max = 2))$pacf[2], 3)
-#&gt; [1] -0.343</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The raw ACF at lag 2 comes out at -0.062, small. But once lag 1 sits in the regression alongside it, lag 2's own coefficient comes out at -0.350, close to what <code>PACF()</code> reports directly for lag 2, -0.343 (the small gap between -0.350 and -0.343 is just two different ways of estimating the same thing, a plain regression here against PACF's own method, not a real disagreement). Lag 2's raw correlation was hiding most of its real, direct pull, because a large share of it was arriving secondhand, through lag 1.</p>
+<p>The <strong>lag</strong> is the gap in hours between two readings, and <strong>autocorrelation</strong> is the correlation between a series and the series shifted back by that many hours. The <strong>ACF</strong> (autocorrelation function) records the total correlation at every lag, including indirect chains like hour 1 to hour 2 to hour 3.</p>
 </section>
 
-<section class="lesson-step" data-step="3" data-step-type="widget">
-<h2>The AR(2) signature: PACF cuts off, ACF decays</h2>
+<section class="lesson-step" data-step="3" data-step-type="concept">
+<h2>Total correlation (ACF) vs. direct correlation (PACF)</h2>
 
-<p>The series built a moment ago followed a known rule: an autoregressive process of order 2, written AR(2). In general, an AR(p) process writes today's value as a weighted sum of its own last p values, plus fresh noise:</p>
+<p>To find out whether hour <code>t - 2</code> pushes any current hour <code>t</code> on its own (for example, checking whether hour 1 pushes hour 3 once hour 2 is stripped out), you have to strip out the middleman at hour <code>t - 1</code>. That cleaned-up measure is the <strong>PACF</strong> (partial autocorrelation function).</p>
 
-<p>\[ y_t = \phi_1 y_{t-1} + \phi_2 y_{t-2} + \cdots + \phi_p y_{t-p} + \varepsilon_t \]</p>
+<img src="www/lesson-diagrams/Reading-the-ACF-and-PACF/acf-vs-pacf-chain.svg" alt="Diagram comparing the indirect lag-2 echo included in ACF against the direct lag-2 link isolated by PACF" class="lesson-diagram">
 
-<p>That series used p = 2, with weights phi1 = 0.6 and phi2 = -0.3.</p>
-
-<p>Compute its ACF and PACF over the first 10 lags.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Compute the ACF and PACF of the AR(2) series over the first 10 lags
-round((ar2 |&gt; ACF(y, lag_max = 10))$acf, 3)
-#&gt;  [1]  0.457 -0.062 -0.208 -0.183 -0.090  0.052  0.040 -0.029 -0.058 -0.056
-
-round((ar2 |&gt; PACF(y, lag_max = 10))$pacf, 3)
-#&gt;  [1]  0.457 -0.343 -0.019 -0.098 -0.011  0.069 -0.096 -0.015 -0.032 -0.030</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>With 200 values, the significance band is about plus or minus 0.1414. The PACF reads 0.457 at lag 1 and -0.343 at lag 2, both well outside that band, then every value from lag 3 through lag 10 falls back inside it. That is a clean cutoff, right at lag 2, exactly matching p = 2. The ACF never does that. It keeps producing values like -0.208 at lag 3 and -0.183 at lag 4 before settling down, decaying gradually instead of stopping at a fixed lag.</p>
-
-<p>See that pair as bar charts, the first 10 lags each, with any bar outside the band marked apart from the ones inside it. Here is the ACF first.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":1,"y":0.457,"fill":"Outside band"},{"x":2,"y":-0.062,"fill":"Inside band"},{"x":3,"y":-0.208,"fill":"Outside band"},{"x":4,"y":-0.183,"fill":"Outside band"},{"x":5,"y":-0.09,"fill":"Inside band"},{"x":6,"y":0.052,"fill":"Inside band"},{"x":7,"y":0.04,"fill":"Inside band"},{"x":8,"y":-0.029,"fill":"Inside band"},{"x":9,"y":-0.058,"fill":"Inside band"},{"x":10,"y":-0.056,"fill":"Inside band"}],"geoms":["bar"],"x":"lag","y":"acf"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>And here is the PACF, over the same 10 lags.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":1,"y":0.457,"fill":"Outside band"},{"x":2,"y":-0.343,"fill":"Outside band"},{"x":3,"y":-0.019,"fill":"Inside band"},{"x":4,"y":-0.098,"fill":"Inside band"},{"x":5,"y":-0.011,"fill":"Inside band"},{"x":6,"y":0.069,"fill":"Inside band"},{"x":7,"y":-0.096,"fill":"Inside band"},{"x":8,"y":-0.015,"fill":"Inside band"},{"x":9,"y":-0.032,"fill":"Inside band"},{"x":10,"y":-0.03,"fill":"Inside band"}],"geoms":["bar"],"x":"lag","y":"pacf"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>The PACF bars stop clearing the band right where p stops: two bars out, then eight bars in a row inside it. That cutoff at lag p is the AR(p) signature. Once lags 1 and 2 already sit in the regression behind the PACF, there is no lag-3 or lag-4 term in the AR(2) equation itself for a lag-3 or lag-4 regression coefficient to pick up, so those coefficients settle near zero. The ACF carries no such regression, so it keeps decaying instead, chained back through the indirect effects that lags 1 and 2 pass along.</p>
+<p>Follow the two paths in the diagram: the upper chain shows how hour <code>t - 2</code> reaches hour <code>t</code> indirectly through hour <code>t - 1</code> (counted in ACF), while the lower dashed path checks for a direct lag-2 link alone (isolated by PACF). Thinking of ACF as "total echo" and PACF as "direct link" keeps both charts clear before you touch a single line of R code.</p>
 </section>
 
-<section class="lesson-step" data-step="4" data-step-type="widget">
-<h2>The MA(2) signature: ACF cuts off, PACF decays</h2>
+<section class="lesson-step" data-step="4" data-step-type="concept">
+<h2>General lag k, lag 0, and lag 1 rules</h2>
 
-<p>An AR process is not the only kind of dependence a stationary series can have. A moving average process of order q, written MA(q), writes today's value as today's own fresh noise plus a weighted sum of the last q noise terms:</p>
-
-<p>\[ y_t = \varepsilon_t + \theta_1 \varepsilon_{t-1} + \theta_2 \varepsilon_{t-2} + \cdots + \theta_q \varepsilon_{t-q} \]</p>
-
-<p>Build a second simulated series, 200 points long, an MA(2) with weights theta1 = 0.7 and theta2 = -0.4. Compute its ACF and PACF over the first 10 lags the same way.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Build an MA(2) series and compute its ACF and PACF over the first 10 lags
-set.seed(1)
-ma2_y &lt;- as.numeric(arima.sim(list(ma = c(0.7, -0.4)), n = 200))
-ma2 &lt;- tsibble(t = 1:200, y = ma2_y, index = t)
-
-round((ma2 |&gt; ACF(y, lag_max = 10))$acf, 3)
-#&gt;  [1]  0.239 -0.221 -0.013 -0.003  0.015  0.008  0.033 -0.011  0.066  0.001
-
-round((ma2 |&gt; PACF(y, lag_max = 10))$pacf, 3)
-#&gt;  [1]  0.239 -0.295  0.147 -0.130  0.103 -0.071  0.099 -0.088  0.170 -0.151</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>This time the ACF is the one that cuts off. It reads 0.239 at lag 1 and -0.221 at lag 2, then every value from lag 3 through lag 10 sits inside the same 0.1414 band. The PACF does not settle the same way. It also starts at 0.239 and -0.295, but from lag 3 on it keeps moving, 0.147, -0.130, 0.103, and a couple of later bars still poke back outside the band rather than staying put.</p>
-
-<p>See both as bar charts, the same way as before. Here is the ACF.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":1,"y":0.239,"fill":"Outside band"},{"x":2,"y":-0.221,"fill":"Outside band"},{"x":3,"y":-0.013,"fill":"Inside band"},{"x":4,"y":-0.003,"fill":"Inside band"},{"x":5,"y":0.015,"fill":"Inside band"},{"x":6,"y":0.008,"fill":"Inside band"},{"x":7,"y":0.033,"fill":"Inside band"},{"x":8,"y":-0.011,"fill":"Inside band"},{"x":9,"y":0.066,"fill":"Inside band"},{"x":10,"y":0.001,"fill":"Inside band"}],"geoms":["bar"],"x":"lag","y":"acf"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>And here is the PACF.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":1,"y":0.239,"fill":"Outside band"},{"x":2,"y":-0.295,"fill":"Outside band"},{"x":3,"y":0.147,"fill":"Outside band"},{"x":4,"y":-0.13,"fill":"Inside band"},{"x":5,"y":0.103,"fill":"Inside band"},{"x":6,"y":-0.071,"fill":"Inside band"},{"x":7,"y":0.099,"fill":"Inside band"},{"x":8,"y":-0.088,"fill":"Inside band"},{"x":9,"y":0.17,"fill":"Outside band"},{"x":10,"y":-0.151,"fill":"Outside band"}],"geoms":["bar"],"x":"lag","y":"pacf"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>This is the mirror image of the AR(2) case. The MA(2) equation only ever writes today's value in terms of the last two noise terms, so the ACF, which measures the raw correlation, has nothing left to pick up past lag 2 and cuts off there cleanly. The PACF, though, is really asking an AR question at every lag, how much does adding one more lag to a growing regression still help, and an MA process can only be written as an AR process of infinite length. So its PACF never fully settles the way AR(2)'s did. It fades out instead, sometimes unevenly, rather than stopping dead at one lag.</p>
-</section>
-
-<section class="lesson-step" data-step="5" data-step-type="widget">
-<h2>The two signatures side by side</h2>
-
-<p>Both signatures, gathered in one place.</p>
-<div class="lesson-widget" data-widget-type="styled-table" data-widget-config='{"cols":["Process","ACF pattern","PACF pattern"],"rows":[["AR(p)","Decays","Cuts off after lag p"],["MA(q)","Cuts off after lag q","Decays"]],"title":"Two signatures to tell apart","note":"Whichever plot cuts off cleanly names the order: lag p for an AR(p), lag q for an MA(q)."}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Reading either row is the same move: find the plot that stops clearing the significance band at a fixed lag and stays inside it from there on. That lag is the process's order. The other plot, the one that keeps decaying instead of stopping, is not read for an order at all, only for the shape that confirms which family you are looking at.</p>
-</section>
-
-<section class="lesson-step" data-step="6" data-step-type="quiz" data-gate="1">
-<h2>Quick check: why AR(2)'s PACF cuts off but its ACF does not</h2>
-<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step6" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="3"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The ACF and the PACF measure the same thing, just computed in a different way.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The difference between the two plots is just simulation noise, not a real pattern.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Past lag 2, the AR(2) equation has no direct term for those lags, so their regression coefficients, the PACF, come out near zero. The ACF still carries the indirect effect chained back through lags 1 and 2, so it keeps decaying instead.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">The PACF cuts off because the simulated series is too short to show anything at higher lags.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Exactly right. AR(2) only ever writes today's value in terms of its own last two lags, so once lags 1 and 2 already sit in the regression behind the PACF, a lag-3 or lag-4 coefficient has nothing direct left to explain. The ACF has no such regression behind it, so it keeps carrying that indirect chain instead.</div><div class="lesson-qfb lesson-qfb-no">PACF and ACF measure the same underlying dependence, but PACF strips out the indirect path through the closer lags, which is exactly why the two plots differ here. That gap is not noise, it is what an AR(2) process predicts, and it shows up the same way whether the series is 100 points or 2,000. Once lags 1 and 2 sit in the regression, there is nothing direct left for lag 3 or beyond to explain.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="concept">
-<h2>gg_tsdisplay(plot_type = "partial"): the standard view</h2>
-
-<p>Building the ACF and the PACF as two separate calls works, but it is not how most people check this in practice. The feasts package has one function, <code>gg_tsdisplay()</code>, that puts the time plot, the ACF and the PACF together in a single call, with <code>plot_type = &quot;partial&quot;</code> telling it to use the PACF rather than a plain lag plot for the third panel.</p>
-
-<p>Run it on the same AR(2) series, still sitting in your session.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Show the time plot, ACF and PACF together for the AR(2) series
-library(feasts)
-
-ar2 |&gt; gg_tsdisplay(y, plot_type = &quot;partial&quot;)</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The three panels show the same story already worked out by hand: a series bouncing around with no trend, an ACF that decays, and a PACF that cuts off after lag 2. <code>gg_tsdisplay()</code> does not compute anything new, it just saves you from calling <code>ACF()</code> and <code>PACF()</code> separately and lining the two plots up yourself, which is why it is the function reached for first in practice.</p>
-</section>
-
-<section class="lesson-step" data-step="8" data-step-type="widget">
-<h2>Reading a real series: AR or MA pattern left in AirPassengers?</h2>
-
-<p>Time to read a real series instead of a simulated one. Rebuild the differenced AirPassengers series: one seasonal difference at lag 12, then one ordinary difference at lag 1, leaving 131 months.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Rebuild the twice-differenced AirPassengers series and check its ACF and PACF
-air &lt;- as_tsibble(AirPassengers) |&gt; rename(passengers = value, month = index)
-air &lt;- air |&gt; mutate(D1 = difference(passengers, lag = 12))
-air &lt;- air |&gt; mutate(D1d1 = difference(D1, lag = 1))
-
-n_air &lt;- sum(!is.na(air$D1d1))
-n_air
-#&gt; [1] 131
-
-round(2 / sqrt(n_air), 4)
-#&gt; [1] 0.1747
-
-round((air |&gt; ACF(D1d1, lag_max = 18))$acf, 3)
-#&gt;  [1] -0.310  0.095 -0.097 -0.099  0.061  0.000 -0.056 -0.061  0.176 -0.140
-#&gt; [11]  0.070 -0.134  0.087  0.002  0.065 -0.109  0.000  0.044
-
-round((air |&gt; PACF(D1d1, lag_max = 18))$pacf, 3)
-#&gt;  [1] -0.310 -0.001 -0.075 -0.167 -0.015  0.018 -0.088 -0.134  0.156 -0.059
-#&gt; [11] -0.052 -0.115  0.060  0.004  0.037 -0.087 -0.028  0.019</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>With 131 values, the band is wider than before, about plus or minus 0.1747. Look at the ACF first. It spikes once, to -0.310 at lag 1, then every later value sits inside the band, apart from lag 9 at 0.176, which pokes just past 0.1747, small enough to read as noise rather than a real spike. Now look at the PACF. It also starts at -0.310, then falls straight inside the band from lag 2 on and stays there through lag 18.</p>
-
-<p>See both as bar charts, over the full 18 lags checked.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":1,"y":-0.31,"fill":"Outside band"},{"x":2,"y":0.095,"fill":"Inside band"},{"x":3,"y":-0.097,"fill":"Inside band"},{"x":4,"y":-0.099,"fill":"Inside band"},{"x":5,"y":0.061,"fill":"Inside band"},{"x":6,"y":0.0,"fill":"Inside band"},{"x":7,"y":-0.056,"fill":"Inside band"},{"x":8,"y":-0.061,"fill":"Inside band"},{"x":9,"y":0.176,"fill":"Outside band"},{"x":10,"y":-0.14,"fill":"Inside band"},{"x":11,"y":0.07,"fill":"Inside band"},{"x":12,"y":-0.134,"fill":"Inside band"},{"x":13,"y":0.087,"fill":"Inside band"},{"x":14,"y":0.002,"fill":"Inside band"},{"x":15,"y":0.065,"fill":"Inside band"},{"x":16,"y":-0.109,"fill":"Inside band"},{"x":17,"y":0.0,"fill":"Inside band"},{"x":18,"y":0.044,"fill":"Inside band"}],"geoms":["bar"],"x":"lag","y":"acf"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":1,"y":-0.31,"fill":"Outside band"},{"x":2,"y":-0.001,"fill":"Inside band"},{"x":3,"y":-0.075,"fill":"Inside band"},{"x":4,"y":-0.167,"fill":"Inside band"},{"x":5,"y":-0.015,"fill":"Inside band"},{"x":6,"y":0.018,"fill":"Inside band"},{"x":7,"y":-0.088,"fill":"Inside band"},{"x":8,"y":-0.134,"fill":"Inside band"},{"x":9,"y":0.156,"fill":"Inside band"},{"x":10,"y":-0.059,"fill":"Inside band"},{"x":11,"y":-0.052,"fill":"Inside band"},{"x":12,"y":-0.115,"fill":"Inside band"},{"x":13,"y":0.06,"fill":"Inside band"},{"x":14,"y":0.004,"fill":"Inside band"},{"x":15,"y":0.037,"fill":"Inside band"},{"x":16,"y":-0.087,"fill":"Inside band"},{"x":17,"y":-0.028,"fill":"Inside band"},{"x":18,"y":0.019,"fill":"Inside band"}],"geoms":["bar"],"x":"lag","y":"pacf"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>This is the same reading as the MA(2) simulation, only cleaner: the ACF clears the band once and then stays quiet (setting aside one marginal bar close enough to the line to call noise), while the PACF drops inside the band right after lag 1 and never comes back out. An ACF that cuts off, a PACF that decays away, is an MA-looking signature, here suggesting q = 1.</p>
-</section>
-
-<section class="lesson-step" data-step="9" data-step-type="quiz" data-gate="1">
-<h2>Quick check: reading a new pair</h2>
-
-<p>Someone hands you a description of a plot pair instead of the plot itself: the ACF decays slowly across many lags, and the PACF has two clear spikes, at lag 1 and lag 2, then drops inside the band from lag 3 on. What does that pair look like?</p>
-<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step9" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="3"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">MA(2): its ACF should cut off, not decay, so this reverses which plot cuts off.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">White noise: a white noise series would keep both plots inside the band at every lag, not show two clear PACF spikes.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">AR(2): a PACF that cuts off at lag 2 while the ACF keeps decaying is exactly the AR(p) signature, here with p = 2.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">The series needs another difference: nothing about a lag pattern like this points at a leftover trend or season.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. Decaying ACF, cutting-off PACF, is the AR(p) reading every time, and the lag where the PACF stops clearing the band names p directly, two spikes here.</div><div class="lesson-qfb lesson-qfb-no">This pair is the AR(p) signature: ACF decays, PACF cuts off, here after two clear spikes, so p = 2. An MA(2) would show the opposite pairing, a cutting-off ACF and a decaying PACF. White noise would keep both plots inside the band throughout. And a pattern like this, in a series that has already had its trend and season removed, is about which lags it still depends on, not about whether it needs differencing.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="10" data-step-type="tryit" data-gate="1">
-<h2>Your turn: read a series you have not seen scored yet</h2>
-
-<p>Build one more simulated series, this time an AR(1), and read off where its PACF stops mattering. Complete the line below with a call to <code>PACF()</code>, or to <code>gg_tsdisplay()</code> with <code>plot_type = &quot;partial&quot;</code>.</p>
-<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step10" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="(PACF[(])|(gg_tsdisplay[(][\s\S]*plot_type[\s\S]*partial)"><textarea class="lesson-tryit-input" spellcheck="false"># Build a new AR(1) series and find where its PACF stops mattering.
-library(tsibble)
-library(feasts)
-library(dplyr)
-
-set.seed(7)
-ar1_y &lt;- as.numeric(arima.sim(list(ar = 0.8), n = 100))
-ar1 &lt;- tsibble(t = 1:100, y = ar1_y, index = t)
-
-# Complete this line: call PACF on ar1, or call gg_tsdisplay on ar1
-# with plot_type set to partial. Press Check when you have it.
-</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: the PACF reads 0.790 at lag 1, then stays under the 0.2 band all the way through lag 10, a clean cutoff after lag 1.</span><span class="lesson-tryit-fb lesson-tryit-no">Call PACF() on ar1 the same way you did for ar2, or run gg_tsdisplay(ar1, y, plot_type = "partial") for all three panels at once.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Find where the PACF stops mattering for this new series
-round((ar1 |&gt; PACF(y, lag_max = 10))$pacf, 3)
-#&gt;  [1]  0.790 -0.100 -0.150 -0.034 -0.153  0.093 -0.050  0.004  0.035  0.115</code></pre></details></div>
-</section>
-<p>With 100 values, the band is plus or minus 0.2. Only lag 1, at 0.790, clears it. Every value from lag 2 through lag 10, from -0.100 down to -0.153 and back up to 0.115, sits inside that band. That is a cutoff right after lag 1, the AR(1) signature, p = 1.</p>
-</section>
-
-<section class="lesson-step" data-step="11" data-step-type="concept">
-<h2>References</h2>
+<p>That same rule works at any lag <code>k</code>. For example, at hour <code>t = 5</code> and lag <code>k = 3</code>, the middle hours are hours <code>4</code> and <code>3</code> (between hour <code>5</code> and hour <code>2</code>).</p>
 
 <ul>
 
-<li><a href="https://otexts.com/fpp3/">Forecasting: Principles and Practice (3rd ed.)</a>, chapter 9, ARIMA models - Hyndman and Athanasopoulos, the source for <code>gg_tsdisplay()</code> and the ACF/PACF reading method taught here.</li>
+<li><strong>ACF at lag k:</strong> total correlation between hour <code>t</code> and hour <code>t - k</code>, combining any direct link with every indirect chain through hours <code>t - 1</code> down to <code>t - k + 1</code>.</li>
 
-<li><a href="https://pkg.robjhyndman.com/feasts/">feasts package reference</a> - documentation for <code>ACF()</code>, <code>PACF()</code> and <code>gg_tsdisplay()</code>.</li>
+<li><strong>PACF at lag k:</strong> direct correlation between hour <code>t</code> and hour <code>t - k</code> after removing what the intermediate hours <code>t - 1</code> through <code>t - k + 1</code> already explain.</li>
 
-<li>Box, Jenkins and Reinsel, "Time Series Analysis: Forecasting and Control" - the original source of the ACF/PACF identification method.</li>
+<li><strong>Lag 0:</strong> PACF starts at lag 1 because correlating an hour with itself (<code>ACF(0) = 1.00</code>) carries no new information.</li>
 
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/AirPassengers.html">R's AirPassengers dataset documentation</a> (datasets package) - originally published in Box and Jenkins (1976).</li>
+<li><strong>Lag 1:</strong> There are no intermediate hours to strip out at lag 1, so <code>ACF(1)</code> and <code>PACF(1)</code> are always equal.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="12" data-step-type="complete">
-<h2>What you can do now</h2>
+<section class="lesson-step" data-step="5" data-step-type="quiz" data-gate="1">
+<h2>Check: total echo or direct link?</h2>
 
-<p>You can explain what the PACF measures: the direct effect of a lag once every closer lag already sits in the same regression, with the indirect share the ACF still carries stripped back out.</p>
+<p>Fill in the two blanks so the sentence describes how both correlation tools react to a one-hour carryover rack.</p>
+<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step5" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Indirect chains stay inside the total autocorrelation.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Partial autocorrelation strips out intermediate lags first.</div></div></div><div class="lesson-fill-sent">When hour t only responds directly to hour t - 1, the lag-2 bar in the <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="ACF">___</button> stays large because of the chain through hour t - 1, while the <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="PACF">___</button> removes hour t - 1 and drops near zero.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="ACF">ACF</button><button type="button" class="lesson-chip" data-chip="1" data-val="PACF">PACF</button><button type="button" class="lesson-chip" data-chip="2" data-val="lag 0">lag 0</button><button type="button" class="lesson-chip" data-chip="3" data-val="lag 1">lag 1</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Right. ACF counts the indirect chain through hour t - 1, whereas PACF strips hour t - 1 out so only the direct lag-2 link remains.</div><div class="lesson-qfb lesson-qfb-no">Match each slot to what it measures: one keeps indirect echoes through middle hours, and the other removes middle hours to isolate the direct link.</div></div>
+</section>
+</section>
 
-<p>You can read an ACF/PACF pair, or a single <code>gg_tsdisplay(plot_type = &quot;partial&quot;)</code> panel, and name a series as AR(p)-like, PACF cuts off, ACF decays, or MA(q)-like, ACF cuts off, PACF decays, reading the cutoff lag straight off as the order.</p>
+<section class="lesson-step" data-step="6" data-step-type="concept">
+<h2>Watching carryover decay as bars or a curve</h2>
 
-<p>You can run <code>PACF()</code> or <code>gg_tsdisplay()</code> on a series you have not seen scored, and read off the lag where it stops mattering.</p>
+<p>Unlike a single <code>+1.0 C</code> heat bump that dies out toward zero, a live carryover rack keeps receiving fresh random heat jitter every hour, so its hour-to-hour temperature spread stays steady.</p>
 
-<p>Next, you will turn that same AR and MA reading straight into the p and q of an ARIMA model and fit it with <code>ARIMA()</code> in fable.</p>
+<p>In a live carryover rack, each hour keeps <code>0.7</code> of the previous hour plus unrelated random heat jitter. Because fresh jitter is unrelated to past hours, each extra hour back multiplies the correlation by another <code>0.7</code> (<code>0.7^k</code>): <code>0.70</code> at lag 1, <code>0.49</code> at lag 2, and <code>0.34</code> at lag 3. (We verify both <code>0.700</code> and <code>0.7^k</code> once we compare the carryover and echo formulas later.)</p>
+
+<p>Switch between bar and line views to watch the heights drop steeply from <code>0.70</code> to <code>0.49</code> to <code>0.34</code>, down to <code>0.06</code> at lag 8 without snapping flat to zero.</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":1,"y":0.7},{"x":2,"y":0.49},{"x":3,"y":0.34},{"x":4,"y":0.24},{"x":5,"y":0.17},{"x":6,"y":0.12},{"x":7,"y":0.08},{"x":8,"y":0.06}],"geoms":["bar","line"],"x":"lag","y":"acf","code":{"bar":"ggplot(df, aes(factor(lag), acf)) +\n  geom_col(fill = \"#1f7a55\") +\n  labs(x = \"Lag (hours)\", y = \"Theoretical ACF (0.7 carryover)\")","line":"ggplot(df, aes(lag, acf)) +\n  geom_line(color = \"#1f7a55\", linewidth = 1) +\n  geom_point(color = \"#1f7a55\", size = 2.5) +\n  labs(x = \"Lag (hours)\", y = \"Theoretical ACF (0.7 carryover)\")"}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>That gradual downward curve is the visual fingerprint of a carryover chain, often called <strong>tailing off</strong>.</p>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="concept">
+<h2>The 95% white noise band</h2>
+
+<p>That tiny lag-8 bar (<code>0.06</code>) raises a practical question: when is a bar large enough to trust versus random luck? Real sensor logs never give exact zeros, even when the series is pure <strong>white noise</strong> (independent random draws around <code>0 C</code>, with no carryover and no echo).</p>
+
+<p>To separate a real pattern from random luck, compare every bar against the <strong>95% white noise band</strong>, <code>+- 1.96 / sqrt(n)</code>, where <code>n</code> is the number of hourly readings. Here <code>1.96</code> is the standard 95% normal bell-curve cutoff, and dividing by <code>sqrt(n)</code> shrinks the band as more hours reduce random sampling swings.</p>
+
+<p>Run the code below to see how sample length shrinks that band:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compute the 95% white noise cutoff (+/- 1.96 / sqrt(n)) across three log lengths
+n_hours &lt;- c(50, 200, 800)
+cutoff &lt;- round(1.96 / sqrt(n_hours), 3)
+data.frame(n_hours = n_hours, band_plus_minus = cutoff)
+#&gt;   n_hours band_plus_minus
+#&gt; 1      50           0.277
+#&gt; 2     200           0.139
+#&gt; 3     800           0.069</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>As sample length grows, the band tightens from <code>+- 0.277</code> at <code>50</code> hours to <code>+- 0.139</code> at <code>200</code> hours and down to <code>+- 0.069</code> at <code>800</code> hours, so for our <code>200</code>-hour cooling log, bars inside <code>+- 0.139</code> look like random jitter.</p>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>Why pure noise still flashes false alarms</h2>
+
+<p>With that <code>+- 0.139</code> band in hand, watch a classic trap: even on pure noise, about 1 bar in 20 pokes past a 95% band purely by chance.</p>
+
+<p>Each lag has a 95% chance of staying inside, so the chance all 20 stay inside is <code>0.95^20</code> (<code>36%</code>). That leaves <code>1 - 0.95^20 = 0.64</code> (<code>64%</code>): a 20-lag plot on pure noise flashes at least one stray bar more than half the time.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Lags checked</th>
+<th>Chance all stay inside</th>
+<th>Chance of at least 1 stray bar</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 lag</td>
+<td>95% (<code>0.95</code>)</td>
+<td>5% (<code>0.05</code>)</td>
+</tr>
+<tr>
+<td>20 lags</td>
+<td>36% (<code>0.95^20</code>)</td>
+<td>64% (<code>1 - 0.95^20</code>)</td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="quiz" data-gate="1">
+<h2>Check: estimate the noise band at n = 100</h2>
+
+<p>Suppose another server aisle only has <code>n = 100</code> hourly readings. Slide to the positive cutoff <code>1.96 / sqrt(100)</code> (rounded to 3 decimal places).</p>
+<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step9" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-slider" data-min="0.05" data-max="0.5" data-step="0.002" data-answer="0.196" data-tol="0.02" data-unit=""><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Positive 95% noise band cutoff for n = 100 hours</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">0.35</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> sqrt(100) equals 10.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Dividing 1.96 by 10 shifts the decimal point one place left.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0.05" max="0.5" step="0.002" value="0.35"><div class="lesson-slider-ticks"><span>0.05</span><span>0.5</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on. Because sqrt(100) is 10, the band sits at 1.96 / 10 = 0.196 (wider than 0.139 at n = 200).</div><div class="lesson-qfb lesson-qfb-no">Take the square root of 100 first, then divide 1.96 by that number.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="concept">
+<h2>Simulate white noise and read raw acf() and pacf()</h2>
+
+<p>Now that you can compute a noise band for any log length, let's check our flat white-noise baseline in base R using <code>acf()</code> and <code>pacf()</code>:</p>
+
+<ul>
+
+<li><code>set.seed(3)</code> fixes the random draw so your numbers match ours, and <code>rnorm(200, mean = 0, sd = 0.5)</code> simulates 200 independent normal readings around <code>0 C</code> (<code>sd = 0.5 C</code>).</li>
+
+<li><code>lag.max = 8</code> matches our 8-lag view, and <code>plot = FALSE</code> returns the numbers inside <code>$acf</code> (still named <code>$acf</code> for <code>pacf()</code>) without opening a plot window.</li>
+
+</ul>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Simulate 200 hours of white noise and inspect the first three raw entries
+set.seed(3)
+wn_dev &lt;- rnorm(200, mean = 0, sd = 0.5)
+raw_acf &lt;- acf(wn_dev, lag.max = 8, plot = FALSE)$acf
+raw_pacf &lt;- pacf(wn_dev, lag.max = 8, plot = FALSE)$acf
+round(raw_acf[1:3], 3)
+#&gt; [1]  1.000  0.020 -0.014
+round(raw_pacf[1:3], 3)
+#&gt; [1]  0.020 -0.014  0.024</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Notice the one-slot shift: <code>raw_acf[1]</code> starts at <strong>lag 0</strong> (<code>1.000</code>, an hour with itself), while <code>raw_pacf[1]</code> starts directly at <strong>lag 1</strong> (<code>0.020</code>). All early lag values (<code>0.020</code>, <code>-0.014</code>, and PACF lag 3 <code>0.024</code>) sit close to zero inside <code>+- 0.139</code> (for <code>n = 200</code> hours).</p>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>Clean and align acf() and pacf() with as.numeric() and [-1]</h2>
+
+<p>Look at the first three positions of those two raw outputs side by side:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Position</th>
+<th><code>raw_acf</code> (<code>acf()$acf</code>)</th>
+<th><code>raw_pacf</code> (<code>pacf()$acf</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[1]</code></td>
+<td><code>1.000</code> (lag 0)</td>
+<td><code>0.020</code> (lag 1)</td>
+</tr>
+<tr>
+<td><code>[2]</code></td>
+<td><code>0.020</code> (lag 1)</td>
+<td><code>-0.014</code> (lag 2)</td>
+</tr>
+<tr>
+<td><code>[3]</code></td>
+<td><code>-0.014</code> (lag 2)</td>
+<td><code>0.024</code> (lag 3)</td>
+</tr>
+</tbody>
+</table>
+
+<p>Two small base R steps line both full vectors up cleanly before placing them in a <code>data.frame()</code>:</p>
+
+<ul>
+
+<li><code>as.numeric()</code> strips the extra 3D array dimensions that <code>acf()</code> and <code>pacf()</code> store inside <code>$acf</code> (hidden when slicing <code>[1:3]</code>), turning the full result into a flat numeric vector.</li>
+
+<li><code>[-1]</code> drops lag 0 (<code>1.000</code>) from <code>acf()</code> so both vectors start at lag 1 and match length.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>Align all 8 lags of white noise in one table</h2>
+
+<p>Now drop lag 0 from <code>acf()</code> with <code>[-1]</code> to line up lags <code>1</code> through <code>8</code> of <code>wn_dev</code> side by side in a single <code>data.frame</code>:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Simulate 200 hours of quiet white-noise temperature deviations
+set.seed(3)
+wn_dev &lt;- rnorm(200, mean = 0, sd = 0.5)
+wn_acf &lt;- round(as.numeric(acf(wn_dev, lag.max = 8, plot = FALSE)$acf)[-1], 3)
+wn_pacf &lt;- round(as.numeric(pacf(wn_dev, lag.max = 8, plot = FALSE)$acf), 3)
+data.frame(lag = 1:8, acf = wn_acf, pacf = wn_pacf)
+#&gt;   lag    acf   pacf
+#&gt; 1   1  0.020  0.020
+#&gt; 2   2 -0.014 -0.014
+#&gt; 3   3  0.023  0.024
+#&gt; 4   4  0.022  0.020
+#&gt; 5   5  0.084  0.084
+#&gt; 6   6  0.008  0.005
+#&gt; 7   7  0.005  0.007
+#&gt; 8   8  0.063  0.059</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Every lag in both columns stays well inside <code>+- 0.139</code> (for <code>n = 200</code> hours; the largest bar is <code>0.084</code> at lag 5), consistent with pure sensor jitter.</p>
+
+<p>Calling <code>acf(wn_dev, lag.max = 8)</code> or <code>pacf(wn_dev, lag.max = 8)</code> without <code>plot = FALSE</code> draws these exact bars (plus lag 0 = <code>1.000</code> on <code>acf()</code>) with blue dashed lines at <code>+- 0.139</code>. Omitting <code>lag.max</code> extends the plots to lag 23 (R's default of roughly <code>10 * log10(n)</code> for 200 hours).</p>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="quiz" data-gate="1">
+<h2>Check: should you chase one tiny edge spike?</h2>
+
+<p>You inspect <code>20</code> lags of ACF and PACF on a <code>200</code>-hour cooling log (<code>+- 0.139</code> band). Lags 1 through 13 sit near zero, lag 14 measures <code>0.15</code>, and lags 15 through 20 sit near zero again. What is the most sensible conclusion?</p>
+<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step13" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Remember 1 - 0.95^20 is about 0.64 across 20 lags.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Real short-term carryover shows up clearly at early lags like 1 and 2.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The rack must have a real repeating link at lag 14 because it crossed 0.139.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The log is consistent with white noise; one slight crossing across 20 lags happens easily by chance.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">The noise band formula must be broken because pure noise never crosses 0.139.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Correct. Across 20 lags, random noise crosses a 95% band roughly 1 time in 20, so a lone border spike at lag 14 with flat early lags is usually chance.</div><div class="lesson-qfb lesson-qfb-no">Look at the early lags and the 5% false-alarm rate: a real short-lag process shows strong bars near lags 1 to 2, not one faint poke at lag 14.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="concept">
+<h2>AR(1): thermal inertia tails off in ACF, cuts off in PACF</h2>
+
+<p>Unlike flat white noise, our first noisy rack keeps <code>0.7</code> of the previous hour's heat.</p>
+
+<p>An <strong>AR(1)</strong> process (<strong>autoregressive of order 1</strong>) builds each hour from a fraction of the immediately preceding hour plus fresh noise: <code>dev[t] = 0.7 * dev[t - 1] + noise[t]</code>. In our data center, that is <strong>thermal inertia</strong> carrying warmth smoothly forward.</p>
+
+<p>Base R simulates it with <code>arima.sim(list(ar = 0.7), n = 200, sd = 0.5)</code>, where <code>list(ar = 0.7)</code> sets the carryover weight and <code>sd = 0.5</code> sets the spread of the fresh noise. Watch how differently ACF and PACF behave on the exact same 200-hour rack:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Simulate 200 hours of AR(1) thermal inertia (0.7 carryover)
+set.seed(3)
+ar1_dev &lt;- arima.sim(list(ar = 0.7), n = 200, sd = 0.5)
+ar1_acf &lt;- round(as.numeric(acf(ar1_dev, lag.max = 8, plot = FALSE)$acf)[-1], 3)
+ar1_pacf &lt;- round(as.numeric(pacf(ar1_dev, lag.max = 8, plot = FALSE)$acf), 3)
+data.frame(lag = 1:8, acf = ar1_acf, pacf = ar1_pacf)
+#&gt;   lag   acf   pacf
+#&gt; 1   1 0.713  0.713
+#&gt; 2   2 0.529  0.043
+#&gt; 3   3 0.413  0.043
+#&gt; 4   4 0.313 -0.012
+#&gt; 5   5 0.264  0.056
+#&gt; 6   6 0.166 -0.106
+#&gt; 7   7 0.105  0.000
+#&gt; 8   8 0.055 -0.029</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Six straight ACF lags sit above <code>0.139</code>, decaying smoothly (<code>0.713</code> down to <code>0.166</code>) because of indirect carryover chains. Meanwhile, PACF spikes at lag 1 (<code>0.713</code>) and <strong>cuts off</strong> straight into the noise band from lag 2 onward (all inside <code>+- 0.139</code>, ranging from <code>-0.106</code> to <code>0.056</code>), revealing that only <strong>1</strong> prior hour acts directly.</p>
+</section>
+
+<section class="lesson-step" data-step="15" data-step-type="quiz" data-gate="1">
+<h2>Check: predict the lag-1 ACF and PACF indices</h2>
+
+<p>Using <code>ar1_dev</code> from the AR(1) simulation (<code>lag 1 = 0.713</code>, <code>lag 2 = 0.529</code> for ACF and <code>0.043</code> for PACF), predict what this expression prints when you index lag 1 directly instead of dropping lag 0 with <code>[-1]</code>.</p>
+<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step15" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Remember acf()$acf[1] is lag 0, so index [2] is lag 1.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> There are no intermediate hours at lag 1, so ACF(1) equals PACF(1).</div></div></div><pre class="lesson-predict-code"><code>round(c(acf1 = acf(ar1_dev, plot = FALSE)$acf[2], pacf1 = pacf(ar1_dev, plot = FALSE)$acf[1]), 3)</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">acf1 = 1.000, pacf1 = 0.713</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">acf1 = 0.713, pacf1 = 0.713</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">acf1 = 0.713, pacf1 = 0.043</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Yes. acf()$acf[2] skips lag 0 to read lag 1 (0.713), and pacf()$acf[1] starts at lag 1 (0.713), so both match identically.</div><div class="lesson-qfb lesson-qfb-no">Count the starting index of each vector: acf()$acf puts lag 0 (1.000) at [1] and lag 1 at [2], while pacf()$acf puts lag 1 directly at [1].</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="16" data-step-type="concept">
+<h2>Verifying lag-2 PACF with two regressions</h2>
+
+<p>Why did the AR(1) lag-2 bar plunge from <code>0.529</code> in the ACF to <code>0.043</code> in the PACF? You can see the stripping step directly with two plain <code>lm()</code> calls and <code>resid()</code> (short for <code>residuals()</code>). Wrapping <code>arima.sim()</code> in <code>as.numeric()</code> turns the simulated time series into a plain numeric vector for bracket indexing.</p>
+
+<ol>
+
+<li>Regress <code>now_t</code> (hour <code>t</code>) on <code>lag_1</code> (hour <code>t - 1</code>). Its residuals <code>r_now</code> hold only the warmth in hour <code>t</code> that hour <code>t - 1</code> could <em>not</em> predict.</li>
+
+<li>Regress <code>lag_2</code> (hour <code>t - 2</code>) on <code>lag_1</code> (hour <code>t - 1</code>). Its residuals <code>r_lag2</code> hold only what hour <code>t - 2</code> did <em>not</em> share with hour <code>t - 1</code>.</li>
+
+<li>Correlate <code>r_now</code> with <code>r_lag2</code> to measure the pure direct link from two hours ago.</li>
+
+</ol>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Strip out hour t - 1 from both hour t and hour t - 2 to verify PACF(2)
+set.seed(3)
+ar1_dev &lt;- as.numeric(arima.sim(list(ar = 0.7), n = 200, sd = 0.5))
+# Indices 3:200, 2:199, and 1:198 align 198 (t, t - 1, t - 2) triples
+now_t &lt;- ar1_dev[3:200]
+lag_1 &lt;- ar1_dev[2:199]
+lag_2 &lt;- ar1_dev[1:198]
+r_now &lt;- resid(lm(now_t ~ lag_1))
+r_lag2 &lt;- resid(lm(lag_2 ~ lag_1))
+round(c(raw_cor = cor(now_t, lag_2),
+        partial_cor = cor(r_now, r_lag2),
+        pacf_lag2 = pacf(ar1_dev, lag.max = 2, plot = FALSE)$acf[2]), 3)
+#&gt;     raw_cor partial_cor   pacf_lag2 
+#&gt;       0.531       0.035       0.043</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Raw lag-2 correlation is <code>0.531</code>, almost identical to <code>ACF(2) = 0.529</code>. After removing hour <code>t - 1</code>, it collapses to <code>0.035</code>, matching <code>pacf()</code>'s <code>0.043</code> within <code>0.008</code>, a tiny difference because <code>lm()</code> uses the 198 aligned rows while <code>pacf()</code> uses a slightly different full-series formula across all 200 hours.</p>
+</section>
+
+<section class="lesson-step" data-step="17" data-step-type="tryit" data-gate="1">
+<h2>Practice: verify lag-2 partial correlation yourself</h2>
+
+<p>Replace the four <code>____</code> blanks so <code>r_now</code> removes <code>lag_1</code> from <code>now_t</code>, and <code>r_lag2</code> removes <code>lag_1</code> from <code>lag_2</code>. Then run the code to confirm the leftover correlation drops from <code>0.531</code> to <code>0.035</code>.</p>
+<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step17" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*____)(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?=[\s\S]*?(?:^|\n)(?:[^#\n]*;)?[ \t]*r_now[ \t]*(?:&lt;-|=)[ \t]*(?:stats::)?(?:resid|residuals)[ \t]*[(][ \t]*(?:stats::)?lm[ \t]*[(][ \t]*now_t[ \t]*~[ \t]*lag_1[ \t]*[)][ \t]*[)][ \t]*(?![^#\n]*;[ \t]*r_now[ \t]*(?:&lt;-|=|&lt;&lt;-)(?!=))(?![\s\S]*?\n(?:[^#\n]*;)?[ \t]*r_now[ \t]*(?:&lt;-|=|&lt;&lt;-)(?!=))(?:#[^\n]*)?(?:;|\n|$))(?=[\s\S]*?(?:^|\n)(?:[^#\n]*;)?[ \t]*r_lag2[ \t]*(?:&lt;-|=)[ \t]*(?:stats::)?(?:resid|residuals)[ \t]*[(][ \t]*(?:stats::)?lm[ \t]*[(][ \t]*lag_2[ \t]*~[ \t]*lag_1[ \t]*[)][ \t]*[)][ \t]*(?![^#\n]*;[ \t]*r_lag2[ \t]*(?:&lt;-|=|&lt;&lt;-)(?!=))(?![\s\S]*?\n(?:[^#\n]*;)?[ \t]*r_lag2[ \t]*(?:&lt;-|=|&lt;&lt;-)(?!=))(?:#[^\n]*)?(?:;|\n|$))(?=[\s\S]*?(?:^|\n)(?:[^#\n]*;)?[ \t]*(?:print[ \t]*[(][ \t]*(?:round[ \t]*[(][ \t]*cor[ \t]*[(][ \t]*(?:r_now[ \t]*,[ \t]*r_lag2|r_lag2[ \t]*,[ \t]*r_now)[ \t]*[)][ \t]*,[ \t]*(?:digits[ \t]*=[ \t]*)?[0-9]+[ \t]*[)]|cor[ \t]*[(][ \t]*(?:r_now[ \t]*,[ \t]*r_lag2|r_lag2[ \t]*,[ \t]*r_now)[ \t]*[)])[ \t]*[)]|round[ \t]*[(][ \t]*cor[ \t]*[(][ \t]*(?:r_now[ \t]*,[ \t]*r_lag2|r_lag2[ \t]*,[ \t]*r_now)[ \t]*[)][ \t]*,[ \t]*(?:digits[ \t]*=[ \t]*)?[0-9]+[ \t]*[)]|cor[ \t]*[(][ \t]*(?:r_now[ \t]*,[ \t]*r_lag2|r_lag2[ \t]*,[ \t]*r_now)[ \t]*[)])[ \t]*(?:#[^\n]*)?(?:;|\n|$))"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Put the middle hour (lag_1) on the right side of the ~ in both lm() calls.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Use lm(now_t ~ lag_1) for r_now and lm(lag_2 ~ lag_1) for r_lag2.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Strip out lag 1 from both series and correlate the leftovers
+set.seed(3)
+ar1_dev &lt;- as.numeric(arima.sim(list(ar = 0.7), n = 200, sd = 0.5))
+now_t &lt;- ar1_dev[3:200]
+lag_1 &lt;- ar1_dev[2:199]
+lag_2 &lt;- ar1_dev[1:198]
+r_now &lt;- resid(lm(____ ~ ____))
+r_lag2 &lt;- resid(lm(____ ~ ____))
+round(cor(r_now, r_lag2), 3)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work. Both regressions put lag_1 on the right-hand side of ~, stripping out the middle hour so the direct lag-2 link drops to 0.035.</span><span class="lesson-tryit-fb lesson-tryit-no">Check both formulas: regress now_t on lag_1 for r_now, regress lag_2 on lag_1 for r_lag2, then correlate r_now and r_lag2.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Strip out lag 1 from both series and correlate the leftovers
+set.seed(3)
+ar1_dev &lt;- as.numeric(arima.sim(list(ar = 0.7), n = 200, sd = 0.5))
+now_t &lt;- ar1_dev[3:200]
+lag_1 &lt;- ar1_dev[2:199]
+lag_2 &lt;- ar1_dev[1:198]
+r_now &lt;- resid(lm(now_t ~ lag_1))
+r_lag2 &lt;- resid(lm(lag_2 ~ lag_1))
+round(cor(r_now, r_lag2), 3)
+#&gt; [1] 0.035</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="18" data-step-type="concept">
+<h2>MA(1): ACF cuts off, PACF tails off</h2>
+
+<p>Now flip to the second rack behavior: a brief batch-job heat spike that echoes once and then vanishes. That is an <strong>MA(1)</strong> process (<strong>moving average of order 1</strong>, a weighted sum of recent random shocks rather than a rolling average of past readings): <code>dev[t] = e[t] + 0.7 * e[t - 1]</code>.</p>
+
+<p>Here <code>e[t]</code> is the fresh random shock (noise) at hour <code>t</code>, and base R simulates it with <code>list(ma = 0.7)</code> in <code>arima.sim()</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Simulate 200 hours of MA(1) one-hour batch-job echoes (0.7 echo)
+set.seed(3)
+ma1_dev &lt;- arima.sim(list(ma = 0.7), n = 200, sd = 0.5)
+ma1_acf &lt;- round(as.numeric(acf(ma1_dev, lag.max = 8, plot = FALSE)$acf)[-1], 3)
+ma1_pacf &lt;- round(as.numeric(pacf(ma1_dev, lag.max = 8, plot = FALSE)$acf), 3)
+data.frame(lag = 1:8, acf = ma1_acf, pacf = ma1_pacf)
+#&gt;   lag   acf   pacf
+#&gt; 1   1 0.475  0.475
+#&gt; 2   2 0.013 -0.274
+#&gt; 3   3 0.024  0.204
+#&gt; 4   4 0.072 -0.051
+#&gt; 5   5 0.094  0.112
+#&gt; 6   6 0.035 -0.081
+#&gt; 7   7 0.036  0.109
+#&gt; 8   8 0.024 -0.084</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The roles of ACF and PACF swap completely. <strong>ACF</strong> (<code>ma1_acf</code>) spikes once at lag 1 (<code>0.475</code>, close to the theoretical <code>0.470</code>, derived right after this) and drops inside the <code>+- 0.139</code> band to <code>0.013</code> at lag 2, because hours two steps apart share no shock.</p>
+
+<p>Meanwhile, <strong>PACF</strong> (<code>ma1_pacf</code>) swings past the band at lag 2 (<code>-0.274</code>) and lag 3 (<code>0.204</code>) before fading back inside.</p>
+</section>
+
+<section class="lesson-step" data-step="19" data-step-type="quiz" data-gate="1">
+<h2>Quick check: why MA(1) ACF stops at lag 1</h2>
+
+<p>In the <code>MA(1)</code> cooling table (<code>dev[t] = e[t] + 0.7 * e[t - 1]</code>), sample ACF jumps to <code>0.475</code> at lag 1 and drops to <code>0.013</code> at lag 2 (well inside <code>+- 0.139</code>). Why does lag 2 drop near zero?</p>
+<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step19" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="1" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Write down the two shocks inside hour <code>t</code> and the two shocks inside hour <code>t - 2</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Independent shocks that do not overlap have zero correlation.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Hours two steps apart share no random shock.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The 0.7 echo weight reverses sign at lag 2.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Base R's <code>acf()</code> drops lag 2 whenever <code>plot = FALSE</code>.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. Hour t depends only on shocks e[t] and e[t - 1], while hour t - 2 depends on e[t - 2] and e[t - 3], so hours two steps apart share no shock.</div><div class="lesson-qfb lesson-qfb-no">Compare the shocks inside dev[t] = e[t] + 0.7 x e[t - 1] and dev[t - 2] = e[t - 2] + 0.7 x e[t - 3]. Do they share any shock?</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="20" data-step-type="concept">
+<h2>How two MA(1) hours share variation</h2>
+
+<p>First, why did <code>MA(1)</code> lag-1 ACF land at <code>0.475</code> (near <code>0.470</code>) instead of <code>0.70</code>? Write two neighboring hours where each fresh shock has mean <code>0</code> and standard deviation <code>sigma = 0.5</code> (matching <code>sd = 0.5</code> in our simulation, variance <code>sigma^2 = 0.25</code>):</p>
+
+<ul>
+
+<li><strong>Hour t:</strong> <code>dev[t] = e[t] + 0.7 * e[t - 1]</code></li>
+
+<li><strong>Hour t - 1:</strong> <code>dev[t - 1] = e[t - 1] + 0.7 * e[t - 2]</code></li>
+
+</ul>
+
+<p>Lag-1 <strong>covariance</strong> is the average product <code>dev[t] * dev[t - 1]</code> (since each hour has mean <code>0</code>). Multiplying the two hours out gives four pairs:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Product pair</th>
+<th>Averages to</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>e[t] * e[t - 1]</code></td>
+<td><code>0</code></td>
+<td>Two different independent mean-0 shocks</td>
+</tr>
+<tr>
+<td><code>0.7 * e[t] * e[t - 2]</code></td>
+<td><code>0</code></td>
+<td>Two different independent mean-0 shocks</td>
+</tr>
+<tr>
+<td><code>0.7 * e[t - 1] * e[t - 1]</code></td>
+<td><code>0.175</code></td>
+<td>Shared shock (mean <code>0</code>, so <code>e[t - 1]^2</code> averages to variance <code>0.25</code>): <code>0.7 * 0.25</code></td>
+</tr>
+<tr>
+<td><code>0.49 * e[t - 1] * e[t - 2]</code></td>
+<td><code>0</code></td>
+<td>Two different independent mean-0 shocks</td>
+</tr>
+</tbody>
+</table>
+
+<p>Only the shared shock survives, so lag-1 covariance is <code>0.175</code> (in general, <code>0.7 * sigma^2</code>).</p>
+</section>
+
+<section class="lesson-step" data-step="21" data-step-type="concept">
+<h2>Divide by one hour's total variance to get 0.470</h2>
+
+<p>Next, find one hour's total variance (<code>dev[t] = e[t] + 0.7 * e[t - 1]</code>, where each shock has <code>sigma = 0.5</code> and <code>sigma^2 = 0.25</code>). Because variance is in squared units, multiplying a shock by <code>0.7</code> scales its variance by <code>0.7^2</code>, and independent shock variances add:</p>
+
+<ul>
+
+<li><strong>One-hour variance:</strong> <code>0.25 + 0.7^2 * 0.25 = 0.25 + 0.1225 = 0.3725</code> (in general, <code>(1 + 0.7^2) * sigma^2</code>)</li>
+
+</ul>
+
+<p>Recall that correlation divides covariance by <code>sd_1 * sd_2</code> (the standard deviations of hour <code>t</code> and hour <code>t - 1</code>). Because every hour has the same variance (<code>0.3725</code>), <code>sd_1 * sd_2</code> equals <code>0.3725</code>, so dividing lag-1 covariance (<code>0.175</code>) by <code>0.3725</code> gives:</p>
+
+<ul>
+
+<li><strong>With sigma = 0.5:</strong> <code>0.175 / 0.3725 = 0.470</code></li>
+
+<li><strong>In general:</strong> <code>(0.7 * sigma^2) / ((1 + 0.7^2) * sigma^2) = 0.7 / (1 + 0.7^2) = 0.470</code> (<code>sigma^2</code> cancels top and bottom; for any echo <code>weight</code>, lag-1 ACF is <code>weight / (1 + weight^2)</code>)</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="22" data-step-type="concept">
+<h2>Why AR(1) stays 0.700 while MA(1) drops to 0.470</h2>
+
+<p>Contrast that with <code>AR(1)</code> (<code>dev[t] = 0.7 * dev[t - 1] + noise[t]</code>):</p>
+
+<ul>
+
+<li><strong>Multiply by the prior hour:</strong> <code>dev[t] * dev[t - 1] = 0.7 * dev[t - 1]^2 + noise[t] * dev[t - 1]</code>.</li>
+
+<li><strong>Take the average:</strong> fresh <code>noise[t]</code> is independent of <code>dev[t - 1]</code> so the second term averages to <code>0</code>, while <code>dev[t - 1]^2</code> averages to one hour's variance (since the mean is <code>0</code>).</li>
+
+<li><strong>Divide by one hour's variance:</strong> lag-1 covariance is <code>0.7 * variance</code>, so dividing by that same variance cancels it out and leaves <code>0.700</code>.</li>
+
+<li><strong>Higher lags (0.7^k):</strong> multiplying <code>dev[t]</code> by <code>dev[t - k]</code> drops <code>noise[t]</code> the same way, leaving <code>0.7 * dev[t - 1] * dev[t - k]</code>. Dividing by one hour's variance gives <code>ACF(k) = 0.7 * ACF(k - 1)</code> (for example, <code>0.7 * 0.700 = 0.490</code> at lag 2), so repeating that step <code>k</code> times yields <code>0.7^k</code>.</li>
+
+</ul>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Process (weight <code>0.7</code>)</th>
+<th>Theoretical lag-1 ACF</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AR(1)</code> carryover</td>
+<td><code>0.700</code></td>
+<td>Lag-1 covariance is <code>0.7 * variance</code>, so dividing by one hour's variance leaves <code>0.700</code></td>
+</tr>
+<tr>
+<td><code>MA(1)</code> echo</td>
+<td><code>0.470</code></td>
+<td>Shared shock gives covariance <code>0.7 * sigma^2</code>, while both shocks add to variance <code>(1 + 0.7^2) * sigma^2</code>, leaving <code>0.7 / 1.49 = 0.470</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section class="lesson-step" data-step="23" data-step-type="quiz" data-gate="1">
+<h2>Quick check: lag-1 ACF for a smaller MA(1) echo</h2>
+
+<p>Suppose a different rack follows <code>dev[t] = e[t] + 0.5 * e[t - 1]</code> (echo weight <code>0.5</code>). Using <code>weight / (1 + weight^2)</code>, what is its theoretical lag-1 ACF?</p>
+<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step23" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Square the echo weight first: 0.5^2 = 0.25.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Add 1 to 0.25, then divide 0.5 by that total.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">0.50 (same as the echo weight)</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">0.40</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">0.25 (<code>0.5^2</code>)</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">0.00 (MA(1) has no lag-1 correlation)</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Correct. Plugging 0.5 into weight / (1 + weight^2) gives 0.5 / (1 + 0.25) = 0.5 / 1.25 = 0.40, smaller than the echo weight 0.50.</div><div class="lesson-qfb lesson-qfb-no">Remember the denominator is 1 + weight^2 (not 1). Square 0.5 to get 0.25, add 1 to get 1.25, then divide 0.5 by 1.25.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="24" data-step-type="concept">
+<h2>Setting up the three hours behind MA(1) lag-2 PACF</h2>
+
+<p>Why did the MA(1) sample PACF swing from <code>+0.475</code> at lag 1 to <code>-0.274</code> at lag 2 and <code>+0.204</code> at lag 3? Line up three consecutive hours of the <code>MA(1)</code> rule side by side:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Hour</th>
+<th>Deviation formula</th>
+<th>Shocks inside</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>t</code></td>
+<td><code>dev[t] = e[t] + 0.7 * e[t - 1]</code></td>
+<td><code>e[t]</code>, <code>e[t - 1]</code></td>
+</tr>
+<tr>
+<td><code>t - 1</code></td>
+<td><code>dev[t - 1] = e[t - 1] + 0.7 * e[t - 2]</code></td>
+<td><code>e[t - 1]</code>, <code>e[t - 2]</code></td>
+</tr>
+<tr>
+<td><code>t - 2</code></td>
+<td><code>dev[t - 2] = e[t - 2] + 0.7 * e[t - 3]</code></td>
+<td><code>e[t - 2]</code>, <code>e[t - 3]</code></td>
+</tr>
+</tbody>
+</table>
+
+<p>To compute lag-2 PACF, we adjust both <code>dev[t]</code> and <code>dev[t - 2]</code> by subtracting their best 1-lag regression fit on the middle hour <code>dev[t - 1]</code>.</p>
+
+<p>In simple regression with mean <code>0</code> (so the intercept is <code>0</code>), <code>slope = correlation * (sd_y / sd_x)</code>. Because every hour has the same spread (<code>sd_y = sd_x</code>) and both neighboring pairs <code>(t, t - 1)</code> and <code>(t - 2, t - 1)</code> share the exact same lag-1 correlation (<code>0.470</code>), both regressions have slope <code>0.470</code>.</p>
+
+<p>Both residuals therefore subtract <code>0.470 * dev[t - 1]</code>. Expanding that product (using <code>0.470 * 0.7 = 0.329</code>) gives:</p>
+
+<ul>
+
+<li><code>0.470 * dev[t - 1] = 0.470 * e[t - 1] + 0.329 * e[t - 2]</code></li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="25" data-step-type="concept">
+<h2>Why MA(1) lag-2 PACF turns negative</h2>
+
+<p>Subtract <code>0.470 * dev[t - 1] = 0.470 * e[t - 1] + 0.329 * e[t - 2]</code> from both hours (<code>dev[t] = e[t] + 0.7 * e[t - 1]</code> and <code>dev[t - 2] = e[t - 2] + 0.7 * e[t - 3]</code>):</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Shock</th>
+<th>Adjusted hour <code>t</code> (<code>dev[t] - 0.470 * dev[t - 1]</code>)</th>
+<th>Adjusted hour <code>t - 2</code> (<code>dev[t - 2] - 0.470 * dev[t - 1]</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>e[t]</code></td>
+<td><code>+1.000</code></td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td><code>e[t - 1]</code></td>
+<td><code>+0.230</code> (<code>0.7 - 0.470</code>)</td>
+<td><code>-0.470</code></td>
+</tr>
+<tr>
+<td><code>e[t - 2]</code></td>
+<td><code>-0.329</code></td>
+<td><code>+0.671</code> (<code>1 - 0.329</code>)</td>
+</tr>
+<tr>
+<td><code>e[t - 3]</code></td>
+<td><code>0</code></td>
+<td><code>+0.700</code></td>
+</tr>
+</tbody>
+</table>
+
+<p>Look at the two shared rows: <code>e[t - 1]</code> is <code>+0.230</code> vs. <code>-0.470</code>, and <code>e[t - 2]</code> is <code>-0.329</code> vs. <code>+0.671</code>. Both shared shocks have <strong>opposite signs</strong>, pulling their correlation negative (exact theoretical lag-2 PACF <code>-0.283</code> from the same covariance/variance ratio, right next to our sample <code>-0.274</code>).</p>
+</section>
+
+<section class="lesson-step" data-step="26" data-step-type="concept">
+<h2>Why lag 3 flips back positive and fades</h2>
+
+<p>At lag 3 and beyond, holding every middle hour fixed repeats the same opposite-sign over-correction pattern. Adjusting for the negative lag-2 link swings the leftover correlation back to positive at lag 3 (<code>+0.186</code> theoretical, <code>+0.204</code> sample), then negative at lag 4, shrinking toward zero at every step (for a positive echo weight):</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Lag</th>
+<th>Theoretical MA(1) PACF</th>
+<th>Sample MA(1) PACF</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lag 1</td>
+<td><code>+0.470</code></td>
+<td><code>+0.475</code></td>
+</tr>
+<tr>
+<td>Lag 2</td>
+<td><code>-0.283</code></td>
+<td><code>-0.274</code></td>
+</tr>
+<tr>
+<td>Lag 3</td>
+<td><code>+0.186</code></td>
+<td><code>+0.204</code></td>
+</tr>
+</tbody>
+</table>
+
+<p>In our 200-hour sample, random jitter adds a slight size wobble after lag 3 (still alternating signs, <code>-0.051</code> at lag 4 then <code>+0.112</code> at lag 5, instead of shrinking smoothly, with both inside the <code>+- 0.139</code> noise band).</p>
+</section>
+
+<section class="lesson-step" data-step="27" data-step-type="quiz" data-gate="1">
+<h2>Check: spot the MA(1) signature</h2>
+
+<p>A server rack has a positive 1-hour batch-job echo, with no multi-hour carryover. Looking at a <code>200</code>-hour log (<code>+- 0.139</code> noise band), which ACF and PACF pair identifies it as <code>MA(1)</code>?</p>
+<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step27" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Hours two steps apart share no random shock, so the total correlation drops near zero at lag 2.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Stripping out each earlier hour drags in the next shock with the opposite sign, making the PACF seesaw.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">ACF tails off smoothly, while PACF spikes at lag 1 and cuts off inside the band from lag 2 onward.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">ACF spikes at lag 1 and cuts off inside the band from lag 2 onward, while PACF tails off with alternating signs.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Both ACF and PACF stay flat inside the band at every lag, with at most one stray border spike across 20 lags.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. A one-hour echo shares shocks only across adjacent hours, so ACF cuts off after lag 1 while PACF tails off with alternating signs.</div><div class="lesson-qfb lesson-qfb-no">Remember how MA(1) behaves: adjacent hours share one shock, so the total correlation (ACF) stops after lag 1, while adjusting for each prior hour creates an alternating tail in the PACF.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="28" data-step-type="concept">
+<h2>Extending to AR(2) and MA(2)</h2>
+
+<p>The exact same cutoff rule scales up when memory lasts two hours instead of one (still using <code>n = 200</code>, so the 95% noise band stays <code>+- 0.139</code>):</p>
+
+<ul>
+
+<li><strong>AR(2)</strong> (<code>c(0.5, 0.3)</code>, lag-1 weight <code>0.5</code>, lag-2 weight <code>0.3</code>): each hour reacts directly to both 1 and 2 hours ago. <strong>ACF tails off</strong>, while <strong>PACF spikes at lags 1 and 2</strong> and cuts off from lag 3 onward.</li>
+
+<li><strong>MA(2)</strong> (<code>c(0.7, 0.5)</code>, lag-1 weight <code>0.7</code>, lag-2 weight <code>0.5</code>): each heat spike echoes across 2 extra hours. <strong>ACF spikes at lags 1 and 2</strong> and cuts off from lag 3 onward, while <strong>PACF tails off</strong>.</li>
+
+</ul>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compare AR(2) (two-hour inertia) and MA(2) (two-hour batch-job echo)
+set.seed(3)
+ar2_dev &lt;- arima.sim(list(ar = c(0.5, 0.3)), n = 200, sd = 0.5)
+# separate seed so the MA(2) cutoff is easy to see
+set.seed(71)
+ma2_dev &lt;- arima.sim(list(ma = c(0.7, 0.5)), n = 200, sd = 0.5)
+data.frame(
+  lag = 1:8,
+  ar2_acf  = round(as.numeric(acf(ar2_dev, lag.max = 8, plot = FALSE)$acf)[-1], 3),
+  ar2_pacf = round(as.numeric(pacf(ar2_dev, lag.max = 8, plot = FALSE)$acf), 3),
+  ma2_acf  = round(as.numeric(acf(ma2_dev, lag.max = 8, plot = FALSE)$acf)[-1], 3),
+  ma2_pacf = round(as.numeric(pacf(ma2_dev, lag.max = 8, plot = FALSE)$acf), 3)
+)
+#&gt;   lag ar2_acf ar2_pacf ma2_acf ma2_pacf
+#&gt; 1   1   0.727    0.727   0.641    0.641
+#&gt; 2   2   0.684    0.331   0.306   -0.179
+#&gt; 3   3   0.576    0.007   0.003   -0.199
+#&gt; 4   4   0.483   -0.060  -0.003    0.240
+#&gt; 5   5   0.405   -0.023   0.047    0.017
+#&gt; 6   6   0.306   -0.079   0.113   -0.003
+#&gt; 7   7   0.233   -0.043   0.065   -0.052
+#&gt; 8   8   0.162   -0.026  -0.027   -0.069</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<ul>
+
+<li><strong>AR(2):</strong> <code>ar2_pacf</code> jumps at lags 1 and 2 (<code>0.727</code>, <code>0.331</code>) and drops to <code>0.007</code> at lag 3, while <code>ar2_acf</code> stays above <code>0.139</code> all the way down to <code>0.162</code> at lag 8.</li>
+
+<li><strong>MA(2):</strong> <code>ma2_acf</code> jumps at lags 1 and 2 (<code>0.641</code>, <code>0.306</code>) and drops to <code>0.003</code> at lag 3, while <code>ma2_pacf</code> keeps crossing <code>+- 0.139</code> at lags 2 (<code>-0.179</code>), 3 (<code>-0.199</code>), and 4 (<code>0.240</code>).</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="29" data-step-type="concept">
+<h2>Five signatures side by side</h2>
+
+<p>Compare all five <code>200</code>-hour racks at once against the dashed <code>+- 0.139</code> noise band:</p>
+
+<img src="www/lesson-diagrams/Reading-the-ACF-and-PACF/acf-pacf-signatures.svg" alt="Grid of ACF and PACF bar plots for white noise, AR(1), AR(2), MA(1), and MA(2) series across lags 1 to 8 with dashed 0.139 noise bands" class="lesson-diagram">
+
+<p>Notice how clean the symmetry is: if ACF tails off, count <code>p</code> early spikes before the cutoff in PACF for <strong>AR(p)</strong>; if PACF tails off, count <code>q</code> early spikes before the cutoff in ACF for <strong>MA(q)</strong>.</p>
+</section>
+
+<section class="lesson-step" data-step="30" data-step-type="quiz" data-gate="1">
+<h2>Check: match each signature to its process</h2>
+
+<p>Pair each 200-hour ACF/PACF pattern (using the <code>+- 0.139</code> band) with the process that produces it.</p>
+<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step30" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each side-by-side plot signature to the matching process.</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Count the significant lags on the side that drops abruptly into the band.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> AR processes cut off in PACF; MA processes cut off in ACF.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>All ACF and PACF bars inside +- 0.139</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>ACF tails off; PACF cuts off after lag 1</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>ACF cuts off after lag 1; PACF alternates and fades</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>ACF cuts off after lag 2; PACF tails off</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>White noise</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>AR(1)</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>MA(1)</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>MA(2)</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Every pair matches. A cutoff in PACF points to AR(p), a cutoff in ACF points to MA(q), and flat bars in both point to white noise.</div><div class="lesson-qfb lesson-qfb-no">First check which plot cuts off sharply to zero: PACF cutoff means AR, ACF cutoff means MA, and neither crossing means white noise.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="31" data-step-type="tryit" data-gate="1">
+<h2>Practice: align ACF and PACF on the MA(2) rack</h2>
+
+<p>Fill in the two <code>____</code> blanks to call the matching base R correlation functions on <code>ma2_dev</code>, keeping <code>[-1]</code> on <code>acf_vals</code> so lag 0 is dropped and both columns line up from lag 1 to lag 6.</p>
+<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step31" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*____)(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?=[\s\S]*?(?:^|\n)(?:[^#\n]*;)?[ \t]*acf_vals[ \t]*(?:&lt;-|=)[ \t]*as\.numeric[ \t]*[(][ \t]*(?:stats::)?acf[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?ma2_dev[ \t]*,[ \t]*(?:lag\.max[ \t]*=[ \t]*6[ \t]*,[ \t]*plot[ \t]*=[ \t]*(?:FALSE|F)|plot[ \t]*=[ \t]*(?:FALSE|F)[ \t]*,[ \t]*lag\.max[ \t]*=[ \t]*6)[ \t]*[)]\$acf[ \t]*(?:[[][ \t]*-1[ \t]*[\]][ \t]*[)]|[)][ \t]*[[][ \t]*-1[ \t]*[\]])[ \t]*(?![^#\n]*;[ \t]*acf_vals[ \t]*(?:&lt;-|=|&lt;&lt;-)(?!=))(?![\s\S]*?\n(?:[^#\n]*;)?[ \t]*acf_vals[ \t]*(?:&lt;-|=|&lt;&lt;-)(?!=))(?:#[^\n]*)?(?:;|\n|$))(?=[\s\S]*?(?:^|\n)(?:[^#\n]*;)?[ \t]*pacf_vals[ \t]*(?:&lt;-|=)[ \t]*as\.numeric[ \t]*[(][ \t]*(?:stats::)?pacf[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?ma2_dev[ \t]*,[ \t]*(?:lag\.max[ \t]*=[ \t]*6[ \t]*,[ \t]*plot[ \t]*=[ \t]*(?:FALSE|F)|plot[ \t]*=[ \t]*(?:FALSE|F)[ \t]*,[ \t]*lag\.max[ \t]*=[ \t]*6)[ \t]*[)]\$acf[ \t]*[)][ \t]*(?![^#\n]*;[ \t]*pacf_vals[ \t]*(?:&lt;-|=|&lt;&lt;-)(?!=))(?![\s\S]*?\n(?:[^#\n]*;)?[ \t]*pacf_vals[ \t]*(?:&lt;-|=|&lt;&lt;-)(?!=))(?:#[^\n]*)?(?:;|\n|$))"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> acf() includes lag 0 at index 1, which is why the first line has [-1].</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> pacf() starts directly at lag 1, so the second line has no [-1].</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute aligned ACF and PACF (lags 1 to 6) for a 200-hour MA(2) rack
+set.seed(71)
+ma2_dev &lt;- arima.sim(list(ma = c(0.7, 0.5)), n = 200, sd = 0.5)
+acf_vals &lt;- as.numeric(____(ma2_dev, lag.max = 6, plot = FALSE)$acf)[-1]
+pacf_vals &lt;- as.numeric(____(ma2_dev, lag.max = 6, plot = FALSE)$acf)
+data.frame(lag = 1:6, acf = round(acf_vals, 3), pacf = round(pacf_vals, 3))</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Great. With lag 0 dropped from acf_vals, you can see ACF cut off after lag 2 (0.641, 0.306, then 0.003) while PACF keeps swinging past the 0.139 band through lag 4.</span><span class="lesson-tryit-fb lesson-tryit-no">Put acf in the first blank (keeping [-1] to drop lag 0) and pacf in the second blank (no [-1] needed).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute aligned ACF and PACF (lags 1 to 6) for a 200-hour MA(2) rack
+set.seed(71)
+ma2_dev &lt;- arima.sim(list(ma = c(0.7, 0.5)), n = 200, sd = 0.5)
+acf_vals &lt;- as.numeric(acf(ma2_dev, lag.max = 6, plot = FALSE)$acf)[-1]
+pacf_vals &lt;- as.numeric(pacf(ma2_dev, lag.max = 6, plot = FALSE)$acf)
+data.frame(lag = 1:6, acf = round(acf_vals, 3), pacf = round(pacf_vals, 3))
+#&gt;   lag    acf   pacf
+#&gt; 1   1  0.641  0.641
+#&gt; 2   2  0.306 -0.179
+#&gt; 3   3  0.003 -0.199
+#&gt; 4   4 -0.003  0.240
+#&gt; 5   5  0.047  0.017
+#&gt; 6   6  0.113 -0.003</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="32" data-step-type="concept">
+<h2>A quick habit for reading any cooling log</h2>
+
+<p>You have seen all five signatures in action. Put both plots side by side every time, writing <code>p</code> for the AR order and <code>q</code> for the MA order, because either plot alone can fool you:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Process</th>
+<th>ACF pattern</th>
+<th>PACF pattern</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>White noise</td>
+<td>Inside <code>+- 1.96 / sqrt(n)</code> (allow ~1 stray bar in 20)</td>
+<td>Inside <code>+- 1.96 / sqrt(n)</code> (allow ~1 stray bar in 20)</td>
+</tr>
+<tr>
+<td>AR(p)</td>
+<td>Tails off gradually</td>
+<td>Cuts off sharply after lag <code>p</code></td>
+</tr>
+<tr>
+<td>MA(q)</td>
+<td>Cuts off sharply after lag <code>q</code></td>
+<td>Tails off gradually</td>
+</tr>
+<tr>
+<td>Combined AR and MA</td>
+<td>Tails off gradually</td>
+<td>Tails off gradually</td>
+</tr>
+</tbody>
+</table>
+
+<p>Run through four checks in order:</p>
+
+<ol>
+
+<li>Confirm the series is already flat around a constant mean.</li>
+
+<li>Ignore lag 0 in <code>acf()</code>.</li>
+
+<li>Read against <code>+- 1.96 / sqrt(n)</code> without panicking over one stray border bar in 20 lags.</li>
+
+<li>Pick <code>p</code> or <code>q</code> (the last significant spike outside <code>+- 1.96 / sqrt(n)</code> before cutoff) from the side that cuts off cleanly.</li>
+
+</ol>
+
+<p>When <strong>both</strong> plots tail off together, neither pure AR nor pure MA fits alone, signaling a combined model that mixes both pieces.</p>
+</section>
+
+<section class="lesson-step" data-step="33" data-step-type="quiz" data-gate="1">
+<h2>Check: spot the true statements about ACF and PACF</h2>
+
+<p>Select every statement that is true when reading a 200-hour temperature-deviation log in base R (using <code>+- 1.96 / sqrt(n)</code> for the 95% noise band).</p>
+<section class="exercise" data-exercise-id="Reading-the-ACF-and-PACF-step33" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-multi" data-correct="1,3,4"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Remember which function includes lag 0, and double-check the AR vs MA symmetry table.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Larger n makes 1.96 / sqrt(n) smaller, not larger.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Increasing the log length from 200 to 800 hours narrows the 95% noise band from +- 0.139 to +- 0.069.</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">An MA(1) rack shows a sharp cutoff after lag 1 in its PACF and a smooth tail in its ACF.</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">In base R, acf(x, plot = FALSE)$acf[1] is always 1 (lag 0), whereas pacf(x, plot = FALSE)$acf[1] is lag 1.</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">An AR(2) rack has a decaying ACF and PACF spikes at lags 1 and 2 before dropping inside the band at lag 3.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">All three are right. Longer logs narrow the band, acf() includes lag 0 while pacf() starts at lag 1, and AR(2) cuts off in PACF after lag 2.</div><div class="lesson-qfb lesson-qfb-no">Recheck statement 2: an MA(1) process cuts off in the ACF after lag 1, while its PACF tails off with alternating signs.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="34" data-step-type="concept">
+<h2>References</h2>
+
+<ul>
+
+<li>Hyndman, R. J. and Athanasopoulos, G., <em>Forecasting: Principles and Practice</em> (3rd ed.), <a href="https://otexts.com/fpp3/acf.html">Section 2.8: Autocorrelation</a>.</li>
+
+<li>R <code>stats</code> Package Documentation, <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/acf.html">acf and pacf: Auto- and Cross-Covariance and -Correlation Function Estimation</a>.</li>
+
+<li>R <code>stats</code> Package Documentation, <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/arima.sim.html">arima.sim: Simulate from an ARIMA Model</a>.</li>
+
+<li>PennState STAT 510, <a href="https://online.stat.psu.edu/stat510/lesson/2/2.2">Lesson 2.2: Partial Autocorrelation Function (PACF)</a>.</li>
+
+<li>NIST/SEMATECH e-Handbook of Statistical Methods, <a href="https://www.itl.nist.gov/div898/handbook/eda/section3/autocopl.htm">Autocorrelation Plot</a>.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="35" data-step-type="complete">
+<h2>You can now read ACF and PACF side by side</h2>
+
+<p>You traced why indirect chains keep the ACF elevated while stripping out intermediate lags leaves only the direct link in the PACF, and you verified lag-2 partial correlation directly with two <code>lm()</code> residual regressions. You also matched white noise, AR(1)/AR(2), and MA(1)/MA(2) signatures against the <code>+- 1.96 / sqrt(n)</code> noise band in base R <code>stats</code>.</p>
+
+<p>In the next lesson, you will take these lag orders <code>p</code> and <code>q</code> and fit full non-seasonal <code>ARIMA(p, d, q)</code> models to forecast future hours.</p>
 </section>
 
 {% endraw %}

@@ -1,7 +1,7 @@
 ---
 title: "Confidence Intervals and P-Values Lesson 2: What P-Values Mean (and Do Not Mean)"
-description: "Learn how to compute exact and simulated p-values in R and avoid the three classic misreadings: flipped questions, tiny p-values from huge samples, and nonsignificant results treated as zero effect."
-catalog_blurb: "Compute exact p-values and spot the three classic misinterpretations."
+description: "Compute exact and simulated p-values in base R, explain what a p-value measures, and spot the three classic misreadings."
+catalog_blurb: "Compute p-values in R and avoid the three classic misreadings."
 post_type: "LESSON"
 curriculum_id: "4.30.2"
 webr: true
@@ -14,282 +14,408 @@ course_total: "6"
 course_landing: "Confidence-Intervals-and-P-Values-Course.html"
 course_prev: "What-a-Confidence-Interval-Promises.html"
 course_next: "Inference-by-Simulation-Instead-of-Formula.html"
-target_minutes: "7"
+target_minutes: "11"
 ---
 
 === step === cover
 ## What P-Values Mean (and Do Not Mean)
+<img src="www/lesson-scenes/What-a-P-Value-Is-and-Is-Not.svg" alt="Flat editorial illustration of a country sourdough loaf on an emerald cloth, two tasting plates holding bread slices, and a brass coin between them" class="lesson-scene-img">
 
-<img src="www/lesson-scenes/What-a-P-Value-Is-and-Is-Not.svg" alt="An emerald olive-oil bottle beside two porcelain tasting cups filled with golden oil on a kraft tray, an olive sprig, and a brass coin" class="lesson-scene-img">
+You run a neighborhood bakery deciding whether to switch your country sourdough to a slower 36-hour fermentation recipe. Switching demands extra overnight fridge space and baker hours, so you only want to commit if customers actually prefer the new loaf rather than choosing it by luck.
 
-Your kitchen buys a $14 pantry olive oil, and a supplier pitches a $38 estate bottle, insisting every cook can taste the difference. Before signing a year-long order, you pour two unlabeled cups for 12 cooks and ask each to pick the estate oil. Ten out of 12 pick right.
+You invite 12 independent regular customers one at a time for a blind side-by-side tasting. Each person gets two unlabeled slices on left and right plates, with the left-right order flipped by a fair coin toss so plate position cannot bias the vote, and picks the single slice they like better.
 
-Before you nearly triple the oil budget, two practical questions decide what happens next:
-
-- Could 10 out of 12 easily happen by pure guessing?
-- When someone computes a p-value from that test, what does the number actually tell you?
+If both loaves really tasted the same, every customer would be guessing like a coin flip, giving roughly 6 picks for the new loaf out of 12. Instead, **10 out of 12 customers** pick the new sourdough. How often would pure guessing alone produce a result at least that lopsided, and what does that number actually tell you about the recipe?
 
 === step === concept
-## Pretend the Two Oils Taste Identical
+## Start with Pure Guessing on a Smaller Table
 
-Start with a skeptic's baseline: suppose both bottles taste exactly the same. Then every cook is just flipping a fair coin, with a 50% per-cook guessing chance. Statisticians call that baseline the **null hypothesis**.
+Twelve tasters create 4,096 possible sequences of votes (2^12), which is too many to count in your head. Shrink the table first to just **4 independent customers** who are purely guessing between two identical slices.
 
-Picture 12 cooks guessing blindly:
+With 4 coin-flip choices, there are 16 equally likely outcomes:
 
-- **6 out of 12** is dead center, the single most common score (22.6% of guessing panels).
-- **10 out of 12** is what your kitchen just saw.
-- **11 or 12 out of 12** are even more lopsided streaks of luck.
+- **0 picks** for the new loaf: 1 way (all 4 pick the regular loaf)
+- **1 pick:** 4 ways (any 1 of the 4 customers picks the new loaf)
+- **2 picks:** 6 ways
+- **3 picks:** 4 ways
+- **4 picks:** 1 way (all 4 pick the new loaf)
 
-<img src="www/lesson-diagrams/What-a-P-Value-Is-and-Is-Not/null-tail-bars.svg" alt="Exact binomial bar chart for 12 blind two-cup tastings under 50 percent guessing, highlighting the upper tail of 10, 11, and 12 right picks (79 of 4,096 outcomes, or 1.9 percent) and the mirror lower tail of 0, 1, and 2 right picks." class="lesson-diagram">
-
-With 2 choices per cook across 12 cooks, there are 2^12 = 4,096 equally likely right/wrong sequences. Of those, 79 land in the upper tail (the rare high-end bars, 10 or higher), or 1.93% (rounded to 1.9%).
-
-If you also care about surprises in the other direction, where cooks prefer the cheaper oil, adding the mirror tail (`0`, `1`, `2`) gives 158 of 4,096 outcomes (3.86%, or 3.9% rounded).
-
-=== step === widget
-## Run 1,000 Guessing Panels Yourself
-
-To see that 1.9% upper tail emerge by luck, click **Run 1,000** once or twice. Each panel has 12 cooks guessing at 50%, and the amber bars mark panels in the upper tail (10 or more right picks).
-
-::widget luck-simulator {"trials":12, "p":0.5, "observed":10, "unit":"right picks", "seed":42}
-
-Watch the amber fraction settle near 1.9%. That share is a **p-value**: assuming the null hypothesis is true, how often pure chance produces a result at least as extreme as yours.
-
-Checking only the high end makes it **one-sided**; a few steps ahead, we add the mirror tail in R for a two-sided p-value.
-
-=== step === concept
-## Simulate the P-Value in R
-
-Run the same 12-cook guessing test 10,000 times in R with `rbinom()` (random binomial, for yes/no coin flips). It takes panels (`10000`), cooks (`size = 12`), and guessing chance (`prob = 0.5`), returning 10,000 right-pick counts.
-
-Calling `set.seed(42)` first locks in the same random draws every time (42 is an arbitrary starting number).
+Suppose **3 out of 4** customers picked the new loaf. Run this base R block to check the total and find how often guessing produces **3 or 4 picks**:
 
 ```r
-# Simulate 10,000 blind guessing panels of 12 cooks
+# Count all 16 coin-flip sequences for 4 customers who are purely guessing
+ways <- c(1, 4, 6, 4, 1)
+sum(ways)
+#> [1] 16
+
+# Share of sequences with 3 or 4 picks for the new loaf
+sum(c(4, 1)) / sum(ways)
+#> [1] 0.3125
+```
+
+The output shows 16 total sequences (2^4), and 0.3125 (about 31%, nearly 1 in 3 times) give 3 or 4 picks. With only 4 guessing customers, a 3-to-1 split happens all the time by luck.
+
+Notice why we added both 3 picks and 4 picks instead of stopping at 3 alone. When you judge how surprising a score looks under pure chance, you count the observed result **plus every outcome even more extreme**, because an even more lopsided result (like 4 out of 4) would be stronger evidence against pure guessing.
+
+=== step === quiz
+## Predict Both Extremes at Once
+
+With 4 customers purely guessing, the counts for 0, 1, 2, 3, and 4 picks are `c(1, 4, 6, 4, 1)` out of 16. Suppose you count a lopsided win in **either** direction (0 picks or 4 picks).
+
+::predict {"correct":2, "gate":true, "code":"sum(c(1, 1)) / 16", "ok":"Exact match. Only 1 sequence gives 0 picks and 1 sequence gives 4 picks, so 2 out of 16 (0.125, or 12.5%) fall at either extreme.", "no":"Count only the two outer ends of c(1, 4, 6, 4, 1): 1 way for 0 picks and 1 way for 4 picks, divided by 16 total sequences."}
+- 0.0625 (1 in 16)
+- 0.125 (2 in 16)
+- 0.25 (4 in 16)
+- 0.3125 (5 in 16)
+::hint Add the first entry (0 picks) and the last entry (4 picks) of `c(1, 4, 6, 4, 1)`.
+::hint Divide 2 by 16 as a decimal.
+
+=== step === concept
+## Count Exact Chance Outcomes with dbinom()
+
+Now bring back your real tasting of **12 customers**, where **10 picked the new sourdough**. First, name the baseline you are testing: the **null hypothesis** is the claim that both recipes taste equally good, so each independent customer picks the new loaf with probability `0.5`.
+
+In base R, `dbinom(k, size, prob)` computes the exact probability of seeing **exactly** `k` picks out of `size` coin flips with chance `prob`. The sequence `10:12` stands for `c(10, 11, 12)`, so `dbinom(10:12, ...)` returns all three probabilities at the high end for `sum()` to add up. Run both calculations side by side:
+
+```r
+# Compute the chance of exactly 10 picks, then 10 or more, under pure guessing
+p_exact_10 <- dbinom(10, size = 12, prob = 0.5)
+p_upper_tail <- sum(dbinom(10:12, size = 12, prob = 0.5))
+round(c(exact_10 = p_exact_10, ten_or_more = p_upper_tail), 4)
+#>    exact_10 ten_or_more 
+#>      0.0161      0.0193
+```
+
+Here, `exact_10 = 0.0161` (about 1.6% for seeing exactly 10 picks). Getting 10 or more picks under pure guessing happens `0.0193` of the time, or about 1.9% (about `0.0193 x 4,096`, or exactly 79 of the 4,096 possible `2^12` sequences).
+
+Because 10, 11, and 12 sit at the high end (the **upper tail**) of the possible counts, that share is called the **one-sided p-value**.
+
+=== step === concept
+## See the Full Null Distribution and Two-Sided Tail
+
+Before running the tasting, the new 36-hour loaf could also have turned out worse than the old one. Ten picks sits 4 above the expected average of 6, and **2 picks** sits the exact same 4 steps below 6.
+
+<img src="www/lesson-diagrams/What-a-P-Value-Is-and-Is-Not/null-tail-bars.svg" alt="Bar chart of the exact binomial distribution for 12 independent coin-flip guesses. The middle bars from 3 to 9 are slate grey. The observed upper tail at 10, 11, and 12 picks is amber and sums to 0.0193. The mirror lower tail at 0, 1, and 2 picks is light amber with dashed borders and sums to 0.0193. Together the two-sided p-value is 0.0386." class="lesson-diagram">
+
+Because a fair coin is symmetric around 6, the **null distribution** (every possible count under pure guessing) gives the lower tail (`0, 1, or 2` picks) the exact same probability (`0.0193`) as the upper tail (`10, 11, or 12`). Adding both tails gives the **two-sided p-value** of `0.0386` (`2 x 79 = 158` of 4,096 sequences, about 3.9%).
+
+Put into one plain sentence, a **p-value** is the probability of getting data at least as extreme as yours, *assuming the null hypothesis is true*. It starts by pretending pure guessing is real, then measures how rare your result looks in that world.
+
+=== step === quiz
+## Estimate the Two-Sided P-Value
+
+Suppose a different symmetric 50/50 tasting test has an upper tail of **2.8%** under pure guessing. Slide to the **two-sided p-value** (as a percentage) that counts both the upper tail and its mirror lower tail.
+
+::slider-guess {"gate":true, "min":0, "max":10, "step":0.1, "start":3.0, "answer":5.6, "tol":0.3, "label":"Two-sided p-value in percent:", "unit":"%", "ok":"Right. Doubling the 2.8% upper tail for a symmetric 50/50 test adds the matching 2.8% lower tail, giving 5.6% (0.028 x 2 = 0.056).", "no":"Because a 50/50 test is symmetric, both tails hold the same probability. Double 2.8% and try again."}
+::hint The mirror lower tail is just as likely as the 2.8% upper tail.
+::hint Multiply `2.8` by `2`.
+
+=== step === widget
+## Watch Pure Luck Play Out Live
+
+Exact math says `10 or more` picks out of 12 happens about `1.9%` of the time by luck. Click **Run 100** or **Run 1,000** below to simulate groups of 12 guessing customers (50/50 each time) and watch how rarely the amber tail bars fill up:
+
+::widget luck-simulator {"trials":12,"p":0.5,"observed":10,"unit":"picks for the new loaf","seed":42}
+
+Notice what the amber bars highlight: only `10, 11, or 12` picks, which matches the **one-sided** tail (`0.0193`, about 1.9%). A two-sided p-value counts the matching `0, 1, or 2` bars on the far left too, bringing the total close to 3.9%.
+
+=== step === concept
+## Compute a Tail Faster with pbinom()
+
+That simulation shows pure luck in action. Back in exact math, adding `dbinom()` values by hand works nicely for small counts, and base R gives you two faster shortcuts: `pbinom()` for one tail and `binom.test()` for a full exact test.
+
+Start with `pbinom(q, size, prob)`. By default it returns the chance of getting `q` or fewer picks (where `q` is your cutoff count). Passing `lower.tail = FALSE` switches it to **strictly more than** `q` picks, so to include 10, 11, and 12 you pass **9**, not `10`:
+
+```r
+# Upper tail (10 or more picks) uses q = 9 because lower.tail = FALSE means strictly greater than 9
+p_one_sided <- pbinom(9, size = 12, prob = 0.5, lower.tail = FALSE)
+round(p_one_sided, 4)
+#> [1] 0.0193
+```
+
+`p_one_sided` lands right on `0.0193`, matching the exact `dbinom(10:12, ...)` sum in a single call.
+
+=== step === concept
+## Run a Full Exact Test with binom.test()
+
+When you want the two-sided p-value and a 95% confidence interval together, call `binom.test(successes, total, p = 0.5)`. Here the first two numbers are your observed count (`10`) and total tasters (`12`), and `p = 0.5` sets the null coin-flip probability (not the p-value):
+
+```r
+# Exact two-sided binomial test against pure guessing (p = 0.5)
+sourdough_test <- binom.test(10, 12, p = 0.5)
+sourdough_test
+#> 
+#> 	Exact binomial test
+#> 
+#> data:  10 and 12
+#> number of successes = 10, number of trials = 12, p-value = 0.03857
+#> alternative hypothesis: true probability of success is not equal to 0.5
+#> 95 percent confidence interval:
+#>  0.5158623 0.9791375
+#> sample estimates:
+#> probability of success 
+#>              0.8333333
+```
+
+By default, `binom.test()` runs a **two-sided** test (printed as `true probability of success is not equal to 0.5`) and returns `p-value = 0.03857`, matching `0.0386` (`158` of `4,096` sequences). It also prints the 95% confidence interval (`0.516` to `0.979`), showing the true preference could be barely above 50% or almost unanimous.
+
+=== step === tryit
+## Try It: Check a Cinnamon Roll Tasting
+
+The next weekend, your bakery runs the same blind side-by-side test on a new cinnamon roll. Out of **15** independent customers, **11** pick the new roll.
+
+Replace the `____` blanks to run an exact two-sided `binom.test()` against pure guessing (`p = 0.5`). On the last line, `$p.value` pulls out just the p-value.
+
+```r
+# Compute the exact two-sided p-value for 11 picks out of 15
+roll_test <- binom.test(____, ____, p = ____)
+roll_test$p.value
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )[\\s\\S]*?(?:^|\\n)[ \\t]*(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?binom\\.test[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?11(?![0-9])[ \\t]*,[ \\t]*(?:n[ \\t]*=[ \\t]*)?15(?![0-9])[ \\t]*,[ \\t]*(?:p[ \\t]*=[ \\t]*)?0?\\.50*(?![0-9.])(?:[ \\t]*,[ \\t]*alternative[ \\t]*=[ \\t]*[\"']two\\.sided[\"'])?[ \\t]*[)]", "gate":true, "ok":"Nice work. The exact two-sided p-value for 11 out of 15 is 0.1185 (nearly 12%), so pure guessing is still a plausible explanation.", "no":"Call binom.test(11, 15, p = 0.5) with successes first (11), total tasters second (15), and null probability p = 0.5."}
+::hint Put the number of customers who picked the new roll (`11`) first and the total (`15`) second.
+::hint Pure guessing sets `p = 0.5`, and `binom.test()` is two-sided by default.
+::solution
+```r
+# Compute the exact two-sided p-value for 11 picks out of 15
+roll_test <- binom.test(11, 15, p = 0.5)
+roll_test$p.value
+```
+
+=== step === concept
+## Simulate One Tail with rbinom() and a Loop
+
+Exact formulas are not always handy, so statisticians also estimate p-values by simulating thousands of pretend null worlds in R. The function `rbinom(1, size = 12, prob = 0.5)` draws **one** random count of picks from 12 guessing customers.
+
+Start by creating a vector of 10,000 zeros with `numeric(10000)` to store each simulated night, then loop 10,000 times and check how often pure guessing hits 10 or more picks:
+
+```r
+# Simulate 10,000 blind tastings of 12 guessing customers (one-sided tail)
 set.seed(42)
-sim_hits <- rbinom(10000, size = 12, prob = 0.5)
-sum(sim_hits >= 10)
-#> [1] 191
-mean(sim_hits >= 10)
+sim_picks <- numeric(10000)
+for (i in 1:10000) {
+  sim_picks[i] <- rbinom(1, size = 12, prob = 0.5)
+}
+round(mean(sim_picks >= 10), 4)
 #> [1] 0.0191
 ```
 
-In R, `TRUE` counts as `1` and `FALSE` as `0`, so `sum()` counts the `191` panels scoring 10 or more and `mean()` averages those `1`s and `0`s into `0.0191`, right next to the exact 1.9%.
-
-=== step === quiz
-## Predict a Stricter Score
-
-Suppose 11 out of 12 cooks had picked the estate oil instead of 10. Before running the code, predict how the simulated tail share changes.
-
-::predict {"correct":3, "gate":true, "code":"mean(rbinom(10000, size = 12, prob = 0.5) >= 11)", "ok":"Right. Requiring 11 or 12 right picks leaves a much smaller slice of the guessing tail: the exact chance is 13 / 4,096 = 0.0032 (about 0.3%).", "no":"Moving the cutoff from 10 to 11 drops the tall 10 bar out of the tail, leaving only 11 and 12 right picks."}
-- It jumps higher than 0.019 because 11 is harder to reach
-- It stays near 0.019 because the panel still has 12 cooks
-- It drops sharply below 0.019 (near 0.003)
-::hint A p-value counts how often pure guessing hits at least that score. Is guessing 11+ out of 12 rarer or more common than guessing 10+?
+Comparisons like `sim_picks >= 10` return `TRUE` or `FALSE` for each night. R treats `TRUE` as `1` and `FALSE` as `0`, so `mean()` directly returns the share of nights meeting the condition. Here `0.0191` lands right beside the exact one-sided p-value (`0.0193`).
 
 === step === concept
-## Exact One-Sided P-Value With pbinom()
+## Count Both Tails in the Same Simulation
 
-Simulation builds intuition, and `pbinom()` gives the exact binomial tail in one call. Setting `lower.tail = FALSE` adds up the chance strictly above your first input (`q`, the cutoff): "10 or more" passes `9`, because passing `10` counts only `11` and `12`.
+To estimate the **two-sided** p-value from those same 10,000 simulated nights, measure how far each count lands from the expected average of 6.
+
+First, `sim_picks - 6` subtracts 6 from all 10,000 nights at once. Then `abs(sim_picks - 6) >= 4` drops the plus or minus sign, since our observed 10 picks sits 4 steps above 6, flagging both `0, 1, 2` and `10, 11, 12`:
 
 ```r
-# Exact one-sided p-value for 10 or more right picks out of 12
-one_sided <- pbinom(9, size = 12, prob = 0.5, lower.tail = FALSE)
-one_sided
-#> [1] 0.01928711
+# Repeat the same 10,000 simulated nights and check both tails at once
+set.seed(42)
+sim_picks <- numeric(10000)
+for (i in 1:10000) {
+  sim_picks[i] <- rbinom(1, size = 12, prob = 0.5)
+}
+round(mean(abs(sim_picks - 6) >= 4), 4)
+#> [1] 0.0388
 ```
 
-That output (`one_sided`) rounds to `0.0193`, matching the exact `1.93%` upper tail. By default, `lower.tail = TRUE` gives the lower tail (`q` or fewer), so `1 - pbinom(9, size = 12, prob = 0.5)` produces the same upper tail.
+With 10,000 simulated nights, `0.0388` lands right beside the exact two-sided p-value (`0.0386`). Simulation and exact math answer the exact same question.
+
+=== step === quiz
+## Put the Simulation P-Value Recipe in Order
+
+Arrange the four actions from first to last to estimate a two-sided p-value for your 12-customer tasting by simulation.
+
+::reorder {"gate":true, "prompt":"Drag or use arrows to order the steps from first to last:", "ok":"Clean order. You always fix the null assumption first, generate many null datasets, count outcomes at least as extreme, and divide by the total runs.", "no":"Think about the order of your loop in R: start with the null assumption, simulate rounds, count extreme nights, then convert that count to a share."}
+- Assume pure guessing (each customer picks the new loaf with chance 0.5).
+- Simulate 10,000 tasting nights of 12 independent guesses.
+- Count how many simulated nights land 4 or more picks away from 6 (2 or fewer, or 10 or more).
+- Divide that count by 10,000 to estimate the two-sided p-value.
+::hint Before simulating a single number, you have to choose the probability rule `prob = 0.5`.
+::hint Dividing by 10,000 (using `mean()`) turns the raw count into a probability at the end.
+
+=== step === concept
+## Trap 1: Flipping the Question
+::prose-only introduces the three classic traps, the 0.05 cutoff, and the flipped-probability misreading before showing the 200-tweak ledger
+
+Now that you can compute a p-value, watch out for the **three classic misreadings**. The first happens the moment someone looks at our 10-out-of-12 tasting (`p = 0.039`) and says: *"There is only a 3.9% chance the two recipes taste the same."*
+
+To see why that reading fails, start with the conventional `p < 0.05` flagging cutoff. Because the `p < 0.05` cutoff flags the most extreme 5% of pure-luck outcomes, equal recipes still cross `p < 0.05` about **5%** of the time by pure chance, creating a **false alarm** that labels an equal recipe "statistically significant" (unlikely under luck alone).
+
+Next, watch what happens when a bakery applies that `p < 0.05` rule across an entire year of recipe tests.
+
+=== step === concept
+## One Year of 200 Bakery Recipe Tweaks
+
+Picture a bakery testing **200** recipe tweaks over a year using the `p < 0.05` cutoff under two illustrative assumptions:
+
+- Say **180 tweaks** truly taste the same as the house recipe (flagged `5%` of the time by pure luck).
+- Say **20 tweaks** truly taste better, and the test has an **80% detection rate** (it flags 80% of truly better recipes).
+
+<img src="www/lesson-diagrams/What-a-P-Value-Is-and-Is-Not/flipped-probability-ledger.svg" alt="Flow diagram showing 200 tested bakery recipe tweaks: 180 truly taste the same and 20 truly taste better. At a 5 percent false-alarm threshold, 9 of the 180 equal recipes are falsely flagged. At an 80 percent detection rate, 16 of the 20 better recipes are flagged. Out of 25 flagged recipes in total, 9 (36 percent) are false alarms, showing why P(flag given equal) differs sharply from P(equal given flag)." class="lesson-diagram">
+
+The ledger puts concrete counts on both sides: `180` equal recipes yield `9` false flags (`180 x 0.05`), and `20` better recipes yield `16` real finds (`20 x 0.80`). Out of `25` flagged tweaks in total, `9 / 25 = 36%` are actually equal, far above `5%`.
+
+=== step === concept
+## Why P(data | null) Is Not P(null | data)
+::prose-only connects the concrete ledger to the conditional probability rule
+
+Why do **5%** and **36%** differ so sharply? The vertical bar `|` means **"given"**, and reading it backwards flips the whole question:
+
+- `P(data at least this extreme | null is true)` asks: *chance of data this extreme, given the two loaves taste equal.* That is what a p-value measures.
+- `P(null is true | data)` asks: *chance the two loaves taste equal, given our data.* A p-value cannot tell you this.
+
+In the bakery year, **5%** is `P(flagged | equal)`, while **36%** is `P(equal | flagged)`. So `p = 0.039` measures how surprising 10 picks out of 12 looks under pure guessing. Answering the flipped question also requires knowing how often tested ideas genuinely work beforehand (such as the 20 out of 200 starting split in the bakery year).
+
+=== step === quiz
+## Fill In What a P-Value Actually Assumes
+
+Complete the plain-English definition so the assumption points the right way.
+
+::fill-blank {"gate":true, "prompt":"A p-value assumes the recipes taste the ___ and measures how often chance produces data at least this ___. It cannot tell you the probability that the ___ actually holds.", "blanks":["same","extreme","null"], "bank":["same","extreme","null","different","small","effect"], "ok":"Spot on. The null assumption sits at the start of the calculation, so the p-value cannot turn around and measure the chance that the null itself is true.", "no":"Start with what the test pretends is true (recipes taste the same), then measure how extreme the data is. The p-value cannot score the probability of the null itself."}
+::hint What did the bakery assume when setting `prob = 0.5`?
+::hint The final blank names the baseline hypothesis you are testing against.
+
+=== step === concept
+## Trap 2: Big Sample, Tiny Real Difference
+
+The second misreading mistakes a tiny p-value for a big real-world win. Imagine a regional grocery bakery chain runs a blind tasting of a tiny flour-ratio tweak with **10,000 shoppers**. Out of 10,000, **5,120** pick the new loaf (`51.2%`) and **4,880** pick the old one (`48.8%`).
+
+For large samples, base R's `prop.test()` runs a fast test (an approximate proportion test that closely matches `binom.test()` on large samples) and reports a 95% confidence interval. In the printed output, you can ignore `X-squared` and `df` and read `p-value` and the 95% confidence interval:
+
+```r
+# Compare prop.test() and binom.test() on 5,120 picks out of 10,000 shoppers
+chain_test <- prop.test(5120, 10000, p = 0.5)
+chain_test
+#> 
+#> 	1-sample proportions test with continuity correction
+#> 
+#> data:  5120 out of 10000, null probability 0.5
+#> X-squared = 5.7121, df = 1, p-value = 0.01685
+#> alternative hypothesis: true p is not equal to 0.5
+#> 95 percent confidence interval:
+#>  0.5021503 0.5218405
+#> sample estimates:
+#>     p 
+#> 0.512
+round(binom.test(5120, 10000, p = 0.5)$p.value, 5)
+#> [1] 0.01684
+```
+
+Both tests give `p = 0.017`, comfortably below `0.05`. Yet the sample preference is `51.2%` (just 1.2 percentage points above 50%), and the 95% confidence interval spans only `50.2%` to `52.2%`. This is the gap between **statistical significance** (hard to blame on chance alone) and **practical importance** (worth retooling 40 ovens for).
+
+=== step === quiz
+## Predict What Growing the Sample Does
+
+Suppose the new loaf genuinely appeals to exactly **52%** of shoppers, and you compare a small tasting (`52` of `100`) with a massive survey (`5,200` of `10,000`). Both give the exact same `52%` share.
+
+::predict {"correct":3, "gate":true, "code":"c(small = prop.test(52, 100, p = 0.5)$p.value,\n  large = prop.test(5200, 10000, p = 0.5)$p.value)", "ok":"Right call. With 52 out of 100, p = 0.764 (totally routine luck). With 5,200 out of 10,000, the exact same 52% rate drops to p = 0.00007 because more data shrinks random wiggle around 50%.", "no":"A bigger sample squeezes random guessing variation tightly around 50%, so the exact same 2-point gap looks much harder to produce by luck."}
+- Both p-values are identical because the preference is 52% in both groups.
+- The 100-person tasting gives the smaller p-value.
+- The 10,000-person survey gives a much smaller p-value.
+- Both p-values stay above 0.05 because 52% is close to 50%.
+::hint Think about how far 52% sits from 50% when you flip 100 coins versus 10,000 coins.
+::hint A 2-point swing happens constantly in 100 flips (just 2 extra heads), but rarely in 10,000 flips (200 extra heads).
+
+=== step === concept
+## Trap 3: Treating p > 0.05 as Proof of Zero Effect
+
+The third misreading swings to the opposite error: claiming a non-significant result proves no difference exists. Next weekend, your bakery tests a bold roasted-garlic sourdough, but only **8 customers** show up. **6 out of 8** pick the garlic loaf (`75%`).
+
+Run `binom.test()` and read both the p-value and the confidence interval right underneath it:
+
+```r
+# Exact two-sided test for 6 picks out of 8 tasters on the garlic sourdough
+garlic_test <- binom.test(6, 8, p = 0.5)
+garlic_test
+#> 
+#> 	Exact binomial test
+#> 
+#> data:  6 and 8
+#> number of successes = 6, number of trials = 8, p-value = 0.2891
+#> alternative hypothesis: true probability of success is not equal to 0.5
+#> 95 percent confidence interval:
+#>  0.3491442 0.9681460
+#> sample estimates:
+#> probability of success 
+#>                   0.75
+```
+
+Here `p = 0.289`, well above `0.05`. Does that prove the garlic loaf tastes identical to plain sourdough? Not at all! With only 8 voters, the 95% confidence interval stretches from **35%** (most prefer the regular loaf) all the way to **97%** (almost everyone loves it). Remember the core rule: **absence of evidence is not evidence of absence**.
 
 === step === tryit
-## Try It: Check a Second Kitchen Batch
+## Try It: Read Both P-Value and Interval
 
-A sister restaurant repeats the blind two-cup test with **16 cooks**, and **13** pick the estate oil right. Use `pbinom()` to compute the exact **one-sided** p-value (the chance that pure 50% guessing gets 13 or more right picks).
+A partner pastry shop tests a honey-oat scone against its classic butter scone with **20** blind tasters, and **14** prefer the honey-oat scone (`70%`).
+
+Although `prop.test()` is built as a large-sample approximation, 20 tasters at `p = 0.5` is still large enough for a quick check. Fill in the `____` blanks to run `prop.test()` (with its default settings) against `p = 0.5`. Then `$p.value` pulls out just the p-value, and `$conf.int` pulls out the 95% confidence interval.
 
 ```r
-# Compute the exact one-sided p-value for 13 or more out of 16
-n_cooks <- 16
-right_picks <- 13
-
+# Run a proportion test for 14 picks out of 20 against p = 0.5
+honey_test <- prop.test(____, ____, p = ____)
+honey_test$p.value
+honey_test$conf.int
 ```
 
-::check {"regex":"^(?![\\s\\S]*#>)(?:[ \\t]*(?:(?:n_cooks[ \\t]*(?:<-|=)[ \\t]*16|right_picks[ \\t]*(?:<-|=)[ \\t]*13)[ \\t]*)?(?:#[^\\r\\n]*)?\\r?\\n)*(?:[ \\t]*(?:(?:pbinom\\s*[(]\\s*(?:q\\s*=\\s*)?(?:12|(?:right_picks|13)[ \\t]*-[ \\t]*1)\\s*,\\s*(?:size\\s*=\\s*)?(?:16|n_cooks)\\s*,\\s*(?:(?:prob|p)\\s*=\\s*)?(?:0?\\.50*|1[ \\t]*/[ \\t]*2)\\s*,\\s*(?:lower\\.tail\\s*=\\s*)?(?:FALSE|F)\\s*[)]|1[ \\t]*-[ \\t]*pbinom\\s*[(]\\s*(?:q\\s*=\\s*)?(?:12|(?:right_picks|13)[ \\t]*-[ \\t]*1)\\s*,\\s*(?:size\\s*=\\s*)?(?:16|n_cooks)\\s*,\\s*(?:(?:prob|p)\\s*=\\s*)?(?:0?\\.50*|1[ \\t]*/[ \\t]*2)(?:\\s*,\\s*(?:lower\\.tail\\s*=\\s*)?(?:TRUE|T))?\\s*[)])|round\\s*[(]\\s*(?:pbinom\\s*[(]\\s*(?:q\\s*=\\s*)?(?:12|(?:right_picks|13)[ \\t]*-[ \\t]*1)\\s*,\\s*(?:size\\s*=\\s*)?(?:16|n_cooks)\\s*,\\s*(?:(?:prob|p)\\s*=\\s*)?(?:0?\\.50*|1[ \\t]*/[ \\t]*2)\\s*,\\s*(?:lower\\.tail\\s*=\\s*)?(?:FALSE|F)\\s*[)]|1[ \\t]*-[ \\t]*pbinom\\s*[(]\\s*(?:q\\s*=\\s*)?(?:12|(?:right_picks|13)[ \\t]*-[ \\t]*1)\\s*,\\s*(?:size\\s*=\\s*)?(?:16|n_cooks)\\s*,\\s*(?:(?:prob|p)\\s*=\\s*)?(?:0?\\.50*|1[ \\t]*/[ \\t]*2)(?:\\s*,\\s*(?:lower\\.tail\\s*=\\s*)?(?:TRUE|T))?\\s*[)])\\s*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9][0-9]+)\\s*[)]|print\\s*[(]\\s*(?:(?:pbinom\\s*[(]\\s*(?:q\\s*=\\s*)?(?:12|(?:right_picks|13)[ \\t]*-[ \\t]*1)\\s*,\\s*(?:size\\s*=\\s*)?(?:16|n_cooks)\\s*,\\s*(?:(?:prob|p)\\s*=\\s*)?(?:0?\\.50*|1[ \\t]*/[ \\t]*2)\\s*,\\s*(?:lower\\.tail\\s*=\\s*)?(?:FALSE|F)\\s*[)]|1[ \\t]*-[ \\t]*pbinom\\s*[(]\\s*(?:q\\s*=\\s*)?(?:12|(?:right_picks|13)[ \\t]*-[ \\t]*1)\\s*,\\s*(?:size\\s*=\\s*)?(?:16|n_cooks)\\s*,\\s*(?:(?:prob|p)\\s*=\\s*)?(?:0?\\.50*|1[ \\t]*/[ \\t]*2)(?:\\s*,\\s*(?:lower\\.tail\\s*=\\s*)?(?:TRUE|T))?\\s*[)])|round\\s*[(]\\s*(?:pbinom\\s*[(]\\s*(?:q\\s*=\\s*)?(?:12|(?:right_picks|13)[ \\t]*-[ \\t]*1)\\s*,\\s*(?:size\\s*=\\s*)?(?:16|n_cooks)\\s*,\\s*(?:(?:prob|p)\\s*=\\s*)?(?:0?\\.50*|1[ \\t]*/[ \\t]*2)\\s*,\\s*(?:lower\\.tail\\s*=\\s*)?(?:FALSE|F)\\s*[)]|1[ \\t]*-[ \\t]*pbinom\\s*[(]\\s*(?:q\\s*=\\s*)?(?:12|(?:right_picks|13)[ \\t]*-[ \\t]*1)\\s*,\\s*(?:size\\s*=\\s*)?(?:16|n_cooks)\\s*,\\s*(?:(?:prob|p)\\s*=\\s*)?(?:0?\\.50*|1[ \\t]*/[ \\t]*2)(?:\\s*,\\s*(?:lower\\.tail\\s*=\\s*)?(?:TRUE|T))?\\s*[)])\\s*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9][0-9]+)\\s*[)])\\s*[)])[ \\t]*(?:#[^\\r\\n]*)?|[ \\t]*([A-Za-z._][A-Za-z0-9._]*)[ \\t]*(?:<-|=)[ \\t]*(?:(?:pbinom\\s*[(]\\s*(?:q\\s*=\\s*)?(?:12|(?:right_picks|13)[ \\t]*-[ \\t]*1)\\s*,\\s*(?:size\\s*=\\s*)?(?:16|n_cooks)\\s*,\\s*(?:(?:prob|p)\\s*=\\s*)?(?:0?\\.50*|1[ \\t]*/[ \\t]*2)\\s*,\\s*(?:lower\\.tail\\s*=\\s*)?(?:FALSE|F)\\s*[)]|1[ \\t]*-[ \\t]*pbinom\\s*[(]\\s*(?:q\\s*=\\s*)?(?:12|(?:right_picks|13)[ \\t]*-[ \\t]*1)\\s*,\\s*(?:size\\s*=\\s*)?(?:16|n_cooks)\\s*,\\s*(?:(?:prob|p)\\s*=\\s*)?(?:0?\\.50*|1[ \\t]*/[ \\t]*2)(?:\\s*,\\s*(?:lower\\.tail\\s*=\\s*)?(?:TRUE|T))?\\s*[)])|round\\s*[(]\\s*(?:pbinom\\s*[(]\\s*(?:q\\s*=\\s*)?(?:12|(?:right_picks|13)[ \\t]*-[ \\t]*1)\\s*,\\s*(?:size\\s*=\\s*)?(?:16|n_cooks)\\s*,\\s*(?:(?:prob|p)\\s*=\\s*)?(?:0?\\.50*|1[ \\t]*/[ \\t]*2)\\s*,\\s*(?:lower\\.tail\\s*=\\s*)?(?:FALSE|F)\\s*[)]|1[ \\t]*-[ \\t]*pbinom\\s*[(]\\s*(?:q\\s*=\\s*)?(?:12|(?:right_picks|13)[ \\t]*-[ \\t]*1)\\s*,\\s*(?:size\\s*=\\s*)?(?:16|n_cooks)\\s*,\\s*(?:(?:prob|p)\\s*=\\s*)?(?:0?\\.50*|1[ \\t]*/[ \\t]*2)(?:\\s*,\\s*(?:lower\\.tail\\s*=\\s*)?(?:TRUE|T))?\\s*[)])\\s*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9][0-9]+)\\s*[)])[ \\t]*(?:#[^\\r\\n]*)?(?:\\r?\\n(?:[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n)*[ \\t]*(?:\\1|round\\s*[(]\\s*\\1\\s*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9][0-9]+)\\s*[)]|print\\s*[(]\\s*(?:\\1|round\\s*[(]\\s*\\1\\s*,\\s*(?:digits\\s*=\\s*)?(?:[2-9]|[1-9][0-9]+)\\s*[)])\\s*[)])[ \\t]*(?:#[^\\r\\n]*)?)?)(?:\\r?\\n[ \\t]*(?:#[^\\r\\n]*)?)*$","gate":true,"ok":"Spot on. Passing 12 with lower.tail = FALSE gives 0.0106 (about 1.1%), the exact chance of 13 to 16 right picks by guessing alone.","no":"Use pbinom() for the upper tail starting at 13 right picks. Remember that lower.tail = FALSE counts strictly above your first argument, so pass 12 (or right_picks - 1), size = 16, prob = 0.5, and leave out any 2 * multiplier or console output."}
-::hint With `lower.tail = FALSE`, `pbinom(q, size, prob, lower.tail = FALSE)` returns the probability of strictly more than `q` right picks.
-::hint Try `pbinom(right_picks - 1, size = n_cooks, prob = 0.5, lower.tail = FALSE)` (or subtract the lower tail from `1`).
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )[\\s\\S]*?(?:^|\\n)[ \\t]*(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?prop\\.test[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?14(?![0-9])[ \\t]*,[ \\t]*(?:n[ \\t]*=[ \\t]*)?20(?![0-9])[ \\t]*,[ \\t]*(?:p[ \\t]*=[ \\t]*)?0?\\.50*(?![0-9.])(?:[ \\t]*,[ \\t]*(?:alternative[ \\t]*=[ \\t]*[\"']two\\.sided[\"']|correct[ \\t]*=[ \\t]*(?:TRUE|T))){0,2}[ \\t]*[)]", "gate":true, "ok":"Well done. You get p = 0.1175 and a 95% interval from 0.457 to 0.872: 14 of 20 does not rule out 50/50 guessing, yet it also remains consistent with an 87% favorite.", "no":"Call prop.test(14, 20, p = 0.5) with default settings (14 successes, 20 total tasters, null probability p = 0.5)."}
+::hint Put `14` first, `20` second, and `0.5` after `p =`.
+::hint Keep `prop.test()`'s default settings (pass only `14`, `20`, and `p = 0.5`).
 ::solution
 ```r
-# Exact one-sided p-value for 13 or more right picks out of 16
-n_cooks <- 16
-right_picks <- 13
-pbinom(right_picks - 1, size = n_cooks, prob = 0.5, lower.tail = FALSE)
-#> [1] 0.01063538
+# Run a proportion test for 14 picks out of 20 against p = 0.5
+honey_test <- prop.test(14, 20, p = 0.5)
+honey_test$p.value
+honey_test$conf.int
 ```
 
 === step === concept
-## Two-Sided P-Values With binom.test()
+## Side-by-Side Summary: Three Classic Traps
 
-Back on our 12-cook panel (10 right), 50/50 guessing is symmetric, so doubling the one-sided `pbinom()` tail matches a two-sided `binom.test()` call.
+Whenever a report hands you a p-value, set it right beside the sample size and the 95% confidence interval before making a decision:
 
-```r
-# Compare doubled one-sided pbinom() against two-sided binom.test()
-one_sided <- pbinom(9, size = 12, prob = 0.5, lower.tail = FALSE)
-2 * one_sided
-#> [1] 0.03857422
-binom.test(10, 12, p = 0.5)$p.value
-#> [1] 0.03857422
-```
+| Tasting | Picks and rate | Tempting misreading | Honest reading |
+| --- | --- | --- | --- |
+| 36-hour sourdough | 10 of 12 (`83.3%`), `p = 0.039` | "Only a 3.9% chance both loaves taste equal." | "If tasters only guessed, 10 or more (or 2 or fewer) picks would occur 3.9% of the time." |
+| Chain flour tweak | 5,120 of 10,000 (`51.2%`), `p = 0.017` | "Big proof we should retool every oven!" | "Real edge likely exists, but 50.2% to 52.2% may be too tiny to matter." |
+| Garlic sourdough | 6 of 8 (`75.0%`), `p = 0.289` | "No difference; customers cannot tell." | "Too small a test; the 95% interval spans 35% to 97%." |
 
-`binom.test(10, 12, p = 0.5)` names the guessing chance `p` (instead of `prob`), takes the observed `10` out of `12`, and returns a bundle of named results. `$p.value` pulls the two-sided `0.0386`, matching `2 * one_sided` across `10 to 12` and `0 to 2`.
-
-Report a two-sided p-value by default whenever a surprise in either direction would matter (for example, if cooks consistently hated the estate oil and picked the pantry cup instead).
-
-=== step === concept
-## Trap 1: Flipping the Question Backward
-
-::prose-only sets up the reversed-question analogy before the 1,000-kit flow diagram next
-
-Now that you can compute a p-value, here is where smart people trip up. A second-grader is almost certainly under age 10, yet someone under age 10 is usually *not* a second-grader. Flipping "given A, how likely is B?" into "given B, how likely is A?" changes the answer completely.
-
-A p-value answers **P(data | null)** (read `|` as "given"): *assuming the oils are identical*, how likely is 10 or more right out of 12 in a one-sided test? It does **not** answer **P(null | data)**: *after seeing 10 right out of 12*, how likely is it that the oils are identical?
-
-=== step === concept
-## Why the Flip Matters in 1,000 Kits
-
-To keep the count simple, picture 1,000 blind 12-cook test kits where most supplier pitches are look-alikes, judged with the one-sided "10 or more right" rule:
-
-- **900 identical-oil pairs:** pure guessing scores 10 or higher about 1.9% of the time (about 17 of those 900 kits).
-- **100 truly different pairs:** suppose each cook picks the right cup 90% of the time (from `pbinom(9, size = 12, prob = 0.9, lower.tail = FALSE)`, about 88.9%, so roughly 89 of those 100 kits score 10 or higher).
-
-<img src="www/lesson-diagrams/What-a-P-Value-Is-and-Is-Not/flipped-question-kits.svg" alt="Natural-frequency flow for 1,000 blind test kits: 900 identical-oil pairs produce about 17 false alarms at 10 or more right, and 100 genuinely different-oil pairs (illustrative assumption: cooks pick right 90 percent of tries) produce about 89 real detections at 10 or more right, so 17 of 106 winning kits (16 percent) are still identical oil." class="lesson-diagram">
-
-Of the 106 kits that score 10 or higher (`17 + 89`), roughly 17 (16%) are still identical oil. That is over eight times larger than the 1.9% one-sided p-value for 10 out of 12, because the p-value never knew how many identical look-alikes entered the room.
+Reading the **direction** of the probability, the **size** of the estimate, and the **width** of the interval keeps all three traps out of your decisions.
 
 === step === quiz
-## Spot the Reversed Claim
+## Match Each Result to Its Honest Reading
 
-Your kitchen manager reads the one-sided result (`p-value = 0.019` for 10 out of 12) and drafts four lines for a supplier memo. Which single sentence is actually correct?
+Pair each tasting output on the left with the conclusion it actually supports on the right.
 
-::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right. A p-value always starts by assuming the null is true (identical oils) and asks how surprising the observed score or higher would be under guessing alone.", "no":"Watch the direction of the assumption. A p-value cannot give the probability that the oils are identical or different, nor the fraction of individual cooks who guessed."}
-- There is only a 1.9% chance that the two oils taste identical.
-- If both oils tasted identical, 10 or more right picks out of 12 would happen about 1.9% of the time.
-- There is a 98.1% chance that the estate oil genuinely tastes different.
-- Exactly 1.9% of the 12 cooks were guessing blindly.
-::hint Ask which sentence begins by *assuming* the null hypothesis is true, rather than judging how likely the null is afterward.
-
-=== step === concept
-## Trap 2: Tiny P-Values From Tiny Gaps
-
-A huge sample size can make a trivial difference look dramatic. Imagine a regional food fair tests two oils on **10,000 tasters**, and **5,150** pick the pricier bottle (`51.5%`, just 1.5 percentage points above 50%).
-
-```r
-# Large-sample proportion test for 5,150 right out of 10,000
-fair_test <- prop.test(5150, 10000, p = 0.5)
-fair_test$p.value
-#> [1] 0.002789774
-round(fair_test$conf.int, 3)
-#> [1] 0.505 0.525
-#> attr(,"conf.level")
-#> [1] 0.95
-```
-
-Here `prop.test()` runs a fast large-sample proportion test and stores a bundle of results in `fair_test`; `$p.value` pulls the tiny two-sided `p-value = 0.0028` (`0.003` rounded).
-
-Meanwhile, `round(fair_test$conf.int, 3)` rounds the 95% confidence interval (`conf.level` `0.95`) to three decimals: `0.505` to `0.525` (`50.5%` to `52.5%`).
-
-A crowd picking the pricier bottle `50.5%` to `52.5%` of the time barely differs from a coin flip. A tiny p-value shows the data clash with pure `50/50`, never that the gap is worth paying nearly triple ($38 vs. $14) for.
-
-=== step === concept
-## Why Huge Samples Shrink the Guessing Wobble
-
-Why did a tiny `1.5`-point gap (`51.5%` vs. `50%`) look so extreme across `10,000` tasters? Below, we simulate `10,000` pure `50/50` fairs (the first input to `rbinom()`) and divide each count by tasters per fair (`size`, or `n`) to get shares.
-
-Then `sd()` measures the standard deviation (typical spread) of those simulated shares. Here, that spread is the **standard error**:
-
-```r
-# Typical 50/50 guessing wobble (standard error) at n = 100 vs. n = 10,000
-set.seed(42)
-se_100   <- sd(rbinom(10000, size = 100,   prob = 0.5) / 100)
-se_10000 <- sd(rbinom(10000, size = 10000, prob = 0.5) / 10000)
-round(c(se_100, se_10000), 3)
-#> [1] 0.049 0.005
-```
-
-With `100` tasters, pure guessing wobbles by about `5` percentage points (`0.049`), so `51.5%` blends right in. With `10,000` tasters, random flips cancel out more closely, shrinking the wobble tenfold to `0.5` percentage points (`0.005`), placing `51.5%` three standard errors (`1.5 / 0.5 = 3`) above `50%`.
-
-=== step === widget
-## Slide the Cutoff on the Null Curve
-
-At `10,000` tasters, thousands of tiny guessing bars blend into a smooth bell curve measured in standard errors away from `50%` (a **z-score**, with `z = 0` at `50%`). Many teams flag any p-value below `0.05` (5%) as a reason to reject the null.
-
-The slider starts at our food-fair `z = 3.00` (two-sided `p-value = 0.003`, matching `0.0028` rounded):
-
-::widget null-distribution {"tails":2, "max":4, "start":3.0, "label":"observed z"}
-
-Drag the slider to `2.00` (`p-value = 0.046`), then one notch left to `1.95` (`p-value = 0.051`). Below `0.05` the readout switches to "reject H0" (reject the null); at `0.05` or above it reads "fail to reject H0."
-
-The label flips, yet the orange tail barely budged: `0.05` is a human convention on a smooth curve, not a cliff separating real effects from zero.
-
-=== step === concept
-## Trap 3: Large P-Values Do Not Prove Zero
-
-Now flip the sample size back down. Suppose your 12 cooks tasted a different bottle, and **9 out of 12** (`75%`) picked right.
-
-```r
-# Small-sample p-values and 95% confidence interval for 9 out of 12
-pbinom(8, size = 12, prob = 0.5, lower.tail = FALSE)
-#> [1] 0.07299805
-panel_test <- binom.test(9, 12, p = 0.5)
-panel_test$p.value
-#> [1] 0.1459961
-round(panel_test$conf.int, 3)
-#> [1] 0.428 0.945
-#> attr(,"conf.level")
-#> [1] 0.95
-```
-
-Neither the one-sided (`0.073`) nor the two-sided (`0.146`) p-value falls below `0.05`. Does that prove the two oils taste the same? Look at the two trials side by side:
-
-| Trial | Right picks | Observed % | Two-sided p-value | 95% interval | What it actually says |
-|---|---|---|---|---|---|
-| Food fair (`n = 10,000`) | 5,150 | 51.5% | 0.003 | 50.5% to 52.5% | Pinpoints a tiny gap |
-| Kitchen panel (`n = 12`) | 9 | 75.0% | 0.146 | 42.8% to 94.5% | Too few cooks to tell |
-
-An interval from `42.8%` to `94.5%` fits pure guessing *and* fits a huge difference where nearly everyone tastes the oil. A large p-value simply means the data do not rule out the null; it is not evidence that the effect is zero.
+::match {"gate":true, "prompt":"Match each output to its honest plain-English conclusion:", "pairs":[["p = 0.039 (10 of 12 picks)","Under pure guessing, 10 or more (or 2 or fewer) picks happen about 3.9% of the time."],["p = 0.017 (5,120 of 10,000)","Unlikely to be pure chance, yet too small a gap to blindly overhaul production."],["p = 0.289 (6 of 8 picks)","Sample is too small to tell a real favorite apart from lucky guessing."],["95% confidence interval [0.502, 0.522]","Estimates the real size of the preference instead of giving a yes-or-no flag."]],"ok":"Every pairing is right on the money. Pairing the p-value with sample size and the confidence interval prevents all three classic misreadings.","no":"Check which tasting matches each claim: small n (6 of 8) means uncertainty, huge n (5,120 of 10,000) gives a tiny p for a small edge, and the confidence interval reports effect size."}
+::hint Look for the result where 10,000 shoppers turned a tiny preference into a small p-value.
+::hint Remember which statistic tells you the plausible size of the preference rather than tail probability.
 
 === step === quiz
-## Match Each Memo to Its Trap
+## Pick the Accurate Statements About P-Values
 
-Pair each shaky takeaway from a blind taste test with the exact p-value trap behind it.
+Check every statement below that accurately describes what a p-value does (and does not) tell you.
 
-::match {"gate":true, "prompt":"Match each claim on the left to the misreading on the right:", "pairs":[["Only a 1.9% chance both oils taste identical.", "Confuses P(data | null) with P(null | data)"],["p-value = 0.003, so switching oils transforms the dish.", "Mistakes a small p-value for a big effect"],["p-value = 0.146 proves both oils taste the same.", "Treats a p-value above 0.05 as proof of zero effect"]], "ok":"Clean sweep. Spotting those three habits protects you from overreacting to noisy claims and dismissing undersized tests.", "no":"Look at what each claim tries to conclude: the odds of the null itself, the real-world size of the gap, or proof of zero difference."}
-::hint Match the claim about "chance both oils taste identical" to the reversed "given" question.
-
-=== step === quiz
-## Check a Fresh Bakery Trial
-
-A bakery runs a blind salt-level tasting with **4,000** shoppers. Exactly **2,080** (`52%`) prefer the lower-salt loaf (`two-sided p-value = 0.012`, 95% confidence interval: `50.4% to 53.6%`). Select the **two** conclusions that hold up.
-
-::multi-select {"correct":[1,3], "gate":true, "ok":"Well judged. You kept the assumption pointed in the right direction (given 50/50 guessing) and read the actual effect size from the interval instead of the p-value.", "no":"Exactly two statements are valid: one gives the true meaning of p-value = 0.012 under the 50/50 null, and the other reads the practical size from the 50.4% to 53.6% interval."}
-- If shoppers had no preference, seeing 52% or farther from 50% would happen about 1.2% of the time.
-- There is a 98.8% chance that shoppers genuinely prefer the lower-salt loaf.
-- The preference gap is small (roughly 0.4 to 3.6 percentage points above guessing), even though the p-value is tiny.
-- Because p-value = 0.012 is far below 0.05, shoppers strongly prefer the lower-salt loaf.
-::hint A valid reading of a p-value starts with "If shoppers had no preference..." and leaves effect size to the observed percentage and confidence interval.
+::multi-select {"correct":[1,3], "gate":true, "ok":"Nailed it. A p-value assumes the null is true to measure how unusual the data looks, and large samples can make tiny gaps look statistically below 0.05. It never gives P(null | data) or proves zero effect.", "no":"Careful: select only statements that keep the conditional direction straight and avoid treating p > 0.05 as proof of zero difference."}
+- A p-value of 0.039 assumes the two recipes taste the same and measures how often guessing gives a result at least that extreme.
+- A p-value of 0.039 means there is a 3.9% probability that the two recipes actually taste the same.
+- With 10,000 shoppers, a 1.2 percentage point edge can still produce a p-value below 0.05.
+- A p-value of 0.289 proves customers have zero preference between the two recipes.
+::hint Watch out for flipped wording that turns the p-value into the probability that the null hypothesis is true.
+::hint Ask whether 8 customers giving p = 0.289 can truly rule out a large preference.
 
 === step === concept
 ## References
-
 ::prose-only the sources are text, not a visual
 
-- [Wasserstein and Lazar (2016), The ASA's Statement on p-Values: Context, Process, and Purpose](https://doi.org/10.1080/00031305.2016.1154108)
-- [Greenland et al. (2016), Statistical tests, P values, confidence intervals, and power: a guide to misinterpretations](https://doi.org/10.1007/s10654-016-0149-3)
-- [R Documentation: The Binomial Distribution (pbinom, rbinom)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Binomial.html)
-- [R Documentation: Exact Binomial Test (binom.test)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/binom.test.html)
-- [R Documentation: Test of Equal or Given Proportions (prop.test)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/prop.test.html)
+- [The ASA's Statement on p-Values: Context, Process, and Purpose (Wasserstein & Lazar, 2016)](https://doi.org/10.1080/00031305.2016.1154108) - the American Statistical Association's six plain-language principles on what p-values can and cannot mean.
+- [R stats documentation: binom.test()](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/binom.test.html) - exact binomial test arguments, two-sided defaults, and confidence interval details.
+- [R stats documentation: prop.test()](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/prop.test.html) - large-sample proportion test details and continuity correction behavior.
+- [OpenIntro Statistics (Hypothesis Testing)](https://www.openintro.org/book/os/) - open textbook chapters introducing null hypotheses, p-values, and confidence intervals side by side.
 
 === step === complete
-## You Can Read a P-Value Straight
+## You Can Compute and Read P-Values Honestly
 
-You can now simulate a null model in R, compute exact one- and two-sided binomial p-values with `pbinom()` and `binom.test()`, and judge large-sample tests with `prop.test()` alongside a confidence interval.
+You can now calculate exact one-sided and two-sided p-values with `dbinom()`, `pbinom()`, and `binom.test()`, run large-sample approximate proportion tests with `prop.test()`, verify them with a simple `rbinom()` simulation loop, and explain in plain English that a p-value assumes the null hypothesis is true.
 
-Just as important, you know how to stop three costly misreadings cold: flipping `P(data | null)` into `P(null | data)`, mistaking a small p-value from a huge sample for a meaningful gap, and treating a p-value above `0.05` as proof of zero effect.
+You can also spot all three classic traps: flipping `P(data | null)` into `P(null | data)`, mistaking a tiny p-value from a huge sample for a meaningful difference, and treating `p > 0.05` as proof of zero effect. Next in the course, you will use simulation directly to build tests even when no tidy binomial formula exists.

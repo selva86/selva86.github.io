@@ -3,8 +3,8 @@
   <head>
     <title>Linear Regression, Properly Lesson 3: Multicollinearity and Variance Inflation Factors (VIF)</title>
     <meta charset="utf-8">
-    <meta name="Description" content="A real estate team's 24 home sales: VIF built from its own definition, and a coefficient's interval widening while the fit and predictions hold steady.">
-    <meta name="Keywords" content="variance inflation factor, VIF, multicollinearity, collinearity, correlated predictors, regression coefficient, confidence interval width, auxiliary regression, car::vif, standard error, lm, R">
+    <meta name="Description" content="Why overlapping predictors widen individual slope standard errors without hurting R-squared or typical predictions, how to compute VIF = 1 / (1 - R^2_j) in base R, and when to act versus leave it alone.">
+    <meta name="Keywords" content="multicollinearity, variance inflation factor, VIF, standard error inflation, auxiliary regression, centering, linear regression, R">
     <meta name="Distribution" content="Global">
     <meta name="Author" content="Selva Prabhakaran">
     <meta name="Robots" content="index, follow">
@@ -663,14 +663,14 @@
     </style>
     <!-- Open Graph -->
     <meta property="og:title" content="Linear Regression, Properly Lesson 3: Multicollinearity and Variance Inflation Factors (VIF)">
-    <meta property="og:description" content="A real estate team's 24 home sales: VIF built from its own definition, and a coefficient's interval widening while the fit and predictions hold steady.">
+    <meta property="og:description" content="Why overlapping predictors widen individual slope standard errors without hurting R-squared or typical predictions, how to compute VIF = 1 / (1 - R^2_j) in base R, and when to act versus leave it alone.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://r-statistics.co/Diagnosing-Collinearity-Without-Panicking.html">
     <meta property="og:site_name" content="r-statistics.co">
     <meta property="og:image" content="https://r-statistics.co/screenshots/og/Diagnosing-Collinearity-Without-Panicking.png">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Linear Regression, Properly Lesson 3: Multicollinearity and Variance Inflation Factors (VIF)">
-    <meta name="twitter:description" content="A real estate team's 24 home sales: VIF built from its own definition, and a coefficient's interval widening while the fit and predictions hold steady.">
+    <meta name="twitter:description" content="Why overlapping predictors widen individual slope standard errors without hurting R-squared or typical predictions, how to compute VIF = 1 / (1 - R^2_j) in base R, and when to act versus leave it alone.">
     <meta name="twitter:image" content="https://r-statistics.co/screenshots/og/Diagnosing-Collinearity-Without-Panicking.png">
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
@@ -678,12 +678,12 @@
       "@context": "https://schema.org",
       "@type": ["TechArticle", "LearningResource"],
       "headline": "Linear Regression, Properly Lesson 3: Multicollinearity and Variance Inflation Factors (VIF)",
-      "description": "A real estate team's 24 home sales: VIF built from its own definition, and a coefficient's interval widening while the fit and predictions hold steady.",
+      "description": "Why overlapping predictors widen individual slope standard errors without hurting R-squared or typical predictions, how to compute VIF = 1 / (1 - R^2_j) in base R, and when to act versus leave it alone.",
       "author": {"@type": "Person", "name": "Selva Prabhakaran", "url": "https://r-statistics.co/about/", "jobTitle": "Data Scientist"},
       "publisher": {"@type": "Organization", "name": "r-statistics.co", "url": "https://r-statistics.co/", "logo": {"@type": "ImageObject", "url": "https://r-statistics.co/icon-512.png"}},
       "url": "https://r-statistics.co/Diagnosing-Collinearity-Without-Panicking.html",
-      "datePublished": "2026-12-18",
-      "dateModified": "2026-12-18",
+      "datePublished": "2026-12-23",
+      "dateModified": "2026-12-23",
       "inLanguage": "en",
       "educationalLevel": "Intermediate",
       "programmingLanguage": "R",
@@ -783,115 +783,126 @@
           <nav class="breadcrumb-nav" aria-label="Breadcrumb"><a href="/">Home</a> <span class="breadcrumb-sep">&rsaquo;</span> <span class="breadcrumb-current">Linear Regression, Properly Lesson 3: Multicollinearity and Variance Inflation Factors (VIF)</span></nav>
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="14" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Multicollinearity and Variance Inflation Factors (VIF)</h2>
 
-<p>Today let's understand what collinearity does to your regression coefficients, and what it does not do, using a real regression.</p>
+<img src="www/lesson-scenes/Diagnosing-Collinearity-Without-Panicking.svg" alt="Flat textbook illustration of a house cutaway with attic insulation, a rolled measuring tape, and a folded heating bill" class="lesson-scene-img">
 
-<p>A real estate team tracks 24 recent home sales. For each house they have the square footage, the number of bedrooms, and the sale price. They want to predict price from square footage and bedroom count together. But bigger houses tend to have more bedrooms, so these two predictors move together almost in lockstep.</p>
+<p>You are a home energy auditor advising homeowners and a local utility rebate program on winter heating costs. Each rebate helps pay for extra attic insulation, and both the utility and the homeowners want an honest dollar estimate of how much a monthly heating bill drops for every point of attic insulation added.</p>
 
-<p>Across the 24 houses, square footage and bedroom count have a Pearson correlation of 0.925.</p>
-<div class="lesson-widget" data-widget-type="correlation-heatmap" data-widget-config='{"vars":["sqft","bedrooms"],"data":{"sqft":[2417,1546,1963,2085,1982,1752,2480,1757,2708,1772,2387,2829,1175,1675,1740,2086,1672,700,702,2394,1662,998,1723,2347],"bedrooms":[7,4,5,5,5,4,6,5,7,4,6,6,3,4,4,5,5,2,3,6,4,3,4,7]}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>The 0.925 in the grid above is what collinearity looks like before you fit any model: two predictors that should each carry separate information are carrying mostly the same information.</p>
+<p>You audit 45 single-family homes during one cold winter. For each home, you record the monthly winter heating bill, the attic insulation thickness rated as an R-value, and two overlapping size measurements: total floor area from county tax records and heated living area measured room by room indoors.</p>
+
+<p>When you fit a regression using only total floor area and attic insulation, the story looks clear: bigger homes cost more to heat, better insulation lowers the bill, and the standard errors are tight.</p>
+
+<p>Then a colleague suggests adding heated living area too, so the model accounts for both size numbers. Suddenly both size slopes look smaller and statistically uncertain, with total floor area's standard error more than six times wider than before and heated living area's nearly as wide. Yet overall R-squared barely moves and typical predicted bills barely change.</p>
+
+<p>Why does that happen, how do you measure the damage in base R, and when should you fix it versus leave it alone?</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>Two predictors measuring almost the same thing</h2>
+<h2>Four Homes Where Two Sizes Move Together</h2>
 
-<p>Collinearity means two or more predictors in a regression are strongly correlated with each other, not with the outcome. How well square footage or bedroom count predicts price does not matter here. Collinearity is only about how much those two predictors overlap.</p>
+<p>Before running a regression, look at the first four audited homes. Each row lists total floor area (<code>total_sqft</code>), heated living area (<code>living_sqft</code>), attic insulation (<code>attic_r</code>), and monthly winter heating bill (<code>bill</code>).</p>
 
-<p>The code below builds the full table of 24 houses and computes the correlation you saw on the cover.</p>
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Home</th>
+<th><code>total_sqft</code></th>
+<th><code>living_sqft</code></th>
+<th>Gap (unheated)</th>
+<th><code>attic_r</code></th>
+<th><code>bill</code> ($)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>1980</td>
+<td>1700</td>
+<td>280</td>
+<td>R-41</td>
+<td>213</td>
+</tr>
+<tr>
+<td>2</td>
+<td>1340</td>
+<td>1070</td>
+<td>270</td>
+<td>R-44</td>
+<td>141</td>
+</tr>
+<tr>
+<td>3</td>
+<td>1800</td>
+<td>1580</td>
+<td>220</td>
+<td>R-33</td>
+<td>252</td>
+</tr>
+<tr>
+<td>4</td>
+<td>2200</td>
+<td>2000</td>
+<td>200</td>
+<td>R-36</td>
+<td>242</td>
+</tr>
+</tbody>
+</table>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Build the 24 home sales and measure how closely square footage and bedroom count move together</span></span>
-<span class="cl"><span class="nf">set.seed</span>(<span class="m">42</span>)</span>
-<span class="cl">sqft <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">24</span>, <span class="m">1800</span>, <span class="m">450</span>))</span>
-<span class="cl">sqft <span class="o">&lt;-</span> <span class="nf">pmax</span>(sqft, <span class="m">700</span>)</span>
-<span class="cl">bedrooms <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="m">1</span> <span class="o">+</span> sqft <span class="o">/</span> <span class="m">480</span> <span class="o">+</span> <span class="nf">rnorm</span>(<span class="m">24</span>, <span class="m">0</span>, <span class="m">0.45</span>))</span>
-<span class="cl">bedrooms <span class="o">&lt;-</span> <span class="nf">pmax</span>(bedrooms, <span class="m">1</span>)</span>
-<span class="cl">price <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="m">60</span> <span class="o">+</span> <span class="m">0.085</span> <span class="o">*</span> sqft <span class="o">+</span> <span class="m">9</span> <span class="o">*</span> bedrooms <span class="o">+</span> <span class="nf">rnorm</span>(<span class="m">24</span>, <span class="m">0</span>, <span class="m">22</span>), <span class="m">1</span>)</span>
-<span class="cl">houses <span class="o">&lt;-</span> <span class="nf">data.frame</span>(sqft, bedrooms, price)</span>
-<span class="cl">houses</span>
-<span class="cl"><span class="c1">#&gt;    sqft bedrooms price</span></span>
-<span class="cl"><span class="c1">#&gt; 1  2417        7 319.0</span></span>
-<span class="cl"><span class="c1">#&gt; 2  1546        4 241.8</span></span>
-<span class="cl"><span class="c1">#&gt; 3  1963        5 278.9</span></span>
-<span class="cl"><span class="c1">#&gt; 4  2085        5 265.0</span></span>
-<span class="cl"><span class="c1">#&gt; 5  1982        5 308.1</span></span>
-<span class="cl"><span class="c1">#&gt; 6  1752        4 259.1</span></span>
-<span class="cl"><span class="c1">#&gt; 7  2480        6 326.8</span></span>
-<span class="cl"><span class="c1">#&gt; 8  1757        5 260.4</span></span>
-<span class="cl"><span class="c1">#&gt; 9  2708        7 368.1</span></span>
-<span class="cl"><span class="c1">#&gt; 10 1772        4 248.6</span></span>
-<span class="cl"><span class="c1">#&gt; 11 2387        6 251.0</span></span>
-<span class="cl"><span class="c1">#&gt; 12 2829        6 360.7</span></span>
-<span class="cl"><span class="c1">#&gt; 13 1175        3 178.8</span></span>
-<span class="cl"><span class="c1">#&gt; 14 1675        4 242.5</span></span>
-<span class="cl"><span class="c1">#&gt; 15 1740        4 256.7</span></span>
-<span class="cl"><span class="c1">#&gt; 16 2086        5 313.1</span></span>
-<span class="cl"><span class="c1">#&gt; 17 1672        5 231.1</span></span>
-<span class="cl"><span class="c1">#&gt; 18  700        2 166.2</span></span>
-<span class="cl"><span class="c1">#&gt; 19  702        3 154.1</span></span>
-<span class="cl"><span class="c1">#&gt; 20 2394        6 340.3</span></span>
-<span class="cl"><span class="c1">#&gt; 21 1662        4 257.5</span></span>
-<span class="cl"><span class="c1">#&gt; 22  998        3 187.7</span></span>
-<span class="cl"><span class="c1">#&gt; 23 1723        4 219.5</span></span>
-<span class="cl"><span class="c1">#&gt; 24 2347        7 320.5</span></span>
-<span class="cl"></span>
-<span class="cl"><span class="nf">cor</span>(houses<span class="o">$</span>sqft, houses<span class="o">$</span>bedrooms)</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.9246438</span></span></div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+<p>Across these four houses, <code>total_sqft</code> swings by 860 sq ft (from 1,340 to 2,200), while <code>living_sqft</code> tracks right behind it, always sitting 200 to 280 sq ft smaller. That narrow gap is unheated space such as garages, closets, and utility bays.</p>
 
-<p>The correlation is 0.925 because a bigger house almost always has more bedrooms built into it, so square footage and bedroom count rise together across these 24 sales.</p>
-
-<p>Square footage also correlates strongly with price, but that correlation is not a problem, because price is the outcome you are trying to predict. A predictor that correlates strongly with the outcome is doing its job.</p>
+<p>Now picture what a multiple regression tries to ask: "If <code>total_sqft</code> grows by 100 sq ft while <code>living_sqft</code> stays completely frozen, how much does the bill change?" These four homes give almost no evidence for that question, because the two measurements move up and down together.</p>
 </section>
 
-<section class="lesson-step" data-step="3" data-step-type="widget">
-<h2>A single predictor's coefficient, precisely estimated</h2>
+<section class="lesson-step" data-step="3" data-step-type="quiz" data-gate="1">
+<h2>Quick Check: Why Holding One Fixed Is Hard</h2>
 
-<p>Before you add bedroom count, look at what square footage can do alone. A straight line fitted through square footage and price, with no other predictor, gives you a coefficient you can pin down tightly.</p>
-
-<p>Drag the sliders below to shrink the sum of squared errors yourself, then press Snap to least squares to check your answer.</p>
-<div class="lesson-widget" data-widget-type="ols-fit" data-widget-config='{"points":[{"x":2417,"y":319.0},{"x":1546,"y":241.8},{"x":1963,"y":278.9},{"x":2085,"y":265.0},{"x":1982,"y":308.1},{"x":1752,"y":259.1},{"x":2480,"y":326.8},{"x":1757,"y":260.4},{"x":2708,"y":368.1},{"x":1772,"y":248.6},{"x":2387,"y":251.0},{"x":2829,"y":360.7},{"x":1175,"y":178.8},{"x":1675,"y":242.5},{"x":1740,"y":256.7},{"x":2086,"y":313.1},{"x":1672,"y":231.1},{"x":700,"y":166.2},{"x":702,"y":154.1},{"x":2394,"y":340.3},{"x":1662,"y":257.5},{"x":998,"y":187.7},{"x":1723,"y":219.5},{"x":2347,"y":320.5}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>The smallest possible sum of squared errors for these 24 houses comes out to about 9,691.6, at a slope of 0.097 and an intercept of 84.45, the same answer <code>lm()</code> gives. Since price is recorded in $1,000s, that slope means an extra square foot predicts about $97 more in sale price, with a standard error of only about $7.70. A model with square footage alone explains 87.9% of how price varies across these 24 houses (R-squared 0.879). That slope, standard error and R-squared describe square footage acting alone, with no other predictor to share credit or blame.</p>
+<p>In the four homes you just saw, what makes it difficult to estimate the separate effect of <code>total_sqft</code> while holding <code>living_sqft</code> constant?</p>
+<section class="exercise" data-exercise-id="Diagnosing-Collinearity-Without-Panicking-step3" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Compare the 860 sq ft swing in total floor area with the 200 to 280 sq ft gap between total and living area.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The heating bill barely changes across those four homes.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The two size measurements move together, leaving very little variation in one when the other is held fixed.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">A regression cannot include two variables measured in square feet at the same time.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. Because total_sqft and living_sqft rise and fall almost in lockstep, the data rarely changes one while leaving the other frozen.</div><div class="lesson-qfb lesson-qfb-no">Check each option against the four-home numbers: heating bills vary from $141 to $252, and regression allows multiple predictors measured in square feet. Focus on how total_sqft and living_sqft move together.</div></div>
+</section>
 </section>
 
 <section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>The variance inflation factor, built from its own definition</h2>
+<h2>Watch the Slopes Wobble While Fit Holds Steady</h2>
 
-<p>Now add bedroom count to the model, and watch what collinearity does. You measure collinearity with the variance inflation factor, VIF. Instead of reading VIF off a function, build it from its definition.</p>
-
-<p>To compute VIF for a predictor, regress that predictor on every other predictor in the model, take the R-squared of that regression, and plug that R-squared into one formula: VIF = 1 / (1 - R-squared).</p>
-
-<p>For square footage in this two-predictor model, the other predictor is just bedroom count. So the auxiliary regression is square footage on bedroom count.</p>
+<p>Now let us build the full 45-home audit dataset in R and compare two models: <code>m_base</code> (using only <code>total_sqft</code> and <code>attic_r</code>) and <code>m_both</code> (adding <code>living_sqft</code>). The simulated monthly bill starts at <code>$110</code>, adds <code>$0.12</code> per heated sq ft and <code>$0.02</code> per unheated sq ft, subtracts <code>$2.80</code> per insulation point, and adds random noise (<code>sd = $20</code>).</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Regress square footage on bedroom count, then build VIF from its own definition</span></span>
-<span class="cl">aux <span class="o">&lt;-</span> <span class="nf">lm</span>(sqft <span class="o">~</span> bedrooms, data <span class="o">=</span> houses)</span>
-<span class="cl"><span class="nf">summary</span>(aux)<span class="o">$</span>r.squared</span>
-<span class="cl"><span class="c1">#&gt; [1] 0.8549661</span></span>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare the baseline model against adding overlapping living_sqft</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">43</span>)</span>
+<span class="cl">total_sqft <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">2000</span>, sd <span class="o">=</span> <span class="m">420</span>), <span class="m">-1</span>)  <span class="c1"># -1 rounds to nearest 10</span></span>
+<span class="cl">unheated <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">240</span>, sd <span class="o">=</span> <span class="m">75</span>), <span class="m">-1</span>)      <span class="c1"># -1 rounds to nearest 10</span></span>
+<span class="cl">living_sqft <span class="o">&lt;-</span> total_sqft <span class="o">-</span> unheated</span>
+<span class="cl">attic_r <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">32</span>, sd <span class="o">=</span> <span class="m">7</span>))</span>
+<span class="cl">bill <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="m">110</span> <span class="o">+</span> <span class="m">0.12</span> <span class="o">*</span> living_sqft <span class="o">+</span> <span class="m">0.02</span> <span class="o">*</span> unheated <span class="o">-</span> <span class="m">2.8</span> <span class="o">*</span> attic_r <span class="o">+</span> <span class="nf">rnorm</span>(<span class="m">45</span>, <span class="m">0</span>, <span class="m">20</span>), <span class="m">0</span>)</span>
+<span class="cl">homes <span class="o">&lt;-</span> <span class="nf">data.frame</span>(total_sqft, living_sqft, attic_r, bill)</span>
 <span class="cl"></span>
-<span class="cl">vif_by_hand <span class="o">&lt;-</span> <span class="m">1</span> <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> <span class="nf">summary</span>(aux)<span class="o">$</span>r.squared)</span>
-<span class="cl">vif_by_hand</span>
-<span class="cl"><span class="c1">#&gt; [1] 6.894941</span></span>
-<span class="cl"></span>
-<span class="cl">m_full <span class="o">&lt;-</span> <span class="nf">lm</span>(price <span class="o">~</span> sqft <span class="o">+</span> bedrooms, data <span class="o">=</span> houses)</span>
-<span class="cl"><span class="nf">suppressMessages</span>(<span class="nf">library</span>(car))</span>
-<span class="cl"><span class="nf">vif</span>(m_full)</span>
-<span class="cl"><span class="c1">#&gt;     sqft bedrooms </span></span>
-<span class="cl"><span class="c1">#&gt; 6.894941 6.894941 </span></span></div>
+<span class="cl">m_base <span class="o">&lt;-</span> <span class="nf">lm</span>(bill <span class="o">~</span> total_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes)</span>
+<span class="cl">m_both <span class="o">&lt;-</span> <span class="nf">lm</span>(bill <span class="o">~</span> total_sqft <span class="o">+</span> living_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes)</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">summary</span>(m_base)<span class="o">$</span>coefficients, <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt;             Estimate Std. Error t value Pr(&gt;|t|)</span></span>
+<span class="cl"><span class="c1">#&gt; (Intercept)  79.2392    23.1786  3.4186   0.0014</span></span>
+<span class="cl"><span class="c1">#&gt; total_sqft    0.1309     0.0078 16.8748   0.0000</span></span>
+<span class="cl"><span class="c1">#&gt; attic_r      -3.1771     0.4617 -6.8818   0.0000</span></span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">summary</span>(m_both)<span class="o">$</span>coefficients, <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt;             Estimate Std. Error t value Pr(&gt;|t|)</span></span>
+<span class="cl"><span class="c1">#&gt; (Intercept) 100.9796    25.9551  3.8906   0.0004</span></span>
+<span class="cl"><span class="c1">#&gt; total_sqft    0.0454     0.0503  0.9021   0.3723</span></span>
+<span class="cl"><span class="c1">#&gt; living_sqft   0.0837     0.0488  1.7174   0.0935</span></span>
+<span class="cl"><span class="c1">#&gt; attic_r      -3.1376     0.4519 -6.9431   0.0000</span></span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(R2_base <span class="o">=</span> <span class="nf">summary</span>(m_base)<span class="o">$</span>r.squared, R2_both <span class="o">=</span> <span class="nf">summary</span>(m_both)<span class="o">$</span>r.squared), <span class="m">3</span>)</span>
+<span class="cl"><span class="c1">#&gt; R2_base R2_both </span></span>
+<span class="cl"><span class="c1">#&gt;   0.893   0.900</span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -901,85 +912,495 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Bedroom count explains 85.5% of square footage's variation across these 24 houses (R-squared 0.855). Plugging that into the formula gives VIF = 1 / (1 - 0.855) = 6.89. Calling <code>car::vif()</code> on the full two-predictor model returns the same 6.89 for both square footage and bedrooms. With only two predictors in the model, they always share one VIF, because each one's auxiliary regression is against the same single other predictor.</p>
+<p>Look at what happens when <code>living_sqft</code> enters alongside <code>total_sqft</code>. In <code>m_base</code>, <code>total_sqft</code> has a tiny standard error of <code>0.0078</code> (<code>p &lt; 0.0001</code>). In <code>m_both</code>, both size standard errors blow up to <code>0.0503</code> (over 6 times wider!) and <code>0.0488</code>, pushing both p-values above <code>0.05</code> (<code>0.3723</code> and <code>0.0935</code>).</p>
 
-<p>Read 6.89 as a quantity, not as a pass or fail mark against some cutoff. It says square footage's own variation is about 6.89 times larger in this model than it would be if square footage and bedrooms were uncorrelated. That multiplier on variation is exactly what turns into a wider confidence interval on the coefficient itself.</p>
+<p>Yet overall R-squared does not fall at all: it ticks up slightly from <code>0.893</code> to <code>0.900</code>. And look at <code>attic_r</code>: its slope (<code>-3.18</code> vs <code>-3.14</code>) and standard error (<code>0.46</code> vs <code>0.45</code>) barely budge.</p>
 
-<p>::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}</p>
+<p>This pattern has a name: <strong>multicollinearity</strong>, meaning one predictor can be predicted very accurately from the other predictors in the model.</p>
+</section>
+
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>Why the Size Slopes Shifted When Both Entered</h2>
+
+<p>Notice also why the <code>total_sqft</code> estimate dropped from <code>0.1309</code> to <code>0.0454</code>: adding <code>living_sqft</code> changes what each <strong>partial slope</strong> (slope while holding the other predictor fixed) measures.</p>
+
+<p>In our simulation rule, heated space costs <code>$0.12</code> per sq ft and unheated space costs <code>$0.02</code>. Without <code>living_sqft</code>, <code>total_sqft</code> in <code>m_base</code> tracks mostly heated space (since unheated space stays near 240 sq ft across houses), landing near <code>$0.12</code> at <code>0.1309</code>. Once <code>living_sqft</code> is held fixed, an extra square foot of <code>total_sqft</code> is purely <em>unheated</em> space, whose true slope is <code>$0.02</code>.</p>
+
+<p>Now swap roles on one concrete 2,000 sq ft home (<code>1,760</code> living + <code>240</code> unheated). Holding <code>total_sqft</code> fixed at <code>2,000</code> and raising <code>living_sqft</code> by 1 sq ft (<code>1,761</code> living + <code>239</code> unheated) replaces 1 unheated sq ft with 1 heated sq ft, moving the bill by <code>+$0.12 - $0.02 = +$0.10</code> (matching our <code>0.0837</code> estimate in <code>m_both</code>).</p>
+
+<p>So the shift in the point estimates is mostly a change in meaning; the real collinearity damage is the massive standard errors (<code>0.0503</code> and <code>0.0488</code>) that leave both slopes uncertain.</p>
+</section>
+
+<section class="lesson-step" data-step="6" data-step-type="concept">
+<h2>Why Overlapping Predictors Starve the Slope</h2>
+
+<p>To see why those standard errors exploded, picture all 45 homes side by side. A regression estimates each predictor's slope using only the <strong>leftover variation</strong> in that predictor that the other predictors cannot already account for.</p>
+
+<img src="www/lesson-diagrams/Diagnosing-Collinearity-Without-Panicking/collinear-overlap.svg" alt="Two scatter plots of the 45 audited homes: total_sqft versus living_sqft hugging a tight diagonal ribbon with r = 0.989, beside total_sqft versus attic_r forming a wide cloud with r = -0.070" class="lesson-diagram">
+
+<p>On the left, <code>total_sqft</code> and <code>living_sqft</code> share a correlation of <code>r = 0.989</code>. Once you pin down a house's <code>total_sqft</code> (say 2,200 sq ft), <code>living_sqft</code> sits 80 to 370 sq ft below it across all 45 homes (roughly 1,830 to 2,120 sq ft), leaving only a narrow 290 sq ft band of independent room.</p>
+
+<p>That leaves almost no independent information to pin down which size column deserves credit for the heating bill.</p>
+
+<p>On the right, <code>total_sqft</code> and <code>attic_r</code> have a correlation of only <code>r = -0.070</code>. Knowing a house's floor area tells you almost nothing about its attic insulation, so <code>attic_r</code> keeps its full spread (R-15 to R-50) and its sharp, stable standard error.</p>
+</section>
+
+<section class="lesson-step" data-step="7" data-step-type="quiz" data-gate="1">
+<h2>Quick Check: Spot What Collinearity Actually Changed</h2>
+
+<p>When we added <code>living_sqft</code> alongside <code>total_sqft</code> in the 45-home model, which statements are true? Select every statement that holds.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Term</th>
+<th><code>m_base</code> Estimate (Std. Error)</th>
+<th><code>m_base</code> <code>Pr(&gt;&#124;t&#124;)</code></th>
+<th><code>m_both</code> Estimate (Std. Error)</th>
+<th><code>m_both</code> <code>Pr(&gt;&#124;t&#124;)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>total_sqft</code></td>
+<td>0.1309 (0.0078)</td>
+<td>0.0000</td>
+<td>0.0454 (0.0503)</td>
+<td>0.3723</td>
+</tr>
+<tr>
+<td><code>living_sqft</code></td>
+<td>not in model</td>
+<td>n/a</td>
+<td>0.0837 (0.0488)</td>
+<td>0.0935</td>
+</tr>
+<tr>
+<td><code>attic_r</code></td>
+<td>-3.1771 (0.4617)</td>
+<td>0.0000</td>
+<td>-3.1376 (0.4519)</td>
+<td>0.0000</td>
+</tr>
+<tr>
+<td>R-squared</td>
+<td>0.893</td>
+<td>n/a</td>
+<td>0.900</td>
+<td>n/a</td>
+</tr>
+</tbody>
+</table>
+<section class="exercise" data-exercise-id="Diagnosing-Collinearity-Without-Panicking-step7" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-multi" data-correct="1,3,4"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Compare in the table above: check the <code>Std. Error</code> and <code>Pr(&gt;|t|)</code> values for <code>m_base</code> and <code>m_both</code>, plus the R-squared row.</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">The standard error on <code>total_sqft</code> jumped by more than six times.</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Overall R-squared collapsed below 0.50 once the duplicate size variable entered.</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Neither <code>total_sqft</code> nor <code>living_sqft</code> had a p-value below 0.05 in <code>m_both</code>.</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">The estimated insulation effect (<code>attic_r</code>) barely changed.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on. The overlap widened the size standard errors and hid their individual p-values, while R-squared and attic_r stayed practically unchanged.</div><div class="lesson-qfb lesson-qfb-no">Compare in the table above: check R-squared (0.893 to 0.900), attic_r (-3.1771 to -3.1376), and the p-values for total_sqft and living_sqft.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>Same True Rule, Flipping Signs in Another Sample</h2>
+
+<p>A wide standard error does not just push a p-value above 0.05. It also makes the split of credit between two overlapping predictors wobble wildly from one sample to the next.</p>
+
+<p>Here is a second random sample of 45 homes drawn from the exact same physical rule (<code>set.seed(3)</code> instead of <code>set.seed(43)</code>), where adding 1 heated sq ft (with unheated space held fixed) genuinely raises winter heating bills by <code>$0.12</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Draw a second 45-home sample from the exact same true rule</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">3</span>)</span>
+<span class="cl">total_2 <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">2000</span>, sd <span class="o">=</span> <span class="m">420</span>), <span class="m">-1</span>)</span>
+<span class="cl">unheated_2 <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">240</span>, sd <span class="o">=</span> <span class="m">75</span>), <span class="m">-1</span>)</span>
+<span class="cl">living_2 <span class="o">&lt;-</span> total_2 <span class="o">-</span> unheated_2</span>
+<span class="cl">attic_2 <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">32</span>, sd <span class="o">=</span> <span class="m">7</span>))</span>
+<span class="cl">bill_2 <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="m">110</span> <span class="o">+</span> <span class="m">0.12</span> <span class="o">*</span> living_2 <span class="o">+</span> <span class="m">0.02</span> <span class="o">*</span> unheated_2 <span class="o">-</span> <span class="m">2.8</span> <span class="o">*</span> attic_2 <span class="o">+</span> <span class="nf">rnorm</span>(<span class="m">45</span>, <span class="m">0</span>, <span class="m">20</span>), <span class="m">0</span>)</span>
+<span class="cl"></span>
+<span class="cl">m_both_2 <span class="o">&lt;-</span> <span class="nf">lm</span>(bill_2 <span class="o">~</span> total_2 <span class="o">+</span> living_2 <span class="o">+</span> attic_2)</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">summary</span>(m_both_2)<span class="o">$</span>coefficients, <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt;             Estimate Std. Error t value Pr(&gt;|t|)</span></span>
+<span class="cl"><span class="c1">#&gt; (Intercept)  76.5383    31.0353  2.4662   0.0179</span></span>
+<span class="cl"><span class="c1">#&gt; total_2       0.1435     0.0554  2.5906   0.0132</span></span>
+<span class="cl"><span class="c1">#&gt; living_2     -0.0218     0.0568 -0.3842   0.7028</span></span>
+<span class="cl"><span class="c1">#&gt; attic_2      -2.7497     0.6630 -4.1476   0.0002</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>In our first audit (<code>set.seed(43)</code>), <code>living_sqft</code> got most of the credit (<code>+0.084</code>) and <code>total_sqft</code> shrank (<code>+0.045</code>). In this second sample, <code>living_2</code> flips negative (<code>-0.0218</code>) while <code>total_2</code> grabs everything (<code>+0.1435</code>).</p>
+
+<p>Notice the physics never reversed. Heated rooms still cost real money to warm, and adding 1 heated sq ft increases both <code>total_2</code> and <code>living_2</code> by 1, so raising both adds their two slopes together.</p>
+
+<p>That is why their sum still tracks the <code>$0.12</code> heated-area cost (<code>0.1435 - 0.0218 = 0.1217</code>), almost identical to our first audit (<code>0.0454 + 0.0837 = 0.1291</code>). The model knows how much house size matters overall; it just struggles to split that credit between two near-duplicate columns.</p>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="concept">
+<h2>Wide, Honest 95% Confidence Intervals</h2>
+
+<p>Before checking predicted bills, inspect the 95% confidence intervals from <code>m_both</code> in our first audit (<code>set.seed(43)</code>). They translate those wide standard errors directly into plausible slope ranges:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Inspect 95% confidence intervals for all slopes in m_both</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">43</span>)</span>
+<span class="cl">total_sqft <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">2000</span>, sd <span class="o">=</span> <span class="m">420</span>), <span class="m">-1</span>)</span>
+<span class="cl">unheated <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">240</span>, sd <span class="o">=</span> <span class="m">75</span>), <span class="m">-1</span>)</span>
+<span class="cl">living_sqft <span class="o">&lt;-</span> total_sqft <span class="o">-</span> unheated</span>
+<span class="cl">attic_r <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">32</span>, sd <span class="o">=</span> <span class="m">7</span>))</span>
+<span class="cl">bill <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="m">110</span> <span class="o">+</span> <span class="m">0.12</span> <span class="o">*</span> living_sqft <span class="o">+</span> <span class="m">0.02</span> <span class="o">*</span> unheated <span class="o">-</span> <span class="m">2.8</span> <span class="o">*</span> attic_r <span class="o">+</span> <span class="nf">rnorm</span>(<span class="m">45</span>, <span class="m">0</span>, <span class="m">20</span>), <span class="m">0</span>)</span>
+<span class="cl">homes <span class="o">&lt;-</span> <span class="nf">data.frame</span>(total_sqft, living_sqft, attic_r, bill)</span>
+<span class="cl"></span>
+<span class="cl">m_both <span class="o">&lt;-</span> <span class="nf">lm</span>(bill <span class="o">~</span> total_sqft <span class="o">+</span> living_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes)</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">confint</span>(m_both), <span class="m">3</span>)</span>
+<span class="cl"><span class="c1">#&gt;              2.5 %  97.5 %</span></span>
+<span class="cl"><span class="c1">#&gt; (Intercept) 48.562 153.397</span></span>
+<span class="cl"><span class="c1">#&gt; total_sqft  -0.056   0.147</span></span>
+<span class="cl"><span class="c1">#&gt; living_sqft -0.015   0.182</span></span>
+<span class="cl"><span class="c1">#&gt; attic_r     -4.050  -2.225</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Both size intervals are wide and cross zero (<code>-0.056</code> to <code>0.147</code> and <code>-0.015</code> to <code>0.182</code>), honestly signaling how little the data can separate them. Meanwhile, <code>attic_r</code> stays tight (<code>-4.050</code> to <code>-2.225</code>), comfortably catching the true <code>-$2.80</code> savings per insulation point.</p>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="concept">
+<h2>Typical Homes Stay Accurate; Unusual Homes Drift</h2>
+
+<p>As sample 2 showed, the sum of the two size slopes stays near <code>$0.12</code>, so predictions for ordinary homes stay right on target. Compare <code>m_base</code> and <code>m_both</code> on two test homes:</p>
 
 <ul>
 
-<li>1.25 ::no</li>
+<li><strong>Typical home:</strong> <code>2,000</code> total, <code>1,760</code> living, R-32 (<code>240</code> sq ft gap, inside our 80 to 370 sq ft audit data).</li>
 
-<li>0.20 ::no</li>
+<li><strong>Unusual home:</strong> <code>2,000</code> total, <code>1,200</code> living, R-32 (<code>800</code> sq ft gap, far outside our audit data).</li>
 
-<li>5 ::ok Right. VIF = 1 / (1 - R-squared) = 1 / (1 - 0.80) = 1 / 0.20 = 5, the same arithmetic you just ran for square footage.</li>
+</ul>
 
-<li>0.80 ::no VIF is 1 divided by 1 minus the auxiliary R-squared, not the R-squared itself (0.80), the reciprocal of R-squared (1.25), or 1 minus R-squared (0.20). 1 / (1 - 0.80) = 1 / 0.20 = 5.</li>
+<p>In the code below, <code>unname()</code> simply strips <code>predict()</code>'s default row label <code>&#x27;1&#x27;</code> so the printed names stay clean:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare predictions for a typical home vs an unusual out-of-strip home</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">43</span>)</span>
+<span class="cl">total_sqft <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">2000</span>, sd <span class="o">=</span> <span class="m">420</span>), <span class="m">-1</span>)</span>
+<span class="cl">unheated <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">240</span>, sd <span class="o">=</span> <span class="m">75</span>), <span class="m">-1</span>)</span>
+<span class="cl">living_sqft <span class="o">&lt;-</span> total_sqft <span class="o">-</span> unheated</span>
+<span class="cl">attic_r <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">32</span>, sd <span class="o">=</span> <span class="m">7</span>))</span>
+<span class="cl">bill <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="m">110</span> <span class="o">+</span> <span class="m">0.12</span> <span class="o">*</span> living_sqft <span class="o">+</span> <span class="m">0.02</span> <span class="o">*</span> unheated <span class="o">-</span> <span class="m">2.8</span> <span class="o">*</span> attic_r <span class="o">+</span> <span class="nf">rnorm</span>(<span class="m">45</span>, <span class="m">0</span>, <span class="m">20</span>), <span class="m">0</span>)</span>
+<span class="cl">homes <span class="o">&lt;-</span> <span class="nf">data.frame</span>(total_sqft, living_sqft, attic_r, bill)</span>
+<span class="cl"></span>
+<span class="cl">m_base <span class="o">&lt;-</span> <span class="nf">lm</span>(bill <span class="o">~</span> total_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes)</span>
+<span class="cl">m_both <span class="o">&lt;-</span> <span class="nf">lm</span>(bill <span class="o">~</span> total_sqft <span class="o">+</span> living_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes)</span>
+<span class="cl">typical <span class="o">&lt;-</span> <span class="nf">data.frame</span>(total_sqft <span class="o">=</span> <span class="m">2000</span>, living_sqft <span class="o">=</span> <span class="m">1760</span>, attic_r <span class="o">=</span> <span class="m">32</span>)</span>
+<span class="cl">unusual <span class="o">&lt;-</span> <span class="nf">data.frame</span>(total_sqft <span class="o">=</span> <span class="m">2000</span>, living_sqft <span class="o">=</span> <span class="m">1200</span>, attic_r <span class="o">=</span> <span class="m">32</span>)</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(base_typ <span class="o">=</span> <span class="nf">unname</span>(<span class="nf">predict</span>(m_base, typical)), both_typ <span class="o">=</span> <span class="nf">unname</span>(<span class="nf">predict</span>(m_both, typical)),</span>
+<span class="cl">        base_odd <span class="o">=</span> <span class="nf">unname</span>(<span class="nf">predict</span>(m_base, unusual)), both_odd <span class="o">=</span> <span class="nf">unname</span>(<span class="nf">predict</span>(m_both, unusual))), <span class="m">2</span>)</span>
+<span class="cl"><span class="c1">#&gt; base_typ both_typ base_odd both_odd </span></span>
+<span class="cl"><span class="c1">#&gt;   239.28   238.74   239.28   191.86</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<ul>
+
+<li><strong>Typical home:</strong> <code>m_base</code> (<code>$239.28</code>) and <code>m_both</code> (<code>$238.74</code>) agree within <code>$0.54</code>.</li>
+
+<li><strong>Unusual home:</strong> Our rule puts its true expected bill at <code>$180.40</code> (<code>110 + 0.12 * 1200 + 0.02 * 800 - 2.8 * 32</code>). <code>m_base</code> stays flat at <code>$239.28</code> because it ignores the 560 sq ft drop in heated area.</li>
+
+<li><strong>Unstable extrapolation:</strong> <code>m_both</code> drops to <code>$191.86</code> in <em>this</em> sample, yet rides on hugely uncertain slopes. Plugging that same unusual home into sample 2 (<code>set.seed(3)</code>, where <code>living_2</code> flipped negative) shoots the prediction up to <code>$249.43</code>, nearly <code>$70</code> above <code>$180.40</code>!</li>
+
+</ul>
+
+<p>Collinearity keeps <strong>in-distribution predictions</strong> reliable, while extrapolating into combinations your data never observed blows up prediction uncertainty (even though individual slope estimates and p-values already suffered inside the data).</p>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="quiz" data-gate="1">
+<h2>Predict the Prediction Gap</h2>
+
+<p>Suppose a new neighborhood home fits the usual pattern: 2,400 total sq ft, 2,160 living sq ft (a typical 240 sq ft unheated gap), and R-35 attic insulation. Roughly how far apart will <code>predict(m_both, new_home)</code> and <code>predict(m_base, new_home)</code> be?</p>
+<section class="exercise" data-exercise-id="Diagnosing-Collinearity-Without-Panicking-step11" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-predict" data-correct="1" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Subtract 2,160 from 2,400 to see if this house sits inside our observed 80 to 370 sq ft unheated gap.</div></div></div><pre class="lesson-predict-code"><code>round(predict(m_both, new_home) - predict(m_base, new_home), 2)</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Within about $1 to $2 of each other</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Off by roughly $45</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Off by more than $120</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right! The exact difference is -$1.11. Because this home keeps the usual 240 sq ft gap between total and living area, the two models cancel out their slope wobble and agree closely.</div><div class="lesson-qfb lesson-qfb-no">Check whether this new home matches the typical 80 to 370 sq ft unheated gap seen in our 45 audited homes. Only unusual combinations outside that strip diverge sharply.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="widget">
+<h2>Slide the Overlap From Zero to Near-Duplicate</h2>
+
+<p>Our 45-home audit showed one snapshot at <code>r = 0.989</code>. To see the full pattern across every level of overlap, drag the slider below.</p>
+
+<p>This interactive lab runs 2,000 fresh synthetic studies (<code>n = 60</code> rows each, separate from our home audit) and displays 30 sample interval bars in the lower panel.</p>
+
+<p>Slide slowly from <code>r = 0.000</code> to <code>r = 0.995</code> and compare the two flat lines on top against the bold width multiplier readout beneath the chart. Because the bar plot auto-rescales its horizontal axis at each step to keep all 30 sample interval bars on screen, watch that reported multiplier climb up to <code>14.1x</code> rather than pixel bar length.</p>
+<div class="lesson-widget" data-widget-type="assumption-dial" data-widget-config='{"assumption":"multicollinearity","levels":11,"start":0,"seed":17}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Notice what stays flat across the whole slider: <strong>R-squared</strong> holds near <code>0.68</code>, and <strong>interval coverage</strong> (the share of those 2,000 intervals that catch the true slope) stays steady near 95%. Collinearity creates wide, honest intervals, not biased or broken ones.</p>
+
+<p>One quick note on that <code>14.1x</code> readout: to hold <code>R-squared</code> steady near <code>0.68</code>, this sandbox also widens random noise slightly as <code>r</code> rises (by up to <code>1.4x</code>). Next, we will compute VIF in base R to isolate the exact inflation from predictor overlap alone.</p>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="quiz" data-gate="1">
+<h2>Quick Check: Summarize What Moves and What Holds</h2>
+
+<p>Fill in the three blanks based on the simulation lab you just dragged across.</p>
+<section class="exercise" data-exercise-id="Diagnosing-Collinearity-Without-Panicking-step13" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-fill"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Two of the three blanks describe quantities that stayed flat across the entire slider from none to severe.</div></div></div><div class="lesson-fill-sent">Severe collinearity leaves overall <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="R-squared">___</button> and 95% interval <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="coverage">___</button> intact, while individual slope <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="standard errors">___</button> become much wider.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="R-squared">R-squared</button><button type="button" class="lesson-chip" data-chip="1" data-val="coverage">coverage</button><button type="button" class="lesson-chip" data-chip="2" data-val="standard errors">standard errors</button><button type="button" class="lesson-chip" data-chip="3" data-val="bias">bias</button><button type="button" class="lesson-chip" data-chip="4" data-val="sample size">sample size</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right. Collinearity inflates slope uncertainty without lowering R-squared or breaking the 95% promise of the confidence intervals.</div><div class="lesson-qfb lesson-qfb-no">Look at the two top lines in the lab (which stay flat) versus the bold width multiplier readout beneath the chart (which climbs to 14.1x as the bars rescale).</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="concept">
+<h2>Step 1: Fit an Auxiliary Regression in Base R</h2>
+
+<p>The simulation showed overlap widens standard errors while leaving R-squared intact; now let us measure that overlap directly from the predictors in two base-R steps that give us the <strong>Variance Inflation Factor (VIF)</strong>.</p>
+
+<p>Checking a correlation pair with <code>cor()</code> only catches overlap between <strong>two</strong> columns at a time. A stronger check asks: how well can <strong>all the other predictors together</strong> predict predictor <code>j</code> (whichever column you are checking)?</p>
+
+<p>To measure that, you fit an <strong>auxiliary regression</strong>: put one predictor on the left side of <code>~</code>, put all the remaining predictors on the right side, and leave the outcome (<code>bill</code>) out completely. Then read <code>summary(aux)$r.squared</code>, which we call <code>R^2_j</code>.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Fit auxiliary regressions for each predictor (leaving bill out)</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">43</span>)</span>
+<span class="cl">total_sqft <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">2000</span>, sd <span class="o">=</span> <span class="m">420</span>), <span class="m">-1</span>)</span>
+<span class="cl">unheated <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">240</span>, sd <span class="o">=</span> <span class="m">75</span>), <span class="m">-1</span>)</span>
+<span class="cl">living_sqft <span class="o">&lt;-</span> total_sqft <span class="o">-</span> unheated</span>
+<span class="cl">attic_r <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">32</span>, sd <span class="o">=</span> <span class="m">7</span>))</span>
+<span class="cl">homes <span class="o">&lt;-</span> <span class="nf">data.frame</span>(total_sqft, living_sqft, attic_r)</span>
+<span class="cl"></span>
+<span class="cl">r2_total <span class="o">&lt;-</span> <span class="nf">summary</span>(<span class="nf">lm</span>(total_sqft <span class="o">~</span> living_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes))<span class="o">$</span>r.squared</span>
+<span class="cl">r2_living <span class="o">&lt;-</span> <span class="nf">summary</span>(<span class="nf">lm</span>(living_sqft <span class="o">~</span> total_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes))<span class="o">$</span>r.squared</span>
+<span class="cl">r2_attic <span class="o">&lt;-</span> <span class="nf">summary</span>(<span class="nf">lm</span>(attic_r <span class="o">~</span> total_sqft <span class="o">+</span> living_sqft, data <span class="o">=</span> homes))<span class="o">$</span>r.squared</span>
+<span class="cl"></span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(total <span class="o">=</span> r2_total, living <span class="o">=</span> r2_living, attic_r <span class="o">=</span> r2_attic), <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt;   total  living attic_r </span></span>
+<span class="cl"><span class="c1">#&gt;  0.9774  0.9774  0.0075</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Look how sharply this separates our predictors: <code>living_sqft</code> and <code>attic_r</code> together explain <strong>97.74%</strong> of the variation in <code>total_sqft</code> (leaving only 2.26% independent), whereas <code>total_sqft</code> and <code>living_sqft</code> explain less than <strong>1%</strong> (<code>0.0075</code>) of <code>attic_r</code>.</p>
+
+<p>Unlike pairwise <code>cor()</code>, auxiliary regression also catches three-way overlap, such as including <code>total_sqft</code>, <code>living_sqft</code>, and <code>unheated_sqft</code> at once, where two columns reconstruct the third completely even when no single pair hits 1.0.</p>
+</section>
+
+<section class="lesson-step" data-step="15" data-step-type="concept">
+<h2>Step 2: Turn Auxiliary R-Squared Into VIF and sqrt(VIF)</h2>
+
+<p>Start with the leftover fraction we just measured. For <code>total_sqft</code>, the other predictors explain <code>R^2_j = 0.9774</code>, leaving only <code>1 - 0.9774 = 0.0226</code> (just 2.26%) of independent variation. Having only 2.26% usable variation acts like roughly 1/44th as much independent information, swelling the slope's variance (its standard error squared) by roughly <code>1 / 0.0226 = 44.2x</code> (<code>44.30x</code> using unrounded <code>R^2_j = 0.977427</code>).</p>
+
+<p>By contrast, <code>attic_r</code> has <code>R^2_j = 0.0075</code>, leaving <code>0.9925</code> independent variation and swelling variance by only <code>1.01x</code>.</p>
+
+<p>That ratio is the <strong>Variance Inflation Factor (VIF)</strong>, computed with one base-R formula (zero external packages needed):</p>
+
+<p><code>VIF_j = 1 / (1 - R^2_j)</code></p>
+
+<p>Because <code>VIF</code> multiplies the <strong>variance</strong> of a slope estimate, take <strong>sqrt(VIF)</strong> to read how many times wider the <strong>standard error</strong> becomes compared with an uncorrelated predictor.</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compute VIF and sqrt(VIF) in base R</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">43</span>)</span>
+<span class="cl">total_sqft <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">2000</span>, sd <span class="o">=</span> <span class="m">420</span>), <span class="m">-1</span>)</span>
+<span class="cl">unheated <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">240</span>, sd <span class="o">=</span> <span class="m">75</span>), <span class="m">-1</span>)</span>
+<span class="cl">living_sqft <span class="o">&lt;-</span> total_sqft <span class="o">-</span> unheated</span>
+<span class="cl">attic_r <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">32</span>, sd <span class="o">=</span> <span class="m">7</span>))</span>
+<span class="cl">homes <span class="o">&lt;-</span> <span class="nf">data.frame</span>(total_sqft, living_sqft, attic_r)</span>
+<span class="cl"></span>
+<span class="cl">r2_total <span class="o">&lt;-</span> <span class="nf">summary</span>(<span class="nf">lm</span>(total_sqft <span class="o">~</span> living_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes))<span class="o">$</span>r.squared</span>
+<span class="cl">r2_attic <span class="o">&lt;-</span> <span class="nf">summary</span>(<span class="nf">lm</span>(attic_r <span class="o">~</span> total_sqft <span class="o">+</span> living_sqft, data <span class="o">=</span> homes))<span class="o">$</span>r.squared</span>
+<span class="cl">vif_total <span class="o">&lt;-</span> <span class="m">1</span> <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> r2_total)</span>
+<span class="cl">vif_attic <span class="o">&lt;-</span> <span class="m">1</span> <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> r2_attic)</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(vif_total <span class="o">=</span> vif_total, sqrt_total <span class="o">=</span> <span class="nf">sqrt</span>(vif_total),</span>
+<span class="cl">        vif_attic <span class="o">=</span> vif_attic, sqrt_attic <span class="o">=</span> <span class="nf">sqrt</span>(vif_attic)), <span class="m">2</span>)</span>
+<span class="cl"><span class="c1">#&gt;  vif_total sqrt_total  vif_attic sqrt_attic </span></span>
+<span class="cl"><span class="c1">#&gt;      44.30       6.66       1.01       1.00</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p><code>VIF = 44.30</code> looks terrifying until you take the square root: <code>sqrt(44.30) = 6.66</code>. Meanwhile, <code>attic_r</code> sits at <code>VIF = 1.01</code> and <code>sqrt(VIF) = 1.00</code>: zero meaningful inflation.</p>
+</section>
+
+<section class="lesson-step" data-step="16" data-step-type="concept">
+<h2>Check sqrt(VIF) Against the Actual Standard Error Jump</h2>
+
+<p>Let us compare that <code>6.66x</code> forecast directly against the actual standard error jump for <code>total_sqft</code> when <code>living_sqft</code> enters the model, alongside each model's residual standard error (<code>summary(...)$sigma</code>, the typical leftover prediction error in dollars).</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare sqrt(VIF) against the actual SE ratio and residual standard errors</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">43</span>)</span>
+<span class="cl">total_sqft <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">2000</span>, sd <span class="o">=</span> <span class="m">420</span>), <span class="m">-1</span>)</span>
+<span class="cl">unheated <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">240</span>, sd <span class="o">=</span> <span class="m">75</span>), <span class="m">-1</span>)</span>
+<span class="cl">living_sqft <span class="o">&lt;-</span> total_sqft <span class="o">-</span> unheated</span>
+<span class="cl">attic_r <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">32</span>, sd <span class="o">=</span> <span class="m">7</span>))</span>
+<span class="cl">bill <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="m">110</span> <span class="o">+</span> <span class="m">0.12</span> <span class="o">*</span> living_sqft <span class="o">+</span> <span class="m">0.02</span> <span class="o">*</span> unheated <span class="o">-</span> <span class="m">2.8</span> <span class="o">*</span> attic_r <span class="o">+</span> <span class="nf">rnorm</span>(<span class="m">45</span>, <span class="m">0</span>, <span class="m">20</span>), <span class="m">0</span>)</span>
+<span class="cl">homes <span class="o">&lt;-</span> <span class="nf">data.frame</span>(total_sqft, living_sqft, attic_r, bill)</span>
+<span class="cl"></span>
+<span class="cl">m_base <span class="o">&lt;-</span> <span class="nf">lm</span>(bill <span class="o">~</span> total_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes)</span>
+<span class="cl">m_both <span class="o">&lt;-</span> <span class="nf">lm</span>(bill <span class="o">~</span> total_sqft <span class="o">+</span> living_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes)</span>
+<span class="cl">se_ratio <span class="o">&lt;-</span> <span class="nf">summary</span>(m_both)<span class="o">$</span>coefficients[<span class="s">&quot;total_sqft&quot;</span>, <span class="s">&quot;Std. Error&quot;</span>] <span class="o">/</span></span>
+<span class="cl">            <span class="nf">summary</span>(m_base)<span class="o">$</span>coefficients[<span class="s">&quot;total_sqft&quot;</span>, <span class="s">&quot;Std. Error&quot;</span>]</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(se_ratio <span class="o">=</span> se_ratio,</span>
+<span class="cl">        sigma_base <span class="o">=</span> <span class="nf">summary</span>(m_base)<span class="o">$</span>sigma,</span>
+<span class="cl">        sigma_both <span class="o">=</span> <span class="nf">summary</span>(m_both)<span class="o">$</span>sigma), <span class="m">2</span>)</span>
+<span class="cl"><span class="c1">#&gt;   se_ratio sigma_base sigma_both </span></span>
+<span class="cl"><span class="c1">#&gt;       6.49      21.79      21.30</span></span></div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>The actual SE jumped <code>6.49x</code>, just below <code>sqrt(VIF) = 6.66</code>. Two small effects explain why:</p>
+
+<ul>
+
+<li>Leftover prediction error is slightly lower (<code>$21.30</code> in <code>m_both</code> vs <code>$21.79</code> in <code>m_base</code>), which slightly trims <code>m_both</code>'s SE and nudges the ratio down.</li>
+
+<li><code>total_sqft</code> has a tiny <code>-0.070</code> correlation with <code>attic_r</code> in <code>m_base</code>, which makes <code>m_base</code>'s starting SE slightly wider than it would be with zero overlap, trimming the ratio just below <code>6.66x</code>.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="5" data-step-type="widget">
-<h2>Watching VIF climb as two predictors move together</h2>
+<section class="lesson-step" data-step="17" data-step-type="quiz" data-gate="1">
+<h2>Estimate the Standard Error Multiplier</h2>
 
-<p>The 6.89 you computed by hand is one point on a curve. As two predictors grow more correlated, their shared VIF climbs, and so does the width of the confidence interval around each predictor's coefficient. Drag the correlation between two predictors from 0 up toward 0.995 and watch VIF and the interval width move together.</p>
-<div class="lesson-widget" data-widget-type="assumption-dial" data-widget-config='{"assumption":"multicollinearity","levels":15}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>At the low end, with the two predictors barely correlated, VIF sits close to 1 and the interval stays tight. Push the dial up, and VIF climbs while the interval widens. Watch the coverage number as you drag. Coverage is the share of the dial's repeated simulated studies whose interval contains the true coefficient, and it stays close to 95% even at the highest correlation settings. The interval keeps doing its job. It just has to stretch wider to do it.</p>
-
-<p>Find the setting where the dial's correlation reads about 0.924, close to the 0.925 between square footage and bedroom count. The VIF there reads close to 6.9, matching the 6.89 from regressing square footage on bedroom count directly. The correlation number measures the collinearity, and VIF turns that correlation into a multiplier on how imprecise a coefficient's estimate becomes.</p>
+<p>Suppose a predictor in another regression has an auxiliary <code>R^2_j = 0.9375</code>, which gives <code>VIF = 1 / (1 - 0.9375) = 16</code>. Roughly how many times <strong>wider</strong> is its slope standard error compared with zero overlap?</p>
+<section class="exercise" data-exercise-id="Diagnosing-Collinearity-Without-Panicking-step17" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-slider" data-min="1" data-max="16" data-step="0.5" data-answer="4" data-tol="0.5" data-unit="x"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Standard error multiplier for VIF = 16:</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">8x</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Variance is the standard error squared, so reverse the square with <code>sqrt(16)</code>.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="1" max="16" step="0.5" value="8"><div class="lesson-slider-ticks"><span>1x</span><span>16x</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Nice catch! VIF inflates variance by 16x, so the standard error grows by sqrt(16) = 4x, not 16x.</div><div class="lesson-qfb lesson-qfb-no">Remember that VIF measures variance inflation (standard error squared). Take the square root of VIF to translate it into standard error width.</div></div>
+</section>
 </section>
 
-<section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>What adding bedrooms actually does to the fit</h2>
+<section class="lesson-step" data-step="18" data-step-type="tryit" data-gate="1">
+<h2>Try It: Compute VIF and sqrt(VIF) for Heated Living Area</h2>
 
-<p>You have now seen the mechanism. Next, refit both models side by side and see what collinearity does to real numbers.</p>
+<p>Complete the two <code>____</code> blanks below to fit the auxiliary regression for <code>living_sqft</code> against the other two predictors (<code>total_sqft</code> and <code>attic_r</code>, leaving <code>bill</code> out), calculate <code>vif_living</code>, and print <code>sqrt(vif_living)</code>.</p>
+<section class="exercise" data-exercise-id="Diagnosing-Collinearity-Without-Panicking-step18" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n|;)[ \t]*aux_living[ \t]*(?:&lt;&lt;?-|=)(?!=)(?![ \t]*lm[ \t]*[(][ \t]*(?:data[ \t]*=[ \t]*homes[ \t]*,[ \t]*(?:(?:homes[ \t]*[$][ \t]*)?living_sqft[ \t]*~[ \t]*(?:(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?attic_r|(?:homes[ \t]*[$][ \t]*)?attic_r[ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft)|living_sqft[ \t]*~[ \t]*[.][ \t]*-[ \t]*bill)|(?:(?:homes[ \t]*[$][ \t]*)?living_sqft[ \t]*~[ \t]*(?:(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?attic_r|(?:homes[ \t]*[$][ \t]*)?attic_r[ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft)|living_sqft[ \t]*~[ \t]*[.][ \t]*-[ \t]*bill)[ \t]*,[ \t]*(?:data[ \t]*=[ \t]*)?homes|(?:homes[ \t]*[$][ \t]*)?living_sqft[ \t]*~[ \t]*(?:(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?attic_r|(?:homes[ \t]*[$][ \t]*)?attic_r[ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft))[ \t]*[)][ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$)))(?![\s\S]*(?:^|\n|;)[ \t]*r2_living[ \t]*(?:&lt;&lt;?-|=)(?!=)(?![ \t]*(?:[(][ \t]*summary[ \t]*[(][ \t]*aux_living[ \t]*[)][ \t]*[$][ \t]*r[.]squared[ \t]*[)]|summary[ \t]*[(][ \t]*aux_living[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$)))(?![\s\S]*(?:^|\n|;)[ \t]*vif_living[ \t]*(?:&lt;&lt;?-|=)(?!=)(?![ \t]*(?:[(][ \t]*(?:1[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*(?:r2_living|summary[ \t]*[(][ \t]*aux_living[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*(?:r2_living|summary[ \t]*[(][ \t]*aux_living[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)][ \t]*(?:\^|[*][*])[ \t]*(?:-1|[(][ \t]*-1[ \t]*[)]))[ \t]*[)]|(?:1[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*(?:r2_living|summary[ \t]*[(][ \t]*aux_living[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*(?:r2_living|summary[ \t]*[(][ \t]*aux_living[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)][ \t]*(?:\^|[*][*])[ \t]*(?:-1|[(][ \t]*-1[ \t]*[)])))[ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$)))(?:(?![\s\S]*(?:^|\n)[ \t]*vif_living[ \t]*(?:&lt;-|=)[ \t]*(?:[(][ \t]*(?:1[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*(?:r2_living)[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*(?:r2_living)[ \t]*[)][ \t]*(?:\^|[*][*])[ \t]*(?:-1|[(][ \t]*-1[ \t]*[)]))[ \t]*[)]|(?:1[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*(?:r2_living)[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*(?:r2_living)[ \t]*[)][ \t]*(?:\^|[*][*])[ \t]*(?:-1|[(][ \t]*-1[ \t]*[)])))[ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$))|(?=[\s\S]*(?:^|\n)[ \t]*r2_living[ \t]*(?:&lt;-|=)[ \t]*(?:[(][ \t]*summary[ \t]*[(][ \t]*aux_living[ \t]*[)][ \t]*[$][ \t]*r[.]squared[ \t]*[)]|summary[ \t]*[(][ \t]*aux_living[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$)))(?=[\s\S]*(?:^|\n)[ \t]*aux_living[ \t]*(?:&lt;-|=)[ \t]*lm[ \t]*[(][ \t]*(?:data[ \t]*=[ \t]*homes[ \t]*,[ \t]*(?:(?:homes[ \t]*[$][ \t]*)?living_sqft[ \t]*~[ \t]*(?:(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?attic_r|(?:homes[ \t]*[$][ \t]*)?attic_r[ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft)|living_sqft[ \t]*~[ \t]*[.][ \t]*-[ \t]*bill)|(?:(?:homes[ \t]*[$][ \t]*)?living_sqft[ \t]*~[ \t]*(?:(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?attic_r|(?:homes[ \t]*[$][ \t]*)?attic_r[ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft)|living_sqft[ \t]*~[ \t]*[.][ \t]*-[ \t]*bill)[ \t]*,[ \t]*(?:data[ \t]*=[ \t]*)?homes|(?:homes[ \t]*[$][ \t]*)?living_sqft[ \t]*~[ \t]*(?:(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?attic_r|(?:homes[ \t]*[$][ \t]*)?attic_r[ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft))[ \t]*[)][ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$))(?=[\s\S]*(?:^|\n)[ \t]*vif_living[ \t]*(?:&lt;-|=)[ \t]*(?:[(][ \t]*(?:1[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*(?:r2_living|summary[ \t]*[(][ \t]*aux_living[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*(?:r2_living|summary[ \t]*[(][ \t]*aux_living[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)][ \t]*(?:\^|[*][*])[ \t]*(?:-1|[(][ \t]*-1[ \t]*[)]))[ \t]*[)]|(?:1[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*(?:r2_living|summary[ \t]*[(][ \t]*aux_living[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*(?:r2_living|summary[ \t]*[(][ \t]*aux_living[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)][ \t]*(?:\^|[*][*])[ \t]*(?:-1|[(][ \t]*-1[ \t]*[)])))[ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$))(?=[\s\S]*(?:^|\n)(?:[^#\&quot;\x27\\\r\n]|\&quot;(?:\\.|[^\&quot;\\\r\n])*\&quot;|\x27(?:\\.|[^\x27\\\r\n])*\x27)*\bsqrt[ \t]*[(][ \t]*vif_living[ \t]*[)])[\s\S]+$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Put <code>living_sqft</code> on the left side of <code>~</code> and the other two predictors (<code>total_sqft + attic_r</code>) on the right side, leaving <code>bill</code> out.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> For <code>vif_living</code>, plug <code>r2_living</code> into <code>1 / (1 - r2_living)</code>.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute VIF and sqrt(VIF) for living_sqft using only base R
+set.seed(43)
+total_sqft &lt;- round(rnorm(45, mean = 2000, sd = 420), -1)
+unheated &lt;- round(rnorm(45, mean = 240, sd = 75), -1)
+living_sqft &lt;- total_sqft - unheated
+attic_r &lt;- round(rnorm(45, mean = 32, sd = 7))
+bill &lt;- round(110 + 0.12 * living_sqft + 0.02 * unheated - 2.8 * attic_r + rnorm(45, 0, 20), 0)
+homes &lt;- data.frame(total_sqft, living_sqft, attic_r, bill)
+
+aux_living &lt;- lm(____, data = homes)
+r2_living &lt;- summary(aux_living)$r.squared
+vif_living &lt;- ____
+round(c(vif = vif_living, se_mult = sqrt(vif_living)), 2)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Clean base-R calculation! You get VIF = 44.35 and sqrt(VIF) = 6.66, matching the wide SE on living_sqft. It sits 0.05 above total_sqft (44.30) because their auxiliary R-squared values differ slightly past the fourth decimal place (0.97745 vs 0.97743).</span><span class="lesson-tryit-fb lesson-tryit-no">Check both blanks: put living_sqft on the left side of ~ with the other two predictors (not bill) on the right, then plug r2_living into the VIF formula from the previous section.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute VIF and sqrt(VIF) for living_sqft using only base R
+set.seed(43)
+total_sqft &lt;- round(rnorm(45, mean = 2000, sd = 420), -1)
+unheated &lt;- round(rnorm(45, mean = 240, sd = 75), -1)
+living_sqft &lt;- total_sqft - unheated
+attic_r &lt;- round(rnorm(45, mean = 32, sd = 7))
+bill &lt;- round(110 + 0.12 * living_sqft + 0.02 * unheated - 2.8 * attic_r + rnorm(45, 0, 20), 0)
+homes &lt;- data.frame(total_sqft, living_sqft, attic_r, bill)
+
+aux_living &lt;- lm(living_sqft ~ total_sqft + attic_r, data = homes)
+r2_living &lt;- summary(aux_living)$r.squared
+vif_living &lt;- 1 / (1 - r2_living)
+round(c(vif = vif_living, se_mult = sqrt(vif_living)), 2)</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="19" data-step-type="concept">
+<h2>Reading the VIF Scale Without Panicking</h2>
+
+<p>You just calculated <code>VIF = 44.35</code> (<code>6.66x</code> wider SE) for <code>living_sqft</code>. Now comes the judgment call: when does a high VIF call for action, and when can you leave it alone?</p>
+
+<p>Textbooks often quote <code>VIF = 5</code> or <code>VIF = 10</code> as warning flags. Treat them as calm warning lamps, never as cliff edges where a regression suddenly turns invalid.</p>
+
+<img src="www/lesson-diagrams/Diagnosing-Collinearity-Without-Panicking/vif-scale-and-actions.svg" alt="Top band mapping VIF values 1, 4, 5, 10, 25, and 44.3 onto a linear sqrt(VIF) axis, with attic_r at 1.0x and the two size variables at 6.7x; bottom band showing a three-path decision guide" class="lesson-diagram">
+
+<p>Why does context beat any fixed cutoff? A <code>VIF</code> of <code>10</code> widens standard errors by <code>3.2x</code>. On a small 25-home sample, that can wash out a real signal entirely. On a 20,000-home utility dataset, or on a control variable whose slope you never report, a <code>3.2x</code> wider SE may leave your actual decision completely untouched.</p>
+
+<p>Notice the top band of the diagram pins <code>attic_r</code> right at <code>1.0x</code> while both size columns sit far right at <code>6.7x</code>. Once you spot a high VIF, move straight to the bottom branch: <strong>are you interpreting that slope directly?</strong> If yes, decide whether it is a <strong>redundant pair</strong> or a <strong>squared/interaction term</strong> (coming up after Fix 1).</p>
+</section>
+
+<section class="lesson-step" data-step="20" data-step-type="quiz" data-gate="1">
+<h2>Match Each VIF to Its Standard Error Multiplier</h2>
+
+<p>Pair each VIF value on the left with how much wider it makes the predictor's standard error (<code>sqrt(VIF)</code>).</p>
+<section class="exercise" data-exercise-id="Diagnosing-Collinearity-Without-Panicking-step20" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each VIF to the matching standard error multiplier:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Ask which number times itself equals 1, 4, 9, and 25.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>VIF = 1</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>VIF = 4</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>VIF = 9</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>VIF = 25</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>1.0x (no overlap)</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>2.0x wider SE</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>3.0x wider SE</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>5.0x wider SE</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">All four matched! Taking the square root turns big-looking VIF numbers into readable standard error multipliers.</div><div class="lesson-qfb lesson-qfb-no">Take the square root of each VIF value to find the factor by which the standard error grows.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="21" data-step-type="concept">
+<h2>Fix 1A: Split Overlapping Space Into Separate Pieces</h2>
+
+<p>When two columns measure nearly the same physical quantity and you need to interpret their slopes, one clean repair is to <strong>re-express the pair as non-overlapping parts</strong>: <code>living_sqft</code> plus <code>unheated_sqft = total_sqft - living_sqft</code>.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare the square-footage-only fit against the fit that also includes bedrooms</span></span>
-<span class="cl">m_sqft <span class="o">&lt;-</span> <span class="nf">lm</span>(price <span class="o">~</span> sqft, data <span class="o">=</span> houses)</span>
-<span class="cl"><span class="nf">summary</span>(m_sqft)</span>
-<span class="cl"><span class="c1">#&gt; </span></span>
-<span class="cl"><span class="c1">#&gt; Call:</span></span>
-<span class="cl"><span class="c1">#&gt; lm(formula = price ~ sqft, data = houses)</span></span>
-<span class="cl"><span class="c1">#&gt; </span></span>
-<span class="cl"><span class="c1">#&gt; Residuals:</span></span>
-<span class="cl"><span class="c1">#&gt;     Min      1Q  Median      3Q     Max </span></span>
-<span class="cl"><span class="c1">#&gt; -65.373  -5.525   3.457   8.902  31.078 </span></span>
-<span class="cl"><span class="c1">#&gt; </span></span>
-<span class="cl"><span class="c1">#&gt; Coefficients:</span></span>
-<span class="cl"><span class="c1">#&gt;             Estimate Std. Error t value Pr(&gt;|t|)    </span></span>
-<span class="cl"><span class="c1">#&gt; (Intercept) 84.44809   14.90455   5.666 1.07e-05 ***</span></span>
-<span class="cl"><span class="c1">#&gt; sqft         0.09716    0.00769  12.635 1.47e-11 ***</span></span>
-<span class="cl"><span class="c1">#&gt; ---</span></span>
-<span class="cl"><span class="c1">#&gt; Signif. codes:  0 &#39;***&#39; 0.001 &#39;**&#39; 0.01 &#39;*&#39; 0.05 &#39;.&#39; 0.1 &#39; &#39; 1</span></span>
-<span class="cl"><span class="c1">#&gt; </span></span>
-<span class="cl"><span class="c1">#&gt; Residual standard error: 20.99 on 22 degrees of freedom</span></span>
-<span class="cl"><span class="c1">#&gt; Multiple R-squared:  0.8789,	Adjusted R-squared:  0.8734 </span></span>
-<span class="cl"><span class="c1">#&gt; F-statistic: 159.6 on 1 and 22 DF,  p-value: 1.469e-11</span></span>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Split total_sqft into non-overlapping living and unheated area</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">43</span>)</span>
+<span class="cl">total_sqft <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">2000</span>, sd <span class="o">=</span> <span class="m">420</span>), <span class="m">-1</span>)</span>
+<span class="cl">unheated <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">240</span>, sd <span class="o">=</span> <span class="m">75</span>), <span class="m">-1</span>)</span>
+<span class="cl">living_sqft <span class="o">&lt;-</span> total_sqft <span class="o">-</span> unheated</span>
+<span class="cl">attic_r <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">32</span>, sd <span class="o">=</span> <span class="m">7</span>))</span>
+<span class="cl">bill <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="m">110</span> <span class="o">+</span> <span class="m">0.12</span> <span class="o">*</span> living_sqft <span class="o">+</span> <span class="m">0.02</span> <span class="o">*</span> unheated <span class="o">-</span> <span class="m">2.8</span> <span class="o">*</span> attic_r <span class="o">+</span> <span class="nf">rnorm</span>(<span class="m">45</span>, <span class="m">0</span>, <span class="m">20</span>), <span class="m">0</span>)</span>
+<span class="cl">homes <span class="o">&lt;-</span> <span class="nf">data.frame</span>(total_sqft, living_sqft, attic_r, bill)</span>
+<span class="cl">homes<span class="o">$</span>unheated_sqft <span class="o">&lt;-</span> homes<span class="o">$</span>total_sqft <span class="o">-</span> homes<span class="o">$</span>living_sqft</span>
 <span class="cl"></span>
-<span class="cl"><span class="nf">summary</span>(m_full)</span>
-<span class="cl"><span class="c1">#&gt; </span></span>
-<span class="cl"><span class="c1">#&gt; Call:</span></span>
-<span class="cl"><span class="c1">#&gt; lm(formula = price ~ sqft + bedrooms, data = houses)</span></span>
-<span class="cl"><span class="c1">#&gt; </span></span>
-<span class="cl"><span class="c1">#&gt; Residuals:</span></span>
-<span class="cl"><span class="c1">#&gt;     Min      1Q  Median      3Q     Max </span></span>
-<span class="cl"><span class="c1">#&gt; -65.612  -4.291   3.967   8.641  31.162 </span></span>
-<span class="cl"><span class="c1">#&gt; </span></span>
-<span class="cl"><span class="c1">#&gt; Coefficients:</span></span>
-<span class="cl"><span class="c1">#&gt;             Estimate Std. Error t value Pr(&gt;|t|)    </span></span>
-<span class="cl"><span class="c1">#&gt; (Intercept) 82.45780   16.21078   5.087 4.89e-05 ***</span></span>
-<span class="cl"><span class="c1">#&gt; sqft         0.09040    0.02061   4.387 0.000258 ***</span></span>
-<span class="cl"><span class="c1">#&gt; bedrooms     3.06160    8.62700   0.355 0.726215    </span></span>
-<span class="cl"><span class="c1">#&gt; ---</span></span>
-<span class="cl"><span class="c1">#&gt; Signif. codes:  0 &#39;***&#39; 0.001 &#39;**&#39; 0.01 &#39;*&#39; 0.05 &#39;.&#39; 0.1 &#39; &#39; 1</span></span>
-<span class="cl"><span class="c1">#&gt; </span></span>
-<span class="cl"><span class="c1">#&gt; Residual standard error: 21.42 on 21 degrees of freedom</span></span>
-<span class="cl"><span class="c1">#&gt; Multiple R-squared:  0.8796,	Adjusted R-squared:  0.8681 </span></span>
-<span class="cl"><span class="c1">#&gt; F-statistic: 76.71 on 2 and 21 DF,  p-value: 2.222e-10</span></span></div>
+<span class="cl">m_parts <span class="o">&lt;-</span> <span class="nf">lm</span>(bill <span class="o">~</span> living_sqft <span class="o">+</span> unheated_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes)</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">summary</span>(m_parts)<span class="o">$</span>coefficients, <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt;               Estimate Std. Error t value Pr(&gt;|t|)</span></span>
+<span class="cl"><span class="c1">#&gt; (Intercept)   100.9796    25.9551  3.8906   0.0004</span></span>
+<span class="cl"><span class="c1">#&gt; living_sqft     0.1291     0.0076 16.8873   0.0000</span></span>
+<span class="cl"><span class="c1">#&gt; unheated_sqft   0.0454     0.0503  0.9021   0.3723</span></span>
+<span class="cl"><span class="c1">#&gt; attic_r        -3.1376     0.4519 -6.9431   0.0000</span></span>
+<span class="cl">vif_liv <span class="o">&lt;-</span> <span class="m">1</span> <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> <span class="nf">summary</span>(<span class="nf">lm</span>(living_sqft <span class="o">~</span> unheated_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes))<span class="o">$</span>r.squared)</span>
+<span class="cl">vif_unh <span class="o">&lt;-</span> <span class="m">1</span> <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> <span class="nf">summary</span>(<span class="nf">lm</span>(unheated_sqft <span class="o">~</span> living_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes))<span class="o">$</span>r.squared)</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(R2 <span class="o">=</span> <span class="nf">summary</span>(m_parts)<span class="o">$</span>r.squared, vif_liv <span class="o">=</span> vif_liv, vif_unh <span class="o">=</span> vif_unh), <span class="m">3</span>)</span>
+<span class="cl"><span class="c1">#&gt;      R2 vif_liv vif_unh </span></span>
+<span class="cl"><span class="c1">#&gt;   0.900   1.091   1.088</span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -989,21 +1410,38 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Look at the sqft row in both tables. The coefficient barely moves, from 0.097 to 0.090. But the standard error next to it nearly triples, from 0.0077 to 0.0206. That is collinearity's real cost: not a wrong number, a less certain one.</p>
+<p><code>VIF</code> for <code>living_sqft</code> drops from <code>44.35</code> to <code>1.091</code> (and <code>unheated_sqft</code> sits at <code>1.088</code>), revealing a crisp heated-area slope of <code>0.1291</code> per sq ft (SE <code>0.0076</code>, <code>p &lt; 0.0001</code>).</p>
 
-<p>The 95% confidence interval shows the same thing even more plainly.</p>
+<p>The predictions from <code>m_parts</code> match <code>m_both</code> identically (same <code>R2 = 0.900</code>), because <code>living_sqft</code> and <code>total_sqft - living_sqft</code> carry the exact same house information as <code>total_sqft</code> and <code>living_sqft</code>.</p>
+
+<p>Notice the honest detail on <code>unheated_sqft</code>: its slope (<code>0.0454</code>) and SE (<code>0.0503</code>) still match <code>total_sqft</code> in <code>m_both</code> (also <code>0.0454</code> and <code>0.0503</code>), because raising <code>total_sqft</code> while holding <code>living_sqft</code> fixed literally means adding unheated space.</p>
+
+<p>Why does that SE stay <code>0.0503</code> even after <code>VIF</code> drops to <code>1.088</code>? Simply because unheated space has a much smaller natural spread across our 45 homes (generating SD <code>75</code> sq ft versus <code>420</code> sq ft for <code>total_sqft</code>), reflecting narrow variation rather than overlap with <code>living_sqft</code>.</p>
+</section>
+
+<section class="lesson-step" data-step="22" data-step-type="concept">
+<h2>Fix 1B: Or Drop One Redundant Measure</h2>
+
+<p>If you only need one size measure in your model, you can instead drop the redundant column (<code>total_sqft</code>) and keep the cleaner one (<code>living_sqft</code>).</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare the 95% interval for square footage&#39;s coefficient before and after bedrooms enter the model</span></span>
-<span class="cl"><span class="nf">confint</span>(m_sqft)[<span class="s">&quot;sqft&quot;</span>, ]</span>
-<span class="cl"><span class="c1">#&gt;      2.5 %     97.5 % </span></span>
-<span class="cl"><span class="c1">#&gt; 0.08121322 0.11311009 </span></span>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Drop the redundant total_sqft column and keep living_sqft</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">43</span>)</span>
+<span class="cl">total_sqft <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">2000</span>, sd <span class="o">=</span> <span class="m">420</span>), <span class="m">-1</span>)</span>
+<span class="cl">unheated <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">240</span>, sd <span class="o">=</span> <span class="m">75</span>), <span class="m">-1</span>)</span>
+<span class="cl">living_sqft <span class="o">&lt;-</span> total_sqft <span class="o">-</span> unheated</span>
+<span class="cl">attic_r <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">32</span>, sd <span class="o">=</span> <span class="m">7</span>))</span>
+<span class="cl">bill <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="m">110</span> <span class="o">+</span> <span class="m">0.12</span> <span class="o">*</span> living_sqft <span class="o">+</span> <span class="m">0.02</span> <span class="o">*</span> unheated <span class="o">-</span> <span class="m">2.8</span> <span class="o">*</span> attic_r <span class="o">+</span> <span class="nf">rnorm</span>(<span class="m">45</span>, <span class="m">0</span>, <span class="m">20</span>), <span class="m">0</span>)</span>
+<span class="cl">homes <span class="o">&lt;-</span> <span class="nf">data.frame</span>(total_sqft, living_sqft, attic_r, bill)</span>
 <span class="cl"></span>
-<span class="cl"><span class="nf">confint</span>(m_full)[<span class="s">&quot;sqft&quot;</span>, ]</span>
-<span class="cl"><span class="c1">#&gt;      2.5 %     97.5 % </span></span>
-<span class="cl"><span class="c1">#&gt; 0.04754619 0.13325336 </span></span></div>
+<span class="cl">m_drop <span class="o">&lt;-</span> <span class="nf">lm</span>(bill <span class="o">~</span> living_sqft <span class="o">+</span> attic_r, data <span class="o">=</span> homes)</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(R2_drop <span class="o">=</span> <span class="nf">summary</span>(m_drop)<span class="o">$</span>r.squared,</span>
+<span class="cl">        living_est <span class="o">=</span> <span class="nf">summary</span>(m_drop)<span class="o">$</span>coefficients[<span class="s">&quot;living_sqft&quot;</span>, <span class="s">&quot;Estimate&quot;</span>],</span>
+<span class="cl">        living_se <span class="o">=</span> <span class="nf">summary</span>(m_drop)<span class="o">$</span>coefficients[<span class="s">&quot;living_sqft&quot;</span>, <span class="s">&quot;Std. Error&quot;</span>]), <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt;    R2_drop living_est  living_se </span></span>
+<span class="cl"><span class="c1">#&gt;     0.8981     0.1272     0.0073</span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -1013,46 +1451,62 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>The square-footage-only interval runs from 0.081 to 0.113, a width of 0.032. Once bedrooms enter the model, the interval runs from 0.048 to 0.133, a width of 0.086, about 2.7 times as wide. R-squared, though, went from 0.879 to 0.880, essentially unchanged. Next, check whether the fitted model's predicted prices moved.</p>
+<p>Dropping <code>total_sqft</code> gives nearly the same <code>R2</code> (<code>0.8981</code> vs <code>0.900</code>) and a tight <code>living_sqft</code> slope (<code>0.1272</code>, SE <code>0.0073</code>). Choose <code>m_drop</code> when you only want one straightforward size predictor and do not need to report unheated space separately; choose <code>m_parts</code> when you want to keep unheated space in the model without letting it overlap heated area.</p>
+</section>
+
+<section class="lesson-step" data-step="23" data-step-type="quiz" data-gate="1">
+<h2>Why Did Splitting Into Living and Unheated Drop VIF From 44.3 to 1.09?</h2>
+
+<p>Why did <code>VIF</code> for <code>living_sqft</code> plunge from <code>44.35</code> in <code>m_both</code> to <code>1.091</code> in <code>m_parts</code> while <code>R-squared</code> stayed at <code>0.900</code>?</p>
+<section class="exercise" data-exercise-id="Diagnosing-Collinearity-Without-Panicking-step23" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Look at the formula <code>unheated_sqft = total_sqft - living_sqft</code> and compare <code>R2</code> in <code>m_parts</code> (<code>0.900</code>) with <code>m_both</code> (<code>0.900</code>).</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Replacing <code>total_sqft</code> with <code>unheated_sqft</code> threw away the unheated space data, shrinking the model.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Replacing <code>total_sqft</code> with <code>unheated_sqft = total_sqft - living_sqft</code> removed the double-counted heated area without throwing away any house information.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Giving a column a new name always lowers VIF even if the numbers stay identical.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Exactly right. Subtracting living_sqft from total_sqft removes the shared heated overlap without throwing away any house information, so R-squared stays 0.900 while VIF drops sharply.</div><div class="lesson-qfb lesson-qfb-no">Compare R-squared in m_parts (0.900) and m_both (0.900): no information was lost, and renaming alone never changes VIF. Ask what subtracting living_sqft from total_sqft removes.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="24" data-step-type="concept">
+<h2>Why Squaring Far From Zero Creates Structural Collinearity</h2>
+
+<p>Sometimes high VIF does not come from two duplicate columns at all. It comes from adding a <strong>squared term</strong> or an <strong>interaction term</strong> (multiplying two predictors, like <code>x1 * x2</code>, so one slope depends on the other) on a variable whose values sit far from zero.</p>
+
+<p>Look at three numbers far from zero: <code>1500, 2000, 2500</code>. Their squares are <code>2.25M, 4.00M, 6.25M</code>, which climb almost in a straight line (<code>r = 0.997</code>). Now subtract the mean (<code>2000</code>) first to get <code>-500, 0, +500</code>. Squaring gives <code>250k, 0, 250k</code>, a symmetric U-shape with zero straight-line correlation (<code>r = 0.000</code>).</p>
+
+<p>In our 45-home audit, <code>total_sqft</code> ranges from 1,200 to 2,870 sq ft (all positive, centered around 2,024.4), so <code>total_sqft</code> and <code>total_sqft^2</code> correlate at <code>r = 0.993</code>. That overlap created by squaring or multiplying a column is called <strong>structural collinearity</strong> (measured by its <strong>structural VIF</strong>).</p>
+
+<p>In R formulas, wrap powers in <code>I()</code>, like <code>I(total_sqft^2)</code>, so <code>lm()</code> computes the square as arithmetic rather than formula syntax.</p>
+</section>
+
+<section class="lesson-step" data-step="25" data-step-type="concept">
+<h2>Fix 2: Center Squared Terms (and Know What Centering Cannot Fix)</h2>
+
+<p>Let us test mean-centering (<code>total_sqft - mean(total_sqft)</code>) on our 45 homes and check that both the fit (<code>R2</code>) and every single fitted heating bill stay identical.</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Compare the two fits&#39; predicted prices for all 24 houses</span></span>
-<span class="cl">fitted_compare <span class="o">&lt;-</span> <span class="nf">data.frame</span>(</span>
-<span class="cl">  price <span class="o">=</span> houses<span class="o">$</span>price,</span>
-<span class="cl">  fitted_sqft_only <span class="o">=</span> <span class="nf">round</span>(<span class="nf">fitted</span>(m_sqft), <span class="m">2</span>),</span>
-<span class="cl">  fitted_full <span class="o">=</span> <span class="nf">round</span>(<span class="nf">fitted</span>(m_full), <span class="m">2</span>)</span>
-<span class="cl">)</span>
-<span class="cl">fitted_compare</span>
-<span class="cl"><span class="c1">#&gt;    price fitted_sqft_only fitted_full</span></span>
-<span class="cl"><span class="c1">#&gt; 1  319.0           319.29      322.39</span></span>
-<span class="cl"><span class="c1">#&gt; 2  241.8           234.66      234.46</span></span>
-<span class="cl"><span class="c1">#&gt; 3  278.9           275.18      275.22</span></span>
-<span class="cl"><span class="c1">#&gt; 4  265.0           287.03      286.25</span></span>
-<span class="cl"><span class="c1">#&gt; 5  308.1           277.02      276.94</span></span>
-<span class="cl"><span class="c1">#&gt; 6  259.1           254.68      253.08</span></span>
-<span class="cl"><span class="c1">#&gt; 7  326.8           325.41      325.02</span></span>
-<span class="cl"><span class="c1">#&gt; 8  260.4           255.16      256.60</span></span>
-<span class="cl"><span class="c1">#&gt; 9  368.1           347.56      348.69</span></span>
-<span class="cl"><span class="c1">#&gt; 10 248.6           256.62      254.89</span></span>
-<span class="cl"><span class="c1">#&gt; 11 251.0           316.37      316.61</span></span>
-<span class="cl"><span class="c1">#&gt; 12 360.7           359.32      356.57</span></span>
-<span class="cl"><span class="c1">#&gt; 13 178.8           198.61      197.86</span></span>
-<span class="cl"><span class="c1">#&gt; 14 242.5           247.19      246.12</span></span>
-<span class="cl"><span class="c1">#&gt; 15 256.7           253.51      252.00</span></span>
-<span class="cl"><span class="c1">#&gt; 16 313.1           287.13      286.34</span></span>
-<span class="cl"><span class="c1">#&gt; 17 231.1           246.90      248.91</span></span>
-<span class="cl"><span class="c1">#&gt; 18 166.2           152.46      151.86</span></span>
-<span class="cl"><span class="c1">#&gt; 19 154.1           152.66      155.10</span></span>
-<span class="cl"><span class="c1">#&gt; 20 340.3           317.05      317.24</span></span>
-<span class="cl"><span class="c1">#&gt; 21 257.5           245.93      244.95</span></span>
-<span class="cl"><span class="c1">#&gt; 22 187.7           181.42      181.86</span></span>
-<span class="cl"><span class="c1">#&gt; 23 219.5           251.86      250.46</span></span>
-<span class="cl"><span class="c1">#&gt; 24 320.5           312.49      316.06</span></span>
+    <div class="webr-editor" data-language="r"><span class="cl"><span class="c1"># Subtract the mean before squaring to remove structural collinearity</span></span>
+<span class="cl"><span class="nf">set.seed</span>(<span class="m">43</span>)</span>
+<span class="cl">total_sqft <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">2000</span>, sd <span class="o">=</span> <span class="m">420</span>), <span class="m">-1</span>)</span>
+<span class="cl">unheated <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">240</span>, sd <span class="o">=</span> <span class="m">75</span>), <span class="m">-1</span>)</span>
+<span class="cl">living_sqft <span class="o">&lt;-</span> total_sqft <span class="o">-</span> unheated</span>
+<span class="cl">attic_r <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="nf">rnorm</span>(<span class="m">45</span>, mean <span class="o">=</span> <span class="m">32</span>, sd <span class="o">=</span> <span class="m">7</span>))</span>
+<span class="cl">bill <span class="o">&lt;-</span> <span class="nf">round</span>(<span class="m">110</span> <span class="o">+</span> <span class="m">0.12</span> <span class="o">*</span> living_sqft <span class="o">+</span> <span class="m">0.02</span> <span class="o">*</span> unheated <span class="o">-</span> <span class="m">2.8</span> <span class="o">*</span> attic_r <span class="o">+</span> <span class="nf">rnorm</span>(<span class="m">45</span>, <span class="m">0</span>, <span class="m">20</span>), <span class="m">0</span>)</span>
+<span class="cl">homes <span class="o">&lt;-</span> <span class="nf">data.frame</span>(total_sqft, living_sqft, attic_r, bill)</span>
 <span class="cl"></span>
-<span class="cl"><span class="nf">max</span>(<span class="nf">abs</span>(fitted_compare<span class="o">$</span>fitted_full <span class="o">-</span> fitted_compare<span class="o">$</span>fitted_sqft_only))</span>
-<span class="cl"><span class="c1">#&gt; [1] 3.57</span></span></div>
+<span class="cl">m_qraw <span class="o">&lt;-</span> <span class="nf">lm</span>(bill <span class="o">~</span> total_sqft <span class="o">+</span> <span class="nf">I</span>(total_sqft<span class="o">^</span><span class="m">2</span>) <span class="o">+</span> attic_r, data <span class="o">=</span> homes)</span>
+<span class="cl">homes<span class="o">$</span>sqft_c <span class="o">&lt;-</span> homes<span class="o">$</span>total_sqft <span class="o">-</span> <span class="nf">mean</span>(homes<span class="o">$</span>total_sqft)</span>
+<span class="cl">m_qcen <span class="o">&lt;-</span> <span class="nf">lm</span>(bill <span class="o">~</span> sqft_c <span class="o">+</span> <span class="nf">I</span>(sqft_c<span class="o">^</span><span class="m">2</span>) <span class="o">+</span> attic_r, data <span class="o">=</span> homes)</span>
+<span class="cl"></span>
+<span class="cl">vif_raw <span class="o">&lt;-</span> <span class="m">1</span> <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> <span class="nf">summary</span>(<span class="nf">lm</span>(total_sqft <span class="o">~</span> <span class="nf">I</span>(total_sqft<span class="o">^</span><span class="m">2</span>) <span class="o">+</span> attic_r, data <span class="o">=</span> homes))<span class="o">$</span>r.squared)</span>
+<span class="cl">vif_cen <span class="o">&lt;-</span> <span class="m">1</span> <span class="o">/</span> (<span class="m">1</span> <span class="o">-</span> <span class="nf">summary</span>(<span class="nf">lm</span>(sqft_c <span class="o">~</span> <span class="nf">I</span>(sqft_c<span class="o">^</span><span class="m">2</span>) <span class="o">+</span> attic_r, data <span class="o">=</span> homes))<span class="o">$</span>r.squared)</span>
+<span class="cl"><span class="nf">round</span>(<span class="nf">c</span>(vif_raw <span class="o">=</span> vif_raw, vif_cen <span class="o">=</span> vif_cen,</span>
+<span class="cl">        R2_raw <span class="o">=</span> <span class="nf">summary</span>(m_qraw)<span class="o">$</span>r.squared, R2_cen <span class="o">=</span> <span class="nf">summary</span>(m_qcen)<span class="o">$</span>r.squared), <span class="m">4</span>)</span>
+<span class="cl"><span class="c1">#&gt; vif_raw vif_cen  R2_raw  R2_cen </span></span>
+<span class="cl"><span class="c1">#&gt; 77.8706  1.0516  0.8964  0.8964</span></span>
+<span class="cl"><span class="nf">signif</span>(<span class="nf">max</span>(<span class="nf">abs</span>(<span class="nf">fitted</span>(m_qraw) <span class="o">-</span> <span class="nf">fitted</span>(m_qcen))), <span class="m">3</span>)  <span class="c1"># fitted values, 3 sig. digits</span></span>
+<span class="cl"><span class="c1">#&gt; [1] 8.53e-14</span></span></div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -1062,99 +1516,119 @@
   <div class="webr-plot-output"></div>
 </div>
 
-<p>Across all 24 houses, the two fits never disagree by more than 3.57, or $3,570, on prices that run from about $154,000 to $368,000. Adding a correlated predictor left the coefficient almost where it was, tripled its standard error, widened its interval 2.7 times over, and barely touched the fit or a single predicted price. Collinearity attacks precision. It leaves everything else alone.</p>
+<p>Centering drops the quadratic VIF from <strong>77.9 down to 1.05</strong> while keeping R-squared (<code>0.8964</code>) and every fitted bill identical to more than 12 decimal places (largest gap: <code>8.53e-14</code>). The same centering habit fixes structural VIF in interaction terms like <code>sqft_c * attic_c</code>, where <code>attic_c</code> is mean-centered <code>attic_r</code>.</p>
+
+<p>Know the boundary too: centering does <strong>not</strong> fix two redundant measures like <code>total_sqft</code> and <code>living_sqft</code>. Subtracting the mean from each column leaves their correlation (<code>0.989</code>) and their VIF (<code>44.3</code>) completely unchanged.</p>
 </section>
 
-<section class="lesson-step" data-step="7" data-step-type="concept">
-<h2>Does a weak p-value mean a weak effect?</h2>
+<section class="lesson-step" data-step="26" data-step-type="tryit" data-gate="1">
+<h2>Try It: Center Floor Area and Check the New VIF</h2>
 
-<p>Look at the bedrooms row in the full model's summary: a coefficient of 3.06, a standard error of 8.63, and a p-value of 0.73. Going by that p-value, the coefficient looks unconvincing. You could easily conclude from those numbers that bedroom count does not belong in the model.</p>
+<p>Complete the two <code>____</code> blanks below to mean-center <code>total_sqft</code> into <code>homes$sqft_c</code>, fit the auxiliary regression of <code>sqft_c</code> on <code>I(sqft_c^2) + attic_r</code>, and print the centered VIF.</p>
+<section class="exercise" data-exercise-id="Diagnosing-Collinearity-Without-Panicking-step26" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n|;)[ \t]*homes[ \t]*[$][ \t]*sqft_c[ \t]*(?:&lt;&lt;?-|=)(?!=)(?![ \t]*(?:(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*-[ \t]*mean[ \t]*[(][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft(?:[ \t]*,[ \t]*na[.]rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)]|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*-[ \t]*mean[ \t]*[(][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft(?:[ \t]*,[ \t]*na[.]rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*[)]|with[ \t]*[(][ \t]*homes[ \t]*,[ \t]*(?:total_sqft[ \t]*-[ \t]*mean[ \t]*[(][ \t]*total_sqft(?:[ \t]*,[ \t]*na[.]rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)]|[(][ \t]*total_sqft[ \t]*-[ \t]*mean[ \t]*[(][ \t]*total_sqft(?:[ \t]*,[ \t]*na[.]rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*[)])[ \t]*[)]|scale[ \t]*[(][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*,[ \t]*(?:(?:center[ \t]*=[ \t]*(?:TRUE|T)[ \t]*,[ \t]*)?scale[ \t]*=[ \t]*(?:FALSE|F)|scale[ \t]*=[ \t]*(?:FALSE|F)[ \t]*,[ \t]*center[ \t]*=[ \t]*(?:TRUE|T))[ \t]*[)](?:[ \t]*\x5b[ \t]*,[ \t]*1[ \t]*\x5d)?|(?:as[.]numeric|c)[ \t]*[(][ \t]*scale[ \t]*[(][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*,[ \t]*(?:(?:center[ \t]*=[ \t]*(?:TRUE|T)[ \t]*,[ \t]*)?scale[ \t]*=[ \t]*(?:FALSE|F)|scale[ \t]*=[ \t]*(?:FALSE|F)[ \t]*,[ \t]*center[ \t]*=[ \t]*(?:TRUE|T))[ \t]*[)][ \t]*[)])[ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$)))(?![\s\S]*(?:^|\n|;)[ \t]*aux_c[ \t]*(?:&lt;&lt;?-|=)(?!=)(?![ \t]*lm[ \t]*[(][ \t]*(?:data[ \t]*=[ \t]*homes[ \t]*,[ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*~[ \t]*(?:I[ \t]*[(][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)])[ \t]*(?:(?:\^|[*][*])[ \t]*2|[*][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)]))[ \t]*[)][ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?attic_r|(?:homes[ \t]*[$][ \t]*)?attic_r[ \t]*[+][ \t]*I[ \t]*[(][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)])[ \t]*(?:(?:\^|[*][*])[ \t]*2|[*][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)]))[ \t]*[)])|(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*~[ \t]*(?:I[ \t]*[(][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)])[ \t]*(?:(?:\^|[*][*])[ \t]*2|[*][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)]))[ \t]*[)][ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?attic_r|(?:homes[ \t]*[$][ \t]*)?attic_r[ \t]*[+][ \t]*I[ \t]*[(][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)])[ \t]*(?:(?:\^|[*][*])[ \t]*2|[*][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)]))[ \t]*[)])[ \t]*,[ \t]*(?:data[ \t]*=[ \t]*)?homes|homes[ \t]*[$][ \t]*sqft_c[ \t]*~[ \t]*(?:I[ \t]*[(][ \t]*(?:homes[ \t]*[$][ \t]*sqft_c|[(][ \t]*homes[ \t]*[$][ \t]*sqft_c[ \t]*[)])[ \t]*(?:(?:\^|[*][*])[ \t]*2|[*][ \t]*(?:homes[ \t]*[$][ \t]*sqft_c|[(][ \t]*homes[ \t]*[$][ \t]*sqft_c[ \t]*[)]))[ \t]*[)][ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?attic_r|(?:homes[ \t]*[$][ \t]*)?attic_r[ \t]*[+][ \t]*I[ \t]*[(][ \t]*(?:homes[ \t]*[$][ \t]*sqft_c|[(][ \t]*homes[ \t]*[$][ \t]*sqft_c[ \t]*[)])[ \t]*(?:(?:\^|[*][*])[ \t]*2|[*][ \t]*(?:homes[ \t]*[$][ \t]*sqft_c|[(][ \t]*homes[ \t]*[$][ \t]*sqft_c[ \t]*[)]))[ \t]*[)]))[ \t]*[)][ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$)))(?![\s\S]*(?:^|\n|;)[ \t]*r2_c[ \t]*(?:&lt;&lt;?-|=)(?!=)(?![ \t]*(?:[(][ \t]*summary[ \t]*[(][ \t]*aux_c[ \t]*[)][ \t]*[$][ \t]*r[.]squared[ \t]*[)]|summary[ \t]*[(][ \t]*aux_c[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$)))(?![\s\S]*(?:^|\n|;)[ \t]*vif_c[ \t]*(?:&lt;&lt;?-|=)(?!=)(?![ \t]*(?:[(][ \t]*(?:1[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*(?:r2_c|summary[ \t]*[(][ \t]*aux_c[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*(?:r2_c|summary[ \t]*[(][ \t]*aux_c[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)][ \t]*(?:\^|[*][*])[ \t]*(?:-1|[(][ \t]*-1[ \t]*[)]))[ \t]*[)]|(?:1[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*(?:r2_c|summary[ \t]*[(][ \t]*aux_c[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*(?:r2_c|summary[ \t]*[(][ \t]*aux_c[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)][ \t]*(?:\^|[*][*])[ \t]*(?:-1|[(][ \t]*-1[ \t]*[)])))[ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$)))(?:(?![\s\S]*(?:^|\n)[ \t]*vif_c[ \t]*(?:&lt;-|=)[ \t]*(?:[(][ \t]*(?:1[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*(?:r2_c)[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*(?:r2_c)[ \t]*[)][ \t]*(?:\^|[*][*])[ \t]*(?:-1|[(][ \t]*-1[ \t]*[)]))[ \t]*[)]|(?:1[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*(?:r2_c)[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*(?:r2_c)[ \t]*[)][ \t]*(?:\^|[*][*])[ \t]*(?:-1|[(][ \t]*-1[ \t]*[)])))[ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$))|(?=[\s\S]*(?:^|\n)[ \t]*r2_c[ \t]*(?:&lt;-|=)[ \t]*(?:[(][ \t]*summary[ \t]*[(][ \t]*aux_c[ \t]*[)][ \t]*[$][ \t]*r[.]squared[ \t]*[)]|summary[ \t]*[(][ \t]*aux_c[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$)))(?=[\s\S]*(?:^|\n)[ \t]*homes[ \t]*[$][ \t]*sqft_c[ \t]*(?:&lt;-|=)[ \t]*(?:(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*-[ \t]*mean[ \t]*[(][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft(?:[ \t]*,[ \t]*na[.]rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)]|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*-[ \t]*mean[ \t]*[(][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft(?:[ \t]*,[ \t]*na[.]rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*[)]|with[ \t]*[(][ \t]*homes[ \t]*,[ \t]*(?:total_sqft[ \t]*-[ \t]*mean[ \t]*[(][ \t]*total_sqft(?:[ \t]*,[ \t]*na[.]rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)]|[(][ \t]*total_sqft[ \t]*-[ \t]*mean[ \t]*[(][ \t]*total_sqft(?:[ \t]*,[ \t]*na[.]rm[ \t]*=[ \t]*(?:TRUE|T))?[ \t]*[)][ \t]*[)])[ \t]*[)]|scale[ \t]*[(][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*,[ \t]*(?:(?:center[ \t]*=[ \t]*(?:TRUE|T)[ \t]*,[ \t]*)?scale[ \t]*=[ \t]*(?:FALSE|F)|scale[ \t]*=[ \t]*(?:FALSE|F)[ \t]*,[ \t]*center[ \t]*=[ \t]*(?:TRUE|T))[ \t]*[)](?:[ \t]*\x5b[ \t]*,[ \t]*1[ \t]*\x5d)?|(?:as[.]numeric|c)[ \t]*[(][ \t]*scale[ \t]*[(][ \t]*(?:homes[ \t]*[$][ \t]*)?total_sqft[ \t]*,[ \t]*(?:(?:center[ \t]*=[ \t]*(?:TRUE|T)[ \t]*,[ \t]*)?scale[ \t]*=[ \t]*(?:FALSE|F)|scale[ \t]*=[ \t]*(?:FALSE|F)[ \t]*,[ \t]*center[ \t]*=[ \t]*(?:TRUE|T))[ \t]*[)][ \t]*[)])[ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$))(?=[\s\S]*(?:^|\n)[ \t]*aux_c[ \t]*(?:&lt;-|=)[ \t]*lm[ \t]*[(][ \t]*(?:data[ \t]*=[ \t]*homes[ \t]*,[ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*~[ \t]*(?:I[ \t]*[(][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)])[ \t]*(?:(?:\^|[*][*])[ \t]*2|[*][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)]))[ \t]*[)][ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?attic_r|(?:homes[ \t]*[$][ \t]*)?attic_r[ \t]*[+][ \t]*I[ \t]*[(][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)])[ \t]*(?:(?:\^|[*][*])[ \t]*2|[*][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)]))[ \t]*[)])|(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*~[ \t]*(?:I[ \t]*[(][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)])[ \t]*(?:(?:\^|[*][*])[ \t]*2|[*][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)]))[ \t]*[)][ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?attic_r|(?:homes[ \t]*[$][ \t]*)?attic_r[ \t]*[+][ \t]*I[ \t]*[(][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)])[ \t]*(?:(?:\^|[*][*])[ \t]*2|[*][ \t]*(?:(?:homes[ \t]*[$][ \t]*)?sqft_c|[(][ \t]*(?:homes[ \t]*[$][ \t]*)?sqft_c[ \t]*[)]))[ \t]*[)])[ \t]*,[ \t]*(?:data[ \t]*=[ \t]*)?homes|homes[ \t]*[$][ \t]*sqft_c[ \t]*~[ \t]*(?:I[ \t]*[(][ \t]*(?:homes[ \t]*[$][ \t]*sqft_c|[(][ \t]*homes[ \t]*[$][ \t]*sqft_c[ \t]*[)])[ \t]*(?:(?:\^|[*][*])[ \t]*2|[*][ \t]*(?:homes[ \t]*[$][ \t]*sqft_c|[(][ \t]*homes[ \t]*[$][ \t]*sqft_c[ \t]*[)]))[ \t]*[)][ \t]*[+][ \t]*(?:homes[ \t]*[$][ \t]*)?attic_r|(?:homes[ \t]*[$][ \t]*)?attic_r[ \t]*[+][ \t]*I[ \t]*[(][ \t]*(?:homes[ \t]*[$][ \t]*sqft_c|[(][ \t]*homes[ \t]*[$][ \t]*sqft_c[ \t]*[)])[ \t]*(?:(?:\^|[*][*])[ \t]*2|[*][ \t]*(?:homes[ \t]*[$][ \t]*sqft_c|[(][ \t]*homes[ \t]*[$][ \t]*sqft_c[ \t]*[)]))[ \t]*[)]))[ \t]*[)][ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$))(?=[\s\S]*(?:^|\n)[ \t]*vif_c[ \t]*(?:&lt;-|=)[ \t]*(?:[(][ \t]*(?:1[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*(?:r2_c|summary[ \t]*[(][ \t]*aux_c[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*(?:r2_c|summary[ \t]*[(][ \t]*aux_c[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)][ \t]*(?:\^|[*][*])[ \t]*(?:-1|[(][ \t]*-1[ \t]*[)]))[ \t]*[)]|(?:1[ \t]*/[ \t]*[(][ \t]*1[ \t]*-[ \t]*(?:r2_c|summary[ \t]*[(][ \t]*aux_c[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)]|[(][ \t]*1[ \t]*-[ \t]*(?:r2_c|summary[ \t]*[(][ \t]*aux_c[ \t]*[)][ \t]*[$][ \t]*r[.]squared)[ \t]*[)][ \t]*(?:\^|[*][*])[ \t]*(?:-1|[(][ \t]*-1[ \t]*[)])))[ \t]*;?[ \t]*(?:#[^\r\n]*)?(?=\r?\n|$))[\s\S]+$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Centering means subtracting the average: <code>homes$total_sqft - mean(homes$total_sqft)</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Wrap the squared centered variable inside <code>I(sqft_c^2)</code> inside <code>lm(sqft_c ~ I(sqft_c^2) + attic_r, data = homes)</code>.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Mean-center total_sqft and verify that structural VIF drops near 1
+set.seed(43)
+total_sqft &lt;- round(rnorm(45, mean = 2000, sd = 420), -1)
+unheated &lt;- round(rnorm(45, mean = 240, sd = 75), -1)
+living_sqft &lt;- total_sqft - unheated
+attic_r &lt;- round(rnorm(45, mean = 32, sd = 7))
+homes &lt;- data.frame(total_sqft, living_sqft, attic_r)
 
-<p>That conclusion would be wrong, and the widened interval you just measured shows why. Bedroom count has not stopped mattering. The coefficient is weak because, with square footage already in the model, bedroom count has very little independent information left to pin that coefficient down precisely. The standard error of 8.63 is honest. It is reporting real uncertainty, not a defect in the model.</p>
+homes$sqft_c &lt;- ____
+aux_c &lt;- lm(____, data = homes)
+vif_c &lt;- 1 / (1 - summary(aux_c)$r.squared)
+round(vif_c, 2)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Well done! Mean-centering drops the quadratic VIF from 77.9 right down to 1.05 without altering R-squared or predictions.</span><span class="lesson-tryit-fb lesson-tryit-no">Subtract mean(homes$total_sqft) from homes$total_sqft in the first blank, then regress sqft_c ~ I(sqft_c^2) + attic_r in the second blank.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Mean-center total_sqft and verify that structural VIF drops near 1
+set.seed(43)
+total_sqft &lt;- round(rnorm(45, mean = 2000, sd = 420), -1)
+unheated &lt;- round(rnorm(45, mean = 240, sd = 75), -1)
+living_sqft &lt;- total_sqft - unheated
+attic_r &lt;- round(rnorm(45, mean = 32, sd = 7))
+homes &lt;- data.frame(total_sqft, living_sqft, attic_r)
 
-<p>A wide, honest interval is a result you report, not a problem you go fix. Square footage's wider interval already told you that its coefficient was uncertain for the same reason. The p-value for bedrooms shows that same uncertainty, carried to its extreme.</p>
-</section>
-
-<section class="lesson-step" data-step="8" data-step-type="concept">
-<h2>When a high VIF needs action, and when it does not</h2>
-
-<p>So what should you do when you see a VIF like 6.89? That depends on what you need from the model.</p>
-<div class="lesson-widget" data-widget-type="process-flow" data-widget-config='{"steps":[{"title":"You need the prediction","sub":"VIF does not matter here. Use the fitted model and its predicted prices as they are."},{"title":"You need this coefficient, precisely","sub":"Collect more data, widen the spread of the predictors, or combine the two redundant ones into a single measure."},{"title":"Tempted to drop one predictor instead","sub":"Dropping a predictor changes which question the remaining coefficient answers. It does not fix anything broken."}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>If all you need is a predicted price for a new house, VIF is close to irrelevant. You just saw that the fit and the predictions barely changed between the two models. A high VIF does not break prediction.</p>
-
-<p>If someone wants to know exactly how much an extra square foot adds to price, you need the coefficient itself, precisely. The imprecision is then the real problem, and it needs a real fix: collect more houses, find houses with a wider spread of square footage relative to bedroom count, or combine the two redundant predictors into one measure, such as square feet per bedroom.</p>
-
-<p>Do not drop one of the two correlated predictors by reflex to make VIF go away. People quote numbers like 5 or 10 as VIF cutoffs, but those cutoffs are rules of thumb, not laws of statistics. Dropping a predictor to satisfy a cutoff does not fix a broken model, because nothing was broken. You only change the question the remaining coefficient answers. Square footage's coefficient answers one question in a model that also controls for bedrooms and a different question in a model that does not, and neither answer is wrong.</p>
-</section>
-
-<section class="lesson-step" data-step="9" data-step-type="quiz" data-gate="1">
-<h2>Quick check: reading the before and after fit</h2>
-
-<p>Once bedrooms entered the model, square footage's coefficient moved from 0.097 to 0.090, and its 95% interval widened from (0.081, 0.113) to (0.048, 0.133). R-squared barely moved, 0.879 to 0.880, and the 24 predicted prices stayed almost identical. Which statement reads that pattern correctly?</p>
-<section class="exercise" data-exercise-id="Diagnosing-Collinearity-Without-Panicking-step9" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="3"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The square-footage coefficient is now unreliable, since the two models gave two different values for it.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Bedrooms is not worth including, since R-squared barely moved when it was added.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Collinearity has made the square-footage coefficient's estimate less precise, not wrong. The wider interval, the near-unchanged fit, and the near-identical predictions are exactly what collinearity does.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">The widened interval means its 95% coverage has dropped below 95%.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Exactly. Collinearity costs you precision on the coefficient, nothing else. The fit, the predictions, and the interval coverage all held steady.</div><div class="lesson-qfb lesson-qfb-no">A wider interval is not a broken one: it honestly reports less precision, not a drop in coverage. Coverage held near 95% at every correlation setting on the multicollinearity dial. The coefficient did not become unreliable, and bedrooms did not become useless just because R-squared held still.</div></div>
+homes$sqft_c &lt;- homes$total_sqft - mean(homes$total_sqft)
+aux_c &lt;- lm(sqft_c ~ I(sqft_c^2) + attic_r, data = homes)
+vif_c &lt;- 1 / (1 - summary(aux_c)$r.squared)
+round(vif_c, 2)</code></pre></details></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="10" data-step-type="tryit" data-gate="1">
-<h2>Your turn: bedrooms without square footage</h2>
+<section class="lesson-step" data-step="27" data-step-type="concept">
+<h2>Two Cases Where High VIF Needs Zero Action</h2>
 
-<p><code>houses</code> is still in your session, with 24 rows of square footage, bedroom count, and price. Fit price on bedroom count alone, the same way you fit price on square footage, then look at the R-squared and p-value.</p>
-<section class="exercise" data-exercise-id="Diagnosing-Collinearity-Without-Panicking-step10" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="lm\s*[(]\s*price\s*~\s*bedrooms\s*,\s*data\s*=\s*houses\s*[)]"><textarea class="lesson-tryit-input" spellcheck="false"># Fit price on bedrooms alone and look at its R-squared and p-value
-</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right. On its own, bedroom count explains 76.9% of how price varies across these 24 houses, with a p-value far below 0.0001. In the full model its coefficient only looked weak because square footage was already carrying most of that same information.</span><span class="lesson-tryit-fb lesson-tryit-no">Fit price on bedrooms alone: lm(price ~ bedrooms, data = houses). Then run summary() on the result.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Fit price on bedrooms alone and read its R-squared and p-value
-m_bed &lt;- lm(price ~ bedrooms, data = houses)
-summary(m_bed)
-#&gt; 
-#&gt; Call:
-#&gt; lm(formula = price ~ bedrooms, data = houses)
-#&gt; 
-#&gt; Residuals:
-#&gt;     Min      1Q  Median      3Q     Max 
-#&gt; -61.382 -17.432   5.785  20.629  48.318 
-#&gt; 
-#&gt; Coefficients:
-#&gt;             Estimate Std. Error t value Pr(&gt;|t|)    
-#&gt; (Intercept)   84.047     21.920   3.834 0.000903 ***
-#&gt; bedrooms      38.056      4.444   8.564 1.87e-08 ***
-#&gt; ---
-#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#&gt; 
-#&gt; Residual standard error: 28.97 on 22 degrees of freedom
-#&gt; Multiple R-squared:  0.7693,	Adjusted R-squared:  0.7588 
-#&gt; F-statistic: 73.34 on 1 and 22 DF,  p-value: 1.87e-08</code></pre></details></div>
-</section>
-<p>Bedroom count alone explains 76.9% of price's variation (R-squared 0.769), with a p-value of 1.87e-08, nowhere close to zero. That is a real, strong relationship. Bedroom count only looked unconvincing in the full model, with its p-value of 0.73, because square footage was already explaining almost the same thing. Weak inside a collinear model and weak on its own are two different findings.</p>
+<p>Before you touch any predictor, remember our utility rebate decision. If the rebate manager only wants to know how much extra attic insulation lowers monthly bills, <code>total_sqft</code> and <code>living_sqft</code> are simply <strong>control variables</strong> adjusting for house size.</p>
+
+<p>Their <code>VIF = 44.3</code> never touched <code>attic_r</code>: its VIF stayed at <code>1.01</code>, its slope stayed at <code>-$3.14</code> (vs <code>-$3.18</code>), and its standard error stayed at <code>$0.45</code> (vs <code>$0.46</code>).</p>
+
+<p>Here is the complete decision table for the four main high-VIF situations you will encounter in practice:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Situation</th>
+<th>Example from our home audit</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Redundant measures you need to interpret</td>
+<td><code>total_sqft</code> and <code>living_sqft</code> (<code>VIF = 44.3</code>)</td>
+<td>Drop one column, or re-express into <code>living_sqft</code> + <code>unheated_sqft</code> (<code>VIF = 1.09</code>).</td>
+</tr>
+<tr>
+<td>Squared or interaction term with high structural VIF</td>
+<td><code>total_sqft</code> and <code>I(total_sqft^2)</code> (<code>VIF = 77.9</code>)</td>
+<td>Mean-center before squaring or multiplying (<code>sqft_c</code>, <code>VIF = 1.05</code>).</td>
+</tr>
+<tr>
+<td>Pure prediction on typical new homes</td>
+<td>Predicting bill for a 2,400 total / 2,160 living home</td>
+<td>Leave it alone (<code>$1.11</code> difference); just avoid unusual out-of-range pairs.</td>
+</tr>
+<tr>
+<td>Correlated control variables you do not interpret</td>
+<td>Estimating <code>attic_r</code> rebate while controlling for both sizes</td>
+<td>Leave it alone (<code>attic_r</code> <code>VIF = 1.01</code>, slope and SE barely move).</td>
+</tr>
+</tbody>
+</table>
+
+<p>Notice how calm this makes collinearity diagnostics: high VIF is only a problem when it blurs a specific slope you actually care about reporting.</p>
 </section>
 
-<section class="lesson-step" data-step="11" data-step-type="concept">
+<section class="lesson-step" data-step="28" data-step-type="quiz" data-gate="1">
+<h2>Put the Diagnosis Workflow in Order</h2>
+
+<p>Arrange these four steps into the calm, logical order for handling suspected collinearity.</p>
+<section class="exercise" data-exercise-id="Diagnosing-Collinearity-Without-Panicking-step28" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Drag the steps into order from first observation to final decision:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Measure before reacting, and check your goal before dropping any predictor.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Notice wide slope standard errors, unstable signs, or nonsignificant slopes despite high R-squared.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Compute each predictor's VIF via auxiliary regression and convert it with sqrt(VIF).</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Ask whether the high-VIF column is a slope you interpret, a control, or only used for prediction.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Leave controls and prediction alone; otherwise center squared/interaction terms or drop/combine redundant measures.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right: spot the symptoms, measure VIF and sqrt(VIF), check whether you are interpreting that slope, and act only if needed.</div><div class="lesson-qfb lesson-qfb-no">Start with the warning signs in lm() output, then measure VIF in base R before deciding whether to change the model.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="29" data-step-type="concept">
 <h2>References</h2>
 
 <ul>
 
-<li>Belsley, D., Kuh, E. and Welsch, R., "Regression Diagnostics: Identifying Influential Data and Sources of Collinearity". The source for VIF and the auxiliary-regression definition used in this lesson.</li>
+<li>James, G., Witten, D., Hastie, T., & Tibshirani, R. (2021). <em>An Introduction to Statistical Learning with Applications in R</em> (2nd ed., Chapter 3: Collinearity). <a href="https://www.statlearning.com/">statlearning.com</a></li>
 
-<li><a href="https://doi.org/10.1007/s11135-006-9018-6">A Caution Regarding Rules of Thumb for Variance Inflation Factors</a> - O'Brien, R. M. (2007), Quality and Quantity 41(5), 673-690. Behind this lesson's point that no VIF cutoff is universal.</li>
+<li>Hanck, C., Arnold, M., Gerber, A., & Schmelzer, M. <em>Introduction to Econometrics with R</em> (Section 6.4: OLS Assumptions in Multiple Regression). <a href="https://www.econometrics-with-r.org/6.4-ols-assumptions-in-multiple-regression.html">econometrics-with-r.org</a></li>
 
-<li>Fox, J. and Weisberg, S., "An R Companion to Applied Regression". Documents car::vif(), checked against the hand-built VIF in this lesson.</li>
+<li>R Core Team. <em>Fitting Linear Models</em> (<code>lm</code> manual). <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html">stat.ethz.ch</a></li>
 
-<li><a href="https://rdrr.io/cran/car/man/vif.html">vif() documentation</a> - car package, J. Fox. Computes the variance inflation factors this lesson builds by hand first.</li>
-
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/confint.html">confint() documentation</a> - R Core Team. Computes the confidence interval you watched widen.</li>
+<li>R Core Team. <em>Summarizing Linear Model Fits</em> (<code>summary.lm</code> manual). <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/summary.lm.html">stat.ethz.ch</a></li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="12" data-step-type="complete">
-<h2>What to do once collinearity is diagnosed</h2>
+<section class="lesson-step" data-step="30" data-step-type="complete">
+<h2>Lesson Complete</h2>
 
-<p>Two correlated predictors inflate each other's VIF and widen each other's coefficient intervals. That is the entire mechanism. Through all of it, interval coverage held near 95%, the fit barely changed, and the predicted prices for all 24 houses stayed almost identical.</p>
-
-<p>So the right response depends on one question: do you need the coefficient itself, precisely, or do you only need the prediction? If you only need the prediction, a high VIF is close to irrelevant. If you need the coefficient, the honest fixes are more data, more spread in the predictors, or combining the redundant ones. Never drop a predictor by reflex to make a number look smaller. Dropping one does not repair anything. It just changes which question the remaining coefficient is answering.</p>
+<p>You saw why overlapping predictors widen individual slope standard errors and wobble signs without hurting overall R-squared, 95% confidence interval coverage, or in-distribution predictions. You can now compute <code>VIF = 1 / (1 - R^2_j)</code> in pure base R using an auxiliary regression, translate <code>sqrt(VIF)</code> into the standard error multiplier (relative to an uncorrelated predictor at the same residual spread), and decide calmly whether to drop or re-express redundant columns, mean-center a squared or interaction term, or leave high VIF alone for pure prediction and correlated controls.</p>
 </section>
 
 

@@ -1,7 +1,7 @@
 ---
 title: "Choosing Statistical Tests Lesson 4: Permutation and Randomization Tests"
-description: "An onboarding email test shows how a permutation test turns a count of relabelings into an exact p-value, and why shuffling the wrong unit still fails."
-keywords: "permutation test, randomization test, exact p-value, Monte Carlo p-value, sign test, exchangeability, cluster-robust permutation, combn, sample function in R, R"
+description: "Build exact, Monte Carlo, and paired sign-flip null distributions from scratch in base R without bell-curve assumptions."
+keywords: "permutation test, randomization test, exact p-value, Monte Carlo permutation, combn, replicate, sample, sign-flip test, exchangeability, R"
 mathjax: false
 webr: true
 curriculum_id: "4.40.4"
@@ -14,60 +14,68 @@ course_landing: "Choosing-Statistical-Tests-Course.html"
 course_next: "Reporting-Effect-Size-Not-Just-Significance.html"
 course_prev: "Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis.html"
 lesson_access: "pro"
-catalog_blurb: "Turn a gap between two groups into an exact p-value by counting, not assuming."
+catalog_blurb: "Build exact, shuffled, and paired null distributions in base R."
+target_minutes: "14"
 ---
 {% raw %}
 <!-- md2lesson:generated -->
 
+<div class="lm-meta" data-target-minutes="14" hidden></div>
+
 <section class="lesson-step" data-step="1" data-step-type="cover">
 <h2>Permutation and Randomization Tests</h2>
 
-<p>Today let's understand permutation and randomization tests, a way to get a p-value by actually counting instead of looking one up in a table.</p>
+<img src="www/lesson-scenes/Permutation-and-Randomization-Tests.svg" alt="Potted heirloom tomato plant beside two fertilizer label tags connected by curved swap arrows" class="lesson-scene-img">
 
-<p>Say an onboarding team is testing a new welcome email against the old one. They measure how many minutes each user is active on the product in their first week. A small pilot sends the new email to 3 users and the old email to another 3. The new email's 3 users log 40, 50 and 60 minutes. The old email's 3 users log 10, 20 and 30 minutes. The new email's average comes to 50 minutes, the old email's to 20 minutes, a gap of 30 minutes.</p>
+<p>You run trials at a botanical greenhouse, and switching your heirloom tomatoes from Compost Tea to a pricier Kelp Blend means committing a full season's supply budget. Before ordering barrels of Kelp Blend, you ran a quick 6-plot bench pilot: three plots randomly assigned to Kelp Blend and three to Compost Tea. Then you weighed the harvest from each plot in kilograms.</p>
 
-<p>That 30-minute gap could mean the new email genuinely works better. Or it could be nothing more than how these particular 6 users happened to land, 3 and 3, into the two groups. A permutation test settles that by counting how often a gap this big turns up when the only thing separating the two groups is a random split of the same 6 numbers.</p>
+<p>Every single Kelp plot outyielded every single Compost plot, averaging <strong>2.0 kg more per plot</strong> (15.2 kg versus 13.2 kg). You might expect a tiny, knockout p-value from a gap that clean. Yet when you run a permutation test on those 6 plots, the two-sided p-value refuses to drop below <strong>0.10</strong>.</p>
 
-<p>The chart below is the kind of picture that count builds toward.</p>
-<div class="lesson-widget" data-widget-type="null-distribution" data-widget-config='{"tails":2,"max":3,"start":1.5,"label":"gap, standardized"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Its x-axis is standardized, meaning it is measured in how many standard deviations a result sits from zero, so one curve can stand in for a gap of any size or unit. Drag the marker and watch the shaded tail shrink as it moves away from zero. That shaded share is exactly what a p-value measures: how much of the chance-alone curve lies as far out, or further, than the result being judged.</p>
+<p>How do you build a fair p-value directly from a study's own randomization, scale up when the number of possible shuffles explodes into the millions, and avoid breaking the test when plots are paired across different sunlight levels?</p>
 </section>
 
 <section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>The onboarding pilot, the null, and its 20 possible relabelings</h2>
+<h2>What the Null Hypothesis Claims</h2>
 
-<p>Before trusting that 30-minute gap, state precisely what it is being tested against. The claim being tested is called the <strong>null hypothesis</strong>, written H0: the new email made no real difference, so which 3 of the 6 users happened to get it is beside the point.</p>
+<p>Start with the 6-plot bench pilot. Each plot produced a harvest in kilograms of heirloom tomatoes:</p>
 
-<p>If H0 is true, the "new" and "old" labels are just stickers stuck on 6 fixed numbers, and any other way of handing 3 of those stickers to "new" was just as likely as the one that actually happened.</p>
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Fertilizer</th>
+<th>Plot yields (kg)</th>
+<th>Mean (kg)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kelp Blend</td>
+<td>14.5, 15.3, 15.8</td>
+<td>15.2</td>
+</tr>
+<tr>
+<td>Compost Tea</td>
+<td>12.7, 13.1, 13.8</td>
+<td>13.2</td>
+</tr>
+</tbody>
+</table>
 
-<p>Press Run to lay out the pilot and check the real gap in R.</p>
+<p>The observed gap between the two averages is <strong>+2.0 kg per plot</strong> (Kelp minus Compost).</p>
+
+<p>Now suppose the <strong>null hypothesis</strong> is true: fertilizer makes zero difference to any plot's tomato harvest. Under that claim, every plot would have grown the exact same weight of tomatoes either way, and the tags "Kelp" and "Compost" are just stickers that could have landed on any three plots by the luck of the draw.</p>
+
+<p>A <strong>permutation test</strong> (also called a <strong>randomization test</strong> when the labels came from random assignment in an experiment) measures how surprising +2.0 kg looks across all the ways those stickers could be reassigned. Here is the observed gap computed in R:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Lay out the pilot's six users and compute each email's average minutes active
-pilot &lt;- data.frame(
-  user    = 1:6,
-  minutes = c(40, 50, 60, 10, 20, 30),
-  email   = rep(c(&quot;new&quot;, &quot;old&quot;), each = 3)
-)
-pilot
-#&gt;   user minutes email
-#&gt; 1    1      40   new
-#&gt; 2    2      50   new
-#&gt; 3    3      60   new
-#&gt; 4    4      10   old
-#&gt; 5    5      20   old
-#&gt; 6    6      30   old
-
-means &lt;- tapply(pilot$minutes, pilot$email, mean)
-means
-#&gt; new old 
-#&gt;  50  20 
-
-gap &lt;- means[[&quot;new&quot;]] - means[[&quot;old&quot;]]
-gap
-#&gt; [1] 30</div>
+    <div class="webr-editor" data-language="r"># Compute the observed mean yield difference in the 6-plot bench pilot
+kelp &lt;- c(14.5, 15.3, 15.8)
+compost &lt;- c(12.7, 13.1, 13.8)
+obs_diff &lt;- mean(kelp) - mean(compost)
+obs_diff
+#&gt; [1] 2</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -77,141 +85,86 @@ gap
   <div class="webr-plot-output"></div>
 </div>
 
-<p><code>tapply()</code> splits <code>minutes</code> by <code>email</code> and applies <code>mean()</code> to each group, so <code>means</code> holds the new email's average and the old email's average from one call. <code>gap</code> is just their difference, the same 30 minutes as a moment ago.</p>
-
-<p>Now count every other way those 6 stickers could have landed. Choosing which 3 of the 6 users get the "new" sticker is a combinations problem, and <code>combn(6, 3)</code> lists every one of those choices as a column.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># List every way to choose 3 of the 6 users for the &quot;new&quot; label
-combos &lt;- combn(6, 3)
-dim(combos)
-#&gt; [1]  3 20
-
-combos[, 1:5]
-#&gt;      [,1] [,2] [,3] [,4] [,5]
-#&gt; [1,]    1    1    1    1    1
-#&gt; [2,]    2    2    2    2    3
-#&gt; [3,]    3    4    5    6    4</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>20 columns, each one a different set of 3 user numbers. The column <code>1 2 3</code> is the real split, users 1 to 3 getting "new". Every other column is a relabeling nobody actually ran, but one H0 says was exactly as likely as the real one.</p>
+<p>That 2 confirms the observed gap: Kelp Blend averaged 2.0 kg more heirloom tomatoes per plot than Compost Tea.</p>
 </section>
 
 <section class="lesson-step" data-step="3" data-step-type="concept">
-<h2>The exact p-value: one relabeling in twenty</h2>
+<h2>Reassigning the Labels on Paper</h2>
 
-<p>Put every one of those 20 relabelings through the same calculation: call 3 of the users "new," the other 3 "old," and take the gap in means.</p>
+<p>Under the null hypothesis, the 6 tomato weights stay fixed: <code>14.5, 15.3, 15.8, 12.7, 13.1, 13.8</code>. You simply deal 3 "Kelp" stickers to any 3 plots, give the remaining 3 plots "Compost" stickers, and recompute Kelp mean minus Compost mean.</p>
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Recompute the gap in means for every one of the 20 relabelings
-gaps &lt;- sapply(1:ncol(combos), function(i) {
-  new_idx &lt;- combos[, i]
-  mean(pilot$minutes[new_idx]) - mean(pilot$minutes[-new_idx])
-})
-round(gaps, 2)
-#&gt;  [1]  30.00  -3.33   3.33  10.00   3.33  10.00  16.67 -23.33 -16.67 -10.00
-#&gt; [11]  10.00  16.67  23.33 -16.67 -10.00  -3.33 -10.00  -3.33   3.33 -30.00</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+<p>Here are 4 of the possible ways to deal the stickers:</p>
 
-<p>The first of those 20 gaps, 30, is the real split. The other 19 are the gaps that would have shown up under every other way of handing out the two labels, and most of them sit much closer to zero.</p>
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Assignment</th>
+<th>Kelp plots (kg)</th>
+<th>Compost plots (kg)</th>
+<th>Diff (kg)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Observed split</td>
+<td>14.5, 15.3, 15.8</td>
+<td>12.7, 13.1, 13.8</td>
+<td>+2.00</td>
+</tr>
+<tr>
+<td>Swap 14.5 and 13.8</td>
+<td>13.8, 15.3, 15.8</td>
+<td>12.7, 13.1, 14.5</td>
+<td>+1.53</td>
+</tr>
+<tr>
+<td>Swap 15.3 and 13.1</td>
+<td>14.5, 13.1, 15.8</td>
+<td>12.7, 15.3, 13.8</td>
+<td>+0.53</td>
+</tr>
+<tr>
+<td>Full reverse</td>
+<td>12.7, 13.1, 13.8</td>
+<td>14.5, 15.3, 15.8</td>
+<td>-2.00</td>
+</tr>
+</tbody>
+</table>
 
-<p>A permutation p-value is just a count over this list: how many of the 20 relabelings reach a gap as big as, or bigger than, the one that actually happened.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Count how many of the 20 relabelings reach a gap of 30 or more
-sum(gaps &gt;= 30)
-#&gt; [1] 1
-
-sum(gaps &gt;= 30) / 20
-#&gt; [1] 0.05</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Exactly 1 of the 20, the real split itself, reaches 30 or more. So the one-sided exact p-value is 1/20 = 0.05. That is not a lookup in any table. It is a literal count over a list sitting in full view above.</p>
-
-<p>The same logic runs in both directions. Counting relabelings that reach a gap of 30 or more in EITHER direction, favoring either email by that much, gives a two-sided answer instead.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Count relabelings that reach a gap of 30 or more in either direction
-sum(abs(gaps) &gt;= 30)
-#&gt; [1] 2
-
-sum(abs(gaps) &gt;= 30) / 20
-#&gt; [1] 0.1</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>2 of the 20 reach 30 or more in absolute value: the real split, and its mirror image where users 4, 5 and 6 get "new" instead. So the two-sided exact p-value is 2/20 = 0.10, exactly double the one-sided answer. That doubling is not a coincidence. Every relabeling has a matching mirror relabeling sitting the same distance from zero on the other side.</p>
-
-<div class="callout callout-insight"><div class="callout-label">Key Insight</div><div class="callout-body">A permutation p-value is a count divided by a total, nothing else. No normal curve, no table, no formula standing in for something that could just be enumerated directly.</div></div>
+<p>Notice that swapping every label flips the sign of the difference from +2.00 to -2.00. In total, R's built-in combination counter gives <code>choose(6, 3) = 20</code> equally likely ways to pick 3 plots out of 6 (order does not matter), and no bell-curve assumption is needed anywhere.</p>
 </section>
 
 <section class="lesson-step" data-step="4" data-step-type="quiz" data-gate="1">
-<h2>Quick check: updating the one-sided count</h2>
+<h2>Quick Check: Reversing the Labels</h2>
 
-<p>Suppose this pilot had come out a little less lopsided: instead of just 1 of the 20 relabelings reaching a gap of 30 or more, 3 of them did. What would the one-sided exact p-value be?</p>
+<p>Suppose the random draw had handed the three lowest-yielding plots to Kelp Blend and the three highest-yielding plots to Compost Tea. What does this expression print?</p>
 <section class="exercise" data-exercise-id="Permutation-and-Randomization-Tests-step4" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">1/20 = 0.05</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">3/20 = 0.15</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">6/20 = 0.30</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">3/19</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. The p-value is always that count over the full 20, so updating the count to 3 updates the answer to 3/20 = 0.15.</div><div class="lesson-qfb lesson-qfb-no">A one-sided p-value counts relabelings on the side of zero the real result leans toward, divided by all 20 relabelings, the one that actually happened included. Doubling the count answers a two-sided question nobody asked here, and dropping the real split out of the denominator leaves only 19, when it belongs in the count the same as any other relabeling.</div></div>
+<div class="lesson-predict" data-correct="1" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The mean of c(12.7, 13.1, 13.8) is 13.2, and the mean of c(14.5, 15.3, 15.8) is 15.2.</div></div></div><pre class="lesson-predict-code"><code>mean(c(12.7, 13.1, 13.8)) - mean(c(14.5, 15.3, 15.8))</code></pre><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">-2</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">2</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">0</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">-1.53</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right! Reversing every sticker flips Kelp minus Compost from +2 to -2, keeping the exact same distance from zero.</div><div class="lesson-qfb lesson-qfb-no">Look at the order of subtraction: the smaller mean (13.2) comes first, and the larger mean (15.2) is subtracted from it.</div></div>
 </section>
 </section>
 
-<section class="lesson-step" data-step="5" data-step-type="widget">
-<h2>The sign test: eight matched pairs and a coin flip</h2>
+<section class="lesson-step" data-step="5" data-step-type="concept">
+<h2>Previewing Assignments with combn()</h2>
 
-<p>Run the same idea on a different design. Instead of 6 separate users split into two groups, take 8 pairs of similar users: in each pair, one user gets the new email, the other gets the old, and you just record which email that pair's user was more active under. 7 of the 8 pairs favor the new email.</p>
+<p>With only 6 plots, R can list every single one of the 20 assignments in a millisecond. <code>combn(6, 3)</code> returns a 3-by-20 matrix where each column holds the three plot positions assigned to Kelp Blend.</p>
 
-<p>Under H0, the new email makes no real difference, so within any one pair, which user happens to look more active is as good as a coin flip, right half the time either way, and independent from pair to pair. That makes the number of pairs favoring the new email, out of 8 coin flips, follow a distribution with a name: Binomial(8, 0.5). This particular test, counting wins on a matched pair instead of comparing raw numbers directly, is called the <strong>sign test</strong>.</p>
-
-<p>Because this reference distribution has a known closed form, there is no need to simulate anything to get the exact answer. One line of arithmetic gives it directly.</p>
+<p>Here are the first four columns:</p>
 
 <div class="webr-container">
   <div class="webr-code-block">
     <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Compute the exact chance that 7 or 8 of 8 fair coin flips favor the new email
-probs &lt;- dbinom(7:8, 8, 0.5)
-probs
-#&gt; [1] 0.03125000 0.00390625
-
-sum(probs)
-#&gt; [1] 0.03515625</div>
+    <div class="webr-editor" data-language="r"># Preview the first 4 of the 20 three-plot assignments
+idx &lt;- combn(6, 3)
+idx[, 1:4]
+#&gt;      [,1] [,2] [,3] [,4]
+#&gt; [1,]    1    1    1    1
+#&gt; [2,]    2    2    2    2
+#&gt; [3,]    3    4    5    6</div>
     <div class="webr-buttons">
       <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
       <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
@@ -221,263 +174,837 @@ sum(probs)
   <div class="webr-plot-output"></div>
 </div>
 
-<p><code>dbinom(7:8, 8, 0.5)</code> gives the chance of exactly 7, then exactly 8, heads out of 8 fair flips. Adding them gives the chance of 7 or 8, about 0.0352, or 9 times in 256. That is the sign test's one-sided p-value: if the new email truly made no difference, a result this lopsided would still turn up about 3.5% of the time by coin-flip luck alone.</p>
+<p>In <code>idx[, 1:4]</code>, the blank before the comma means all rows, so it pulls columns 1 to 4. Number the 6 plots in order: plots <code>1, 2, 3</code> are Kelp (<code>14.5, 15.3, 15.8</code> kg) and plots <code>4, 5, 6</code> are Compost (<code>12.7, 13.1, 13.8</code> kg).</p>
 
-<p>Press Run below and watch how often pure chance alone matches or beats 7 out of 8.</p>
-<div class="lesson-widget" data-widget-type="luck-simulator" data-widget-config='{"trials":8,"p":0.5,"observed":7,"unit":"of 8 pairs favoring the new email","seed":11}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Run it a few thousand times and the share reaching 7 or 8 should settle in close to that same 0.0352 computed above. That agreement is reassuring, not required. The exact answer was already sitting in a closed-form formula, so the simulator here is only double-checking a number that could already be computed directly.</p>
+<p>Column 1 assigns plots <code>1, 2, 3</code> to Kelp (the observed split). Column 2 assigns plots <code>1, 2, 4</code> to Kelp, and the remaining columns step through every other trio of plots.</p>
 </section>
 
 <section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>What exchangeability means, and why random assignment creates it</h2>
+<h2>Computing All 20 Differences in a Loop</h2>
 
-<p>Both pilots so far leaned on the same quiet assumption, worth naming properly. Two observations are <strong>exchangeable</strong> under H0 if swapping their labels does not change the joint distribution of the data. In other words, relabeling them is something that could just as well have happened.</p>
-
-<p>In the 6-user pilot, every user's "new" or "old" sticker was handed out at random. Nothing about a user's own tendency to be active decided which sticker they got. That is exactly what makes every user exchangeable with every other: any of the 20 ways to deal out the stickers was, under H0, just as likely as the one that actually happened, which is the only reason counting over those 20 relabelings gives a valid p-value.</p>
-
-<p>The 8-pair pilot earns the same property a different way. Within a pair, which user got the new email was also decided at random, so under H0 either user in the pair was just as likely to be the one logged as favoring the new email. That is why treating each pair's result as a fair coin flip was not an assumption pulled from nowhere. It followed directly from how the emails were assigned.</p>
-
-<div class="callout callout-tip"><div class="callout-label">Tip</div><div class="callout-body">Exchangeability is not a property of the data on its own. It is earned by how the data were collected, here by random assignment. Change how the groups were formed and exchangeability can disappear even though the numbers look exactly the same.</div></div>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="concept">
-<h2>Too many relabelings to count: sampling instead of enumerating</h2>
-
-<p>The real rollout does not stop at 6 users. It sends the new email to 15 users and the old one to another 15, 30 in total. The same counting idea still applies in principle: list every way to choose 15 of the 30 users for "new," and count how many relabelings reach a gap as big as the real one.</p>
-
-<p>In principle. In practice, that list is far too long to write out.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># How many ways are there to choose 15 of 30 users for the &quot;new&quot; label
-choose(30, 15)
-#&gt; [1] 155117520</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Over 155 million relabelings. Nothing is going to enumerate all of those just to answer one question. So instead of listing every relabeling, sample a large number of them at random and count among just those.</p>
-
-<p>Press Run to generate the rollout's 30 users and compare a sampled permutation test against a <code>t.test()</code> on the same data.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Simulate the rollout, then compare a Monte Carlo permutation p-value to a t-test
-set.seed(42)
-new_email &lt;- rnorm(15, mean = 52, sd = 18)
-old_email &lt;- rnorm(15, mean = 40, sd = 18)
-rollout &lt;- data.frame(minutes = c(new_email, old_email),
-                       email = rep(c(&quot;new&quot;, &quot;old&quot;), each = 15))
-
-observed_gap &lt;- mean(new_email) - mean(old_email)
-round(observed_gap, 2)
-#&gt; [1] 26.96
-
-set.seed(123)
-mc_gaps &lt;- replicate(2000, {
-  shuffled &lt;- sample(rollout$email)
-  mean(rollout$minutes[shuffled == &quot;new&quot;]) - mean(rollout$minutes[shuffled == &quot;old&quot;])
-})
-mc_p &lt;- sum(abs(mc_gaps) &gt;= abs(observed_gap)) / 2000
-mc_p
-#&gt; [1] 0.001
-
-t.test(minutes ~ email, data = rollout)
-#&gt; 
-#&gt; 	Welch Two Sample t-test
-#&gt; 
-#&gt; data:  minutes by email
-#&gt; t = 3.4112, df = 26.055, p-value = 0.00212
-#&gt; alternative hypothesis: true difference in means between group new and group old is not equal to 0
-#&gt; 95 percent confidence interval:
-#&gt;  10.71747 43.20913
-#&gt; sample estimates:
-#&gt; mean in group new mean in group old 
-#&gt;          60.71621          33.75291 </div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p><code>replicate(2000, ...)</code> repeats the same move 2,000 times: shuffle the 30 email labels with <code>sample()</code>, then recompute the gap. Each repeat is one relabeling the 30 users could have received under H0, just not all 155 million of them, only a random 2,000. The Monte Carlo p-value, <code>mc_p</code>, is the same kind of count as before: how many of those 2,000 sampled relabelings reach a gap as extreme as the real 26.96 minutes, divided by 2,000.</p>
-
-<p>Only 2 of the 2,000 did, for a Monte Carlo p-value of 0.001. Welch's t-test, run on the exact same 30 users, lands at p = 0.00212. Different method, same conclusion: both say this gap is very unlikely to be nothing more than noise.</p>
-</section>
-
-<section class="lesson-step" data-step="8" data-step-type="widget">
-<h2>The null distribution a t-test assumes, next to the one this test built</h2>
-
-<p>A t-test does not build its p-value by shuffling and counting. It assumes the gap in means, once standardized into a t-statistic, follows a known smooth curve, the t-distribution, fixed by a formula before a single relabeling is ever run. The histogram of 2,000 shuffled gaps from a moment ago is the opposite of that: nothing but the actual outcomes of actually reshuffling this data, 2,000 times over.</p>
-<div class="lesson-widget" data-widget-type="null-distribution" data-widget-config='{"tails":2,"max":3,"start":2.0,"label":"t statistic"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Drag the slider as far right as it goes, to 3 standard deviations from zero, and the shaded tail is already thin. The rollout's own t-statistic, 3.41, sits further out still, past the edge of this scale entirely, which says the same thing another way: a gap this large would be rare even by the t-test's own generous theoretical curve, let alone by the histogram of actual relabelings that produced an even smaller p-value.</p>
-</section>
-
-<section class="lesson-step" data-step="9" data-step-type="concept">
-<h2>Why a permutation test on clustered data is still the wrong answer</h2>
-
-<p>Picture the same 30-user rollout organized a different way: not just individuals, but 6 weekly cohorts of 5 users each, 3 cohorts getting the new email for the whole week, the other 3 keeping the old one.</p>
-
-<p>Each week carries its own circumstances beyond the email itself: which account manager was on call, how much organic traffic showed up, a product update that landed that week. Call this a <strong>cohort effect</strong>: a shift that moves every user in that week's cohort up or down together, with nothing to do with which email they got.</p>
-
-<p>That cohort effect is exactly what breaks shuffling the 30 individual labels. Swapping which individual users are called "new" or "old" treats a user in week 1 as exchangeable with a user in week 4. But if week 1 happened to have an unusually strong cohort effect, every one of its 5 users carries that boost regardless of email, so they are not actually exchangeable with users from a different week. The unit that was actually randomly assigned here is the cohort, not the individual, and the shuffle has to match the unit of assignment: swap which 3 of the 6 cohorts got "new," the same 20 relabelings already counted for the 6-user pilot, just applied to cohorts instead of individual users.</p>
-
-<p>Press Run to see the cost of shuffling the wrong unit, measured rather than argued. The code below builds 300 separate null worlds, each one with no true difference between the emails, a fixed assignment of 3 cohorts to "new," and a real random effect shared within each cohort. In each world, it runs both kinds of permutation test and checks whether that world's test wrongly rejects at the 5% level, something that should happen about 5% of the time if a test is well calibrated.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Simulate many null worlds with a per-cohort effect and compare how often each permutation test wrongly rejects
-set.seed(7)
-user_cohort &lt;- rep(1:6, each = 5)
-assigned_label &lt;- rep(c(&quot;new&quot;, &quot;old&quot;), each = 3)[user_cohort]
-cohort_combos &lt;- combn(6, 3)
-
-n_sims &lt;- 300
-reject_user &lt;- logical(n_sims)
-reject_cohort &lt;- logical(n_sims)
-
-for (i in 1:n_sims) {
-  cohort_effect &lt;- rnorm(6, mean = 0, sd = 12)
-  y &lt;- cohort_effect[user_cohort] + rnorm(30, mean = 0, sd = 6)
-  observed &lt;- mean(y[assigned_label == &quot;new&quot;]) - mean(y[assigned_label == &quot;old&quot;])
-
-  user_perm_gaps &lt;- replicate(200, {
-    shuffled_label &lt;- sample(assigned_label)
-    mean(y[shuffled_label == &quot;new&quot;]) - mean(y[shuffled_label == &quot;old&quot;])
-  })
-  p_user &lt;- mean(user_perm_gaps &gt;= observed)
-
-  cohort_perm_gaps &lt;- sapply(1:ncol(cohort_combos), function(k) {
-    new_cohorts &lt;- cohort_combos[, k]
-    is_new &lt;- user_cohort %in% new_cohorts
-    mean(y[is_new]) - mean(y[!is_new])
-  })
-  p_cohort &lt;- mean(cohort_perm_gaps &gt;= observed)
-
-  reject_user[i] &lt;- p_user &lt;= 0.05
-  reject_cohort[i] &lt;- p_cohort &lt;= 0.05
-}
-
-round(mean(reject_user), 3)
-#&gt; [1] 0.333
-
-round(mean(reject_cohort), 3)
-#&gt; [1] 0.06</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p><code>user_cohort</code> marks which of the 6 cohorts each of the 30 users belongs to, and <code>assigned_label</code> fixes cohorts 1 to 3 as "new" and 4 to 6 as "old," matching the real design. Inside the loop, <code>cohort_effect</code> is this world's random per-cohort shift, and <code>y</code> is each user's outcome: their cohort's shift, plus their own personal noise. No email effect is built in anywhere, only the cohort effect, so any rejection here is a false one.</p>
-
-<p><code>user_perm_gaps</code> shuffles the 30 individual labels 200 times and recomputes the gap each time, the same move made at a bigger scale earlier. <code>cohort_perm_gaps</code> instead enumerates all 20 ways to relabel the 6 cohorts, the same exact enumeration from the very first pilot, just one level up.</p>
-
-<p>Over 300 such null worlds, shuffling individual users wrongly rejects 33.3% of the time, more than six times the 5% it is supposed to allow. Shuffling cohorts wrongly rejects 6% of the time, close to the nominal rate it is actually built to control.</p>
-
-<div class="callout callout-warning"><div class="callout-label">Warning</div><div class="callout-body">A permutation test is only as valid as the unit it shuffles. Shuffle a smaller unit than the one that was actually randomized, and a shared effect within each real unit leaks through as if it were evidence of a treatment effect, inflating how often the test raises a false alarm.</div></div>
-</section>
-
-<section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
-<h2>Quick check: what breaks a permutation test</h2>
-
-<p>A grocery chain is testing a new price on a snack item. It picks 10 stores at random: 5 keep the old price, 5 switch to the new one. Every shopper who buys the snack at a store pays whatever price that store was assigned, and the chain compares how many units sold per store. Which shuffle gives this test a valid null?</p>
-<section class="exercise" data-exercise-id="Permutation-and-Randomization-Tests-step10" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Shuffle individual shoppers' purchases between the two price groups, for a finer-grained null.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Shuffle which 5 of the 10 stores got the new price.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Shuffle both the shoppers and the stores, to be safe.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Skip shuffling and compare the 10 stores' average sales with a t-test instead.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. Random assignment happened at the store level, so the store is the exchangeable unit here, the same way the cohort was a moment ago. Shuffle which 5 of the 10 stores got the new price.</div><div class="lesson-qfb lesson-qfb-no">Shoppers inside the same store share whatever that store's traffic, layout and staff did to sales that week, so they are not exchangeable with shoppers from a different store. A permutation test still needs a shuffle to build its null, and the unit to shuffle is always the unit that was randomly assigned, here the store, never the shopper.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="11" data-step-type="tryit" data-gate="1">
-<h2>Your turn: write your own permutation test</h2>
-
-<p>The pilot's 6 values and labels are still just numbers and stickers. Write the loop that turns them into a Monte Carlo permutation test: shuffle the labels, recompute the gap, and repeat it 2,000 times.</p>
-<section class="exercise" data-exercise-id="Permutation-and-Randomization-Tests-step11" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="sample[(][\s\S]*mc_gaps\x5Bi\x5D"><textarea class="lesson-tryit-input" spellcheck="false"># Shuffle the pilot's six labels, recompute the gap, and repeat it 2000 times
-minutes &lt;- c(40, 50, 60, 10, 20, 30)
-email &lt;- rep(c(&quot;new&quot;, &quot;old&quot;), each = 3)
-
-set.seed(1)
-n_reps &lt;- 2000
-mc_gaps &lt;- numeric(n_reps)
-
-for (i in 1:n_reps) {
-  # Shuffle email with sample() and store the result in shuffled.
-  # Then take the gap between the two groups' means under that shuffle
-  # and store it in mc_gaps[i].
-}
-
-mean(mc_gaps &gt;= 30)</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right. mean(mc_gaps >= 30) should land close to 0.05, the same 1-in-20 chance this split reached by direct enumeration earlier, since sample() lands on each of the 20 distinct relabelings about equally often over 2,000 tries.</span><span class="lesson-tryit-fb lesson-tryit-no">Inside the loop, shuffle email with sample() and store the result in shuffled. Then take the gap between the two groups' means under that shuffle and store it in mc_gaps[i]. Run 2,000 times, and mean(mc_gaps >= 30) should settle in close to 0.05.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Complete the loop: shuffle the labels, recompute the gap, and repeat it 2000 times
-minutes &lt;- c(40, 50, 60, 10, 20, 30)
-email &lt;- rep(c(&quot;new&quot;, &quot;old&quot;), each = 3)
-
-set.seed(1)
-n_reps &lt;- 2000
-mc_gaps &lt;- numeric(n_reps)
-
-for (i in 1:n_reps) {
-  shuffled &lt;- sample(email)
-  mc_gaps[i] &lt;- mean(minutes[shuffled == &quot;new&quot;]) - mean(minutes[shuffled == &quot;old&quot;])
-}
-
-mean(mc_gaps &gt;= 30)
-#&gt; [1] 0.045</code></pre></details></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="12" data-step-type="concept">
-<h2>References</h2>
+<p>To score all 20 columns one by one, R uses three building blocks:</p>
 
 <ul>
 
-<li>Fisher, R.A. (1935). <em>The Design of Experiments</em>. The original statement of the randomization test, built from the actual random assignment of an experiment rather than from an assumed distribution.</li>
+<li><strong>Storage vector:</strong> <code>numeric(ncol(idx))</code> creates 20 zero placeholders, where <code>ncol(idx)</code> is the number of columns (20).</li>
 
-<li>Good, P.I. (2005). <em>Permutation, Parametric and Bootstrap Tests of Hypotheses</em>. A fuller treatment of permutation and randomization tests, including the Monte Carlo approach used for the rollout above.</li>
+<li><strong>Loop counter:</strong> a <code>for</code> loop repeats the same block of code once for each <code>j</code>, and <code>seq_len(ncol(idx))</code> counts <code>1</code> to <code>20</code>.</li>
 
-<li>Edgington, E. & Onghena, P. (2007). <em>Randomization Tests</em>. The standard reference on randomization tests across experimental designs, including matched pairs like the 8-pair pilot's sign test.</li>
+<li><strong>One concrete split:</strong> for column 1, <code>kelp_idx &lt;- idx[, 1]</code> holds positions <code>1, 2, 3</code>, and <code>yields[-kelp_idx]</code> drops those positions to return the yields of plots <code>4, 5, 6</code>.</li>
 
-<li>Lehmann, E.L. & Romano, J.P. (2005). <em>Testing Statistical Hypotheses</em>. The formal treatment of exchangeability behind every relabeling counted in this lesson.</li>
+</ul>
 
-<li>Nichols, T. & Holmes, A. (2002). "Nonparametric permutation tests for functional neuroimaging." The cluster-level permutation problem, the same mismatch between the unit assigned and the unit shuffled that broke the cohort-level test above.</li>
+<p>Run the loop to compute all 20 mean differences:</p>
 
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/utils/html/combn.html">combn() documentation</a> - R Core Team. The function used to enumerate every relabeling in this lesson.</li>
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Enumerate all 20 ways to assign 3 of the 6 plots to Kelp Blend
+yields &lt;- c(14.5, 15.3, 15.8, 12.7, 13.1, 13.8)
+idx &lt;- combn(6, 3)
+perm_diffs &lt;- numeric(ncol(idx))
+for (j in seq_len(ncol(idx))) {
+  kelp_idx &lt;- idx[, j]
+  perm_diffs[j] &lt;- mean(yields[kelp_idx]) - mean(yields[-kelp_idx])
+}
+length(perm_diffs)
+#&gt; [1] 20
+round(sort(perm_diffs), 2)
+#&gt;  [1] -2.00 -1.53 -1.07 -1.00 -0.80 -0.67 -0.53 -0.27 -0.20 -0.07  0.07  0.20
+#&gt; [13]  0.27  0.53  0.67  0.80  1.00  1.07  1.53  2.00</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
 
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/base/html/sample.html">sample() documentation</a> - R Core Team. The function behind every shuffle in this lesson, from the 6-user pilot to the cohort simulation.</li>
+<p>All <strong>20</strong> differences span from <strong>-2.00</strong> (the full reverse) to <strong>+2.00</strong> (the observed split), and our paper swaps (15.3/13.1 giving <strong>0.53</strong> and 14.5/13.8 giving <strong>1.53</strong>) sit right in the upper half of that sorted vector. That is your <strong>exact null distribution</strong>, built purely from the 6 observed tomato yields.</p>
+</section>
 
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html">t.test() documentation</a> - R Core Team. The formula-based test checked against the Monte Carlo permutation p-value.</li>
+<section class="lesson-step" data-step="7" data-step-type="concept">
+<h2>Reading the Exact Null Distribution</h2>
 
-<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Binomial.html">dbinom() documentation</a> - R Core Team. The closed-form distribution behind the sign test's exact p-value.</li>
+<p>Plotting all 20 differences makes the bench-pilot surprise jump off the page:</p>
+
+<img src="www/lesson-diagrams/Permutation-and-Randomization-Tests/exact-pilot-null.svg" alt="Exact dot plot of all 20 permutation mean differences for the 6-plot tomato pilot, ranging from minus 2.00 to plus 2.00 kg per plot, with the 2 extreme assignments highlighted in ochre" class="lesson-diagram">
+
+<p>Because fertilizer does nothing under the null, every dot carries probability <code>1/20 = 0.05</code>. Only <strong>1</strong> assignment lands at +2.00 (the observed split), and <strong>1</strong> mirror-image assignment lands at -2.00 (the two ochre dots at the outer ends).</p>
+
+<p>Even when Kelp beats Compost on every single plot, <strong>2 / 20 = 0.10</strong> is the smallest two-sided p-value (counting both +2.00 and -2.00) a 3-versus-3 randomization test can ever produce. That hard <strong>resolution floor</strong> means a tiny pilot alone can never drop below 0.10, so it can never hit the usual 0.05 cutoff.</p>
+</section>
+
+<section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
+<h2>Check: Why the Pilot Hit 0.10</h2>
+
+<p>In the 6-plot bench pilot, all three Kelp Blend plots beat all three Compost Tea plots (14.5, 15.3, 15.8 kg versus 12.7, 13.1, 13.8 kg), yet the two-sided exact p-value was 0.10. Why could it not go lower?</p>
+<section class="exercise" data-exercise-id="Permutation-and-Randomization-Tests-step8" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> In a 3-versus-3 split, how many ways can the three highest plots end up in the same group (either Kelp or Compost)?</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The tomato yields were too skewed for a permutation test to work.</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Only 20 label assignments exist, and 2 of them (+2.00 and -2.00) match or exceed the observed distance from zero.</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Subtracting Compost from Kelp doubled the observed gap from 1.0 kg to 2.0 kg.</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">A permutation test always adds 0.05 to small-sample p-values as a safety margin.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Exactly! With only 20 possible assignments and both +2.00 and -2.00 counting in a two-sided test, 2 / 20 = 0.10 is the mathematical floor.</div><div class="lesson-qfb lesson-qfb-no">Remember the p-value counts exact sticker assignments out of 20. Even the most extreme possible split has itself and its mirror image.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="9" data-step-type="concept">
+<h2>Computing One-Sided and Two-Sided Exact p-Values</h2>
+
+<p>To turn those 20 differences into a p-value, decide which directions count as extreme. A <strong>one-sided</strong> test (<code>perm_diffs &gt;= obs_diff</code>) checks only the Kelp-higher direction (at least as high as <code>obs_diff</code>), while a <strong>two-sided</strong> test (<code>abs(perm_diffs) &gt;= abs(obs_diff)</code>) checks both sides, catching <code>+2.00</code> and <code>-2.00</code> alike.</p>
+
+<p>In R, <code>TRUE</code> counts as <code>1</code> and <code>FALSE</code> counts as <code>0</code>, so <code>mean()</code> computes the extreme count divided by <code>20</code>:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compute exact one-sided and two-sided p-values from the 20 pilot differences
+yields &lt;- c(14.5, 15.3, 15.8, 12.7, 13.1, 13.8)
+obs_diff &lt;- mean(yields[1:3]) - mean(yields[4:6])
+idx &lt;- combn(6, 3)
+perm_diffs &lt;- numeric(ncol(idx))
+for (j in seq_len(ncol(idx))) {
+  kelp_idx &lt;- idx[, j]
+  perm_diffs[j] &lt;- mean(yields[kelp_idx]) - mean(yields[-kelp_idx])
+}
+p_one &lt;- mean(perm_diffs &gt;= obs_diff)
+p_two &lt;- mean(abs(perm_diffs) &gt;= abs(obs_diff))
+c(one_sided = p_one, two_sided = p_two)
+#&gt; one_sided two_sided 
+#&gt;      0.05      0.10</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Here, <code>one_sided = 0.05</code> counts just <strong>1 / 20</strong> (only the observed <code>+2.00</code> split, which you only use when the direction was chosen before seeing the data). In contrast, <code>two_sided = 0.10</code> counts <strong>2 / 20</strong>, catching both <code>+2.00</code> and its <code>-2.00</code> mirror image.</p>
+</section>
+
+<section class="lesson-step" data-step="10" data-step-type="tryit" data-gate="1">
+<h2>Try It: Exact Test on Cherry Tomatoes</h2>
+
+<p>You also ran a tiny 6-plot cherry-tomato bench test: Kelp plots yielded <code>10.4, 11.2, 11.4</code> kg and Compost plots yielded <code>9.0, 9.5, 9.7</code> kg (observed gap <code>+1.6</code> kg).</p>
+
+<p>Fill in the two blanks so R generates all 20 three-plot combinations with <code>combn()</code> and computes the <strong>two-sided exact p-value</strong> using <code>abs()</code> on both sides of the comparison.</p>
+<section class="exercise" data-exercise-id="Permutation-and-Randomization-Tests-step10" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n|;)[ \t]*idx[ \t]*(?:&lt;-|&lt;&lt;-|=(?!=))[\s\S]*(?:\n|;)[ \t]*idx[ \t]*(?:&lt;-|&lt;&lt;-|=(?!=)))(?![\s\S]*(?:^|\n|;)[ \t]*p_exact[ \t]*(?:&lt;-|&lt;&lt;-|=(?!=))[\s\S]*(?:\n|;)[ \t]*p_exact[ \t]*(?:&lt;-|&lt;&lt;-|=(?!=)))(?=[\s\S]*(?:^|\n|;)[ \t]*idx[ \t]*(?:&lt;-|=(?!=))[ \t]*(?:utils::)?combn[(]\s*(?:(?:x\s*=\s*)?(?:6L?|length[(]\s*yields\s*[)]|seq_along[(]\s*yields\s*[)]|1:6L?)\s*,\s*(?:m\s*=\s*)?3L?|m\s*=\s*3L?\s*,\s*x\s*=\s*(?:6L?|length[(]\s*yields\s*[)]|seq_along[(]\s*yields\s*[)]|1:6L?))\s*[)][ \t]*(?:#[^\n]*)?(?=\n|;|$))(?=[\s\S]*(?:^|\n|;)[ \t]*p_exact[ \t]*(?:&lt;-|=(?!=))[ \t]*(?:(?:base::)?mean[(]\s*(?:(?:base::)?abs[(]\s*perm_diffs\s*[)]\s*&gt;=\s*(?:base::)?abs[(]\s*obs_diff\s*[)]|(?:base::)?abs[(]\s*obs_diff\s*[)]\s*&lt;=\s*(?:base::)?abs[(]\s*perm_diffs\s*[)])\s*[)]|(?:base::)?sum[(]\s*(?:(?:base::)?abs[(]\s*perm_diffs\s*[)]\s*&gt;=\s*(?:base::)?abs[(]\s*obs_diff\s*[)]|(?:base::)?abs[(]\s*obs_diff\s*[)]\s*&lt;=\s*(?:base::)?abs[(]\s*perm_diffs\s*[)])\s*[)]\s*/\s*(?:length[(]\s*perm_diffs\s*[)]|ncol[(]\s*idx\s*[)]|20L?))[ \t]*(?:#[^\n]*)?(?=\n|;|$))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> The first blank names the utils function that creates a matrix of all 3-plot combinations from 6 plots.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> The second blank takes the absolute value of every entry in perm_diffs before comparing it to abs(obs_diff).</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute the two-sided exact permutation p-value for 6 cherry-tomato plots
+yields &lt;- c(10.4, 11.2, 11.4, 9.0, 9.5, 9.7)
+obs_diff &lt;- mean(yields[1:3]) - mean(yields[4:6])
+idx &lt;- ____(6, 3)
+perm_diffs &lt;- numeric(ncol(idx))
+for (j in seq_len(ncol(idx))) {
+  kelp_idx &lt;- idx[, j]
+  perm_diffs[j] &lt;- mean(yields[kelp_idx]) - mean(yields[-kelp_idx])
+}
+p_exact &lt;- mean(____(perm_diffs) &gt;= abs(obs_diff))
+p_exact</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work! combn(6, 3) lists all 20 assignments, and wrapping both sides in abs() catches both +1.6 and -1.6 for an exact p-value of 0.10.</span><span class="lesson-tryit-fb lesson-tryit-no">Replace the first blank with combn and the second blank with abs so both sides measure distance from zero.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute the two-sided exact permutation p-value for 6 cherry-tomato plots
+yields &lt;- c(10.4, 11.2, 11.4, 9.0, 9.5, 9.7)
+obs_diff &lt;- mean(yields[1:3]) - mean(yields[4:6])
+idx &lt;- combn(6, 3)
+perm_diffs &lt;- numeric(ncol(idx))
+for (j in seq_len(ncol(idx))) {
+  kelp_idx &lt;- idx[, j]
+  perm_diffs[j] &lt;- mean(yields[kelp_idx]) - mean(yields[-kelp_idx])
+}
+p_exact &lt;- mean(abs(perm_diffs) &gt;= abs(obs_diff))
+p_exact</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="11" data-step-type="concept">
+<h2>Scaling Up to 24 Plots</h2>
+
+<p>To beat the 0.10 floor of a 6-plot pilot, you scale up to a full <strong>24-plot greenhouse trial</strong> on a uniform bench: 12 plots randomly assigned to Compost Tea and 12 to Kelp Blend.</p>
+
+<p>Use the widget below to compare the two groups as boxplots or individual plot dots; in point view, only the lowest Kelp plots overlap the upper Compost dots around 14.2 to 15.1 kg. Compost averages <strong>13.60 kg</strong> (standard deviation 0.91), Kelp averages <strong>15.83 kg</strong> (standard deviation 0.99), and the observed gap is <strong>+2.23 kg per plot</strong>.</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":"Compost","y":11.9},{"x":"Compost","y":12.6},{"x":"Compost","y":12.9},{"x":"Compost","y":13.1},{"x":"Compost","y":13.4},{"x":"Compost","y":13.5},{"x":"Compost","y":13.7},{"x":"Compost","y":13.9},{"x":"Compost","y":14.0},{"x":"Compost","y":14.4},{"x":"Compost","y":14.7},{"x":"Compost","y":15.1},{"x":"Kelp","y":14.2},{"x":"Kelp","y":14.8},{"x":"Kelp","y":15.1},{"x":"Kelp","y":15.3},{"x":"Kelp","y":15.5},{"x":"Kelp","y":15.6},{"x":"Kelp","y":15.9},{"x":"Kelp","y":16.0},{"x":"Kelp","y":16.2},{"x":"Kelp","y":16.5},{"x":"Kelp","y":17.1},{"x":"Kelp","y":17.8}],"geoms":["boxplot","point"],"x":"fertilizer","y":"yield_kg"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+</section>
+
+<section class="lesson-step" data-step="12" data-step-type="concept">
+<h2>When Exact Counts Explode</h2>
+
+<p>Calling <code>combn(24, 12)</code> would try to build a giant table with millions of columns because the number of assignments grows explosively with sample size:</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Trial size</th>
+<th>Assignments</th>
+<th>Exact <code>combn()</code> feasible?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6 plots (3 vs. 3)</td>
+<td>20</td>
+<td>Instant</td>
+</tr>
+<tr>
+<td>12 plots (6 vs. 6)</td>
+<td>924</td>
+<td>Still fast</td>
+</tr>
+<tr>
+<td>24 plots (12 vs. 12)</td>
+<td>2,704,156</td>
+<td>Too slow to list all</td>
+</tr>
+</tbody>
+</table>
+
+<p>Verify those three counts with R's <code>choose()</code> function:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compare exact assignment counts as trial size grows
+c(n6 = choose(6, 3), n12 = choose(12, 6), n24 = choose(24, 12))
+#&gt;      n6     n12     n24 
+#&gt;      20     924 2704156</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>With 2,704,156 splits, listing every single assignment is impractical. Instead of checking all of them, we can draw a large random sample of shuffles.</p>
+</section>
+
+<section class="lesson-step" data-step="13" data-step-type="concept">
+<h2>Drawing 2,000 Random Shuffles</h2>
+
+<p>A <strong>Monte Carlo permutation test</strong> draws a large random sample of shuffles (<code>B</code> is standard shorthand for the number of simulated shuffles; here <code>B = 2000</code>). In R, <code>replicate(B, { ... })</code> runs the code inside the curly braces <code>B</code> times and collects the last line's value from each run into one vector of 2,000 differences.</p>
+
+<p>Inside each run, <code>sample(all_yields)</code> reorders the 24 yields <strong>without replacement</strong> so every plot appears once, putting the first 12 into Kelp and the last 12 into Compost. Run this block (<code>set.seed(104)</code> locks the random draw so your numbers match ours):</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Run 2,000 random shuffles for the 24-plot greenhouse trial
+kelp_24 &lt;- c(14.2, 14.8, 15.1, 15.3, 15.5, 15.6, 15.9, 16.0, 16.2, 16.5, 17.1, 17.8)
+compost_24 &lt;- c(11.9, 12.6, 12.9, 13.1, 13.4, 13.5, 13.7, 13.9, 14.0, 14.4, 14.7, 15.1)
+obs_24 &lt;- mean(kelp_24) - mean(compost_24)
+all_yields &lt;- c(kelp_24, compost_24)
+set.seed(104)
+B &lt;- 2000
+perm_24 &lt;- replicate(B, {
+  shuffled &lt;- sample(all_yields)
+  mean(shuffled[1:12]) - mean(shuffled[13:24])
+})
+c(obs = round(obs_24, 2), min_perm = round(min(perm_24), 2), max_perm = round(max(perm_24), 2))
+#&gt;      obs min_perm max_perm 
+#&gt;     2.23    -1.67     1.72</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Even across 2,000 random shuffles, the gaps stayed between -1.67 kg and +1.72 kg, never reaching the observed +2.23 kg trial advantage.</p>
+</section>
+
+<section class="lesson-step" data-step="14" data-step-type="quiz" data-gate="1">
+<h2>Quick Check: Order the Monte Carlo Steps</h2>
+
+<p>Arrange these five steps to build a Monte Carlo permutation test for the 24-plot greenhouse trial from start to finish:</p>
+<section class="exercise" data-exercise-id="Permutation-and-Randomization-Tests-step14" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Put the workflow steps in order from first to last:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Step one records the real trial result you are testing against chance.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Compute the observed difference between the Kelp and Compost means.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Pool all 24 tomato yields into one vector.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Shuffle the pooled yields without replacement and recompute the group difference.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Repeat the shuffle-and-score step B = 2000 times with replicate().</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div>
+<div class="lesson-ro-item" data-order="5" draggable="true"><span class="lesson-ro-grip" aria-hidden="true">&#8942;&#8942;</span><span class="lesson-ro-tx">Count how many shuffled differences meet or beat the observed gap in magnitude.</span><span class="lesson-ro-ctrls"><button type="button" class="lesson-ro-up" aria-label="Move up">&#8593;</button><button type="button" class="lesson-ro-dn" aria-label="Move down">&#8595;</button></span></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on! Measure the real gap first, pool the yields under the null, shuffle and rescore B times, then turn the tail count into a p-value.</div><div class="lesson-qfb lesson-qfb-no">Think about the order inside R: you need obs_24 and the pooled vector before shuffling, and you must repeat shuffling B times before counting extremes.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="15" data-step-type="concept">
+<h2>Viewing the 2,000-Shuffle Null Distribution</h2>
+
+<p>Here are those exact 2,000 shuffled differences grouped into 0.5 kg bins (from <code>-2.0</code> to <code>+2.0</code>, labeled by each bin's midpoint). Switch between <code>bar</code> and <code>line</code> to inspect how tightly the shuffles cluster around 0 kg:</p>
+<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":-1.75,"y":5},{"x":-1.25,"y":88},{"x":-0.75,"y":343},{"x":-0.25,"y":579},{"x":0.25,"y":586},{"x":0.75,"y":296},{"x":1.25,"y":94},{"x":1.75,"y":9}],"geoms":["bar","line"],"x":"bin_mid","y":"shuffles"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<p>Across all 2,000 shuffles, the smallest difference was <strong>-1.67 kg</strong> and the largest was <strong>+1.72 kg</strong>. Not a single random shuffle reached the observed trial gap of <strong>+2.23 kg</strong>.</p>
+</section>
+
+<section class="lesson-step" data-step="16" data-step-type="concept">
+<h2>Why a Shuffle p-Value Is Never Zero</h2>
+
+<p>Zero of the 2,000 shuffles reached 2.23 kg. Calling that extreme count <code>k</code>, the naive fraction <code>k / B</code> prints <code>0 / 2000 = 0</code>.</p>
+
+<p>Claiming <code>p = 0</code> says the observed split had zero chance under the null, even though your observed split is itself one of the 2,704,156 valid ways to assign the labels.</p>
+
+<p>To keep the p-value honest, treat the <strong>observed assignment</strong> as one extra <strong>equally likely</strong> outcome alongside the <code>B</code> random draws (unlike exact <code>combn()</code> enumeration, where the observed split is already in the list). Because the observed split always matches itself (<code>abs(obs) &gt;= abs(obs)</code>), it adds <strong>1</strong> to the numerator as well as <strong>1</strong> to the denominator:</p>
+
+<p><code>p = (sum(abs(perm) &gt;= abs(obs)) + 1) / (B + 1)</code></p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Formula</th>
+<th>Result (<code>k = 0, B = 2000</code>)</th>
+<th>Valid?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>k / B</code></td>
+<td><code>0 / 2000 = 0</code></td>
+<td>No (claims zero probability)</td>
+</tr>
+<tr>
+<td><code>(k + 1) / (B + 1)</code></td>
+<td><code>1 / 2001 = 0.0005</code></td>
+<td>Yes (at least <code>1 / (B + 1)</code>)</td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<section class="lesson-step" data-step="17" data-step-type="concept">
+<h2>Comparing Naive and +1 p-Values in R</h2>
+
+<p>Run the 24-plot shuffle simulation to compare the extreme count <code>k</code>, the naive fraction <code>k / B</code>, and the honest <code>(k + 1) / (B + 1)</code> p-value side by side:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Compare naive k / B against the honest (k + 1) / (B + 1) formula
+kelp_24 &lt;- c(14.2, 14.8, 15.1, 15.3, 15.5, 15.6, 15.9, 16.0, 16.2, 16.5, 17.1, 17.8)
+compost_24 &lt;- c(11.9, 12.6, 12.9, 13.1, 13.4, 13.5, 13.7, 13.9, 14.0, 14.4, 14.7, 15.1)
+obs_24 &lt;- mean(kelp_24) - mean(compost_24)
+all_yields &lt;- c(kelp_24, compost_24)
+set.seed(104)
+B &lt;- 2000
+perm_24 &lt;- replicate(B, {
+  shuffled &lt;- sample(all_yields)
+  mean(shuffled[1:12]) - mean(shuffled[13:24])
+})
+k &lt;- sum(abs(perm_24) &gt;= abs(obs_24))
+k
+#&gt; [1] 0
+k / B
+#&gt; [1] 0
+(k + 1) / (B + 1)
+#&gt; [1] 0.0004997501</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Here <code>k = 0</code> gives <code>k / B = 0</code>, whereas <code>(k + 1) / (B + 1)</code> gives <code>0.0004997501</code> (<code>p = 0.0005</code>), strong evidence against luck without claiming zero probability.</p>
+</section>
+
+<section class="lesson-step" data-step="18" data-step-type="quiz" data-gate="1">
+<h2>Quick Check: Adding the Observed Assignment</h2>
+
+<p>You run <code>B = 199</code> random shuffles on a greenhouse trial, and <code>k = 9</code> shuffled differences satisfy <code>abs(perm) &gt;= abs(obs)</code>. Slide to the p-value produced by <code>(k + 1) / (B + 1)</code>.</p>
+<section class="exercise" data-exercise-id="Permutation-and-Randomization-Tests-step18" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-slider" data-min="0" data-max="0.2" data-step="0.005" data-answer="0.05" data-tol="0.002" data-unit=""><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Monte Carlo p-value for k = 9 and B = 199:</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">0.1</strong><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Numerator is k + 1 = 10; denominator is B + 1 = 200.</div></div></div><div class="lesson-slider-wrap"><input type="range" class="lesson-slider-input" min="0" max="0.2" step="0.005" value="0.1"><div class="lesson-slider-ticks"><span>0</span><span>0.2</span></div><div class="lesson-slider-reveal" hidden></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Exact! Adding the observed assignment gives (9 + 1) / (199 + 1) = 10 / 200 = 0.05.</div><div class="lesson-qfb lesson-qfb-no">Remember to add 1 to both the numerator (9 + 1) and the denominator (199 + 1) before dividing.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="19" data-step-type="concept">
+<h2>Two Sampling Levels and Choosing B</h2>
+
+<p>Before running this yourself, two quick details finish the Monte Carlo <code>+ 1</code> rule: how replacement works at two levels and how large to pick <code>B</code>.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Level</th>
+<th>R code</th>
+<th>Replacement?</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Inside one shuffle</td>
+<td><code>sample(all_yields)</code></td>
+<td>Without replacement</td>
+<td>Every plot appears once per shuffle</td>
+</tr>
+<tr>
+<td>Across <code>B</code> shuffles</td>
+<td><code>replicate(B, ...)</code></td>
+<td>With replacement</td>
+<td>Two independent runs can draw the same split</td>
+</tr>
+</tbody>
+</table>
+
+<p>Even if a random run happens to repeat the observed split, do not skip the <code>+ 1</code>. We are not removing duplicate shuffles; we are pooling the <code>1</code> observed split together with <code>B</code> independent draws so all <code>B + 1</code> outcomes carry equal weight.</p>
+
+<p>As Phipson and Smyth (2010) proved, always computing <code>(k + 1) / (B + 1)</code> keeps the long-run false-positive rate honest at or below cutoffs like <code>0.05</code>. Just as <code>B = 199</code> gave a clean <code>200</code> denominator above, many analysts pick <code>B = 1999</code> or <code>B = 9999</code> so <code>B + 1</code> lands on <code>2000</code> or <code>10000</code>.</p>
+</section>
+
+<section class="lesson-step" data-step="20" data-step-type="tryit" data-gate="1">
+<h2>Try It: Monte Carlo Test with + 1</h2>
+
+<p>Complete the two blanks in the 24-plot greenhouse trial: shuffle <code>all_yields</code> without replacement inside <code>replicate()</code> using <code>sample()</code>, and compute <code>p_val</code> using <code>sum()</code>, <code>abs()</code>, and the <code>+ 1</code> adjustment in both the numerator and denominator from <code>perm_24</code>, <code>obs_diff</code>, and <code>B</code>.</p>
+<section class="exercise" data-exercise-id="Permutation-and-Randomization-Tests-step20" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n|;)[ \t]*shuffled[ \t]*(?:&lt;-|&lt;&lt;-|=(?!=))[\s\S]*(?:\n|;)[ \t]*shuffled[ \t]*(?:&lt;-|&lt;&lt;-|=(?!=)))(?![\s\S]*(?:^|\n|;)[ \t]*p_val[ \t]*(?:&lt;-|&lt;&lt;-|=(?!=))[\s\S]*(?:\n|;)[ \t]*p_val[ \t]*(?:&lt;-|&lt;&lt;-|=(?!=)))(?=[\s\S]*(?:^|\n|;)[ \t]*shuffled[ \t]*(?:&lt;-|=(?!=))[ \t]*(?:base::)?sample[(]\s*(?:x\s*=\s*)?all_yields(?:\s*,\s*(?:(?:size\s*=\s*)?(?:24L?|length[(]\s*all_yields\s*[)])(?:\s*,\s*(?:replace\s*=\s*)?(?:FALSE|F))?|replace\s*=\s*(?:FALSE|F)(?:\s*,\s*size\s*=\s*(?:24L?|length[(]\s*all_yields\s*[)]))?))?\s*[)][ \t]*(?:#[^\n]*)?(?=\n|;|$))(?:(?=[\s\S]*(?:^|\n|;)[ \t]*p_val[ \t]*(?:&lt;-|=(?!=))[ \t]*[(]\s*(?:(?:base::)?sum[(]\s*(?:(?:base::)?abs[(]\s*perm_24\s*[)]\s*&gt;=\s*(?:base::)?abs[(]\s*obs_diff\s*[)]|(?:base::)?abs[(]\s*obs_diff\s*[)]\s*&lt;=\s*(?:base::)?abs[(]\s*perm_24\s*[)])\s*[)]\s*\+\s*1L?|1L?\s*\+\s*(?:base::)?sum[(]\s*(?:(?:base::)?abs[(]\s*perm_24\s*[)]\s*&gt;=\s*(?:base::)?abs[(]\s*obs_diff\s*[)]|(?:base::)?abs[(]\s*obs_diff\s*[)]\s*&lt;=\s*(?:base::)?abs[(]\s*perm_24\s*[)])\s*[)])\s*[)]\s*/\s*(?:[(]\s*(?:B|2000L?|length[(]\s*perm_24\s*[)])\s*\+\s*1L?\s*[)]|[(]\s*1L?\s*\+\s*(?:B|2000L?|length[(]\s*perm_24\s*[)])\s*[)]|2001L?)[ \t]*(?:#[^\n]*)?(?=\n|;|$))|(?![\s\S]*(?:^|\n|;)[ \t]*k[ \t]*(?:&lt;-|&lt;&lt;-|=(?!=))[\s\S]*(?:\n|;)[ \t]*k[ \t]*(?:&lt;-|&lt;&lt;-|=(?!=)))(?=[\s\S]*(?:^|\n|;)[ \t]*k[ \t]*(?:&lt;-|=(?!=))[ \t]*(?:base::)?sum[(]\s*(?:(?:base::)?abs[(]\s*perm_24\s*[)]\s*&gt;=\s*(?:base::)?abs[(]\s*obs_diff\s*[)]|(?:base::)?abs[(]\s*obs_diff\s*[)]\s*&lt;=\s*(?:base::)?abs[(]\s*perm_24\s*[)])\s*[)][ \t]*(?:#[^\n]*)?(?=\n|;|$)[\s\S]*(?:^|\n|;)[ \t]*p_val[ \t]*(?:&lt;-|=(?!=))[ \t]*[(]\s*(?:k\s*\+\s*1L?|1L?\s*\+\s*k)\s*[)]\s*/\s*(?:[(]\s*(?:B|2000L?|length[(]\s*perm_24\s*[)])\s*\+\s*1L?\s*[)]|[(]\s*1L?\s*\+\s*(?:B|2000L?|length[(]\s*perm_24\s*[)])\s*[)]|2001L?)[ \t]*(?:#[^\n]*)?(?=\n|;|$)))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> For the first blank, call the base R function that returns a random permutation of a vector without replacement.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden><span class="lesson-hint-n">Hint 2</span> Wrap the numerator sum(...) + 1 and denominator B + 1 in parentheses so division happens last.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Run 2,000 random shuffles and compute the +1 Monte Carlo p-value
+kelp_24 &lt;- c(14.2, 14.8, 15.1, 15.3, 15.5, 15.6, 15.9, 16.0, 16.2, 16.5, 17.1, 17.8)
+compost_24 &lt;- c(11.9, 12.6, 12.9, 13.1, 13.4, 13.5, 13.7, 13.9, 14.0, 14.4, 14.7, 15.1)
+obs_diff &lt;- mean(kelp_24) - mean(compost_24)
+all_yields &lt;- c(kelp_24, compost_24)
+set.seed(104)
+B &lt;- 2000
+perm_24 &lt;- replicate(B, {
+  shuffled &lt;- ____(all_yields)
+  mean(shuffled[1:12]) - mean(shuffled[13:24])
+})
+p_val &lt;- ____
+p_val</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Well done! sample(all_yields) shuffles the 24 plots without replacement, and adding 1 to both numerator and denominator yields 0.0005 instead of an impossible zero.</span><span class="lesson-tryit-fb lesson-tryit-no">Use sample(all_yields) in the first blank, and in the second blank count how many entries of abs(perm_24) are at least as large as abs(obs_diff), add 1, and divide by B + 1.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Run 2,000 random shuffles and compute the +1 Monte Carlo p-value
+kelp_24 &lt;- c(14.2, 14.8, 15.1, 15.3, 15.5, 15.6, 15.9, 16.0, 16.2, 16.5, 17.1, 17.8)
+compost_24 &lt;- c(11.9, 12.6, 12.9, 13.1, 13.4, 13.5, 13.7, 13.9, 14.0, 14.4, 14.7, 15.1)
+obs_diff &lt;- mean(kelp_24) - mean(compost_24)
+all_yields &lt;- c(kelp_24, compost_24)
+set.seed(104)
+B &lt;- 2000
+perm_24 &lt;- replicate(B, {
+  shuffled &lt;- sample(all_yields)
+  mean(shuffled[1:12]) - mean(shuffled[13:24])
+})
+p_val &lt;- (sum(abs(perm_24) &gt;= abs(obs_diff)) + 1) / (B + 1)
+p_val</code></pre></details></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="21" data-step-type="concept">
+<h2>A New Greenhouse: Eight Bays, Uneven Sun</h2>
+
+<p>Next season, moving off the uniform bench, you run a <strong>paired greenhouse-bay design</strong> across 8 bays running from a shaded north end (Bay 1) to a sunny south end (Bay 8). Inside <strong>each bay</strong>, you flip one coin to assign Kelp Blend to one plot and Compost Tea to the other plot.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Bay</th>
+<th>Compost (kg)</th>
+<th>Kelp (kg)</th>
+<th>Diff (K - C)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 (shade)</td>
+<td>9.5</td>
+<td>10.8</td>
+<td>+1.3</td>
+</tr>
+<tr>
+<td>2</td>
+<td>11.1</td>
+<td>12.1</td>
+<td>+1.0</td>
+</tr>
+<tr>
+<td>3</td>
+<td>12.5</td>
+<td>13.4</td>
+<td>+0.9</td>
+</tr>
+<tr>
+<td>4</td>
+<td>13.3</td>
+<td>14.5</td>
+<td>+1.2</td>
+</tr>
+<tr>
+<td>5</td>
+<td>15.6</td>
+<td>15.3</td>
+<td>-0.3</td>
+</tr>
+<tr>
+<td>6</td>
+<td>15.3</td>
+<td>16.4</td>
+<td>+1.1</td>
+</tr>
+<tr>
+<td>7</td>
+<td>16.2</td>
+<td>17.6</td>
+<td>+1.4</td>
+</tr>
+<tr>
+<td>8 (sun)</td>
+<td>17.3</td>
+<td>18.7</td>
+<td>+1.4</td>
+</tr>
+</tbody>
+</table>
+
+<p>Kelp Blend beat Compost Tea in <strong>7 of 8 bays</strong>, averaging <strong>+1.00 kg more per plot</strong>. Notice the huge sunlight gradient: yields climb by roughly <strong>8 kg</strong> from Bay 1 to Bay 8!</p>
+
+<p>Two observations are <strong>exchangeable</strong> under the null hypothesis only if swapping their labels matches how the study actually randomized them. Here, a coin was flipped <em>inside each bay</em>, never between Bay 1 and Bay 8.</p>
+</section>
+
+<section class="lesson-step" data-step="22" data-step-type="concept">
+<h2>What Breaks When You Shuffle Across Bays</h2>
+
+<p>Look what happens if you ignore the bay pairing, pool all 16 plots together, and shuffle them freely with <code>sample()</code>:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Naive unpaired shuffle across all 8 greenhouse bays (breaks pairing)
+kelp_bay &lt;- c(10.8, 12.1, 13.4, 14.5, 15.3, 16.4, 17.6, 18.7)
+compost_bay &lt;- c(9.5, 11.1, 12.5, 13.3, 15.6, 15.3, 16.2, 17.3)
+all_bay &lt;- c(kelp_bay, compost_bay)
+obs_bay &lt;- mean(kelp_bay) - mean(compost_bay)
+set.seed(104)
+B &lt;- 2000
+naive_null &lt;- replicate(B, {
+  shuffled &lt;- sample(all_bay)
+  mean(shuffled[1:8]) - mean(shuffled[9:16])
+})
+c(obs = obs_bay, min_null = round(min(naive_null), 3), max_null = round(max(naive_null), 3))
+#&gt;      obs min_null max_null 
+#&gt;    1.000   -3.700    4.125
+round((sum(abs(naive_null) &gt;= abs(obs_bay)) + 1) / (B + 1), 3)
+#&gt; [1] 0.47</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>That naive null stretches from <strong>-3.700</strong> to <strong>+4.125 kg</strong>, giving <strong>p = 0.470</strong> and making a clear 7-out-of-8 win look like pure noise. Shuffling across bays swaps sunny south plots (around 18 kg) with shaded north plots (around 10 kg), stuffing huge sunlight differences into the null distribution and drowning out the fertilizer gap.</p>
+</section>
+
+<section class="lesson-step" data-step="23" data-step-type="quiz" data-gate="1">
+<h2>Quick Check: Spotting Broken Shuffles</h2>
+
+<p>Which of these shuffling plans break the exchangeability structure of the study?</p>
+<section class="exercise" data-exercise-id="Permutation-and-Randomization-Tests-step23" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Ask yourself: could the original coin flip have actually produced this shuffled assignment?</div></div></div><button type="button" class="lesson-mopt" data-i="1" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Pooling all 16 plots from the 8-bay trial and shuffling labels across shaded and sunny bays.</span></button>
+<button type="button" class="lesson-mopt" data-i="2" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Flipping Kelp and Compost labels only inside each bay in the 8-bay trial.</span></button>
+<button type="button" class="lesson-mopt" data-i="3" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Shuffling individual patients across two hospitals when hospitals were randomized as whole clinics.</span></button>
+<button type="button" class="lesson-mopt" data-i="4" aria-pressed="false"><span class="lesson-mopt-box" aria-hidden="true"></span><span class="lesson-opt-tx">Shuffling all 24 plots freely in a completely randomized single-bench trial.</span></button><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Correct! Always shuffle the exact unit that was randomized: whole pairs in a paired trial, and whole clinics in a cluster-randomized trial.</div><div class="lesson-qfb lesson-qfb-no">Check what the study actually randomized. A shuffle is valid only when it moves labels within the same randomization unit.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="24" data-step-type="concept">
+<h2>Flipping Labels Within Each Pair</h2>
+
+<p>Inside any single bay, both plots get the same sunlight, so subtracting <code>kelp_bay - compost_bay</code> cancels sunlight completely. Under the null hypothesis of no fertilizer effect, swapping the two stickers inside Bay 1 simply flips its difference from <code>+1.3</code> to <code>-1.3</code>.</p>
+
+<img src="www/lesson-diagrams/Permutation-and-Randomization-Tests/exchangeability-shuffles.svg" alt="Comparison across all 8 greenhouse bays showing why naive cross-bay shuffling mixes sunlight into the null distribution and yields p equals 0.470, while valid within-bay sign flips cancel sunlight and yield p equals 0.0156" class="lesson-diagram">
+
+<p>As the diagram previews, stripping out the sunlight gradient shrinks the null dramatically and drops the p-value from <code>0.470</code> to <code>0.0156</code>. Next, let us count how many within-bay flip patterns exist and generate them in base R.</p>
+</section>
+
+<section class="lesson-step" data-step="25" data-step-type="concept">
+<h2>Previewing Sign Flips with expand.grid()</h2>
+
+<p>With 8 bays, each bay has 2 possible sign choices (<code>-1</code> or <code>+1</code>), giving <code>2^8 = 256</code> exact assignments. Here is what <code>expand.grid()</code> produces for just 2 bays (<code>2^2 = 4</code> rows of sign flips):</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Preview all 4 sign-flip rows for a 2-bay paired example
+expand.grid(c(-1, 1), c(-1, 1))
+#&gt;   Var1 Var2
+#&gt; 1   -1   -1
+#&gt; 2    1   -1
+#&gt; 3   -1    1
+#&gt; 4    1    1</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Each row holds one <code>-1</code> or <code>+1</code> flip per bay, ready to multiply against the observed pair differences. Over the next few slides, we build all 256 rows and compute that 0.0156 exact p-value.</p>
+</section>
+
+<section class="lesson-step" data-step="26" data-step-type="concept">
+<h2>Building All 256 Sign-Flip Rows</h2>
+
+<p>To scale the 2-bay preview up to all 8 bays, you need 8 separate <code>c(-1, 1)</code> inputs for <code>expand.grid()</code>:</p>
+
+<ul>
+
+<li><strong>Why use a list:</strong> a flat <code>rep(c(-1, 1), 8)</code> makes one 16-item vector, so <code>expand.grid()</code> gives 16 rows and 1 column. Wrapping <code>c(-1, 1)</code> inside <code>list()</code> creates 8 separate vectors (one per bay).</li>
+
+<li><strong>Generate all combinations:</strong> <code>expand.grid(bay_choices)</code> pairs every bay's <code>-1</code> and <code>+1</code> choice into 256 rows and 8 columns, and <code>nrow()</code> counts those rows.</li>
+
+</ul>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Build all 256 within-bay sign-flip combinations for 8 bays
+bay_choices &lt;- rep(list(c(-1, 1)), 8)
+signs_df &lt;- expand.grid(bay_choices)
+nrow(signs_df)
+#&gt; [1] 256</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>That gives all <strong>256</strong> complete flip patterns across Bays 1 through 8, stored in the data frame <code>signs_df</code>.</p>
+</section>
+
+<section class="lesson-step" data-step="27" data-step-type="quiz" data-gate="1">
+<h2>Quick Check: Counting Sign-Flip Rows</h2>
+
+<p>With 8 independent bays and 2 choices (<code>-1</code> or <code>+1</code>) per bay, how many sign-flip rows does <code>expand.grid()</code> build?</p>
+<section class="exercise" data-exercise-id="Permutation-and-Randomization-Tests-step27" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-quiz" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Start with 2 bays (4 rows), 3 bays (8 rows), and double once for each extra bay up to 8.</div></div></div><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">16</span></button>
+<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">64</span></button>
+<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">256</span></button>
+<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">40320</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right! Each bay doubles the combinations, so 2^8 = 256 sign-flip rows.</div><div class="lesson-qfb lesson-qfb-no">Each of the 8 bays multiplies the total count by 2 (not adds 2). Compute 2 multiplied by itself 8 times.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="28" data-step-type="concept">
+<h2>Converting the Grid to a Matrix</h2>
+
+<p>One quick R detail sits between <code>signs_df</code> and our loop: <code>expand.grid()</code> returns a data frame, so grabbing a single row gives a 1-row data frame that <code>mean()</code> cannot average (it returns <code>NA</code>).</p>
+
+<p>Converting <code>signs_df</code> with <code>as.matrix()</code> turns it into a numeric matrix so any row like <code>signs[1, ]</code> is a plain numeric vector (the blank after the comma means all 8 columns):</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Convert the 256-row grid to a numeric matrix and inspect the first 3 rows
+bay_choices &lt;- rep(list(c(-1, 1)), 8)
+signs_df &lt;- expand.grid(bay_choices)
+signs &lt;- as.matrix(signs_df)
+signs[1:3, ]
+#&gt;      Var1 Var2 Var3 Var4 Var5 Var6 Var7 Var8
+#&gt; [1,]   -1   -1   -1   -1   -1   -1   -1   -1
+#&gt; [2,]    1   -1   -1   -1   -1   -1   -1   -1
+#&gt; [3,]   -1    1   -1   -1   -1   -1   -1   -1</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Row 1 is all <code>-1</code> (every bay flipped), row 2 switches only Bay 1 to <code>+1</code> (leaving Bay 1 unflipped and Bays 2 to 8 flipped), row 3 switches only Bay 2 to <code>+1</code> (leaving Bay 2 unflipped), and every row is now ready to multiply against our 8 bay differences.</p>
+</section>
+
+<section class="lesson-step" data-step="29" data-step-type="concept">
+<h2>Running All 256 Paired Sign Flips</h2>
+
+<p>Now loop over all 256 rows of <code>signs</code>, multiply row <code>r</code> by the 8 observed bay differences <code>diffs</code> bay by bay, and take the mean. <code>range(exact_null)</code> prints both the minimum and maximum of the null distribution.</p>
+
+<p>No <code>+ 1</code> is needed in <code>k_exact / nrow(signs)</code> because exact enumeration already includes the observed all-<code>+1</code> flip among those 256 rows:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Enumerate all 256 exact within-bay sign flips for the 8 greenhouse bays
+kelp_bay &lt;- c(10.8, 12.1, 13.4, 14.5, 15.3, 16.4, 17.6, 18.7)
+compost_bay &lt;- c(9.5, 11.1, 12.5, 13.3, 15.6, 15.3, 16.2, 17.3)
+diffs &lt;- kelp_bay - compost_bay
+obs_bay &lt;- mean(diffs)
+bay_choices &lt;- rep(list(c(-1, 1)), 8)
+signs &lt;- as.matrix(expand.grid(bay_choices))
+exact_null &lt;- numeric(nrow(signs))
+for (r in seq_len(nrow(signs))) {
+  exact_null[r] &lt;- mean(signs[r, ] * diffs)
+}
+k_exact &lt;- sum(abs(exact_null) &gt;= abs(obs_bay))
+c(total = nrow(signs), extreme = k_exact)
+#&gt;   total extreme 
+#&gt;     256       4
+round(k_exact / nrow(signs), 4)
+#&gt; [1] 0.0156
+range(exact_null)
+#&gt; [1] -1.075  1.075</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>Only <strong>4 of 256</strong> flips reach at least 1.00 kg:</p>
+
+<ul>
+
+<li>All <code>+1</code> signs (no bays flipped, keeping Bay 5 at <code>-0.3</code>): <strong>+1.00</strong> kg.</li>
+
+<li>Flipping only Bay 5 from <code>-0.3</code> to <code>+0.3</code> (adds <code>0.6 / 8 = 0.075</code> kg): <strong>+1.075</strong> kg.</li>
+
+<li>Their two mirror flips (opposite signs on every bay): <strong>-1.00</strong> and <strong>-1.075</strong> kg.</li>
+
+</ul>
+
+<p>The null shrinks from <code>[-3.70, +4.125]</code> down to <code>[-1.075, +1.075]</code>, and the p-value drops from <strong>0.470</strong> to <strong>0.0156</strong>.</p>
+</section>
+
+<section class="lesson-step" data-step="30" data-step-type="concept">
+<h2>Scaling Paired Flips with Monte Carlo</h2>
+
+<p>If you expanded that trial to <strong>30 bays</strong>, checking every sign flip would take <code>2^30</code> assignments (more than one billion). You solve that the exact same way as before: draw <code>B = 2000</code> random vectors of <code>-1</code> and <code>+1</code> flips with <code>sample(c(-1, 1), length(diffs), replace = TRUE)</code> inside <code>replicate()</code>.</p>
+
+<p>Let us test that shortcut on our 8-bay trial first (where <code>length(diffs)</code> draws <code>8</code> flips, one per bay) so we can compare it directly against the exact answer. Use <code>replace = TRUE</code> because every bay flips its own independent coin, so <code>-1</code> and <code>+1</code> must both stay available for all 8 bays:</p>
+
+<div class="webr-container">
+  <div class="webr-code-block">
+    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+    <div class="webr-editor" data-language="r"># Approximate the paired sign-flip null with 2,000 random sign vectors
+diffs &lt;- c(1.3, 1.0, 0.9, 1.2, -0.3, 1.1, 1.4, 1.4)
+obs_bay &lt;- mean(diffs)
+set.seed(104)
+B &lt;- 2000
+mc_paired &lt;- replicate(B, {
+  flips &lt;- sample(c(-1, 1), length(diffs), replace = TRUE)
+  mean(flips * diffs)
+})
+k_mc &lt;- sum(abs(mc_paired) &gt;= abs(obs_bay))
+k_mc
+#&gt; [1] 26
+round((k_mc + 1) / (B + 1), 4)
+#&gt; [1] 0.0135</div>
+    <div class="webr-buttons">
+      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
+      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
+    </div>
+    <pre class="webr-output"></pre>
+  </div>
+  <div class="webr-plot-output"></div>
+</div>
+
+<p>That found <strong>26</strong> extreme flips out of <strong>2,000</strong>, giving <strong>p = 0.0135</strong>, right beside the exact paired p-value of <strong>0.0156</strong> (and worlds away from the broken naive result of <strong>0.470</strong>).</p>
+</section>
+
+<section class="lesson-step" data-step="31" data-step-type="quiz" data-gate="1">
+<h2>Check: Fill in the Randomization Rules</h2>
+
+<p>Fill in the three blanks to lock in the paired and Monte Carlo rules:</p>
+<section class="exercise" data-exercise-id="Permutation-and-Randomization-Tests-step31" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-fill"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> In R, sample(c(-1, 1), length(diffs), replace = TRUE) uses replacement so every bay can independently pick -1 or +1.</div></div></div><div class="lesson-fill-sent">To test a paired study, keep each pair together and flip the <button type="button" class="lesson-blank-slot" data-slot="0" data-answer="sign">___</button> of the within-pair difference using <button type="button" class="lesson-blank-slot" data-slot="1" data-answer="with-replacement">___</button> sampling of -1 and 1, then divide (k + 1) by <button type="button" class="lesson-blank-slot" data-slot="2" data-answer="B + 1">___</button> so the p-value is never zero.</div><div class="lesson-chip-bank"><button type="button" class="lesson-chip" data-chip="0" data-val="sign">sign</button><button type="button" class="lesson-chip" data-chip="1" data-val="size">size</button><button type="button" class="lesson-chip" data-chip="2" data-val="with-replacement">with-replacement</button><button type="button" class="lesson-chip" data-chip="3" data-val="without-replacement">without-replacement</button><button type="button" class="lesson-chip" data-chip="4" data-val="B + 1">B + 1</button><button type="button" class="lesson-chip" data-chip="5" data-val="B">B</button></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check answer</button><button type="button" class="lesson-reset-btn">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right! Independent -1 and +1 sign flips respect pairing, and dividing by B + 1 includes the observed assignment.</div><div class="lesson-qfb lesson-qfb-no">Check each slot: within pairs we flip signs (not sizes), each bay gets an independent coin flip (with replacement), and the denominator counts the observed data too.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="32" data-step-type="quiz" data-gate="1">
+<h2>Check: Match Each Design to Its Shuffle</h2>
+
+<p>Match each greenhouse design or mistake on the left with its matching randomization strategy or consequence on the right:</p>
+<section class="exercise" data-exercise-id="Permutation-and-Randomization-Tests-step32" data-grade-mode="self-check" data-difficulty="beginner">
+<div class="lesson-match"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Pair each scenario with the right approach or outcome:</div><div class="lesson-check-top-r"><button type="button" class="lesson-hint-btn" aria-expanded="false"><svg class="lesson-hint-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden><div class="lesson-hint-item" data-hint-i="1" hidden><span class="lesson-hint-n">Hint 1</span> Notice which two scenarios involve independent plots (shuffling labels freely) versus paired bays (keeping pairs intact).</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button type="button" class="lesson-match-item lesson-match-l" data-pair="1"><span class="lesson-match-tag"></span><span>6 independent bench plots (20 splits)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="2"><span class="lesson-match-tag"></span><span>24 independent plots (2.7M splits)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="3"><span class="lesson-match-tag"></span><span>8 paired greenhouse bays (256 flips)</span></button>
+<button type="button" class="lesson-match-item lesson-match-l" data-pair="4"><span class="lesson-match-tag"></span><span>Shuffling across bays in a paired trial</span></button></div><div class="lesson-match-col lesson-match-right"><button type="button" class="lesson-match-item lesson-match-r" data-pair="1"><span class="lesson-match-tag"></span><span>Exact combn() enumeration</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="2"><span class="lesson-match-tag"></span><span>Monte Carlo sample() without replacement</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="3"><span class="lesson-match-tag"></span><span>Within-bay sign flips of -1 and 1</span></button>
+<button type="button" class="lesson-match-item lesson-match-r" data-pair="4"><span class="lesson-match-tag"></span><span>Breaks exchangeability and hides the effect</span></button></div></div><div class="lesson-check-actions"><button type="button" class="lesson-check-btn">Check matches</button><button type="button" class="lesson-reset-btn">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">All four matched! Every randomization test mirrors the exact way treatments were assigned.</div><div class="lesson-qfb lesson-qfb-no">Match tiny counts to combn(), huge independent counts to Monte Carlo shuffling, paired bays to sign flips, and cross-bay pooling to broken exchangeability.</div></div>
+</section>
+</section>
+
+<section class="lesson-step" data-step="33" data-step-type="concept">
+<h2>Picking the Right Randomization Test</h2>
+
+<p>One rule covers every design: <strong>shuffle the exact unit that the study randomized</strong>, then compare your observed statistic against the resulting null distribution.</p>
+
+<table class="table table-striped">
+<thead>
+<tr>
+<th>Study design</th>
+<th>Total assignments</th>
+<th>Base R tool</th>
+<th>Two-sided p-value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Independent, tiny sample</td>
+<td>Small (e.g., 20)</td>
+<td><code>combn()</code> + <code>for</code> loop</td>
+<td><code>mean(abs(perm) &gt;= abs(obs))</code></td>
+</tr>
+<tr>
+<td>Independent, larger sample</td>
+<td>Huge (e.g., 2.7M)</td>
+<td><code>replicate()</code> + <code>sample()</code></td>
+<td><code>(k + 1) / (B + 1)</code></td>
+</tr>
+<tr>
+<td>Paired (2 plots per bay or block)</td>
+<td><code>2^n</code> (for <code>n</code> pairs, exact or MC)</td>
+<td><code>expand.grid()</code> or <code>sample(c(-1, 1), length(diffs), replace = TRUE)</code></td>
+<td>Exact count / <code>2^n</code>, or <code>(k + 1) / (B + 1)</code></td>
+</tr>
+</tbody>
+</table>
+
+<p>For larger blocks (more than 2 plots per block), permute treatment labels within each block rather than using <code>2^n</code> sign flips.</p>
+
+<p>Two quick guardrails to keep in mind:</p>
+
+<ul>
+
+<li><strong>Exchangeability still matters:</strong> permutation tests drop the bell-curve assumption, yet they still fail if you shuffle across pairs, blocks, or clusters.</li>
+
+<li><strong>Test the right null:</strong> these tests judge a "zero difference for every single plot" claim under random assignment; they cannot rescue a biased, non-random sample.</li>
 
 </ul>
 </section>
 
-<section class="lesson-step" data-step="13" data-step-type="complete">
-<h2>What a permutation p-value is, and is not</h2>
+<section class="lesson-step" data-step="34" data-step-type="concept">
+<h2>References</h2>
 
-<p>Every number in this lesson came from the same two moves: build every relabeling the null hypothesis says is equally likely, then count how many reach as far as the result that actually happened.</p>
+<ul>
 
-<p>With 6 users, that count was exact and total: 1 relabeling out of 20 reached a gap of 30 or more, for a one-sided p-value of 0.05. With 8 matched pairs, the count had a name and a formula already attached to it, the sign test, since its reference distribution was Binomial(8, 0.5). With 30 users, enumerating every relabeling stopped being possible, so 2,000 of them were sampled instead, landing close to what a t-test gave by formula.</p>
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/utils/html/combn.html">R documentation: combn (utils)</a> for generating all combinations of a fixed size.</li>
 
-<p>What made every one of those counts valid was exchangeability: the fact that random assignment made any relabeling, at the right unit, just as likely as the one that happened. That is also the one way this test silently fails. Reorganize the 30 users into 6 cohorts and shuffle individuals instead of cohorts, and a false positive rate of 5% quietly becomes 33%, because users sharing a cohort were never actually exchangeable with users from a different one.</p>
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/base/html/sample.html">R documentation: sample (base)</a> for random permutations with and without replacement.</li>
 
-<p>A permutation p-value is exact when it can be, sampled when it has to be, and only ever as trustworthy as the unit it shuffles.</p>
+<li><a href="https://stat.ethz.ch/R-manual/R-devel/library/base/html/lapply.html">R documentation: lapply and replicate (base)</a> for repeating Monte Carlo simulations cleanly.</li>
+
+<li><a href="https://arxiv.org/abs/1603.05766">Phipson and Smyth (2010), Permutation P-values Should Never Be Zero (arXiv)</a> for the exact foundation behind <code>(k + 1) / (B + 1)</code>.</li>
+
+<li><a href="https://projecteuclid.org/journals/statistical-science/volume-19/issue-4/Permutation-Methods-A-Basis-for-Exact-Inference/10.1214/088342304000000396.full">Ernst (2004), Permutation Methods: A Basis for Exact Inference (Statistical Science)</a> for randomization designs and exchangeability.</li>
+
+</ul>
+</section>
+
+<section class="lesson-step" data-step="35" data-step-type="complete">
+<h2>You Built Null Distributions from Scratch</h2>
+
+<p>You turned real tomato-plot randomization directly into p-values without leaning on a bell-curve formula: enumerating all 20 exact splits with <code>combn()</code>, scaling to 2,000 Monte Carlo shuffles with <code>replicate()</code> and <code>sample()</code>, and keeping zero out of your p-values with <code>(sum(abs(perm) &gt;= abs(obs)) + 1) / (B + 1)</code>.</p>
+
+<p>You also saw why design dictates the shuffle: pooling across sunlit and shaded bays pushed the p-value to 0.470, while flipping labels strictly inside each bay revealed the paired signal (exact p = 0.0156, Monte Carlo p = 0.0135).</p>
 </section>
 
 {% endraw %}
