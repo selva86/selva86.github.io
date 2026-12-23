@@ -5,14 +5,22 @@
 //   ?force_daily=1          evaluate as if this were the 13:00 UTC run
 //   ?send_test=<template>   render that template with sample data and send it
 //                           to the admin's own inbox (recorded as test_sent)
+//                           <template> is a lifecycle key, seq:<n> for a legacy
+//                           windowed lesson, or dseq:<n> for one of the 31
+//                           flagship daily sends
+//   ?to=<address>           allowlist-only override of the test recipient
 //
-// Admin-gated the same way as /api/admin/stats (ADMIN_EMAIL match).
+// Admin-gated the same way as /api/admin/stats (ADMIN_EMAIL match). A test
+// send can only ever reach EMAIL_TEST_ALLOWLIST, so neither the admin session
+// nor the CRON_SECRET can be used to mail a reader.
 
 import type { Env, RequestData } from "../../_middleware";
 import { json, err401, err403, jsonError } from "../../_lib/errors";
 import { runBrain, unsubUrl, userSig, wallSample } from "../../_lib/brain";
 import { renderEmail, TEMPLATES, senderFor } from "../../_lib/email-templates";
 import { renderSeqEmail, seqUrl, getSeqCopy, SEQ_ITEMS } from "../../_lib/nurture";
+import { renderDailyEmail, getDailyCopy, dailyUrl } from "../../_lib/dailyemails";
+import { LAST_SEND } from "../../_lib/dailycadence";
 import { sendMail } from "../../_lib/email";
 import { getUserById } from "../../_lib/db";
 import { readCookie, verifyIdCookie, ID_COOKIE } from "../../_lib/idcookie";
@@ -97,8 +105,9 @@ export const onRequestGet: PagesFunction<Env & { EMAIL_UNSUB_SECRET?: string; EM
   }
 
   if (testKey) {
-    if (!TEMPLATES[testKey] && !testKey.startsWith("seq:")) {
-      return jsonError(404, "no_template", `Unknown template. Have: ${Object.keys(TEMPLATES).join(", ")}, seq:<n>`);
+    if (!TEMPLATES[testKey] && !testKey.startsWith("seq:") && !testKey.startsWith("dseq:")) {
+      return jsonError(404, "no_template",
+        `Unknown template. Have: ${Object.keys(TEMPLATES).join(", ")}, seq:<n>, dseq:<1-${LAST_SEND}>`);
     }
     const allow = new Set((context.env.EMAIL_TEST_ALLOWLIST || DEFAULT_ALLOWLIST)
       .split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
@@ -112,7 +121,22 @@ export const onRequestGet: PagesFunction<Env & { EMAIL_UNSUB_SECRET?: string; EM
       ...(sig ? { track: { uid, sig, key: `test:${testKey}` } } : {}),
     };
     let r;
-    if (testKey.startsWith("seq:")) {
+    if (testKey.startsWith("dseq:")) {
+      /* The 31 flagship daily sends. They live in their own copy store and
+         render through renderDailyEmail, so until this branch existed the only
+         way to see one was to turn flag:daily-funnel on and wait for 13:00 UTC,
+         which is the opposite of a dry run: 14 of the 45 emails in the funnel
+         could be inspected and 31 could not.
+         The link is signed with the admin's own sig, exactly as the real send
+         is, so clicking it in the test email exercises the same
+         resolveDailyAccess path a reader hits. It will land on the Pro wall or
+         the full page depending on the admin's own entitlement, not on
+         anything this endpoint fakes. */
+      const n = parseInt(testKey.slice(5), 10);
+      const dest = dailyUrl(n, uid, sig);
+      if (!dest) return jsonError(404, "no_send", `dseq:${n} is not in the registry (1-${LAST_SEND}).`);
+      r = renderDailyEmail(n, dest, testData, await getDailyCopy(context.env.KV, n));
+    } else if (testKey.startsWith("seq:")) {
       const n = parseInt(testKey.slice(4), 10);
       const dest = seqUrl(n, uid, sig) || "https://r-statistics.co/";
       // ?day=N renders the email as the reader's day-N send: the footer vote

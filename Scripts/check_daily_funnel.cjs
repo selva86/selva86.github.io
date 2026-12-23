@@ -185,6 +185,11 @@ t('ledger key namespace', flg.dailyKey(7) === 'dseq:7');
 t('a lesson link carries the signed token', dme.dailyUrl(1, 'u1', 'abc').includes('?u=u1&t=abc'));
 t('a public treat link is bare', !dme.dailyUrl(6, 'u1', 'abc').includes('?u='));
 t('no token means no query string', !dme.dailyUrl(1, 'u1', undefined).includes('?'));
+// Out of range returns null rather than a URL to send 0 or send 99. The test
+// send at /api/admin/email-plan?send_test=dseq:<n> takes n straight off the
+// query string and 404s on a null, so this is the guard behind that 404.
+t('a send below the registry has no link', dme.dailyUrl(0, 'u1', 'abc') === null);
+t('a send past the registry has no link', dme.dailyUrl(32, 'u1', 'abc') === null);
 
 // ---- every daily email renders with no token left behind -------------------
 for (let n = 1; n <= 31; n++) {
@@ -214,13 +219,27 @@ const SAMPLE = {
   today_url: '/t', week_url: '/w', month_url: '/m', someday_url: '/s',
   vote_up_url: '/up', vote_down_url: '/down', coupon_last_call: 'hours left',
 };
+// The token check reads subject, preheader AND body. It read the body alone
+// until 2026-12-23, which left two live holes: 5 preheaders and 6 subjects
+// carry tokens, and an undeclared one in either would have shipped a literal
+// "{reset_date}" to the inbox exactly as {percent} did in the body. The
+// preheader is the first thing a reader sees next to the subject, so a
+// leftover brace there is MORE visible than one in paragraph three.
 for (const key of Object.keys(tpl.LIFECYCLE)) {
   const r = tpl.renderEmail(key, SAMPLE);
   if (!r) { fails.push(`${key} rendered null`); continue; }
-  const leftover = (r.text.match(/\{[a-z_]+\}/g) || []);
-  t(`${key} leaves no unresolved token`, leftover.length === 0);
+  for (const [field, text] of [['subject', r.subject], ['preheader', r.preheader], ['body', r.text]]) {
+    const leftover = ((text || '').match(/\{[a-z_]+\}/g) || []);
+    // The leftover tokens go in the assertion NAME, because t() takes no
+    // detail argument and a bare "cap preheader leaves a token" would send
+    // the next reader back to the file to find out which one.
+    t(`${key} ${field} leaves no unresolved token`
+      + (leftover.length ? ` (left ${leftover.join(' ')})` : ''),
+      leftover.length === 0);
+  }
   t(`${key} is signed Akshay`, /Akshay/.test(r.text) && !/Guyen/.test(r.text));
   t(`${key} has a subject`, !!r.subject);
+  t(`${key} has a preheader`, !!r.preheader);
 }
 t('daily-objection-check really carries no link',
   !/https?:\/\//.test(tpl.renderEmail('daily-objection-check', SAMPLE).text.replace(/^.*unsubscribe.*$/gmi, '').replace(/^.*r-statistics\.co\/account.*$/gmi, '')));
