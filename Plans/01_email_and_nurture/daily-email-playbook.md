@@ -88,7 +88,7 @@ If designing the series from scratch with zero legacy constraints, every early t
 | **16** | Wk 4 · Fri | 48h | `Statistical vs practical significance: report both` | MLPlus `seq:40` | `Reporting-Effect-Size-Not-Just-Significance` | Applied Stat · C4 (L5/6) -> **67% of C4** |
 | **17** | Wk 4 · Sat | Public | `Is R worth learning in 2026? The honest answer` | Existing `seq:21` | `Is-R-Worth-Learning-in-2026` | Public Treat #3 |
 | **18** | Wk 5 · Mon | 48h | `Maximum likelihood estimation, from the curve up` | New (matches existing tone) | `Maximum-Likelihood-from-the-Curve-Up` | Applied Stat · C2 (L2/7) (**READY `milestone_B`**) |
-| **19** | Wk 5 · Wed | 48h | `brms: Bayesian regression without writing Stan` | MLPlus `seq:51` | `Your-First-Bayesian-Regression` | Applied Stat · C11 (L3/8) |
+| **19** | Wk 5 · Wed | 48h | `Your first Bayesian regression in R (no Stan needed)` | MLPlus `seq:51` | `Your-First-Bayesian-Regression` | Applied Stat · C11 (L3/8) |
 | **20** | Wk 5 · Fri | 48h | `Bayesian hierarchical models, explained` | MLPlus `seq:53` | `Partial-Pooling-and-the-Shrinkage-It-Buys` | Applied Stat · C11 (L4/8) |
 | **21** | Wk 6 · Mon | 48h | `Random intercepts and slopes with lme4` | Existing `seq:66` | `Random-Intercepts-and-Random-Slopes` | Applied Stat · C9 (L2/7) |
 | **22** | Wk 6 · Wed | 48h | `Variance components and the ICC, explained` | New (matches existing tone) | `Reading-Variance-Components-and-the-ICC` | Applied Stat · C9 (L4/7) |
@@ -557,7 +557,7 @@ Akshay
 ```text
 Hi {first_name},
 
-You have already finished {done_count} of {total_count} lessons in {course_title}. Most people never get past lesson one, so nice work keeping your streak alive.
+You have already finished {done_count} of {total_count} lessons in {course_title}. Nice work keeping your streak alive.
 
 Two things you might not have noticed in the sidebar:
 
@@ -851,11 +851,11 @@ Akshay
 ### 3. Upgraded `cap` (25 Free Practice Exercises Cap Hit · `lifecycle-emails.json`)
 *Upgrades today's passive notice into a top-5% momentum celebration.*
 - **Subject:** `25 graded R problems solved this month`
-- **Preheader:** `You are in the top 5% of free learners. Keep your streak moving.`
+- **Preheader:** `Your work is safe, and 25 fresh exercises land on {reset_date}.`
 ```text
 Hi {first_name},
 
-You just solved your 25th graded R exercise this month. That puts you well ahead of almost everyone learning R online.
+You just solved your 25th graded R exercise this month. That is the whole free allowance, cleared.
 
 Your completed work, XP, and streak are completely safe, every hub you already started stays open until {reset_date}, and a fresh batch of 25 free exercises lands on {reset_date}.
 
