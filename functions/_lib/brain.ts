@@ -250,10 +250,19 @@ interface Candidate {
 
 export async function runBrain(
   env: BrainEnv,
-  opts: { now?: number; execute?: boolean; forceDaily?: boolean } = {},
+  opts: { now?: number; execute?: boolean; forceDaily?: boolean; assumeDailyFunnel?: boolean } = {},
 ): Promise<BrainResult> {
   const now = opts.now ?? Math.floor(Date.now() / 1000);
   const execute = opts.execute === true;
+  /* A DRY RUN may assume flag:daily-funnel is on, so the whole decision trace
+     can be read before the flag is flipped in production KV. Gated on
+     !execute and nothing else, deliberately: both callers accept
+     ?force_daily=1, and the cron one runs with execute true, so an
+     assumption that honoured the flag alone would let a query string start
+     mailing the funnel to every eligible subscriber. A dry run writes
+     nothing: every INSERT, UPDATE and KV put below sits behind execute, and
+     the three funnel blocks only push candidates. */
+  const assumeDailyFunnel = !execute && opts.assumeDailyFunnel === true;
 
   if ((await env.KV.get("flag:email-engine")) !== "on") {
     return { ran: false, mode: "disabled", daily_run: false, decisions: [] };
@@ -292,7 +301,7 @@ export async function runBrain(
     // The whole flagship daily funnel, cadence and all ten conversion
     // triggers, behind ONE switch. Off means nothing below changes what any
     // current subscriber receives.
-    dailyFunnel: (await env.KV.get("flag:daily-funnel")) === "on",
+    dailyFunnel: (await env.KV.get("flag:daily-funnel")) === "on" || assumeDailyFunnel,
   };
 
   const candidates: Candidate[] = [];

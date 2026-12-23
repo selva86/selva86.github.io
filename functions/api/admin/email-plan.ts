@@ -2,7 +2,12 @@
 // and WHY (the arbitration trace), without sending or writing anything.
 // The eyeball step before any flag turns on.
 //
-//   ?force_daily=1          evaluate as if this were the 13:00 UTC run
+//   ?force_daily=1          evaluate as if this were the 13:00 UTC run, AND
+//                           assume flag:daily-funnel is on, so the whole
+//                           funnel trace is readable before the flag is
+//                           flipped in production KV
+//   ?assume_funnel=0        with force_daily, drop that assumption and
+//                           show the run exactly as it stands today
 //   ?send_test=<template>   render that template with sample data and send it
 //                           to the admin's own inbox (recorded as test_sent)
 //                           <template> is a lifecycle key, seq:<n> for a legacy
@@ -172,13 +177,24 @@ export const onRequestGet: PagesFunction<Env & { EMAIL_UNSUB_SECRET?: string; EM
     return json({ sent: res.ok, to, template: testKey, subject: r.subject, error: res.error ?? null });
   }
 
+  /* Previewing the 13:00 run with flag:daily-funnel off only shows the status
+     quo, which is not what anyone opens this endpoint to see, so force_daily
+     carries the assumption with it. runBrain drops the assumption whenever
+     execute is true, so it cannot reach the cron and cannot send anything.
+     ?assume_funnel=0 turns it back off for a look at the real current run. */
+  const forceDaily = url.searchParams.get("force_daily") === "1";
+  const assumeDailyFunnel = forceDaily && url.searchParams.get("assume_funnel") !== "0";
   const result = await runBrain(context.env, {
     execute: false,
-    forceDaily: url.searchParams.get("force_daily") === "1",
+    forceDaily,
+    assumeDailyFunnel,
   });
   return json({
     mode: result.mode,
     daily_run: result.daily_run,
+    /* Reported back because the trace is unreadable without it: a reader
+       cannot otherwise tell an assumed funnel from a flag that is really on. */
+    assumed_daily_funnel: assumeDailyFunnel,
     count: result.decisions.length,
     decisions: result.decisions,
     templates: Object.keys(TEMPLATES),
