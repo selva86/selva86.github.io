@@ -68,14 +68,20 @@ export const onRequestPost: PagesFunction<Env & AlertEnv, string, RequestData> =
        it is stamped, because the address belongs to the session. */
     await DB.prepare(
       `UPDATE price_alerts SET user_id = COALESCE(?1, user_id), surface = ?2, country = ?3, created_at = ?4,
-         reason = ?5, confirmed_at = ?6,
+         reason = ?5, confirmed_at = ?6, reoffer_count = 0,
          intent = NULL, intent_at = NULL, offer_due_at = NULL, offer_sent_at = NULL, offer_code = NULL,
          offer_expires_at = NULL, reminder_sent_at = NULL, last30_sent_at = NULL, closed_sent_at = NULL,
          purchased_at = NULL, unsubscribed_at = NULL
        WHERE id = ?7`,
     ).bind(u?.id ?? null, surface, country, now, reason, confirmedAt, existing.id).run();
+    /* reoffer_count resets, last_offer_at does not. Somebody who came back to
+       the pricing page and pressed the button again has re-engaged on their
+       own, which is a better signal than any automated re-offer, so they get
+       a first offer with its full 7 day window and a fresh budget of two.
+       last_offer_at survives because it records when a code was last minted
+       for this address, which stays true whatever the counter says. */
     row = { ...existing, user_id: u?.id ?? existing.user_id, surface, country, created_at: now,
-      reason, confirmed_at: confirmedAt,
+      reason, confirmed_at: confirmedAt, reoffer_count: 0,
       intent: null, intent_at: null, offer_due_at: null, offer_sent_at: null, offer_code: null, offer_expires_at: null,
       reminder_sent_at: null, last30_sent_at: null, closed_sent_at: null, purchased_at: null, unsubscribed_at: null };
   } else {
@@ -86,7 +92,7 @@ export const onRequestPost: PagesFunction<Env & AlertEnv, string, RequestData> =
     /* reason belongs here as much as in the INSERT: this object, not the
        database row, is what sendAlertConfirmation reads to pick the template. */
     row = { id, user_id: u?.id ?? null, email, surface, country, created_at: now,
-      reason, confirmed_at: confirmedAt,
+      reason, confirmed_at: confirmedAt, reoffer_count: 0, last_offer_at: null,
       intent: null, intent_at: null, offer_due_at: null, offer_sent_at: null, offer_code: null, offer_expires_at: null,
       reminder_sent_at: null, last30_sent_at: null, closed_sent_at: null, purchased_at: null, unsubscribed_at: null };
   }

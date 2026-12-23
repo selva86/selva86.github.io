@@ -80,6 +80,7 @@ export interface TemplateData {
      month_url, someday_url) were removed on 2026-12-23 with the question that
      used them. renew_url stays: alert-closed still offers "tell me next time". */
   confirm_url?: string;        // the one link in alert-verify
+  closing_line?: string;       // alert-reoffer: whether another one follows
   renew_url?: string;
   // Quiet-five-days probe (brain.ts)
   pause_url?: string;
@@ -456,6 +457,23 @@ Object.assign(LIFECYCLE, {
       code: d.code || "",
       offer_url: d.offer_url || SITE + "/pricing.html",
       expires_line: d.expires_line || "the end of the week",
+    }),
+  },
+  /* The biweekly re-offer. A separate template from alert-offer because that
+     one's preheader states "It works for 7 days", which is false here, and
+     because an email arriving months after the first one has to say so rather
+     than read like a duplicate. closing_line is required rather than
+     defaulted: it is the sentence that says whether another code follows, and
+     a default would quietly promise the wrong thing. */
+  "alert-reoffer": {
+    key: "alert-reoffer", category: "offers", reason: "you asked to hear about discounts",
+    linkTokens: ["offer_url"], required: ["code", "offer_url", "closing_line"],
+    fills: (d: TemplateData) => ({
+      first_name: firstName(d),
+      code: d.code || "",
+      offer_url: d.offer_url || SITE + "/pricing.html",
+      expires_line: d.expires_line || "",
+      closing_line: d.closing_line || "",
     }),
   },
   "alert-reminder": {
