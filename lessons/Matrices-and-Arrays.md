@@ -1,12 +1,12 @@
 ---
 title: "R Foundations Lesson 4: Matrices and Arrays"
-catalog_blurb: "Hold a grid of same-type numbers, then reduce it by row or column."
-description: "A matrix is R's all-one-type grid. Build one with matrix(), index it by [row, column], and collapse rows or columns to summaries with apply(). From scratch."
-keywords: "matrix in R, R arrays, apply function, rowSums colMeans, matrix indexing, byrow, matrix vs data frame, array in R, R for beginners"
+description: "Build, label, slice, summarize, and stack pure-numeric grids in base R using matrices and 3D arrays without scrambling fill order or coercing numbers to text."
+catalog_blurb: "Build, slice, summarize, and stack numeric grids cleanly in base R."
+keywords: "r matrices, r arrays, matrix function, byrow, rownames, colnames, drop false, rowsums, colmeans, apply margin, 3d array"
 post_type: "LESSON"
 curriculum_id: "1.2.4"
 webr: true
-mathjax: true
+mathjax: false
 lesson_access: "free"
 track: "foundations"
 course_id: "nr-structures"
@@ -14,251 +14,567 @@ course_title: "R Foundations: Data Structures"
 course_lesson: "4"
 course_total: "5"
 course_landing: "R-Foundations-Structures-Course.html"
-course_next: "Type-Conversion-in-Practice.html"
 course_prev: "Inspecting-Data-Structure.html"
+course_next: "Type-Conversion-in-Practice.html"
+target_minutes: "12"
 ---
 
 === step === cover
-::eyebrow Lesson 4 of 5
 ## Matrices and Arrays
-In [Lesson 3](Inspecting-Data-Structure.html) you learned to x-ray any object with `str()`, `dim()` and `class()`. Now we meet the object those tools describe most cleanly: R's plain rectangle of numbers.
 
-The trail club ran **four hikes** this month. For each of three members, Maya, Theo and Ada, you wrote down the **miles** they walked on each hike. Stack those numbers into a grid, three rows of members by four columns of hikes, and every single cell is a number. No names, no `TRUE`/`FALSE`, just numbers. That all-one-type grid is a **matrix**, and it is the shape R reaches for whenever the data is pure numbers: images, distances, correlations, the insides of a model.
+<img src="www/lesson-scenes/Matrices-and-Arrays.svg" alt="Flat textbook illustration of a three-by-four rooftop solar panel grid, a small sun, and a field clipboard" class="lesson-scene-img">
 
-By the end of this lesson you will be able to:
+You coordinate rooftop solar panels for a neighborhood energy co-op, tracking three buildings (the Library, the Clinic, and the Market) across the four quarters of 2024 (`Q1` through `Q4`). Output is recorded in megawatt-hours (MWh), where 1 MWh equals 1,000 kilowatt-hours, and the annual budget depends on knowing which roof generates the most power and when.
 
-- Build a matrix from a vector and control how R fills it (down columns, or by row)
-- Index it by `[row, column]` to pull a single cell, a whole row or column, or a sub-grid
-- Collapse it to one summary per row or per column with `apply()`
+You typed the 12 readings into R in order, starting with all four quarters for the Library, then the Clinic, then the Market, and folded them into a 3-by-4 grid. On paper, the Library sat at 48 MWh, the Clinic clearly led at 60 MWh, and the Market lagged at 36 MWh, yet R reported all three roofs tied at exactly 48 MWh.
 
-**Prerequisites:** you can run a line of R and assign with `<-`, and you know that a [vector holds one type](Atomic-Vectors-and-Data-Types.html) while a [data frame is a list of equal-length, mixed-type columns](Data-Frames-and-Tibbles.html). The hike grid below is the matrix you are about to build; press **Show what changed** to see the payoff, the whole grid reduced to one total per member.
-
-::widget table-transform {"code":"cbind(df, total = rowSums(df[, -1]))","caption":"Reduce the grid to one number for each member: a total-miles column.","before":{"cols":["member","hike1","hike2","hike3","hike4"],"rows":[["Maya",4,6,7,10],["Theo",3,5,5,8],["Ada",5,7,9,12]]},"after":{"cols":["member","hike1","hike2","hike3","hike4","total"],"rows":[["Maya",4,6,7,10,27],["Theo",3,5,5,8,21],["Ada",5,7,9,12,33]]}}
+Why did R scramble three roofs into a dead tie, and how do you build, slice, summarize, and stack numeric grids in R without silently mixing up your numbers?
 
 === step === concept
-::eyebrow The idea
-## A matrix is a grid of one type
+## A matrix is one vector folded into two dimensions
 
-You already know R's table, the data frame: a stack of columns where each column can be a different type (a text `name`, a number `age`, a logical `member`). A **matrix** is stricter and, in return, simpler: it is a rectangle where **every cell is the same type**. One type for the whole grid, not one type per column.
-
-That is the right shape for the hike data, because every cell is just miles, a number. We describe a matrix by its **shape**, written \(r \times c\): \(r\) rows by \(c\) columns. Our grid is \(3 \times 4\), three members by four hikes. The value in row \(i\), column \(j\) is written \(a_{ij}\); so \(a_{2,3}\) is the entry for the second member on the third hike. Those two coordinates, row then column, are the whole idea, and we will use them constantly.
-
-Let us build it for real. Each lesson runs in a fresh R session, so we make the grid right here (run it once; the later steps reuse `m`):
+Here are the 12 quarterly solar readings (MWh) typed roof by roof: Library (`8, 14, 16, 10`), Clinic (`10, 18, 20, 12`), and Market (`6, 10, 12, 8`). Watch what happens when you pass them straight to `matrix()` with 3 rows (`nrow = 3`) and 4 columns (`ncol = 4`):
 
 ```r
-# Miles each member walked on each of the four hikes, as one grid of numbers
-m <- matrix(
-  c(4, 3, 5,      # hike 1, going down the column: Maya, Theo, Ada
-    6, 5, 7,      # hike 2
-    7, 5, 9,      # hike 3
-    10, 8, 12),   # hike 4
-  nrow = 3,
-  dimnames = list(c("Maya", "Theo", "Ada"),
-                  c("hike1", "hike2", "hike3", "hike4"))
-)
-m
-#>      hike1 hike2 hike3 hike4
-#> Maya     4     6     7    10
-#> Theo     3     5     5     8
-#> Ada      5     7     9    12
+# Fold 12 quarterly solar readings (MWh) into a 3 x 4 matrix
+# Library: 8, 14, 16, 10 | Clinic: 10, 18, 20, 12 | Market: 6, 10, 12, 8
+readings <- c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8)
+wrong <- matrix(readings, nrow = 3, ncol = 4)
+wrong
+#>      [,1] [,2] [,3] [,4]
+#> [1,]    8   10   20   10
+#> [2,]   14   10   12   12
+#> [3,]   16   18    6    8
+rowSums(wrong)
+#> [1] 48 48 48
 ```
 
-`dimnames` is optional, it just labels the rows and columns so the printout reads nicely; a matrix is perfectly happy with no names at all. Now ask R for its shape and its kind:
+`rowSums(wrong)` adds up each row. R stacked Library's `8`, `14`, and `16` down column `[,1]` instead of across row `[1,]`, so row `[1,]` ends up mixing Library `8` (Q1) and `10` (Q4), Clinic `20` (Q3), and Market `10` (Q2). By sheer coincidence, every scrambled row sums to `48`, hiding the mistake behind a convincing tie.
+
+In R, a **matrix** is not built from separate columns like a data frame. It is a single atomic vector folded into rows and columns.
+
+=== step === concept
+## Column-by-column vs row-by-row fill
+
+By default, R fills a matrix in **column-major order** (`byrow = FALSE`): it pours values down column 1 from top to bottom, then moves to column 2, and so on. Because your readings were typed one roof (one row) at a time, you need `byrow = TRUE` so R fills left to right across each row before stepping down.
+
+<img src="www/lesson-diagrams/Matrices-and-Arrays/fill-order.svg" alt="Comparison of the 12 solar readings filled column by column with false row sums of 48 versus filled row by row with byrow equals TRUE giving true totals 48, 60, and 36" class="lesson-diagram">
+
+Add `byrow = TRUE` to rebuild the grid accurately:
 
 ```r
-dim(m)     # rows, then columns
+# Fill the 3 x 4 matrix one roof (row) at a time
+readings <- c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8)
+solar <- matrix(readings, nrow = 3, ncol = 4, byrow = TRUE)
+solar
+#>      [,1] [,2] [,3] [,4]
+#> [1,]    8   14   16   10
+#> [2,]   10   18   20   12
+#> [3,]    6   10   12    8
+```
+
+Now row `[1,]` holds all four Library readings (`8, 14, 16, 10`), row `[2,]` holds the Clinic (`10, 18, 20, 12`), and row `[3,]` holds the Market (`6, 10, 12, 8`). Each value sits in the quarter where it belongs.
+
+=== step === quiz
+## Predict the default fill
+
+Without running R, predict what `mini[2, 1]` (row 2, column 1) returns.
+
+::predict {"correct":2, "gate":true, "code":"mini <- matrix(c(2, 4, 6, 8, 10, 12), nrow = 2, ncol = 3)\nmini[2, 1]", "ok":"Right. With no byrow argument, R fills down column 1 first, putting 2 in [1, 1] and 4 in [2, 1].", "no":"Remember the default is byrow = FALSE, so R fills down column 1 before starting column 2."}
+- 6
+- 4
+- 8
+::hint Trace the first two numbers down column 1 from top to bottom.
+
+=== step === concept
+## Labeling rows and columns
+
+Bare numbers like `[2,]` and `[,3]` force you to memorize which roof is row 2 and which quarter is column 3. Give both dimensions readable labels with `rownames()` and `colnames()`:
+
+```r
+# Label the rows and columns, then check shape and storage type
+readings <- c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8)
+solar <- matrix(readings, nrow = 3, ncol = 4, byrow = TRUE)
+rownames(solar) <- c("Library", "Clinic", "Market")
+colnames(solar) <- c("Q1", "Q2", "Q3", "Q4")
+solar
+#>         Q1 Q2 Q3 Q4
+#> Library  8 14 16 10
+#> Clinic  10 18 20 12
+#> Market   6 10 12  8
+dim(solar)
 #> [1] 3 4
-class(m)   # a matrix is its own kind of object
-#> [1] "matrix" "array"
+typeof(solar)
+#> [1] "double"
 ```
 
-[KEY INSIGHT]
-A data frame is a list of columns that may each be a different type. A matrix is one block of a single type with two dimensions. Same rectangle on screen, very different object underneath, which is exactly why `class(m)` says `"matrix"`, not `"data.frame"`.
+`dim(solar)` confirms 3 rows and 4 columns, and `typeof(solar)` shows every cell is stored as a numeric `"double"`. You can also keep calling `nrow(solar)` and `ncol(solar)` just like on a data frame.
 
 === step === concept
-::eyebrow Building it
-## How R fills the grid: down the columns
+## Matrix vs data frame: the one-type rule
 
-When you hand `matrix()` a flat vector of numbers, it has to decide where each one goes. The rule surprises everyone once: **R fills down the first column, then the next, then the next**, not left to right across the rows. That is why, above, the first three numbers `4, 3, 5` became the first *column* (hike 1 for Maya, Theo, Ada), not the first row.
-
-The clearest way to see it is with the numbers `1` to `6` in a 2-row grid:
+A `data.frame` treats each column as its own vector, so a text column, a numeric column, and a logical column can sit side by side. Watch what happens if you slip one text note like `"offline"` into row 1, column 1 (`Library`, `Q1`, which was `8`) of `solar` using `[1, 1]`:
 
 ```r
-matrix(1:6, nrow = 2)               # the default: fill DOWN each column
-#>      [,1] [,2] [,3]
-#> [1,]    1    3    5
-#> [2,]    2    4    6
-
-matrix(1:6, nrow = 2, byrow = TRUE) # fill ACROSS each row instead
-#>      [,1] [,2] [,3]
-#> [1,]    1    2    3
-#> [2,]    4    5    6
+# Write one text note into a numeric matrix and see coercion hit every cell
+solar <- matrix(
+  c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8),
+  nrow = 3, ncol = 4, byrow = TRUE
+)
+rownames(solar) <- c("Library", "Clinic", "Market")
+colnames(solar) <- c("Q1", "Q2", "Q3", "Q4")
+bad_solar <- solar
+bad_solar[1, 1] <- "offline"
+bad_solar
+#>         Q1        Q2   Q3   Q4  
+#> Library "offline" "14" "16" "10"
+#> Clinic  "10"      "18" "20" "12"
+#> Market  "6"       "10" "12" "8" 
+typeof(bad_solar)
+#> [1] "character"
 ```
 
-Same six numbers, two completely different grids. If your data is written out row by row (the way a person reads a table), pass `byrow = TRUE` so the numbers land where you expect. You only ever give `nrow` *or* `ncol`; R works out the other from how many values you handed it.
+Every number in the grid picked up quotation marks and `typeof(bad_solar)` jumped from `"double"` to `"character"`. Because a matrix is one atomic vector underneath, **every single cell must share one type**; running `sum(bad_solar)` stops with `invalid 'type' (character) of argument` because you cannot add text.
 
-[TIP]
-There is a second, often friendlier way to build a matrix: glue vectors together as columns with `cbind()` (column-bind) or as rows with `rbind()` (row-bind). `rbind(Maya = c(4, 6, 7, 10), Theo = c(3, 5, 5, 8))` stacks two members into a 2-row matrix, no fill-order puzzle to think about.
+Keep status notes in a separate data frame, and reserve matrices for pure-numeric grids (sensor readings, counts, pixel values, or distance tables) where uniform rows and columns let R do fast grid-wide math cleanly.
+
+=== step === widget
+## Watch one text entry coerce all readings
+
+Because a matrix uses one atomic vector underneath, it obeys the same coercion rule as a plain vector. First click `+ TRUE` to see what happens when a logical value joins the first three Library readings, then click `+ "hi" (text)` to see what a single piece of text does to their types.
+
+::widget vector-coercion {"start":[{"lit":"8","type":"double"},{"lit":"14","type":"double"},{"lit":"16","type":"double"}]}
+
+Notice that pressing `+ TRUE` turns `TRUE` into `1` so everything stays `"double"`, whereas adding `"hi"` turns every reading into quoted text (`"character"`). Press Reset anytime to restore the numeric readings, or run the generated R code right inside the panel.
 
 === step === quiz
-::eyebrow Check yourself
-## Where does each number land?
+## Check the one-type rule
 
-You run `matrix(1:6, nrow = 2)` with no other arguments. Which number ends up in position `[1, 2]`, the first row, second column?
+Suppose you replace cell `[3, 4]` (Market, Q4) of the numeric `solar` matrix with `"pending"`. Select every statement that is true.
 
-::quiz {"correct":1,"gate":true,"difficulty":"beginner"}
-- `3`, because R fills down the first column (`1, 2`) before starting the second column (`3, 4`) ::ok Right. The default is column-major: the first column gets `1, 2`, so the second column starts at `3`, and its first entry is position `[1, 2]`.
-- `2`, because R fills left to right across the first row first ::no That is what `byrow = TRUE` would do. By default R fills DOWN columns, so the first row is `1, 3, 5`, making `[1, 2]` equal to `3`.
-- `4`, because position `[1, 2]` is the second value overall ::no Position is read as `[row, column]`, not as a running count. R fills columns first, so `[1, 2]` is `3`; the value `4` sits at `[2, 2]`.
-
-=== step === concept
-::eyebrow Reaching in
-## Index by [row, column]
-
-A vector took one coordinate; a data frame took two, `df[rows, columns]`. A matrix is the same two-coordinate idea in its purest form: `m[i, j]` means **row `i`, column `j`**. Leave a slot empty to mean "all of it", and you can use a name or a number in either slot.
-
-```r
-m["Theo", ]        # one row: every hike for Theo
-#> hike1 hike2 hike3 hike4
-#>     3     5     5     8
-m[, "hike3"]       # one column: every member on hike 3
-#> Maya Theo  Ada
-#>    7    5    9
-m["Ada", "hike4"]  # a single cell: Ada on hike 4
-#> [1] 12
-m[1:2, ]           # a sub-grid: the first two members, all hikes
-#>      hike1 hike2 hike3 hike4
-#> Maya     4     6     7    10
-#> Theo     3     5     5     8
-```
-
-Read every one of those as "row slot, comma, column slot". An empty slot keeps everything along that axis, so `m[, "hike3"]` keeps every row of one column, and `m[1:2, ]` keeps every column of two rows.
-
-One sharp edge catches everyone. When you pull a **single** row or column, R helpfully drops the now-pointless second dimension and hands you back a plain *vector*, not a one-row matrix:
-
-```r
-m[1, ]                 # a single row -> drops to a plain vector
-#> hike1 hike2 hike3 hike4
-#>     4     6     7    10
-m[1, , drop = FALSE]   # keep it a 1-row matrix instead
-#>      hike1 hike2 hike3 hike4
-#> Maya     4     6     7    10
-```
-
-[WARNING]
-That silent drop to a vector is a classic source of bugs: code that expected a matrix suddenly has a vector with no `dim()`. When you must keep the matrix shape, add `drop = FALSE` to the brackets.
-
-The widget shows the sub-grid move: keep the first two members and the third row falls away.
-
-::widget table-transform {"code":"df[1:2, ]","caption":"Indexing keeps a sub-grid: rows 1 and 2 stay, the third member is dropped.","before":{"cols":["member","hike1","hike2","hike3","hike4"],"rows":[["Maya",4,6,7,10],["Theo",3,5,5,8],["Ada",5,7,9,12]]},"after":{"cols":["member","hike1","hike2","hike3","hike4"],"rows":[["Maya",4,6,7,10],["Theo",3,5,5,8]]}}
-
-=== step === tryit
-::eyebrow Your turn
-## Pull one column
-
-You want **everyone's miles on hike 2**, the whole second column. Fill the brackets: leave the row slot empty (all members) and ask for the `hike2` column. The result should be `6 5 7` for Maya, Theo and Ada.
-
-```r
-m[____]   # every member, just the hike2 column
-```
-::check {"regex":"m\\s*\\[\\s*,\\s*(2|\"hike2\")\\s*\\]","gate":true,"difficulty":"beginner","ok":"Exactly. An empty row slot means every member, and 2 (or \"hike2\") picks the second column, so m[, 2] returns 6 5 7.","no":"Leave the row slot empty and name the column: m[, 2] (or m[, \"hike2\"]). The comma with nothing before it means all rows."}
-::solution
-```r
-m[, 2]
-#> Maya Theo  Ada
-#>    6    5    7
-```
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. One text value coerces the entire underlying atomic vector to character, so sum() fails until you keep text in a data frame instead.", "no":"Remember a matrix is one atomic vector underneath, so a single text value changes the type of every cell, not just column 4."}
+- Every number in the matrix becomes quoted character text
+- Only column Q4 turns into character text while Q1 to Q3 stay numeric
+- Calling sum() on the matrix now throws a type error
+- R leaves the other cells numeric and turns "pending" into NA (a missing-value marker)
+::hint Ask yourself whether a matrix stores separate column vectors or one shared vector.
 
 === step === concept
-::eyebrow The payoff
-## Collapse a whole direction with apply()
+## Slicing cells, rows, and columns
 
-The most useful thing you do to a grid is **reduce** it: turn each row into one number (each member's total miles) or each column into one number (the average distance of each hike). The tool is `apply()`, and it takes three arguments: the matrix, a **MARGIN**, and the function to run.
-
-The MARGIN is just a direction: \(1\) means "go along the rows" (one answer per row), \(2\) means "go along the columns" (one answer per column). Remember it from the shape \(r \times c\): \(r\) (rows) is the first dimension, so MARGIN `1` is rows; \(c\) (columns) is the second, so MARGIN `2` is columns.
+Now that your matrix is pure numeric and labeled, here is how to pull out specific readings, rows, or columns. You index a matrix with a `[row, col]` bracket pattern (row first, column second), either by position or by label. Leaving a slot blank keeps every entry along that dimension:
 
 ```r
-apply(m, 1, sum)    # MARGIN 1: one value per ROW (total miles per member)
-#> Maya Theo  Ada
-#>   27   21   33
-apply(m, 2, mean)   # MARGIN 2: one value per COLUMN (average miles per hike)
-#> hike1 hike2 hike3 hike4
-#>     4     6     7    10
+# Slice one cell, one row, and one column from the labeled solar matrix
+solar <- matrix(
+  c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8),
+  nrow = 3, ncol = 4, byrow = TRUE
+)
+rownames(solar) <- c("Library", "Clinic", "Market")
+colnames(solar) <- c("Q1", "Q2", "Q3", "Q4")
+
+solar["Clinic", "Q3"]
+#> [1] 20
+solar[2, ]
+#> Q1 Q2 Q3 Q4 
+#> 10 18 20 12 
+solar[, "Q3"]
+#> Library  Clinic  Market 
+#>      16      20      12 
+dim(solar[2, ])
+#> NULL
 ```
 
-So Maya walked 27 miles over the month, and the four hikes averaged 4, 6, 7 and 10 miles, the trips got longer as the month went on. `apply()` runs *any* function this way, `sum`, `mean`, `max`, even one you write yourself, which is what makes it so general.
+`solar["Clinic", "Q3"]` pulls the single value `20`, `solar[2, ]` grabs all four quarters for row 2 (`Clinic`), and `solar[, "Q3"]` pulls every roof's `Q3` reading. Notice `dim(solar[2, ])` prints `NULL`: by default, slicing a single row or column drops the 2D shape and hands back a flat named vector.
 
-[TIP]
-The two reductions you reach for most have their own fast, readable shortcuts: `rowSums(m)` and `rowMeans(m)` for the per-row versions, `colSums(m)` and `colMeans(m)` for the per-column ones. `rowSums(m)` is exactly `apply(m, 1, sum)`, just quicker to type and quicker to run.
+=== step === concept
+## Keeping 2D shape with drop = FALSE
 
-::widget table-transform {"code":"cbind(df, total = rowSums(df[, -1]))","caption":"apply along each row gives one total per member, shown here added as a new column.","before":{"cols":["member","hike1","hike2","hike3","hike4"],"rows":[["Maya",4,6,7,10],["Theo",3,5,5,8],["Ada",5,7,9,12]]},"after":{"cols":["member","hike1","hike2","hike3","hike4","total"],"rows":[["Maya",4,6,7,10,27],["Theo",3,5,5,8,21],["Ada",5,7,9,12,33]]}}
+When you want a single-row or single-column slice to stay a true 2D matrix, add `drop = FALSE` inside the brackets:
+
+```r
+# Keep a single-row slice as a 1-by-4 matrix with drop = FALSE
+solar <- matrix(
+  c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8),
+  nrow = 3, ncol = 4, byrow = TRUE
+)
+rownames(solar) <- c("Library", "Clinic", "Market")
+colnames(solar) <- c("Q1", "Q2", "Q3", "Q4")
+
+solar[2, , drop = FALSE]
+#>        Q1 Q2 Q3 Q4
+#> Clinic 10 18 20 12
+dim(solar[2, , drop = FALSE])
+#> [1] 1 4
+```
+
+In `solar[2, , drop = FALSE]`, the empty space between the two commas keeps every column, and `drop = FALSE` sits after the second comma as an extra option. That preserves the `1 x 4` matrix shape so row labels and 2D-only functions (like `rowSums()`, which you used earlier) keep working instead of failing on a flat vector.
 
 === step === quiz
-::eyebrow Check yourself
-## Which way does it reduce?
+## Predict the kept shape
 
-You run `apply(m, 2, mean)` on the hike grid. Remembering that the shape is `3 rows x 4 columns`, what do you get back?
+Using our 3-row by 4-column `solar` matrix, what does `dim(solar[, "Q3", drop = FALSE])` return?
 
-::quiz {"correct":2,"gate":true,"difficulty":"intermediate"}
-- One number per member (3 values), each member's average hike ::no That is MARGIN `1` (along the rows). MARGIN `2` goes along the columns, so you get one number per hike, not per member.
-- One number per hike (4 values), the average miles walked on each hike ::ok Right. MARGIN `2` is the column direction, so `mean` runs once per column and returns four values, one average per hike.
-- A single number, the grand average of all 12 miles ::no `apply()` reduces along one direction, not the whole grid. MARGIN `2` returns one mean per column (4 values); `mean(m)` would give the single grand average.
+::predict {"correct":1, "gate":true, "code":"dim(solar[, \"Q3\", drop = FALSE])", "ok":"Spot on. You kept all 3 rows and 1 selected column, and drop = FALSE preserved the 2D matrix shape of 3 rows by 1 column.", "no":"Count how many rows stay (blank means all 3) and how many columns stay (just Q3, which is 1)."}
+- 3 1
+- NULL
+- 1 3
+::hint Remember dim() always reports rows first, then columns, and drop = FALSE stops R from flattening to NULL.
 
 === step === tryit
-::eyebrow Your turn
-## Total miles per member
+## Practice: build a winter grid and keep one row 2D
 
-Now the per-row reduction. Give each member their **total** miles for the month by applying `sum` along the rows. Fill in the MARGIN. The answer should be `27 21 33` for Maya, Theo and Ada.
+The co-op also logged a tiny 2-roof by 3-month winter table (`North` and `South` across `Jan`, `Feb`, `Mar`), entered one roof at a time. Fill in the two `____` blanks so `winter` fills row by row and `south_row` slices `"South"` while keeping its 2D `1 x 3` matrix shape.
 
 ```r
-apply(m, ____, sum)   # one total per member (go along the rows)
+# Build a 2 x 3 winter output matrix filled row by row,
+# then slice the South row while keeping its 2D shape
+winter_vals <- c(5, 8, 4, 6, 9, 5)
+winter <- matrix(winter_vals, nrow = 2, ncol = 3, byrow = ____)
+rownames(winter) <- c("North", "South")
+colnames(winter) <- c("Jan", "Feb", "Mar")
+
+south_row <- winter["South", , drop = ____]
+south_row
+dim(south_row)
 ```
-::check {"regex":"apply\\s*\\(\\s*m\\s*,\\s*1\\s*,\\s*sum","gate":true,"difficulty":"intermediate","ok":"Exactly. MARGIN 1 runs sum along each row, returning one total per member: 27, 21, 33. (rowSums(m) is the shortcut.)","no":"Rows are the first dimension, so the MARGIN is 1: apply(m, 1, sum). MARGIN 2 would total each hike instead."}
+
+::check {"regex":"^(?=[\\s\\S]*winter_vals)(?=[\\s\\S]*\\bnrow\\b)(?=[\\s\\S]*\\bbyrow\\b)(?=[\\s\\S]*\\bmatrix\\b)(?=[\\s\\S]*south_row)(?=[\\s\\S]*\\bdrop\\b)(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*(?:^|\\n)[^#\\n]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*winter[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?)[ \\t]*winter[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*south_row[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?)[ \\t]*south_row[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*south_row[ \\t]*(?:<-|=)(?![=])[^#\\n;]*\\bwinter\\b(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?)[ \\t]*winter[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*winter[ \\t]*(?:<-|=)[ \\t]*matrix[ \\t]*[(](?=[^)]*\\bnrow[ \\t]*=[ \\t]*2L?\\b)(?=[^)]*\\bbyrow[ \\t]*=[ \\t]*(?:TRUE|T)\\b)(?![^)]*\\bdata[ \\t]*=[^)]*\\bdata[ \\t]*=)(?![^)]*\\bnrow[ \\t]*=[^)]*\\bnrow[ \\t]*=)(?![^)]*\\bncol[ \\t]*=[^)]*\\bncol[ \\t]*=)(?![^)]*\\bbyrow[ \\t]*=[^)]*\\bbyrow[ \\t]*=)\\s*(?:data[ \\t]*=[ \\t]*)?winter_vals\\s*(?:,\\s*(?:nrow[ \\t]*=[ \\t]*2L?|ncol[ \\t]*=[ \\t]*3L?|byrow[ \\t]*=[ \\t]*(?:TRUE|T))){2,3}\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*south_row[ \\t]*(?:<-|=)[ \\t]*winter[ \\t]*\\x5B[ \\t]*(?:\"South\"|\\x27South\\x27|2L?)[ \\t]*,[ \\t]*(?:1L?[ \\t]*:[ \\t]*3L?)?[ \\t]*,[ \\t]*drop[ \\t]*=[ \\t]*(?:FALSE|F)[ \\t]*\\x5D[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Clean work! winter fills left to right across North and South, and dim(south_row) reports 1 3 instead of NULL.", "no":"Set byrow = TRUE so values fill one roof per row, and set drop = FALSE so slicing one row preserves its 2D shape."}
+::hint Use the logical word that turns row-by-row filling on, and the logical word that turns dimension dropping off.
 ::solution
 ```r
-apply(m, 1, sum)
-#> Maya Theo  Ada
-#>   27   21   33
+# Build a 2 x 3 winter output matrix filled row by row,
+# then slice the South row while keeping its 2D shape
+winter_vals <- c(5, 8, 4, 6, 9, 5)
+winter <- matrix(winter_vals, nrow = 2, ncol = 3, byrow = TRUE)
+rownames(winter) <- c("North", "South")
+colnames(winter) <- c("Jan", "Feb", "Mar")
+
+south_row <- winter["South", , drop = FALSE]
+south_row
+dim(south_row)
 ```
 
 === step === concept
-::eyebrow One step further
-## A matrix is really a 2-D array
+## Fast row and column summaries
 
-Look back at `class(m)`: it said `"matrix" "array"`. That second word is the bigger picture. A matrix is just a **2-dimensional array**, and an **array** is the same all-one-type idea stretched to *any* number of dimensions. Two dimensions give you rows and columns; a third gives you stacked grids.
-
-Say the club hiked for two months and you want both. That is a \(3 \times 4 \times 2\) array: members by hikes by month. You build it with `array()`, naming the size of each dimension in `dim`:
+Typing `sum(solar[1, ])`, `sum(solar[2, ])`, and `sum(solar[3, ])` works for three roofs, yet falls apart on a bigger grid. Base R gives you fast built-in helpers: `rowSums()` and `colMeans()`, along with their exact partners `rowMeans()` and `colSums()`.
 
 ```r
-a <- array(1:24, dim = c(3, 4, 2),
-           dimnames = list(c("Maya", "Theo", "Ada"),
-                           c("h1", "h2", "h3", "h4"),
-                           c("May", "June")))
-dim(a)            # three dimensions now
+# Compute annual total per roof and average roof output per quarter
+solar <- matrix(
+  c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8),
+  nrow = 3, ncol = 4, byrow = TRUE
+)
+rownames(solar) <- c("Library", "Clinic", "Market")
+colnames(solar) <- c("Q1", "Q2", "Q3", "Q4")
+
+rowSums(solar)
+#> Library  Clinic  Market 
+#>      48      60      36 
+colMeans(solar)
+#> Q1 Q2 Q3 Q4 
+#>  8 14 16 10 
+```
+
+`rowSums(solar)` returns the true annual output for each roof: Library `48`, Clinic `60`, and Market `36` MWh, replacing the false tie from earlier. `colMeans(solar)` averages across the three roofs in each quarter, climbing from `8` MWh in `Q1` to `16` MWh in `Q3`.
+
+If a meter reading is ever missing (recorded as `NA`), pass `na.rm = TRUE` (for example, `rowSums(solar, na.rm = TRUE)`) so R skips missing values instead of returning `NA` for that whole row or column.
+
+=== step === quiz
+## Pick the right grid summary
+
+Fill each blank with the matching base R function name from the bank.
+
+::fill-blank {"gate":true, "prompt":"To compute one annual total for each roof row, call ___(solar). To compute one average across all three roofs for each quarter column, call ___(solar).", "blanks":["rowSums","colMeans"], "bank":["rowSums","colMeans","rowMeans","colSums","rownames"], "ok":"Exactly right. rowSums() collapses each row into a total, and colMeans() collapses each column into an average.", "no":"Match the prefix (row vs col) to what you want one number for, and match Sums vs Means to total vs average."}
+::hint You want one total per roof (row) and one average per quarter (column).
+
+=== step === concept
+## Any summary across rows or columns: apply()
+
+Shortcuts exist for sums and means, but what if you need the **peak quarter** (`max`) for each roof or the **lowest roof** (`min`) in each quarter? Follow the two sweeps in the diagram and run `apply()` on `solar`:
+
+<img src="www/lesson-diagrams/Matrices-and-Arrays/apply-margins.svg" alt="Two-panel diagram showing apply with MARGIN 1 sweeping across rows to return roof peaks 16, 20, and 12 versus MARGIN 2 sweeping down columns to return quarter minimums 6, 10, 12, and 8" class="lesson-diagram">
+
+```r
+# Find each roof's peak quarter (MARGIN = 1) and each quarter's lowest roof (MARGIN = 2)
+solar <- matrix(
+  c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8),
+  nrow = 3, ncol = 4, byrow = TRUE
+)
+rownames(solar) <- c("Library", "Clinic", "Market")
+colnames(solar) <- c("Q1", "Q2", "Q3", "Q4")
+
+apply(solar, 1, max)
+#> Library  Clinic  Market 
+#>      16      20      12 
+apply(solar, 2, min)
+#> Q1 Q2 Q3 Q4 
+#>  6 10 12  8 
+```
+
+The first call returns each roof's peak quarter (Library `16`, Clinic `20`, and Market `12` MWh), and the second returns each quarter's lowest roof (`6`, `10`, `12`, and `8` MWh).
+
+The general form is `apply(X, MARGIN, FUN)`, where `X` is the grid, `FUN` is the summary function, and `MARGIN` **names the dimension you keep**: `1` keeps the 3 rows (sweeping across columns) and `2` keeps the 4 columns (sweeping down rows).
+
+=== step === concept
+## Two details to notice in apply()
+
+Before practicing `apply()`, keep two small details in mind from the output you just ran:
+
+- **No parentheses on the function name:** You pass `max` and `min`, not `max()` or `min()`. Handing `apply()` the function itself lets R call it separately on every row or column.
+- **Numbers only, not winning labels:** `apply(solar, 1, max)` prints the three peak values (`16`, `20`, `12` MWh) without naming which quarter won, and `apply(solar, 2, min)` prints the four lows (`6`, `10`, `12`, `8` MWh) without naming which roof won. Checking the `solar` table below confirms every roof peaked in `Q3` and the Market had the lowest output in every quarter.
+
+| Roof | Q1 | Q2 | Q3 | Q4 |
+| --- | --- | --- | --- | --- |
+| Library | 8 | 14 | 16 | 10 |
+| Clinic | 10 | 18 | 20 | 12 |
+| Market | 6 | 10 | 12 | 8 |
+
+=== step === quiz
+## Match the summary call to its result
+
+Pair each R expression with the exact summary it returns on the 3-roof by 4-quarter `solar` matrix.
+
+::match {"gate":true, "prompt":"Match each command to what it produces.", "pairs":[["apply(solar, 1, max)","Peak quarter for each roof (3 numbers)"],["apply(solar, 2, min)","Lowest roof in each quarter (4 numbers)"],["rowSums(solar)","Annual total for each roof (3 numbers)"],["colMeans(solar)","Average roof output in each quarter (4 numbers)"]], "ok":"Nice. MARGIN = 1 and rowSums() return one value per row (3 roofs); MARGIN = 2 and colMeans() return one value per column (4 quarters).", "no":"Check which dimension is kept: 1 and rowSums() or rowMeans() return 3 roof values, while 2 and colSums() or colMeans() return 4 quarter values."}
+::hint Count how many rows (3) vs columns (4) appear in solar.
+
+=== step === quiz
+## Estimate the Clinic average
+
+Look at the Clinic's four 2024 readings: `10`, `18`, `20`, and `12` MWh. Slide to what `apply(solar, 1, mean)["Clinic"]` returns (pulling the `"Clinic"` entry straight from the returned named vector).
+
+::slider-guess {"gate":true, "min":8, "max":22, "step":1, "start":11, "answer":15, "tol":0.5, "label":"Clinic mean output", "unit":" MWh", "ok":"Right on 15 MWh. (10 + 18 + 20 + 12) / 4 = 60 / 4 = 15.", "no":"Add all four Clinic readings (10, 18, 20, 12) and divide by 4."}
+::hint The total for the Clinic is 60 MWh across 4 quarters.
+
+=== step === concept
+## Beyond 2D: stacking matching grids in an array
+
+When 2025 wraps up, the co-op has a second 3-by-4 grid with the exact same three roofs and four quarters. A matrix stops at two dimensions, so R offers an **array**: one atomic vector folded into any number of dimensions (a matrix is just a 2D array).
+
+<img src="www/lesson-diagrams/Matrices-and-Arrays/array-cube.svg" alt="Two labeled 3-by-4 matrices stacked into a 3D array with dim c(3, 4, 2): Layer 1 is 2024 and Layer 2 is 2025, with Clinic Q3 2025 highlighted as 23" class="lesson-diagram">
+
+Stacking the `2024` layer in front of the `2025` layer gives a `3 x 4 x 2` cube (3 roofs, 4 quarters, 2 years) where each cell lines up directly behind the same roof and quarter a year earlier, such as Clinic `Q3` rising from `20` to `23` MWh.
+
+=== step === concept
+## Why c() keeps byrow matrices aligned for array()
+
+Before building that cube in code, note one surprise: unlike `matrix()`, `array()` has no `byrow` argument and always fills column by column. See what happens when you flatten a `byrow = TRUE` matrix with `c()`:
+
+```r
+# Print a 2024 matrix and see the exact column-by-column order c() reads from it
+solar_2024 <- matrix(c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8), nrow = 3, ncol = 4, byrow = TRUE)
+solar_2024
+#>      [,1] [,2] [,3] [,4]
+#> [1,]    8   14   16   10
+#> [2,]   10   18   20   12
+#> [3,]    6   10   12    8
+c(solar_2024)
+#>  [1]  8 10  6 14 18 10 16 20 12 10 12  8
+```
+
+Even though you filled `solar_2024` with `byrow = TRUE` so each reading landed in the right row and column, R still stores the finished matrix column by column underneath.
+
+That is why `c(solar_2024)` reads down column 1 (`8, 10, 6`), then column 2 (`14, 18, 10`), matching `array()`'s column-by-column fill. Passing raw row-ordered readings straight into `array()` would scramble each year just like the false tie at the start.
+
+=== step === quiz
+## Predict what c() reads from a matrix
+
+Suppose `m <- matrix(c(1, 2, 3, 4), nrow = 2, ncol = 2, byrow = TRUE)`, so row 1 is `1, 2` and row 2 is `3, 4`. What does `c(m)` print?
+
+::predict {"correct":2, "gate":true, "code":"c(m)", "ok":"Spot on. Even though byrow = TRUE put 1, 2 on row 1 and 3, 4 on row 2, R stores m column by column, so c(m) reads down column 1 (1, 3) and then column 2 (2, 4).", "no":"Picture the 2-by-2 grid (row 1: 1, 2; row 2: 3, 4) and read down column 1 first, then column 2."}
+- 1 2 3 4
+- 1 3 2 4
+- 1 4 2 3
+::hint Column 1 holds 1 on top and 3 below it; column 2 holds 2 on top and 4 below it.
+
+=== step === concept
+## Stacking and labeling both years in array()
+
+Now combine the 2024 and 2025 matrices with `c(solar_2024, solar_2025)` inside `array()`. Set `dim = c(3, 4, 2)` for 3 roofs, 4 quarters, and 2 years, and label all three dimensions with `dimnames = list(...)`:
+
+```r
+# Stack the 2024 and 2025 solar matrices into a labeled 3 x 4 x 2 array
+solar_2024 <- matrix(c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8), nrow = 3, ncol = 4, byrow = TRUE)
+solar_2025 <- matrix(c(9, 15, 18, 11, 11, 19, 23, 13, 7, 14, 16, 9), nrow = 3, ncol = 4, byrow = TRUE)
+solar_arr <- array(
+  c(solar_2024, solar_2025),
+  dim = c(3, 4, 2),
+  dimnames = list(c("Library", "Clinic", "Market"), c("Q1", "Q2", "Q3", "Q4"), c("2024", "2025"))
+)
+dim(solar_arr)
 #> [1] 3 4 2
-a[, , "June"]     # fix the month and you are back to a familiar matrix
-#>      h1 h2 h3 h4
-#> Maya 13 16 19 22
-#> Theo 14 17 20 23
-#> Ada  15 18 21 24
+solar_arr
+#> , , 2024
+#> 
+#>         Q1 Q2 Q3 Q4
+#> Library  8 14 16 10
+#> Clinic  10 18 20 12
+#> Market   6 10 12  8
+#> 
+#> , , 2025
+#> 
+#>         Q1 Q2 Q3 Q4
+#> Library  9 15 18 11
+#> Clinic  11 19 23 13
+#> Market   7 14 16  9
 ```
 
-The same column-major fill and the same `[ , ]` indexing scale up: you just get one coordinate per dimension. Most everyday work stays in two dimensions, so you will reach for matrices far more often than higher arrays, but it is worth knowing that the matrix is simply the flat, two-dimensional case of one idea.
+`dim(solar_arr)` prints `3 4 2` (3 roofs, 4 quarters, 2 years), and `dimnames = list(...)` supplies one name vector per dimension in that order. R prints each layer under its `, , 2024` and `, , 2025` headers, showing every roof rose in 2025 (for instance, Clinic `Q3` climbed from `20` to `23` MWh).
 
 === step === concept
-::eyebrow Go deeper
+## Indexing a 3D array with [row, col, layer]
+
+Now that both years stay aligned inside `solar_arr`, slicing a 3D array adds a third slot matching `dim`: `[row, col, layer]`. Leave a slot blank to keep every entry along that axis:
+
+```r
+# Slice one value, one year layer, and one roof across both years
+solar_2024 <- matrix(c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8), nrow = 3, ncol = 4, byrow = TRUE)
+solar_2025 <- matrix(c(9, 15, 18, 11, 11, 19, 23, 13, 7, 14, 16, 9), nrow = 3, ncol = 4, byrow = TRUE)
+solar_arr <- array(
+  c(solar_2024, solar_2025),
+  dim = c(3, 4, 2),
+  dimnames = list(c("Library", "Clinic", "Market"), c("Q1", "Q2", "Q3", "Q4"), c("2024", "2025"))
+)
+
+solar_arr["Clinic", "Q3", "2025"]
+#> [1] 23
+solar_arr[, , "2025"]
+#>         Q1 Q2 Q3 Q4
+#> Library  9 15 18 11
+#> Clinic  11 19 23 13
+#> Market   7 14 16  9
+solar_arr["Market", , ]
+#>    2024 2025
+#> Q1    6    7
+#> Q2   10   14
+#> Q3   12   16
+#> Q4    8    9
+```
+
+`solar_arr["Clinic", "Q3", "2025"]` pulls the single value `23` MWh, and `solar_arr[, , "2025"]` returns the full 3-by-4 grid for 2025. When you slice one roof with `solar_arr["Market", , ]`, R drops that roof dimension so the four quarters become rows and the two years become columns, showing Market rose in every quarter of 2025.
+
+=== step === quiz
+## Check: pick the right 3D slice
+
+Using the labeled `solar_arr` array (Market produced `6, 10, 12, 8` MWh in Q1 to Q4 of `2024`, and `7, 14, 16, 9` MWh in Q1 to Q4 of `2025`), predict what `solar_arr["Market", "Q3", "2024"]` returns.
+
+::predict {"correct":3, "gate":true, "code":"solar_arr[\"Market\", \"Q3\", \"2024\"]", "ok":"Right. Row Market, column Q3, and layer 2024 meet at 12 MWh.", "no":"Match the three slots in order: row Market, column Q3, then layer 2024 (not 2025 or Q2)."}
+- 16
+- 10
+- 12
+::hint In the Market slice (quarters as rows, years as columns), find the Q3 row under the 2024 column.
+
+=== step === concept
+## Summarizing across layers with apply()
+
+The same `apply()` pattern works on a 3D array: pass the dimension number you want to keep in `MARGIN`. Here, `MARGIN = 3` keeps the third dimension (years) and totals every roof-by-quarter cell inside each year layer:
+
+```r
+# Total every roof-by-quarter cell inside each year layer (MARGIN = 3)
+solar_2024 <- matrix(c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8), nrow = 3, ncol = 4, byrow = TRUE)
+solar_2025 <- matrix(c(9, 15, 18, 11, 11, 19, 23, 13, 7, 14, 16, 9), nrow = 3, ncol = 4, byrow = TRUE)
+solar_arr <- array(
+  c(solar_2024, solar_2025),
+  dim = c(3, 4, 2),
+  dimnames = list(c("Library", "Clinic", "Market"), c("Q1", "Q2", "Q3", "Q4"), c("2024", "2025"))
+)
+
+apply(solar_arr, 3, sum)
+#> 2024 2025 
+#>  144  165 
+```
+
+The whole co-op rose from `144` MWh in 2024 to `165` MWh in 2025, a gain of `21` MWh across the three roofs.
+
+=== step === quiz
+## Order the 3D array workflow
+
+Drag these four actions into the order that turns two row-by-row yearly tables into a labeled 3D array and sums each year.
+
+::reorder {"gate":true, "prompt":"Put the workflow in order from raw readings to yearly totals.", "ok":"Right. Building each year matrix with byrow = TRUE puts every reading in its right row and column, while R still stores the finished grid column by column underneath. Flattening with c(solar_2024, solar_2025) therefore matches the order array() expects before labeling and summing.", "no":"Build each year matrix with byrow = TRUE first so c() does not scramble values when array() stacks them."}
+- Build solar_2024 and solar_2025 with matrix(..., byrow = TRUE)
+- Flatten both matrices in column order with c(solar_2024, solar_2025)
+- Stack and label them with array(..., dim = c(3, 4, 2), dimnames = list(...))
+- Summarize each year with apply(solar_arr, 3, sum)
+::hint Start with the two individual year grids and end with the summary across dimension 3.
+
+=== step === concept
+## Choosing a matrix, an array, or a data frame
+
+Now that you have worked with all three shapes, picking the right one comes down to two questions: how many dimensions do you need, and do all values share one type?
+
+| Structure | Dimensions | Types allowed | Best for | Builder |
+| --- | --- | --- | --- | --- |
+| Matrix | 2 (rows, cols) | One type only | Pure-numeric grids and row/col math | `matrix()` |
+| Array | 1 or more (commonly 3+) | One type only | Stacked identical grids (e.g., across years) | `array()` |
+| Data frame | 2 (rows, cols) | One type per column | Mixed records (text labels, numbers, flags) | `data.frame()` |
+
+When every value is numeric and every row shares the same columns, a matrix or array stores every value in one uniform vector and makes `rowSums()`, `colMeans()`, and `apply()` effortless. As soon as you need text IDs, dates, or TRUE/FALSE columns alongside numbers, reach for a `data.frame`.
+
+=== step === quiz
+## Choose the right container
+
+The co-op now wants one table holding each roof's street address (text), its 2025 annual MWh (numeric), and whether its inverter passed inspection (TRUE/FALSE). Which R structure fits best?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. A data frame lets each column keep its own type, whereas a matrix or 3D array would coerce the numbers and logical flags into quoted text.", "no":"Check whether all columns share one atomic type. Mixing text, numbers, and logicals triggers coercion in a matrix or array."}
+- A 3 x 3 matrix
+- A data frame
+- A 3D array
+::hint Remember which structure allows different types in different columns.
+
+=== step === tryit
+## Practice: pull 2025 and find each roof's peak quarter
+
+Using the labeled `solar_arr` built in the starter block, extract the `"2025"` layer into `y2025`, then use `apply()` on `y2025` with the margin that keeps rows to save each roof's peak 2025 quarter in `peaks_2025`.
+
+```r
+# Extract the 2025 layer and find each roof's peak quarter
+solar_2024 <- matrix(c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8), nrow = 3, ncol = 4, byrow = TRUE)
+solar_2025 <- matrix(c(9, 15, 18, 11, 11, 19, 23, 13, 7, 14, 16, 9), nrow = 3, ncol = 4, byrow = TRUE)
+solar_arr <- array(
+  c(solar_2024, solar_2025),
+  dim = c(3, 4, 2),
+  dimnames = list(c("Library", "Clinic", "Market"), c("Q1", "Q2", "Q3", "Q4"), c("2024", "2025"))
+)
+
+y2025 <- solar_arr[, , ____]
+peaks_2025 <- apply(y2025, ____, max)
+peaks_2025
+```
+
+::check {"regex":"^(?=[\\s\\S]*solar_arr)(?=[\\s\\S]*y2025)(?=[\\s\\S]*peaks_2025)(?=[\\s\\S]*\\bapply\\b)(?=[\\s\\S]*\\bmax\\b)(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*(?:^|\\n)[^#\\n]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*y2025[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?)[ \\t]*y2025[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*peaks_2025[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?)[ \\t]*peaks_2025[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*peaks_2025[ \\t]*(?:<-|=)(?![=])[^#\\n;]*\\by2025\\b(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?)[ \\t]*y2025[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*y2025[ \\t]*(?:<-|=)[ \\t]*solar_arr[ \\t]*\\x5B[ \\t]*,[ \\t]*,[ \\t]*(?:\"2025\"|\\x272025\\x27|2L?)[ \\t]*\\x5D[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*peaks_2025[ \\t]*(?:<-|=)[ \\t]*apply[ \\t]*[(]\\s*(?:X[ \\t]*=[ \\t]*)?y2025\\s*,\\s*(?:MARGIN[ \\t]*=[ \\t]*)?1L?\\s*,\\s*(?:FUN[ \\t]*=[ \\t]*)?(?:\"max\"|\\x27max\\x27|max)(?:\\s*,\\s*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nailed it. You sliced the 2025 layer and got each roof's peak quarter: Library 18, Clinic 23, and Market 16 MWh.", "no":"Put \"2025\" (or layer index 2) in the third bracket slot, and use MARGIN = 1 in apply() to keep rows."}
+::hint Layer 2 is named "2025", and MARGIN = 1 keeps one result per row (roof).
+::solution
+```r
+# Extract the 2025 layer and find each roof's peak quarter
+solar_2024 <- matrix(c(8, 14, 16, 10, 10, 18, 20, 12, 6, 10, 12, 8), nrow = 3, ncol = 4, byrow = TRUE)
+solar_2025 <- matrix(c(9, 15, 18, 11, 11, 19, 23, 13, 7, 14, 16, 9), nrow = 3, ncol = 4, byrow = TRUE)
+solar_arr <- array(
+  c(solar_2024, solar_2025),
+  dim = c(3, 4, 2),
+  dimnames = list(c("Library", "Clinic", "Market"), c("Q1", "Q2", "Q3", "Q4"), c("2024", "2025"))
+)
+
+y2025 <- solar_arr[, , "2025"]
+peaks_2025 <- apply(y2025, 1, max)
+peaks_2025
+```
+
+=== step === concept
 ## References
 
-A few trustworthy places to take this further, all free:
+::prose-only the sources are text, not a visual
 
-- [An Introduction to R: Arrays and matrices](https://cran.r-project.org/doc/manuals/r-release/R-intro.html#Arrays-and-matrices) - the canonical first treatment of matrices, arrays, indexing and `apply`, straight from the R project.
-- [Advanced R (2e): Vectors (matrices and arrays)](https://adv-r.hadley.nz/vectors-chap.html) - how a matrix is just a vector with a `dim` attribute, and where it differs from a data frame.
-- [R documentation: matrix()](https://stat.ethz.ch/R-manual/R-devel/library/base/html/matrix.html) - every argument of the function you used to build the grid, including `byrow` and `dimnames`.
-- [R documentation: apply()](https://stat.ethz.ch/R-manual/R-devel/library/base/html/apply.html) - the MARGIN argument in full, with examples of reducing rows versus columns.
+- [R base manual: matrix()](https://stat.ethz.ch/R-manual/R-devel/library/base/html/matrix.html)
+- [R base manual: rowSums(), colMeans(), and partners](https://stat.ethz.ch/R-manual/R-devel/library/base/html/colSums.html)
+- [R base manual: apply()](https://stat.ethz.ch/R-manual/R-devel/library/base/html/apply.html)
+- [R base manual: array()](https://stat.ethz.ch/R-manual/R-devel/library/base/html/array.html)
+- [Advanced R: Vectors, matrices, and arrays](https://adv-r.hadley.nz/vectors-chap.html)
 
 === step === complete
-## Lesson 4 complete
+## You can now work cleanly with matrices and arrays
 
-You met R's all-one-type rectangle, the matrix: a grid where every cell shares a type, described by its shape \(r \times c\). You built one with `matrix()` (learning that R fills **down the columns** unless you say `byrow = TRUE`), indexed it by `[row, column]` to pull a cell, a row, a column or a sub-grid (minding the silent drop to a vector), and collapsed it with `apply()` along MARGIN `1` (rows) or `2` (columns), plus the `rowSums`/`colMeans` shortcuts. Finally you saw that a matrix is just the 2-D case of an **array** that can stretch to more dimensions.
+You caught the silent column-major bug that turned three unequal solar roofs into a fake 48 MWh tie, rebuilt the grid with `byrow = TRUE`, labeled rows and columns, and kept single-row slices 2D with `drop = FALSE`.
 
-Next, Lesson 5: Type Conversion in Practice. You can now build and read every core structure; the last skill is changing what type your data *is*, converting on purpose with `as.numeric()`, `as.character()` and `as.factor()`, and fixing a column that imported as the wrong type.
+You also saw how a single text string coerces every cell in a matrix, summarized rows and columns with `rowSums()`, `colMeans()`, and `apply()`, and stacked two years into a 3D `array()` you can slice by `[row, col, layer]`. Next, you will practice converting between types on purpose when messy real-world inputs arrive.

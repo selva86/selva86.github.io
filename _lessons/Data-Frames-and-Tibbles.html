@@ -1,7 +1,8 @@
 ---
 title: "R Foundations Lesson 2: Data Frames and Tibbles"
-description: "A data frame stores your data as a table of equal-length, typed columns. Build one in R, index its rows and columns, and see what a tibble adds on top."
-keywords: "data frame in R, tibble, data.frame, as_tibble, R columns and rows, data frame indexing, str dim nrow, R for beginners, tidyverse tibble"
+description: "Build rectangular data frames in R, inspect rows and columns, slice cells safely, and spot the three base R quirks that tibbles fix."
+keywords: "data frame in R, tibble vs data frame, data.frame function, drop FALSE in R, R subsetting rows columns, R foundations"
+mathjax: false
 webr: true
 curriculum_id: "1.2.2"
 post_type: "LESSON"
@@ -13,289 +14,3119 @@ course_landing: "R-Foundations-Structures-Course.html"
 course_next: "Inspecting-Data-Structure.html"
 course_prev: "Lists-and-Nested-Data.html"
 lesson_access: "free"
-catalog_blurb: "Store data as a table of typed columns, and what a tibble adds."
+catalog_blurb: "Build rectangular tables, extract columns safely, and compare tibbles."
+target_minutes: "12"
 ---
 {% raw %}
+<!-- lrp:polished:v1 -->
+<style data-lrp="1">
+/* =========================================================================
+   Lesson Reading Pass v1 (deterministic editorial typography & layout layer)
+   No em-dashes, no eyebrows, no 999px pills, no thick AI left stripes.
+   ========================================================================= */
+:root {
+  --lrp-ink: #0f172a;
+  --lrp-body: #273244;
+  --lrp-mut: #556377;
+  --lrp-faint: #7b889c;
+  --lrp-line: #dce4ee;
+  --lrp-line-soft: #e8eef5;
+  --lrp-surface: #ffffff;
+  --lrp-tint: #f5f9f7;
+  --lrp-tint-line: #d4e4dc;
+  --lrp-accent: #166b48;
+  --lrp-accent-soft: #e6f3ec;
+  --lrp-bad: #b43c2f;
+  --lrp-code-bg: #f1f5f9;
+  --lrp-code-line: #d8e2ec;
+  --lrp-prose-size: 16.5px;
+  /* Mechanical keycap tokens (pressed-out vs pressed-in) */
+  --lrp-key-top: #ffffff;
+  --lrp-key-bot: #f3f6fa;
+  --lrp-key-hover-bot: #eaeff5;
+  --lrp-key-border: #c9d4e2;
+  --lrp-key-lip: #b4c1d2;
+  --lrp-key-bezel: #e6ecf3;
+  --lrp-key-on-top: #deefe7;
+  --lrp-key-on-bot: #eaf7f0;
+  --lrp-key-on-border: #1b7350;
+  --lrp-key-on-ink: #0d281f;
+  --lrp-rail-bg: #f6f8fb;
+}
+html.dark {
+  --lrp-ink: #f1f5f9;
+  --lrp-body: #cfd8e3;
+  --lrp-mut: #94a3b8;
+  --lrp-faint: #74849a;
+  --lrp-line: #283344;
+  --lrp-line-soft: #1f2937;
+  --lrp-surface: #141b26;
+  --lrp-tint: #13221c;
+  --lrp-tint-line: #214335;
+  --lrp-accent: #4ade80;
+  --lrp-accent-soft: rgba(52, 211, 153, .14);
+  --lrp-bad: #f87171;
+  --lrp-code-bg: #1c2635;
+  --lrp-code-line: #2e3b4e;
+  --lrp-key-top: #1d2636;
+  --lrp-key-bot: #161e2b;
+  --lrp-key-hover-bot: #1b2535;
+  --lrp-key-border: #334155;
+  --lrp-key-lip: #0b1018;
+  --lrp-key-bezel: #0f1622;
+  --lrp-key-on-top: #102a20;
+  --lrp-key-on-bot: #153529;
+  --lrp-key-on-border: #34d399;
+  --lrp-key-on-ink: #bbf7d0;
+  --lrp-rail-bg: #0f1520;
+}
+
+/* Text size scale driven by Comfort Bar */
+.lm-app[data-lrp-size="sm"] { --lrp-prose-size: 15.5px; }
+.lm-app[data-lrp-size="md"] { --lrp-prose-size: 16.5px; }
+.lm-app[data-lrp-size="lg"] { --lrp-prose-size: 18px; }
+
+/* ---- 0. Architectural Top Chrome (Deduplicated Breadcrumb + Unified Telemetry Rail + Mechanical Keys) ---- */
+.lm-app .lm-top {
+  height: 50px;
+  padding: 0 20px;
+  gap: 10px;
+  background: var(--lrp-surface);
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lm-app .lm-popover { top: 48px; }
+
+/* Back key: matte slate mechanical keycap so it anchors left edge cleanly */
+.lm-app .lm-exit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 29px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f4f7fa 0%, #e7edf4 100%);
+  border: 1px solid #c5d1df;
+  border-bottom-color: #aebcce;
+  color: #334155;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2px 0 #aebcce, 0 3px 5px -2px rgba(15, 23, 42, .12);
+  transform: translateY(-1px);
+  transition: transform 70ms cubic-bezier(.2, .8, .2, 1), box-shadow 70ms cubic-bezier(.2, .8, .2, 1), border-color .12s, color .12s;
+}
+html.dark .lm-app .lm-exit {
+  background: linear-gradient(180deg, #1f2a3c 0%, #17202e 100%);
+  border-color: #334155;
+  border-bottom-color: #0b1018;
+  color: #cbd5e1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 2px 0 #0b1018;
+}
+.lm-app .lm-exit svg { width: 15px; height: 15px; flex: none; }
+.lm-app .lm-exit:hover {
+  color: #0d281f;
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, #f8fafc 0%, #dfe7f0 100%);
+}
+html.dark .lm-app .lm-exit:hover { color: #f8fafc; }
+.lm-app .lm-exit:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 3px rgba(15, 23, 42, .16), 0 0 0 #aebcce;
+}
+
+/* Breadcrumb: priority-truncating flex trail so current lesson title stays visible */
+.lm-app .lm-title {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lrp-ink);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lm-app .lm-title.lm-crumbs a {
+  flex: 0 2 auto;
+  min-width: 0;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lrp-mut);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color .12s, border-color .12s;
+}
+.lm-app .lm-title.lm-crumbs a:hover,
+.lm-app .lm-title.lm-crumbs a:focus {
+  color: var(--lrp-ink);
+  border-bottom-color: var(--lrp-mut);
+}
+.lm-app .lm-title.lm-crumbs a.lrp-crumb-root {
+  flex: none;
+  max-width: none;
+}
+.lm-app .lm-title.lm-crumbs a.lrp-crumb-track {
+  max-width: 150px;
+  flex: 0 3 auto;
+}
+.lm-app .lm-title .lm-sep {
+  flex: none;
+  color: #cbd5e1;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 400;
+  user-select: none;
+}
+html.dark .lm-app .lm-title .lm-sep { color: #3d4d63; }
+.lm-app .lm-title .lm-crumb-cur {
+  flex: 0 1 auto;
+  min-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lrp-ink);
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+.lm-app .lm-title .lm-crumb-les.lrp-les-idx {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--lrp-line);
+  background: var(--lrp-rail-bg);
+  color: var(--lrp-mut);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  margin-left: 2px;
+}
+
+/* Right cluster: single unified Swiss-instrument telemetry bar + unboxed quiet utility icons */
+.lm-app .lm-top-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.lm-app .lm-meta-bar {
+  display: inline-flex;
+  align-items: stretch;
+  height: 32px;
+  gap: 0;
+  padding: 0;
+  background: var(--lrp-surface);
+  border: 1px solid #cdd7e3;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  overflow: hidden;
+}
+html.dark .lm-app .lm-meta-bar {
+  border-color: #2f3d52;
+  box-shadow: none;
+}
+.lm-app .lm-meta-bar > .lm-meta-sep { display: none; }
+
+/* Order: Timer (single Deep Forest anchor) -> Progress -> XP -> Daily Goal (one uniform crisp white surface) */
+.lm-app .lm-meta-bar > .lm-timer {
+  order: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  background: #0d281f;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+  color: #ffffff;
+  border-right: 1px solid #163d2f;
+}
+html.dark .lm-app .lm-meta-bar > .lm-timer {
+  background: #0b231b;
+  border-right-color: #1f4c3c;
+}
+.lm-app .lm-timer svg {
+  width: 14.5px;
+  height: 14.5px;
+  color: #6ee7b7;
+  stroke-width: 2.1;
+  flex: none;
+}
+
+.lm-app .lm-meta-bar > .lm-stepn {
+  order: 2;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 0 11px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  color: var(--lrp-mut);
+  border-right: 1px solid var(--lrp-line-soft);
+}
+.lm-app .lm-meta-bar > .lm-stepn::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2.5px;
+  width: var(--lrp-comp-w, 0%);
+  background: var(--lrp-accent);
+  transition: width .28s cubic-bezier(.22, 1, .36, 1);
+}
+.lm-app .lm-stepn .lm-stepw { display: none; }
+.lm-app .lm-stepn .lrp-comp-pct {
+  color: var(--lrp-accent);
+  font-weight: 700;
+}
+.lm-app .lm-stepn .lrp-comp-dot {
+  color: #cbd5e1;
+  font-weight: 400;
+  margin: 0 5px;
+}
+html.dark .lm-app .lm-stepn .lrp-comp-dot { color: #475569; }
+.lm-app .lm-stepn b.lm-cur { color: var(--lrp-ink); font-weight: 650; margin-right: 1px; }
+
+/* Cell 3: Clean neutral XP readout (same surface, no pastel shading, no AI tell) */
+.lm-app .lm-meta-bar > .lm-xp-cluster {
+  order: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 11px;
+  background: transparent;
+  border-right: 1px solid var(--lrp-line-soft);
+}
+.lm-app .lm-xp-chip {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-mut);
+}
+.lm-app .lm-xp-chip b { color: var(--lrp-ink); font-weight: 650; }
+.lm-app .lm-xp-chip .lm-xp-unit { font-size: 11px; font-weight: 500; color: var(--lrp-faint); letter-spacing: .02em; margin-left: 3px; }
+.lm-app .lm-xp-chip.has-xp,
+.lm-app .lm-xp-chip.has-xp b { color: var(--lrp-accent); }
+.lm-app .lm-xp-chip.has-xp .lm-xp-unit { color: color-mix(in srgb, var(--lrp-accent) 76%, var(--lrp-mut)); }
+
+/* Cell 4: Clean unified Daily XP goal ring */
+.lm-app .lm-meta-bar > .lm-ring-btn {
+  order: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px 0 10px;
+  border: 0;
+  border-radius: 0 5px 5px 0;
+  background: transparent;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  color: var(--lrp-mut);
+  transition: background-color .12s, color .12s;
+}
+.lm-app .lm-meta-bar > .lm-ring-btn:hover,
+.lm-app .lm-meta-bar > .lm-ring-btn.active {
+  background: #f3f6fa;
+  border-color: transparent;
+  color: var(--lrp-ink);
+}
+html.dark .lm-app .lm-meta-bar > .lm-ring-btn:hover,
+html.dark .lm-app .lm-meta-bar > .lm-ring-btn.active {
+  background: rgba(255, 255, 255, .07);
+  color: #f8fafc;
+}
+.lm-app .lm-ring-svg { width: 17px; height: 17px; }
+.lm-app .lm-ring-svg circle:first-child { stroke: #d3dce6; }
+html.dark .lm-app .lm-ring-svg circle:first-child { stroke: #334155; }
+.lm-app .lm-ring-txt { display: inline-flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
+.lm-app .lrp-ring-lbl { font-size: 11.5px; color: var(--lrp-faint); font-weight: 500; }
+.lm-app .lm-ring-txt b { font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: 12.5px; font-weight: 650; color: var(--lrp-ink); }
+
+/* Remove Today's 3 Mini-Quests button & popover (not needed in lesson top bar) */
+.lm-app .lm-quest-btn,
+.lm-app .lm-quest-pop { display: none !important; }
+
+/* Unboxed quiet utility toggles (Sound + Fullscreen): zero white-box clutter at rest, Deep Forest press when active */
+.lm-app .lrp-util-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.lm-app .lrp-util-grp > .lm-sound,
+.lm-app .lrp-util-grp > .lm-fs {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #475569;
+  box-shadow: none;
+  transform: none;
+  transition: background-color .12s, color .12s, border-color .12s, transform 70ms ease;
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound,
+html.dark .lm-app .lrp-util-grp > .lm-fs { color: #94a3b8; }
+.lm-app .lrp-util-grp > .lm-sound:hover,
+.lm-app .lrp-util-grp > .lm-fs:hover {
+  background: #eef2f6;
+  border-color: #d5dee8;
+  color: #0d281f;
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound:hover,
+html.dark .lm-app .lrp-util-grp > .lm-fs:hover {
+  background: #1d2738;
+  border-color: #334155;
+  color: #f8fafc;
+}
+.lm-app .lrp-util-grp > .lm-sound:active,
+.lm-app .lrp-util-grp > .lm-fs:active,
+.lm-app .lrp-util-grp > .lm-sound.is-muted,
+.lm-app .lrp-util-grp > .lm-fs.is-fs {
+  transform: translateY(1px);
+  background: #0d281f;
+  border-color: #0d281f;
+  color: #ffffff;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .28);
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound.is-muted,
+html.dark .lm-app .lrp-util-grp > .lm-fs.is-fs {
+  background: #166b48;
+  border-color: #34d399;
+  color: #ffffff;
+}
+.lm-app .lrp-util-grp svg { width: 15px; height: 15px; }
+
+/* Remove redundant Get certified CTA in lesson top bar (Upgrade lives directly above in site navbar & rail) */
+.lm-app .lm-top .lm-cert { display: none !important; }
+
+/* Left-rail Course Certificate crisp monochrome stroke icon (matches rail line-icon system) */
+.lm-app .lm-rail-cert {
+  gap: 10px;
+  padding: 13px 2px 6px;
+}
+.lm-app .lm-rc-seal {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  color: #d9bc72;
+}
+.lm-app .lm-rc-seal svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+.lm-app .lm-rail-cert:hover .lm-rc-seal {
+  color: #f0d794;
+}
+.lm-app .lm-rc-body b { font-size: 13px; letter-spacing: -.005em; }
+.lm-app .lm-rc-body span { font-size: 11.5px; color: #9ec0b2; }
+
+/* Responsive top-chrome shedding (never clips telemetry or overflows right edge) */
+@media (max-width: 1260px) {
+  .lm-app .lrp-ring-lbl { display: none; }
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-root,
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-root + .lm-sep { display: none; }
+}
+@media (max-width: 1080px) {
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-track,
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-track + .lm-sep { display: none; }
+}
+@media (max-width: 940px) {
+  .lm-app .lm-top { padding: 0 14px; gap: 8px; }
+  .lm-app .lm-ring-txt { display: none; }
+}
+@media (max-width: 860px) {
+  .lm-app .lm-title.lm-crumbs a,
+  .lm-app .lm-title.lm-crumbs .lm-sep { display: none; }
+}
+@media (max-width: 680px) {
+  .lm-app .lm-meta-bar > .lm-timer { display: none; }
+  .lm-app .lm-meta-bar > .lm-stepn,
+  .lm-app .lm-meta-bar > .lm-xp-cluster { padding: 0 8px; }
+  .lm-app .lm-quest-btn .lm-q-count { display: none; }
+  .lm-app .lm-fs { display: none; }
+}
+@media (max-width: 480px) {
+  .lm-app .lm-top { padding: 0 10px; gap: 6px; }
+  .lm-app .lm-title { display: none; }
+  .lm-app .lm-meta-bar > .lm-ring-btn { padding: 0 6px; }
+}
+
+/* ---- 1. Unified Reading Column: prose, code, tables, and cards share one crisp 780px rail ---- */
+.lm-stage .lesson-step {
+  max-width: 780px;
+  padding: 16px 32px 72px;
+}
+.lm-stage .lesson-step > h2 {
+  max-width: none;
+  font-size: clamp(24px, 3vw, 31px);
+  line-height: 1.18;
+  letter-spacing: -.018em;
+  margin: 0 0 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lm-stage .lesson-step[data-step-type="complete"] > h2 {
+  max-width: none;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.lm-stage .lesson-step > p,
+.lm-stage .lesson-step > ul.lrp-list,
+.lm-stage .lesson-step > ol.lrp-ol {
+  max-width: none;
+  font-size: var(--lrp-prose-size);
+  line-height: 1.68;
+  color: var(--lrp-body);
+}
+.lm-stage .lesson-step > p { margin: 13px 0 0; }
+.lm-stage .lesson-step > p.lrp-lead {
+  font-size: calc(var(--lrp-prose-size) + 0.6px);
+  color: var(--lrp-ink);
+  margin-top: 2px;
+}
+
+/* Action cue paired directly above code/widget/diagram (block flow so inline <code> never splits into flex columns) */
+.lm-stage .lesson-step > p.lrp-cue {
+  position: relative;
+  max-width: none;
+  margin: 18px 0 -8px;
+  padding: 6px 0 6px 20px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--lrp-mut);
+}
+.lm-stage .lesson-step > p.lrp-cue::before {
+  content: "\2192";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  color: var(--lrp-accent);
+  font-weight: 700;
+}
+
+/* Editorial takeaway band right after visual/code/table (aligned to exact same full column width) */
+.lrp-takeaway {
+  max-width: none;
+  margin: 20px 0 0;
+  padding: 15px 18px;
+  background: var(--lrp-tint);
+  border-top: 1px solid var(--lrp-tint-line);
+  border-bottom: 1px solid var(--lrp-tint-line);
+  border-radius: 4px;
+}
+.lrp-takeaway p {
+  margin: 0;
+  font-size: calc(var(--lrp-prose-size) - 0.5px);
+  line-height: 1.62;
+  color: var(--lrp-ink);
+}
+.lrp-takeaway p + p { margin-top: 10px; }
+.lrp-takeaway strong { color: var(--lrp-accent); font-weight: 650; }
+
+/* Quiet editorial footnote / side-note */
+.lm-stage .lesson-step > p.lrp-note {
+  max-width: none;
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--lrp-line);
+  font-size: 13.8px;
+  line-height: 1.58;
+  color: var(--lrp-mut);
+}
+
+/* ---- 2. Grouped Chapter + Check Milestone Progress Bar (replaces 27-40 dash clutter) ---- */
+.lm-main.lrp-has-journey > .lm-segs { display: none !important; }
+.lrp-journey {
+  flex: none;
+  background: var(--lrp-surface);
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lrp-journey.lm-gated { visibility: hidden; }
+.lrp-journey-inner {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 11px 32px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lrp-j-track {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: 6px;
+  border-radius: 3px;
+  background: #e2e8f0;
+  overflow: hidden;
+  min-width: 24px;
+}
+html.dark .lrp-j-track { background: #263244; }
+.lrp-j-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: var(--lrp-accent);
+  border-radius: 3px;
+  transition: width .28s cubic-bezier(.22, 1, .36, 1);
+  pointer-events: none;
+}
+.lrp-j-seg {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: default;
+}
+.lrp-j-seg + .lrp-j-seg::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, .55);
+  pointer-events: none;
+}
+html.dark .lrp-j-seg + .lrp-j-seg::before { background: rgba(15, 23, 42, .5); }
+.lrp-j-seg.is-jumpable { cursor: pointer; }
+.lrp-j-seg.is-jumpable:hover { background: rgba(15, 23, 42, .08); }
+.lrp-j-track.is-active {
+  box-shadow: 0 0 0 2px var(--lrp-accent-soft);
+}
+
+.lrp-j-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid #cbd5e1;
+  background: var(--lrp-surface);
+  color: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  transition: border-color .16s, background-color .16s, box-shadow .16s, color .16s;
+}
+html.dark .lrp-j-check { border-color: #3b4b63; }
+.lrp-j-check svg { width: 10px; height: 10px; display: block; }
+.lrp-j-check.is-jumpable { cursor: pointer; }
+.lrp-j-check.is-cur {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent-soft);
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-check.is-solved,
+.lrp-j-check.is-done {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent);
+  color: #ffffff;
+}
+.lrp-j-check.is-cur.is-solved {
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-tip {
+  position: fixed;
+  z-index: 120;
+  display: none;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px -8px rgba(15, 23, 42, .45);
+}
+
+/* Hide legacy v1 eyebrows (replaced by clean grouped progress indicator) */
+.lm-stage .lesson-step > .lesson-step-eyebrow { display: none; }
+
+/* Hide Comfort Bar on paywall/account gates and completion celebration screen */
+.lm-stage.lm-gatelock > .lrp-comfort-bar,
+.lm-stage.lm-gate-checking > .lrp-comfort-bar,
+.lrp-comfort-bar[hidden] { display: none !important; }
+
+/* ---- 2b. Fixed-Position Reading Comfort Bar (3D Mechanical Keycap Controls, exact 780px alignment) ---- */
+.lrp-comfort-bar {
+  max-width: 780px;
+  margin: 14px auto 0;
+  padding: 0 32px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  overflow: visible;
+}
+.lrp-cb-left {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lrp-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lrp-cb-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Recessed matte switch tray housing Focus pace & Split code (matches A-/A/A+ & utility bezel) */
+.lrp-cb-tray {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid var(--lrp-key-border);
+  border-radius: 7px;
+  background: var(--lrp-key-bezel);
+  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, .11);
+}
+html.dark .lrp-cb-tray { box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, .45); }
+
+/* Tactile mechanical keycap: proud & raised when off, sunk flush into the bezel when latched on */
+.lrp-cb-btn {
+  position: relative;
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  color: #334155;
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  border-radius: 5px;
+  padding: 4px 10px 4px 8px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 2px 0 var(--lrp-key-lip),
+    0 3px 5px -2px rgba(15, 23, 42, .14);
+  transform: translateY(-0.5px);
+  transition:
+    transform 70ms cubic-bezier(.2, .8, .2, 1),
+    box-shadow 70ms cubic-bezier(.2, .8, .2, 1),
+    background-color 110ms ease,
+    border-color 110ms ease,
+    color 110ms ease;
+}
+html.dark .lrp-cb-btn {
+  color: var(--lrp-body);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .07),
+    0 2px 0 var(--lrp-key-lip),
+    0 3px 6px -2px rgba(0, 0, 0, .45);
+}
+.lrp-cb-btn svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: #64748b;
+  transition: color 110ms ease;
+}
+html.dark .lrp-cb-btn svg { color: var(--lrp-faint); }
+
+.lrp-cb-btn:hover {
+  border-color: #94a3b8;
+  border-bottom-color: #7c8b9e;
+  color: var(--lrp-ink);
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lrp-cb-btn:hover svg { color: var(--lrp-ink); }
+.lrp-cb-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px rgba(15, 23, 42, .18),
+    0 0 0 var(--lrp-key-lip);
+}
+.lrp-cb-btn:focus:not(:focus-visible),
+.lrp-cb-grp button:focus:not(:focus-visible) { outline: none; }
+
+/* Latched pressed-in mechanical state: deep physical recess, zero colored LED dots */
+.lrp-cb-btn.is-on {
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  border-top-color: color-mix(in srgb, var(--lrp-key-on-border) 82%, #000);
+  color: var(--lrp-key-on-ink);
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px rgba(13, 40, 31, .24),
+    inset 0 1px 1.5px rgba(13, 40, 31, .16),
+    0 0 0 var(--lrp-key-lip);
+}
+html.dark .lrp-cb-btn.is-on {
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, .58),
+    0 0 0 var(--lrp-key-lip);
+}
+.lrp-cb-btn.is-on svg { color: var(--lrp-key-on-border); }
+
+/* Segmented 3-key tactile rocker inside recessed aluminum bezel (A- | A | A+) */
+.lrp-cb-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--lrp-key-border);
+  border-radius: 7px;
+  background: var(--lrp-key-bezel);
+  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, .11);
+}
+html.dark .lrp-cb-grp { box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, .45); }
+.lrp-cb-grp button {
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  border-radius: 5px;
+  color: var(--lrp-mut);
+  padding: 3.5px 8px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  min-width: 29px;
+  text-align: center;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .9),
+    0 1.5px 0 var(--lrp-key-lip),
+    0 2px 3px rgba(15, 23, 42, .09);
+  transform: translateY(-0.5px);
+  transition:
+    transform 70ms cubic-bezier(.2, .8, .2, 1),
+    box-shadow 70ms cubic-bezier(.2, .8, .2, 1),
+    color 100ms ease,
+    border-color 100ms ease;
+}
+html.dark .lrp-cb-grp button {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 1.5px 0 var(--lrp-key-lip);
+}
+.lrp-cb-grp button:hover {
+  color: var(--lrp-ink);
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lrp-cb-grp button:active,
+.lrp-cb-grp button.is-on {
+  transform: translateY(1px);
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  color: var(--lrp-key-on-ink);
+  box-shadow:
+    inset 0 2px 4px rgba(13, 40, 31, .22),
+    inset 0 1px 1px rgba(13, 40, 31, .14),
+    0 0 0 var(--lrp-key-lip);
+}
+html.dark .lrp-cb-grp button.is-on {
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .55);
+}
+.lrp-cb-wide { display: none; }
+@media (min-width: 1180px) { .lrp-cb-wide { display: inline-flex; } }
+@media (max-width: 680px) {
+  .lrp-journey-inner { padding: 9px 18px; gap: 4px; }
+  .lrp-j-track { min-width: 10px; height: 5px; }
+  .lrp-j-check { width: 11px; height: 11px; border-radius: 3px; border-width: 1.3px; }
+  .lrp-j-check svg { width: 7px; height: 7px; }
+  .lrp-comfort-bar { padding: 0 18px 4px; justify-content: flex-end; }
+  .lrp-cb-left { display: none; }
+}
+
+/* ---- 3. Smart 3-Way Inline Code Tokens (zero grey ransom note) ---- */
+.lm-stage .lesson-step code.lrp-num {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: .96em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--lrp-ink);
+  padding: 0 1px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-sym {
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-style: italic;
+  font-size: 1.03em;
+  font-weight: 600;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--lrp-ink);
+  padding: 0 2px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-math {
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: .98em;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  color: var(--lrp-ink);
+  border: 0 !important;
+  padding: 0 2px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-math sup { font-size: .72em; line-height: 0; vertical-align: super; }
+.lm-stage .lesson-step code.lrp-r {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: .83em;
+  background: var(--lrp-code-bg) !important;
+  color: var(--lrp-ink);
+  border: 1px solid var(--lrp-code-line);
+  padding: 1px 5px !important;
+  border-radius: 4px;
+}
+
+/* ---- 4. Cover Slide Unified Editorial Sheet (seamless text wrap around illustration) ---- */
+.lm-stage .lesson-step.lrp-step-cover > h2 {
+  max-width: none;
+  font-size: clamp(28px, 3.6vw, 37px);
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-bottom: 16px;
+}
+.lrp-cover-sheet {
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 10px;
+  padding: 26px 30px 28px;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .18);
+}
+@media (min-width: 1120px) {
+  .lrp-cover-sheet {
+    margin-left: -31px;
+    margin-right: -31px;
+  }
+}
+.lrp-cover-body {
+  display: flow-root;
+}
+.lrp-cover-art {
+  float: right;
+  width: 224px;
+  margin: 0 0 14px 28px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.lrp-cover-art img.lesson-scene-img {
+  float: none !important;
+  margin: 0 !important;
+  width: 224px !important;
+  max-width: 100% !important;
+  height: auto !important;
+  display: block;
+}
+.lrp-cover-body p {
+  margin: 12px 0 0;
+  font-size: var(--lrp-prose-size);
+  line-height: 1.66;
+  color: var(--lrp-body);
+}
+.lrp-cover-body p.lrp-cover-lead {
+  margin-top: 0;
+  margin-bottom: 16px;
+  font-size: calc(var(--lrp-prose-size) + 2px);
+  line-height: 1.56;
+  color: var(--lrp-ink);
+  font-weight: 500;
+}
+.lrp-cover-body .lrp-cover-num {
+  font-weight: 600;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+/* Quiet inline typographic closing question directly on the white sheet (zero colored box) */
+.lrp-cover-body p.lrp-drive-q {
+  clear: both;
+  position: relative;
+  margin: 22px 0 0;
+  padding-top: 18px;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 18.5px;
+  line-height: 1.48;
+  font-weight: 600;
+  color: var(--lrp-ink);
+  max-width: 58ch;
+}
+.lrp-cover-body p.lrp-drive-q::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 1.5px;
+  background: var(--lrp-accent);
+  opacity: .55;
+}
+@media (max-width: 640px) {
+  .lrp-cover-sheet { padding: 20px 20px 22px; }
+  .lrp-cover-art {
+    float: none;
+    width: 156px;
+    margin: 0 auto 16px;
+  }
+  .lrp-cover-body p.lrp-drive-q { font-size: 16.5px; margin-top: 18px; padding-top: 14px; }
+}
+
+/* ---- 5. Mathematical Equation & Derivation Plates ---- */
+.lrp-eq-plate {
+  margin: 18px 0;
+  padding: 20px 24px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.lrp-eq-center {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 18px;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lrp-eq-line { display: inline; white-space: nowrap; }
+.lrp-eq-fracline { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+.lrp-eq-lhs { font-style: italic; font-weight: 600; }
+.lrp-eq-op, .lrp-eq-cont-op { color: var(--lrp-mut); font-style: normal; padding: 0 2px; }
+.lrp-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  line-height: 1.3;
+}
+.lrp-frac-num {
+  padding: 0 8px 4px;
+  border-bottom: 1.5px solid var(--lrp-ink);
+}
+.lrp-frac-den { padding: 4px 8px 0; }
+.lrp-eq-plate sup { font-size: .72em; line-height: 0; vertical-align: super; }
+
+.lrp-eq-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 16.5px;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lrp-eq-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+.lrp-eq-idx {
+  flex: none;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lrp-faint);
+  width: 20px;
+}
+.lrp-eq-expr { display: inline-flex; align-items: center; gap: 6px; }
+.lrp-eq-row.lrp-eq-result {
+  background: var(--lrp-tint);
+  border: 1px solid var(--lrp-tint-line);
+  padding: 8px 12px;
+  margin-top: 2px;
+  font-weight: 600;
+}
+.lrp-eq-row.lrp-eq-result .lrp-eq-idx { color: var(--lrp-accent); }
+.lrp-eq-gap { height: 1px; background: var(--lrp-line-soft); margin: 4px 0; }
+.lrp-eq-note {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--lrp-mut);
+  padding: 2px 8px;
+}
+.lrp-eq-arrow-row {
+  display: grid;
+  grid-template-columns: 78px 20px 1fr;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px 2px 24px;
+  font-size: 15px;
+}
+.lrp-eq-ar-l { font-family: "IBM Plex Sans", sans-serif; font-size: 13px; font-weight: 600; color: var(--lrp-mut); text-align: right; }
+.lrp-eq-ar-sym { color: var(--lrp-accent); text-align: center; }
+
+/* ---- 6. Editorial Data Tables + Spark-Bars ---- */
+.lrp-table-wrap {
+  margin: 18px 0;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.lrp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.48;
+  color: var(--lrp-body);
+}
+.lrp-table thead th {
+  text-align: left;
+  padding: 11px 14px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--lrp-mut);
+  border-bottom: 1.5px solid var(--lrp-line);
+  background: #f8fafc;
+  white-space: nowrap;
+}
+html.dark .lrp-table thead th { background: #101722; }
+.lrp-table tbody td {
+  padding: 11px 14px;
+  border-top: 1px solid var(--lrp-line-soft);
+  vertical-align: top;
+}
+.lrp-table tbody tr:first-child td { border-top: 0; }
+.lrp-table tbody tr:hover td { background: rgba(22, 107, 72, .03); }
+.lrp-table .lrp-num-col {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lrp-table .lrp-key-col { font-weight: 600; color: var(--lrp-ink); white-space: nowrap; }
+.lrp-table .lrp-stage-col {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--lrp-accent);
+  width: 44px;
+}
+.lrp-table tr.lrp-row-summary td {
+  border-top: 1.5px solid var(--lrp-tint-line);
+  background: var(--lrp-tint);
+  font-weight: 600;
+  color: var(--lrp-ink);
+}
+.lrp-table .lrp-status-ok { color: var(--lrp-accent); font-weight: 600; }
+.lrp-table .lrp-status-bad { color: var(--lrp-bad); font-weight: 600; }
+
+.lrp-bar-cell { min-width: 118px; }
+.lrp-cell-bar {
+  margin-top: 5px;
+  height: 4px;
+  width: 100%;
+  background: var(--lrp-line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.lrp-num-col .lrp-cell-bar {
+  max-width: 132px;
+  margin-left: auto;
+}
+.lrp-cell-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--lrp-accent);
+  border-radius: 2px;
+}
+.lrp-cell-bar-fill.is-before { background: #94a3b8; }
+.lrp-cell-bar-fill.is-after { background: var(--lrp-accent); }
+
+/* ---- 7. Structured Lists -> Comparison Cards / Spec Strip / Refs ---- */
+.lrp-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.lrp-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+@media (max-width: 680px) {
+  .lrp-compare-grid, .lrp-spec-grid { grid-template-columns: 1fr; }
+}
+.lrp-card {
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lrp-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--lrp-line-soft);
+}
+.lrp-card-num {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--lrp-accent);
+}
+.lrp-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lrp-ink);
+  letter-spacing: -.01em;
+}
+.lrp-card-body {
+  font-size: 14.8px;
+  line-height: 1.58;
+  color: var(--lrp-body);
+}
+.lrp-card-body::first-letter { text-transform: uppercase; }
+
+/* Numbered editorial rail (plain 1. 2. 3., zero 01/02 AI tells) */
+.lesson-step ol.lrp-ol {
+  list-style: none;
+  padding-left: 0;
+  counter-reset: lrp-ol-c;
+  margin: 16px 0;
+}
+.lesson-step ol.lrp-ol > li {
+  counter-increment: lrp-ol-c;
+  position: relative;
+  padding: 10px 0 10px 28px;
+  border-top: 1px solid var(--lrp-line-soft);
+  margin: 0;
+}
+.lesson-step ol.lrp-ol > li:first-child { border-top: 0; }
+.lesson-step ol.lrp-ol > li::before {
+  content: counter(lrp-ol-c) ".";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-accent);
+}
+
+/* Bibliography references */
+.lesson-step ul.lrp-refs {
+  list-style: none;
+  padding-left: 0;
+  margin: 18px 0 0;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow: hidden;
+  max-width: 78ch;
+}
+.lesson-step ul.lrp-refs > li {
+  margin: 0;
+  padding: 13px 18px;
+  border-top: 1px solid var(--lrp-line-soft);
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--lrp-body);
+}
+.lesson-step ul.lrp-refs > li:first-child { border-top: 0; }
+.lesson-step ul.lrp-refs a {
+  color: var(--lrp-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.lesson-step ul.lrp-refs a:hover { text-decoration: underline; }
+
+/* ---- 8. Framed Diagram Gallery + Lightbox ---- */
+.lrp-diagram-frame {
+  position: relative;
+  margin: 20px 0;
+  padding: 10px 18px 18px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .22);
+}
+.lrp-diagram-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+.lrp-diagram-frame img.lesson-diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  cursor: zoom-in;
+}
+.lrp-zoom-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  background: var(--lrp-surface);
+  color: var(--lrp-mut);
+  border: 1px solid var(--lrp-line);
+  border-radius: 5px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .13s, color .13s, background-color .13s;
+}
+.lrp-zoom-btn svg { width: 13px; height: 13px; display: block; }
+.lrp-zoom-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+
+.lrp-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(15, 23, 42, .78);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  cursor: zoom-out;
+}
+.lrp-lightbox.open { display: flex; }
+.lrp-lightbox-inner {
+  max-width: 94vw;
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .42);
+  overflow: auto;
+  cursor: default;
+}
+.lrp-lightbox-inner img { display: block; max-width: 100%; max-height: 82vh; width: auto; height: auto; }
+
+/* ---- 9. Deep Forest Code Boxes (harmonized with #0d281f rail, zero AI tells) ---- */
+.lm-stage .lesson-step .webr-container {
+  margin: 18px 0;
+  border-radius: 9px;
+  border: 1px solid #17382d;
+  background: #0a1d17;
+  box-shadow: 0 10px 26px -22px rgba(7, 25, 19, .55);
+  animation: none !important;
+}
+.lm-stage .lesson-step .webr-container:hover,
+.lm-stage .lesson-step .webr-container:focus-within {
+  border-color: #214e3f;
+  box-shadow: 0 12px 28px -20px rgba(7, 25, 19, .62);
+}
+.lm-stage .lesson-step .webr-header,
+.lrp-tryit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  min-height: 38px;
+  background: #0f2820;
+  border-bottom: 1px solid rgba(167, 243, 208, .12);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+.lm-stage .lesson-step .webr-header-badge,
+.lrp-r-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(52, 211, 153, .12);
+  border: 1px solid rgba(110, 231, 183, .28);
+  color: #6ee7b7;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  line-height: 1;
+}
+.lm-stage .lesson-step .webr-header-label,
+.lrp-tryit-lbl {
+  font-size: 12px;
+  font-weight: 500;
+  color: #cce3d8;
+  letter-spacing: .01em;
+}
+.lm-stage .lesson-step .webr-copy-btn {
+  color: #8ab0a0;
+  border-radius: 5px;
+}
+.lm-stage .lesson-step .webr-copy-btn:hover {
+  background: rgba(167, 243, 208, .10);
+  color: #ffffff;
+}
+.lm-stage .lesson-step .webr-copy-btn.copied { color: #6ee7b7; }
+.lm-stage .lesson-step .webr-run-btn {
+  background: #166b48 !important;
+  border-color: #1c7c54 !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 4px 11px;
+  transition: background-color .13s, border-color .13s;
+}
+.lm-stage .lesson-step .webr-run-btn:hover:not(:disabled) {
+  background: #1d8057 !important;
+  border-color: #259668 !important;
+}
+.lm-stage .lesson-step .webr-run-shortcut {
+  color: #b7ebd3;
+  opacity: .78;
+}
+
+/* The Deep Forest code surface, its gutter, both syntax palettes and the
+   try-it shells USED TO BE HERE, inline, in every lesson this script
+   touched. Moved out on 2026-12-23 and deliberately not replaced:
+
+     www/webr.css         the .webr-editor surface, the line-number gutter
+                          and the Pygments AND Prism palettes. Sitewide, on
+                          all 2,096 pages that load it, so a tutorial now
+                          gets the same code box a lesson does.
+     www/lesson-mode.css  --lm-code, the .lrp-* shells, .lrp-blank-tok and
+                          the .lrp-code-ln gutter and tokens. 620 lesson
+                          pages.
+
+   Both are content-hashed, so they are fetched once and reused. This block
+   was roughly 5.4 KB of UNCACHEABLE CSS re-sent with every lesson, and it
+   was the larger half of a 36.5 KB inline-style penalty measured on
+   What-a-P-Value-Is-and-Is-Not.html (83,206 bytes of inline <style> against
+   46,719 on an untouched lesson).
+
+   DO NOT PUT COLOURS BACK HERE. An inline block wins over both files on
+   specificity, so a value restored here would silently pin every processed
+   lesson to it and the two CSS files would drift without anything failing.
+   The chrome above (.webr-container, .webr-header, the buttons) stays
+   inline for now: it is lesson-scoped and has no sitewide equivalent yet. */
+/* Bottom Expected Output Shelf (matching Deep Forest header) */
+.lrp-exp-wrap {
+  border-top: 1px solid rgba(167, 243, 208, .12);
+  background: #0f2820;
+}
+.lrp-exp-wrap.is-superseded { display: none; }
+.lrp-exp-toggle {
+  width: 100%;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #c2dbd0;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color .13s, color .13s;
+}
+.lrp-exp-toggle:hover { background: rgba(167, 243, 208, .06); color: #ffffff; }
+.lrp-exp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: #34d399;
+  flex: none;
+}
+.lrp-exp-lbl { flex: 1; min-width: 0; }
+.lrp-exp-cta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #86efac;
+  padding: 2px 8px;
+  border: 1px solid rgba(134, 239, 172, .28);
+  border-radius: 4px;
+}
+.lrp-exp-body {
+  padding: 12px 14px 14px;
+  background: var(--lrp-surface);
+  border-top: 1px solid var(--lrp-line);
+  color: var(--lrp-body);
+}
+.lrp-exp-raw {
+  margin: 0;
+  padding: 10px 12px;
+  background: #0a1d17;
+  color: #d7e7e0;
+  border-radius: 6px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+/* Parsed KPI readout strip & formatted mini-table (for BOTH expected & live R output) */
+.lrp-parsed-out {
+  background: var(--lrp-surface);
+  color: var(--lrp-body);
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--lrp-line);
+}
+.lrp-parsed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lrp-parsed-title {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--lrp-accent);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+.lrp-raw-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--lrp-line);
+  color: var(--lrp-mut);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lrp-raw-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+.lrp-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lrp-kpi-strip:last-child { margin-bottom: 0; }
+.lrp-kpi-cell {
+  background: #f8fafc;
+  border: 1px solid var(--lrp-line);
+  border-radius: 6px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+html.dark .lrp-kpi-cell { background: #101722; }
+.lrp-kpi-cell.is-best {
+  background: var(--lrp-tint);
+  border-color: var(--lrp-tint-line);
+}
+.lrp-kpi-k {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  color: var(--lrp-mut);
+}
+.lrp-kpi-v {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-ink);
+  line-height: 1.2;
+}
+.lrp-kpi-cell.is-best .lrp-kpi-v { color: var(--lrp-accent); }
+
+.lrp-out-tbl-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--lrp-line);
+  border-radius: 6px;
+  margin-bottom: 10px;
+}
+.lrp-out-tbl-wrap:last-child { margin-bottom: 0; }
+.lrp-out-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lrp-out-tbl th {
+  text-align: left;
+  padding: 7px 10px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lrp-mut);
+  background: #f8fafc;
+  border-bottom: 1px solid var(--lrp-line);
+}
+html.dark .lrp-out-tbl th { background: #101722; }
+.lrp-out-tbl td {
+  padding: 6px 10px;
+  border-top: 1px solid var(--lrp-line-soft);
+  color: var(--lrp-body);
+}
+.lrp-out-tbl tr:first-child td { border-top: 0; }
+.lrp-out-tbl .is-num { text-align: right; }
+.lrp-out-tbl .is-key { font-weight: 600; color: var(--lrp-ink); }
+.lrp-out-tbl .is-pos { color: var(--lrp-accent); font-weight: 600; }
+.lrp-out-tbl .is-neg { color: var(--lrp-bad); font-weight: 600; }
+.lrp-out-bar {
+  margin-top: 3px;
+  height: 3px;
+  background: var(--lrp-line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+  min-width: 52px;
+}
+.lrp-out-bar span { display: block; height: 100%; background: var(--lrp-accent); }
+
+/* Hide raw .webr-output when formatted view is active */
+.webr-code-block.lrp-fmt-active > pre.webr-output.has-content { display: none; }
+
+/* ---- 10. Wide Desktop Split Code Workbench (breaks out ONLY code container so top buttons never move) ---- */
+@media (min-width: 1180px) {
+  .lm-app.lrp-wide-code .lesson-step.lrp-step-code .webr-container {
+    width: min(1040px, calc(100vw - 340px));
+    margin-left: 50%;
+    transform: translateX(-50%);
+  }
+  .lm-app.lrp-wide-code .webr-code-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1.28fr) minmax(320px, 0.88fr);
+    align-items: start;
+  }
+  .lm-app.lrp-wide-code .webr-header { grid-column: 1 / -1; }
+  .lm-app.lrp-wide-code .webr-editor {
+    grid-column: 1;
+    overflow-x: auto;
+    border-right: 1px solid rgba(148, 163, 184, .18);
+  }
+  .lm-app.lrp-wide-code .webr-buttons { grid-column: 1; }
+  .lm-app.lrp-wide-code .lrp-exp-wrap,
+  .lm-app.lrp-wide-code .lrp-parsed-out,
+  .lm-app.lrp-wide-code > .webr-output {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+    border-top: 0;
+  }
+}
+
+/* ---- 11. Active Checkpoint Card + 2x2 Short Option Grid ---- */
+.lesson-step.lrp-step-check > section.exercise {
+  margin-top: 18px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 10px 26px -22px rgba(15, 23, 42, .22);
+}
+.lesson-step.lrp-step-check > section.exercise > .lesson-quiz,
+.lesson-step.lrp-step-check > section.exercise > .lesson-predict,
+.lesson-step.lrp-step-check > section.exercise > .lesson-multi,
+.lesson-step.lrp-step-check > section.exercise > .lesson-match,
+.lesson-step.lrp-step-check > section.exercise > .lesson-fill,
+.lesson-step.lrp-step-check > section.exercise > .lesson-reorder,
+.lesson-step.lrp-step-check > section.exercise > .lesson-slider,
+.lesson-step.lrp-step-check > section.exercise > .lesson-tryit {
+  margin-top: 0;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
+}
+.lrp-opt-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.lrp-opt-grid2 .lesson-opt { margin-top: 0; }
+@media (max-width: 520px) { .lrp-opt-grid2 { grid-template-columns: 1fr; } }
+
+/* Match check: force equal row heights across left and right columns so pairs align cleanly */
+.lesson-match-grid {
+  align-items: stretch !important;
+}
+.lesson-match-col {
+  grid-auto-rows: 1fr !important;
+  align-content: stretch !important;
+}
+.lesson-match-item {
+  height: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 560px) {
+  .lesson-match-col { grid-auto-rows: auto !important; }
+  .lesson-match-item { height: auto; }
+}
+
+/* ---- 12. Focus Pace (Beat-by-Beat Progressive Reveal) ---- */
+.lrp-beat-hidden { display: none !important; }
+.lrp-beat-reveal {
+  animation: lrp-fade-up .22s ease both;
+}
+@keyframes lrp-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.lrp-next-beat-wrap {
+  margin: 18px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lrp-next-beat-btn {
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  color: var(--lrp-accent);
+  border: 1px solid var(--lrp-accent);
+  border-bottom-color: color-mix(in srgb, var(--lrp-accent) 80%, #000);
+  border-radius: 7px;
+  padding: 8px 16px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2.5px 0 rgba(22, 107, 72, .28), 0 4px 8px -3px rgba(15, 23, 42, .14);
+  transform: translateY(-1px);
+  transition: transform 75ms cubic-bezier(.2, .8, .2, 1), box-shadow 75ms cubic-bezier(.2, .8, .2, 1), background-color .13s, color .13s;
+}
+.lrp-next-beat-btn:hover { background: var(--lrp-accent); color: #ffffff; }
+.lrp-next-beat-btn:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 2px 4px rgba(13, 40, 31, .28), 0 0 0 transparent;
+}
+.lrp-next-beat-hint {
+  font-size: 12px;
+  color: var(--lrp-faint);
+}
+
+@media (max-width: 680px) {
+  .lm-stage .lesson-step { padding: 18px 18px 64px; }
+  .lrp-comfort-bar { padding: 0 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lrp-beat-reveal { animation: none; }
+}
+</style>
 <!-- md2lesson:generated -->
+<div class="lm-meta" data-target-minutes="12" hidden=""></div>
+<section class="lesson-step lrp-step-cover" data-step="1" data-step-type="cover">
+<h2>Data Frames and Tibbles</h2><div class="lrp-cover-sheet"><div class="lrp-cover-body"><figure class="lrp-cover-art"><img alt="Minimalist flat illustration of a pottery mug, ceramic vase, and firing log clipboard resting on a kiln shelf" class="lesson-scene-img" src="www/lesson-scenes/Data-Frames-and-Tibbles.svg"/></figure><p class="lrp-cover-lead">You help run weekend kiln firings at a neighborhood pottery studio. Potters count on the firing log to know how many pieces went inside each load, how hot the kiln ran, and which batches have cooled enough for pickup.</p><p>To track the log in R, you started with four separate vectors gathered into a plain list: one for batch codes, one for piece counts, one for peak temperatures in Celsius, and one for whether each batch has cooled.</p><p data-lrp-split="1">That feels tidy until someone drops one cooling check while logging the weekend run.</p><p>A plain list quietly accepts mismatched lengths without warning, so batch codes and cooling flags drift out of line.</p><p data-lrp-split="1">And once you move to a table in base R, printing a long log, typing only part of a column name, and pulling out a single column can all behave in ways that surprise beginners.</p><p class="lrp-drive-q">How do you lock equal-length typed columns into one rectangular table in R, pull out the exact column or cell you need, and spot the three everyday quirks that tibbles fix?</p></div></div>
 
-<section class="lesson-step" data-step="1" data-step-type="cover">
-<div class="lesson-step-eyebrow">Lesson 2 of 5</div>
-<h2>Data Frames and Tibbles</h2>
 
-<p>In <a href="Lists-and-Nested-Data.html">Lesson 1</a> you kept one person's whole record, Maya's name, age and hobbies, inside a single list. But Maya is not hiking alone. Her trail club has four people, and every one of them has the <em>same</em> fields: a name, an age, a count of hikes attended, and whether they have paid their dues.</p>
 
-<p>Stack those four records so the fields line up into neat columns, and you get a rectangle: a <code>name</code> column, an <code>age</code> column, and so on, with one person per row. That rectangle is the <strong>data frame</strong>, the single most important object in all of R, and the shape almost every dataset you will ever load arrives in.</p>
 
-<p>By the end of this lesson you will be able to:</p>
 
-<ul>
-
-<li>Build a data frame from equal-length, typed columns and read its shape</li>
-
-<li>Pull out rows and columns with <code>$</code>, <code>[[ ]]</code> and two-number <code>[row, column]</code> indexing</li>
-
-<li>Turn it into a <strong>tibble</strong> and say exactly what a tibble changes</li>
-
-</ul>
-
-<p><strong>Prerequisites:</strong> you can run a line of R and assign with <code>&lt;-</code>, and you know that a <a href="Atomic-Vectors-and-Data-Types.html">vector holds one type</a> and a <a href="Lists-and-Nested-Data.html">list holds mixed, named slots</a>. The club roster below is the data frame you are about to build, one column at a time.</p>
-<div class="lesson-widget" data-widget-type="dataframe-builder" data-widget-config='{"columns":[{"name":"name","type":"character","values":["Maya","Theo","Ada","Ben"]},{"name":"age","type":"integer","values":[31,27,35,42]},{"name":"visits","type":"integer","values":[12,5,9,20]},{"name":"member","type":"logical","values":["TRUE","FALSE","TRUE","TRUE"]}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
 </section>
-
-<section class="lesson-step" data-step="2" data-step-type="concept">
-<div class="lesson-step-eyebrow">The idea</div>
-<h2>A data frame is columns of equal length</h2>
-
-<p>Here is the precise definition, and it leans on exactly what you learned in Lesson 1. A <strong>data frame is a list of columns</strong>. Each column is a vector, so each column holds a single type: <code>name</code> is text, <code>age</code> is a whole number, <code>member</code> is <code>TRUE</code>/<code>FALSE</code>. Different columns can be different types, just like the slots of a list.</p>
-
-<p>The one extra rule that turns a list into a table is this: <strong>every column must be the same length.</strong> Four names, four ages, four visit-counts, four membership flags. Because all the columns are the same length, position 1 of every column belongs together (that is Maya's row), position 2 is Theo's row, and so on. Equal-length columns are what make rows exist.</p>
-
-<p>You build one with <code>data.frame()</code>, naming each column as you go, exactly like naming list slots:</p>
-
+<section class="lesson-step lrp-step-code" data-step="2" data-step-type="concept">
+<h2>Why a Plain List Falls Short</h2>
+<p class="lrp-lead">A plain <code class="lrp-r">list()</code> lets every slot hold whatever length it wants. Suppose you recorded four firing batches, but forgot to enter the cooling check for the fourth one.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">club &lt;- data.frame(
-  name   = c(&quot;Maya&quot;, &quot;Theo&quot;, &quot;Ada&quot;, &quot;Ben&quot;),
-  age    = c(31L, 27L, 35L, 42L),
-  visits = c(12L, 5L, 9L, 20L),
-  member = c(TRUE, FALSE, TRUE, TRUE)
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Store four kiln vectors in a plain list (cooled is missing one entry)
+log_list &lt;- list(
+  batch = c("B01", "B02", "B03", "B04"),
+  pieces = c(14, 18, 12, 16),
+  temp_c = c(1220, 1185, 1160, 1225),
+  cooled = c(TRUE, TRUE, FALSE)
 )
-club
-#&gt;   name age visits member
-#&gt; 1 Maya  31     12   TRUE
-#&gt; 2 Theo  27      5  FALSE
-#&gt; 3  Ada  35      9   TRUE
-#&gt; 4  Ben  42     20   TRUE</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+str(log_list)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
+<div class="lrp-exp-wrap" data-exp-raw='List of 4
+ $ batch : chr [1:4] "B01" "B02" "B03" "B04"
+ $ pieces: num [1:4] 14 18 12 16
+ $ temp_c: num [1:4] 1220 1185 1160 1225
+ $ cooled: logi [1:3] TRUE TRUE FALSE'><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (5 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">List of 4
+ $ batch : chr [1:4] "B01" "B02" "B03" "B04"
+ $ pieces: num [1:4] 14 18 12 16
+ $ temp_c: num [1:4] 1220 1185 1160 1225
+ $ cooled: logi [1:3] TRUE TRUE FALSE</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>R accepts <code class="lrp-r">log_list</code> with zero complaint. Look at the last line of <code class="lrp-r">str(log_list)</code>: <code class="lrp-r">cooled</code> has length <code class="lrp-num">3</code> (<code class="lrp-r">[1:3]</code>), while the other three slots have length <code class="lrp-num">4</code> (<code class="lrp-r">[1:4]</code>).</p><p>Nothing ties position 4 of <code class="lrp-r">batch</code> (<code class="lrp-r">"B04"</code>) to a cooling status. For tabular records where every row describes one firing batch, you want R to enforce matching column lengths.</p></div>
 
-<p>The fastest way to see what is inside any data frame is <code>str()</code> (for <em>structure</em>), the same tool you used on lists. It names each column, its type, and its first values, all in a few lines:</p>
-
+</section>
+<section class="lesson-step lrp-step-code" data-step="3" data-step-type="concept">
+<h2>A Data Frame Is a List of Equal Columns</h2>
+<p class="lrp-lead">A <strong>data frame</strong> solves that problem by locking vectors side by side inside named columns. Underneath, it is still a list of typed vectors, except every column must share the same length.</p>
+<p>Below, we restore the missing cooling check and add a fifth batch, <code class="lrp-r">"B05"</code>, giving us five weekend batches to explore.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">str(club)
-#&gt; 'data.frame':	4 obs. of  4 variables:
-#&gt;  $ name  : chr  &quot;Maya&quot; &quot;Theo&quot; &quot;Ada&quot; &quot;Ben&quot;
-#&gt;  $ age   : int  31 27 35 42
-#&gt;  $ visits: int  12 5 9 20
-#&gt;  $ member: logi  TRUE FALSE TRUE TRUE</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Build a 5-row, 4-column kiln firing log with data.frame()
+kiln &lt;- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+kiln
+str(kiln)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
-
-<p>Read it as "4 observations (rows) of 4 variables (columns)", then one line per column: name is <code>chr</code> (character), age and visits are <code>int</code> (integer), member is <code>logi</code> (logical). The <code>$</code> in front of each name is the same <code>$</code> from lists, because a data frame really is a list underneath.</p>
-
-<div class="callout callout-warning"><div class="callout-label">Warning</div><div class="callout-body">The equal-length rule is strict. <code>data.frame(x = 1:3, y = 1:2)</code> fails with <code>arguments imply differing number of rows: 3, 2</code>. R will silently recycle a shorter column only when the longer length is an exact multiple of it (so length 2 into length 4 works, but 2 into 3 errors). When a build fails, mismatched column lengths are the usual culprit.</div></div>
+<div class="lrp-exp-wrap" data-exp-raw="  batch pieces temp_c cooled
+1   B01     14   1220   TRUE
+2   B02     18   1185   TRUE
+3   B03     12   1160  FALSE
+4   B04     16   1225   TRUE
+5   B05     15   1190  FALSE
+'data.frame':	5 obs. of  4 variables:
+ $ batch : chr  &quot;B01&quot; &quot;B02&quot; &quot;B03&quot; &quot;B04&quot; ...
+ $ pieces: num  14 18 12 16 15
+ $ temp_c: num  1220 1185 1160 1225 1190
+ $ cooled: logi  TRUE TRUE FALSE TRUE FALSE"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (11 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">  batch pieces temp_c cooled
+1   B01     14   1220   TRUE
+2   B02     18   1185   TRUE
+3   B03     12   1160  FALSE
+4   B04     16   1225   TRUE
+5   B05     15   1190  FALSE
+'data.frame':	5 obs. of  4 variables:
+ $ batch : chr  "B01" "B02" "B03" "B04" ...
+ $ pieces: num  14 18 12 16 15
+ $ temp_c: num  1220 1185 1160 1225 1190
+ $ cooled: logi  TRUE TRUE FALSE TRUE FALSE</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<p>Printing <code class="lrp-r">kiln</code> lines up one firing batch per row, numbered <code class="lrp-num">1</code> through <code class="lrp-num">5</code> down the left side.</p><p data-lrp-split="1">Running <code class="lrp-r">str(kiln)</code> exposes what sits underneath: 5 observations (rows) of 4 variables (columns), where <code class="lrp-r">batch</code> stays character (<code class="lrp-r">chr</code>), <code class="lrp-r">pieces</code> and <code class="lrp-r">temp_c</code> stay numeric (<code class="lrp-r">num</code>), and <code class="lrp-r">cooled</code> stays logical (<code class="lrp-r">logi</code>).</p>
+<figure class="lrp-diagram-frame"><div class="lrp-diagram-bar"><button aria-label="Expand diagram" class="lrp-zoom-btn" title="Expand diagram" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" x2="14" y1="3" y2="10"></line><line x1="3" x2="10" y1="21" y2="14"></line></svg><span>Expand</span></button></div><img alt="Diagram comparing a plain list allowing mismatched lengths with a kiln data frame locking four equal-length typed columns into five aligned rows" class="lesson-diagram lrp-zoomable" src="www/lesson-diagrams/Data-Frames-and-Tibbles/data-frame-as-list.svg"/></figure>
 </section>
-
-<section class="lesson-step" data-step="3" data-step-type="widget">
-<div class="lesson-step-eyebrow">Feel it</div>
-<h2>Toggle a column, watch the shape</h2>
-
-<p>The roster has four columns. Turn one off and the data frame is genuinely different: fewer columns, a new <code>dim</code>, and the same equal-length rows. The point to feel is that a data frame is just typed columns clicked together, and you can add or drop a column without disturbing the others. Toggle the buttons below, watch the dimension and the per-column types update, then press <strong>Run</strong> to build that exact data frame in R.</p>
-<div class="lesson-widget" data-widget-type="dataframe-builder" data-widget-config='{"columns":[{"name":"name","type":"character","values":["Maya","Theo","Ada","Ben"]},{"name":"age","type":"integer","values":[31,27,35,42]},{"name":"visits","type":"integer","values":[12,5,9,20]},{"name":"member","type":"logical","values":["TRUE","FALSE","TRUE","TRUE"]}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Notice that no matter which columns you keep, every column still has four entries. That is the invariant: drop a column and you lose a <em>variable</em>; you never lose a <em>row</em> unless you remove an entry from every column at once.</p>
-</section>
-
-<section class="lesson-step" data-step="4" data-step-type="quiz" data-gate="1">
-<div class="lesson-step-eyebrow">Check yourself</div>
-<h2>What is a column, really?</h2>
-
-<p>Suppose you try to mix a number and a word inside one column, for example a column built from <code>c(31, &quot;Maya&quot;)</code>. A column is a vector, and you met what vectors do with mixed types in Lesson 1. What actually happens?</p>
-<section class="exercise" data-exercise-id="Data-Frames-and-Tibbles-step4" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The column keeps them side by side, a number and a word, both in their original types</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Both values are coerced to text, <code>&quot;31&quot;</code> and <code>&quot;Maya&quot;</code>, because a column is one vector of one type</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">R refuses to build it and throws an error about mixed types</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. Each column is an atomic vector, so it holds one type only. <code>c(31, &quot;Maya&quot;)</code> coerces the number up to text. Different types belong in different columns, which is exactly what a data frame is for.</div><div class="lesson-qfb lesson-qfb-no">No error: R quietly coerces to a common type (here, character). That silent coercion is precisely why it matters that a column is one-typed.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="5" data-step-type="concept">
-<div class="lesson-step-eyebrow">Reaching in</div>
-<h2>Indexing the grid: rows and columns</h2>
-
-<p>A list was one-dimensional: you reached one slot at a time. A data frame has two axes, rows and columns, so it takes two coordinates. The friendly column accessors carry straight over from lists, and then square brackets gain a second slot, written <code>df[rows, columns]</code>.</p>
-
+<section class="lesson-step lrp-step-code" data-step="4" data-step-type="concept">
+<h2>Length Mismatches and Silent Recycling</h2>
+<p class="lrp-lead">Now go back to a 4-batch firing log (like Slide 2) and watch how <code class="lrp-r">data.frame()</code> handles mismatched column lengths.</p>
+<p>If you pass a 4-item <code class="lrp-r">batch</code> vector beside a 3-item <code class="lrp-r">cooled</code> vector, <code class="lrp-r">data.frame()</code> stops immediately with <code class="lrp-r">arguments imply differing number of rows: 4, 3</code>, catching the dropped check before rows drift out of line.</p>
+<p class="lrp-cue">When the shorter length divides evenly into the longer one (like 2 into 4), however, base R silently repeats (<strong>recycles</strong>) the shorter vector with zero warning:</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">club$visits            # one column by name, returned as a plain vector
-#&gt; [1] 12  5  9 20
-
-club[[&quot;name&quot;]]         # a column by name with [[ ]], the value inside the slot
-#&gt; [1] &quot;Maya&quot; &quot;Theo&quot; &quot;Ada&quot;  &quot;Ben&quot;
-
-club[1, ]              # row 1, all columns: a one-row data frame
-#&gt;   name age visits member
-#&gt; 1 Maya  31     12   TRUE
-
-club[ , &quot;age&quot;]         # every row, just the age column: a vector
-#&gt; [1] 31 27 35 42</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Exact multiples (4 rows and 2 flags) recycle silently in data.frame()
+data.frame(
+  batch = c("B01", "B02", "B03", "B04"),
+  cooled = c(TRUE, FALSE)
+)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
-
-<p>Leaving a slot empty means "all of it": <code>club[1, ]</code> keeps every column of row 1, and <code>club[ , &quot;age&quot;]</code> keeps every row of the <code>age</code> column. The real power comes from putting a <em>condition</em> in the row slot, a logical test that picks rows where it is <code>TRUE</code>:</p>
-
+<div class="lrp-exp-wrap" data-exp-raw="  batch cooled
+1   B01   TRUE
+2   B02  FALSE
+3   B03   TRUE
+4   B04  FALSE"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (5 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">  batch cooled
+1   B01   TRUE
+2   B02  FALSE
+3   B03   TRUE
+4   B04  FALSE</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Look at the <code class="lrp-r">cooled</code> column: R quietly repeated <code class="lrp-r">TRUE, FALSE</code> onto rows 3 and 4 (<code class="lrp-r">TRUE FALSE TRUE FALSE</code>). Always pass equal-length vectors when each row carries its own reading, so a missing check never turns into silently repeated data.</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="5" data-step-type="quiz">
+<h2>Check: What Holds a Data Frame Together</h2>
+<p class="lrp-lead">Underneath the printed table, how does R actually store <code class="lrp-r">kiln</code>?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Data-Frames-and-Tibbles-step5" data-grade-mode="self-check">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Look at how <code class="lrp-r">str(kiln)</code> prints each column starting with <code class="lrp-r">$</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Each column shows a different type label (<code class="lrp-r">chr</code>, <code class="lrp-r">num</code>, <code class="lrp-r">logi</code>), while every row lines up cleanly.</div></div></div><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">One long character vector with commas separating every cell</span></button>
+<button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">A list of equal-length vectors where each column keeps its own type</span></button>
+<button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Four separate vectors that only line up when printed to the console</span></button>
+<button class="lesson-opt" data-i="4" type="button"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">A grid where every column must hold the same data type</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Yes. A data frame is a list of equal-length vectors, so each column keeps its own type (text, numeric, or logical) while every row stays aligned.</div><div class="lesson-qfb lesson-qfb-no">Look back at the str(kiln) output: each column starts with $ and shows its own type (chr, num, logi), yet all four columns share length 5.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-widget" data-step="6" data-step-type="widget">
+<h2>Explore Columns and Dimensions</h2>
+<p class="lrp-lead">Toggle columns on and off below to see how a data frame behaves as a collection of typed columns. Watch the table, <code class="lrp-r">dim(df)</code> (which prints rows first, then columns), each column type badge, and the generated <code class="lrp-r">data.frame()</code> code update together.</p>
+<div class="lesson-widget" data-widget-config='{"columns":[{"name":"batch","type":"character","values":["B01","B02","B03","B04","B05"]},{"name":"pieces","type":"numeric","values":[14,18,12,16,15]},{"name":"temp_c","type":"numeric","values":[1220,1185,1160,1225,1190]},{"name":"cooled","type":"logical","values":["TRUE","TRUE","FALSE","TRUE","FALSE"]}]}' data-widget-type="dataframe-builder"><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<div class="lrp-takeaway"><p>Try turning off <code class="lrp-r">cooled</code> and pressing Run in the code box below the preview. Notice that the row count stays <code class="lrp-num">5</code> while the column count drops from <code class="lrp-num">4</code> to <code class="lrp-num">3</code>, because removing one slot from the list removes one column.</p></div>
+</section>
+<section class="lesson-step lrp-step-code" data-step="7" data-step-type="concept">
+<h2>Checking Shape with nrow(), ncol(), and names()</h2>
+<p class="lrp-lead">When a table arrives from someone else, check its shape before touching any values.</p><p data-lrp-split="1">Three base R helpers tell you the essentials: <code class="lrp-r">nrow()</code> counts rows, <code class="lrp-r">ncol()</code> counts columns, and <code class="lrp-r">names()</code> lists the column labels, plus <code class="lrp-r">length()</code> as a clue to what sits underneath.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">club[club$visits &gt; 8, c(&quot;name&quot;, &quot;visits&quot;)]   # busy members, two columns
-#&gt;   name visits
-#&gt; 1 Maya     12
-#&gt; 3  Ada      9
-#&gt; 4  Ben     20</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Inspect row count, column count, list length, and column names
+kiln &lt;- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+nrow(kiln)
+ncol(kiln)
+length(kiln)
+names(kiln)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
-
-<p>Read that inside-out: <code>club$visits &gt; 8</code> is a vector of four <code>TRUE</code>/<code>FALSE</code> values, and the row slot keeps only the rows marked <code>TRUE</code>. This row-filter-plus-column-pick is the everyday motion of working with data in R.</p>
-
-<div class="callout callout-insight"><div class="callout-label">Key Insight</div><div class="callout-body"><code>df[rows, columns]</code> is the whole grammar of a data frame. Either coordinate can be empty (meaning "all"), a name, a number, or a logical test. <code>df$col</code> and <code>df[[&quot;col&quot;]]</code> are just the quick path to a single column.</div></div>
+<div class="lrp-exp-wrap" data-exp-raw='[1] 5
+[1] 4
+[1] 4
+[1] "batch"  "pieces" "temp_c" "cooled"'><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (4 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1] 5
+[1] 4
+[1] 4
+[1] "batch"  "pieces" "temp_c" "cooled"</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>There are <code class="lrp-num">5</code> firing batches (rows) and <code class="lrp-num">4</code> variables (columns), named <code class="lrp-r">"batch"</code>, <code class="lrp-r">"pieces"</code>, <code class="lrp-r">"temp_c"</code>, and <code class="lrp-r">"cooled"</code>. Notice the quiet clue in <code class="lrp-r">length(kiln)</code>: it returns <code class="lrp-num">4</code>, not <code class="lrp-num">5</code> and not <code class="lrp-num">20</code>, because underneath <code class="lrp-r">kiln</code> is a list containing <code class="lrp-num">4</code> column vectors.</p></div>
 </section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="8" data-step-type="quiz">
+<h2>Predict: Counting a Rectangular Table</h2>
+<p class="lrp-lead">Suppose <code class="lrp-r">kiln</code> holds 5 firing batches across 4 columns (<code class="lrp-r">batch</code>, <code class="lrp-r">pieces</code>, <code class="lrp-r">temp_c</code>, <code class="lrp-r">cooled</code>). What do these two lines print?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Data-Frames-and-Tibbles-step8" data-grade-mode="self-check">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> <code class="lrp-r">nrow()</code> always returns the number of observations (rows).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> A data frame is built on a list where each column is one element, so <code class="lrp-r">length()</code> counts columns.</div></div></div><pre class="lesson-predict-code"><code>nrow(kiln)
+length(kiln)</code></pre><div class="lrp-opt-grid2"><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx"><code class="lrp-num">5</code> and <code class="lrp-num">20</code></span></button><button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx"><code class="lrp-num">5</code> and <code class="lrp-num">4</code></span></button><button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx"><code class="lrp-num">4</code> and <code class="lrp-num">5</code></span></button><button class="lesson-opt" data-i="4" type="button"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx"><code class="lrp-num">20</code> and <code class="lrp-num">4</code></span></button></div>
 
-<section class="lesson-step" data-step="6" data-step-type="tryit" data-gate="1">
-<div class="lesson-step-eyebrow">Your turn</div>
-<h2>Find the regulars</h2>
 
-<p><code>club</code> has a <code>visits</code> column counting hikes attended: Maya 12, Theo 5, Ada 9, Ben 20. Use a logical test in the <strong>row</strong> slot to return the names of everyone who came on more than 10 hikes (Maya and Ben). Fill in the blank.</p>
-<section class="exercise" data-exercise-id="Data-Frames-and-Tibbles-step6" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="club\s*\$\s*visits\s*&gt;\s*10"><textarea class="lesson-tryit-input" spellcheck="false">club[____, &quot;name&quot;]   # names of members with more than 10 visits</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Exactly. club$visits > 10 is a TRUE/FALSE vector; the row slot keeps the TRUE rows, and "name" picks the column. You get Maya and Ben.</span><span class="lesson-tryit-fb lesson-tryit-no">Put a logical test in the row slot: club[club$visits > 10, "name"].</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r">club[club$visits &gt; 10, &quot;name&quot;]
-#&gt; [1] &quot;Maya&quot; &quot;Ben&quot;</code></pre></details></div>
+
+<div class="lesson-qfb lesson-qfb-ok">Right. nrow(kiln) counts the 5 rows, while length(kiln) counts the 4 list elements (columns) that make up the data frame.</div><div class="lesson-qfb lesson-qfb-no">Remember how R stores a data frame underneath: it is a list whose elements are the columns, not the individual cells or rows.</div></div>
 </section>
 </section>
-
-<section class="lesson-step" data-step="7" data-step-type="concept">
-<div class="lesson-step-eyebrow">The upgrade</div>
-<h2>What a tibble adds</h2>
-
-<p>A <code>data.frame</code> works, but it carries a few rough edges from R's early days. The <strong>tibble</strong> is a modern data frame from the tidyverse: same rectangle of typed columns, with safer, friendlier defaults. You make one with <code>tibble()</code> directly, or convert an existing data frame with <code>as_tibble()</code>:</p>
-
+<section class="lesson-step lrp-step-code" data-step="9" data-step-type="concept">
+<h2>Pulling One Column with $, [[ ]], and [ ]</h2>
+<p class="lrp-lead">Because a data frame is a named list underneath, the same three list operators pull out a single column. The difference is whether you want the raw vector or a 1-column table.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">library(tibble)
-club_tbl &lt;- as_tibble(club)
-club_tbl
-#&gt; # A tibble: 4 x 4
-#&gt;   name    age visits member
-#&gt;   &lt;chr&gt; &lt;int&gt;  &lt;int&gt; &lt;lgl&gt;
-#&gt; 1 Maya     31     12 TRUE
-#&gt; 2 Theo     27      5 FALSE
-#&gt; 3 Ada      35      9 TRUE
-#&gt; 4 Ben      42     20 TRUE</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compare $, [[ ]], and [ ] on a single column
+kiln &lt;- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+kiln$pieces
+kiln[["pieces"]]
+kiln["pieces"]
+sum(kiln$pieces)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
+<div class="lrp-exp-wrap" data-exp-raw="[1] 14 18 12 16 15
+[1] 14 18 12 16 15
+  pieces
+1     14
+2     18
+3     12
+4     16
+5     15
+[1] 75"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (9 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1] 14 18 12 16 15
+[1] 14 18 12 16 15
+  pieces
+1     14
+2     18
+3     12
+4     16
+5     15
+[1] 75</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Both <code class="lrp-r">kiln$pieces</code> and <code class="lrp-r">kiln[["pieces"]]</code> unwrap the column and return a plain numeric vector, ready for math like <code class="lrp-r">sum(kiln$pieces)</code> (<code class="lrp-num">75</code> total pieces fired). Single-bracket <code class="lrp-r">kiln["pieces"]</code> keeps the table frame around it, returning a 1-column data frame with its header and row numbers.</p><p>Use <code class="lrp-r">[[...]]</code> whenever the column name is stored inside a variable (for instance, <code class="lrp-r">col &lt;- "pieces"</code> then <code class="lrp-r">kiln[[col]]</code>), because <code class="lrp-r">$</code> only looks for the literal text you type right after it.</p></div>
 
-<p>Look at what the printout tells you for free: the dimensions (<code>4 x 4</code>) up top, and each column's type right under its name (<code>&lt;chr&gt;</code>, <code>&lt;int&gt;</code>, <code>&lt;lgl&gt;</code>). A plain data frame prints none of that, and a big one floods your screen with every row. A tibble shows only what fits and reports the rest.</p>
-
-<p>The second difference bites people in real code. Ask a base data frame for a single column with single brackets and it quietly drops the table, handing back a bare vector. A tibble keeps the table:</p>
-
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="10" data-step-type="quiz">
+<h2>Match Column Extraction Operators</h2>
+<p class="lrp-lead">Match each expression on <code class="lrp-r">kiln</code> with what R gives back.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Data-Frames-and-Tibbles-step10" data-grade-mode="self-check">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Link each column lookup with the object it returns:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Single brackets on a list return a smaller list (here, a 1-column data frame).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Double brackets <code class="lrp-r">[[ ]]</code> accept quotes and variables, whereas <code class="lrp-r">$</code> takes a bare column name.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button class="lesson-match-item lesson-match-l" data-pair="1" type="button"><span class="lesson-match-tag"></span><span>kiln$pieces</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="2" type="button"><span class="lesson-match-tag"></span><span>kiln[["pieces"]]</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="3" type="button"><span class="lesson-match-tag"></span><span>kiln["pieces"]</span></button></div><div class="lesson-match-col lesson-match-right"><button class="lesson-match-item lesson-match-r" data-pair="1" type="button"><span class="lesson-match-tag"></span><span>Plain numeric vector of piece counts (unquoted name)</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="2" type="button"><span class="lesson-match-tag"></span><span>Plain numeric vector (works with a quoted name or variable)</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="3" type="button"><span class="lesson-match-tag"></span><span>1-column data frame keeping the table wrapper</span></button></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check matches</button><button class="lesson-reset-btn" type="button">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Clean match. Both $ and [[ ]] unwrap the column vector, while single-bracket [ ] keeps the data frame wrapper.</div><div class="lesson-qfb lesson-qfb-no">Check whether the operator unwraps the list slot into a plain vector ($ and [[ ]]) or keeps a table around it ([ ]).</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="11" data-step-type="concept">
+<h2>Slicing Rows and Cells with [row, col]</h2>
+<p class="lrp-lead">Adding a comma inside single brackets turns a data frame lookup into a two-slot grid slice: <code class="lrp-r">df[row, col]</code>, always rows first and columns second. Leave either slot blank to keep every row or every column.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">class(club[ , &quot;name&quot;])        # base data.frame: dropped to a vector
-#&gt; [1] &quot;character&quot;
-class(club_tbl[ , &quot;name&quot;])    # tibble: still a table
-#&gt; [1] &quot;tbl_df&quot;     &quot;tbl&quot;        &quot;data.frame&quot;</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Slice one cell, one full row, a mini table, and one column
+kiln &lt;- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+kiln[2, 3]
+kiln[2, ]
+kiln[c(1, 3), c("batch", "temp_c")]
+kiln[, "temp_c"]</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
+<div class="lrp-exp-wrap" data-exp-raw="[1] 1185
+  batch pieces temp_c cooled
+2   B02     18   1185   TRUE
+  batch temp_c
+1   B01   1220
+3   B03   1160
+[1] 1220 1185 1160 1225 1190"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (7 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1] 1185
+  batch pieces temp_c cooled
+2   B02     18   1185   TRUE
+  batch temp_c
+1   B01   1220
+3   B03   1160
+[1] 1220 1185 1160 1225 1190</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p><code class="lrp-r">kiln[2, 3]</code> grabs one cell: row 2, column 3 (<code class="lrp-num">1185</code> degrees). <code class="lrp-r">kiln[2, ]</code> keeps all columns for batch <code class="lrp-r">"B02"</code> as a 1-row data frame, and <code class="lrp-r">kiln[c(1, 3), c("batch", "temp_c")]</code> returns a smaller 2-by-2 data frame.</p><p>Look closely at the fourth line, <code class="lrp-r">kiln[, "temp_c"]</code>: even with the comma, selecting just one column quietly stripped away the table frame and returned a plain numeric vector.</p></div>
 
-<p>That "helpful" drop in base R is a classic source of bugs, code that expected a one-column table and got a vector instead. A tibble never surprises you that way, and it never silently turns your text columns into factors either.</p>
 </section>
+<section class="lesson-step lrp-step-code" data-step="12" data-step-type="concept">
+<h2>Keeping a Table Shape with drop = FALSE</h2>
+<p class="lrp-lead">That sudden switch from data frame to plain vector breaks downstream code that expects a table (for example, calling <code class="lrp-r">ncol()</code> or passing it to a table function).</p><p data-lrp-split="1">Adding <code class="lrp-r">drop = FALSE</code> tells base R not to drop the table wrapper when only one column remains.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compare default drop behavior against drop = FALSE
+kiln &lt;- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+kiln[, "temp_c", drop = FALSE]
+ncol(kiln[, "temp_c"])
+ncol(kiln[, "temp_c", drop = FALSE])</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="  temp_c
+1   1220
+2   1185
+3   1160
+4   1225
+5   1190
+NULL
+[1] 1"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (8 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">  temp_c
+1   1220
+2   1185
+3   1160
+4   1225
+5   1190
+NULL
+[1] 1</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Without <code class="lrp-r">drop = FALSE</code>, <code class="lrp-r">ncol(kiln[, "temp_c"])</code> prints <code class="lrp-r">NULL</code> (R's empty 'nothing here' value), because a plain vector has no columns. With <code class="lrp-r">drop = FALSE</code>, R keeps a 1-column data frame and <code class="lrp-r">ncol()</code> cleanly reports <code class="lrp-num">1</code>.</p><p>You now have two safe ways to keep a single-column table in base R: leave out the comma (<code class="lrp-r">kiln["temp_c"]</code>) or add <code class="lrp-r">drop = FALSE</code> (<code class="lrp-r">kiln[, "temp_c", drop = FALSE]</code>).</p></div>
 
-<section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
-<div class="lesson-step-eyebrow">Check yourself</div>
-<h2>Is a tibble a different kind of thing?</h2>
-
-<p>A colleague says: "I cannot pass a tibble to base functions like <code>nrow()</code> or <code>lm()</code>, a tibble is a separate object." Are they right?</p>
-<section class="exercise" data-exercise-id="Data-Frames-and-Tibbles-step8" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Yes, a tibble is its own object type, so base functions reject it until you convert it back</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">No, a tibble IS a data frame (it inherits from one); it only changes the printing and a few subsetting defaults</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Only the tidyverse functions like <code>filter()</code> accept tibbles; base R cannot read them at all</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Exactly. <code>is.data.frame(club_tbl)</code> is <code>TRUE</code>. A tibble is a data frame with safer defaults, so <code>nrow()</code>, <code>lm()</code> and the rest work on it directly.</div><div class="lesson-qfb lesson-qfb-no">Base R reads tibbles fine, because a tibble still is a data frame. The tidyverse verbs simply prefer to return tibbles.</div></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="13" data-step-type="quiz">
+<h2>Check: Vector or Data Frame?</h2>
+<p class="lrp-lead">Which of these expressions return a <strong>data frame</strong> (not a plain vector)?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Data-Frames-and-Tibbles-step13" data-grade-mode="self-check">
+<div class="lesson-multi" data-correct="1,4,5"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Expressions that extract a column with <code class="lrp-r">$</code> or with <code class="lrp-r">[ , "col"]</code> and no <code class="lrp-r">drop = FALSE</code> return a plain vector.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Leaving out the comma (<code class="lrp-r">kiln["temp_c"]</code>), adding <code class="lrp-r">drop = FALSE</code>, or slicing one row with all columns keeps the data frame.</div></div></div><button aria-pressed="false" class="lesson-mopt" data-i="1" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx"><code class="lrp-r">kiln["temp_c"]</code></span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="2" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx"><code class="lrp-r">kiln$temp_c</code></span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="3" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx"><code class="lrp-r">kiln[, "temp_c"]</code></span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="4" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx"><code class="lrp-r">kiln[, "temp_c", drop = FALSE]</code></span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="5" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx"><code class="lrp-r">kiln[2, ]</code></span></button><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Exact. kiln["temp_c"] keeps the list wrapper, drop = FALSE prevents simplification, and kiln[2, ] keeps all four columns for row 2.</div><div class="lesson-qfb lesson-qfb-no">Check the two ways a single column drops to a vector: $ always unwraps, and [row, col] with one column drops unless you pass drop = FALSE.</div></div>
 </section>
 </section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="14" data-step-type="tryit">
+<h2>Practice: Inspect and Slice the Kiln Log</h2>
+<p class="lrp-lead">Complete the two blanks in the editor so that:</p>
+<ol class="lrp-ol">
+<li><code class="lrp-r">n_batches</code> stores the row count of <code class="lrp-r">kiln</code> using <code class="lrp-r">nrow()</code>.</li>
+<li><code class="lrp-r">temps_df</code> keeps <code class="lrp-r">"temp_c"</code> as a 1-column data frame using <code class="lrp-r">[row, col]</code> indexing with <code class="lrp-r">drop = FALSE</code>.</li>
+</ol>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Data-Frames-and-Tibbles-step14" data-grade-mode="self-check">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*n_batches[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*n_batches[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*temps_df[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*temps_df[ \t]*(?:&lt;-|=)(?![=]))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*n_batches[ \t]*(?:&lt;-|=)[ \t]*(?:(?:base::)?nrow[ \t]*[(][ \t]*kiln[ \t]*[)]|[(][ \t]*(?:(?:base::)?nrow[ \t]*[(][ \t]*kiln[ \t]*[)])[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*temps_df[ \t]*(?:&lt;-|=)[ \t]*(?:kiln[ \t]*\x5B[ \t]*,[ \t]*(?:(?:(?:&quot;temp_c&quot;)|(?:'temp_c'))|3L?)[ \t]*,[ \t]*drop[ \t]*=[ \t]*(?:FALSE|F)[ \t]*\x5D|[(][ \t]*(?:kiln[ \t]*\x5B[ \t]*,[ \t]*(?:(?:(?:&quot;temp_c&quot;)|(?:'temp_c'))|3L?)[ \t]*,[ \t]*drop[ \t]*=[ \t]*(?:FALSE|F)[ \t]*\x5D)[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Call <code>nrow(kiln)</code> instead of typing <code>5</code>, so the code updates if more batches are added later.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Inside <code>kiln[ , , ]</code>, leave the row slot blank, put <code>"temp_c"</code> (or <code>3</code>) in the column slot, and add <code>drop = FALSE</code> as the third argument.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Build the kiln firing log (5 batches, 4 columns)
+kiln &lt;- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
 
-<section class="lesson-step" data-step="9" data-step-type="concept">
-<div class="lesson-step-eyebrow">Which to use</div>
-<h2>Both are data frames, so which?</h2>
+# Store the row count and keep temp_c as a 1-column data frame
+n_batches &lt;- ____
+temps_df &lt;- ____
 
-<p>Because a tibble <em>is</em> a data frame, you rarely have to choose carefully, and you can move between them at will.</p>
+n_batches
+temps_df</textarea><div class="lesson-tryit-actions"><button class="lesson-tryit-check" type="button">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work. n_batches captures 5 rows dynamically with nrow(), and drop = FALSE keeps temp_c as a 1-column data frame.</span><span class="lesson-tryit-fb lesson-tryit-no">Use nrow(kiln) for n_batches, and slice kiln[, "temp_c", drop = FALSE] (with the comma and drop = FALSE) for temps_df.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Build the kiln firing log (5 batches, 4 columns)
+kiln &lt;- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
 
-<ul>
+# Store the row count and keep temp_c as a 1-column data frame
+n_batches &lt;- nrow(kiln)
+temps_df &lt;- kiln[, "temp_c", drop = FALSE]
 
-<li>**Base <code>data.frame()</code>** ships with R, needs no packages, and is everywhere in older code and base examples.</li>
-
-<li>**<code>tibble()</code>** comes with the tidyverse and adds the guardrails you just saw: typed compact printing, no surprise coercion, and single-bracket subsetting that keeps the table.</li>
-
-<li>You will meet both constantly. Reading a CSV with the tidyverse hands you a tibble; many built-in datasets and base functions hand you a plain data frame. <code>as_tibble()</code> and <code>as.data.frame()</code> convert either way in one step.</li>
-
-</ul>
-
-<div class="callout callout-insight"><div class="callout-label">Key Insight</div><div class="callout-body">The one real gotcha is the single-bracket drop: old code that relies on <code>df[ , 1]</code> returning a vector behaves differently on a tibble, which returns a one-column tibble. When you want one column as a vector and want to be sure, ask for it explicitly with <code>df[[&quot;col&quot;]]</code> or <code>df$col</code>, which behave the same on both.</div></div>
+n_batches
+temps_df</code></pre></details></div>
 </section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="15" data-step-type="concept">
+<h2>Adding a Computed Column</h2>
+<p class="lrp-lead">Once you can read values out of <code class="lrp-r">kiln</code>, you can add new columns right onto it.</p><p data-lrp-split="1">Adding a column works just like adding a new named slot to a list: assign a vector of the same length to a new name with <code class="lrp-r">$</code>.</p><p data-lrp-split="1">A single length-1 value also works, because R intentionally repeats it for every row.</p>
+<p>Suppose the studio charges 3 dollars per piece fired and wants a <code class="lrp-r">fee_usd</code> column right inside <code class="lrp-r">kiln</code>.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Add a computed firing fee column (3 dollars per piece)
+kiln &lt;- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+kiln$fee_usd &lt;- kiln$pieces * 3
+kiln
+ncol(kiln)
+sum(kiln$fee_usd)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="  batch pieces temp_c cooled fee_usd
+1   B01     14   1220   TRUE      42
+2   B02     18   1185   TRUE      54
+3   B03     12   1160  FALSE      36
+4   B04     16   1225   TRUE      48
+5   B05     15   1190  FALSE      45
+[1] 5
+[1] 225"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (8 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">  batch pieces temp_c cooled fee_usd
+1   B01     14   1220   TRUE      42
+2   B02     18   1185   TRUE      54
+3   B03     12   1160  FALSE      36
+4   B04     16   1225   TRUE      48
+5   B05     15   1190  FALSE      45
+[1] 5
+[1] 225</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>R multiplies each of the 5 piece counts by <code class="lrp-num">3</code>, appends <code class="lrp-r">fee_usd</code> as the 5th column (<code class="lrp-r">ncol(kiln)</code> climbs from <code class="lrp-num">4</code> to <code class="lrp-num">5</code>), and leaves all earlier columns intact.</p><p data-lrp-split="1">Summing <code class="lrp-r">kiln$fee_usd</code> gives <code class="lrp-num">225</code> dollars across the 75 total pieces (14 + 18 + 12 + 16 + 15 = 75).</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="16" data-step-type="tryit">
+<h2>Practice: Add a Capacity Column</h2>
+<p class="lrp-lead">Each kiln shelf holds <code class="lrp-num">20</code> pieces maximum. Fill in the two blanks so that:</p>
+<ol class="lrp-ol">
+<li>A new column <code class="lrp-r">open_spots</code> stores <code class="lrp-num">20</code> minus the batch's piece count.</li>
+<li>The last line prints all column names of <code class="lrp-r">kiln</code> with <code class="lrp-r">names()</code>.</li>
+</ol>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Data-Frames-and-Tibbles-step16" data-grade-mode="self-check">
+<div class="lesson-tryit" data-check-regex="^(?=[\s\S]*?open_spots)(?=[\s\S]*?names)(?![\s\S]*?#&gt;)(?![\s\S]*?(?:^|\n)[ \t]*&gt; )(?![\s\S]*?(?:^|\n)[^#\n]*____)(?![\s\S]*?(?:^|\n)(?:[^#\n]*;)?[ \t]*(?:kiln[ \t]*\$[ \t]*open_spots|kiln[ \t]*\x5B[ \t]*\x5B[ \t]*(?:(?:&quot;open_spots&quot;)|(?:'open_spots'))[ \t]*\x5D[ \t]*\x5D)[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*?\n)?(?:[^#\n]*;)?)[ \t]*(?:kiln[ \t]*\$[ \t]*open_spots|kiln[ \t]*\x5B[ \t]*\x5B[ \t]*(?:(?:&quot;open_spots&quot;)|(?:'open_spots'))[ \t]*\x5D[ \t]*\x5D)[ \t]*(?:&lt;-|=)(?![=]))(?=[\s\S]*?(?:^|\n)(?:[^#\n]*;)?[ \t]*(?:kiln[ \t]*\$[ \t]*open_spots|kiln[ \t]*\x5B[ \t]*\x5B[ \t]*(?:(?:&quot;open_spots&quot;)|(?:'open_spots'))[ \t]*\x5D[ \t]*\x5D)[ \t]*(?:&lt;-|=)[ \t]*(?:20(?:\.0+|L)?[ \t]*-[ \t]*(?:(?:kiln[ \t]*\$[ \t]*pieces|kiln[ \t]*\x5B[ \t]*\x5B[ \t]*(?:(?:(?:&quot;pieces&quot;)|(?:'pieces'))|2L?)[ \t]*\x5D[ \t]*\x5D|kiln[ \t]*\x5B[ \t]*,[ \t]*(?:(?:(?:&quot;pieces&quot;)|(?:'pieces'))|2L?)[ \t]*\x5D)|[(][ \t]*(?:kiln[ \t]*\$[ \t]*pieces|kiln[ \t]*\x5B[ \t]*\x5B[ \t]*(?:(?:(?:&quot;pieces&quot;)|(?:'pieces'))|2L?)[ \t]*\x5D[ \t]*\x5D|kiln[ \t]*\x5B[ \t]*,[ \t]*(?:(?:(?:&quot;pieces&quot;)|(?:'pieces'))|2L?)[ \t]*\x5D)[ \t]*[)])|[(][ \t]*20(?:\.0+|L)?[ \t]*-[ \t]*(?:(?:kiln[ \t]*\$[ \t]*pieces|kiln[ \t]*\x5B[ \t]*\x5B[ \t]*(?:(?:(?:&quot;pieces&quot;)|(?:'pieces'))|2L?)[ \t]*\x5D[ \t]*\x5D|kiln[ \t]*\x5B[ \t]*,[ \t]*(?:(?:(?:&quot;pieces&quot;)|(?:'pieces'))|2L?)[ \t]*\x5D)|[(][ \t]*(?:kiln[ \t]*\$[ \t]*pieces|kiln[ \t]*\x5B[ \t]*\x5B[ \t]*(?:(?:(?:&quot;pieces&quot;)|(?:'pieces'))|2L?)[ \t]*\x5D[ \t]*\x5D|kiln[ \t]*\x5B[ \t]*,[ \t]*(?:(?:(?:&quot;pieces&quot;)|(?:'pieces'))|2L?)[ \t]*\x5D)[ \t]*[)])[ \t]*[)])[ \t]*(?:;(?:(?:[^#\n]*;)?[ \t]*|[^#\n]*(?:#[^\n]*)?\n(?:[\s\S]*\n)?(?:[^#\n]*;)?[ \t]*)|(?:#[^\n]*)?\n(?:[\s\S]*\n)?(?:[^#\n]*;)?[ \t]*)(?:(?:base::)?print[ \t]*[(][ \t]*(?:base::)?names[ \t]*[(][ \t]*kiln[ \t]*[)][ \t]*[)]|(?:[A-Za-z.][\w.]*[ \t]*(?:&lt;-|=)[ \t]*)?(?:base::)?names[ \t]*[(][ \t]*kiln[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Subtract the <code>pieces</code> column (<code>kiln$pieces</code>) from <code>20</code> on the right side of <code>&lt;-</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Use <code>names(kiln)</code> on the last line to print the vector of column names.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Build the kiln firing log (5 batches, 4 columns)
+kiln &lt;- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
 
-<section class="lesson-step" data-step="10" data-step-type="concept">
-<div class="lesson-step-eyebrow">Go deeper</div>
+# Add open_spots (20 minus pieces) and print column names
+kiln$open_spots &lt;- ____
+____(kiln)</textarea><div class="lesson-tryit-actions"><button class="lesson-tryit-check" type="button">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Great job. kiln$open_spots computes 6, 2, 8, 4, and 5 from kiln$pieces, and names(kiln) confirms the new 5th column.</span><span class="lesson-tryit-fb lesson-tryit-no">Compute the column from the data with 20 - kiln$pieces (do not hardcode the numbers), then call names(kiln).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Build the kiln firing log (5 batches, 4 columns)
+kiln &lt;- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+
+# Add open_spots (20 minus pieces) and print column names
+kiln$open_spots &lt;- 20 - kiln$pieces
+names(kiln)</code></pre></details></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="17" data-step-type="concept">
+<h2>Three Quirks of Base Data Frames</h2>
+<p class="lrp-lead">Base <code class="lrp-r">data.frame</code> works reliably in every R session, yet three defaults catch beginners off guard as tables grow.</p><p data-lrp-split="1">You already met one of them (<code class="lrp-r">kiln[, "temp_c"]</code> silently dropping to a plain vector), and printing a 500-row base data frame dumps hundreds of rows across your console without showing column types.</p>
+<p class="lrp-cue">Watch the third quirk happen live when someone forgets <code class="lrp-r">_c</code> and writes <code class="lrp-r">kiln$temp</code>:</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Partial $ matching silently finds temp_c with no warning
+kiln &lt;- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+kiln$temp
+kiln$missing</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="[1] 1220 1185 1160 1225 1190
+NULL"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (2 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1] 1220 1185 1160 1225 1190
+NULL</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Because <code class="lrp-r">temp_c</code> is the only column starting with <code class="lrp-r">"temp"</code>, base R guesses you meant <code class="lrp-r">temp_c</code> and prints <code class="lrp-r">1220 1185 1160 1225 1190</code> with zero warning.</p><p data-lrp-split="1">If you later add a second column starting with <code class="lrp-r">"temp"</code> (such as <code class="lrp-r">temp_f</code>), <code class="lrp-r">kiln$temp</code> becomes ambiguous: base R stops guessing which column you meant and suddenly switches to <code class="lrp-r">NULL</code> (just like <code class="lrp-r">kiln$missing</code> above).</p></div>
+</section>
+<section class="lesson-step" data-step="18" data-step-type="concept">
+<h2>How Tibbles Fix Those Three Quirks</h2>
+<p class="lrp-lead">A <strong>tibble</strong> (from the <code class="lrp-r">tibble</code> package) keeps the exact same structure underneath: a list of equal-length typed columns. It adds three stricter safeguards on top so printing, partial <code class="lrp-r">$</code> names, and single-column slices behave predictably.</p>
+<p>Wrap an existing base data frame with <code class="lrp-r">tibble::as_tibble()</code> to turn on all three safeguards. The read-only example below shows what changes in an R session that has the <code class="lrp-r">tibble</code> package installed:</p>
+<pre><code class="language-r">library(tibble)
+# Compare tibble::as_tibble(), printing, $temp, and [, "temp_c"]
+kiln_tbl &lt;- tibble::as_tibble(kiln)
+kiln_tbl
+#&gt; # A tibble: 5 x 4
+#&gt;   batch pieces temp_c cooled
+#&gt;   &lt;chr&gt;  &lt;dbl&gt;  &lt;dbl&gt; &lt;lgl&gt;
+#&gt; 1 B01       14   1220 TRUE
+#&gt; 2 B02       18   1185 TRUE
+#&gt; 3 B03       12   1160 FALSE
+#&gt; 4 B04       16   1225 TRUE
+#&gt; 5 B05       15   1190 FALSE
+
+kiln_tbl$temp
+#&gt; NULL
+#&gt; Warning message:
+#&gt; Unknown or uninitialised column: `temp`.
+
+kiln_tbl[, "temp_c"]
+#&gt; # A tibble: 5 x 1
+#&gt;   temp_c
+#&gt;    &lt;dbl&gt;
+#&gt; 1   1220
+#&gt; 2   1185
+#&gt; 3   1160
+#&gt; 4   1225
+#&gt; 5   1190</code></pre>
+<p>Under each column header, tibble prints its short type label: <code class="lrp-r">&lt;chr&gt;</code> for character text, <code class="lrp-r">&lt;dbl&gt;</code> for double (decimal/numeric) values, and <code class="lrp-r">&lt;lgl&gt;</code> for logical <code class="lrp-r">TRUE</code>/<code class="lrp-r">FALSE</code>.</p>
+<p>On tables over 20 rows, tibble prints only the first 10 rows and only as many columns as fit on screen.</p>
+<p>It also warns immediately on partial <code class="lrp-r">$</code> names like <code class="lrp-r">kiln_tbl$temp</code> (returning <code class="lrp-r">NULL</code> instead of guessing), and keeps <code class="lrp-r">kiln_tbl[, "temp_c"]</code> as a 1-column tibble automatically.</p>
+</section>
+<section class="lesson-step lrp-step-diagram" data-step="19" data-step-type="concept">
+<h2>Data Frame vs. Tibble at a Glance</h2>
+<p class="lrp-cue">Compare the same three everyday operations side by side: printing large tables, partial <code class="lrp-r">$</code> matching, and single-column <code class="lrp-r">[</code> slicing.</p>
+<figure class="lrp-diagram-frame"><div class="lrp-diagram-bar"><button aria-label="Expand diagram" class="lrp-zoom-btn" title="Expand diagram" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" x2="14" y1="3" y2="10"></line><line x1="3" x2="10" y1="21" y2="14"></line></svg><span>Expand</span></button></div><img alt="Side-by-side comparison of base data.frame and tibble across printing, partial dollar-sign matching, and single-column bracket subsetting" class="lesson-diagram lrp-zoomable" src="www/lesson-diagrams/Data-Frames-and-Tibbles/dataframe-vs-tibble.svg"/></figure>
+<div class="lrp-takeaway"><p>To build a brand-new tibble directly instead of converting <code class="lrp-r">kiln</code>, pass named column vectors to <code class="lrp-r">tibble::tibble(batch = ..., pieces = ..., temp_c = ..., cooled = ...)</code> just like <code class="lrp-r">data.frame()</code>.</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="20" data-step-type="quiz">
+<h2>Fill In: Three Tibble Safeguards</h2>
+<p class="lrp-lead">Complete the sentence comparing a tibble to a base R data frame.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Data-Frames-and-Tibbles-step20" data-grade-mode="self-check">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Large tibbles show only the first ten rows by default, not fifty.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> The second blank is the operator used in <code class="lrp-r">kiln_tbl$temp</code>, and the third is the bracket used in <code class="lrp-r">kiln_tbl[, "temp_c"]</code>.</div></div></div><div class="lesson-fill-sent">Unlike a base data frame, a large tibble (over 20 rows) prints the first <button class="lesson-blank-slot" data-answer="10" data-slot="0" type="button">___</button> rows with column type labels, rejects partial <button class="lesson-blank-slot" data-answer="$" data-slot="1" type="button">___</button> matching with a warning, and keeps single-column <button class="lesson-blank-slot" data-answer="[" data-slot="2" type="button">___</button> selection as a tibble.</div><div class="lesson-chip-bank"><button class="lesson-chip" data-chip="0" data-val="10" type="button">10</button><button class="lesson-chip" data-chip="1" data-val="$" type="button">$</button><button class="lesson-chip" data-chip="2" data-val="[" type="button">[</button><button class="lesson-chip" data-chip="3" data-val="50" type="button">50</button><button class="lesson-chip" data-chip="4" data-val="names" type="button">names</button><button class="lesson-chip" data-chip="5" data-val="drop" type="button">drop</button></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check answer</button><button class="lesson-reset-btn" type="button">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">All three right. On tables over 20 rows, tibble prints only the first 10; strict $ names and consistent [ subsetting prevent the other two base data frame surprises.</div><div class="lesson-qfb lesson-qfb-no">Check the three tibble fixes from the previous slides: row count shown for tables over 20 rows, the unquoted column operator that allows partial names, and the bracket operator that takes [row, col].</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="21" data-step-type="quiz">
+<h2>Reorder: Build, Check, and Slice Safely</h2>
+<p class="lrp-lead">Put these four workflow steps in the right order when creating and inspecting a new kiln firing table from raw vectors.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Data-Frames-and-Tibbles-step21" data-grade-mode="self-check">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Arrange these steps from first to last:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> You need the column vectors in hand before calling <code class="lrp-r">data.frame()</code>.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Check <code class="lrp-r">nrow()</code>, <code class="lrp-r">ncol()</code>, and <code class="lrp-r">names()</code> right after building the table, before slicing columns.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Prepare equal-length typed vectors for batch, pieces, temp_c, and cooled</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Combine the vectors into a table with <code class="lrp-r">data.frame()</code></span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Verify the shape and headers using <code class="lrp-r">nrow()</code>, <code class="lrp-r">ncol()</code>, and <code class="lrp-r">names()</code></span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Slice one column with <code class="lrp-r">drop = FALSE</code> or convert with <code class="lrp-r">tibble::as_tibble()</code></span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Solid workflow: align the vectors, build the data frame, verify its shape and names, then slice safely or wrap it as a tibble.</div><div class="lesson-qfb lesson-qfb-no">Start with raw vectors before constructing the table, inspect its shape before pulling columns, and end with safe single-column slicing.</div></div>
+</section>
+</section>
+<section class="lesson-step" data-step="22" data-step-type="concept">
 <h2>References</h2>
-
-<p>A few trustworthy places to take this further, all free:</p>
-
-<ul>
-
-<li><a href="https://tibble.tidyverse.org/articles/tibble.html">tibble: the tibble vignette</a> - what a tibble changes versus <code>data.frame</code>, straight from the package authors.</li>
-
-<li><a href="https://adv-r.hadley.nz/vectors-chap.html">Advanced R (2e): Data frames and tibbles</a> - the precise structure (a named list of equal-length vectors) and the differences a tibble introduces.</li>
-
-<li><a href="https://cran.r-project.org/doc/manuals/r-release/R-intro.html#Data-frames">An Introduction to R: Data frames</a> - the canonical base-R treatment from the R project itself.</li>
-
-<li><a href="https://r4ds.hadley.nz/data-transform">R for Data Science (2e): Data transformation</a> - working with data frames and tibbles in everyday analysis.</li>
-
+<ul class="lrp-refs">
+<li class="lrp-ref-item"><a href="https://stat.ethz.ch/R-manual/R-devel/library/base/html/data.frame.html">R Base Manual: data.frame</a> - official documentation for constructing data frames, row checks, and defaults.</li>
+<li class="lrp-ref-item"><a href="https://stat.ethz.ch/R-manual/R-devel/library/base/html/Extract.data.frame.html">R Base Manual: Extract.data.frame</a> - full rules for <code class="lrp-r">$</code>, <code class="lrp-r">[[</code>, <code class="lrp-r">[</code>, <code class="lrp-r">drop = FALSE</code>, and partial name matching.</li>
+<li class="lrp-ref-item"><a href="https://tibble.tidyverse.org/reference/tibble.html">tibble Reference: tibble()</a> - creating tibbles from column vectors with strict types and names.</li>
+<li class="lrp-ref-item"><a href="https://tibble.tidyverse.org/reference/as_tibble.html">tibble Reference: as_tibble()</a> - converting existing base data frames and lists into tibbles.</li>
+<li class="lrp-ref-item"><a href="https://adv-r.hadley.nz/vectors-chap.html">Advanced R, Chapter 3: Vectors</a> - how data frames and tibbles are built on top of lists of equal-length vectors.</li>
 </ul>
 </section>
-
-<section class="lesson-step" data-step="11" data-step-type="complete">
-<h2>Lesson 2 complete</h2>
-
-<p>You met R's workhorse object, the data frame: a list of equal-length, typed columns that line up into rows. You built the club roster with <code>data.frame()</code>, read its shape with <code>str()</code>, and indexed it on two axes with <code>$</code>, <code>[[ ]]</code> and <code>df[rows, columns]</code>, including a logical row filter. Then you upgraded it to a <strong>tibble</strong> and named what it adds: typed compact printing, single-bracket subsetting that keeps the table, and no silent coercion, all while still being a data frame.</p>
-
-<p>Next, Lesson 3: Inspecting Data Structure. Now that you can build these objects, you will learn to walk up to <em>any</em> object R hands you, a vector, a list, a data frame, a model result, and read its shape at a glance with <code>str()</code>, <code>class()</code>, <code>length()</code>, <code>dim()</code>, <code>names()</code> and <code>attributes()</code>.</p>
+<section class="lesson-step" data-step="23" data-step-type="complete">
+<h2>Firing Log Locked In</h2>
+<p class="lrp-lead">You built a rectangular firing log with <code class="lrp-r">data.frame()</code>, confirmed its shape with <code class="lrp-r">nrow()</code>, <code class="lrp-r">ncol()</code>, and <code class="lrp-r">names()</code>, pulled vectors and tables with <code class="lrp-r">$</code>, <code class="lrp-r">[[...]]</code>, and <code class="lrp-r">[row, col]</code>, preserved single-column tables with <code class="lrp-r">drop = FALSE</code>, and added computed columns right onto the table.</p>
+<p>You also saw why a data frame is a list of equal-length typed vectors underneath, and how <code class="lrp-r">tibble::tibble()</code> and <code class="lrp-r">tibble::as_tibble()</code> fix three everyday base R quirks: compact type-labeled printing, no silent partial <code class="lrp-r">$</code> matching, and consistent <code class="lrp-r">[</code> slicing that stays a tibble.</p>
+<p>Next up, you will inspect the types, classes, and hidden labels inside any R object using R's full structure-inspection toolkit.</p>
 </section>
+<script data-lrp="1">
+(function () {
+  'use strict';
 
+  function ready(fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
+    else setTimeout(fn, 0);
+  }
+
+  /* ---- Deterministic parser for R console output (KPI strip + styled table) ---- */
+  function isNumToken(s) { return /^[+-]?\d+(?:\.\d+)?%?$/.test(s); }
+  function isIdentToken(s) { return /^[A-Za-z0-9_.%]+$/.test(s) && !isNumToken(s); }
+
+  function parseROutputToHTML(rawText, titleLabel) {
+    var lines = (rawText || '').replace(/\r/g, '').split('\n').filter(function (l) { return l.trim().length > 0; });
+    if (!lines.length) return null;
+
+    var blocks = [];
+    var i = 0;
+    while (i < lines.length) {
+      var ln = lines[i].trim();
+
+      /* Pattern 1: "Grand mean: 60 minutes | kappa: 9" */
+      if (/^[A-Za-z][^:]{1,28}:\s+\S+/.test(ln) && (ln.indexOf('|') !== -1 || ln.length < 50)) {
+        var pairs = ln.split('|').map(function (seg) {
+          var idx = seg.indexOf(':');
+          if (idx === -1) return null;
+          return { k: seg.slice(0, idx).trim(), v: seg.slice(idx + 1).trim() };
+        }).filter(Boolean);
+        if (pairs.length) {
+          blocks.push({ kind: 'kpi', items: pairs });
+          i++;
+          continue;
+        }
+      }
+
+      /* Pattern 2: Header row + 1..N aligned rows (either 1-row named vector or multi-row data.frame) */
+      var hCols = ln.split(/\s+/);
+      if (i + 1 < lines.length && hCols.length >= 2 && hCols.every(isIdentToken)) {
+        var nextCols = lines[i + 1].trim().split(/\s+/);
+        if (nextCols.length === hCols.length) {
+          var rows = [];
+          var j = i + 1;
+          while (j < lines.length) {
+            var rc = lines[j].trim().split(/\s+/);
+            if (rc.length === hCols.length) { rows.push(rc); j++; }
+            else break;
+          }
+          if (rows.length === 1 && rows[0].every(isNumToken) && hCols.length <= 5) {
+            var kpis = hCols.map(function (k, ci) { return { k: k, v: rows[0][ci] }; });
+            /* Highlight minimum when comparing pooling MSEs (no_pool / complete / partial) */
+            var joined = hCols.join(' ').toLowerCase();
+            if (joined.indexOf('partial') !== -1 && (joined.indexOf('no_pool') !== -1 || joined.indexOf('complete') !== -1)) {
+              var minIdx = 0;
+              for (var m = 1; m < kpis.length; m++) {
+                if (parseFloat(kpis[m].v) < parseFloat(kpis[minIdx].v)) minIdx = m;
+              }
+              kpis[minIdx].best = true;
+            }
+            blocks.push({ kind: 'kpi', items: kpis });
+            i = j;
+            continue;
+          }
+          if (rows.length >= 2) {
+            blocks.push({ kind: 'table', headers: hCols, rows: rows });
+            i = j;
+            continue;
+          }
+        }
+      }
+      i++;
+    }
+
+    if (!blocks.length) return null;
+
+    function esc(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    var out = '<div class="lrp-parsed-head">' +
+      '<span class="lrp-parsed-title">' + esc(titleLabel) + '</span>' +
+      '<button type="button" class="lrp-raw-btn" data-mode="fmt">Raw console</button>' +
+      '</div><div class="lrp-parsed-vis">';
+
+    blocks.forEach(function (b) {
+      if (b.kind === 'kpi') {
+        out += '<div class="lrp-kpi-strip">';
+        b.items.forEach(function (it) {
+          out += '<div class="lrp-kpi-cell' + (it.best ? ' is-best' : '') + '">' +
+            '<span class="lrp-kpi-k">' + esc(it.k) + '</span>' +
+            '<span class="lrp-kpi-v">' + esc(it.v) + '</span></div>';
+        });
+        out += '</div>';
+      } else if (b.kind === 'table') {
+        var nc = b.headers.length;
+        var colNum = [];
+        var colUnit = [];
+        for (var c = 0; c < nc; c++) {
+          var allN = b.rows.every(function (r) { return isNumToken(r[c]); });
+          colNum.push(allN);
+          var allU = allN && /^(?:B|B_\w+|weight|share|prob\w*)$/.test(b.headers[c]) &&
+            b.rows.every(function (r) { var v = parseFloat(r[c]); return v >= 0 && v <= 1; });
+          colUnit.push(allU);
+        }
+        out += '<div class="lrp-out-tbl-wrap"><table class="lrp-out-tbl"><thead><tr>';
+        b.headers.forEach(function (h, c) {
+          out += '<th' + (colNum[c] ? ' class="is-num"' : '') + '>' + esc(h) + '</th>';
+        });
+        out += '</tr></thead><tbody>';
+        b.rows.forEach(function (r) {
+          out += '<tr>';
+          r.forEach(function (val, c) {
+            var cls = [];
+            if (c === 0 && !colNum[0]) cls.push('is-key');
+            if (colNum[c]) cls.push('is-num');
+            if (b.headers[c].toLowerCase() === 'shift' && colNum[c]) {
+              var nv = parseFloat(val);
+              if (nv > 0) cls.push('is-pos');
+              else if (nv < 0) cls.push('is-neg');
+            }
+            var cellHtml = esc(val);
+            if (colUnit[c]) {
+              var pct = Math.max(2, Math.min(100, parseFloat(val) * 100)).toFixed(1);
+              cellHtml += '<div class="lrp-out-bar"><span style="width:' + pct + '%"></span></div>';
+            }
+            out += '<td' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + '>' + cellHtml + '</td>';
+          });
+          out += '</tr>';
+        });
+        out += '</tbody></table></div>';
+      }
+    });
+
+    out += '</div><pre class="lrp-exp-raw" hidden>' + esc(rawText) + '</pre>';
+    return out;
+  }
+
+  function wireRawToggle(root) {
+    var btn = root.querySelector('.lrp-raw-btn');
+    var vis = root.querySelector('.lrp-parsed-vis');
+    var raw = root.querySelector('.lrp-exp-raw');
+    if (!btn || !vis || !raw) return;
+    btn.addEventListener('click', function () {
+      var showRaw = btn.getAttribute('data-mode') === 'fmt';
+      btn.setAttribute('data-mode', showRaw ? 'raw' : 'fmt');
+      btn.textContent = showRaw ? 'Formatted view' : 'Raw console';
+      vis.hidden = showRaw;
+      raw.hidden = !showRaw;
+    });
+  }
+
+  function bootWhenMounted() {
+    var app = document.querySelector('.lm-app');
+    var stage = app && app.querySelector('.lm-stage');
+    if (app && stage) { initLRP(app, stage); return; }
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      var a = document.querySelector('.lm-app');
+      var s = a && a.querySelector('.lm-stage');
+      if (a && s) {
+        clearInterval(timer);
+        initLRP(a, s);
+      } else if (tries > 120) {
+        clearInterval(timer);
+      }
+    }, 30);
+  }
+
+  ready(bootWhenMounted);
+
+  function initLRP(app, stage) {
+    if (app.dataset.lrpInit === '1') return;
+    app.dataset.lrpInit = '1';
+
+    /* ---- 0. Architectural Top Chrome (Deduplicated Breadcrumb + Completion % + Daily Label + Utility Tray) ---- */
+    var compPctEl = null;
+    var stepnEl = null;
+    (function upgradeTopChrome() {
+      var topBar = app.querySelector('.lm-top');
+      if (!topBar) return;
+
+      /* A. Deduplicate breadcrumb text cleanly whenever lesson-mode.js renders or updates .lm-title */
+      var titleEl = topBar.querySelector('.lm-title');
+      function polishCrumbs() {
+        if (!titleEl) return;
+        var rawSig = titleEl.textContent || '';
+        if (titleEl.dataset.lrpCrumbSig === rawSig) return;
+
+        if (titleEl.classList.contains('lm-crumbs')) {
+          var links = Array.prototype.slice.call(titleEl.querySelectorAll('a'));
+          /* Rename "Roadmap" root crumb to "All Tracks" while keeping its /roadmap/ link */
+          if (links.length >= 1 && /^roadmap$/i.test((links[0].textContent || '').trim())) {
+            links[0].textContent = 'All Tracks';
+            links[0].setAttribute('title', 'All Tracks');
+            links[0].classList.add('lrp-crumb-root');
+            if (links.length >= 3) links[1].classList.add('lrp-crumb-track');
+          } else if (links.length >= 2) {
+            links[0].classList.add('lrp-crumb-track');
+          }
+          links.forEach(function (a) {
+            if (!a.getAttribute('title')) a.setAttribute('title', (a.textContent || '').trim());
+          });
+
+          /* Replace noisy chevron separators with crisp architectural slashes */
+          Array.prototype.forEach.call(titleEl.querySelectorAll('.lm-sep'), function (s) {
+            s.textContent = '/';
+          });
+
+          /* Strip duplicated "<Course Title> Lesson N: " prefix from current lesson crumb */
+          var cur = titleEl.querySelector('.lm-crumb-cur');
+          if (cur) {
+            var fullT = (cur.getAttribute('data-full-title') || cur.textContent || '').trim();
+            cur.setAttribute('data-full-title', fullT);
+            cur.setAttribute('title', fullT);
+            var cleanT = fullT.replace(/^.+?\bLesson\s+\d+\s*:\s*/i, '').trim();
+            if (!cleanT || cleanT === fullT) {
+              var courseLink = links.length ? links[links.length - 1] : null;
+              var cName = courseLink ? (courseLink.textContent || '').trim() : '';
+              if (cName && fullT.toLowerCase().indexOf(cName.toLowerCase()) === 0) {
+                var rest = fullT.slice(cName.length).replace(/^\s*[:\-]\s*/, '').trim();
+                if (rest) cleanT = rest;
+              }
+            }
+            if (cleanT) cur.textContent = cleanT;
+          }
+
+          /* Convert "· Lesson 2 of 7" into compact tabular index frame "2/7" */
+          var les = titleEl.querySelector('.lm-crumb-les');
+          if (les) {
+            var lTxt = (les.textContent || '').trim();
+            var m = lTxt.match(/Lesson\s+(\d+)\s+of\s+(\d+)/i);
+            if (m) {
+              les.textContent = m[1] + '/' + m[2];
+              les.setAttribute('title', 'Lesson ' + m[1] + ' of ' + m[2]);
+              les.classList.add('lrp-les-idx');
+            }
+          }
+        } else {
+          /* Fallback before/without courses.json roadmap: strip duplicated "<Course> Lesson N: " prefix */
+          var firstNode = titleEl.firstChild;
+          if (firstNode && firstNode.nodeType === 3) {
+            var txt = firstNode.nodeValue || '';
+            var cleaned = txt.replace(/^.+?\bLesson\s+\d+\s*:\s*/i, '');
+            if (cleaned !== txt) {
+              titleEl.setAttribute('title', txt.trim());
+              firstNode.nodeValue = cleaned;
+            }
+          }
+        }
+        titleEl.dataset.lrpCrumbSig = titleEl.textContent || '';
+      }
+
+      polishCrumbs();
+      if (titleEl) {
+        var cObs = new MutationObserver(polishCrumbs);
+        cObs.observe(titleEl, { childList: true, attributes: true, attributeFilter: ['class'] });
+      }
+
+      /* B. Add live Lesson Completion % prefix inside .lm-stepn */
+      stepnEl = topBar.querySelector('.lm-stepn');
+      if (stepnEl && !stepnEl.querySelector('.lrp-comp-pct')) {
+        compPctEl = document.createElement('span');
+        compPctEl.className = 'lrp-comp-pct';
+        compPctEl.textContent = '0%';
+        var dot = document.createElement('span');
+        dot.className = 'lrp-comp-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        dot.textContent = '\u00b7';
+        stepnEl.insertBefore(dot, stepnEl.firstChild);
+        stepnEl.insertBefore(compPctEl, dot);
+        Array.prototype.forEach.call(stepnEl.childNodes, function (nd) {
+          if (nd.nodeType === 3 && /\s*\/\s*/.test(nd.nodeValue || '')) {
+            nd.nodeValue = (nd.nodeValue || '').replace(/\s*\/\s*/g, '/');
+          }
+        });
+        stepnEl.setAttribute('title', 'Lesson completion and current step');
+      }
+
+      /* C. Clarify Daily XP Goal ring so it is never confused with lesson completion % */
+      var ringBtn = topBar.querySelector('.lm-ring-btn');
+      var ringTxt = ringBtn && ringBtn.querySelector('.lm-ring-txt');
+      if (ringTxt && !ringTxt.querySelector('.lrp-ring-lbl')) {
+        var rLbl = document.createElement('span');
+        rLbl.className = 'lrp-ring-lbl';
+        rLbl.textContent = 'Daily';
+        ringTxt.insertBefore(rLbl, ringTxt.firstChild);
+        ringBtn.setAttribute('title', 'Daily XP goal (click for streak details)');
+      }
+
+      /* D. Add estimated target duration tooltip on timer */
+      var timerEl = topBar.querySelector('.lm-timer');
+      var metaEl = document.querySelector('.lm-meta[data-target-minutes]');
+      if (timerEl) {
+        var tMin = metaEl && metaEl.getAttribute('data-target-minutes');
+        timerEl.setAttribute('title', tMin ? ('Elapsed time (~' + tMin + ' min lesson)') : 'Elapsed lesson time');
+      }
+
+      /* E. Join Sound + Fullscreen into a crisp 2-keycap mechanical switch tray */
+      var soundBtn = topBar.querySelector('.lm-sound');
+      var fsBtn = topBar.querySelector('.lm-fs');
+      if (soundBtn && fsBtn && !soundBtn.closest('.lrp-util-grp')) {
+        var tray = document.createElement('span');
+        tray.className = 'lrp-util-grp';
+        tray.setAttribute('role', 'group');
+        tray.setAttribute('aria-label', 'Audio and display controls');
+        soundBtn.parentNode.insertBefore(tray, soundBtn);
+        tray.appendChild(soundBtn);
+        tray.appendChild(fsBtn);
+        document.addEventListener('fullscreenchange', function () {
+          fsBtn.classList.toggle('is-fs', !!document.fullscreenElement);
+        });
+      }
+
+      /* F. Upgrade left-rail Course Certificate icon to clean 24px monochrome stroke certificate (SF Symbols / Phosphor style) */
+      var railEl = app.querySelector('.lm-rail');
+      var LRP_CERT_SEAL =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+          '<path d="M12.5 18H4.5A2 2 0 0 1 2.5 16V6A2 2 0 0 1 4.5 4H19.5A2 2 0 0 1 21.5 6V10.5"/>' +
+          '<line x1="6.5" y1="8.5" x2="14.5" y2="8.5"/>' +
+          '<line x1="6.5" y1="12.5" x2="11.5" y2="12.5"/>' +
+          '<circle cx="17.5" cy="15" r="3"/>' +
+          '<path d="M16 17.6V21.5L17.5 20.5L19 21.5V17.6"/>' +
+        '</svg>';
+      function upgradeRailCertSeal() {
+        if (!railEl) return;
+        var seals = railEl.querySelectorAll('.lm-rc-seal');
+        Array.prototype.forEach.call(seals, function (el) {
+          if (el.dataset.lrpSeal === '1') return;
+          el.dataset.lrpSeal = '1';
+          el.innerHTML = LRP_CERT_SEAL;
+        });
+      }
+      upgradeRailCertSeal();
+      if (railEl) {
+        var rObs = new MutationObserver(upgradeRailCertSeal);
+        rObs.observe(railEl, { childList: true, subtree: true });
+      }
+    })();
+
+    /* ---- 1. Light-backdrop SVG Lightbox ---- */
+    var lb = document.createElement('div');
+    lb.className = 'lrp-lightbox';
+    lb.innerHTML = '<div class="lrp-lightbox-inner"><img alt=""></div>';
+    document.body.appendChild(lb);
+    var lbImg = lb.querySelector('img');
+    function openLb(img) {
+      if (!img) return;
+      lbImg.src = img.src;
+      lbImg.alt = img.alt || '';
+      lb.classList.add('open');
+    }
+    lb.addEventListener('click', function (e) {
+      if (e.target === lb) lb.classList.remove('open');
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && lb.classList.contains('open')) lb.classList.remove('open');
+    });
+    stage.addEventListener('click', function (e) {
+      var btn = e.target.closest('.lrp-zoom-btn');
+      if (btn) {
+        var frame = btn.closest('.lrp-diagram-frame');
+        openLb(frame && frame.querySelector('img.lesson-diagram'));
+        return;
+      }
+      var img = e.target.closest('img.lrp-zoomable');
+      if (img) openLb(img);
+    });
+
+    /* ---- 1b. Pre-Click Syntax Highlighting + Line Numbers on ALL R Code Surfaces ---- */
+    (function enhanceAllCodeSurfaces() {
+      function highlightRToLines(raw, markBlanks) {
+        var code = (raw || '').replace(/\r\n/g, '\n').replace(/\n+$/, '');
+        var hl;
+        if (window.Prism && window.Prism.languages && window.Prism.languages.r) {
+          hl = window.Prism.highlight(code, window.Prism.languages.r, 'r');
+        } else {
+          hl = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+        if (markBlanks) {
+          hl = hl.replace(/____/g, '<span class="lrp-blank-tok">____</span>');
+        }
+        return hl.split('\n').map(function (ln) {
+          return '<span class="cl">' + ln + '</span>';
+        }).join('\n');
+      }
+
+      /* A. Any un-pygmentized .webr-editor gets instant Prism colors + line numbers before click */
+      Array.prototype.forEach.call(stage.querySelectorAll('.webr-editor'), function (ed) {
+        if (ed.dataset.webrHydrated || ed.querySelector('.cl')) return;
+        ed.innerHTML = highlightRToLines(ed.textContent || '', false);
+      });
+
+      /* B. ::predict code snippets and ::solution blocks get instant syntax coloring + line numbers */
+      Array.prototype.forEach.call(stage.querySelectorAll('.lesson-predict-code, .lesson-tryit-sol pre'), function (pre) {
+        if (pre.dataset.lrpHl === '1') return;
+        var codeEl = pre.querySelector('code') || pre;
+        codeEl.innerHTML = highlightRToLines(codeEl.textContent || '', false);
+        pre.classList.add('lrp-code-ln');
+        pre.dataset.lrpHl = '1';
+      });
+
+      /* C. Hands-on try-it <textarea> upgraded to live Prism + CodeJar editor with line numbers
+            while keeping the native <textarea> synced for lesson-mode.js grading & resume */
+      if (window.CodeJar && window.Prism && window.Prism.languages && window.Prism.languages.r) {
+        Array.prototype.forEach.call(stage.querySelectorAll('.lesson-tryit'), function (ti) {
+          var ta = ti.querySelector('textarea.lesson-tryit-input');
+          if (!ta || ta.dataset.lrpUpgraded === '1') return;
+          ta.dataset.lrpUpgraded = '1';
+
+          var shell = document.createElement('div');
+          shell.className = 'lrp-tryit-shell';
+          shell.innerHTML =
+            '<div class="lrp-tryit-head">' +
+              '<span class="lrp-tryit-head-l"><span class="lrp-r-mark">R</span><span class="lrp-tryit-lbl">Complete the R code</span></span>' +
+              '<span class="lrp-tryit-kbd">Ctrl+Enter to check</span>' +
+            '</div>';
+          var ed = document.createElement('div');
+          ed.className = 'lrp-tryit-code lrp-code-ln';
+          ed.setAttribute('role', 'textbox');
+          ed.setAttribute('aria-multiline', 'true');
+          ed.setAttribute('aria-label', 'Editable R exercise code');
+          ed.setAttribute('spellcheck', 'false');
+          shell.appendChild(ed);
+
+          ta.insertAdjacentElement('beforebegin', shell);
+          ta.classList.add('lrp-ta-hidden');
+
+          var jar = window.CodeJar(ed, function (el) {
+            el.innerHTML = highlightRToLines(el.textContent || '', true);
+          }, { tab: '  ', indentOn: /[({\[]$/, catchTab: true, preserveIdent: true, addClosing: false, history: true });
+
+          jar.updateCode(ta.value || '');
+          jar.onUpdate(function (val) { ta.value = val; });
+
+          /* Keep CodeJar in sync if lesson-mode.js Reset starter / Retry writes ta.value */
+          ti.addEventListener('click', function (e) {
+            if (e.target && e.target.closest('button') && !e.target.closest('.lrp-tryit-shell')) {
+              setTimeout(function () {
+                if (jar.toString() !== ta.value) jar.updateCode(ta.value || '');
+              }, 25);
+            }
+          });
+
+          ed.addEventListener('keydown', function (e) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+              e.preventDefault();
+              ta.value = jar.toString();
+              var chk = ti.querySelector('.lesson-tryit-check');
+              if (chk) chk.click();
+            }
+          });
+        });
+      }
+    })();
+
+    /* ---- 2. Expected Output Shelf + Live WebR Output Formatter ---- */
+    Array.prototype.forEach.call(stage.querySelectorAll('.webr-code-block'), function (block) {
+      var expWrap = block.querySelector('.lrp-exp-wrap');
+      if (expWrap) {
+        var toggle = expWrap.querySelector('.lrp-exp-toggle');
+        var body = expWrap.querySelector('.lrp-exp-body');
+        var cta = expWrap.querySelector('.lrp-exp-cta');
+        var rawText = expWrap.getAttribute('data-exp-raw') || '';
+        var parsedHtml = parseROutputToHTML(rawText, 'Expected output');
+        if (parsedHtml && body) {
+          body.innerHTML = parsedHtml;
+          wireRawToggle(body);
+        }
+        if (toggle && body) {
+          toggle.addEventListener('click', function () {
+            var open = body.hasAttribute('hidden');
+            if (open) body.removeAttribute('hidden');
+            else body.setAttribute('hidden', '');
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (cta) cta.textContent = open ? 'Hide' : 'Preview';
+          });
+        }
+      }
+
+      var outPre = block.querySelector('pre.webr-output');
+      if (!outPre) return;
+      var obs = new MutationObserver(function () {
+        if (outPre.classList.contains('has-content') && !outPre.classList.contains('has-error')) {
+          if (expWrap) expWrap.classList.add('is-superseded');
+          var liveTxt = outPre.textContent || '';
+          var fmt = parseROutputToHTML(liveTxt, 'Live R output');
+          var existing = block.querySelector('.lrp-parsed-out');
+          if (existing) existing.remove();
+          if (fmt) {
+            var holder = document.createElement('div');
+            holder.className = 'lrp-parsed-out';
+            holder.innerHTML = fmt;
+            wireRawToggle(holder);
+            outPre.insertAdjacentElement('afterend', holder);
+            block.classList.add('lrp-fmt-active');
+          } else {
+            block.classList.remove('lrp-fmt-active');
+          }
+          /* In Focus Pace mode, clicking Run smoothly reveals the post-code takeaway! */
+          var step = block.closest('.lesson-step');
+          if (step && focusOn) revealNextBeat(step, true);
+        } else if (!outPre.classList.contains('has-content')) {
+          var ex2 = block.querySelector('.lrp-parsed-out');
+          if (ex2) ex2.remove();
+          block.classList.remove('lrp-fmt-active');
+        }
+      });
+      obs.observe(outPre, { attributes: true, attributeFilter: ['class'], childList: true });
+    });
+
+    /* ---- 3. Focus Pace (Progressive Beat Reveal) ---- */
+    var FOCUS_KEY = 'rsc-lrp-focus';
+    var SIZE_KEY = 'rsc-lrp-size';
+    var WIDE_KEY = 'rsc-lrp-wide';
+    var qs = new URLSearchParams(location.search);
+    var focusOn = qs.get('focus') === '1' || localStorage.getItem(FOCUS_KEY) === '1';
+    var curSize = localStorage.getItem(SIZE_KEY) || 'md';
+    var wideOn = localStorage.getItem(WIDE_KEY) === '1';
+    app.setAttribute('data-lrp-size', curSize);
+    if (wideOn) app.classList.add('lrp-wide-code');
+
+    function getStepBeats(step) {
+      if (step.getAttribute('data-step-type') !== 'concept') return [];
+      var h2 = step.querySelector(':scope > h2');
+      if (h2 && h2.textContent.trim().toLowerCase() === 'references') return [];
+      var kids = Array.prototype.slice.call(step.children).filter(function (el) {
+        return el.tagName !== 'H2' && !el.classList.contains('lrp-next-beat-wrap');
+      });
+      if (kids.length < 3) return [];
+      /* Group lead + cue with their attached visual into natural pedagogical beats */
+      var beats = [];
+      var cur = [];
+      kids.forEach(function (el) {
+        cur.push(el);
+        var isVisual = el.classList.contains('webr-container') ||
+          el.classList.contains('lrp-table-wrap') ||
+          el.classList.contains('lrp-diagram-frame') ||
+          el.classList.contains('lrp-eq-plate') ||
+          el.classList.contains('lrp-compare-grid') ||
+          el.classList.contains('lrp-spec-grid') ||
+          el.classList.contains('lrp-takeaway');
+        if (isVisual || cur.length >= 2) {
+          beats.push(cur);
+          cur = [];
+        }
+      });
+      if (cur.length) beats.push(cur);
+      return beats.length >= 2 ? beats : [];
+    }
+
+    function applyFocusToStep(step) {
+      var oldBtn = step.querySelector('.lrp-next-beat-wrap');
+      if (oldBtn) oldBtn.remove();
+      Array.prototype.forEach.call(step.children, function (el) {
+        el.classList.remove('lrp-beat-hidden', 'lrp-beat-reveal');
+      });
+      if (!focusOn) return;
+      var beats = getStepBeats(step);
+      if (!beats.length) return;
+      step._lrpBeats = beats;
+      step._lrpShown = 1;
+      for (var b = 1; b < beats.length; b++) {
+        beats[b].forEach(function (el) { el.classList.add('lrp-beat-hidden'); });
+      }
+      var wrap = document.createElement('div');
+      wrap.className = 'lrp-next-beat-wrap';
+      wrap.innerHTML =
+        '<button type="button" class="lrp-next-beat-btn">Continue reading &darr;</button>' +
+        '<span class="lrp-next-beat-hint">1 of ' + beats.length + ' parts</span>';
+      wrap.querySelector('.lrp-next-beat-btn').addEventListener('click', function () {
+        revealNextBeat(step, false);
+      });
+      step.appendChild(wrap);
+    }
+
+    function revealNextBeat(step, onlyTakeaway) {
+      if (!step || !step._lrpBeats) return;
+      var beats = step._lrpBeats;
+      if (step._lrpShown >= beats.length) return;
+      if (onlyTakeaway) {
+        var nextEls = beats[step._lrpShown];
+        if (!nextEls.some(function (el) { return el.classList.contains('lrp-takeaway'); })) return;
+      }
+      beats[step._lrpShown].forEach(function (el) {
+        el.classList.remove('lrp-beat-hidden');
+        el.classList.add('lrp-beat-reveal');
+      });
+      step._lrpShown++;
+      var wrap = step.querySelector('.lrp-next-beat-wrap');
+      if (wrap) {
+        if (step._lrpShown >= beats.length) wrap.remove();
+        else {
+          var hint = wrap.querySelector('.lrp-next-beat-hint');
+          if (hint) hint.textContent = step._lrpShown + ' of ' + beats.length + ' parts';
+        }
+      }
+    }
+
+    function applyFocusAll() {
+      Array.prototype.forEach.call(stage.querySelectorAll('.lesson-step'), applyFocusToStep);
+    }
+
+    /* ---- 4. Quiet Fixed-Position Reading Comfort Bar ---- */
+    var bar = document.createElement('div');
+    bar.className = 'lrp-comfort-bar';
+    bar.setAttribute('aria-label', 'Reading view controls');
+    bar.innerHTML =
+      '<span class="lrp-cb-left"></span>' +
+      '<div class="lrp-cb-right">' +
+        '<span class="lrp-cb-tray" role="group" aria-label="Reading mode">' +
+          '<button type="button" class="lrp-cb-btn lrp-cb-focus' + (focusOn ? ' is-on' : '') + '" aria-pressed="' + (focusOn ? 'true' : 'false') + '" title="Reveal multi-part concept slides step by step">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg>' +
+            '<span>Focus pace</span></button>' +
+          '<button type="button" class="lrp-cb-btn lrp-cb-wide' + (wideOn ? ' is-on' : '') + '" aria-pressed="' + (wideOn ? 'true' : 'false') + '" title="Show R code and output side by side on wide screens">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>' +
+            '<span>Split code</span></button>' +
+        '</span>' +
+        '<span class="lrp-cb-grp" role="group" aria-label="Text size">' +
+          '<button type="button" data-sz="sm"' + (curSize === 'sm' ? ' class="is-on"' : '') + '>A-</button>' +
+          '<button type="button" data-sz="md"' + (curSize === 'md' ? ' class="is-on"' : '') + '>A</button>' +
+          '<button type="button" data-sz="lg"' + (curSize === 'lg' ? ' class="is-on"' : '') + '>A+</button>' +
+        '</span>' +
+      '</div>';
+    stage.insertBefore(bar, stage.firstChild);
+    var partLabelEl = bar.querySelector('.lrp-cb-left');
+
+    /* ---- 5. Grouped Chapter + Check Milestone Progress Bar ---- */
+    (function buildGroupedJourney() {
+      var main = app.querySelector('.lm-main');
+      var nativeSegsWrap = main && main.querySelector('.lm-segs');
+      if (!main || !nativeSegsWrap) return;
+      var nativeSegs = Array.prototype.slice.call(nativeSegsWrap.querySelectorAll('i'));
+      if (nativeSegs.length < 4) return;
+
+      /* Partition contiguous non-practice steps into blocks, interspaced by check milestones */
+      var groups = [];
+      var curBlock = null;
+      var partCount = 0;
+      var checkCount = 0;
+      nativeSegs.forEach(function (el, idx) {
+        var isCheck = el.hasAttribute('data-practice');
+        if (isCheck) {
+          curBlock = null;
+          checkCount++;
+          groups.push({ kind: 'check', idx: idx, checkNum: checkCount });
+        } else {
+          if (!curBlock) {
+            partCount++;
+            curBlock = { kind: 'block', partNum: partCount, indices: [] };
+            groups.push(curBlock);
+          }
+          curBlock.indices.push(idx);
+        }
+      });
+
+      var journey = document.createElement('div');
+      journey.className = 'lrp-journey';
+      journey.setAttribute('aria-label', 'Lesson section progress');
+      var inner = document.createElement('div');
+      inner.className = 'lrp-journey-inner';
+      journey.appendChild(inner);
+
+      var tip = document.createElement('div');
+      tip.className = 'lrp-j-tip';
+      document.body.appendChild(tip);
+
+      function showTip(anchor, text) {
+        if (!text) return;
+        tip.textContent = text;
+        tip.style.display = 'block';
+        var r = anchor.getBoundingClientRect();
+        var x = r.left + r.width / 2 - tip.offsetWidth / 2;
+        tip.style.left = Math.max(10, Math.min(x, window.innerWidth - tip.offsetWidth - 10)) + 'px';
+        tip.style.top = (r.bottom + 8) + 'px';
+      }
+      function hideTip() { tip.style.display = 'none'; }
+
+      var checkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+
+      var renderedGroups = [];
+      groups.forEach(function (g) {
+        if (g.kind === 'block') {
+          var track = document.createElement('div');
+          track.className = 'lrp-j-track';
+          /* Gentle proportional width: scales smoothly with step count without letting 1 block dominate */
+          track.style.flex = String(Math.min(4.2, 0.7 + g.indices.length * 0.65)) + ' 1 0';
+          var fill = document.createElement('span');
+          fill.className = 'lrp-j-fill';
+          track.appendChild(fill);
+          var segBtns = g.indices.map(function (idx, localPos) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'lrp-j-seg';
+            b.setAttribute('data-step-idx', String(idx));
+            var rawTip = nativeSegs[idx].getAttribute('data-tip') || ('Step ' + (idx + 1));
+            var lbl = 'Part ' + g.partNum + ' (' + (localPos + 1) + '/' + g.indices.length + '): ' + rawTip;
+            b.setAttribute('aria-label', lbl);
+            b.addEventListener('mouseenter', function () { showTip(b, lbl); });
+            b.addEventListener('mouseleave', hideTip);
+            b.addEventListener('click', function () { nativeSegs[idx].click(); });
+            track.appendChild(b);
+            return { idx: idx, el: b };
+          });
+          inner.appendChild(track);
+          renderedGroups.push({ kind: 'block', partNum: g.partNum, indices: g.indices, track: track, fill: fill, segBtns: segBtns });
+        } else {
+          var cb = document.createElement('button');
+          cb.type = 'button';
+          cb.className = 'lrp-j-check';
+          cb.innerHTML = checkSvg;
+          var rawTip2 = nativeSegs[g.idx].getAttribute('data-tip') || ('Check ' + g.checkNum);
+          var lbl2 = 'Check ' + g.checkNum + ': ' + rawTip2;
+          cb.setAttribute('aria-label', lbl2);
+          cb.addEventListener('mouseenter', function () { showTip(cb, lbl2); });
+          cb.addEventListener('mouseleave', hideTip);
+          cb.addEventListener('click', function () { nativeSegs[g.idx].click(); });
+          inner.appendChild(cb);
+          renderedGroups.push({ kind: 'check', checkNum: g.checkNum, idx: g.idx, el: cb });
+        }
+      });
+
+      nativeSegsWrap.insertAdjacentElement('afterend', journey);
+      main.classList.add('lrp-has-journey');
+
+      function syncJourney() {
+        journey.classList.toggle('lm-gated', nativeSegsWrap.classList.contains('lm-gated'));
+        var curIdx = -1;
+        nativeSegs.forEach(function (el, idx) {
+          if (el.classList.contains('cur')) curIdx = idx;
+        });
+        /* Fallback when preview script sets .lm-on directly */
+        if (curIdx === -1) {
+          var activeStep = stage.querySelector('.lesson-step.lm-on, .lesson-step.on');
+          if (activeStep) {
+            var n = parseInt(activeStep.getAttribute('data-step') || '1', 10) - 1;
+            if (n >= 0 && n < nativeSegs.length) curIdx = n;
+          }
+        }
+
+        var statusText = '';
+        renderedGroups.forEach(function (rg) {
+          if (rg.kind === 'block') {
+            var doneCount = 0;
+            var hasCur = false;
+            rg.segBtns.forEach(function (sb) {
+              var nEl = nativeSegs[sb.idx];
+              var isDone = nEl.classList.contains('done') || (curIdx >= 0 && sb.idx < curIdx);
+              var isCur = nEl.classList.contains('cur') || sb.idx === curIdx;
+              var isVis = isDone || isCur || nEl.classList.contains('visited');
+              sb.el.classList.toggle('is-jumpable', isVis && !isCur);
+              if (isDone) doneCount += 1;
+              else if (isCur) { doneCount += 0.6; hasCur = true; }
+            });
+            var pct = Math.max(0, Math.min(100, (doneCount / rg.indices.length) * 100));
+            rg.fill.style.width = pct.toFixed(1) + '%';
+            rg.track.classList.toggle('is-active', hasCur);
+            if (hasCur) {
+              var posInBlock = rg.indices.indexOf(curIdx) + 1;
+              statusText = 'Part ' + rg.partNum + ' of ' + partCount +
+                (rg.indices.length > 1 ? '  \u00b7  ' + posInBlock + ' of ' + rg.indices.length : '');
+            }
+          } else {
+            var nEl2 = nativeSegs[rg.idx];
+            var isCur2 = nEl2.classList.contains('cur') || rg.idx === curIdx;
+            var isDone2 = nEl2.classList.contains('done') || (curIdx >= 0 && rg.idx < curIdx);
+            var isSolved2 = nEl2.classList.contains('solved');
+            var isVis2 = isDone2 || isCur2 || nEl2.classList.contains('visited');
+            rg.el.classList.toggle('is-cur', isCur2);
+            rg.el.classList.toggle('is-done', isDone2);
+            rg.el.classList.toggle('is-solved', isSolved2);
+            rg.el.classList.toggle('is-jumpable', isVis2 && !isCur2);
+            if (isCur2) {
+              statusText = 'Check ' + rg.checkNum + ' of ' + checkCount;
+            }
+          }
+        });
+        if (partLabelEl && statusText) partLabelEl.textContent = statusText;
+        /* Sync live lesson completion percentage in top telemetry bar */
+        if (compPctEl && stepnEl && curIdx >= 0 && nativeSegs.length > 0) {
+          var compPct = nativeSegs.length > 1
+            ? Math.round((curIdx / (nativeSegs.length - 1)) * 100)
+            : 100;
+          compPct = Math.max(0, Math.min(100, compPct));
+          compPctEl.textContent = compPct + '%';
+          stepnEl.style.setProperty('--lrp-comp-w', compPct + '%');
+        }
+        /* Hide Comfort Bar on completion celebration screen so the card centers cleanly */
+        var curStepEl = (curIdx >= 0 && stage.querySelectorAll('.lesson-step')[curIdx]) ||
+          stage.querySelector('.lesson-step.on, .lesson-step.lm-on');
+        var isComplete = !!(curStepEl && curStepEl.getAttribute('data-step-type') === 'complete');
+        bar.hidden = isComplete;
+      }
+
+      syncJourney();
+      var jObs = new MutationObserver(syncJourney);
+      jObs.observe(nativeSegsWrap, { attributes: true, subtree: true, attributeFilter: ['class'] });
+      var sObs = new MutationObserver(syncJourney);
+      sObs.observe(stage, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
+    })();
+
+    var focusBtn = bar.querySelector('.lrp-cb-focus');
+    focusBtn.addEventListener('click', function () {
+      focusOn = !focusOn;
+      focusBtn.classList.toggle('is-on', focusOn);
+      focusBtn.setAttribute('aria-pressed', focusOn ? 'true' : 'false');
+      try { localStorage.setItem(FOCUS_KEY, focusOn ? '1' : '0'); } catch (e) {}
+      applyFocusAll();
+    });
+
+    var wideBtn = bar.querySelector('.lrp-cb-wide');
+    wideBtn.addEventListener('click', function () {
+      wideOn = !wideOn;
+      wideBtn.classList.toggle('is-on', wideOn);
+      wideBtn.setAttribute('aria-pressed', wideOn ? 'true' : 'false');
+      app.classList.toggle('lrp-wide-code', wideOn);
+      try { localStorage.setItem(WIDE_KEY, wideOn ? '1' : '0'); } catch (e) {}
+    });
+
+    Array.prototype.forEach.call(bar.querySelectorAll('[data-sz]'), function (b) {
+      b.addEventListener('click', function () {
+        curSize = b.getAttribute('data-sz');
+        app.setAttribute('data-lrp-size', curSize);
+        Array.prototype.forEach.call(bar.querySelectorAll('[data-sz]'), function (x) {
+          x.classList.toggle('is-on', x === b);
+        });
+        try { localStorage.setItem(SIZE_KEY, curSize); } catch (e) {}
+      });
+    });
+
+    if (focusOn) applyFocusAll();
+  }
+})();
+</script>
 {% endraw %}
