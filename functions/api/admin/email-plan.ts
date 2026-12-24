@@ -8,11 +8,15 @@
 //                           flipped in production KV
 //   ?assume_funnel=0        with force_daily, drop that assumption and
 //                           show the run exactly as it stands today
+//   ?preview=<template>     render that template with sample data and return
+//                           the subject, preheader and HTML as JSON. Reads the
+//                           KV copy override, so it shows what would really go
+//                           out, not what shipped. Nothing is sent.
 //   ?send_test=<template>   render that template with sample data and send it
 //                           to the admin's own inbox (recorded as test_sent)
-//                           <template> is a lifecycle key, seq:<n> for a legacy
-//                           windowed lesson, or dseq:<n> for one of the 31
-//                           flagship daily sends
+//
+//   For both, <template> is a lifecycle key, seq:<n> for a legacy windowed
+//   lesson, or dseq:<n> for one of the 31 flagship daily sends.
 //   ?to=<address>           allowlist-only override of the test recipient
 //
 // Admin-gated the same way as /api/admin/stats (ADMIN_EMAIL match). A test
@@ -88,7 +92,18 @@ export const onRequestGet: PagesFunction<Env & { EMAIL_UNSUB_SECRET?: string; EM
 
   if (previewKey) {
     let r = null;
-    if (previewKey.startsWith("seq:")) {
+    if (previewKey.startsWith("dseq:")) {
+      /* The 31 flagship daily sends. send_test could reach these from the day
+         the daily wave landed; preview could not, so the only way to READ one
+         was to mail it to yourself. The link is the signed-out form, because a
+         preview has no reader to sign for: dailyUrl falls back to the bare page
+         when no sig is passed, which is exactly what a public treat sends. */
+      const n = parseInt(previewKey.slice(5), 10);
+      const dest = dailyUrl(n, "preview-user", undefined);
+      if (!dest) return jsonError(404, "no_send", `dseq:${n} is not in the registry (1-${LAST_SEND}).`);
+      r = renderDailyEmail(n, dest, { ...SAMPLE }, await getDailyCopy(context.env.KV, n));
+      if (!r) return jsonError(404, "no_copy", `No copy exists for dseq:${n}`);
+    } else if (previewKey.startsWith("seq:")) {
       const n = parseInt(previewKey.slice(4), 10);
       const dest = seqUrl(n, "preview-user", undefined) || "https://r-statistics.co/";
       r = renderSeqEmail(n, dest, { ...SAMPLE }, await getSeqCopy(context.env.KV, n));
@@ -98,7 +113,8 @@ export const onRequestGet: PagesFunction<Env & { EMAIL_UNSUB_SECRET?: string; EM
       try { const raw = await context.env.KV.get(`emailcopy:${previewKey}`); if (raw) ovr = JSON.parse(raw); } catch { /* default */ }
       r = renderEmail(previewKey, { ...SAMPLE }, ovr);
     } else {
-      return jsonError(404, "no_template", `Unknown template. Have: ${Object.keys(TEMPLATES).join(", ")}, seq:<n>`);
+      return jsonError(404, "no_template",
+        `Unknown template. Have: ${Object.keys(TEMPLATES).join(", ")}, seq:<n>, dseq:<1-${LAST_SEND}>`);
     }
     if (!r) return jsonError(500, "render_failed", "Template rendered null");
     /* data_keys makes an empty token visible as what it is. Without it, a

@@ -29,8 +29,15 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
   await ensureIntentTable(DB);
 
   // ---- mode / flags -------------------------------------------------------
+  /* Every flag a dashboard card names has to be in here, or its chip reads
+     "<flag> off" whatever the flag really is: the card does flags[name] and an
+     absent key is falsy. price-alerts, quiet-probe and wall-email were all in
+     that state, so five cards reported OFF against flags that are on, and
+     daily-funnel would have joined them the moment the funnel cards landed. */
   const flagNames = ["email-engine", "email-live", "welcome-email", "lifecycle-engine",
-    "cap-email", "da-pass", "exercise-meter", "cart-recovery"];
+    "cap-email", "da-pass", "exercise-meter", "cart-recovery",
+    "price-alerts", "quiet-probe", "wall-email", "flip-broadcast",
+    "nurture-sequence", "daily-funnel", "alert-reoffer"];
   const flags: Record<string, boolean> = {};
   for (const f of flagNames) flags[f] = (await KV.get(`flag:${f}`)) === "on";
 
