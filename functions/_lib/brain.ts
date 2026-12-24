@@ -33,7 +33,6 @@ import { SENDS, LAST_SEND, sendDue, taperDue, nextSendFrom, dailyKeyFor, minutes
 import { renderDailyEmail, getDailyCopy, dailyUrl, taperPick, titleFromSlug } from "./dailyemails";
 import { DAILY_WINDOW_SEC, DAILY_COUPON_HOURS, mintDailyCoupon, checksNeeded } from "./dailyflagship";
 import { createPaddleDiscount } from "./cartrecovery";
-import exerciseManifestJson from "../_data/exercise-manifest.json";
 import { SITE_KEY } from "./site-key";
 
 export interface BrainEnv {
@@ -59,10 +58,6 @@ const TRACK_NAMES: Record<string, string> = {
   developer: "R Developer", mleng: "ML Engineer",
 };
 const PRO_LESSON_TRACK = proLessonsJson as Record<string, string>;
-// Gated checks per lesson hub. The SAME source badges-mini.ts counts against,
-// so "finished" means one thing on a badge, on a certificate and on a daily
-// window. CI regenerates it from the lesson fragments on every push.
-const EX_HUBS = (exerciseManifestJson as { hubs?: Record<string, Record<string, unknown>> }).hubs ?? {};
 // Track key to roadmap page. Hardcoded because the roadmap filenames are not
 // derivable from the track key and there are only seven of them; a wrong link
 // here is a 404 in an email, so it is listed rather than guessed.
