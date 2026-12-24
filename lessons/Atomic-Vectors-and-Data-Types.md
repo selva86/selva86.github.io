@@ -1,236 +1,351 @@
 ---
 title: "R Foundations Lesson 2: Atomic Vectors and Data Types"
-catalog_blurb: "How R stores many values in one vector, and the types they can be."
-description: "Meet R's atomic vector and its four core types - logical, integer, double, character. Build one with c(), read its type with typeof(), and see mixing coerce it."
-keywords: "atomic vector in R, R data types, typeof in R, logical integer double character, vector coercion, length in R, c function in R, R for beginners"
+description: "Build uniform atomic vectors with c(), inspect length and storage type across logical, integer, double, and character, and predict R's implicit coercion."
+catalog_blurb: "Store uniform values and catch silent type coercion bugs"
 post_type: "LESSON"
 curriculum_id: "1.1.2"
 webr: true
+mathjax: false
 lesson_access: "free"
 track: "foundations"
 course_id: "nr-basics"
 course_title: "R Foundations: The Basics"
 course_lesson: "2"
-course_total: "4"
+course_total: "5"
 course_landing: "R-Foundations-Basics-Course.html"
-course_next: "Operators-Recycling-and-Coercion.html"
 course_prev: "R-Syntax-and-First-Objects.html"
+course_next: "Operators-Recycling-and-Coercion.html"
+target_minutes: "11"
 ---
 
 === step === cover
-::eyebrow Lesson 2 of 4
 ## Atomic Vectors and Data Types
-Last lesson, every name you made held a single value: one bill, one tip rate. But real data arrives in runs, not singles. This week you kept a weather diary and jotted down each day's high temperature: **31.5, 33.2, 29.8, 30.1, 34.0, 28.6, 27.9** degrees. Seven numbers in a row. In R, that whole row is one object, called a **vector**, and this lesson is about it: how to build one, the handful of types the values inside can be, and the one rule that catches every beginner.
+<img src="www/lesson-scenes/Atomic-Vectors-and-Data-Types.svg" alt="Vinyl record peeking out of a kraft crate with a blank price tag and pencil" class="lesson-scene-img">
 
-By the end of this lesson you will be able to:
+You run the buying counter at a small neighborhood vinyl-record shop. When a regular drops off a crate of used LPs, you type the asking prices into R so you can calculate a fair cash offer while they wait at the counter.
 
-- Build a vector with `c()` and find how many values it holds with `length()`
-- Name R's four core types (logical, integer, double, character) and read any value's type with `typeof()`
-- Predict what happens when you mix types in one vector, the rule called coercion
+Three records already have sticker prices: $18.50, $24.00, and $12.75. The fourth is a rare 1979 demo waiting on the shop owner's appraisal, so you type `"TBD"` in its slot as a quick reminder. You expect R to keep the first three entries as numbers and leave just that one label as text. Instead, R wraps quotation marks around every single price and refuses to add them up.
 
-**Prerequisites:** just [Lesson 1](R-Syntax-and-First-Objects.html), running a line of R, storing a value with `<-`, calling a function. Nothing else. The box below already holds your week of temperatures; press its Run button any time to see real R run.
-
-::widget vector-coercion {"start":[{"lit":"31.5","type":"double"},{"lit":"33.2","type":"double"},{"lit":"29.8","type":"double"}]}
+Why did one short word turn an entire list of prices into text, and how can you check what R actually stored inside a multi-value object before trusting your math?
 
 === step === concept
-::eyebrow The container
-## A vector is many values in a row
+## Packing Values Into One Vector
 
-A single temperature is easy to store: `monday <- 31.5`. But you do not want seven separate names for one week. Instead you collect the values into a single vector with the function `c()`, short for **combine**. You list the values inside the brackets, separated by commas, and R hands you back one object holding them all in order:
+Typing a separate object name for every record in a crate gets messy fast. Instead, R lets you pack several values into one object with `c()`, which stands for **combine**.
 
-```r
-temps <- c(31.5, 33.2, 29.8, 30.1, 34.0, 28.6, 27.9)
-temps
-#> [1] 31.5 33.2 29.8 30.1 34.0 28.6 27.9
-```
-
-That `temps` is an **atomic vector**: an ordered run of values, kept in the sequence you gave them. The `[1]` at the start is just R labelling the first value's position, the same position-counter you met in Lesson 1. To ask how many values it holds, call `length()`:
+Suppose for a moment the fourth record is priced at $30.00:
 
 ```r
-length(temps)
-#> [1] 7
+# Pack four LP asking prices into one vector
+prices <- c(18.50, 24.00, 12.75, 30.00)
+prices
+#> [1] 18.50 24.00 12.75 30.00
 ```
 
-The same `c()` builds a vector of anything, not just numbers. Here are the matching day-names and a yes/no record of whether it rained, which we will reuse for the rest of the lesson:
+An object built this way is called an **atomic vector**: a flat line of numbered slots that all share one single data type. Each item inside it is an **element**.
+
+<img src="www/lesson-diagrams/Atomic-Vectors-and-Data-Types/atomic-vector-slots.svg" alt="Comparison of a single value stored as a length-1 vector and four prices stored inside one uniform four-slot atomic vector named prices" class="lesson-diagram">
+
+Notice the `[1]` in R's output: even a single number like `18.50` is already an atomic vector with one slot. That is why R prints `[1]` beside both single values and longer vectors.
+
+=== step === concept
+## Counting Slots With length()
+
+When a crate holds four records, you can count the prices at a glance. When someone brings in forty, counting by eye makes it easy to miss an entry or type one twice.
+
+`length()` tells you exactly how many elements sit inside a vector, including a single-value object.
 
 ```r
-days   <- c("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-rained <- c(FALSE, TRUE, FALSE, FALSE, TRUE, TRUE, FALSE)
-length(days)
-#> [1] 7
+# Count how many elements sit inside prices and inside one lone value
+prices <- c(18.50, 24.00, 12.75, 30.00)
+length(prices)
+#> [1] 4
+length(18.50)
+#> [1] 1
 ```
 
-Each value sits at a numbered position, 1 through 7. That ordered, indexed run of values is exactly what "vector" means:
-
-::widget process-flow {"steps":[{"title":"31.5","sub":"position 1, Mon"},{"title":"33.2","sub":"position 2, Tue"},{"title":"29.8","sub":"position 3, Wed"},{"title":"30.1","sub":"position 4, Thu"},{"title":"34.0","sub":"position 5, Fri"}]}
+Keep one detail in mind: `length()` counts slots in the vector, never the digits or letters inside each slot. Four prices give `4`, and a single price gives `1`.
 
 === step === quiz
-::eyebrow Check yourself
-## How long is the new vector?
+## Check: Building and Counting
 
-Your `temps` vector holds the 7 highs so far. Today's high turned out to be 26.4, so you tack it on with `c(temps, 26.4)`. How many values does the result have?
+Predict what R prints when you run this code for the track counts of a crate of albums.
 
-::quiz {"correct":1,"gate":true,"difficulty":"beginner"}
-- 8: `c()` glues the new value onto the end, so 7 plus 1 makes 8 ::ok Right. `c()` flattens everything it is given into one flat vector, so `c(temps, 26.4)` is the 7 old highs followed by the new one: 8 values.
-- 2: one vector plus one number makes a pair ::no `c()` does not nest a vector inside a vector. It flattens, so the result is one flat run of all 8 values, not a vector of length 2.
-- 1: adding a value overwrites `temps` with just 26.4 ::no Nothing is overwritten here; `c(temps, 26.4)` builds a new, longer vector. It keeps all 7 originals and appends the new value.
+::predict {"correct":2, "gate":true, "code":"tracks <- c(9, 11, 8, 10, 12)\nlength(tracks)", "ok":"Right. Five comma-separated numbers fill five slots, so length(tracks) returns 5.", "no":"Count the separate entries inside c(), not the digits inside them or the object itself."}
+- 1
+- 5
+- 10
+::hint Each comma inside `c()` separates one element from the next.
 
 === step === concept
-::eyebrow The four types
-## Every value has a type
+## Checking Storage Type With typeof()
 
-A vector of temperatures, a vector of day-names, and a vector of TRUE/FALSE are clearly different *kinds* of thing. R calls that kind the **type**, and it tracks one for every value. You read it with `typeof()`:
+Every atomic vector carries one storage type stamped onto the whole container. Rather than guessing from memory, you read that stamp directly with `typeof()`.
 
 ```r
-typeof(temps)    # numbers with a decimal part
+# Inspect the storage type of numeric prices and a single quoted genre
+prices <- c(18.50, 24.00, 12.75, 30.00)
+typeof(prices)
 #> [1] "double"
-typeof(days)     # text, always written in quotes
+typeof("jazz")
 #> [1] "character"
-typeof(rained)   # the logical values TRUE and FALSE
-#> [1] "logical"
 ```
 
-There are four core types, and almost every value you meet early on is one of them: **logical** (`TRUE`/`FALSE`), **integer** (whole numbers), **double** (numbers with decimals), and **character** (text in quotes). "Double" is just R's name for an ordinary number; it can hold decimals or whole values alike.
+`"double"` is R's internal name for regular decimal-capable numbers. `"character"` is R's name for text wrapped in quotation marks. R builds vectors around four core atomic types; next, let's look closely at yes-or-no flags and text before meeting the fourth type, whole-number integers.
 
-One surprise trips up everyone. Type a plain `7` and R stores it as a **double**, not an integer, because it leaves room for decimals by default. To get a real integer you either add the letter `L`, or let R hand you one: counting things returns integers, so the number of rainy days (a count) comes back as an integer.
+=== step === concept
+## Logical and Character Vectors
+
+Not every fact about a used record is a number. You also track yes-or-no flags (is the jacket still factory-sealed?) and text labels (what genre goes on the bin divider?).
+
+- **logical** holds `TRUE` or `FALSE`, typed in ALL CAPS with no quotation marks.
+- **character** holds text strings wrapped in matching double quotes (`"jazz"`) or single quotes (`'folk'`).
 
 ```r
-typeof(7)             # a bare number is a DOUBLE, even when it looks whole
-#> [1] "double"
-typeof(7L)            # the L suffix forces a true integer
-#> [1] "integer"
-typeof(sum(rained))   # sum() counts the TRUEs, and a count is an integer
-#> [1] "integer"
+# Build a logical vector and a character vector, then inspect both
+sealed <- c(TRUE, FALSE, FALSE, TRUE)
+genres <- c("jazz", "folk", "punk", "soul")
+typeof(sealed)
+#> [1] "logical"
+typeof(genres)
+#> [1] "character"
+length(genres)
+#> [1] 4
 ```
 
-These four types sit in a fixed order, lowest to highest, which becomes the whole story in two steps' time:
+Watch the quotes closely: `"TRUE"` is quoted text (`character`), not a yes-or-no flag (`logical`). And `length(genres)` returns `4` because there are four genre slots, not sixteen letters.
 
-::widget process-flow {"steps":[{"title":"logical","sub":"TRUE or FALSE"},{"title":"integer","sub":"whole numbers, e.g. 7L"},{"title":"double","sub":"numbers with decimals"},{"title":"character","sub":"text in quotes"}]}
+=== step === quiz
+## Check: Spot the Quoted Trap
+
+What does `typeof(c("TRUE", "FALSE"))` print in R?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right. Wrapping TRUE and FALSE in quotation marks makes them character text, not logical flags.", "no":"Look at the quotation marks around each word. Quotes always tell R to store text."}
+- `"logical"`
+- `"character"`
+- `"double"`
+::hint Compare `TRUE` without quotes to `"TRUE"` with quotes.
+
+=== step === concept
+## Whole Numbers vs. Decimals: integer and double
+
+Record prices like `18.50` need cents, while copy counts like `3` are exact whole numbers. You cannot stock 2.4 copies of an album.
+
+Yet plain whole numbers print a surprise in `typeof()` unless you attach a capital `L` directly after each number:
+
+```r
+# Compare plain whole numbers with whole numbers ending in L
+plain_count <- c(3, 1, 4, 2)
+exact_count <- c(3L, 1L, 4L, 2L)
+typeof(plain_count)
+#> [1] "double"
+typeof(exact_count)
+#> [1] "integer"
+exact_count
+#> [1] 3 1 4 2
+```
+
+`plain_count` came back `"double"`, while `exact_count` came back `"integer"` (and dropped each `L` when printed). Adding a capital `L` directly after a whole number with no decimal point (like `5L`) creates an exact **integer**, so use `typeof()` rather than reading the printed digits to tell `3L` apart from `3`.
+
+Why is plain `5` a **double** instead of an **integer**? R was designed for statistics and measurement, where decimals show up constantly. Making `double` the default means you never have to think about `L` suffixes when mixing whole values and decimals.
+
+=== step === concept
+## The Four Core Atomic Types at a Glance
+
+Now that you have seen each type on its own, here is how R's four core atomic types line up across a record crate:
+
+| `typeof()` value | What it stores | Crate example | Written in R |
+| --- | --- | --- | --- |
+| `"logical"` | Yes/no flags | Is the LP sealed? | `TRUE`, `FALSE` |
+| `"integer"` | Exact whole counts | Copies on hand | `3L`, `1L`, `4L` |
+| `"double"` | Decimal-capable numbers (default) | Asking price, or plain `5` | `18.50`, `24`, `5` |
+| `"character"` | Text strings | Genre or intake note | `"jazz"`, `"TBD"` |
+
+R also uses the everyday umbrella word "numeric" to talk about numbers generally (`integer` and `double` together), while `typeof()` always tells you specifically `"integer"` or `"double"`.
+
+=== step === quiz
+## Check: Match Each Vector to Its Type
+
+Pair each R vector with what `typeof()` returns.
+
+::match {"gate":true, "prompt":"Match each vector on the left to its exact typeof() result on the right.", "pairs":[["c(18, 24)","double"],["c(3L, 1L)","integer"],["c(TRUE, FALSE)","logical"],["c(\"18\", \"24\")","character"]], "ok":"Clean match across all four types, including plain whole numbers as double and quoted digits as character.", "no":"Check two cues: quotation marks always mean character, and plain numbers without L default to double."}
+::hint Ask two quick questions for each vector: is it quoted, and does it carry a capital `L`?
 
 === step === tryit
-::eyebrow Your turn
-## Read a type for yourself
+## Practice: Build and Inspect an Integer Vector
 
-Here is the `days` vector again. Replace the blank with a call that prints its type. You are expecting `"character"`, because every value is text in quotes.
+Create an object named `copies` holding the exact **integer** counts `2L`, `5L`, and `1L` in that order. Replace the two blanks so R builds `copies` as an integer vector and prints its storage type alongside `length(copies)`.
 
 ```r
-days <- c("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-____   # show the type of days (expect "character")
+# Store the exact integer counts 2, 5, and 1, then inspect the storage type
+copies <- ____
+____(copies)
+length(copies)
 ```
-::check {"regex":"typeof\\s*[(]\\s*days\\s*[)]","gate":true,"difficulty":"beginner","ok":"Exactly. typeof(days) reports \"character\", because every value in the vector is text in quotes.","no":"Call typeof on the vector: typeof(days)."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n|;)[ \\t]*copies[ \\t]*(?:<-|=)(?![=])[\\s\\S]*(?:^|\\n|;)[ \\t]*copies[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n|;)[ \\t]*(?:base::)?(?:typeof|length)[ \\t]*[(][ \\t]*copies[ \\t]*[)][\\s\\S]*(?:^|\\n|;)[ \\t]*copies[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*copies[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?c[ \\t]*[(][ \\t]*2L[ \\t]*,[ \\t]*5L[ \\t]*,[ \\t]*1L[ \\t]*[)]|[(][ \\t]*(?:(?:base::)?c[ \\t]*[(][ \\t]*2L[ \\t]*,[ \\t]*5L[ \\t]*,[ \\t]*1L[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*(?:base::)?typeof[ \\t]*[(][ \\t]*copies[ \\t]*[)][ \\t]*[)]|(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:base::)?typeof[ \\t]*[(][ \\t]*copies[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*(?:base::)?length[ \\t]*[(][ \\t]*copies[ \\t]*[)][ \\t]*[)]|(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:base::)?length[ \\t]*[(][ \\t]*copies[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. copies is an integer vector of length 3, and typeof(copies) confirms \"integer\".", "no":"Make sure every number inside c() ends with capital L (2L, 5L, 1L) and that you call typeof(copies)."}
+::hint Use `c(2L, 5L, 1L)` for the first blank so R stores integers instead of doubles.
+::hint Put `typeof` in the second blank to read the vector's storage type.
 ::solution
 ```r
-typeof(days)
-#> [1] "character"
+# Store the exact integer counts 2, 5, and 1, then inspect the storage type
+copies <- c(2L, 5L, 1L)
+typeof(copies)
+length(copies)
 ```
 
 === step === concept
-::eyebrow The one rule
-## A vector holds only one type
+## One Rule Forces Mixed Values to Match
 
-Here is the catch hiding in the word *atomic*: an atomic vector can hold exactly **one** type at a time. Every value in it must be the same type. So what happens when you try to mix them? R does not error and it does not keep two types side by side. Instead it quietly **coerces** every value up to a single common type, the lowest one that can represent them all.
-
-Slip a single word in among your temperatures and watch all seven numbers turn into text:
+You now know all four types on their own. What happens when you combine **two different types** inside the same `c()` call?
 
 ```r
-c(31.5, "warm")
-#> [1] "31.5" "warm"
-```
-
-The `31.5` came back wrapped in quotes: it is now the *characters* `"31.5"`, no longer a number you can do arithmetic on. That is coercion. It climbs a fixed ladder, **logical < integer < double < character**, and the whole vector lands on the highest rung any value reaches. A logical can become a number; a number can become text; text never steps back down.
-
-::widget vector-coercion {}
-
-[KEY INSIGHT]
-Mixing types never gives you a mixed vector. R picks the single highest type on the ladder logical < integer < double < character and converts everything to it. Add a piece of text and the entire vector becomes text.
-
-Work it up one rung at a time and you can predict the result every time:
-
-```r
-typeof(c(TRUE, 5L))            # logical + integer  -> integer
+# Combine logical flags with an integer
+mixed_int <- c(TRUE, FALSE, 2L)
+mixed_int
+#> [1] 1 0 2
+typeof(mixed_int)
 #> [1] "integer"
-typeof(c(TRUE, 5L, 3.5))       # add a double       -> double
-#> [1] "double"
-typeof(c(TRUE, 5L, 3.5, "x"))  # add text           -> character
-#> [1] "character"
 ```
+
+Because an atomic vector can hold only one type, R never raises an error when you mix types inside `c()`. Instead, it performs **implicit coercion**: it quietly converts the simpler type into the more flexible one (`TRUE` becomes `1`, `FALSE` becomes `0`) so the whole vector matches.
+
+Try stepping one notch further by mixing an integer with a decimal:
+
+```r
+# Combine an integer with a double
+mixed_dbl <- c(2L, 3.5)
+mixed_dbl
+#> [1] 2.0 3.5
+typeof(mixed_dbl)
+#> [1] "double"
+```
+
+Notice the direction: R turns `2L` into `2.0` instead of chopping `.5` off `3.5`. Keeping the decimal preserves all the information in both values.
+
+=== step === concept
+## The Coercion Ladder
+
+Every mix inside `c()` follows one fixed, four-step hierarchy. Whenever two or more types share a vector, R promotes **every** element up to whichever type sits highest on this ladder:
+
+<img src="www/lesson-diagrams/Atomic-Vectors-and-Data-Types/coercion-ladder.svg" alt="Ascending four-step coercion ladder from logical to integer to double to character showing how TRUE transforms into 1, 1.0, and quoted TRUE" class="lesson-diagram">
+
+Why does R only climb upward? Each step to the right can hold every value from the steps below it without losing detail: `TRUE` and `FALSE` fit as `1` and `0`, whole integers fit as `.0` doubles, and any number or flag can be written as quoted text. Going backward would throw away decimals or fail on words like `"TBD"`.
 
 === step === quiz
-::eyebrow Check yourself
-## What type does it become?
+## Check: Order the Coercion Ladder
 
-You build `c(FALSE, 10L, "north")`, a logical, an integer, and a piece of text in one vector. What single type does the whole vector end up as?
+Arrange R's four core types from least flexible (first converted when mixed) to most flexible (always wins when mixed).
 
-::quiz {"correct":3,"gate":true,"difficulty":"intermediate"}
-- logical, because `FALSE` comes first and the first value decides ::no Position does not decide the type; the ladder does. `FALSE` (logical) is the *lowest* rung, so it gets coerced up, not the other way around.
-- integer, because `10L` is the only proper number ::no The text `"north"` cannot become a number, so the vector cannot be integer. Coercion always goes up to the highest type present, never down to a number.
-- character, because text is highest on the ladder so everything becomes text ::ok Right. `"north"` is on the top rung (character), so `FALSE` and `10L` are both coerced to text and the whole vector is `"character"`.
+::reorder {"gate":true, "prompt":"Order the types from the bottom of the coercion ladder to the top.", "ok":"You nailed the hierarchy: logical, then integer, then double, then character.", "no":"Think about which type can safely store values from the others without losing information."}
+- logical (TRUE, FALSE)
+- integer (whole numbers with L)
+- double (decimal-capable numbers)
+- character (quoted text)
+::hint Start with the type that has only two possible values, and end with the type that can hold anything as text.
+
+=== step === widget
+## Explore: Watch Coercion Live
+
+Start with two logical flags below, then click the buttons to add an integer, a double, and text one by one. Watch how both the printed elements and `typeof(x)` jump up the ladder.
+
+::widget vector-coercion {"start":[{"lit":"TRUE","type":"logical"},{"lit":"FALSE","type":"logical"}]}
+
+One small display note: the preview tiles omit trailing zeros (showing `1`, `0`, and `7` beside `3.5`), whereas R prints every number with a decimal (`1.0`, `0.0`, and `7.0`) once `3.5` joins the vector. Press **Run** in the **Run it in R** box to see R's exact console formatting.
+
+=== step === quiz
+## Check: Which Mixes Become double?
+
+Select every expression below that produces a vector whose `typeof()` result is `"double"`.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Spot on. Both c(1L, 4.5) and c(TRUE, 5) top out at double, because plain 5 is a double while 2L is an integer and \"7\" is character.", "no":"Check the highest type inside each c() call. Remember plain 5 is double, 2L is integer, and quotes always mean character."}
+- c(1L, 4.5)
+- c(TRUE, 2L)
+- c(TRUE, 5)
+- c(4.5, "7")
+::hint Test each expression against the ladder: logical, integer, double, character.
 
 === step === concept
-::eyebrow When it bites
-## Coercion is silent, so watch for it
+## Solving the Crate-Pricing Bug
 
-Coercion is useful, but it happens with **no warning**, and that is exactly why it bites. One stray text value, often a stray label or a number that arrived from a spreadsheet, can quietly turn a column of numbers into text. Then your arithmetic breaks, and the error shows up far from the real cause.
-
-The tell is the quotes. A number in quotes is not a number; it is text that merely looks numeric:
+Now return to the vinyl shop counter where `"TBD"` crept into your price vector. Run this code to see what R stored without printing a single warning:
 
 ```r
-typeof("5")          # quotes make it text, even though it reads like a number
+# Add a stray text note to the crate prices and inspect what R stores
+prices <- c(18.50, 24.00, 12.75, "TBD")
+prices
+#> [1] "18.5"  "24"    "12.75" "TBD"
+typeof(prices)
 #> [1] "character"
 ```
 
-Try to do maths on it and R refuses, because you cannot add to a piece of text. This is the error you will see (run it in your own R session to confirm):
+Because `"TBD"` sits at the top of the coercion ladder (`character`), R converted every dollar amount into quoted text (even dropping trailing zeros like the final `0` on `18.50` and `.00` on `24.00`). It stayed completely silent while building `prices`, and only crashed when you called `sum()` to add the prices together:
 
 ```r-static
-"5" + 1
-#> Error in "5" + 1 : non-numeric argument to binary operator
+# Try adding the coerced prices (produces an error)
+sum(prices)
+#> Error in sum(prices) : invalid 'type' (character) of argument
 ```
 
-[WARNING]
-If numbers you expected to add suddenly will not add, suspect coercion. Somewhere a text value sneaked in and pulled the whole vector up to character. Check with `is.numeric()`, and fix it by converting back with `as.numeric()`.
+The bug is easy to miss if you never check types after typing data. Calling `typeof(prices)` catches `"character"` right away before you hand an offer to a customer. Keep unpriced notes out of numeric vectors until you have a real price (later, you will also learn dedicated ways to mark missing values and convert types explicitly).
 
-```r
-is.numeric(temps)        # are these real numbers?
-#> [1] TRUE
-is.numeric("5")          # text that only looks numeric is not
-#> [1] FALSE
-as.numeric("5") + 1      # convert to a number first, then arithmetic works
-#> [1] 6
-```
+=== step === concept
+## Spotting Types From Printed Output
+
+After seeing quotes and dropped zeros in that bug, printed output gives you three reliable clues and one classic blind spot. Compare these four vectors side by side:
+
+| Printed output | Reliable clue? | Confirm with `typeof()` |
+| --- | --- | --- |
+| `"18.5"  "24"    "12.75" "TBD"` | Yes: quotes always mean text | `"character"` |
+| ` TRUE FALSE  TRUE` | Yes: unquoted `TRUE` / `FALSE` mean flags | `"logical"` |
+| `1.0 2.0 3.5` | Yes: visible decimals always mean double | `"double"` |
+| `3 1 4 2` | No: `3` and `3L` print identically | `"integer"` or `"double"` |
+
+Whenever numbers print cleanly without quotes or decimals, never assume they are integers. One quick `typeof()` call tells you the exact storage type every time.
+
+=== step === quiz
+## Check: Explain the Surprise
+
+Fill in the three blanks to explain why one text note broke the entire price vector.
+
+::fill-blank {"gate":true, "prompt":"Because an atomic vector holds only ___ type, mixing text into a numeric vector triggers implicit ___ and converts every value into ___.", "blanks":["one","coercion","character"], "bank":["one","coercion","character","two","double","integer"], "ok":"Exactly right. One uniform type rule plus implicit coercion pulls every element up to character.", "no":"Think about the rule behind atomic vectors, the name for silent type conversion, and the top rung of the ladder."}
+::hint Remember which rung of the coercion ladder always wins when text appears inside `c()`.
 
 === step === tryit
-::eyebrow Put it together
-## Rescue numbers stuck as text
+## Practice: Fix a Poisoned Price Vector
 
-A teammate exported the highs from a spreadsheet and they arrived as **text**: `c("31.5", "33.2", "29.8")`. As characters you cannot average them. Replace the blank with a call that converts the vector to real numbers, so its type becomes `"double"`.
+A second crate arrives, and someone typed `"ask"` for the fourth record. Remove `"ask"` from `crate_prices` so the vector holds only the three real prices (`14.50`, `22.00`, and `9.50` in that order), then replace `____` to inspect its storage type alongside `length(crate_prices)`.
 
 ```r
-text_temps <- c("31.5", "33.2", "29.8")   # readings that arrived as text
-typeof(text_temps)                        # "character" - cannot average them yet
-____                                      # convert to real numbers (aim: type "double")
+# Remove "ask" so crate_prices stays double, then check its storage type
+crate_prices <- c(14.50, 22.00, 9.50, "ask")
+____(crate_prices)
+length(crate_prices)
 ```
-::check {"regex":"as\\.(numeric|double)\\s*[(]\\s*text_temps\\s*[)]","gate":true,"difficulty":"intermediate","ok":"Exactly. as.numeric(text_temps) rebuilds them as doubles, so mean() and the rest of your maths work again.","no":"Wrap the text vector in as.numeric(): as.numeric(text_temps)."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n|;)[ \\t]*crate_prices[ \\t]*(?:<-|=)(?![=])[\\s\\S]*(?:^|\\n|;)[ \\t]*crate_prices[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n|;)[ \\t]*(?:base::)?(?:typeof|length)[ \\t]*[(][ \\t]*crate_prices[ \\t]*[)][\\s\\S]*(?:^|\\n|;)[ \\t]*crate_prices[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*crate_prices[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?c[ \\t]*[(][ \\t]*14\\.50?[ \\t]*,[ \\t]*22(?:\\.0{1,2})?[ \\t]*,[ \\t]*9\\.50?[ \\t]*[)]|[(][ \\t]*(?:(?:base::)?c[ \\t]*[(][ \\t]*14\\.50?[ \\t]*,[ \\t]*22(?:\\.0{1,2})?[ \\t]*,[ \\t]*9\\.50?[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*(?:base::)?typeof[ \\t]*[(][ \\t]*crate_prices[ \\t]*[)][ \\t]*[)]|(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:base::)?typeof[ \\t]*[(][ \\t]*crate_prices[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*(?:base::)?length[ \\t]*[(][ \\t]*crate_prices[ \\t]*[)][ \\t]*[)]|(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:base::)?length[ \\t]*[(][ \\t]*crate_prices[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Fixed. Removing \"ask\" keeps crate_prices as a double vector of length 3.", "no":"Delete , \"ask\" from inside c(...) so only 14.50, 22.00, and 9.50 remain, and put typeof in the blank."}
+::hint Keep the three real prices (`14.50`, `22.00`, `9.50`) in the same order without `"ask"`.
+::hint Use `typeof(crate_prices)` to confirm the vector is now `"double"`.
 ::solution
 ```r
-text_temps <- c("31.5", "33.2", "29.8")
-as.numeric(text_temps)
-#> [1] 31.5 33.2 29.8
+# Remove "ask" so crate_prices stays double, then check its storage type
+crate_prices <- c(14.50, 22.00, 9.50)
+typeof(crate_prices)
+length(crate_prices)
 ```
 
 === step === concept
-::eyebrow Go deeper
 ## References
+::prose-only the sources are text, not a visual
 
-A few trustworthy places to take this further, all free:
-
-- [Advanced R (2e): Vectors](https://adv-r.hadley.nz/vectors-chap.html) - the definitive walk through atomic vectors, the four core types, and the coercion rules.
-- [An Introduction to R: numbers and vectors](https://cran.r-project.org/doc/manuals/r-release/R-intro.html) - the canonical first treatment of vectors, straight from the R project.
-- [R for Data Science (2e): Logical vectors](https://r4ds.hadley.nz/logicals) - a friendly, example-led take on logical values and how they behave.
-- [Hands-On Programming with R: R Objects](https://rstudio-education.github.io/hopr/r-objects.html) - a gentle, beginner-first chapter on atomic vectors and types.
+- [Advanced R (2nd ed.), Chapter 3: Vectors](https://adv-r.hadley.nz/vectors.html) - Hadley Wickham's reference on atomic vector types and coercion.
+- [An Introduction to R](https://stat.ethz.ch/R-manual/R-devel/doc/manual/R-intro.html) - R Core Team manual covering vectors and basic modes.
+- [R Documentation: c()](https://stat.ethz.ch/R-manual/R-devel/library/base/html/c.html) - Official specification of combining values and the coercion hierarchy.
+- [R Documentation: typeof()](https://stat.ethz.ch/R-manual/R-devel/library/base/html/typeof.html) - Official documentation of R's internal storage types.
 
 === step === complete
-## Lesson 2 complete
+## Crate Checked
 
-You met the workhorse of R, the atomic vector. You built one with `c()`, measured it with `length()`, and read any value's type with `typeof()`: logical, integer, double, and character. Most importantly, you learned the rule that catches everyone: a vector holds only one type, so mixing types coerces the whole vector up the ladder logical < integer < double < character, silently, which is why a stray piece of text can turn your numbers into characters.
+You can now pack uniform values into an atomic vector with `c()`, check its size with `length()`, and inspect its storage type with `typeof()` across `logical`, `integer`, `double`, and `character`. You can also trace R's implicit coercion ladder before a single stray text note turns an entire price vector into quoted strings.
 
-Next, Lesson 3: Operators, Recycling, and Coercion. Now that you can build vectors and know their types, you will do real work with them, adding and comparing whole vectors at once, watching R recycle a shorter vector to fit a longer one, and seeing coercion show up again the moment you mix types in a calculation.
+In the next lesson, you will put vectors to work with vectorized arithmetic, comparisons, and recycling rules.
