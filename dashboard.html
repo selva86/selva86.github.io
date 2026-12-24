@@ -20,6 +20,16 @@
 .auth-anon{display:none;align-items:center}body.state-anon .auth-anon{display:inline-flex}
 .masthead-auth-link{font-size:14px;font-weight:600;color:var(--ink);border-bottom:2px solid var(--line);padding-bottom:1px}
 .masthead-auth-link:hover{border-color:var(--ink)}
+/* The admin bar. Matches .wrap's 1180px column and 24px gutter so it sits
+   over the dashboard rather than beside it. A left rule rather than a chip:
+   AGENTS.md section 3 rules out capsule pills for anything of this kind. */
+.adminbar{max-width:1180px;margin:18px auto -8px;padding:7px 24px;display:flex;gap:20px;
+  align-items:center;border-left:3px solid var(--green)}
+.adminbar a{font:600 13.5px Inter,system-ui,sans-serif;color:var(--green);text-decoration:none;
+  border-bottom:2px solid transparent;padding-bottom:1px}
+.adminbar a:hover,.adminbar a:focus-visible{border-color:var(--green)}
+.adminbar[hidden]{display:none}
+@media(max-width:760px){.adminbar{margin:12px auto -4px;padding:7px 16px;gap:14px}}
 .ex-caret{display:inline-block;margin-left:4px;font-size:.62em;line-height:1;opacity:.6;transition:transform .2s}
 </style>
 <link rel="stylesheet" href="/www/site-nav.css?v=19">
@@ -63,6 +73,14 @@
       <span class="auth-user"></span>
     </div>
   </div>
+</nav>
+
+<!-- Admin only. Hidden until /api/me says so, and the pages behind it do
+     their own ADMIN_EMAIL check, so revealing it by hand gets you a 403. -->
+<nav class="adminbar" id="dh-adminbar" aria-label="Admin tools" hidden>
+  <a href="/admin/email.html">Email dashboard</a>
+  <a href="/admin/contacts.html">Contact centre</a>
+  <a href="/admin/analytics.html">Analytics</a>
 </nav>
 
 <main class="wrap">
@@ -165,5 +183,29 @@
 <script defer src="/www/practice-nav.js?v=17"></script><script defer src="/www/roadmap-nav.js?v=11"></script>
 <script defer src="/www/tutorials-nav.js?v=10"></script>
 <script defer src="/www/site-nav.js?v=9"></script><script defer src="/www/feedback-widget.js?v=4"></script>
+<script>
+/* Reveal the admin bar for the admin account.
+ *
+ * Inline, and reading the identity auth-hydrate.js has already fetched, so
+ * this costs no extra request and touches no /www/ asset: dashboard.js and
+ * dashboard.css are both cached for a year, and a one-page feature is not
+ * worth a key bump and a sweep. auth-hydrate dispatches auth-hydrated with
+ * the /api/me body, and window.__auth.getLastMe() covers the case where it
+ * resolved before this listener attached, which on a warm cookie it does. */
+(function () {
+  var bar = document.getElementById('dh-adminbar');
+  if (!bar) return;
+  function show(me) { if (me && me.admin) bar.hidden = false; }
+  /* This script is NOT deferred and auth-hydrate.js is, so this listener is
+     attached before auth-hydrate has run a line and no dispatch can be
+     missed. The window.__auth read below has to wait for DOMContentLoaded
+     for the same reason: at parse time that global does not exist yet, and
+     reading it here would be a safety net that silently catches nothing. */
+  document.addEventListener('auth-hydrated', function (e) { show(e.detail && e.detail.me); });
+  document.addEventListener('DOMContentLoaded', function () {
+    try { if (window.__auth && window.__auth.isHydrated()) show(window.__auth.getLastMe()); } catch (e) { /* not hydrated */ }
+  });
+})();
+</script>
 </body>
 </html>
