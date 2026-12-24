@@ -20,13 +20,13 @@ target_minutes: "11"
 
 === step === cover
 ## Operators, Recycling, and Coercion
-<img src="www/lesson-scenes/Operators-Recycling-and-Coercion.svg" alt="Two cardboard parcel boxes resting on an emerald platform scale with two curved cycling arrows above" class="lesson-scene-img">
+<img src="www/lesson-scenes/Operators-Recycling-and-Coercion.webp" alt="A compact two-row stack of six kraft shipping boxes on a wooden pallet with alternating emerald and ochre surcharge tags clipped across every pair" class="lesson-scene-img">
 
-Morning dispatch at your Northside parcel depot needs weights, fees, and courier checks updated across six boxes at once before the 8:00 a.m. van rolls out.
+Morning dispatch at your parcel depot needs shipping costs and weight checks updated across six boxes at once before the 8:00 a.m. van leaves.
 
-You expect R to stop with an error when two vectors have different lengths. Instead, pairing 6 parcel totals with 2 surcharges repeats the 2 surcharges silently with no warning, and pairing 5 with 2 still returns a lopsided answer.
+You expect R to stop with an error when two vectors have different lengths. Instead, adding 2 surcharges to 6 parcel totals silently repeats those 2 surcharges across all 6 boxes with no warning, and pairing 5 parcels with 2 surcharges still returns a lopsided result.
 
-How does R calculate across whole vectors, when does it recycle shorter inputs, and how do `TRUE`/`FALSE` checks turn into counts?
+How does R compute across whole vectors, catch mismatched lengths, and turn `TRUE`/`FALSE` checks into counts?
 
 === step === concept
 ## Arithmetic on Every Parcel at Once

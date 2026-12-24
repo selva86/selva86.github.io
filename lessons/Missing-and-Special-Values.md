@@ -20,7 +20,7 @@ target_minutes: "12"
 
 === step === cover
 ## Missing and Special Values
-<img src="www/lesson-scenes/Missing-and-Special-Values.svg" alt="Flat vector illustration of a wooden bike-count clipboard with five filled bars and one dashed missing slot beside a roadside sensor box and a bicycle wheel" class="lesson-scene-img">
+<img src="www/lesson-scenes/Missing-and-Special-Values.webp" alt="An emerald commuter bicycle crossing a kraft brick arch bridge over a single dashed ochre missing sensor gap with an unplugged black power cord beside it" class="lesson-scene-img">
 
 Across five working days on Cedar Street Bridge, your bike counter averages 400 riders a day. On Wednesday, morning repaving cut sensor power and left a gap.
 

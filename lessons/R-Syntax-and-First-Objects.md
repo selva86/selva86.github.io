@@ -20,13 +20,13 @@ target_minutes: "10"
 
 === step === cover
 ## Your First R Session
-<img src="www/lesson-scenes/R-Syntax-and-First-Objects.svg" alt="Flat illustration of an emerald cycling jersey, a screen-printing squeegee, a wooden clipboard with quote lines, a pencil, and an ink jar" class="lesson-scene-img">
+<img src="www/lesson-scenes/R-Syntax-and-First-Objects.webp" alt="An emerald cycling jersey resting on a wooden screen-printing frame beside a kraft squeegee and an ochre ink jar" class="lesson-scene-img">
 
-A local cycling club asks your screen-printing shop for a quote on 24 custom jerseys. You tap the jerseys, setup fee, discount, and tax into your phone calculator.
+A local cycling club asks your screen-printing shop for a quote on 24 custom jerseys at $18 each, plus a $60 setup fee and a 10% club discount. You tap the numbers into your phone calculator and text back the total.
 
-Ten minutes later they text back: "Make it 30 jerseys, and what is the cost per rider?" On a calculator, you start over from zero.
+Ten minutes later they reply: "Make it 30 jerseys, and what is the cost per rider?" On a calculator, changing that single count means starting over from zero.
 
-How do you write a few named lines of R so changing one number updates the whole quote?
+How do you write a few named lines of R so changing one number updates the whole quote automatically?
 
 === step === concept
 ## R as a Fast Calculator

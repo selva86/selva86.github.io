@@ -22,7 +22,7 @@ catalog_blurb: "Install packages once, load them each session, and diagnose pack
 === step === cover
 ## Install and Load Packages
 
-<img src="www/lesson-scenes/Install-and-Load-Packages.svg" alt="Flat editorial illustration of a wooden seed-packet crate holding three seed envelopes, a closed emerald field-guide book, and a magnifying glass" class="lesson-scene-img">
+<img src="www/lesson-scenes/Install-and-Load-Packages.webp" alt="An open wooden seed-library catalog drawer filled with rows of emerald seed packets and one raised ochre seed envelope" class="lesson-scene-img">
 
 Before Saturday's seed swap, you need to turn messy lowercase catalog titles like `"wildflowers of the coast"` into neat Title Case for shelf cards.
 

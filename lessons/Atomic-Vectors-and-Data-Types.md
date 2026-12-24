@@ -20,7 +20,7 @@ target_minutes: "11"
 
 === step === cover
 ## Atomic Vectors and Data Types
-<img src="www/lesson-scenes/Atomic-Vectors-and-Data-Types.svg" alt="Vinyl record peeking out of a kraft crate with a blank price tag and pencil" class="lesson-scene-img">
+<img src="www/lesson-scenes/Atomic-Vectors-and-Data-Types.webp" alt="A wooden crate holding three emerald-sleeved vinyl records beside one unpriced ochre demo disc sticking out with a hanging blank tag" class="lesson-scene-img">
 
 A regular drops off a crate of four used vinyl LPs at your shop counter, and you type their prices into R to make a quick cash offer.
 
