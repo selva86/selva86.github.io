@@ -24,11 +24,11 @@ target_minutes: "11"
 
 <img src="www/lesson-scenes/Lists-and-Nested-Data.svg" alt="Flat vector illustration of a coffee roaster batch card clipboard, a brass dial thermometer, a green coffee scoop, and three roasted beans" class="lesson-scene-img">
 
-You track daily roast batches at a small neighborhood coffee roastery. Before each bag leaves the counter, you check one batch card: a batch code, the bag weight, a pass-or-fail quality check, and three drum temperatures recorded during the roast.
+Your coffee roastery logs one batch card per roast: a batch code, a weight, a pass/fail check, and three drum temperatures.
 
-You try packing that card into `c()`, the vector builder you already know. Instead of keeping numbers as numbers and `TRUE` as a logical flag, R quietly turns every item into quoted text, so averaging the temperatures fails. Even worse, the three temperature readings flatten into the same line as the batch code and weight with no boundary between them.
+You pack them into `c()`, and R silently turns every number into quoted text. Your temperature average breaks, and all six values blur into one flat line.
 
-How do you keep mixed types, unequal lengths, and grouped details together inside one R object without losing their types or shape?
+How do you store mixed types and grouped readings in one R object without flattening them?
 
 === step === widget
 ## Why a Vector Breaks on a Batch Card

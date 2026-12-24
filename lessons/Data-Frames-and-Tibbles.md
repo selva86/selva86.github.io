@@ -25,13 +25,11 @@ mathjax: false
 
 <img src="www/lesson-scenes/Data-Frames-and-Tibbles.svg" alt="Minimalist flat illustration of a pottery mug, ceramic vase, and firing log clipboard resting on a kiln shelf" class="lesson-scene-img">
 
-You help run weekend kiln firings at a neighborhood pottery studio. Potters count on the firing log to know how many pieces went inside each load, how hot the kiln ran, and which batches have cooled enough for pickup.
+Your pottery studio logs each weekend kiln firing: batch codes, piece counts, peak temperatures, and whether each load has cooled for pickup.
 
-To track the log in R, you started with four separate vectors gathered into a plain list: one for batch codes, one for piece counts, one for peak temperatures in Celsius, and one for whether each batch has cooled. That feels tidy until someone drops one cooling check while logging the weekend run.
+You store those four vectors in a plain list, and someone misses one cooling entry. R never warns you, so rows silently drift out of alignment, and base tables later spring three printing and slicing surprises of their own.
 
-A plain list quietly accepts mismatched lengths without warning, so batch codes and cooling flags drift out of line. And once you move to a table in base R, printing a long log, typing only part of a column name, and pulling out a single column can all behave in ways that surprise beginners.
-
-How do you lock equal-length typed columns into one rectangular table in R, pull out the exact column or cell you need, and spot the three everyday quirks that tibbles fix?
+How do you lock typed columns into one aligned table in R and spot the quirks that tibbles fix?
 
 === step === concept
 

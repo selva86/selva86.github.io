@@ -23,11 +23,11 @@ target_minutes: "12"
 ## Type Conversion in Practice
 <img src="www/lesson-scenes/Type-Conversion-in-Practice.svg" alt="Tilted bookshop receipt sheet with one amber highlighted row and a kraft price tag above a neat stack of three hardcover books" class="lesson-scene-img">
 
-You help close the register at Linden Books, a small neighborhood bookshop. Before Monday's reorder, the manager wants the total of the listed book prices, the count of copies sold, and the average gift-card value.
+Closing the weekend register at Linden Books, you export a four-row checkout sheet to total book prices, copies sold, and average gift-card value.
 
-You export the weekend checkout sheet from a spreadsheet and load it into R as a tiny four-row data frame. On screen everything looks harmless: dollar prices like `$12.50`, counts stored as text like `"4"`, availability flags like `1` and `0`, and gift-card amounts like `10`, `25`, and `15`.
+Nothing adds up: `$`-prefixed prices like `$12.50` turn into `NA` with a warning, and gift cards worth `10`, `25`, `15`, and `10` dollars silently average to `1.75` instead of `15`.
 
-You expect `sum()` and `mean()` to finish cleanly. Instead, R refuses to add the text prices, and trying to turn `$`-prefixed prices into numbers produces missing values (`NA`) with an `NAs introduced by coercion` warning. Worse, R averages gift cards worth `10`, `25`, `15`, and `10` dollars to `1.75` instead of `15`. How do you convert messy columns to the right types on purpose, without losing real values or trusting silent wrong answers?
+How do you convert messy columns to the right types in R without losing values or trusting silent wrong numbers?
 
 === step === concept
 ## Why One Bad Entry Turns Everything Into Text

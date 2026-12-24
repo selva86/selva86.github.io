@@ -23,13 +23,11 @@ target_minutes: "11"
 ## Inspecting Data Structure
 <img src="www/lesson-scenes/Inspecting-Data-Structure.svg" alt="Flat vector illustration of a water-quality lab clipboard with a table grid, a glass sample bottle, and a magnifying glass" class="lesson-scene-img">
 
-You run weekly sampling at a municipal water-quality lab. A mix-up in a single reading could send a repair crew to the wrong river site or trigger an unnecessary water alert.
+Before leaving on holiday, your colleague Samira hands over a water-lab R object (`lab_log`) holding five river checks, with no spreadsheet and no notes.
 
-Before heading out on holiday, your colleague Samira leaves behind an R object named `lab_log` holding five river checks: site name, pH reading, water temperature, and whether a follow-up check was flagged. She left no spreadsheet and no note explaining how she built it.
+You expect a five-row table whose length is `5` and whose type is a data frame. Instead, asking R for its length returns `4`, and checking how R stores it underneath returns `"list"`.
 
-You expect a plain five-row table where asking R for its length gives `5` and checking its type calls it a data frame. Instead, asking for its length returns `4`, and asking how R stores it underneath returns `"list"`.
-
-Which base R tools reveal everything about an unfamiliar object without guessing, and why can two of those tools seem to disagree?
+Which base R tools reveal an unfamiliar object cleanly, and why do two of them seem to disagree?
 
 === step === concept
 ## Start with the compact X-ray

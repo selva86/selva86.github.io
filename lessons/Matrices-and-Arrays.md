@@ -24,11 +24,11 @@ target_minutes: "12"
 
 <img src="www/lesson-scenes/Matrices-and-Arrays.svg" alt="Flat textbook illustration of a three-by-four rooftop solar panel grid, a small sun, and a field clipboard" class="lesson-scene-img">
 
-You coordinate rooftop solar panels for a neighborhood energy co-op, tracking three buildings (the Library, the Clinic, and the Market) across the four quarters of 2024 (`Q1` through `Q4`). Output is recorded in megawatt-hours (MWh), where 1 MWh equals 1,000 kilowatt-hours, and the annual budget depends on knowing which roof generates the most power and when.
+Your neighborhood energy co-op tracks quarterly solar output (in MWh, where 1 MWh = 1,000 kWh) across three roofs to plan the annual budget.
 
-You typed the 12 readings into R in order, starting with all four quarters for the Library, then the Clinic, then the Market, and folded them into a 3-by-4 grid. On paper, the Library sat at 48 MWh, the Clinic clearly led at 60 MWh, and the Market lagged at 36 MWh, yet R reported all three roofs tied at exactly 48 MWh.
+You type the 12 readings roof by roof into a 3-by-4 R grid. On paper the totals are 48, 60, and 36 MWh, yet R reports all three roofs tied at 48 MWh.
 
-Why did R scramble three roofs into a dead tie, and how do you build, slice, summarize, and stack numeric grids in R without silently mixing up your numbers?
+Why did R scramble three roofs into a dead tie, and how do you build, slice, and stack numeric grids cleanly?
 
 === step === concept
 ## A matrix is one vector folded into two dimensions
