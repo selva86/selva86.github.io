@@ -21,7 +21,7 @@ target_minutes: "11"
 
 === step === cover
 ## Inspecting Data Structure
-<img src="www/lesson-scenes/Inspecting-Data-Structure.svg" alt="Flat vector illustration of a water-quality lab clipboard with a table grid, a glass sample bottle, and a magnifying glass" class="lesson-scene-img">
+<img src="www/lesson-scenes/Inspecting-Data-Structure.webp" alt="A kraft wooden field sampling carrier holding four clear glass water bottles with cork and emerald stoppers under a handheld ochre magnifying glass" class="lesson-scene-img">
 
 Before leaving on holiday, your colleague Samira hands over a water-lab R object (`lab_log`) holding five river checks, with no spreadsheet and no notes.
 

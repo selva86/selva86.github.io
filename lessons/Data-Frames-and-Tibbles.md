@@ -23,7 +23,7 @@ mathjax: false
 
 ## Data Frames and Tibbles
 
-<img src="www/lesson-scenes/Data-Frames-and-Tibbles.svg" alt="Minimalist flat illustration of a pottery mug, ceramic vase, and firing log clipboard resting on a kiln shelf" class="lesson-scene-img">
+<img src="www/lesson-scenes/Data-Frames-and-Tibbles.webp" alt="A two-tier wooden pottery drying rack holding aligned deep-emerald mugs and ochre vases, with one missing piece slot shown as a dashed amber outline" class="lesson-scene-img">
 
 Your pottery studio logs each weekend kiln firing: batch codes, piece counts, peak temperatures, and whether each load has cooled for pickup.
 

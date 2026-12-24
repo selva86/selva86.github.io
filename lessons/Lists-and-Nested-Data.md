@@ -22,7 +22,7 @@ target_minutes: "11"
 === step === cover
 ## Lists and Nested Data
 
-<img src="www/lesson-scenes/Lists-and-Nested-Data.svg" alt="Flat vector illustration of a coffee roaster batch card clipboard, a brass dial thermometer, a green coffee scoop, and three roasted beans" class="lesson-scene-img">
+<img src="www/lesson-scenes/Lists-and-Nested-Data.webp" alt="An open wooden four-compartment coffee roaster sample box holding dark roasted beans, an emerald scoop, a round brass dial thermometer, and a folded cream sample bag" class="lesson-scene-img">
 
 Your coffee roastery logs one batch card per roast: a batch code, a weight, a pass/fail check, and three drum temperatures.
 

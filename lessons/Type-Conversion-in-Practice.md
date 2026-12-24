@@ -21,7 +21,7 @@ target_minutes: "12"
 
 === step === cover
 ## Type Conversion in Practice
-<img src="www/lesson-scenes/Type-Conversion-in-Practice.svg" alt="Tilted bookshop receipt sheet with one amber highlighted row and a kraft price tag above a neat stack of three hardcover books" class="lesson-scene-img">
+<img src="www/lesson-scenes/Type-Conversion-in-Practice.webp" alt="A stack of three flat hardcover books topped with an ochre gift-card envelope and a blank kraft paper price tag hanging by a loop of string" class="lesson-scene-img">
 
 Closing the weekend register at Linden Books, you export a four-row checkout sheet to total book prices, copies sold, and average gift-card value.
 

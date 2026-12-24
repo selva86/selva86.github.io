@@ -22,7 +22,7 @@ target_minutes: "12"
 === step === cover
 ## Matrices and Arrays
 
-<img src="www/lesson-scenes/Matrices-and-Arrays.svg" alt="Flat textbook illustration of a three-by-four rooftop solar panel grid, a small sun, and a field clipboard" class="lesson-scene-img">
+<img src="www/lesson-scenes/Matrices-and-Arrays.webp" alt="A tilted 3-by-4 rooftop solar panel grid where the top horizontal row glows emerald and an intersecting vertical column glows ochre" class="lesson-scene-img">
 
 Your neighborhood energy co-op tracks quarterly solar output (in MWh, where 1 MWh = 1,000 kWh) across three roofs to plan the annual budget.
 
