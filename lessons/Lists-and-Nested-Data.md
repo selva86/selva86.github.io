@@ -24,11 +24,11 @@ target_minutes: "11"
 
 <img src="www/lesson-scenes/Lists-and-Nested-Data.webp" alt="An open wooden four-compartment coffee roaster sample box holding dark roasted beans, an emerald scoop, a round brass dial thermometer, and a folded cream sample bag" class="lesson-scene-img">
 
-Your coffee roastery logs one batch card per roast: a batch code, a weight, a pass/fail check, and three drum temperatures.
+Your coffee roastery logs one batch card per roast: batch code `"R-104"`, weight `12.5` kg, a `TRUE` pass check, and three drum temperatures (`196`, `204`, and `211`).
 
-You pack them into `c()`, and R silently turns every number into quoted text. Your temperature average breaks, and all six values blur into one flat line.
+When you pack them together with `c()`, R silently wraps every number and flag in quotes as text. Your temperature average refuses to run, and all six values blur into one flat line instead of four separate fields.
 
-How do you store mixed types and grouped readings in one R object without flattening them?
+How do you store mixed types and grouped readings inside one R object without flattening or converting them?
 
 === step === widget
 ## Why a Vector Breaks on a Batch Card

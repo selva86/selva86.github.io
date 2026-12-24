@@ -23,7 +23,7 @@ target_minutes: "11"
 ## Inspecting Data Structure
 <img src="www/lesson-scenes/Inspecting-Data-Structure.webp" alt="A kraft wooden field sampling carrier holding four clear glass water bottles with cork and emerald stoppers under a handheld ochre magnifying glass" class="lesson-scene-img">
 
-Before leaving on holiday, your colleague Samira hands over a water-lab R object (`lab_log`) holding five river checks, with no spreadsheet and no notes.
+Before leaving on holiday, your colleague Samira hands over a water-lab R object holding five river checks (site, pH, temperature, and alert status), with no spreadsheet and no notes.
 
 You expect a five-row table whose length is `5` and whose type is a data frame. Instead, asking R for its length returns `4`, and checking how R stores it underneath returns `"list"`.
 

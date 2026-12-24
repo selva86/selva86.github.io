@@ -25,11 +25,11 @@ mathjax: false
 
 <img src="www/lesson-scenes/Data-Frames-and-Tibbles.webp" alt="A two-tier wooden pottery drying rack holding aligned deep-emerald mugs and ochre vases, with one missing piece slot shown as a dashed amber outline" class="lesson-scene-img">
 
-Your pottery studio logs each weekend kiln firing: batch codes, piece counts, peak temperatures, and whether each load has cooled for pickup.
+Your pottery studio tracks four weekend kiln batches, logging each batch code, piece count, peak temperature, and whether the load has cooled for pickup.
 
-You store those four vectors in a plain list, and someone misses one cooling entry. R never warns you, so rows silently drift out of alignment, and base tables later spring three printing and slicing surprises of their own.
+You store those four columns in a plain list, and someone forgets to record the fourth cooling entry, leaving 4 batch codes paired with only 3 cooling flags. R never warns you, so rows silently drift out of alignment, and even base R tables later spring printing and slicing surprises of their own.
 
-How do you lock typed columns into one aligned table in R and spot the quirks that tibbles fix?
+How do you lock typed columns into one aligned table in R and handle the quirks that tibbles fix?
 
 === step === concept
 
