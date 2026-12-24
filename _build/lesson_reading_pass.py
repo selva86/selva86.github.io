@@ -1951,11 +1951,11 @@ html.dark .lrp-cb-grp button.is-on {
 
 /* ---- 4. Cover Slide Unified Editorial Sheet (seamless text wrap around illustration) ---- */
 .lm-stage .lesson-step.lrp-step-cover > h2 {
-  max-width: 24ch;
+  max-width: none;
   font-size: clamp(28px, 3.6vw, 37px);
   border-bottom: 0;
   padding-bottom: 0;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 .lrp-cover-sheet {
   background: var(--lrp-surface);
@@ -1963,6 +1963,12 @@ html.dark .lrp-cb-grp button.is-on {
   border-radius: 10px;
   padding: 26px 30px 28px;
   box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .18);
+}
+@media (min-width: 1120px) {
+  .lrp-cover-sheet {
+    margin-left: -31px;
+    margin-right: -31px;
+  }
 }
 .lrp-cover-body {
   display: flow-root;
