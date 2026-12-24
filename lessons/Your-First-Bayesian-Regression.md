@@ -20,7 +20,7 @@ target_minutes: "13"
 === step === cover
 ## Bayesian Linear Regression in R
 
-<img src="www/lesson-scenes/Your-First-Bayesian-Regression.svg" alt="Flat illustration of a green express bus on a painted ochre lane beside a stopwatch and a clipboard chart" class="lesson-scene-img">
+<img src="www/lesson-scenes/Your-First-Bayesian-Regression.webp" alt="An emerald express bus beneath a bell-curve shelter sign split by a vertical threshold line into a small ochre left tail and a large emerald right region" class="lesson-scene-img">
 
 A city council will fund 20 more miles of express bus lanes only if each mile cuts morning commutes by more than **1.0 minute**.
 

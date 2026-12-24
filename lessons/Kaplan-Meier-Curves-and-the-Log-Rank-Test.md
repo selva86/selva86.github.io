@@ -21,7 +21,7 @@ target_minutes: "13"
 === step === cover
 ## Kaplan-Meier Curves and the Log-Rank Test
 
-<img src="www/lesson-scenes/Kaplan-Meier-Curves-and-the-Log-Rank-Test.svg" alt="Flat illustration of a commercial rooftop HVAC condenser unit, a grease cartridge, and a steel ball bearing" class="lesson-scene-img">
+<img src="www/lesson-scenes/Kaplan-Meier-Curves-and-the-Log-Rank-Test.webp" alt="A rooftop HVAC condenser unit with two bearings in front: an intact emerald-sealed bearing on the left beside a cracked ochre-smudged bearing" class="lesson-scene-img">
 
 Over 24 months across a 60-unit rooftop HVAC fleet, your crew tested pricier Synthetic bearing grease against Standard grease, while 33 units remained failure-free or left tracking early.
 

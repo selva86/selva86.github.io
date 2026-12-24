@@ -20,7 +20,7 @@ mathjax: false
 === step === cover
 ## Prior and Posterior Predictive Checks
 
-<img src="www/lesson-scenes/Checking-a-Bayesian-Model-Before-and-After.svg" alt="Flat editorial illustration of a small harbor ferry on waves beside a logbook clipboard and magnifying glass" class="lesson-scene-img">
+<img src="www/lesson-scenes/Checking-a-Bayesian-Model-Before-and-After.webp" alt="An emerald harbor ferry resting on calm flat water beside a timber pier mast crowded with five stacked ochre warning pennants" class="lesson-scene-img">
 
 Alder Bay Ferry needs to know how often a morning turns into a crunch day with 5 or more late sailings out of 12.
 

@@ -20,7 +20,7 @@ course_next: "Correlated-Residuals-Inside-a-Group"
 === step === cover
 ## GEE vs. Mixed-Effects Models
 
-<img src="www/lesson-scenes/GEE-or-Mixed-Model-Two-Different-Questions.svg" alt="Flat vector illustration of a call-center headset, a troubleshooting checklist clipboard, and a small card comparing a steep S-curve with a flatter averaged curve" class="lesson-scene-img">
+<img src="www/lesson-scenes/GEE-or-Mixed-Model-Two-Different-Questions.webp" alt="A slate call-center headset resting on a kraft desk stand contrasting a steep emerald S-curve on the left against a flatter ochre S-curve on the right" class="lesson-scene-img">
 
 Across 30 regional call centers (600 calls), leadership wants to know whether a new troubleshooting checklist boosts first-call resolution enough to fund a rollout.
 

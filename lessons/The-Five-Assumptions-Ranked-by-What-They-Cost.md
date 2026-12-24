@@ -21,7 +21,7 @@ target_minutes: "14"
 === step === cover
 ## Linear Regression Assumptions and Diagnostics
 
-<img src="www/lesson-scenes/The-Five-Assumptions-Ranked-by-What-They-Cost.svg" alt="Flat textbook illustration of a lifeguard ring buoy, a clipboard showing a curved residual plot, and a glass thermometer" class="lesson-scene-img">
+<img src="www/lesson-scenes/The-Five-Assumptions-Ranked-by-What-They-Cost.webp" alt="An isometric city swimming pool lane with an ochre lifeguard buoy, a straight dark-slate lane rope, and a curved ochre-and-emerald wave arching above it" class="lesson-scene-img">
 
 Using 60 daily logs across 12 city swimming pools, you fit a linear regression with `lm()` to schedule lifeguards and get an R-squared above 0.80.
 

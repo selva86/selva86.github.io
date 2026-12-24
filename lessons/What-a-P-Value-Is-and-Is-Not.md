@@ -19,7 +19,7 @@ target_minutes: "11"
 
 === step === cover
 ## What P-Values Mean (and Do Not Mean)
-<img src="www/lesson-scenes/What-a-P-Value-Is-and-Is-Not.svg" alt="Flat editorial illustration of a country sourdough loaf on an emerald cloth, two tasting plates holding bread slices, and a brass coin between them" class="lesson-scene-img">
+<img src="www/lesson-scenes/What-a-P-Value-Is-and-Is-Not.webp" alt="A round kraft sourdough loaf on an emerald cloth beside a tall stack of emerald-flagged tasting slices, two lone slices on a side plate, and a brass coin between them" class="lesson-scene-img">
 
 Your neighborhood bakery is testing a slower 36-hour sourdough recipe, so you run a blind taste test with 12 regular customers.
 

@@ -21,7 +21,7 @@ target_minutes: "14"
 === step === cover
 ## Fitting a non-seasonal ARIMA model and reading its coefficients
 
-<img src="www/lesson-scenes/Non-Seasonal-ARIMA-Models.svg" alt="Open insulated meal-kit shipping box beside two cold packs and a planning clipboard showing a rising forecast line" class="lesson-scene-img">
+<img src="www/lesson-scenes/Non-Seasonal-ARIMA-Models.webp" alt="A rising staircase of emerald-taped kraft meal-kit shipping boxes beside a flat dashed ochre forecast line leveling off halfway down" class="lesson-scene-img">
 
 Over 120 days at a growing meal-kit warehouse, daily shipments climbed from 184 to 524 boxes, with busy days spilling momentum into the next morning.
 

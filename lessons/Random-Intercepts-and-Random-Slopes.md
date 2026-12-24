@@ -19,7 +19,7 @@ target_minutes: "13"
 
 === step === cover
 ## Random Intercepts and Random Slopes
-<img src="www/lesson-scenes/Random-Intercepts-and-Random-Slopes.svg" alt="Flat vector illustration of a sealed shipping box, clipboard with slanted trend lines, and stopwatch" class="lesson-scene-img">
+<img src="www/lesson-scenes/Random-Intercepts-and-Random-Slopes.webp" alt="Two packing-depot roller ramps at starkly different slopes: a nearly flat left ramp with an ochre-taped box beside a steep right ramp with an emerald-taped box" class="lesson-scene-img">
 
 Across 18 regional packing depots (216 workers), you fit a random-intercepts model to measure packing-speed gains from a coaching program.
 

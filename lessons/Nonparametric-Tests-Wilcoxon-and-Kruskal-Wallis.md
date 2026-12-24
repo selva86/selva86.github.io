@@ -20,7 +20,7 @@ target_minutes: "12"
 === step === cover
 ## Wilcoxon and Kruskal-Wallis Rank Tests
 
-<img src="www/lesson-scenes/Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis.svg" alt="Flat editorial illustration of a striped traffic cone, ascending rank blocks, and a public-works clipboard" class="lesson-scene-img">
+<img src="www/lesson-scenes/Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis.webp" alt="A dark-slate pavement slab showing three small neat emerald pothole patches beside one huge jagged ochre sinkhole and a traffic cone" class="lesson-scene-img">
 
 Reviewing pothole-repair wait times across three city districts, most jobs finish in 10 to 30 hours, while a few severe sinkholes take up to 180 hours.
 

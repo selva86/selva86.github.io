@@ -20,7 +20,7 @@ target_minutes: "13"
 === step === cover
 ## Propensity Scores and IPW
 
-<img src="www/lesson-scenes/Propensity-Scores-and-Inverse-Probability-Weights.svg" alt="Flat illustration of a balanced two-pan scale, a wooden produce basket filled with greens and fruit, and a mailed voucher card" class="lesson-scene-img">
+<img src="www/lesson-scenes/Propensity-Scores-and-Inverse-Probability-Weights.webp" alt="A level two-pan balance scale weighing an overflowing emerald produce basket and ochre voucher envelope against a smaller basket with kraft calibration weights" class="lesson-scene-img">
 
 Harborview Co-op piloted a $15 fresh-produce voucher on 212 of its 400 member households, mailing mostly to loyal shoppers who already bought more produce.
 

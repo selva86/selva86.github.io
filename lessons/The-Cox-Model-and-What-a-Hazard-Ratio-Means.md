@@ -21,7 +21,7 @@ target_minutes: "13"
 === step === cover
 ## Cox Proportional Hazards Regression
 
-<img src="www/lesson-scenes/The-Cox-Model-and-What-a-Hazard-Ratio-Means.svg" alt="Flat vector illustration of a fiber-internet Wi-Fi router with signal arcs, a telephone handset, a fiber cable, and a subscriber tracking calendar" class="lesson-scene-img">
+<img src="www/lesson-scenes/The-Cox-Model-and-What-a-Hazard-Ratio-Means.webp" alt="A twin-antenna fiber Wi-Fi router with steady emerald signal arcs and a plugged-in emerald cable on the left versus a broken ochre signal and unplugged cable on the right" class="lesson-scene-img">
 
 Tracking 120 fiber-internet subscribers over 24 months, raw churn looks tied (34/60 self-install vs. 33/60 setup-call), yet harder-to-cover homes sought the call far more often.
 

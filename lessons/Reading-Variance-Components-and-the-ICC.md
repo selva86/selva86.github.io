@@ -20,7 +20,7 @@ target_minutes: "16"
 === step === cover
 ## Variance Components and the ICC
 
-<img src="www/lesson-scenes/Reading-Variance-Components-and-the-ICC.svg" alt="Three flat-vector school buildings dotted with clustered student scores behind an open reading book and pencil" class="lesson-scene-img">
+<img src="www/lesson-scenes/Reading-Variance-Components-and-the-ICC.webp" alt="Three small schoolhouse bookends resting on widely stepped kraft shelves, each holding a tightly clustered bundle of matching colored books" class="lesson-scene-img">
 
 Your school district measured Grade 3 reading fluency (WCPM) across 16 schools (20 students each, 320 scores) and has budget for 320 extra tests next term.
 

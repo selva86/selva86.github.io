@@ -20,7 +20,7 @@ catalog_blurb: "Separate real policy effects from shared trends using group chan
 === step === cover
 ## Difference-in-Differences and Parallel Trends
 
-<img src="www/lesson-scenes/Difference-in-Differences-and-Its-One-Assumption.svg" alt="Flat vector illustration of a city bus on a painted green dedicated lane beside a tilted clipboard showing parallel and diverging lines, a bus-stop sign, and a small stopwatch" class="lesson-scene-img">
+<img src="www/lesson-scenes/Difference-in-Differences-and-Its-One-Assumption.webp" alt="A kraft city bus moving along a painted emerald dedicated bus lane beside a parallel slate regular lane pinched by two ochre traffic cones" class="lesson-scene-img">
 
 A city bus authority painted dedicated bus lanes on 20 pilot corridors while leaving 20 comparison corridors unchanged, recording commutes before and after launch.
 

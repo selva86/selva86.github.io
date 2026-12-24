@@ -20,7 +20,7 @@ target_minutes: "14"
 === step === cover
 ## Leverage, Outliers, and Cook's Distance
 
-<img src="www/lesson-scenes/The-One-Point-Carrying-Your-Regression.svg" alt="Tilted desk balance holding a small stack of brochures on the left and one heavy rush catalog on the right, beside a print ink roller" class="lesson-scene-img">
+<img src="www/lesson-scenes/The-One-Point-Carrying-Your-Regression.webp" alt="A slate fulcrum supporting a kraft balance lever with thin emerald brochures on the left and one heavy ochre catalog at the far right tip tilting the beam down" class="lesson-scene-img">
 
 To quote brochure jobs at your print shop, you fit a line to 18 past orders and get a reassuring R-squared of 0.919.
 

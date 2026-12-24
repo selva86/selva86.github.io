@@ -21,7 +21,7 @@ target_minutes: "12"
 === step === cover
 ## Causal Diagrams (DAGs) and Confounding
 
-<img src="www/lesson-scenes/Drawing-the-Assumptions-You-Cannot-Test.svg" alt="Flat vector illustration of a veterinary clinic clipboard showing a three-node causal diagram beside a stethoscope and medicine vial" class="lesson-scene-img">
+<img src="www/lesson-scenes/Drawing-the-Assumptions-You-Cannot-Test.webp" alt="A veterinary stethoscope looped through a top brass ring branching in a Y-fork to an emerald wellness collar tag and an ochre emergency vial" class="lesson-scene-img">
 
 A network of 14 veterinary clinics wants to know whether funding free annual wellness visits lowers a dog's emergency vet bills.
 

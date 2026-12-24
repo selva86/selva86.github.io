@@ -20,7 +20,7 @@ mathjax: false
 === step === cover
 ## Maximum Likelihood Estimation
 
-<img src="www/lesson-scenes/Maximum-Likelihood-from-the-Curve-Up.svg" alt="Bicycle helmet, quick-release chin-strap buckle, calibration pull-weight, and inspection clipboard" class="lesson-scene-img">
+<img src="www/lesson-scenes/Maximum-Likelihood-from-the-Curve-Up.webp" alt="An emerald cycling helmet with its ochre quick-release chin-strap buckle popping half-open under a hanging kraft calibration pull-weight" class="lesson-scene-img">
 
 In a cycling-gear quality lab, you clip 20 new helmet chin-strap buckles onto a pull rig before approving a shipment.
 

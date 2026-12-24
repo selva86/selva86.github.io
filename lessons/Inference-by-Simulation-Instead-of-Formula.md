@@ -21,7 +21,7 @@ target_minutes: "12"
 === step === cover
 ## Simulation-Based Inference
 
-<img src="www/lesson-scenes/Inference-by-Simulation-Instead-of-Formula.svg" alt="A flat vector illustration of a carry-on security bin on conveyor rollers, an analog stopwatch, and a fanned deck of lane tag cards" class="lesson-scene-img">
+<img src="www/lesson-scenes/Inference-by-Simulation-Instead-of-Formula.webp" alt="Airport security conveyor rollers carrying two neat emerald carry-on trays ahead of one oversized ochre suitcase jammed between the rails" class="lesson-scene-img">
 
 Before remodeling an airport security checkpoint into a split-bin layout, you time 12 travelers in the standard lane and 12 in the new lane.
 

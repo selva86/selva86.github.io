@@ -20,7 +20,7 @@ target_minutes: "13"
 === step === cover
 ## Binomial and Poisson Distributions
 
-<img src="www/lesson-scenes/Counting-Outcomes-Binomial-and-Poisson.svg" alt="Bike-share docking station rack with three green indicator lights and one amber fault light beside a clipboard, clock dial, and wrench" class="lesson-scene-img">
+<img src="www/lesson-scenes/Counting-Outcomes-Binomial-and-Poisson.webp" alt="A fixed-slot bike-share rack with three emerald lamps and five ochre fault lamps beside an open ringing brass hotline bell" class="lesson-scene-img">
 
 Two Monday morning surprises sit on your bike-share dispatch clipboard: **5 faulty latches** on a 12-dock rack (usually 2.4) and **6 hotline tickets** in one hour (usually 2.5).
 

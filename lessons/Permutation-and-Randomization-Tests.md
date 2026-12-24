@@ -21,7 +21,7 @@ target_minutes: "14"
 === step === cover
 ## Permutation and Randomization Tests
 
-<img src="www/lesson-scenes/Permutation-and-Randomization-Tests.svg" alt="Potted heirloom tomato plant beside two fertilizer label tags connected by curved swap arrows" class="lesson-scene-img">
+<img src="www/lesson-scenes/Permutation-and-Randomization-Tests.webp" alt="A six-pot wooden greenhouse tray of taller emerald-tagged and shorter ochre-tagged tomato plants with two curved swap arrows arching above" class="lesson-scene-img">
 
 Before ordering pricier Kelp Blend fertilizer for your greenhouse, you run a 6-plot tomato pilot: three plots get Kelp Blend and three get Compost Tea.
 

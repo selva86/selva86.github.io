@@ -19,7 +19,7 @@ catalog_blurb: "Audit automatic ARIMA picks with AICc, standard errors, and Ljun
 
 === step === cover
 ## Automatic and manual ARIMA selection
-<img src="www/lesson-scenes/Automatic-and-Manual-ARIMA-Selection.svg" alt="Flat textbook illustration of a sparkling water bottle, a kraft shipping crate, a model selection grid card, and a magnifying glass" class="lesson-scene-img">
+<img src="www/lesson-scenes/Automatic-and-Manual-ARIMA-Selection.webp" alt="A kraft wooden crate of sparkling-water bottles where every fourth column rises taller in ochre while a slate stop-latch halts early on the rim" class="lesson-scene-img">
 
 Ordering weekly stock across 160 weeks of sparkling-water shipments, you run an automatic stepwise ARIMA search expecting a clean, reliable model.
 

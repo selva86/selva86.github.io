@@ -21,7 +21,7 @@ target_minutes: "14"
 === step === cover
 ## Multicollinearity and Variance Inflation Factors (VIF)
 
-<img src="www/lesson-scenes/Diagnosing-Collinearity-Without-Panicking.svg" alt="Flat textbook illustration of a house cutaway with attic insulation, a rolled measuring tape, and a folded heating bill" class="lesson-scene-img">
+<img src="www/lesson-scenes/Diagnosing-Collinearity-Without-Panicking.webp" alt="A kraft house cutaway with emerald attic insulation where two nearly identical emerald and ochre tape measures span the exact same floor width" class="lesson-scene-img">
 
 Auditing winter heating bills across 45 homes, you fit a clear regression using total floor area and attic insulation, with tight standard errors.
 

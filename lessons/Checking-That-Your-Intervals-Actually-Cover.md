@@ -21,7 +21,7 @@ target_minutes: "12"
 === step === cover
 ## Interval Coverage and Calibration
 
-<img src="www/lesson-scenes/Checking-That-Your-Intervals-Actually-Cover.svg" alt="Flat illustration of a tow truck, dispatch stopwatch, and clipboard showing five interval bars against a vertical target line with one bar missing low" class="lesson-scene-img">
+<img src="www/lesson-scenes/Checking-That-Your-Intervals-Actually-Cover.webp" alt="An emerald tow hook suspending a tilted kraft caliper bracket that slips off-center to miss a vertical slate target peg on the low side" class="lesson-scene-img">
 
 At Harbor Road Assist, you pull 5 random tow tickets each week and compute a 95% confidence interval to check whether average waits exceed your **40-minute** contract limit.
 

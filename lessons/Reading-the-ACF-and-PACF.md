@@ -20,7 +20,7 @@ target_minutes: "15"
 === step === cover
 ## Reading the ACF and PACF to tell AR from MA
 
-<img src="www/lesson-scenes/Reading-the-ACF-and-PACF.svg" alt="Server rack cabinet, dial temperature gauge, and two correlation bar cards side by side" class="lesson-scene-img">
+<img src="www/lesson-scenes/Reading-the-ACF-and-PACF.webp" alt="Two side-by-side server racks contrasting four decaying emerald inertia bars on the left against a single tall ochre spike followed by flat dots on the right" class="lesson-scene-img">
 
 Tuning heat alarms on a row of server racks, you pull 200 hourly temperature readings hovering flat around the `0 C` target.
 

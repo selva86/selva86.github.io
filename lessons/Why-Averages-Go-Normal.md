@@ -21,7 +21,7 @@ catalog_blurb: "Verify why averages turn bell-shaped, shrink predictably, and br
 === step === cover
 ## The Central Limit Theorem
 
-<img src="www/lesson-scenes/Why-Averages-Go-Normal.svg" alt="Flat vector illustration of a harbor tugboat, a round dispatch stopwatch, and a timber dock bollard with coiled rope" class="lesson-scene-img">
+<img src="www/lesson-scenes/Why-Averages-Go-Normal.webp" alt="An emerald harbor tugboat moored to a kraft bollard with a lopsided right-skewed ochre wake behind the stern framed below a symmetrical emerald bell curve" class="lesson-scene-img">
 
 At a commercial harbor dispatch desk, individual tugboat wait times are badly skewed: most ships clear inside an hour, while fog or tides stretch rare waits to 7 hours.
 

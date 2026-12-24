@@ -20,7 +20,7 @@ catalog_blurb: "Separate statistical significance from real-world magnitude usin
 === step === cover
 ## Effect Sizes Beyond P-Values
 
-<img src="www/lesson-scenes/Reporting-Effect-Size-Not-Just-Significance.svg" alt="Flat editorial illustration of a coffee mug, a bedside alarm clock, and two sleep-duration bars resting on a horizontal ruler" class="lesson-scene-img">
+<img src="www/lesson-scenes/Reporting-Effect-Size-Not-Just-Significance.webp" alt="A kraft twin-bell bedside alarm clock contrasting a tiny narrow ochre sliver against a broad emerald sleep-gain wedge sweeping past a target tick" class="lesson-scene-img">
 
 Your sleep clinic will update its caffeine-cutoff advice only if an earlier cutoff adds at least **20 minutes** of nightly sleep.
 

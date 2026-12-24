@@ -20,7 +20,7 @@ mathjax: false
 === step === cover
 ## Bayesian Hierarchical Models and Partial Pooling
 
-<img src="www/lesson-scenes/Partial-Pooling-and-the-Shrinkage-It-Buys.svg" alt="Flat textbook illustration of a bicycle wheel, stopwatch, repair clipboard with dots pulled toward a dashed center line, and an open-ended wrench" class="lesson-scene-img">
+<img src="www/lesson-scenes/Partial-Pooling-and-the-Shrinkage-It-Buys.webp" alt="A tiny portable ochre bike stand holding a single wheel beside a sturdy emerald flagship workshop rack packed with five bicycle wheels" class="lesson-scene-img">
 
 Your city bike-repair co-op tracks tune-up times across 8 neighborhood shops, averaging 60 minutes overall across 189 bikes.
 

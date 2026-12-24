@@ -20,7 +20,7 @@ target_minutes: "13"
 === step === cover
 ## Testing Proportional Hazards Assumptions
 
-<img src="www/lesson-scenes/Checking-Proportional-Hazards-and-What-to-Do-Instead.svg" alt="Commercial solar panel, microinverter with cooling fins, thermal paste syringe, and crossing trend dial" class="lesson-scene-img">
+<img src="www/lesson-scenes/Checking-Proportional-Hazards-and-What-to-Do-Instead.webp" alt="A tilted rooftop solar panel above two microinverters: an intact emerald unit on the left beside a cracked right unit flaking dried ochre thermal paste" class="lesson-scene-img">
 
 Over 36 months across 180 rooftop solar microinverters, a standard Cox model comparing cheaper silicone thermal paste against the standard formula returns a calm hazard ratio of **1.00** (p = 0.99).
 
