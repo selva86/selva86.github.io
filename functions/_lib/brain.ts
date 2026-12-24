@@ -154,6 +154,30 @@ const DAILY_HOUR_UTC = 13;
  */
 const CONVERSION_COOLDOWN_DAYS = 5;
 
+/* A deliverable-looking address: exactly one @, something either side, a dot
+ * in the domain, a 2+ letter TLD, no whitespace, no comma, no angle brackets.
+ * This is deliberately a SHAPE check and not RFC 5322: the job is to stop a
+ * row that can only ever bounce from being handed to ZeptoMail on every run,
+ * not to adjudicate exotic-but-legal addresses. Anything it is unsure about
+ * it lets through, because a false refusal silently stops a real reader's
+ * email and nobody would see it.
+ *
+ * Added 2026-12-24 after a dry-run review. Worth knowing what it did and did
+ * not find: production holds ZERO malformed rows today (1,590 users, 0 with a
+ * double @, 0 failing the shape test), so this is a guard against a bad row
+ * arriving, not a repair of one that is there. */
+export function mailable(email: string | null | undefined): boolean {
+  const e = (email || "").trim();
+  if (!e || e.length > 254) return false;
+  if (/[\s,<>"';()\[\]\\]/.test(e)) return false;
+  const at = e.indexOf("@");
+  if (at < 1 || at !== e.lastIndexOf("@")) return false;   // zero, or two or more
+  const domain = e.slice(at + 1);
+  if (domain.length < 4 || !domain.includes(".")) return false;
+  if (domain.startsWith(".") || domain.endsWith(".") || domain.includes("..")) return false;
+  return /\.[a-z]{2,}$/i.test(domain);
+}
+
 // Every email that SELLS. Used for rule 2, Pro suppression: none of these
 // should reach someone who has just paid. Safe to draw widely, because the
 // worst case is one fewer sales email to a new customer.
@@ -654,8 +678,30 @@ export async function runBrain(
     for (const u of rows.results ?? []) {
       // The quiet-probe pause: the walk simply waits, then resumes in place.
       if (u.nurture_paused_until && u.nurture_paused_until > now) continue;
+      const ledgerKeys = [...(ledger.get(u.id)?.keys() ?? [])];
+      /* The other half of the routing contract stated below the flagship
+       * block: "the two never touch the same reader". The flagship block
+       * enforced its half (it declines anyone mid-way through the legacy
+       * walk) and this block enforced none of its own, so a BRAND NEW reader
+       * was queued by both. Both push at priority 8, Array#sort is stable, and
+       * this block runs 450 lines earlier, so the tie was broken by source
+       * position and seq:1 won every time.
+       *
+       * That was not a one-day delay. Winning the tie wrote a seq: row, which
+       * made hasLegacy true on the next run, which made the flagship block
+       * skip that reader for good. One tie and they were on the legacy walk
+       * permanently, which is why a dry run with the flag on showed zero
+       * dseq:* sends rather than a few.
+       *
+       * With the flag off this changes nothing: every reader is a legacy
+       * reader and the condition is vacuous. */
+      if (flags.dailyFunnel) {
+        const hasLegacy = ledgerKeys.some((k) => k.startsWith("seq:"));
+        const hasFlagship = ledgerKeys.some((k) => k.startsWith("dseq:"));
+        if (!hasLegacy || hasFlagship) continue;
+      }
       const have = new Set<number>();
-      for (const k of ledger.get(u.id)?.keys() ?? []) {
+      for (const k of ledgerKeys) {
         if (k.startsWith("seq:")) have.add(parseInt(k.slice(4), 10));
       }
       // Next email = the first ENABLED plan entry this user has not received.
@@ -1166,6 +1212,27 @@ export async function runBrain(
     // number meant in time, and far less in wasted sends.
     const QUIET_STEP = flags.dailyFunnel ? 5 : 15;
     const PARK_SECONDS = 3650 * 86400;
+    /* The rung drops from 15 to 5 the moment flag:daily-funnel goes on, and
+     * every reader already sitting between those two numbers becomes eligible
+     * in the SAME run. Measured on the 2026-12-24 dry run: about 66 of them,
+     * holding 6 to 43 unopened emails each.
+     *
+     * That is a backlog release, not a steady state, and it is the worst
+     * possible shape to hand a mailbox provider: 66 messages in one hour to
+     * the least engaged addresses on the list, which are also the ones most
+     * likely to be dead, to bounce, or to hit "spam". The steady state after
+     * the backlog drains is a handful a day.
+     *
+     * So the ladder is rationed, worst silence first. The backlog drains in
+     * about five days instead of one hour, the order is deterministic, and it
+     * is self-draining: sending quiet-probe:1 moves that reader onto a rung
+     * that needs twice the silence, so they leave the queue rather than
+     * sitting at the front of it.
+     *
+     * Parking is NOT capped. It sends nothing, so it costs no reputation, and
+     * capping it would keep people on a list they have stopped reading. */
+    const QUIET_MAX_PER_RUN = 15;
+    const quietCands: Array<{ c: Candidate; unopened: number }> = [];
     const engagedKeys = new Set<string>();
     const ev = (await env.DB.prepare(
       `SELECT DISTINCT user_id, email_key FROM email_events
@@ -1243,13 +1310,13 @@ export async function runBrain(
       }
 
       if (asked2 && unopened >= 3 * QUIET_STEP) {
-        candidates.push({
+        quietCands.push({ unopened, c: {
           u, key: "quiet-last-call", template: "quiet-last-call", category: "nurture", priority: 7,
           data: { first_name: u.display_name, keep_url: `${base}&d=0` },
           why: `${unopened} lesson emails unopened, final notice`,
-        });
+        } });
       } else if (asked1 && !asked2 && unopened >= 2 * QUIET_STEP) {
-        candidates.push({
+        quietCands.push({ unopened, c: {
           u, key: "quiet-probe:2", template: "quiet-probe", category: "nurture", priority: 7,
           data: {
             first_name: u.display_name,
@@ -1257,9 +1324,9 @@ export async function runBrain(
             keep_url: `${base}&d=0`,
           },
           why: `${unopened} lesson emails unopened, asking a second time`,
-        });
+        } });
       } else if (!asked1) {
-        candidates.push({
+        quietCands.push({ unopened, c: {
           u, key: "quiet-probe:1", template: "quiet-probe", category: "nurture", priority: 7,
           data: {
             first_name: u.display_name,
@@ -1267,8 +1334,20 @@ export async function runBrain(
             keep_url: `${base}&d=0`,
           },
           why: `${unopened} lesson emails unopened`,
-        });
+        } });
       }
+    }
+
+    /* Longest silence first, then oldest account, so the order is total and a
+     * run is reproducible rather than dependent on how D1 returned the rows. */
+    quietCands.sort((a, b) => (b.unopened - a.unopened) || (a.c.u.created_at - b.c.u.created_at));
+    for (const q of quietCands.slice(0, QUIET_MAX_PER_RUN)) candidates.push(q.c);
+    for (const q of quietCands.slice(QUIET_MAX_PER_RUN)) {
+      decisions.push({
+        user_id: q.c.u.id, email: q.c.u.email, key: q.c.key, template: q.c.template,
+        category: q.c.category, action: "skipped",
+        reason: `quiet ladder rationed: ${quietCands.length} due, ${QUIET_MAX_PER_RUN} a run, ${q.unopened} unopened so this one waits`,
+      });
     }
   }
 
@@ -1390,6 +1469,13 @@ export async function runBrain(
     const u = list[0].u;
     if (u.email_status === "bounced" || u.email_status === "complained") {
       decisions.push({ user_id: userId, email: u.email, key: "-", template: "-", category: "account", action: "skipped", reason: `suppressed: ${u.email_status}` });
+      continue;
+    }
+    /* Checked here rather than in each block so every email the engine can
+     * send inherits it, and so a dry run names the row instead of the owner
+     * finding it in a bounce report. */
+    if (!mailable(u.email)) {
+      decisions.push({ user_id: userId, email: u.email, key: "-", template: "-", category: "account", action: "skipped", reason: "unmailable address: fails the shape check, every send would bounce" });
       continue;
     }
     // Ledger dedupe (covers re-runs inside a day too).
