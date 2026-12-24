@@ -177,6 +177,15 @@ async function renderMe(env: { DB: D1Database; KV: KVNamespace; EDGE_ID_SECRET?:
     pro_source: ent.source,
     team: ent.team,
     plan,
+    /* A display hint, and only ever that: it decides whether the dashboard
+       draws a link to the admin pages, nothing else. Every /api/admin/*
+       endpoint and every /admin/*.html page does its own ADMIN_EMAIL check
+       server side, so forging this in a browser gets you a link to a 403.
+       Sent as a boolean rather than having the page compare u.email to a
+       constant, because that constant is the owner's personal address and
+       it would then ship to every reader's browser on every dashboard load. */
+    admin: (u.email || "").toLowerCase() ===
+      (((env as { ADMIN_EMAIL?: string }).ADMIN_EMAIL) || "selva86@gmail.com").toLowerCase(),
     ...(pass ? { pass } : {}),
   }, { headers });
 }
