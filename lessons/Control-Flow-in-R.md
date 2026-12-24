@@ -22,11 +22,11 @@ target_minutes: "12"
 ## Control Flow in R
 <img src="www/lesson-scenes/Control-Flow-in-R.webp" alt="A brass Y-shaped garden hose splitter valve open over a dry terracotta pot with one emerald water droplet falling, and closed above a lush emerald tomato seedling" class="lesson-scene-img">
 
-You manage morning watering alerts for five raised beds at a small-town greenhouse. Soil sensors measure how damp each bed is.
+Every morning at a small-town greenhouse, soil sensors report the moisture level of five raised beds. Whenever a bed drops below 30% moisture, your script needs to flag it to water; otherwise, it should skip it.
 
-You wrote one rule to flag dry soil from five sensor readings, expecting five quick labels back. Instead, R stopped immediately and complained that your condition had length greater than one.
+You write one `if` check and hand it all five readings at once, expecting five quick `"water"` or `"skip"` labels back. Instead, R stops cold and complains that the condition has length greater than 1.
 
-How do you teach R to choose between paths and repeat checks safely across every bed?
+How do you make R choose between code paths and repeat checks safely across every bed?
 
 === step === concept
 ## One Choice with if and else

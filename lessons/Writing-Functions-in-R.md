@@ -23,11 +23,11 @@ target_minutes: "12"
 
 <img src="www/lesson-scenes/Writing-Functions-in-R.webp" alt="A half-painted emerald wall panel with a roller stopped mid-stroke beside an empty tipped-over paint tin" class="lesson-scene-img">
 
-You help run the counter at a small hardware store, estimating paint cans for three rooms with a copied snippet in R. Everything goes fast until the supplier updates how far one gallon stretches.
+At a small hardware store counter, you quote paint cans for three rooms (two coats each) by copying the same R formula three times. Everything works until the supplier reformulates the paint and coverage drops from 400 to 350 square feet per gallon.
 
-You change the number in the first two blocks and miss the third. The painter runs dry halfway down the living room wall with the last tin empty.
+You update 400 to 350 in the first two room blocks and overlook the third. R quotes 3 tins for the living room instead of the 4 it actually needs, and the painter runs dry halfway down the wall.
 
-How do you write a calculation once in R so every room uses the same rule?
+How do you package a calculation into one reusable R function so every room always follows the same rule?
 
 === step === concept
 ## The copy-paste trap

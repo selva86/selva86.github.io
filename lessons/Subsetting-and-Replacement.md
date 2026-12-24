@@ -22,11 +22,11 @@ target_minutes: "12"
 ## Subsetting and Replacement
 <img src="www/lesson-scenes/Subsetting-and-Replacement.webp" alt="A vintage emerald mechanical stopwatch with an amber warning wedge resting on a folded kraft race bib with corner safety pins" class="lesson-scene-img">
 
-You volunteer to score a Saturday 5K trail run. When the race ends, you open the club's timing sheet to pull clean finish times and check the average.
+You volunteer to score a Saturday 5K trail run for five runners whose normal finish times sit between 24.5 and 31.2 minutes. When you open the timing sheet to compute the average, two entries break the math.
 
-One runner's chip never fired, and another volunteer forgot to stop the timer until after lunch. Worse, filtering out slow times pulls phantom missing rows right into your results.
+One runner's chip never fired (leaving a missing value), and another stopwatch stayed running until after lunch at 185.0 minutes, dragging the average to 67.2 minutes. Worse, filtering out slow times keeps pulling the missing slot right back into your results.
 
-How do you pull out the exact values you need and repair bad entries without corrupting the rest?
+How do you select the exact values you need in R and fix bad entries in place without corrupting the rest?
 
 === step === concept
 ## Meet the Saturday 5K Timing Sheet

@@ -23,11 +23,11 @@ target_minutes: "12"
 
 <img src="www/lesson-scenes/Arguments-Defaults-and-the-Pipe.webp" alt="A brass balance scale on an emerald green toolbox tilted sharply downward under two wooden blocks tagged in amber while five wooden blocks sit high in the raised right pan." class="lesson-scene-img">
 
-At a neighborhood tool-lending library, volunteers run one R function every Sunday to price overdue returns. Most loans share the same daily rate and cleaning fee, yet callers keep retyping both numbers.
+At a neighborhood tool-lending library, volunteers price overdue returns with one R function that takes overdue days, a $2 daily rate, and a $10 cleaning fee. Almost every loan uses those same $2 and $10 fees, yet volunteers have to retype all three numbers on every call.
 
-Sunday night, someone swapped two numbers by mistake and charged a two-day delay more than a five-day delay. Meanwhile, a deeply nested summary line read backwards and hid where a blank return slip broke the average.
+Sunday night, someone accidentally swapped the $2 rate and $10 cleaning fee and charged $22 for a 2-day delay, more than the $20 bill for a 5-day delay. Worse, the deeply nested summary line read backwards and hid where a blank return slip broke the average.
 
-How do you make R functions flexible, hard to mis-call, and easy to read step by step?
+How do you give R functions sensible defaults, prevent silent argument swaps, and chain multi-step code cleanly from left to right?
 
 === step === concept
 ## One Rigid Function, Silent Swaps
