@@ -20,7 +20,7 @@ target_minutes: "12"
 
 === step === cover
 ## Control Flow in R
-<img src="www/lesson-scenes/Control-Flow-in-R.svg" alt="Flat illustration of a kraft raised planter with emerald tomato seedlings, a branching irrigation valve pipe, a soil-moisture dial gauge, and an alert clipboard" class="lesson-scene-img">
+<img src="www/lesson-scenes/Control-Flow-in-R.webp" alt="A brass Y-shaped garden hose splitter valve open over a dry terracotta pot with one emerald water droplet falling, and closed above a lush emerald tomato seedling" class="lesson-scene-img">
 
 You manage morning watering alerts for five raised beds at a small-town greenhouse. Soil sensors measure how damp each bed is.
 

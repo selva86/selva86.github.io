@@ -20,7 +20,7 @@ target_minutes: "12"
 
 === step === cover
 ## Subsetting and Replacement
-<img src="www/lesson-scenes/Subsetting-and-Replacement.svg" alt="A kraft clipboard with highlighted rows, a round stopwatch, and an ochre pencil" class="lesson-scene-img">
+<img src="www/lesson-scenes/Subsetting-and-Replacement.webp" alt="A vintage emerald mechanical stopwatch with an amber warning wedge resting on a folded kraft race bib with corner safety pins" class="lesson-scene-img">
 
 You volunteer to score a Saturday 5K trail run. When the race ends, you open the club's timing sheet to pull clean finish times and check the average.
 
