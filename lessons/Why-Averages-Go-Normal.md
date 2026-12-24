@@ -23,13 +23,11 @@ catalog_blurb: "Verify why averages turn bell-shaped, shrink predictably, and br
 
 <img src="www/lesson-scenes/Why-Averages-Go-Normal.svg" alt="Flat vector illustration of a harbor tugboat, a round dispatch stopwatch, and a timber dock bollard with coiled rope" class="lesson-scene-img">
 
-You work at the dispatch desk of a commercial harbor, planning tugboat crews for arriving cargo ships. Your shift schedule depends on knowing how long a ship typically waits after dropping anchor. If you misjudge how noisy a shift average is, you either leave crews sitting idle or miss berth windows that cost thousands of dollars an hour.
+At a commercial harbor dispatch desk, individual tugboat wait times are badly skewed: most ships clear inside an hour, while fog or tides stretch rare waits to 7 hours.
 
-Individual wait times are badly lopsided. Most ships get a tugboat well inside an hour, yet fog, tide shifts, or congestion occasionally stretch a single ship's wait to 3, 4, or even 7 hours. A histogram of raw waits drops steeply from zero with a long tail stretching right, looking nothing like a bell curve.
+You would expect shift averages to stay lopsided too. Yet averaging batches of 4, 16, and 64 ships erases the skewed tail and snaps the averages into a tight, symmetric bell curve.
 
-Normally, you would expect the average of a skewed batch of waits to stay skewed too. Yet when you average batches of 4, 16, and 64 ships, those batch averages lose their lopsided tail and snap into a symmetric bell curve centered on the true mean, tightening at a surprisingly strict rate.
-
-Why do averages go bell-shaped, how fast does their spread shrink as sample size grows, and when does data with far wilder extreme spikes break this rule completely?
+Why do averages go bell-shaped, how fast does their spread shrink, and what kind of extreme data breaks the rule?
 
 === step === concept
 ## One skewed shift looks nothing like a bell

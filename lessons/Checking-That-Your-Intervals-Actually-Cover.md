@@ -23,13 +23,11 @@ target_minutes: "12"
 
 <img src="www/lesson-scenes/Checking-That-Your-Intervals-Actually-Cover.svg" alt="Flat illustration of a tow truck, dispatch stopwatch, and clipboard showing five interval bars against a vertical target line with one bar missing low" class="lesson-scene-img">
 
-You manage shift staffing at Harbor Road Assist, a regional roadside-assistance tow dispatch desk. Under your service contract, if the true long-run average arrival wait time exceeds **40 minutes**, you must add an extra overnight tow truck to the schedule.
+At Harbor Road Assist, you pull 5 random tow tickets each week and compute a 95% confidence interval to check whether average waits exceed your **40-minute** contract limit.
 
-To keep audits fast, your desk pulls **5 random dispatch tickets** each week and computes a 95% confidence interval for the mean wait time with `t.test()$conf.int`. Many local jump-starts take under 30 minutes, while a few highway breakdowns stretch past 90 minutes.
+You expect a 95% interval to miss the true mean only 5% of the time. Yet when the true skewed average is **42 minutes**, those 5-ticket intervals miss **11% to 12% of the time**, almost always on the low side.
 
-With a "95%" label printed on the formula, you expect your weekly interval to miss the true mean only about 5% of the time, or roughly 1 week in 20. Yet when the true average wait is actually **42 minutes**, those 5-ticket intervals miss 42 roughly **11% to 12% of the time**, and almost always on the **low** side, sometimes looking safely under 40 minutes.
-
-How do you test whether a "95% confidence interval" actually covers the true average 95% of the time, and why does a small skewed sample fall short?
+How do you check whether a 95% interval truly covers 95% of the time, and why do small skewed samples fall short?
 
 === step === concept
 ## Four Weekly Audits Against a True Mean of 42

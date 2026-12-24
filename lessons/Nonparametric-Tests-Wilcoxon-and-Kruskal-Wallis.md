@@ -22,11 +22,11 @@ target_minutes: "12"
 
 <img src="www/lesson-scenes/Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis.svg" alt="Flat editorial illustration of a striped traffic cone, ascending rank blocks, and a public-works clipboard" class="lesson-scene-img">
 
-You are a city public-works operations analyst reviewing pothole-repair wait times across three districts: North, East, and South. You also tracked before-and-after waits on 12 arterial corridors after launching a rapid-dispatch crew, and your director wants to know which crews actually need more budget and whether the rapid-dispatch crew sped up repairs.
+Reviewing pothole-repair wait times across three city districts, most jobs finish in 10 to 30 hours, while a few severe sinkholes take up to 180 hours.
 
-Most potholes get patched in 10 to 30 hours, but a few severe sinkhole closures take 120 to 180 hours. When you run a standard t-test comparing North to East, North looks slower (mean 31.5 hours versus 26.8 hours, p = 0.78), even though 9 of North's 10 repairs finished faster than every single East repair.
+A standard t-test calls North slower than East (mean 31.5 vs. 26.8 hours, p = 0.78), even though 9 of North's 10 repairs beat every single East repair.
 
-One 180-hour sinkhole dragged the mean past East's mean. How do you compare skewed, outlier-heavy groups reliably in base R without letting one extreme closure hijack the verdict?
+How do you compare skewed, outlier-heavy groups in base R without letting one extreme closure hijack the verdict?
 
 === step === concept
 ## First Look at the Three Districts

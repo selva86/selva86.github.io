@@ -22,11 +22,11 @@ target_minutes: "13"
 
 <img src="www/lesson-scenes/Your-First-Bayesian-Regression.svg" alt="Flat illustration of a green express bus on a painted ochre lane beside a stopwatch and a clipboard chart" class="lesson-scene-img">
 
-You are a transit analyst advising a city council on a major capital vote: whether to fund 20 more miles of painted express bus lanes. The council set one clear break-even bar. Each extra mile of express lane needs to cut morning commute times by more than 1.0 minute, or the budget would be better spent elsewhere.
+A city council will fund 20 more miles of express bus lanes only if each mile cuts morning commutes by more than **1.0 minute**.
 
-Over the past season, your team tracked 12 newly upgraded corridors ranging from 2.0 to 11.8 miles long and recorded each corridor's average morning minutes saved. When you fit an ordinary linear regression with `lm()`, the estimated slope looks encouraging at 1.17 minutes saved per mile. Yet the 95% confidence interval runs from 0.88 to 1.46 minutes per mile, dipping below the 1.0 break-even mark.
+Across 12 upgraded corridors, `lm()` estimates 1.17 minutes saved per mile (95% CI: 0.88 to 1.46). The chair asks: "What is the probability the true saving beats 1.0 minute?" Ordinary `lm()` cannot answer directly.
 
-At the briefing, the council chair asks the exact question every decision-maker asks: "So what is the probability the true saving is above 1.0 minute per mile?" An ordinary `lm()` confidence interval cannot answer that question directly. What stays almost the same when you refit this regression as Bayesian, what new probability answers appear, and how do you compute them in pure base R?
+How do you refit that regression as Bayesian in pure base R to answer probability questions directly?
 
 === step === widget
 ## Meet the Twelve Bus Corridors

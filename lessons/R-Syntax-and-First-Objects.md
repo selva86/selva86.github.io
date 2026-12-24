@@ -22,11 +22,11 @@ target_minutes: "10"
 ## Your First R Session
 <img src="www/lesson-scenes/R-Syntax-and-First-Objects.svg" alt="Flat illustration of an emerald cycling jersey, a screen-printing squeegee, a wooden clipboard with quote lines, a pencil, and an ink jar" class="lesson-scene-img">
 
-You run a small independent screen-printing shop, and a local cycling club needs a firm quote on 24 custom jerseys before Friday registration opens. Quote too low and ink plus setup time wipe out your margin; quote too high and the club prints somewhere else.
+A local cycling club asks your screen-printing shop for a quote on 24 custom jerseys. You tap the jerseys, setup fee, discount, and tax into your phone calculator.
 
-Normally you tap prices into a phone calculator, one fee at a time: blank jerseys, printing, a one-time screen setup fee, a 10% repeat-club discount, and 8% sales tax. Then the club bumps the order from 24 jerseys to 30 and asks for the cost per rider, forcing you to retype every number from scratch.
+Ten minutes later they text back: "Make it 30 jerseys, and what is the cost per rider?" On a calculator, you start over from zero.
 
-A calculator hides your steps and breaks silently on a single mistyped digit. With a few short lines of R, you can name each number, recalculate the quote in a blink, and let R point directly at any typo instead of guessing. How do you run calculations in R, store reusable values, use built-in tools like rounding, fix common first-day errors, and look up help when you are unsure?
+How do you write a few named lines of R so changing one number updates the whole quote?
 
 === step === concept
 ## R as a Fast Calculator

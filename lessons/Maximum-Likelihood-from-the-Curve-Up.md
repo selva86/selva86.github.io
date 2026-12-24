@@ -22,11 +22,11 @@ mathjax: false
 
 <img src="www/lesson-scenes/Maximum-Likelihood-from-the-Curve-Up.svg" alt="Bicycle helmet, quick-release chin-strap buckle, calibration pull-weight, and inspection clipboard" class="lesson-scene-img">
 
-You work in the quality lab of a small cycling-gear maker, and a new shipment of quick-release helmet chin-strap buckles is waiting for sign-off. A faulty buckle puts riders in danger, while scrapping a sound batch stalls production for weeks and wastes thousands of dollars.
+In a cycling-gear quality lab, you clip 20 new helmet chin-strap buckles onto a pull rig before approving a shipment.
 
-You clip 20 buckles from the batch onto a pull rig, tug each strap to test tension, and record whether the latch holds (**pass**) or pops open (**slip**). Each buckle is an independent pass-or-slip trial with some unknown true slip rate `p`.
+The supplier's spec promises a 10% slip rate (`p = 0.10`), so you expect about 2 slips out of 20. Instead, **6 out of 20 buckles slip open**.
 
-The supplier's spec sheet promises a 10% slip rate (`p = 0.10`), so you expect about 2 slips out of 20. Instead, **6 out of 20 buckles slip open**. Which slip rate `p` best explains those 6 slips, and how do you find it reliably in R?
+Which slip rate `p` makes those 6 slips most plausible, and how do you find it reliably in R?
 
 === step === concept
 ## Start With Four Buckles

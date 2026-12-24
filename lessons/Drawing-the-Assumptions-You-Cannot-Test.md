@@ -23,11 +23,11 @@ target_minutes: "12"
 
 <img src="www/lesson-scenes/Drawing-the-Assumptions-You-Cannot-Test.svg" alt="Flat vector illustration of a veterinary clinic clipboard showing a three-node causal diagram beside a stethoscope and medicine vial" class="lesson-scene-img">
 
-You run analytics for a regional network of 14 veterinary clinics deciding whether to fund free annual preventive wellness visits for dogs. The executive team expects one clear number: how much does an annual wellness visit change a dog's emergency vet bills over the next 12 months?
+A network of 14 veterinary clinics wants to know whether funding free annual wellness visits lowers a dog's emergency vet bills.
 
-You pull a year of records comparing dogs that booked an annual wellness visit against dogs that skipped it. Preventive checkups should prevent emergencies and lower bills, yet the raw average points the opposite way: visited dogs averaged **$1,103** in emergency bills, while skipped dogs averaged **$1,029** (about **+$74** higher for visited dogs).
+Preventive care should prevent emergencies, yet visited dogs averaged **$1,103** in emergency bills versus **$1,029** for skipped dogs (**+$74** higher).
 
-Before concluding that wellness visits cause extra emergencies, you need a map of the story behind the spreadsheet. How do you draw your causal assumptions, decide which columns belong in `lm()`, and spot the columns that silently make your estimate worse?
+How do you map your causal assumptions into a diagram, pick the right control variables for `lm()`, and avoid controls that make bias worse?
 
 === step === concept
 ## Start With a Tiny 100-Dog Clinic Table

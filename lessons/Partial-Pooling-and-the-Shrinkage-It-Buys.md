@@ -22,11 +22,11 @@ mathjax: false
 
 <img src="www/lesson-scenes/Partial-Pooling-and-the-Shrinkage-It-Buys.svg" alt="Flat textbook illustration of a bicycle wheel, stopwatch, repair clipboard with dots pulled toward a dashed center line, and an open-ended wrench" class="lesson-scene-img">
 
-You manage a city bike-repair co-op with 8 neighborhood shops. Before the busy summer rush, you must decide whether to rewrite the standard tune-up checklist across the whole network based on whichever shop looks fastest.
+Your city bike-repair co-op tracks tune-up times across 8 neighborhood shops, averaging 60 minutes overall across 189 bikes.
 
-During a spring week, each shop records turnaround times in minutes for standard tune-ups. Alder is a tiny Saturday pop-up that handled just 3 bikes, while Pine is a flagship workshop that tuned 63 bikes. Across all 189 bikes combined, the co-op average is 60 minutes.
+Alder is a tiny pop-up that tuned only 3 bikes and averaged a jaw-dropping 40 minutes, while flagship Pine tuned 63 bikes near the co-op average and Birch averaged 75 minutes across 6 bikes.
 
-You would expect most shops to cluster near 60 minutes, differing by a few minutes from bench layout or tool setup. Instead, Alder posts a jaw-dropping 40-minute average, 20 minutes faster than the co-op, while Birch averages 75 minutes across only 6 bikes. Should you trust Alder's 40-minute streak, or how should you estimate each shop's true speed without chasing luck or erasing real differences?
+Should you trust Alder's 40-minute streak, or how do you estimate each shop's true speed without chasing small-sample luck?
 
 === step === concept
 ## Eight Shops, Very Different Sample Sizes

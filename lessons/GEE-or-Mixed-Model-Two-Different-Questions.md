@@ -22,11 +22,11 @@ course_next: "Correlated-Residuals-Inside-a-Group"
 
 <img src="www/lesson-scenes/GEE-or-Mixed-Model-Two-Different-Questions.svg" alt="Flat vector illustration of a call-center headset, a troubleshooting checklist clipboard, and a small card comparing a steep S-curve with a flatter averaged curve" class="lesson-scene-img">
 
-You lead analytics for a support network of 30 regional call centers. Leadership must decide whether a new troubleshooting checklist justifies a full rollout and training budget. Inside every center, 10 calls used the old script and 10 used the new checklist, giving 600 calls scored as solved on the first try (`1`) or callback needed (`0`).
+Across 30 regional call centers (600 calls), leadership wants to know whether a new troubleshooting checklist boosts first-call resolution enough to fund a rollout.
 
-Two analysts fit valid logistic models to the exact same 600 calls. You would expect both models to report the same odds ratio. Instead, the mixed-effects model reports **5.25**, while the population-averaged model reports **3.03**.
+Two analysts fit valid logistic models to the exact same 600 calls and expect matching numbers. Instead, the mixed-effects model reports an odds ratio of **5.25**, while the population-averaged model reports **3.03**.
 
-Did one analyst introduce a bug, or are both numbers right because they answer two different questions?
+Did someone introduce a bug, or are both numbers right because they answer two different questions?
 
 === step === concept
 ## Four Centers, One Checklist

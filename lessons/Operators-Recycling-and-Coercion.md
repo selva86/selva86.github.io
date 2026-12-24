@@ -22,13 +22,11 @@ target_minutes: "11"
 ## Operators, Recycling, and Coercion
 <img src="www/lesson-scenes/Operators-Recycling-and-Coercion.svg" alt="Two cardboard parcel boxes resting on an emerald platform scale with two curved cycling arrows above" class="lesson-scene-img">
 
-You run morning dispatch at the Northside parcel-locker depot, pricing boxes and assigning express bikes before the 8:00 a.m. van rolls out. One wrong calculation either overcharges a neighborhood customer or sends an oversized parcel onto the wrong courier.
+Morning dispatch at your Northside parcel depot needs weights, fees, and courier checks updated across six boxes at once before the 8:00 a.m. van rolls out.
 
-Six parcels sit on the morning belt, and R lets you update every weight, shipping fee, and eligibility check across all six boxes at once instead of working through them one by one.
+You expect R to stop with an error when two vectors have different lengths. Instead, pairing 6 parcel totals with 2 surcharges repeats the 2 surcharges silently with no warning, and pairing 5 with 2 still returns a lopsided answer.
 
-You would expect R to stop with an error whenever two vectors do not have the same length. Instead, pairing 6 parcel totals with 2 surcharges (say, if only 2 surcharges were entered by mistake) produces no warning at all and quietly repeats the 2 surcharges three times. Pairing 5 parcel totals with 2 surcharges prints a warning, yet R still hands back a finished answer built from a lopsided repeat.
-
-How does R operate across entire vectors, when does it recycle a shorter vector silently or with a warning, and how do yes-or-no checks turn into counts and proportions?
+How does R calculate across whole vectors, when does it recycle shorter inputs, and how do `TRUE`/`FALSE` checks turn into counts?
 
 === step === concept
 ## Arithmetic on Every Parcel at Once

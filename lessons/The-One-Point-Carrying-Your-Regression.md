@@ -22,13 +22,11 @@ target_minutes: "14"
 
 <img src="www/lesson-scenes/The-One-Point-Carrying-Your-Regression.svg" alt="Tilted desk balance holding a small stack of brochures on the left and one heavy rush catalog on the right, beside a print ink roller" class="lesson-scene-img">
 
-You manage job quotes at a commercial print shop. Every brochure quote depends on estimating total press hours from print-run size: quote too low and overtime eats your margin, quote too high and customers take their bids elsewhere.
+To quote brochure jobs at your print shop, you fit a line to 18 past orders and get a reassuring R-squared of 0.919.
 
-You pull the last 18 print orders (print-run size in thousands of copies alongside total press hours) and fit a straight line. The summary prints a reassuring R-squared of 0.919, which makes the quoting formula look rock solid.
+Floor operators know plate setup takes about 2 hours, yet your fitted line claims setup takes just 8.5 minutes because one huge rush catalog sits far past the brochure runs.
 
-Every operator on the press floor knows plate setup takes about 2 hours and each extra thousand brochures adds roughly 15 minutes (0.25 hours). Yet your fitted line claims setup takes just 8.5 minutes (0.14 hours) and each extra thousand takes nearly 24 minutes (0.40 hours).
-
-One huge rush catalog order sits far past the brochure runs. How do you tell which points sit far out on the predictor, which jump vertically off the trend, and which one is actually dragging your quoting line off course?
+How do you spot which points sit far out, which jump off the trend, and which single order is hijacking your line?
 
 === step === concept
 ## Meet the 18 Print Orders

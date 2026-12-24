@@ -22,13 +22,11 @@ target_minutes: "16"
 
 <img src="www/lesson-scenes/Reading-Variance-Components-and-the-ICC.svg" alt="Three flat-vector school buildings dotted with clustered student scores behind an open reading book and pencil" class="lesson-scene-img">
 
-You are the evaluation analyst for a regional school district. Your pilot measured Grade 3 reading fluency, in words read correctly per minute (WCPM), across 16 elementary schools with 20 students per school, giving 320 student scores in all. Leadership has budget for 320 extra student tests next term, bringing the total to 640.
+Your school district measured Grade 3 reading fluency (WCPM) across 16 schools (20 students each, 320 scores) and has budget for 320 extra tests next term.
 
-Your spreadsheet lists 320 student rows with a district average of 89.7 WCPM and an overall variance near 404 (SD about 20.1). A colleague treats those 320 rows as independent observations and calls two 640-test plans tied: Option A tests 40 students in each of the same 16 schools, while Option B recruits 16 new schools with 20 students each.
+A colleague treats all 320 rows as independent and calls two plans equal: doubling students per school or doubling the number of schools. Yet school averages span a huge 40 WCPM (75 to 115) instead of a random 16 WCPM.
 
-If students were placed into schools at random, 16 averages of 20 students would typically span only about 16 WCPM from lowest to highest school. Yet in your actual pilot, school averages stretch from 75 to 115 WCPM, a 40 WCPM span.
-
-With budget for only 320 extra tests, how much independent information do our 320 current scores actually carry, and should the district double the students per school or double the number of schools?
+How much independent information do clustered scores carry, and should you add more students per school or more schools?
 
 === step === concept
 ## Same Spread, Two Very Different Patterns

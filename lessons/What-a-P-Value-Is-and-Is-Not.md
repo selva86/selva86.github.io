@@ -21,11 +21,11 @@ target_minutes: "11"
 ## What P-Values Mean (and Do Not Mean)
 <img src="www/lesson-scenes/What-a-P-Value-Is-and-Is-Not.svg" alt="Flat editorial illustration of a country sourdough loaf on an emerald cloth, two tasting plates holding bread slices, and a brass coin between them" class="lesson-scene-img">
 
-You run a neighborhood bakery deciding whether to switch your country sourdough to a slower 36-hour fermentation recipe. Switching demands extra overnight fridge space and baker hours, so you only want to commit if customers actually prefer the new loaf rather than choosing it by luck.
+Your neighborhood bakery is testing a slower 36-hour sourdough recipe, so you run a blind taste test with 12 regular customers.
 
-You invite 12 independent regular customers one at a time for a blind side-by-side tasting. Each person gets two unlabeled slices on left and right plates, with the left-right order flipped by a fair coin toss so plate position cannot bias the vote, and picks the single slice they like better.
+If both loaves tasted the same, pure guessing would split about 6 to 6. Instead, **10 out of 12** pick the new loaf.
 
-If both loaves really tasted the same, every customer would be guessing like a coin flip, giving roughly 6 picks for the new loaf out of 12. Instead, **10 out of 12 customers** pick the new sourdough. How often would pure guessing alone produce a result at least that lopsided, and what does that number actually tell you about the recipe?
+How often would luck alone produce a split that lopsided, and what does a p-value actually tell you about the recipe?
 
 === step === concept
 ## Start with Pure Guessing on a Smaller Table

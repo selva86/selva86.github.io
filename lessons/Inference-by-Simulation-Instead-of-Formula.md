@@ -23,11 +23,11 @@ target_minutes: "12"
 
 <img src="www/lesson-scenes/Inference-by-Simulation-Instead-of-Formula.svg" alt="A flat vector illustration of a carry-on security bin on conveyor rollers, an analog stopwatch, and a fanned deck of lane tag cards" class="lesson-scene-img">
 
-You manage passenger flow at a regional airport security checkpoint. Operations wants to remodel all four carry-on lanes into a new **split-bin layout**, where three travelers load bins side by side instead of standing single file. Shutting down the checkpoint for a weekend remodel is expensive, so you ran a weekday trial: 12 morning travelers timed in the standard lane and 12 timed in the split lane, in minutes from joining the roller table to picking up their bag.
+Before remodeling an airport security checkpoint into a split-bin layout, you time 12 travelers in the standard lane and 12 in the new lane.
 
-A typical traveler cleared the standard lane in roughly 4.9 minutes and the split-bin lane in about 3.2 minutes. Yet two travelers in the split-bin lane were pulled aside for secondary bag checks that lasted 12.6 and 15.1 minutes, pulling the averages nearly to a tie (5.03 vs. 4.92 minutes), and a classic two-sample `t.test()` returned `p = 0.93`.
+Typical waits drop from 4.9 to 3.2 minutes, yet two long bag checks (12.6 and 15.1 minutes) drag the averages nearly level and a standard `t.test()` returns `p = 0.93`.
 
-Should you scrap the remodel, or did the wrong test hide a real speedup? By the end, you will see how shuffling group labels in base R builds a custom null distribution for lopsided wait times and medians, without leaning on any bell-curve formula.
+Did the wrong test hide a real speedup, and how do you build a fair simulation test in base R without relying on bell-curve formulas?
 
 === step === concept
 ## Meet the 24 Checkpoint Wait Times

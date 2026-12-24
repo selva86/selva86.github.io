@@ -24,11 +24,11 @@ catalog_blurb: "Install packages once, load them each session, and diagnose pack
 
 <img src="www/lesson-scenes/Install-and-Load-Packages.svg" alt="Flat editorial illustration of a wooden seed-packet crate holding three seed envelopes, a closed emerald field-guide book, and a magnifying glass" class="lesson-scene-img">
 
-You volunteer at a neighborhood seed library and need to print clean shelf cards before Saturday's spring swap. Your catalog holds messy lowercase titles such as `"wildflowers of the coast"`, and you want each card printed in neat Title Case (`"Wildflowers of the Coast"`).
+Before Saturday's seed swap, you need to turn messy lowercase catalog titles like `"wildflowers of the coast"` into neat Title Case for shelf cards.
 
-Yesterday, another volunteer ran a single function on her laptop and cleaned every title in a second. Today, on your own laptop, you store three sample titles in `raw_titles` and run `toTitleCase(raw_titles)`, expecting the exact same clean labels. Instead, R stops with `Error in toTitleCase(raw_titles) : could not find function "toTitleCase"`.
+Yesterday a fellow volunteer ran `toTitleCase()` on her laptop and cleaned every label in a second. Today on your laptop, the exact same line stops with `could not find function "toTitleCase"`.
 
-Where do extra R tools like `toTitleCase()` live, how do you bring them into your current session, and how can you tell whether you forgot to load a tool into this session or whether its package is not installed yet?
+Where do extra R tools live, and how do you tell whether a package needs loading or installing first?
 
 === step === concept
 ## R Starts With a Starter Kit

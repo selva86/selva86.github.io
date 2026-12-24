@@ -21,13 +21,11 @@ catalog_blurb: "Audit automatic ARIMA picks with AICc, standard errors, and Ljun
 ## Automatic and manual ARIMA selection
 <img src="www/lesson-scenes/Automatic-and-Manual-ARIMA-Selection.svg" alt="Flat textbook illustration of a sparkling water bottle, a kraft shipping crate, a model selection grid card, and a magnifying glass" class="lesson-scene-img">
 
-You are a supply-chain analyst at a regional sparkling-water distributor ordering weekly stock for independent grocery accounts. Ordering too few cases leaves empty shelves and risks store contracts, while ordering too many ties up cash and chilled warehouse space.
+Ordering weekly stock across 160 weeks of sparkling-water shipments, you run an automatic stepwise ARIMA search expecting a clean, reliable model.
 
-You have 160 weeks of case shipments, ranging from 335 to 541 cases per week, and you run an automatic ARIMA search (called stepwise) to pick the `(p, d, q)` order for next quarter. Normally, you expect the picker to find the best order quickly and leave behind random, unpredictable forecast errors.
+Instead, the search stops at `ARIMA(2, 1, 3)` even though its errors still pulse every four weeks, missing a cleaner `ARIMA(4, 1, 0)` model by 20 AIC points.
 
-Instead, the automatic search stops at `ARIMA(2, 1, 3)` even though its forecast errors still pulse every four weeks, missing a cleaner `ARIMA(4, 1, 0)` order by about 20 AIC points (a model score where lower means a better balance of fit and simplicity).
-
-How does an automatic stepwise search pick an order, why can it stall on the wrong model, and how do you verify any automatic pick with three checks in base R?
+Why can an automatic ARIMA search stall on the wrong order, and which three checks in base R catch it?
 
 === step === concept
 ## Meet the 160 weekly shipments
