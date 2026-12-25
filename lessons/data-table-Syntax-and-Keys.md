@@ -1,286 +1,621 @@
 ---
 title: "data.table Lesson 1: data.table Syntax & Keys"
-catalog_blurb: "A fast, compact syntax for when datasets get large."
-description: "Learn data.table in R from scratch: the DT[i, j, by] syntax to filter rows, compute columns and group, plus keys for lightning-fast lookups and joins."
-keywords: "data.table, data.table in R, DT i j by, setkey, data.table keys, group by, by reference, fast data wrangling in R"
+description: "Learn data.table syntax DT[i, j, by], in-place updates with := and copy(), and fast keyed lookups with setkey() on real parcel-hub scans."
 post_type: "LESSON"
-curriculum_id: "2.6.1"
-webr: true
-mathjax: true
-lesson_access: "pro"
 course_id: "da-datatable"
 course_title: "Fast Data Wrangling with data.table"
 course_lesson: "1"
 course_total: "3"
 course_landing: "data-table-Course.html"
-course_next: "dplyr-vs-data-table.html"
 course_prev: ""
+course_next: "dplyr-vs-data-table.html"
+curriculum_id: "2.6.1"
+lesson_access: "free"
+track: "da"
+webr: true
+mathjax: true
+target_minutes: "14"
+catalog_blurb: "Filter, group, update in place, and run fast keyed lookups."
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 3
 ## data.table Syntax & Keys
-Maya's single bakery has grown into a chain. Her till now logs hundreds of thousands of sales a week across every shop, and the tidy dplyr pipelines that felt instant on one shop's data have started to crawl. **data.table** is R's tool for exactly this moment: the same filter, compute and group you already know, written in one compact bracket and engineered to fly on millions of rows.
+<img src="www/lesson-scenes/data-table-Syntax-and-Keys.webp" alt="A 3 by 3 cutaway rack of kraft parcel boxes with a dashed amber line hopping across boxes row by row, contrasted against one bold emerald arrow jumping straight to the emerald target parcel box" class="lesson-scene-img">
 
-Below is a week of sales from two of her shops. Press Run to keep just the Austin rows, your first look at the bracket in action.
+Support just called about tracking ID `P408`, and dispatch wants the average transit time for heavy Express parcels at each regional hub. In base R, your parcel log behaves like a table you have to copy whenever you tweak a column, and an unindexed lookup for `P408` scans from row 1 toward the bottom.
 
-By the end of this lesson you will be able to:
+On a tiny eight-row log, that takes a blink. On eight million overnight sorting scans, nested subsetting gets hard to read, extra copies eat memory, and unindexed full-table scans stall every unindexed tracking lookup.
 
-- Read the `DT[i, j, by]` grammar and name what each of the three slots does
-- Filter rows in `i`, compute and select columns in `j`, and aggregate per group with `by`
-- Set a **key** with `setkey()` and use it for lightning-fast lookups and joins
-
-**Prerequisites:** you can run R, and you know the dplyr verbs and the pipe from [The dplyr Verbs](The-dplyr-Verbs.html). We define every data.table idea by translating its dplyr equivalent, so no prior data.table experience is needed.
-
-::widget table-transform {"code":"sales[shop == \"Austin\"]","caption":"The i slot filters rows: keep the Austin sales, the four Denver rows fall away.","before":{"cols":["shop","item","units","revenue"],"rows":[["Austin","Sourdough",18,81],["Austin","Bagel",40,60],["Denver","Sourdough",22,99],["Denver","Croissant",15,60],["Austin","Croissant",27,108],["Denver","Bagel",30,45],["Austin","Sourdough",20,90],["Denver","Sourdough",12,54]]},"after":{"cols":["shop","item","units","revenue"],"rows":[["Austin","Sourdough",18,81],["Austin","Bagel",40,60],["Austin","Croissant",27,108],["Austin","Sourdough",20,90]]}}
+How can one compact table tool filter, summarize, edit columns in place, and jump straight to a tracking ID without scanning every row?
 
 === step === concept
-::eyebrow The whole grammar
-## DT[i, j, by]: take rows, do something, by group
+## Meet the Parcel Log as a data.table
 
-Almost everything in data.table happens inside one square bracket with three slots, read left to right like a sentence: **`DT[i, j, by]`** means "take the rows `i`, compute `j`, grouped by `by`."
+Start with a small overnight scan log of eight parcels across three regional hubs (`North`, `South`, and `East`). To work with it in `data.table`, wrap the columns in `data.table()`, which builds a `data.table` object (an upgraded `data.frame` that still works with base R functions).
 
-- **`i`** = *which rows* (a condition, like dplyr's `filter()`).
-- **`j`** = *what to compute* (select columns, build new ones, or summarise them, like `select()` plus `mutate()` plus `summarise()`).
-- **`by`** = *grouped how* (split into groups and run `j` inside each, like `group_by()`).
-
-Let us build Maya's sales as a data.table. Each lesson runs in a fresh R session, so we create the data right here. The one setup line that matters is `setDTthreads(1)`: it just tells data.table to use a single core, which is all the in-browser R has.
+You will also see `setDTthreads(1)` right under `library(data.table)` in every interactive block here. That keeps `data.table` on one CPU thread so interactive R runs safely and predictably in the page.
 
 ```r
-library(data.table)
-setDTthreads(1)   # the in-browser R runs on one core
+# Build an 8-row parcel sorting log as a data.table
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
 
-# A week of sales from two shops, one row per sale:
-sales <- data.table(
-  shop    = c("Austin", "Austin", "Denver", "Denver",
-              "Austin", "Denver", "Austin", "Denver"),
-  item    = c("Sourdough", "Bagel", "Sourdough", "Croissant",
-              "Croissant", "Bagel", "Sourdough", "Sourdough"),
-  units   = c(18, 40, 22, 15, 27, 30, 20, 12),
-  revenue = c(81, 60, 99, 60, 108, 45, 90, 54)
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
 )
-sales
-#>      shop      item units revenue
-#> 1: Austin Sourdough    18      81
-#> 2: Austin     Bagel    40      60
-#> 3: Denver Sourdough    22      99
-#> 4: Denver Croissant    15      60
-#> 5: Austin Croissant    27     108
-#> 6: Denver     Bagel    30      45
-#> 7: Austin Sourdough    20      90
-#> 8: Denver Sourdough    12      54
+class(parcels)
+parcels
+#> [1] "data.table" "data.frame"
+#>    parcel_id    hub    tier weight_kg transit_hrs
+#>       <char> <char>  <char>     <num>       <num>
+#> 1:      P512  North Express         6          18
+#> 2:      P104  South  Ground         5          42
+#> 3:      P718   East Express         5          22
+#> 4:      P305  North  Ground         4          32
+#> 5:      P801  South Express         8          15
+#> 6:      P219   East  Ground         3          44
+#> 7:      P603  North Express         2          16
+#> 8:      P408  South Express         7          12
 ```
 
-A data.table is also a data frame, so anything that expects a data frame still works. The difference is everything you can now do inside that bracket. The flow below is the map we will follow for the rest of the lesson.
-
-::widget process-flow {"steps":[{"title":"i   which rows","sub":"keep the rows where a condition is TRUE, like dplyr filter"},{"title":"j   what to compute","sub":"select or build columns, or summarise them, like select plus mutate plus summarise"},{"title":"by   grouped how","sub":"split into groups and run j inside each, like group_by"}]}
+Notice two helpful details in the printout. `class(parcels)` shows both `"data.table"` and `"data.frame"`, and each row number prints with a colon (`1:`, `2:`, ...) while each column shows its type (`<char>` for text, `<num>` for numbers).
 
 === step === concept
-::eyebrow The first slot
-## i: keep the rows you want
+## One Bracket, Three Slots: DT[i, j, by]
 
-The `i` slot is the row filter. Put a condition there and data.table keeps the rows where it is TRUE. For a pure row filter you do not even need the comma: `sales[shop == "Austin"]` is complete on its own.
+In `dplyr`, you chain separate verbs like `filter()`, `select()`, `group_by()`, and `summarise()`. In `data.table`, where `DT` stands for any `data.table` (like `parcels`), those same three jobs sit inside one pair of square brackets: `DT[i, j, by]`, because `select()` and `summarise()` both live in the `j` slot.
 
-```r
-sales[shop == "Austin"]          # keep the Austin rows
-#>      shop      item units revenue
-#> 1: Austin Sourdough    18      81
-#> 2: Austin     Bagel    40      60
-#> 3: Austin Croissant    27     108
-#> 4: Austin Sourdough    20      90
+Think of the bracket as a sentence you write in one order (`i`, then `j`, then `by`), while R runs it in the order **filter rows** (`i`), **split into groups** (`by`), then **compute columns or summaries** (`j`). In the diagram below, `.()` is shorthand for `list()`, covered shortly.
 
-sales[units > 25]                # keep the busy sales
-sales[shop == "Denver" & units > 20]   # combine conditions with &
-```
+<img src="www/lesson-diagrams/data-table-Syntax-and-Keys/dt-bracket-anatomy.svg" alt="Diagram splitting parcels[tier == &quot;Express&quot;, .(avg = mean(transit_hrs)), by = hub] into three slots: i filters rows first, by splits matching rows into groups second, and j selects or computes columns third" class="lesson-diagram">
 
-It is the same idea as `filter(sales, shop == "Austin")` in dplyr, only shorter: the table name sits outside the bracket, the condition goes inside. Use `==` (two equals signs) to test a value, `&` for "and", `|` for "or", and `%in%` to test membership, for example `sales[shop %in% c("Austin", "Denver")]`.
-
-Drag your eye down the widget: the rows that fail `units > 25` are struck out, the busy three remain.
-
-::widget table-transform {"code":"sales[units > 25]","caption":"The i slot again, now with a number test: keep the busy sales where units is above 25; the quieter five fall away.","before":{"cols":["shop","item","units","revenue"],"rows":[["Austin","Sourdough",18,81],["Austin","Bagel",40,60],["Denver","Sourdough",22,99],["Denver","Croissant",15,60],["Austin","Croissant",27,108],["Denver","Bagel",30,45],["Austin","Sourdough",20,90],["Denver","Sourdough",12,54]]},"after":{"cols":["shop","item","units","revenue"],"rows":[["Austin","Bagel",40,60],["Austin","Croissant",27,108],["Denver","Bagel",30,45]]}}
-
-=== step === concept
-::eyebrow The second slot
-## j: select and compute columns
-
-Where `i` picks rows, the `j` slot says what to do with the columns. Wrap your request in `.()`, data.table's shorthand for "make a table from these". Name bare columns to **select** them, or write an expression to **compute** a new one:
-
-```r
-sales[, .(item, revenue)]              # select two columns (note the leading comma)
-sales[, .(price = revenue / units)]    # compute a new column, one value per row
-#>    price
-#> 1:   4.5
-#> 2:   1.5
-#> 3:   4.5
-#> 4:   4.0
-#> 5:   4.0
-#> 6:   1.5
-#> 7:   4.5
-#> 8:   4.5
-```
-
-The leading comma matters: it leaves `i` empty (all rows) and moves your request into `j`. So `sales[, .(item, revenue)]` is "all rows, these two columns", the data.table way of writing `select(sales, item, revenue)`.
-
-There is also a second, faster way to add a column. The `:=` operator (read "colon-equals") adds or updates a column **by reference**, meaning it writes straight into the existing table instead of building a fresh copy. On a million-row table that saved copy is a large chunk of the speed and memory you came to data.table for.
-
-```r
-dt <- copy(sales)               # an independent copy, so sales stays untouched
-dt[, price := revenue / units]  # add price to dt in place, no copy made
-dt[]                            # the trailing [] just prints the result
-```
-
-[NOTE]
-Because `:=` changes the table in place, every name pointing at it sees the new column at once. That is the point, but it surprises people: if you want to keep the original intact, take an explicit `copy()` first, exactly as we did above. A plain `dt <- sales` does NOT copy; it is just a second name for the same table.
-
-::widget table-transform {"code":"sales[, .(item, revenue)]","caption":"The j slot selecting columns: ask for item and revenue and only those come back; shop and units are dropped, and every row stays.","before":{"cols":["shop","item","units","revenue"],"rows":[["Austin","Sourdough",18,81],["Austin","Bagel",40,60],["Denver","Sourdough",22,99],["Denver","Croissant",15,60],["Austin","Croissant",27,108],["Denver","Bagel",30,45],["Austin","Sourdough",20,90],["Denver","Sourdough",12,54]]},"after":{"cols":["item","revenue"],"rows":[["Austin","Sourdough",18,81],["Austin","Bagel",40,60],["Denver","Sourdough",22,99],["Denver","Croissant",15,60],["Austin","Croissant",27,108],["Denver","Bagel",30,45],["Austin","Sourdough",20,90],["Denver","Sourdough",12,54]]}}
+That layout keeps common queries short. Once you know what each slot does, you can read even a dense `data.table` line from left to right (even though R runs `i`, then `by`, then `j`).
 
 === step === quiz
-::eyebrow Check yourself
-## Which slot does which job?
+## Quick Match: The Three Bracket Slots
 
-Maya wants the total revenue of the **Austin shops only**, a single number. In `DT[i, j, by]`, where does the Austin filter go, and where does `sum(revenue)` go?
+Match each slot of `DT[i, j, by]` to its job (and its closest `dplyr` counterpart).
 
-::quiz {"correct":1,"gate":true,"difficulty":"beginner"}
-- The filter goes in `i`, the sum goes in `j`: `sales[shop == "Austin", sum(revenue)]` ::ok Right. `i` decides WHICH rows (the Austin filter); `j` decides WHAT to compute on them (the sum). Read the bracket as: take these rows, do this.
-- Both the filter and the sum go in `j` ::no `j` is only for what to compute. A row filter belongs in `i`; putting `shop == "Austin"` in `j` would try to build a column, not select rows.
-- The filter goes in `i` and the sum goes in `i` too ::no One job per slot. `i` selects rows; a calculation like `sum(revenue)` is a computation, so it must live in `j`, not `i`.
+::match {"gate":true, "prompt":"Pair each data.table slot with what it does.", "pairs":[["i (first slot)","Filter which rows to keep (filter())"],["j (second slot)","Select or compute columns (select() / summarise())"],["by (third slot)","Split matching rows into groups (group_by())"]], "ok":"Exactly right. Write i, j, by in order, and R executes i first, by second, and j third.", "no":"Look at the bracket position: i sits before the first comma for rows, j sits in the middle for columns or calculations, and by sits last for groups."}
+::hint Recall the order in DT[i, j, by]: rows come first, calculations go in the middle, and grouping is written at the end.
 
 === step === concept
-::eyebrow The third slot
-## by: one answer per group
+## Filtering Rows in the i Slot
 
-So far `j` has worked on the whole table at once. Add the `by` slot and data.table runs your `j` **separately inside each group**, then stacks the answers. This is the classic split-apply-combine pattern, and it is dplyr's `group_by()` plus `summarise()` folded into the same bracket.
+To keep only rows matching a condition, put the condition in `i` (the first slot). Inside the bracket, you write bare column names like `hub`, with no `parcels$` prefix.
+
+When you only filter rows, the trailing comma is optional: `parcels[hub == "North"]` works the same as `parcels[hub == "North", ]`. Run both a single condition and a combined `&` (AND) condition to see the heavy Express parcels (5 kg or more).
 
 ```r
-sales[, .(units = sum(units),
-          revenue = sum(revenue),
-          n = .N), by = shop]
-#>      shop units revenue n
-#> 1: Austin   105     339 4
-#> 2: Denver    79     258 4
+# Filter rows with single and combined conditions in i
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
+)
+parcels[hub == "North"]
+parcels[tier == "Express" & weight_kg >= 5]
+#>    parcel_id    hub    tier weight_kg transit_hrs
+#>       <char> <char>  <char>     <num>       <num>
+#> 1:      P512  North Express         6          18
+#> 2:      P305  North  Ground         4          32
+#> 3:      P603  North Express         2          16
+#>    parcel_id    hub    tier weight_kg transit_hrs
+#>       <char> <char>  <char>     <num>       <num>
+#> 1:      P512  North Express         6          18
+#> 2:      P718   East Express         5          22
+#> 3:      P801  South Express         8          15
+#> 4:      P408  South Express         7          12
 ```
 
-Two shops in, two rows out: each is one shop's totals. The special symbol **`.N`** is the number of rows in the current group, the quickest way to count, so `n = .N` tells us each shop made four sales. You can group by several columns at once with `by = .(shop, item)`, and if you want the result sorted by the grouping column, use `keyby =` instead of `by =`.
+The first query keeps the 3 `North` rows (`P512`, `P305`, `P603`). In the second result, notice why `P104` (5 kg, `Ground`) and `P603` (2 kg, `Express`) were both dropped: `&` keeps only rows where **both** checks are `TRUE`.
 
-::widget process-flow {"steps":[{"title":"Split","sub":"cut the rows into groups by the by column, here one group per shop"},{"title":"Apply","sub":"run the j expression inside each group, here sum(revenue) and .N"},{"title":"Combine","sub":"stack the per-group answers into one small result table"}]}
+=== step === widget
+## Watch the i Slot Filter Rows
+
+Click **Show what changed** to watch `parcels[hub == "North"]` cross out the non-matching rows in the 8-row log. You can also press **Run** to execute the exact `data.table` code live in R.
+
+::widget table-transform {"code":"parcels[hub == \"North\"]", "caption":"Only rows where hub equals North stay; the other 5 rows are dropped.", "before":{"cols":["parcel_id","hub","tier","weight_kg","transit_hrs"], "rows":[["P512","North","Express",6,18],["P104","South","Ground",5,42],["P718","East","Express",5,22],["P305","North","Ground",4,32],["P801","South","Express",8,15],["P219","East","Ground",3,44],["P603","North","Express",2,16],["P408","South","Express",7,12]]}, "after":{"cols":["parcel_id","hub","tier","weight_kg","transit_hrs"], "rows":[["P512","North","Express",6,18],["P305","North","Ground",4,32],["P603","North","Express",2,16]]}}
+
+=== step === quiz
+## Predict the Row Count
+
+Here are the three `South` hub parcels in the log:
+
+| parcel_id | hub | tier | weight_kg | transit_hrs |
+|---|---|---|---|---|
+| P104 | South | Ground | 5 | 42 |
+| P801 | South | Express | 8 | 15 |
+| P408 | South | Express | 7 | 12 |
+
+How many rows does this filter return?
+
+::predict {"correct":2, "gate":true, "code":"parcels[hub == \"South\" & tier == \"Express\"]", "ok":"Correct. P801 and P408 match both South and Express; P104 is dropped because it is Ground.", "no":"Check both parts of the & condition against the three South rows: only rows that are both South AND Express survive."}
+- 1 row
+- 2 rows
+- 3 rows
+::hint Count the South rows above where the tier column equals Express.
+
+=== step === concept
+## Selecting Columns in j with .()
+
+To pick columns instead of filtering rows, leave `i` blank and start with a comma: `parcels[, ...]`. That leading comma tells R "keep all rows, and move into the `j` slot."
+
+The dot-parentheses helper `.()` is `data.table`'s shorthand for `list()`. Wrapping column names in `.()` returns a **table** (`data.table`), whereas a bare column name with no `.()` returns a plain **vector**.
+
+```r
+# Compare a bare column name (vector) vs .() (data.table) in j
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
+)
+parcels[, transit_hrs]
+parcels[, .(parcel_id, transit_hrs)]
+#> [1] 18 42 22 32 15 44 16 12
+#>    parcel_id transit_hrs
+#>       <char>       <num>
+#> 1:      P512          18
+#> 2:      P104          42
+#> 3:      P718          22
+#> 4:      P305          32
+#> 5:      P801          15
+#> 6:      P219          44
+#> 7:      P603          16
+#> 8:      P408          12
+```
+
+In the output above, `[1] 18 42 22 32 15 44 16 12` is a plain 8-number vector, whereas `parcels[, .(parcel_id, transit_hrs)]` returns an 8-row, 2-column `data.table`.
+
+Reach for `parcels[, .(col1, col2)]` whenever you want a table back, and `parcels[, col1]` when you need a bare vector for another function.
+
+=== step === quiz
+## Vector or Table?
+
+What is the difference between `parcels[, transit_hrs]` and `parcels[, .(transit_hrs)]`?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Spot on. .() is shorthand for list(), so wrapping a column in .() always hands back a data.table rather than a plain vector.", "no":"Remember what .() stands for: it is an alias for list(), which keeps the result as table columns instead of dropping down to a bare vector."}
+- They return the exact same data.table object
+- The first returns a plain numeric vector; the second returns a 1-column data.table
+- The first keeps all 8 rows; the second drops duplicate transit times
+::hint Think about the shorthand meaning of .() in data.table: it is an alias for list().
+
+=== step === concept
+## Computing Summaries with j and .N
+
+The `j` slot can hold any R expression, not just column names. Wrap named calculations in `.()` to build a clean summary table, just like `summarise()` in `dplyr`.
+
+`data.table` also gives you `.N`, a built-in shortcut for the number of rows in the current subset or group. Combine `i` and `j` to inspect overall transit times first, then only `Express` parcels.
+
+```r
+# Compute mean transit time and row count (.N) for all rows, then Express only
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
+)
+parcels[, .(avg_hrs = mean(transit_hrs), n = .N)]
+parcels[tier == "Express", .(avg_hrs = mean(transit_hrs), n = .N)]
+#>    avg_hrs     n
+#>      <num> <int>
+#> 1:  25.125     8
+#>    avg_hrs     n
+#>      <num> <int>
+#> 1:    16.6     5
+```
+
+Look how cleanly `i` runs before `j`: the first line averages all 8 parcels (`25.125` hrs), while the second filters to the 5 `Express` rows first and averages just those (`16.6` hrs).
+
+=== step === concept
+## Grouping in One Line with by
+
+Now fill the third slot, `by`, to run `j` separately inside each group. Pass a single bare column name like `by = hub` to compute summaries per hub.
+
+Combining all three slots answers dispatch's opening question in a single readable line: average transit time and parcel count per hub for heavy Express parcels (5 kg or more).
+
+```r
+# Group all parcels and heavy Express parcels by hub
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
+)
+parcels[, .(avg_hrs = mean(transit_hrs), n = .N), by = hub]
+parcels[tier == "Express" & weight_kg >= 5, .(avg_hrs = mean(transit_hrs), n = .N), by = hub]
+#>       hub avg_hrs     n
+#>    <char>   <num> <int>
+#> 1:  North      22     3
+#> 2:  South      23     3
+#> 3:   East      33     2
+#>       hub avg_hrs     n
+#>    <char>   <num> <int>
+#> 1:  North    18.0     1
+#> 2:   East    22.0     1
+#> 3:  South    13.5     2
+```
+
+The first table reports overall hub averages of `22` hrs (`North`), `23` hrs (`South`), and `33` hrs (`East`).
+
+The second table gives dispatch's exact answer for heavy Express parcels: `North` (`18.0` hrs, `n = 1`), `East` (`22.0` hrs, `n = 1`), and `South` (`13.5` hrs, `n = 2`). Notice that `.N` counts rows inside **each group** rather than the whole table.
+
+=== step === concept
+## Grouping by Two Columns
+
+When one grouping column is too coarse, wrap two or more bare column names in `.()`, as in `by = .(hub, tier)`. `data.table` splits the log into every combination of `hub` and `tier` that appears in the data.
+
+```r
+# Group summaries by both hub and tier
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
+)
+parcels[, .(avg_hrs = mean(transit_hrs), n = .N), by = .(hub, tier)]
+#>       hub    tier avg_hrs     n
+#>    <char>  <char>   <num> <int>
+#> 1:  North Express    17.0     2
+#> 2:  South  Ground    42.0     1
+#> 3:   East Express    22.0     1
+#> 4:  North  Ground    32.0     1
+#> 5:  South Express    13.5     2
+#> 6:   East  Ground    44.0     1
+```
+
+Across every hub, `Express` is far faster than `Ground`: `17.0` vs `32.0` hrs in `North`, `13.5` vs `42.0` hrs in `South`, and `22.0` vs `44.0` hrs in `East`.
+
+=== step === quiz
+## Complete the DT[i, j, by] Line
+
+Fill the three blanks to keep only Express parcels, count the rows in each group, and group by `hub`.
+
+::fill-blank {"gate":true, "prompt":"parcels[___ == \"Express\", .(avg_hrs = mean(transit_hrs), count = ___), ___ = hub]", "blanks":["tier",".N","by"], "bank":["tier",".N","by","hub","nrow","group"], "ok":"Nice. tier filters in i, .N counts rows per group in j, and by assigns the grouping column.", "no":"Match each slot: the column holding Express goes in i, the built-in row-count symbol goes in j, and the grouping argument name goes last."}
+::hint Check the three jobs left to right: which column contains "Express", which two-character symbol counts group rows, and which argument names the grouping slot?
 
 === step === tryit
-::eyebrow Your turn
-## Put i, j and by together
+## Try It: Summarize Express Parcels by Hub
 
-Now combine all three slots in one bracket. Maya wants **total revenue per item, for the Austin shops only**. The `i` filter and the `j` summary are written for you; fill in the grouping slot so the sum is computed once per item.
+Replace the two `____` blanks so `summary_dt` filters `parcels` to `"Express"` rows in `i`, computes `avg_hrs = mean(transit_hrs)` and `n = .N` in `j`, and groups by `hub`. Run it to check the three hub averages (`North`: `17.0`, `East`: `22.0`, `South`: `13.5`).
 
 ```r
-sales[shop == "Austin", .(revenue = sum(revenue)), ____]
-#> revenue summed within each item, Austin only
+# Summarize Express parcels by hub using DT[i, j, by]
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
+)
+
+summary_dt <- parcels[____, .(avg_hrs = mean(transit_hrs), n = .N), by = ____]
+summary_dt
 ```
-::check {"regex":"by\\s*=\\s*item","gate":true,"difficulty":"intermediate","ok":"That is the by slot: by = item splits the Austin rows by item and runs sum(revenue) inside each. i filters, j computes, by groups, all in one bracket.","no":"You need the grouping slot. Group the Austin rows by item: by = item."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|[\\n;])[ \\t]*summary_dt[ \\t]*(?:<-|=)(?![=])[\\s\\S]*?(?:^|[\\n;])[ \\t]*summary_dt[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|[\\n;])[ \\t]*summary_dt[ \\t]*(?:<-|=)[ \\t]*(?:parcels\\x5B\\s*(?:tier[ \\t]*==[ \\t]*(?:\"Express\"|'Express')|(?:\"Express\"|'Express')[ \\t]*==[ \\t]*tier|tier[ \\t]*%in%[ \\t]*(?:\"Express\"|'Express'))[ \\t]*,\\s*(?:\\.|list)[ \\t]*[(]\\s*avg_hrs[ \\t]*=[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*transit_hrs(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*,\\s*n[ \\t]*=[ \\t]*\\.N\\s*[)][ \\t]*,\\s*by[ \\t]*=[ \\t]*(?:hub|(?:\"hub\"|'hub')|\\.[ \\t]*[(][ \\t]*hub[ \\t]*[)])\\s*\\x5D|[(][ \\t]*parcels\\x5B\\s*(?:tier[ \\t]*==[ \\t]*(?:\"Express\"|'Express')|(?:\"Express\"|'Express')[ \\t]*==[ \\t]*tier|tier[ \\t]*%in%[ \\t]*(?:\"Express\"|'Express'))[ \\t]*,\\s*(?:\\.|list)[ \\t]*[(]\\s*avg_hrs[ \\t]*=[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*transit_hrs(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*,\\s*n[ \\t]*=[ \\t]*\\.N\\s*[)][ \\t]*,\\s*by[ \\t]*=[ \\t]*(?:hub|(?:\"hub\"|'hub')|\\.[ \\t]*[(][ \\t]*hub[ \\t]*[)])\\s*\\x5D[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Clean summary. Filtering in i and grouping by hub produced North (17.0, n=2), East (22.0, n=1), and South (13.5, n=2) in one line.", "no":"Keep summary_dt assigned once, filter tier == \"Express\" in the first blank, and put hub after by = in the second blank."}
+::hint Put a row condition comparing tier to "Express" in the first blank.
+::hint Put the bare grouping column name hub in the second blank after by =.
 ::solution
 ```r
-sales[shop == "Austin", .(revenue = sum(revenue)), by = item]
-#>         item revenue
-#> 1: Sourdough     171
-#> 2:     Bagel      60
-#> 3: Croissant     108
+# Summarize Express parcels by hub using DT[i, j, by]
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
+)
+
+summary_dt <- parcels[tier == "Express", .(avg_hrs = mean(transit_hrs), n = .N), by = hub]
+summary_dt
 ```
 
 === step === concept
-::eyebrow Now make it fast
-## Keys: sort once, then search
+## Updating Columns in Place with :=
 
-Everything so far works on any size of table. But Maya looks up one shop's sales over and over, and on a million-row table each `sales[shop == "Austin"]` has to **scan every row** to find the matches. A **key** removes that cost.
+So far every query returned a new table and left `parcels` unchanged. On a multi-million-row log, though, copying the table just to add a flag column or fix one scan time wastes memory and time.
 
-`setkey(DT, shop)` sorts the whole table by `shop`, one time. Once the rows are sorted, finding a shop is like finding a name in a phone book: you do not read every entry, you open to the middle, decide which half to keep, and repeat. That is a **binary search**.
-
-Here is the difference made concrete. An unsorted scan checks all \(n\) rows, so its cost grows in step with the data: \(O(n)\). A binary search on the sorted key throws away half the remaining rows at every step, so it finds the block in about \(\log_2 n\) hops: \(O(\log n)\). For a million rows that is the difference between a million comparisons and about twenty.
+The `:=` operator solves that by **modifying columns by reference** (right inside `parcels`, with no `<-` assignment). You can add a brand-new column for all rows, or combine `i` with `:=` to patch only matching rows.
 
 ```r
-set.seed(1)
-big <- data.table(
-  shop    = sample(c("Austin", "Denver", "Seattle", "Boston", "Miami"),
-                   1e6, replace = TRUE),
-  revenue = round(runif(1e6, 1, 200), 2)
+# Add is_slow to every row and correct P408 transit time in place with :=
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
 )
-
-# No key yet: data.table must scan all 1,000,000 rows
-system.time(big[shop == "Austin", sum(revenue)])
-#>    user  system elapsed
-#>   0.040   0.002   0.042
-
-setkey(big, shop)   # sort by shop, once
-
-# Keyed: a binary search jumps straight to the Austin block
-system.time(big["Austin", sum(revenue)])
-#>    user  system elapsed
-#>   0.003   0.000   0.003
+parcels[, is_slow := transit_hrs > 24]
+parcels[parcel_id == "P408", transit_hrs := 10]
+parcels[, .(parcel_id, transit_hrs, is_slow)]
+#>    parcel_id transit_hrs is_slow
+#>       <char>       <num>  <lgcl>
+#> 1:      P512          18   FALSE
+#> 2:      P104          42    TRUE
+#> 3:      P718          22   FALSE
+#> 4:      P305          32    TRUE
+#> 5:      P801          15   FALSE
+#> 6:      P219          44    TRUE
+#> 7:      P603          16   FALSE
+#> 8:      P408          10   FALSE
 ```
 
-Your exact times will vary, but the shape holds: the keyed lookup stays fast as the table grows, while the plain scan slows in step with the row count. The sort is a one-time cost you pay with `setkey`; every lookup afterwards is cheap.
+In the printed result, `P104`, `P305`, and `P219` are flagged `TRUE` as slow, and `P408`'s `transit_hrs` changed in place from `12` to `10`.
 
-::widget process-flow {"steps":[{"title":"Sort once","sub":"setkey(DT, shop) orders every row by shop, a one-time cost"},{"title":"Jump to the middle","sub":"is the target shop above or below the middle row?"},{"title":"Halve the range","sub":"discard the half that cannot contain it, then repeat"},{"title":"Land on the block","sub":"after about log2(n) hops the matching rows are found"}]}
+Because `:=` updates in place, it prints nothing on its own; add a line like `parcels[, .(parcel_id, transit_hrs, is_slow)]` when you want to inspect the result.
 
 === step === concept
-::eyebrow What a key buys you
-## Instant lookups and fast joins
+## The Reference Trap and copy()
 
-With a key set, two everyday jobs get much faster. The first is **lookup**: pass the key value straight into `i` and data.table binary-searches for it. `sales["Austin"]` means "the rows whose key is Austin", and `sales["Austin", sum(revenue)]` filters and sums in one fast step.
+In-place editing brings one surprise if you come from `data.frame` or `dplyr`. Assigning `backup <- parcels` does **not** make an independent duplicate; both names point to the same `data.table` in memory, so a `:=` edit on `parcels` also changes `backup`.
 
-```r
-setkey(sales, shop)          # sort our small table by shop, once
-sales["Austin"]              # binary-search straight to the Austin rows
-sales["Austin", sum(revenue)]
-#> [1] 339
-```
-
-The second is **joins**. A keyed join, written `X[Y]`, looks each row of `Y` up in the keyed table `X` by binary search. Give every sale its shop's region by keying a small lookup table and joining:
+When you truly need a frozen snapshot before editing with `:=`, call `copy()` explicitly. Compare the two approaches side by side below.
 
 ```r
-regions <- data.table(
-  shop   = c("Austin", "Denver"),
-  region = c("South", "West")
+# Plain assignment shares the table; copy() makes an independent snapshot
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
 )
-setkey(regions, shop)        # key both tables on the join column
-sales[regions]               # attach each shop's region to every sale
-#>      shop      item units revenue region
-#> 1: Austin Sourdough    18      81  South
-#> 2: Austin     Bagel    40      60  South
-#> 3: Austin Croissant    27     108  South
-#> 4: Austin Sourdough    20      90  South
-#> 5: Denver Sourdough    22      99   West
-#> 6: Denver Croissant    15      60   West
-#> 7: Denver     Bagel    30      45   West
-#> 8: Denver Sourdough    12      54   West
+backup <- parcels
+parcels[, is_slow := transit_hrs > 24]
+"is_slow" %in% names(backup)
+
+snapshot <- copy(parcels)
+parcels[, is_heavy := weight_kg >= 5]
+c(snapshot_cols = ncol(snapshot), parcels_cols = ncol(parcels))
+#> [1] TRUE
+#> snapshot_cols  parcels_cols 
+#>             6             7
 ```
 
-Because the key is sorted, that join never scans; it binary-searches, which is what makes data.table joins scale to tables far too large for a plain merge.
-
-::widget table-transform {"code":"sales[\"Austin\"]","caption":"A keyed lookup. With shop as the key, sales of [Austin] jump straight to the Austin rows by binary search; the Denver rows are never scanned.","before":{"cols":["shop","item","units","revenue"],"rows":[["Austin","Sourdough",18,81],["Austin","Bagel",40,60],["Denver","Sourdough",22,99],["Denver","Croissant",15,60],["Austin","Croissant",27,108],["Denver","Bagel",30,45],["Austin","Sourdough",20,90],["Denver","Sourdough",12,54]]},"after":{"cols":["shop","item","units","revenue"],"rows":[["Austin","Sourdough",18,81],["Austin","Bagel",40,60],["Austin","Croissant",27,108],["Austin","Sourdough",20,90]]}}
+Look at the proof: `backup` silently gained `is_slow` (`TRUE`), whereas `snapshot` stayed frozen at `6` columns after `is_heavy` pushed `parcels` to `7`.
 
 === step === quiz
-::eyebrow Check yourself
-## What happens on each lookup?
+## Check Your Intuition on := and copy()
 
-You run `setkey(sales, shop)` once, then look up `sales["Austin"]` many times over the course of your analysis. What does data.table do on each of those lookups?
+Select **all** statements that are TRUE when working with a `data.table` named `parcels`.
 
-::quiz {"correct":2,"gate":true,"difficulty":"intermediate"}
-- It re-sorts the whole table every time you look up a value ::no No. `setkey` sorts ONCE. After that the table stays sorted, so each lookup is just a fast search, with no re-sorting.
-- It binary-searches the already-sorted table, so each lookup is fast ::ok Right. The sorting cost was paid once by `setkey`; every keyed lookup after that is an \(O(\log n)\) binary search on the sorted rows.
-- It scans all the rows, exactly like an unkeyed filter ::no That is the unkeyed case. With a key set, data.table binary-searches instead of scanning, which is why a keyed lookup stays fast as the table grows.
+::multi-select {"correct":[1,3,4], "gate":true, "ok":"All three true statements nail how reference semantics work: := updates in place, plain <- shares the underlying table, and copy() isolates a snapshot.", "no":"Careful: plain <- does NOT duplicate a data.table, and := leaves all existing columns intact while adding or updating the target column."}
+- `parcels[, is_slow := transit_hrs > 24]` updates `parcels` without needing `parcels <-`
+- `backup <- parcels` automatically freezes `backup` so later `:=` edits cannot touch it
+- `snapshot <- copy(parcels)` creates an independent table safe from later `:=` edits
+- `parcels[parcel_id == "P408", transit_hrs := 10]` changes only the matching row in place
+::hint Think about what happened in the previous R output: `"is_slow" %in% names(backup)` printed `TRUE`, while `ncol(snapshot)` stayed at `6`.
 
 === step === concept
-::eyebrow Go deeper
+## Why Unkeyed Lookups Scan Every Row
+
+Now tackle dispatch's tracking lookup problem. On an unindexed first `==` filter like `parcels[parcel_id == "P603"]`, R checks every row of the unsorted `parcel_id` column (all 8 rows, finding `"P603"` at row 7 in the diagram below).
+
+Once sorted by a key, `data.table` uses **binary search**: it checks the middle row, discards the half where the target cannot live, and repeats. Each check cuts the remaining rows in half, so 8 rows shrink `8, 4, 2, 1` in just **3 halvings** (at most 4 checks total, versus scanning all 8 rows).
+
+<img src="www/lesson-diagrams/data-table-Syntax-and-Keys/keyed-binary-search.svg" alt="Side-by-side comparison finding P603 in the 8-row parcels table: unkeyed linear scan checks all 8 rows (matching P603 at row 7), while keyed binary search checks midpoint row 4 (P408), jumps to the upper half, and matches row 6 (P603) on check 2" class="lesson-diagram">
+
+During that first `==` scan, `data.table` quietly builds a hidden lookup list (called a secondary index) so later `==` filters do not rescan every row.
+
+=== step === concept
+## Sort and Index in Place with setkey()
+
+To avoid even that first full scan and skip writing `parcel_id ==`, you can sort the table up front and register a primary key. Call `setkey(parcels, parcel_id)` to sort `parcels` **in place** by `parcel_id` and register that column as its active key. Like `:=`, `setkey()` modifies `parcels` directly, so no `<-` assignment is needed.
+
+```r
+# Sort and index parcels in place by parcel_id using setkey()
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
+)
+setkey(parcels, parcel_id)
+key(parcels)
+parcels
+#> [1] "parcel_id"
+#> Key: <parcel_id>
+#>    parcel_id    hub    tier weight_kg transit_hrs
+#>       <char> <char>  <char>     <num>       <num>
+#> 1:      P104  South  Ground         5          42
+#> 2:      P219   East  Ground         3          44
+#> 3:      P305  North  Ground         4          32
+#> 4:      P408  South Express         7          12
+#> 5:      P512  North Express         6          18
+#> 6:      P603  North Express         2          16
+#> 7:      P718   East Express         5          22
+#> 8:      P801  South Express         8          15
+```
+
+`key(parcels)` returns `"parcel_id"` to confirm the active key, and the printed table now shows a `Key: <parcel_id>` header above rows sorted from `P104` to `P801`.
+
+=== step === quiz
+## How Fast Does Halving Shrink a Log?
+
+Now that `setkey()` keeps the table sorted for binary search, see how fast halving shrinks a bigger log.
+
+Slide to estimate the exact number of halvings needed to cut a sorted log of **1,024** parcels down to **1** parcel (each step divides the remaining rows by 2).
+
+::slider-guess {"gate":true, "min":1, "max":50, "step":1, "start":25, "answer":10, "tol":1, "label":"Halvings to shrink 1,024 sorted rows down to 1", "unit":" halvings", "ok":"Right! 2^10 = 1,024, so 10 halvings shrink 1,024 rows to 1 (finding any ID in about 10 to 11 comparisons instead of scanning up to 1,024 rows).", "no":"Try doubling from 1: 1, 2, 4, 8 (3 halvings), then 16, 32, 64, 128, 256, 512, 1,024."}
+::hint Recall 8 rows took 3 halvings (8, 4, 2, 1). Keep doubling from 8 up to 1,024 and count each step.
+
+=== step === concept
+## Single-Column Keyed Lookups
+
+Once a key is set, you drop the column name and `==` inside `i`. Pass a value directly, as in `parcels["P408"]`, to trigger a fast binary-search lookup on the key column, or pass a vector like `parcels[c("P104", "P408")]` to pull several IDs at once.
+
+```r
+# Look up one ID and multiple IDs on a single-column key
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
+)
+setkey(parcels, parcel_id)
+parcels["P408"]
+parcels[c("P104", "P408")]
+#> Key: <parcel_id>
+#>    parcel_id    hub    tier weight_kg transit_hrs
+#>       <char> <char>  <char>     <num>       <num>
+#> 1:      P408  South Express         7          12
+#> Key: <parcel_id>
+#>    parcel_id    hub    tier weight_kg transit_hrs
+#>       <char> <char>  <char>     <num>       <num>
+#> 1:      P104  South  Ground         5          42
+#> 2:      P408  South Express         7          12
+```
+
+`parcels["P408"]` returns the `P408` row (`South`, `Express`, `7` kg, `12` hrs), and `c(...)` looks up multiple values inside **one** key column (`parcel_id`).
+
+Unlike an automatic secondary index (which speeds up repeated `==` filters without reordering the table), `setkey()` sorts the table up front and unlocks this compact `DT["P408"]` syntax.
+
+=== step === concept
+## Composite Keys With .()
+
+Keys can span more than one column. Calling `setkey(parcels, hub, tier)` sorts the table by `hub`, then `tier`, and wrapping values in `.()` matches one value per key column.
+
+```r
+# Set a two-column composite key and look up a (hub, tier) pair with .()
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
+)
+setkey(parcels, hub, tier)
+parcels[.("South", "Express")]
+#> Key: <hub, tier>
+#>    parcel_id    hub    tier weight_kg transit_hrs
+#>       <char> <char>  <char>     <num>       <num>
+#> 1:      P801  South Express         8          15
+#> 2:      P408  South Express         7          12
+```
+
+Whereas `c()` looks up multiple values for **one** key column, `.()` passes one value per column across a **multi-column** key, returning both `South` `Express` rows (`P801` and `P408`). Keep that tradeoff in mind: a `data.table` holds one active key at a time, so calling `setkey(parcels, hub, tier)` replaces `<parcel_id>` with `<hub, tier>`.
+
+=== step === quiz
+## Order the Safe Dispatch Workflow
+
+Arrange these five steps in the right order to keep a safe baseline snapshot, flag slow parcels in place, and run a fast keyed lookup for `"P408"`.
+
+::reorder {"gate":true, "prompt":"Order the dispatch workflow to protect the raw table, add the is_slow flag first, then key and look up P408.", "ok":"Clean sequence. Create the data.table, copy() a safe baseline before mutating, flag with :=, index with setkey(), then look up P408 directly.", "no":"Remember two dependencies: save copy() BEFORE any := edit modifies the table, and call setkey() BEFORE running a keyed DT[\"P408\"] lookup."}
+- Build the log with `data.table()`
+- Save an independent baseline with `copy()`
+- Add a slow-parcel flag in place with `:=`
+- Sort and index `parcel_id` with `setkey()`
+- Look up `"P408"` directly with `parcels["P408"]`
+::hint Which step must happen BEFORE `:=` so your baseline stays untouched? And which step must happen BEFORE `parcels["P408"]`?
+
+=== step === tryit
+## Try It: Key and Look Up Tracking ID P408
+
+Fill in the two `____` blanks to sort and index `parcels` by `parcel_id` using `setkey()`, then pull `"P408"` with a direct keyed lookup (not `parcel_id == "P408"`) and store it in `found`. Run it to verify the single `South` Express row prints.
+
+```r
+# Key parcels by parcel_id and look up "P408" directly
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
+)
+
+setkey(parcels, ____)
+found <- parcels[____]
+found
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*found[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*found[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:data\\.table::)?(?:setkey[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?parcels[ \\t]*,[ \\t]*(?:parcel_id|\"parcel_id\"|'parcel_id')[ \\t]*[)]|setkeyv[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?parcels[ \\t]*,[ \\t]*(?:cols[ \\t]*=[ \\t]*)?(?:\"parcel_id\"|'parcel_id')[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?\\n)(?:[ \\t]*(?:;|#[^\\n]*\\n|\\n))*[ \\t]*found[ \\t]*(?:<-|=)[ \\t]*(?:parcels\\x5B\\s*(?:(?:\"P408\"|'P408')|(?:\\.|list)[ \\t]*[(][ \\t]*(?:\"P408\"|'P408')[ \\t]*[)])(?:\\s*,)?\\s*\\x5D|[(][ \\t]*parcels\\x5B\\s*(?:(?:\"P408\"|'P408')|(?:\\.|list)[ \\t]*[(][ \\t]*(?:\"P408\"|'P408')[ \\t]*[)])(?:\\s*,)?\\s*\\x5D[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Found in one keyed lookup. setkey(parcels, parcel_id) sorted the table in place, and parcels[\"P408\"] returned the South Express row (7 kg, 12 hrs).", "no":"Pass the bare column name parcel_id to setkey(), then look up the quoted tracking ID \"P408\" directly inside parcels[ ] (without ==)."}
+::hint Put parcel_id (unquoted) in the first blank inside setkey().
+::hint Put "P408" (quoted) in the second blank inside parcels[ ].
+::solution
+```r
+# Key parcels by parcel_id and look up "P408" directly
+suppressPackageStartupMessages(library(data.table))
+setDTthreads(1)
+
+parcels <- data.table(
+  parcel_id   = c("P512", "P104", "P718", "P305", "P801", "P219", "P603", "P408"),
+  hub         = c("North", "South", "East", "North", "South", "East", "North", "South"),
+  tier        = c("Express", "Ground", "Express", "Ground", "Express", "Ground", "Express", "Express"),
+  weight_kg   = c(6, 5, 5, 4, 8, 3, 2, 7),
+  transit_hrs = c(18, 42, 22, 32, 15, 44, 16, 12)
+)
+
+setkey(parcels, parcel_id)
+found <- parcels["P408"]
+found
+```
+
+=== step === concept
 ## References
+::prose-only the sources are text, not a visual
 
-A few authoritative places to take this further:
-
-- [Introduction to data.table (CRAN vignette)](https://cran.r-project.org/web/packages/data.table/vignettes/datatable-intro.html) - the canonical first tour of the `DT[i, j, by]` grammar, by the package authors.
-- [Keys and fast binary-search subset (CRAN vignette)](https://cran.r-project.org/web/packages/data.table/vignettes/datatable-keys-fast-subset.html) - exactly the keys topic from this lesson, with the binary-search story in full.
-- [Reference semantics (CRAN vignette)](https://cran.r-project.org/web/packages/data.table/vignettes/datatable-reference-semantics.html) - what `:=` (modify by reference) really does, and why it saves the copy.
-- [data.table official documentation](https://rdatatable.gitlab.io/data.table/) - the complete function reference, news and cheat sheet.
+- [Introduction to data.table (CRAN vignette)](https://cran.r-project.org/web/packages/data.table/vignettes/datatable-intro.html)
+- [Reference semantics (CRAN vignette)](https://cran.r-project.org/web/packages/data.table/vignettes/datatable-reference-semantics.html)
+- [Keys and fast binary search based subset (CRAN vignette)](https://cran.r-project.org/web/packages/data.table/vignettes/datatable-keys-fast-subset.html)
+- [data.table package overview on CRAN](https://cran.r-project.org/web/packages/data.table/index.html)
 
 === step === complete
-## Lesson 1 complete
+## Ready for Faster Tables
 
-You can now read and write the data.table bracket. You learned the `DT[i, j, by]` grammar, `i` to filter rows, `j` to select and compute columns (and `:=` to add one by reference, no copy), and `by` to summarise per group, plus **keys**: `setkey()` sorts a table once so lookups and joins become a fast binary search instead of a full scan.
+You can now read and write `DT[i, j, by]` to filter rows in `i`, select or compute columns with `.()` and `.N` in `j`, and group with `by`. You also know how to update columns in place with `:=`, when `copy()` prevents accidental mutation, and how `setkey()` enables fast keyed lookups like `DT["P408"]` and `DT[.("South", "Express")]`.
 
-Next, Lesson 2: dplyr vs data.table, head to head. You will write the same task in both, see exactly where data.table's speed and memory savings come from, and learn how to keep dplyr's readable syntax while getting data.table's speed underneath with dtplyr.
+Next up in this course, you will compare `data.table` directly against `dplyr` on readable workflows and speed.
