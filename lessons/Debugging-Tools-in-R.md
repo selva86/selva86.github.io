@@ -5,7 +5,7 @@ keywords: "debugging in R, traceback, browser, debugonce, call stack, RStudio br
 mathjax: false
 webr: true
 curriculum_id: "1.7.3"
-post_type: "lesson"
+post_type: "LESSON"
 course_id: "nr-debugging"
 course_title: "R Foundations: Debugging"
 course_lesson: "3"

@@ -5,7 +5,7 @@ keywords: "tryCatch R, stopifnot R, input validation R, conditionMessage R, erro
 mathjax: false
 webr: true
 curriculum_id: "1.7.2"
-post_type: "lesson"
+post_type: "LESSON"
 course_id: "nr-debugging"
 course_title: "R Foundations: Debugging"
 course_lesson: "2"
