@@ -2,7 +2,7 @@
 // from the shared certificate design in functions/_lib/cert-design.ts.
 // These are the og:image of every /cert/<id> page and the picture in the certificate email.
 // Usage (repo root): node Scripts/gen_cert_og.mjs
-// After regenerating, bump the ?v= on og-cert (now v=3) in functions/cert/[id].ts and functions/api/cert/mint.ts.
+// After regenerating, bump the ?v= on og-cert (now v=4) in functions/cert/[id].ts and functions/api/cert/mint.ts.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

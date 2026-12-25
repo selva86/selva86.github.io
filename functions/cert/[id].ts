@@ -150,7 +150,7 @@ ${HEAD_ICONS}
 <meta property="og:description" content="${escapeHtml(ogDesc)}">
 <meta property="og:url" content="${escapeHtml(verifyUrl)}">
 <meta property="og:type" content="profile">
-<meta property="og:image" content="${escapeHtml(origin)}/screenshots/og-cert-${escapeHtml(track.id)}.png?v=3">
+<meta property="og:image" content="${escapeHtml(origin)}/screenshots/og-cert-${escapeHtml(track.id)}.png?v=4">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">

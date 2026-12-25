@@ -126,7 +126,7 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (con
             trackName: cert.track_name || track.name,
             verifyUrl,
             publicId: cert.public_id as string,
-            imageUrl: `${origin}/screenshots/og-cert-${track.id}.png?v=3`,
+            imageUrl: `${origin}/screenshots/og-cert-${track.id}.png?v=4`,
           });
           if (result.ok) {
             await context.env.DB
