@@ -1,285 +1,549 @@
 ---
 title: "R Foundations Lesson 3: The purrr map Family"
-catalog_blurb: "Run a function across each item and get a consistent result every time."
-description: "Meet purrr's map family in R: map for lists, the type-stable map_dbl, map_chr and map_lgl, map2 and pmap for several inputs, and walk for side effects."
-keywords: "purrr map in R, map_dbl, map_chr, map2, pmap, walk, type-stable iteration, purrr vs apply, functional programming R, tidyverse iteration"
-post_type: "LESSON"
-curriculum_id: "1.6.3"
-webr: true
-mathjax: true
-lesson_access: "free"
+description: "Replace lapply() and vapply() boilerplate with type-safe map(), map2(), pmap(), and walk() helpers from purrr."
+catalog_blurb: "Write type-safe iteration across one, two, or many inputs."
 track: "foundations"
+post_type: LESSON
+curriculum_id: "1.6.3"
 course_id: "nr-iteration"
 course_title: "R Foundations: Iteration"
 course_lesson: "3"
 course_total: "4"
 course_landing: "R-Foundations-Iteration-Course.html"
-course_next: "Resilient-and-Nested-Iteration.html"
 course_prev: "The-apply-Family.html"
+course_next: "Resilient-and-Nested-Iteration.html"
+lesson_access: "free"
+webr: true
+mathjax: false
+target_minutes: "13"
 ---
 
 === step === cover
-::eyebrow Lesson 3 of 4
 ## The purrr map Family
 
-In Lesson 2 you used `sapply` to summarise Rosewood Bakery's week: its daily units sold per item, like the croissant's `c(40, 45, 50, 50, 55, 60)`. It was the convenient one. The catch was that one line could hand you a vector, a matrix, *or* a list, depending on the data it happened to see that day. Fine at the console; a quiet bug waiting to happen inside a script.
+<img src="www/lesson-scenes/The-purrr-map-Family.webp" alt="Three-bay emerald bike-share docking rack holding two matching bicycles cleanly while a mismatched amber cargo crate jams crooked against the third slot" class="lesson-scene-img">
 
-The **purrr** package fixes exactly that. It gives you one consistent family of `map` functions: same "run a function on each piece" idea as the apply family, but where *you* decide the shape of the answer up front, and R holds it to that promise.
+Every Monday morning you open ride logs from four bike-share stations: Bridge, Harbor, Market, and Park. Each station gives you a vector of trip times in minutes, and you want one clean numeric vector of averages to decide where to send extra bikes.
 
-By the end of this lesson you will be able to:
+In base R, `lapply()` hands back a plain list you must unwrap, while `sapply()` guesses the shape and silently flips the whole result to text (turning 16 into `"16"`) if one station reports an offline note. `vapply()` stays safe, yet makes you type a dummy prototype like `numeric(1)` every time.
 
-- Run your own function over each element with `map`, and know it always returns a list
-- Pick a typed variant (`map_dbl`, `map_chr`, `map_lgl`, `map_int`) to lock down the output shape
-- Walk two inputs in step with `map2`, and several at once with `pmap`
-- Reach for `walk` when you want a function's side effect, not its return value
-
-**Prerequisites:** Lesson 2 ([the apply family](The-apply-Family.html), and why `sapply`'s shape can shift), and you can [write a function](Writing-Functions-in-R.html) and build a [list](Lists-and-Nested-Data.html).
-
-::widget process-flow {"steps":[{"title":"Take each piece","sub":"each element of a list, in turn"},{"title":"Run your function","sub":"the function you supply, on that one piece"},{"title":"Return the shape you asked for","sub":"a list, or a typed vector you name up front"}]}
+How do you iterate across stations and guarantee the exact output type every single time?
 
 === step === concept
-::eyebrow The consistent core
-## map(): the modern lapply
+## Same Stations, Cleaner Output
 
-Rosewood Bakery is back. As in Lesson 2, it tracks **daily units sold** for each item: one run of numbers per product, bundled in a list. Build this week's list once now (run it):
+Start with a named list holding three sample trip durations (in minutes) for each of our four bike-share stations. `Bridge` averages 16 minutes, `Harbor` averages 26, `Market` averages 12, and `Park` averages 31.
+
+The `purrr` package starts with `map()`, a direct replacement for base R's `lapply()`. Give it a list and a function, and it applies that function to each element, returning a **list** with the same length and the same names.
 
 ```r
+# Compute each station's mean trip duration as a list
 library(purrr)
 
-# Rosewood Bakery: units sold Mon to Sat, one vector per item
-sales <- list(
-  croissant = c(40, 45, 50, 50, 55, 60),
-  muffin    = c(20, 25, 30, 30, 35, 40),
-  bagel     = c(35, 38, 40, 40, 42, 45)
+rides <- list(
+  Bridge = c(14, 18, 16),
+  Harbor = c(22, 31, 25),
+  Market = c(9, 12, 15),
+  Park = c(28, 34, 31)
 )
 
-map(sales, mean)        # run mean() on each item; map always returns a list
-#> $croissant
-#> [1] 50
-#> 
-#> $muffin
-#> [1] 30
-#> 
-#> $bagel
-#> [1] 40
+lapply(rides, mean)
+#> $Bridge
+#> [1] 16
+#>
+#> $Harbor
+#> [1] 26
+#>
+#> $Market
+#> [1] 12
+#>
+#> $Park
+#> [1] 31
+#>
+
+map(rides, mean)
+#> $Bridge
+#> [1] 16
+#>
+#> $Harbor
+#> [1] 26
+#>
+#> $Market
+#> [1] 12
+#>
+#> $Park
+#> [1] 31
 ```
 
-That is `lapply` from Lesson 2 with a tidier name: hand `map()` a collection and a function, and it runs the function on each element and returns a **list of the same length**, names carried over. Here is the idea precisely. If your list is \(x = (x_1, x_2, \dots, x_n)\) with \(n\) elements (here \(n = 3\)) and \(f\) is the function you supply (here `mean`), then `map` computes
-
-\[ \text{map}(x, f) = \big(f(x_1),\, f(x_2),\, \dots,\, f(x_n)\big) \]
-
-and hands the \(n\) answers back in a list. Programmers call this *mapping* a function over a collection.
-
-When the function you want is not a ready-made name like `mean`, write it inline. purrr accepts a base R "lambda", `\(x) ...`, where `x` is the current item:
-
-```r
-map(sales, \(x) max(x) - min(x))   # each item's weekly spread: max minus min
-#> $croissant
-#> [1] 20
-#> 
-#> $muffin
-#> [1] 20
-#> 
-#> $bagel
-#> [1] 10
-```
-
-[NOTE]
-You will also see purrr's older shorthand, a formula with `.x` for the current item: `map(sales, ~ max(.x) - min(.x))` does the same thing. Both styles are fine; the `\(x)` lambda is the newer, more readable one.
+Both calls produce the exact same four-element list. On its own, `map()` is clean and predictable, though you still cannot pass a list straight into `mean()` or subtraction without flattening it first.
 
 === step === concept
-::eyebrow Get the shape you asked for
-## The typed variants
+## Flatten Immediately with map_dbl()
 
-A list is safe but clunky when every answer is just one number. The typed cousins of `map` run the same job, then return a plain **vector of the type named in the suffix**, and they error loudly if any result does not fit that promise. That single guarantee is the cure for `sapply`'s shifting shape.
+Instead of unwrapping a list afterward, swap `map()` for `map_dbl()` to get a flat numeric vector in one step.
 
 ```r
-map_dbl(sales, mean)                       # one double each -> numeric vector
-#> croissant    muffin     bagel 
-#>        50        30        40
+# Flatten the four station lists into one named double vector
+library(purrr)
 
-map_int(sales, length)                     # one integer each -> integer vector
-#> croissant    muffin     bagel 
-#>         6         6         6
+rides <- list(
+  Bridge = c(14, 18, 16),
+  Harbor = c(22, 31, 25),
+  Market = c(9, 12, 15),
+  Park = c(28, 34, 31)
+)
 
-map_lgl(sales, \(x) mean(x) > 45)          # one TRUE/FALSE each -> logical vector
-#> croissant    muffin     bagel 
-#>      TRUE     FALSE     FALSE
-
-map_chr(sales, \(x) paste(max(x), "max"))  # one string each -> character vector
-#>  croissant     muffin      bagel 
-#>  "60 max"   "40 max"   "45 max"
+map_dbl(rides, mean)
+#> Bridge Harbor Market   Park 
+#>     16     26     12     31
 ```
 
-Each suffix is a contract about *one result per item*:
+`Bridge` averages 16 minutes, `Harbor` averages 26, `Market` averages 12, and `Park` averages 31, all stored side by side in one flat named numeric vector (`double` means decimal-capable numbers in R).
 
-| Variant | Each result must be | You get back |
-|---|---|---|
-| `map` | anything | a list |
-| `map_dbl` | one number (double) | a numeric vector |
-| `map_int` | one whole number | an integer vector |
-| `map_chr` | one string | a character vector |
-| `map_lgl` | one TRUE or FALSE | a logical vector |
+**The function suffix declares the exact output type**, and it insists on one value per input element. Bare `map()` keeps a list where any type or length fits, while each typed suffix locks down a specific flat vector.
 
-Break the contract and the typed map stops you at once, naming the item that failed, instead of silently bending the shape:
+=== step === concept
+## Text, Logical, and Integer Suffixes
+
+Other typed suffixes follow the exact same rule:
+
+- `map_chr()` returns a character vector of text strings.
+- `map_lgl()` returns a logical vector of `TRUE` and `FALSE` values.
+- `map_int()` exists as a cousin when you specifically need whole integers.
+
+In the first call below, `paste0()` glues each station's average directly onto `" min"` with no extra separator (for example, turning `16` into `"16 min"`). The second call checks whether each station's average exceeds `20` minutes.
+
+```r
+# Return text labels with map_chr() and TRUE/FALSE flags with map_lgl()
+library(purrr)
+
+rides <- list(
+  Bridge = c(14, 18, 16),
+  Harbor = c(22, 31, 25),
+  Market = c(9, 12, 15),
+  Park = c(28, 34, 31)
+)
+
+map_chr(rides, function(x) paste0(mean(x), " min"))
+#>   Bridge   Harbor   Market     Park 
+#> "16 min" "26 min" "12 min" "31 min"
+
+map_lgl(rides, function(x) mean(x) > 20)
+#> Bridge Harbor Market   Park 
+#>  FALSE   TRUE  FALSE   TRUE
+```
+
+`map_chr()` formats every average as a readable label, while `map_lgl()` returns `FALSE TRUE FALSE TRUE`, flagging `Harbor` (26 min) and `Park` (31 min) as the two stations exceeding 20 minutes. No `numeric(1)` dummy argument, no guessing, and the station names stay attached automatically.
+
+<img src="www/lesson-diagrams/The-purrr-map-Family/map-suffix-contracts.svg" alt="Diagram showing the same four station inputs flowing into map returning a list, map_dbl returning a double vector, map_chr returning a character vector, and map_lgl returning a logical vector" class="lesson-diagram">
+
+=== step === quiz
+## Predict the Output Shape
+
+Before running the expression below, predict both the **type** and the **values** it returns.
+
+::predict {"correct":2, "gate":true, "code":"map_lgl(list(Bridge = 16, Harbor = 26, Market = 12), function(x) x > 20)", "ok":"Right! map_lgl() always returns a logical vector with one TRUE or FALSE per station, keeping the names attached.", "no":"Look at the suffix on map_lgl(). Unlike map(), it flattens the output into a single logical vector of TRUE and FALSE values."}
+- A list containing `FALSE`, `TRUE`, and `FALSE`
+- A named logical vector: `FALSE`, `TRUE`, `FALSE`
+- A named numeric vector: `0`, `1`, `0`
+::hint The `_lgl` suffix stands for logical (`TRUE` or `FALSE`), not a list and not numeric codes.
+::hint Remember that typed map helpers always return a flat atomic vector rather than a list.
+
+=== step === concept
+## Passing Extra Arguments Safely
+
+Real bike-share sensors drop readings now and then. Suppose `Harbor` logs `NA` for one ride, turning its vector into `c(22, NA, 30)`. Calling `map_dbl(rides, mean)` returns `NA` for `Harbor` because `mean()` defaults to `na.rm = FALSE`.
+
+To pass `na.rm = TRUE`, wrap the call inside an inline anonymous function: `function(x) mean(x, na.rm = TRUE)`.
+
+Older R code often wrote `map_dbl(rides, mean, na.rm = TRUE)`, forwarding extra arguments after the function name. Modern `purrr` (version 1.0 and later) recommends against that shortcut because it blurs which function owns each argument and makes error messages harder to read.
+
+```r
+# Compare default mean() against an inline function(x) wrapper
+library(purrr)
+
+rides <- list(
+  Bridge = c(14, 18, 16),
+  Harbor = c(22, NA, 30),
+  Market = c(9, 12, 15),
+  Park = c(28, 34, 31)
+)
+
+map_dbl(rides, mean)
+#> Bridge Harbor Market   Park 
+#>     16     NA     12     31
+
+rides |> map_dbl(function(x) mean(x, na.rm = TRUE))
+#> Bridge Harbor Market   Park 
+#>     16     26     12     31
+```
+
+With `na.rm = TRUE` inside `function(x)`, `Harbor` recovers from `NA` to `26` (the average of `22` and `30`), while `Bridge` (`16`), `Market` (`12`), and `Park` (`31`) stay unchanged.
+
+Writing `function(x)` makes the input explicit, works cleanly with the native pipe `|>`, and keeps every option right next to the function that uses it.
+
+=== step === quiz
+## Match Each Suffix to Its Output
+
+Match each `purrr` function to the exact output container it guarantees.
+
+::match {"gate":true, "prompt":"Pair each helper with the exact type it returns.", "pairs":[["map()","A list of any item types or lengths"],["map_dbl()","A numeric double vector"],["map_chr()","A character text vector"],["map_lgl()","A logical TRUE or FALSE vector"]],"ok":"All four suffixes matched. Reading the suffix tells you the return type before you even run the code.", "no":"Focus on the three-letter suffix after the underscore: dbl means double numbers, chr means character text, lgl means logical values, and no suffix means a list."}
+::hint Read the three letters after the underscore as an abbreviation of an R atomic vector type.
+::hint Only bare `map()` allows elements of mixed types or lengths inside a list.
+
+=== step === concept
+## Fail Loudly on the Wrong Type
+
+Now test the exact failure from our opening scenario. Suppose `Market` sends the text alert `"offline"` instead of ride durations.
+
+`sapply()` quietly turns the entire result into text, converting `16` into `"16"`:
+
+```r
+# sapply() silently turns Bridge's 16 into text when Market reports "offline"
+bad_rides <- list(Bridge = c(14, 18, 16), Market = "offline")
+
+sapply(bad_rides, function(x) if (is.numeric(x)) mean(x) else x)
+#>    Bridge    Market 
+#>      "16" "offline"
+```
+
+Now run the same check with `map_dbl()`. Instead of quietly flipping `16` into `"16"`, it refuses to guess, stops right away, and points straight at index `2` (`Market`):
 
 ```r-static
-# range() returns TWO numbers, but map_dbl promised one:
-map_dbl(sales, range)
-#> Error in `map_dbl()`:
-#> i In index: 1.
-#> i With name: croissant.
-#> Caused by error:
-#> ! Result must be length 1, not 2.
+# map_dbl() stops right at Market instead of coercing 16 to text
+map_dbl(bad_rides, function(x) if (is.numeric(x)) mean(x) else x)
+# Error in `map_dbl()`:
+# i In index: 2.
+# i With name: Market.
+# Caused by error:
+# ! Can't coerce from a string to a double.
 ```
 
-[KEY INSIGHT]
-This is the whole reason purrr exists. `sapply` *tries* to simplify and quietly returns whatever fits; `map_dbl` and friends *demand* the shape you named and fail on the very line that broke it. Predictable output is worth one extra keystroke.
+Errors appear at the exact station that broke the type contract instead of silently ruining a calculation three scripts later.
+
+=== step === concept
+## Fail Loudly on the Wrong Length
+
+Every typed helper also enforces a strict length rule: **length 1 per input item**. Call `range()` on a station's rides and you get two numbers back, the shortest and longest trip:
+
+```r
+# range() returns two numbers (shortest and longest ride), not one
+range(c(14, 18))
+#> [1] 14 18
+```
+
+Because `range()` returns two numbers per station, `map_dbl()` refuses to squeeze both values into a single slot and stops immediately at index `1` (`Bridge`):
+
+```r-static
+# map_dbl() requires length 1 per station and stops at index 1 (Bridge)
+map_dbl(list(Bridge = c(14, 18), Harbor = c(22, 30)), range)
+# Error in `map_dbl()`:
+# i In index: 1.
+# i With name: Bridge.
+# Caused by error:
+# ! Result must be length 1, not 2.
+```
+
+`Bridge` produced both `14` and `18` minutes instead of one summary number, so `map_dbl()` flagged index `1` (`Bridge`) right away. Whenever you need two numbers per station (such as min and max), switch back to `map()` to hold each pair inside a list.
 
 === step === quiz
-::eyebrow Check yourself
-## Which one gives a vector you can do math on?
+## Spot What Breaks map_dbl()
 
-You want each item's average daily sales as a plain named numeric vector, so the next line can compute `revenue <- averages * price`. Which call gives you that, guaranteed?
+Suppose `rides` is a named list where every element is a numeric vector of at least two ride times. Select **every** call below that will stop with an error in `map_dbl()`.
 
-::quiz {"correct":2,"gate":true,"difficulty":"beginner"}
-- `map(sales, mean)` ::no That runs `mean` on each item, but `map` *always* returns a list. You would get a list of single numbers, not a numeric vector ready for arithmetic.
-- `map_dbl(sales, mean)` ::ok Right. `map_dbl` promises one double per item and hands back a named numeric vector, ready for math, and it would error loudly if any item returned something else.
-- `sapply(sales, mean)` ::no It often works here, but `sapply`'s return type depends on the data: it can give a vector, a matrix, or a list. `map_dbl` guarantees the numeric vector you asked for.
-
-=== step === concept
-::eyebrow Two inputs at once
-## map2(): walk two lists in step
-
-So far each call needed one input. But Rosewood wants **revenue**, and that needs two things lined up: the mean units sold *and* the price, item by item. `map2` walks two inputs in lockstep, handing your function the i-th element of each, together.
-
-```r
-mean_units <- map_dbl(sales, mean)               # 50, 30, 40 per item
-price      <- c(croissant = 3.5, muffin = 2.0, bagel = 1.5)
-
-# map2 pairs the i-th units with the i-th price; \(u, p) names the two
-map2_dbl(mean_units, price, \(u, p) u * p)       # mean daily revenue per item
-#> croissant    muffin     bagel 
-#>       175        60        60
-```
-
-The function now takes **two** arguments because there are two inputs; `map2_dbl` promises one number back per pair, exactly like `map_dbl` did for one input. The two inputs must be the same length, and the result is paired by position.
-
-::widget process-flow {"steps":[{"title":"Pair them up","sub":"the i-th units with the i-th price"},{"title":"Run your function","sub":"multiply units by price for that item"},{"title":"Collect","sub":"one revenue per item, type fixed by the suffix"}]}
-
-=== step === concept
-::eyebrow Several inputs at once
-## pmap(): walk a whole row of inputs
-
-Two inputs has `map2`; three or more has `pmap` (*parallel map*). You hand `pmap` a single **list of inputs** (or, most usefully, a data frame), and it walks them together. With a data frame it takes one **row** at a time, and each column fills the function argument of the same name.
-
-```r
-library(tibble)
-
-menu <- tibble(
-  item  = c("croissant", "muffin", "bagel"),
-  price = c(3.5, 2.0, 1.5),
-  units = c(50, 30, 40)
-)
-
-# each row supplies item, price, units by name to the function
-pmap_chr(menu, \(item, price, units) paste0(item, ": $", price * units))
-#> [1] "croissant: $175" "muffin: $60"     "bagel: $60"
-```
-
-Matching by column name is what makes `pmap` the natural tool for "do this for every row of a table". Add a column and your function just gains an argument of that name; nothing else changes.
-
-::widget process-flow {"steps":[{"title":"Take a row","sub":"one row of the table is one set of inputs"},{"title":"Match by name","sub":"each column fills the argument of the same name"},{"title":"Run and collect","sub":"one result per row, gathered in order"}]}
+::multi-select {"correct":[2,3], "gate":true, "ok":"Correct! range() returns 2 values per station and returning offline produces text, so map_dbl() rejects both immediately. mean() and max() minus min() each return a single double.", "no":"Check both parts of the map_dbl() contract: every station must return a numeric double value AND must have length 1."}
+- `map_dbl(rides, mean)`
+- `map_dbl(rides, range)`
+- `map_dbl(rides, function(x) "offline")`
+- `map_dbl(rides, function(x) max(x) - min(x))`
+::hint `range()` returns both the minimum and the maximum at once (two numbers, not one).
+::hint A typed double vector cannot store a text string alongside numeric values.
 
 === step === tryit
-::eyebrow Your turn
-## Best-day revenue, per item
+## Try It: Compute Station Averages
 
-Rosewood wants each item's **best single day's revenue**: its highest daily units times its price, returned as a named numeric vector. You have `sales` (the list of daily units) and `price` (one price per item) from earlier. Two inputs, one number out per item, so reach for `map2_dbl`, and fill in the function body. (`max(x)` is the largest value in a vector.)
+Complete `avg_mins` using `map_dbl()` and an inline `function(x)` wrapper around `mean()` so the missing value in `Harbor` is dropped and all four station averages return as a named double vector.
 
 ```r
-# sales (daily units per item) and price are already built above
-best_day_revenue <- map2_dbl(sales, price, \(x, p) ____ )
-best_day_revenue
+# Compute one average ride time per station, dropping missing GPS pings
+library(purrr)
+
+rides <- list(
+  Bridge = c(14, 18, 16),
+  Harbor = c(22, NA, 30),
+  Market = c(9, 12, 15),
+  Park = c(28, 34, 31)
+)
+
+avg_mins <- map_dbl(____, ____)
+avg_mins
 ```
-::check {"regex":"max\\s*\\(\\s*x\\s*\\)\\s*\\*\\s*p|p\\s*\\*\\s*max\\s*\\(\\s*x\\s*\\)","gate":true,"difficulty":"intermediate","ok":"Exactly. map2 pairs each item's daily-units vector x with its price p, and max(x) * p gives that item's best-day revenue, with the numeric vector guaranteed by the _dbl suffix.","no":"You want the peak day's units times the price: max(x) * p."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*avg_mins[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*avg_mins[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*avg_mins[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:purrr::)?map_dbl\\s*[(]\\s*(?:\\.x[ \\t]*=[ \\t]*)?rides\\s*,\\s*|rides[ \\t]*\\|>\\s*(?:purrr::)?map_dbl\\s*[(]\\s*)(?:\\.f[ \\t]*=[ \\t]*)?function\\s*[(]\\s*([A-Za-z.][\\w.]*)\\s*[)]\\s*(?:[{]\\s*(?:base::)?mean\\s*[(]\\s*(?:(?:x[ \\t]*=[ \\t]*)?\\1\\s*,\\s*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)|na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)\\s*,\\s*(?:x[ \\t]*=[ \\t]*)?\\1)\\s*[)]\\s*[}]|(?:base::)?mean\\s*[(]\\s*(?:(?:x[ \\t]*=[ \\t]*)?\\1\\s*,\\s*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)|na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)\\s*,\\s*(?:x[ \\t]*=[ \\t]*)?\\1)\\s*[)])\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work! map_dbl() drops the NA inside Harbor via function(x) and returns a clean named double vector: 16, 26, 12, 31.", "no":"Use map_dbl() with rides as the first input and function(x) mean(x, na.rm = TRUE) as the second input (avoid passing na.rm = TRUE outside function(x))."}
+::hint First blank (rides): pass the list name `rides`.
+::hint Second blank (function): write `function(x) mean(x, na.rm = TRUE)` to drop missing values safely.
 ::solution
 ```r
-best_day_revenue <- map2_dbl(sales, price, \(x, p) max(x) * p)
-best_day_revenue
-#> croissant    muffin     bagel 
-#>     210.0      80.0      67.5
+# Compute one average ride time per station, dropping missing GPS pings
+library(purrr)
+
+rides <- list(
+  Bridge = c(14, 18, 16),
+  Harbor = c(22, NA, 30),
+  Market = c(9, 12, 15),
+  Park = c(28, 34, 31)
+)
+
+avg_mins <- map_dbl(rides, function(x) mean(x, na.rm = TRUE))
+avg_mins
 ```
 
-=== step === concept
-::eyebrow When you want the doing, not the answer
-## walk(): for side effects
+=== step === widget
+## Explore the Station Averages
 
-Sometimes you do not want a value back at all. You want a function run **for its effect**: print a line, save a file, send a message. Using `map` for that works, but it builds a list of return values you never use (often a list of `NULL`s). `walk` is the honest tool: it runs the function purely for the side effect and returns its input, invisibly.
+Here are the four station averages your `map_dbl()` call just produced (`Bridge`: 16 min, `Harbor`: 26 min, `Market`: 12 min, `Park`: 31 min). Notice that `Park` averages more than double `Market`'s ride time.
 
-```r
-# run a function for its side effect; nothing is collected as a result
-walk(names(sales), \(item) cat("Prep station ready:", item, "\n"))
-#> Prep station ready: croissant 
-#> Prep station ready: muffin 
-#> Prep station ready: bagel
-```
+The preview code shown with the chart uses ggplot2 (covered in a later course) just to draw the four station bars or dots; you do not need ggplot2 for this lesson.
 
-Notice no list printed afterwards: `walk` returned its input silently. That is by design, so you can drop it into a pipeline and carry on:
+::widget chart-plotter {"data":[{"x":"Bridge","y":16},{"x":"Harbor","y":26},{"x":"Market","y":12},{"x":"Park","y":31}],"geoms":["bar","point"],"x":"station","y":"avg_mins","code":{"bar":"ggplot(df, aes(station, avg_mins)) + geom_col()","point":"ggplot(df, aes(station, avg_mins)) + geom_point()"}}
 
-```r
-out <- walk(names(sales), \(item) cat("Baking", item, "\n"))
-#> Baking croissant 
-#> Baking muffin 
-#> Baking bagel
-out                       # the side effect happened; walk handed back its input unchanged
-#> [1] "croissant" "muffin"    "bagel"
-```
-
-[NOTE]
-The rule of thumb: if you want the results, use `map` (or a typed variant). If you only want the *doing* and the results would be noise, use `walk`.
+Toggle between `bar` and `point` to compare the two views: bars anchor each station's height from zero, while points highlight the wide gap between `Market` (`12` min) and `Park` (`31` min). Press Run to render the chart directly in R.
 
 === step === quiz
-::eyebrow Check yourself
-## Which verb for a pure side effect?
+## Estimate the Network Average
 
-You want to save a chart to disk for each of Rosewood's three items. Saving a file is a side effect; you do not need any value back. Which verb fits best?
+Now that `avg_mins` is a flat double vector (`16`, `26`, `12`, and `31` minutes), `mean(avg_mins)` works directly. Drag the slider to estimate the simple average across all four stations.
 
-::quiz {"correct":3,"gate":true,"difficulty":"intermediate"}
-- `map_dbl`, because it returns a clean numeric vector ::no You are not computing numbers, you are *doing* something (saving files). There is no single number per item to collect.
-- `map`, so you also capture whatever each call returns ::no `map` would run the saves, but it also builds a list of return values you do not need (often a list of NULLs): wasted memory and noise for a pure side effect.
-- `walk`, because you want the side effect and not a returned value ::ok Exactly. `walk` runs the function for its effect (saving, printing, messaging) and returns its input invisibly, so it reads as "do this for each", with nothing to collect.
+::slider-guess {"gate":true, "min":10, "max":35, "step":0.25, "start":15, "answer":21.25, "tol":1.0, "label":"Average of 16, 26, 12, and 31", "unit":" min", "ok":"Spot on! (16 + 26 + 12 + 31) / 4 = 85 / 4 = 21.25 minutes. Because avg_mins is a true double vector, mean(avg_mins) works directly.", "no":"Add the four station averages (16 + 26 + 12 + 31 = 85) and divide by 4 stations."}
+::hint Sum the two lower stations (16 + 12 = 28) and the two higher stations (26 + 31 = 57), then combine them.
+::hint Divide 85 by 4 to find the exact station average.
 
 === step === concept
-::eyebrow From base R to purrr
-## The same family, two dialects
+## Two Inputs in Lockstep: map2()
 
-Everything here has a base R twin from Lesson 2. purrr's win is not new power; it is one consistent set of names and a return type you can rely on.
+So far every function received one input per step. What if you also have a vector of station **target** ride times (`c(15, 25, 15, 30)` minutes) and want to measure how far each station sits above or below its own target?
 
-| Base R (Lesson 2) | purrr | What you get back |
-|---|---|---|
-| `lapply` | `map` | a list |
-| `sapply` (simplify) | `map_dbl`, `map_chr`, `map_lgl`, `map_int` | a vector of THAT type, or a clear error |
-| `vapply` | `map_dbl` and friends | a typed, checked vector |
-| `mapply` / `Map` | `map2`, `pmap` | several inputs walked in step |
-| a `for` loop for side effects | `walk` | the input, returned invisibly |
+Once values sit in plain numeric vectors (such as `avg_mins - targets` or `targets - 5`), R already handles element-by-element math automatically without `purrr`.
 
-Two honest limits. First, purrr is an extra package dependency; base R's apply family ships with R and needs nothing installed, so for a one-off script `sapply`/`vapply` are perfectly fine. Second, `map` is not the C-level vectorization from Lesson 1: it still runs an R-level loop over the pieces, so for plain arithmetic on a whole vector, `prices * 1.08` beats any `map`. Reach for the map family when each piece needs *your own function*, and you want a predictable shape back.
+Reach for `map2()` and its typed variants (`map2_dbl()`, `map2_chr()`, `map2_lgl()`) when at least one input is a list, since R cannot compute `rides - targets`. It also fits whenever you pair two equal-length inputs inside a custom function.
+
+```r
+# Compare each station's mean ride time against its own target
+library(purrr)
+
+rides <- list(
+  Bridge = c(14, 18, 16),
+  Harbor = c(22, NA, 30),
+  Market = c(9, 12, 15),
+  Park = c(28, 34, 31)
+)
+targets <- c(15, 25, 15, 30)
+
+map2_dbl(rides, targets, function(r, t) mean(r, na.rm = TRUE) - t)
+#> Bridge Harbor Market   Park 
+#>      1      1     -3      1
+```
+
+`map2_dbl()` pairs each station's ride vector (`r`) with its matching target (`t`) in order: `Bridge` (`16` vs `15`), `Harbor` (`26` vs `25`), and `Park` (`31` vs `30`) each run `1` minute over target, while `Market` (`12` vs `15`) runs `3` minutes under (`-3`).
 
 === step === concept
-::eyebrow Go deeper
+## Strict Length Matching in map2()
+
+Just like the type contract, `map2()` checks input lengths strictly. Both inputs must share the same length, or one input may have length 1 (for example, one shared target repeated across all four stations).
+
+When `purrr` talks about **recycling**, it means repeating a shorter input to match a longer one. It allows recycling only from length 1, so pairing 4 items with 3 items stops loudly right away:
+
+```r-static
+# map2_dbl() refuses to pair a 4-item vector with a 3-item vector
+map2_dbl(1:4, 1:3, function(a, b) a + b)
+# Error in `map2_dbl()`:
+# ! Can't recycle `.x` (size 4) to match `.y` (size 3).
+```
+
+In that error message, `.x` refers to the first input (`1:4`, length 4) and `.y` refers to the second input (`1:3`, length 3). Stopping immediately prevents silent misalignment where an earlier value gets reused for a fourth station by mistake.
+
+=== step === quiz
+## Complete the Lockstep Call
+
+Fill in the blanks to summarize the rule for two-input typed iteration.
+
+::fill-blank {"gate":true, "prompt":"To pair two equal-length inputs and guarantee a numeric double result, call ___ and pass an inline ___ that takes two arguments.", "blanks":["map2_dbl","function"], "bank":["map2_dbl","function","map_dbl","vector"], "ok":"Exactly right! map2_dbl() walks both inputs together and feeds each pair into your two-argument function.", "no":"Look for the two-input helper ending in _dbl, paired with the keyword used to write an inline callable taking two arguments."}
+::hint The first slot needs the helper designed for two inputs and a double vector output.
+::hint The second slot names the inline callable you pass to combine each pair of elements.
+
+=== step === concept
+## Three or More Inputs: pmap()
+
+Now shift from ride-time vectors to a 3-column dock-count `dispatch` table for the same four stations (`station`, `bikes`, `docks`). You do not need a `map3()` or `map4()`: remember that an R data frame is a named list of equal-length columns.
+
+`pmap()` (and typed variants like `pmap_chr()` and `pmap_dbl()`) walks across any number of parallel columns one row at a time. When you pass a data frame, `pmap_chr()` matches each **column name** directly to the matching parameter name inside your anonymous function.
+
+```r
+# Format one dispatch line per row from a 3-column data frame
+library(purrr)
+
+dispatch <- data.frame(
+  station = c("Bridge", "Harbor", "Market", "Park"),
+  bikes = c(18, 6, 15, 4),
+  docks = c(20, 20, 25, 16)
+)
+
+pmap_chr(dispatch, function(station, bikes, docks) {
+  paste0(station, ": ", bikes, " of ", docks, " full (", docks - bikes, " open)")
+})
+#> [1] "Bridge: 18 of 20 full (2 open)"  "Harbor: 6 of 20 full (14 open)" 
+#> [3] "Market: 15 of 25 full (10 open)" "Park: 4 of 16 full (12 open)"
+```
+
+Right away you can read the dock balance: `Bridge` has only `2 open` docks left (`18` of `20` full), `Market` has `10 open`, `Park` has `12 open`, and `Harbor` has the most room with `14 open` docks.
+
+Because parameter names match column names, the code reads like plain English and scales cleanly from 3 columns to 10 without guessing argument positions.
+
+=== step === tryit
+## Try It: Build Dispatch Labels with pmap_chr()
+
+Use `pmap_chr()` over `dispatch` with an anonymous function `function(station, bikes, docks)` and `paste0()` to subtract docked bikes from total docks and build labels formatted like `"Bridge: 2 open"`.
+
+```r
+# Build one open-dock label per row, such as "Bridge: 2 open"
+library(purrr)
+
+dispatch <- data.frame(
+  station = c("Bridge", "Harbor", "Market", "Park"),
+  bikes = c(18, 6, 15, 4),
+  docks = c(20, 20, 25, 16)
+)
+
+labels <- pmap_chr(____, function(station, bikes, docks) ____)
+labels
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*labels[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*labels[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*labels[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:purrr::)?pmap_chr\\s*[(]\\s*(?:\\.l[ \\t]*=[ \\t]*)?dispatch\\s*,\\s*|dispatch[ \\t]*\\|>\\s*(?:purrr::)?pmap_chr\\s*[(]\\s*)(?:\\.f[ \\t]*=[ \\t]*)?function\\s*[(]\\s*station\\s*,\\s*bikes\\s*,\\s*docks\\s*[)]\\s*(?:[{]\\s*(?:(?:base::)?paste0\\s*[(]\\s*station\\s*,\\s*(?:\": \"|': ')\\s*,\\s*(?:docks[ \\t]*-[ \\t]*bikes|[(][ \\t]*docks[ \\t]*-[ \\t]*bikes[ \\t]*[)])\\s*,\\s*(?:\" open\"|' open')\\s*[)]|(?:base::)?paste\\s*[(]\\s*(?:sep[ \\t]*=[ \\t]*(?:\"\"|'')\\s*,\\s*station\\s*,\\s*(?:\": \"|': ')\\s*,\\s*(?:docks[ \\t]*-[ \\t]*bikes|[(][ \\t]*docks[ \\t]*-[ \\t]*bikes[ \\t]*[)])\\s*,\\s*(?:\" open\"|' open')|station\\s*,\\s*(?:sep[ \\t]*=[ \\t]*(?:\"\"|'')\\s*,\\s*(?:\": \"|': ')\\s*,\\s*(?:docks[ \\t]*-[ \\t]*bikes|[(][ \\t]*docks[ \\t]*-[ \\t]*bikes[ \\t]*[)])\\s*,\\s*(?:\" open\"|' open')|(?:\": \"|': ')\\s*,\\s*(?:sep[ \\t]*=[ \\t]*(?:\"\"|'')\\s*,\\s*(?:docks[ \\t]*-[ \\t]*bikes|[(][ \\t]*docks[ \\t]*-[ \\t]*bikes[ \\t]*[)])\\s*,\\s*(?:\" open\"|' open')|(?:docks[ \\t]*-[ \\t]*bikes|[(][ \\t]*docks[ \\t]*-[ \\t]*bikes[ \\t]*[)])\\s*,\\s*(?:sep[ \\t]*=[ \\t]*(?:\"\"|'')\\s*,\\s*(?:\" open\"|' open')|(?:\" open\"|' open')\\s*,\\s*sep[ \\t]*=[ \\t]*(?:\"\"|'')))))\\s*[)])\\s*[}]|(?:(?:base::)?paste0\\s*[(]\\s*station\\s*,\\s*(?:\": \"|': ')\\s*,\\s*(?:docks[ \\t]*-[ \\t]*bikes|[(][ \\t]*docks[ \\t]*-[ \\t]*bikes[ \\t]*[)])\\s*,\\s*(?:\" open\"|' open')\\s*[)]|(?:base::)?paste\\s*[(]\\s*(?:sep[ \\t]*=[ \\t]*(?:\"\"|'')\\s*,\\s*station\\s*,\\s*(?:\": \"|': ')\\s*,\\s*(?:docks[ \\t]*-[ \\t]*bikes|[(][ \\t]*docks[ \\t]*-[ \\t]*bikes[ \\t]*[)])\\s*,\\s*(?:\" open\"|' open')|station\\s*,\\s*(?:sep[ \\t]*=[ \\t]*(?:\"\"|'')\\s*,\\s*(?:\": \"|': ')\\s*,\\s*(?:docks[ \\t]*-[ \\t]*bikes|[(][ \\t]*docks[ \\t]*-[ \\t]*bikes[ \\t]*[)])\\s*,\\s*(?:\" open\"|' open')|(?:\": \"|': ')\\s*,\\s*(?:sep[ \\t]*=[ \\t]*(?:\"\"|'')\\s*,\\s*(?:docks[ \\t]*-[ \\t]*bikes|[(][ \\t]*docks[ \\t]*-[ \\t]*bikes[ \\t]*[)])\\s*,\\s*(?:\" open\"|' open')|(?:docks[ \\t]*-[ \\t]*bikes|[(][ \\t]*docks[ \\t]*-[ \\t]*bikes[ \\t]*[)])\\s*,\\s*(?:sep[ \\t]*=[ \\t]*(?:\"\"|'')\\s*,\\s*(?:\" open\"|' open')|(?:\" open\"|' open')\\s*,\\s*sep[ \\t]*=[ \\t]*(?:\"\"|'')))))\\s*[)]))\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done! pmap_chr() matches station, bikes, and docks by name and returns a clean 4-element character vector of open-dock counts.", "no":"Check both blanks: pass dispatch first, then use paste0() with station, \": \", docks minus bikes, and \" open\"."}
+::hint First blank (dispatch): pass the data frame `dispatch`.
+::hint Second blank (body): combine `station`, `": "`, `docks - bikes`, and `" open"` inside `paste0()` so open docks equals total docks minus docked bikes.
+::solution
+```r
+# Build one open-dock label per row, such as "Bridge: 2 open"
+library(purrr)
+
+dispatch <- data.frame(
+  station = c("Bridge", "Harbor", "Market", "Park"),
+  bikes = c(18, 6, 15, 4),
+  docks = c(20, 20, 25, 16)
+)
+
+labels <- pmap_chr(dispatch, function(station, bikes, docks) paste0(station, ": ", docks - bikes, " open"))
+labels
+```
+
+=== step === concept
+## Iterate for Side Effects: walk()
+
+Sometimes you do not want a new vector or list back at all. You just want each station's label printed to the console, logged as a message, or written out to a file.
+
+`cat()` prints text to the console and returns `NULL`, so calling `map()` around it dumps a noisy list of `NULL` values below your output. `walk()` runs the function purely for its **side effect**, prints zero `NULL` clutter, and **returns the original input invisibly** (without printing it automatically) so you can keep piping.
+
+Its siblings `walk2()` and `pwalk()` follow the same pattern for two or more parallel inputs. Below, `cat(msg, "\n", sep = "")` prints each label cleanly: `"\n"` starts a new line after each station, and `sep = ""` prints without inserting extra spaces.
+
+```r
+# Compare map() NULL clutter against clean side-effect printing with walk()
+library(purrr)
+
+dispatch <- data.frame(
+  station = c("Bridge", "Harbor", "Market", "Park"),
+  bikes = c(18, 6, 15, 4),
+  docks = c(20, 20, 25, 16)
+)
+labels <- pmap_chr(dispatch, function(station, bikes, docks) paste0(station, ": ", docks - bikes, " open"))
+
+map(labels, function(msg) cat(msg, "\n", sep = ""))
+#> Bridge: 2 open
+#> Harbor: 14 open
+#> Market: 10 open
+#> Park: 12 open
+#> [[1]]
+#> NULL
+#>
+#> [[2]]
+#> NULL
+#>
+#> [[3]]
+#> NULL
+#>
+#> [[4]]
+#> NULL
+#>
+
+out <- walk(labels, function(msg) cat(msg, "\n", sep = ""))
+#> Bridge: 2 open
+#> Harbor: 14 open
+#> Market: 10 open
+#> Park: 12 open
+
+identical(out, labels)
+#> [1] TRUE
+```
+
+`identical(out, labels)` returns `TRUE`, proving `walk()` returned the original four labels untouched with zero `NULL` clutter. Save `map()` and its typed siblings for transforming data into values; reach for `walk()`, `walk2()`, or `pwalk()` whenever the action itself is the point.
+
+=== step === quiz
+## Choose the Right Iteration Helper
+
+You already have the character vector `labels`, and you want to print one alert line per station to the console without seeing a list of `NULL` entries afterward. Which function fits best?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Yes! walk() runs cat() purely for its side effect, leaves zero NULL clutter behind, and returns labels invisibly.", "no":"Look for the helper built specifically for side effects like printing or saving files rather than returning a transformed vector or list."}
+- `map_chr()`
+- `walk()`
+- `pmap_dbl()`
+- `map()`
+::hint Printing with `cat()` returns `NULL`, so any helper that collects return values either errors or prints `NULL` clutter.
+::hint Remember the sibling designed to return its original input invisibly.
+
+=== step === quiz
+## Order the Iteration Pipeline
+
+Put these four steps in the exact order needed to go from raw station ride vectors to clean console alerts.
+
+::reorder {"gate":true, "prompt":"Arrange the workflow from start to finish.", "ok":"Clean pipeline! Each step feeds the exact object the next step expects, ending with side-effect printing via walk().", "no":"Trace what each step needs as input: raw station vectors feed map_dbl() for avg_mins, that table feeds pmap_chr() to produce labels, and labels get printed last."}
+- Create the named list `rides` of station ride vectors (keeping missing pings as `NA`).
+- Compute one average per station (`avg_mins`) with `map_dbl()` and `function(x) mean(x, na.rm = TRUE)`.
+- Combine `station`, `avg_mins`, and `targets` in a summary data frame and format alert labels with `pmap_chr()`.
+- Print each formatted alert line with `walk()` so no `NULL` list clutters the console.
+::hint Start with the raw station vectors and compute `avg_mins` before building the alert table.
+::hint `walk()` runs last on the formatted character alerts produced by `pmap_chr()`.
+
+=== step === concept
+## Choosing from the purrr Family
+
+Keep this quick map handy whenever you replace a `for` loop or base R `apply` call:
+
+<img src="www/lesson-diagrams/The-purrr-map-Family/map-arity-lanes.svg" alt="Swimlane diagram comparing one-input map, two-input lockstep map2, multi-column row-by-row pmap, and side-effect-only walk returning the original input invisibly" class="lesson-diagram">
+
+| Function | Inputs | Guaranteed Output | Base R Equivalent |
+| --- | --- | --- | --- |
+| `map()` | 1 list or vector | list (same length) | `lapply()` |
+| `map_dbl()`, `map_chr()`, `map_lgl()`, `map_int()` | 1 list or vector | atomic vector (length 1 per item) | `vapply()` |
+| `map2()`, `map2_dbl()`, `map2_chr()`, `map2_lgl()` | 2 inputs (equal length, or length 1) | list or typed vector | 2-input `for` loop |
+| `pmap()`, `pmap_dbl()`, `pmap_chr()`, `pmap_lgl()` | data frame or list of columns | list or typed vector | multi-input `for` loop |
+| `walk()`, `walk2()`, `pwalk()` | 1, 2, or 3+ inputs | original first input (invisible) | side-effect `for` loop |
+
+Two habits make your code match modern `purrr`: declare the output type in the suffix instead of hoping `sapply()` guesses right, and wrap extra arguments inside `function(x)` rather than passing them after the function name.
+
+Next in this course, Lesson 4 tackles what happens when one broken input should be caught and skipped instead of stopping the whole run, and how to store grouped data frames cleanly inside list-columns.
+
+=== step === concept
 ## References
 
-A few authoritative, free places to take this further:
+::prose-only the sources are text, not a visual
 
-- [purrr: map() reference](https://purrr.tidyverse.org/reference/map.html) - the official documentation for `map` and every typed variant, with the exact argument rules.
-- [purrr: map2() and pmap() reference](https://purrr.tidyverse.org/reference/map2.html) - how `map2`, `pmap`, `walk` and their typed suffixes line up several inputs.
-- [R for Data Science (2e): Iteration](https://r4ds.hadley.nz/iteration.html) - Hadley Wickham's chapter on iterating with purrr and dplyr, with worked data examples.
-- [Advanced R (2e): Functionals](https://adv-r.hadley.nz/functionals.html) - the deeper theory: `map` as a functional, and why this style beats hand-written loops.
+- [purrr reference: map(), map_lgl(), map_int(), map_dbl(), map_chr()](https://purrr.tidyverse.org/reference/map.html)
+- [purrr reference: map2() and pmap() for parallel inputs](https://purrr.tidyverse.org/reference/map2.html)
+- [R for Data Science (2e), Chapter 26: Iteration](https://r4ds.hadley.nz/iteration)
+- [Tidyverse blog: purrr 1.0.0 release notes](https://www.tidyverse.org/blog/2022/12/purrr-1-0-0/)
 
 === step === complete
-## Lesson 3 complete
+## You Know the purrr map Family
 
-You can now iterate the modern way: `map` for a guaranteed list, the typed `map_dbl`, `map_int`, `map_chr` and `map_lgl` when you want a specific shape locked down and checked, `map2` and `pmap` to walk two or many inputs in step, and `walk` for the side-effect jobs where the return value would just be noise. You also know the honest trade-off: purrr buys consistency at the cost of one dependency, and none of it replaces plain vectorization for simple arithmetic.
+You replaced `lapply()` and `vapply()` boilerplate with `purrr::map()` and its typed siblings (`map_dbl()`, `map_chr()`, `map_lgl()`), using inline `function(x)` wrappers to pass extra arguments safely, while the suffix catches wrong types or lengths immediately.
 
-Next, Lesson 4: Resilient and Nested Iteration. You will keep a `map` going even when one element throws an error, using `safely` and `possibly`, and learn to work with list-columns, whole tables tucked inside a single column, with `nest` and `unnest`.
+You also paired two parallel inputs with `map2_dbl()`, walked a multi-column dispatch table by name with `pmap_chr()`, and printed station alerts without `NULL` clutter using `walk()`.
