@@ -128,7 +128,7 @@
       '<div class="cm-main">' +
         '<div class="cm-hd">' +
           '<span class="cm-h2">Career tracks</span>' +
-          '<a class="cm-a cm-cmp" href="' + R + '">Compare all tracks' + ARR + '</a>' +
+          '<a class="cm-a cm-cmp" href="' + R + '">See the Roadmap' + ARR + '</a>' +
         '</div>' +
         '<div class="cm-list">' +
           '<div class="cm-grid">' + LIVE.map(trackRow).join('') + '</div>' +
@@ -267,7 +267,7 @@
           '<div class="cm-cbody" id="cm-cbody">' +
             LIVE.map(sheetRow).join('') +
             '<div class="cm-sup">' + UPCOMING.map(sheetRow).join('') + '</div>' +
-            '<a class="cm-sall" href="' + R + '">Compare all tracks' + ARR + '</a>' +
+            '<a class="cm-sall" href="' + R + '">See the Roadmap' + ARR + '</a>' +
           '</div>' +
         '</div>' +
         '<div class="cm-nav">' +
