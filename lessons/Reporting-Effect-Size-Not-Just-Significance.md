@@ -20,15 +20,13 @@ catalog_blurb: "Separate statistical significance from real-world magnitude usin
 === step === cover
 ## Effect Sizes Beyond P-Values
 
-<img src="www/lesson-scenes/Reporting-Effect-Size-Not-Just-Significance.svg" alt="Flat editorial illustration of a coffee mug, a bedside alarm clock, and two sleep-duration bars resting on a horizontal ruler" class="lesson-scene-img">
+<img src="www/lesson-scenes/Reporting-Effect-Size-Not-Just-Significance.webp" alt="A kraft twin-bell bedside alarm clock contrasting a tiny narrow ochre sliver against a broad emerald sleep-gain wedge sweeping past a target tick" class="lesson-scene-img">
 
-You are a clinical researcher at a sleep clinic deciding whether to ask patients to stop drinking coffee earlier than 6 PM. Changing a patient's daily caffeine habit takes real effort, so doctors agree the rule is only worth updating if it adds at least **20 minutes** of nightly sleep.
+Your sleep clinic will update its caffeine-cutoff advice only if an earlier cutoff adds at least **20 minutes** of nightly sleep.
 
-Two datasets land on your desk. The first comes from a massive `n = 2,000` sleep-tracker app rollout comparing two separate groups of sleepers (1,000 per group) on a 2 PM cutoff against 6 PM. The second is a small `n = 24` lab pilot comparing two separate groups (12 per group) on a stricter noon cutoff against 6 PM.
+A massive 2,000-user app rollout prints `p < 0.001` for a tiny **4-minute** gain, while a 24-patient lab pilot finds a **26-minute** gain that misses 0.05 (`p = 0.075`).
 
-You might expect the stronger evidence to be whichever test prints the smaller p-value. Instead, the app rollout reports `p < 0.001` for a gain of just **4 minutes**, barely longer than brushing your teeth, while the lab pilot finds a **26-minute** gain that misses the usual 0.05 cutoff (`p = 0.075`).
-
-How do you separate statistical significance from real-world size, pick the right effect-size metric, and report results doctors can actually act on?
+How do you separate statistical significance from real-world size and report numbers doctors can actually act on?
 
 === step === concept
 ## Two Studies, One Flipped Verdict

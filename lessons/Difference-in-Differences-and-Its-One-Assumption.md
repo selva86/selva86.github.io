@@ -20,13 +20,13 @@ catalog_blurb: "Separate real policy effects from shared trends using group chan
 === step === cover
 ## Difference-in-Differences and Parallel Trends
 
-<img src="www/lesson-scenes/Difference-in-Differences-and-Its-One-Assumption.svg" alt="Flat vector illustration of a city bus on a painted green dedicated lane beside a tilted clipboard showing parallel and diverging lines, a bus-stop sign, and a small stopwatch" class="lesson-scene-img">
+<img src="www/lesson-scenes/Difference-in-Differences-and-Its-One-Assumption.webp" alt="A kraft city bus moving along a painted emerald dedicated bus lane beside a parallel slate regular lane pinched by two ochre traffic cones" class="lesson-scene-img">
 
-You are a transit analyst advising a city bus authority on whether to spend millions painting dedicated bus lanes across 60 more corridors. Last quarter, the city ran a pilot on 20 weekday corridors while leaving 20 regular corridors unchanged as a comparison group. You recorded each corridor's average morning commute time in minutes both before the paint went down (2023 Q4) and after (2024 Q1).
+A city bus authority painted dedicated bus lanes on 20 pilot corridors while leaving 20 comparison corridors unchanged, recording commutes before and after launch.
 
-You expected buses in their own lanes to shave minutes off the morning ride. Instead, when you compared bus-lane corridors against regular corridors after launch, the painted corridors averaged **4 minutes slower**. Even compared to themselves before the paint, they improved by only **1 minute**.
+Painted lanes should speed up buses, yet after launch the bus-lane corridors averaged **4 minutes slower** than regular corridors and shaved just **1 minute** off their own earlier times.
 
-How can you tell whether the bus lanes actually helped, and what single assumption does that answer live or die on?
+How do you tell whether the bus lanes actually helped, and what single assumption does that answer depend on?
 
 === step === concept
 ## Start With Four Averages

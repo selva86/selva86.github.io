@@ -19,15 +19,13 @@ target_minutes: "13"
 
 === step === cover
 ## Random Intercepts and Random Slopes
-<img src="www/lesson-scenes/Random-Intercepts-and-Random-Slopes.svg" alt="Flat vector illustration of a sealed shipping box, clipboard with slanted trend lines, and stopwatch" class="lesson-scene-img">
+<img src="www/lesson-scenes/Random-Intercepts-and-Random-Slopes.webp" alt="Two packing-depot roller ramps at starkly different slopes: a nearly flat left ramp with an ochre-taped box beside a steep right ramp with an emerald-taped box" class="lesson-scene-img">
 
-You manage operations across 18 regional packing depots. Leadership wants to decide whether to fund a 6-hour coaching program across the entire network, and that decision depends on the average speed gain per coaching hour.
+Across 18 regional packing depots (216 workers), you fit a random-intercepts model to measure packing-speed gains from a coaching program.
 
-At each depot, 12 workers logged between 0 and 5.5 hours of coaching (216 workers total), and you recorded their packing speed in boxes per hour. Older depots start slower and newer depots start faster, so you account for those different starting baselines by giving each depot its own intercept while holding every depot to one shared slope.
+The model reports a crisp +3.41 boxes/hr per coaching hour (95% CI: 3.07 to 3.75). Yet on the floor, Depot P barely moves (+0.5) while Depot R jumps sharply (+7.3).
 
-That model reports a crisp average gain of +3.41 boxes/hr per coaching hour, with a 95% confidence interval from 3.07 to 3.75. Yet when you visit the depots in person, Depot P barely moves (about +0.5 boxes/hr per coaching hour) while Depot R climbs steeply (about +7.3 boxes/hr per coaching hour).
-
-How do you let each depot keep its own baseline and its own slope in one model, and why does forcing a shared slope make that confidence interval falsely narrow?
+How do you let each depot keep its own baseline and slope, and why did forcing one shared slope make that interval too narrow?
 
 === step === concept
 ## Four Depots Up Close

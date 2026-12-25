@@ -21,17 +21,13 @@ target_minutes: "14"
 === step === cover
 ## Linear Regression Assumptions and Diagnostics
 
-<img src="www/lesson-scenes/The-Five-Assumptions-Ranked-by-What-They-Cost.svg" alt="Flat textbook illustration of a lifeguard ring buoy, a clipboard showing a curved residual plot, and a glass thermometer" class="lesson-scene-img">
+<img src="www/lesson-scenes/The-Five-Assumptions-Ranked-by-What-They-Cost.webp" alt="An isometric city swimming pool lane with an ochre lifeguard buoy, a straight dark-slate lane rope, and a curved ochre-and-emerald wave arching above it" class="lesson-scene-img">
 
-You analyze summer operations for a city parks department that runs 12 outdoor neighborhood swimming pools. Your team uses linear regression to decide how many lifeguards to schedule on hot afternoons and to budget next year's shade canopies, so getting either a prediction or a 95% confidence interval wrong has real staffing and budget costs.
+Using 60 daily logs across 12 city swimming pools, you fit a linear regression with `lm()` to schedule lifeguards and get an R-squared above 0.80.
 
-You open a table of 60 daily pool logs collected from those 12 pools (5 summer days per pool), fit a straight line with `lm()` predicting daily swimmer visits from temperature or shaded deck area, and see an R-squared above 0.80. At first glance, the model looks ready to ship.
+That looks ready to ship, yet the line can still miss hot-day crowds by 70 swimmers and shrink 95% confidence-interval coverage down to 68%, while surviving rare camp-bus spikes almost untouched.
 
-Many beginners treat high R-squared as a green light, or check all five textbook assumptions with the same urgency. Yet a model with R-squared above 0.80 can miss hot-day crowds by more than 70 swimmers on a roughly 350-swimmer day.
-
-It can also report 95% confidence intervals that cover the true slope only 67% to 70% of the time instead of 95%. Meanwhile, it can survive rare, lopsided spikes from a visiting camp bus or free festival almost untouched.
-
-Which assumptions actually damage your slopes, which break your intervals, and how do you spot each failure in R?
+Which regression assumptions actually break your slopes or intervals, and how do you catch each one in R?
 
 === step === concept
 ## Refresher: fitted values and residuals

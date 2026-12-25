@@ -20,13 +20,13 @@ target_minutes: "12"
 
 === step === cover
 ## Missing and Special Values
-<img src="www/lesson-scenes/Missing-and-Special-Values.svg" alt="Flat vector illustration of a wooden bike-count clipboard with five filled bars and one dashed missing slot beside a roadside sensor box and a bicycle wheel" class="lesson-scene-img">
+<img src="www/lesson-scenes/Missing-and-Special-Values.webp" alt="An emerald commuter bicycle crossing a kraft brick arch bridge over a single dashed ochre missing sensor gap with an unplugged black power cord beside it" class="lesson-scene-img">
 
-You track daily eastbound bicycle crossings on Cedar Street Bridge for a six-day Monday-to-Saturday bike-lane review. Across five working days (Monday, Tuesday, Thursday, Friday, and Saturday), the magnetic loop sensor logs 412, 388, 425, 460, and 315 cyclists, adding up to 2,000 riders, or 400 riders a day.
+Across five working days on Cedar Street Bridge, your bike counter averages 400 riders a day. On Wednesday, morning repaving cut sensor power and left a gap.
 
-On Wednesday, morning repaving cut power to the sensor, so nobody recorded how many cyclists crossed. If you type a zero in place of Wednesday's gap, the 6-day average drops from 400 down to 333.3, making a busy bridge look like it lost a sixth of its traffic. Yet when you use R's placeholder for unknown data (`NA`) and call `mean()`, R prints `NA` instead of `400`.
+Typing `0` for Wednesday drags the average down to 333.3, making the bridge look much quieter. Using R's missing-value marker (`NA`) is more honest, yet `mean()` then prints `NA` instead of 400.
 
-How do you represent missing readings honestly, count and skip them safely without distorting your average, and tell R's four special values apart?
+How do you store missing readings honestly, skip them safely in calculations, and tell R's special values apart?
 
 === step === concept
 ## Why Missing Does Not Mean Zero

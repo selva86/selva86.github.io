@@ -20,13 +20,13 @@ target_minutes: "13"
 === step === cover
 ## Binomial and Poisson Distributions
 
-<img src="www/lesson-scenes/Counting-Outcomes-Binomial-and-Poisson.svg" alt="Bike-share docking station rack with three green indicator lights and one amber fault light beside a clipboard, clock dial, and wrench" class="lesson-scene-img">
+<img src="www/lesson-scenes/Counting-Outcomes-Binomial-and-Poisson.webp" alt="A fixed-slot bike-share rack with three emerald lamps and five ochre fault lamps beside an open ringing brass hotline bell" class="lesson-scene-img">
 
-You manage a city bike-share fleet and decide when to dispatch a repair van or add extra afternoon staff. On Monday morning, two surprises sit side by side on your clipboard.
+Two Monday morning surprises sit on your bike-share dispatch clipboard: **5 faulty latches** on a 12-dock rack (usually 2.4) and **6 hotline tickets** in one hour (usually 2.5).
 
-First, a 12-dock rack flagged **5 faulty lock latches** overnight, when each latch usually fails 20% of the time (an average of 2.4 faults per rack). Second, the downtown repair hotline logged **6 jammed-bike tickets** in one hour, when calm afternoons average 2.5 tickets per hour.
+Both counts are roughly double normal, yet a 12-dock rack can never exceed 12 faults while the hotline has no fixed ceiling.
 
-Both counts are roughly double their usual average, yet they behave differently: a 12-dock rack can never exceed 12 faults, while the hotline has no fixed cap. How do you choose the right count model for each surprise, compute how rare those spikes are in R, and check whether real ticket logs spread too wide for a simple rate model?
+How do you pick the right count distribution for each surprise and compute how rare those spikes are in R?
 
 === step === concept
 ## Two Kinds of Counts

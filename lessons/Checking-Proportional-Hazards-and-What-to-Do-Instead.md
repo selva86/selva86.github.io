@@ -20,16 +20,13 @@ target_minutes: "13"
 === step === cover
 ## Testing Proportional Hazards Assumptions
 
-<img src="www/lesson-scenes/Checking-Proportional-Hazards-and-What-to-Do-Instead.svg" alt="Commercial solar panel, microinverter with cooling fins, thermal paste syringe, and crossing trend dial" class="lesson-scene-img">
+<img src="www/lesson-scenes/Checking-Proportional-Hazards-and-What-to-Do-Instead.webp" alt="A tilted rooftop solar panel above two microinverters: an intact emerald unit on the left beside a cracked right unit flaking dried ochre thermal paste" class="lesson-scene-img">
 
-You work on the warranty engineering team for a commercial solar-panel manufacturer. Over 36 months, your team tracks 180 rooftop microinverters split evenly between mild and arid climate zones, comparing a new silicone thermal paste against the standard formula across 90 units each.
+Over 36 months across 180 rooftop solar microinverters, a standard Cox model comparing cheaper silicone thermal paste against the standard formula returns a calm hazard ratio of **1.00** (p = 0.99).
 
-When the team fits a standard Cox model adjusting for climate zone, the report looks boringly reassuring. The new paste has a hazard ratio of **1.00** (p = 0.99), median lifetimes are almost identical (16.7 vs. 16.9 months), and management wants to roll out the cheaper silicone paste fleet-wide.
+Yet field technicians see silicone units survive Year 1 almost untouched, then fail in expensive waves across Years 2 and 3 after the paste dries out.
 
-Field technicians tell a completely different story. Silicone units barely fail at all during Year 1, then fail in expensive waves during Years 2 and 3 after the paste dries out. How can a single hazard ratio hide opposite early and late effects, how do you test whether that ratio stays constant, and how do you repair the Cox model in R?
-
-- Diagnose proportional-hazards violations visually and formally with `cox.zph()`, explaining why a pooled hazard ratio cancels out opposite effects.
-- Fix a violating nuisance covariate with `strata()` and estimate separate early and late hazard ratios for a changing main effect with `survSplit()`.
+How can one hazard ratio hide opposite early and late effects, and how do you test and repair proportional hazards in R?
 
 === step === concept
 ## Split the Timeline Before Fitting One Number

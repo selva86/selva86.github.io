@@ -20,13 +20,13 @@ target_minutes: "13"
 === step === cover
 ## Propensity Scores and IPW
 
-<img src="www/lesson-scenes/Propensity-Scores-and-Inverse-Probability-Weights.svg" alt="Flat illustration of a balanced two-pan scale, a wooden produce basket filled with greens and fruit, and a mailed voucher card" class="lesson-scene-img">
+<img src="www/lesson-scenes/Propensity-Scores-and-Inverse-Probability-Weights.webp" alt="A level two-pan balance scale weighing an overflowing emerald produce basket and ochre voucher envelope against a smaller basket with kraft calibration weights" class="lesson-scene-img">
 
-You analyze data for Harborview Co-op, a member-owned regional grocery store. Next quarter, the board wants to decide whether to mail a $15 fresh-produce voucher to every member household. Rolling it out across all 400 households is expensive, so they need to know whether the voucher genuinely lifts produce spending by more than its cost.
+Harborview Co-op piloted a $15 fresh-produce voucher on 212 of its 400 member households, mailing mostly to loyal shoppers who already bought more produce.
 
-Last month, marketing piloted the voucher on 212 of those 400 households and held back 188. Instead of assigning vouchers at random, marketing mostly mailed them to loyal shoppers who already spent more on produce, visited the store more often, and had larger households.
+A raw comparison looks thrilling: voucher households spent $29.13 more next month, nearly double the $15 cost.
 
-A quick raw comparison looks thrilling: voucher households spent $29.13 more on fresh produce the following month, nearly twice the $15 face value of the voucher. How much of that $29.13 jump came from the voucher itself rather than from who received it, and how can we reweight the data for a fair comparison?
+How much of that $29.13 jump came from the voucher itself rather than who received it, and how do you reweight the data for a fair comparison?
 
 === step === concept
 ## Why the Raw $29.13 Gap Misleads

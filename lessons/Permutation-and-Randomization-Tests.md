@@ -21,13 +21,13 @@ target_minutes: "14"
 === step === cover
 ## Permutation and Randomization Tests
 
-<img src="www/lesson-scenes/Permutation-and-Randomization-Tests.svg" alt="Potted heirloom tomato plant beside two fertilizer label tags connected by curved swap arrows" class="lesson-scene-img">
+<img src="www/lesson-scenes/Permutation-and-Randomization-Tests.webp" alt="A six-pot wooden greenhouse tray of taller emerald-tagged and shorter ochre-tagged tomato plants with two curved swap arrows arching above" class="lesson-scene-img">
 
-You run trials at a botanical greenhouse, and switching your heirloom tomatoes from Compost Tea to a pricier Kelp Blend means committing a full season's supply budget. Before ordering barrels of Kelp Blend, you ran a quick 6-plot bench pilot: three plots randomly assigned to Kelp Blend and three to Compost Tea. Then you weighed the harvest from each plot in kilograms.
+Before ordering pricier Kelp Blend fertilizer for your greenhouse, you run a 6-plot tomato pilot: three plots get Kelp Blend and three get Compost Tea.
 
-Every single Kelp plot outyielded every single Compost plot, averaging **2.0 kg more per plot** (15.2 kg versus 13.2 kg). You might expect a tiny, knockout p-value from a gap that clean. Yet when you run a permutation test on those 6 plots, the two-sided p-value refuses to drop below **0.10**.
+Every Kelp plot beats every Compost plot, averaging **2.0 kg more** (15.2 vs. 13.2 kg), yet a two-sided permutation test refuses to drop below **p = 0.10**.
 
-How do you build a fair p-value directly from a study's own randomization, scale up when the number of possible shuffles explodes into the millions, and avoid breaking the test when plots are paired across different sunlight levels?
+How do you build a fair p-value directly from a study's own randomization, even when shuffles explode into the millions?
 
 === step === concept
 ## What the Null Hypothesis Claims

@@ -21,13 +21,13 @@ target_minutes: "13"
 === step === cover
 ## Cox Proportional Hazards Regression
 
-<img src="www/lesson-scenes/The-Cox-Model-and-What-a-Hazard-Ratio-Means.svg" alt="Flat vector illustration of a fiber-internet Wi-Fi router with signal arcs, a telephone handset, a fiber cable, and a subscriber tracking calendar" class="lesson-scene-img">
+<img src="www/lesson-scenes/The-Cox-Model-and-What-a-Hazard-Ratio-Means.webp" alt="A twin-antenna fiber Wi-Fi router with steady emerald signal arcs and a plugged-in emerald cable on the left versus a broken ochre signal and unplugged cable on the right" class="lesson-scene-img">
 
-You lead customer retention at a regional fiber-internet provider. Your support team piloted a 15-minute Wi-Fi router setup call during install week and tracked 120 new residential subscribers for up to 24 months: 60 took the setup call, and 60 installed the router themselves. For each home, you recorded how many months it stayed active before canceling, or whether it was still active when tracking ended or the household moved away.
+Tracking 120 fiber-internet subscribers over 24 months, raw churn looks tied (34/60 self-install vs. 33/60 setup-call), yet harder-to-cover homes sought the call far more often.
 
-Looking only at raw cancellation totals, both groups look almost identical: 34 of 60 self-install homes canceled, compared with 33 of 60 setup-call homes. Yet homes with more weak Wi-Fi rooms signed up for the call far more often. Once an analyst adjusted for those dead zones using a Cox model, the setup call came back with a hazard ratio of 0.50. Your product lead immediately repeated two headlines: "The call cuts 24-month cancellations in half" and "Customers stay twice as long."
+After adjusting with a Cox model, the setup call returns a hazard ratio of **0.50**. Leadership immediately claims it cuts 24-month churn in half and doubles customer lifetime, and both claims are wrong.
 
-Both headlines sound completely natural, and both are wrong. What does that 0.50 actually measure, how does the model estimate it without needing a formula for the monthly cancellation curve, and how do you fit and adjust it yourself in R?
+What does a hazard ratio of 0.50 actually measure, and how do you fit and interpret a Cox model in R?
 
 === step === concept
 ## Why Raw Churn Totals Hide the Setup Call

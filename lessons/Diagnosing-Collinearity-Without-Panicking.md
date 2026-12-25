@@ -21,17 +21,13 @@ target_minutes: "14"
 === step === cover
 ## Multicollinearity and Variance Inflation Factors (VIF)
 
-<img src="www/lesson-scenes/Diagnosing-Collinearity-Without-Panicking.svg" alt="Flat textbook illustration of a house cutaway with attic insulation, a rolled measuring tape, and a folded heating bill" class="lesson-scene-img">
+<img src="www/lesson-scenes/Diagnosing-Collinearity-Without-Panicking.webp" alt="A kraft house cutaway with emerald attic insulation where two nearly identical emerald and ochre tape measures span the exact same floor width" class="lesson-scene-img">
 
-You are a home energy auditor advising homeowners and a local utility rebate program on winter heating costs. Each rebate helps pay for extra attic insulation, and both the utility and the homeowners want an honest dollar estimate of how much a monthly heating bill drops for every point of attic insulation added.
+Auditing winter heating bills across 45 homes, you fit a clear regression using total floor area and attic insulation, with tight standard errors.
 
-You audit 45 single-family homes during one cold winter. For each home, you record the monthly winter heating bill, the attic insulation thickness rated as an R-value, and two overlapping size measurements: total floor area from county tax records and heated living area measured room by room indoors.
+Then you add a second size column (heated living area). Suddenly both size slopes look uncertain and standard errors widen sixfold, even though R-squared and predicted bills barely move.
 
-When you fit a regression using only total floor area and attic insulation, the story looks clear: bigger homes cost more to heat, better insulation lowers the bill, and the standard errors are tight.
-
-Then a colleague suggests adding heated living area too, so the model accounts for both size numbers. Suddenly both size slopes look smaller and statistically uncertain, with total floor area's standard error more than six times wider than before and heated living area's nearly as wide. Yet overall R-squared barely moves and typical predicted bills barely change.
-
-Why does that happen, how do you measure the damage in base R, and when should you fix it versus leave it alone?
+Why do overlapping predictors inflate standard errors without hurting predictions, and when should you fix collinearity versus leave it alone?
 
 === step === concept
 ## Four Homes Where Two Sizes Move Together

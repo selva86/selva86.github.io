@@ -20,13 +20,13 @@ target_minutes: "11"
 
 === step === cover
 ## Atomic Vectors and Data Types
-<img src="www/lesson-scenes/Atomic-Vectors-and-Data-Types.svg" alt="Vinyl record peeking out of a kraft crate with a blank price tag and pencil" class="lesson-scene-img">
+<img src="www/lesson-scenes/Atomic-Vectors-and-Data-Types.webp" alt="A wooden crate holding three emerald-sleeved vinyl records beside one unpriced ochre demo disc sticking out with a hanging blank tag" class="lesson-scene-img">
 
-You run the buying counter at a small neighborhood vinyl-record shop. When a regular drops off a crate of used LPs, you type the asking prices into R so you can calculate a fair cash offer while they wait at the counter.
+A regular drops off a crate of four used vinyl LPs at your shop counter, and you type their prices into R to make a quick cash offer.
 
-Three records already have sticker prices: $18.50, $24.00, and $12.75. The fourth is a rare 1979 demo waiting on the shop owner's appraisal, so you type `"TBD"` in its slot as a quick reminder. You expect R to keep the first three entries as numbers and leave just that one label as text. Instead, R wraps quotation marks around every single price and refuses to add them up.
+Three have prices (`18.50`, `24.00`, `12.75`), and for the fourth unpriced demo you type `"TBD"`. Instead of keeping the three numbers intact, R wraps every price in quotes and refuses to add them.
 
-Why did one short word turn an entire list of prices into text, and how can you check what R actually stored inside a multi-value object before trusting your math?
+Why did one short word turn every price into text, and how do you inspect what R actually stored?
 
 === step === concept
 ## Packing Values Into One Vector

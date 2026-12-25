@@ -20,13 +20,13 @@ target_minutes: "15"
 === step === cover
 ## Reading the ACF and PACF to tell AR from MA
 
-<img src="www/lesson-scenes/Reading-the-ACF-and-PACF.svg" alt="Server rack cabinet, dial temperature gauge, and two correlation bar cards side by side" class="lesson-scene-img">
+<img src="www/lesson-scenes/Reading-the-ACF-and-PACF.webp" alt="Two side-by-side server racks contrasting four decaying emerald inertia bars on the left against a single tall ochre spike followed by flat dots on the right" class="lesson-scene-img">
 
-You are a data-center cooling engineer tuning hourly heat alarms on a row of server racks. A wrong forecast model either wakes the on-call team with false alerts or reacts too slowly when warmth starts building across an aisle.
+Tuning heat alarms on a row of server racks, you pull 200 hourly temperature readings hovering flat around the `0 C` target.
 
-You pull 200 consecutive hourly temperature deviations from the aisle setpoint (target `0 C` deviation), already differenced so there is no upward drift and no repeating daily cycle left. Because the readings hover flat around `0 C`, you might expect every hour to behave like independent sensor jitter.
+They look like random jitter, yet one rack holds warmth for hours while another spikes after a heavy batch job and resets one hour later.
 
-Instead, two noisy racks act very differently: one warms gradually and stays above target for several hours, while another jumps after a heavy batch job, stays warm for just one extra hour, and resets. How do you tell lingering thermal inertia from a short batch-job echo, or from pure random jitter, by reading two correlation plots side by side?
+How do you tell lingering inertia from a one-hour echo, or pure noise, by reading ACF and PACF plots side by side?
 
 === step === concept
 ## Why a one-hour link creates multi-hour echoes

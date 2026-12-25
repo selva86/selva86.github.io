@@ -20,13 +20,13 @@ mathjax: false
 === step === cover
 ## Prior and Posterior Predictive Checks
 
-<img src="www/lesson-scenes/Checking-a-Bayesian-Model-Before-and-After.svg" alt="Flat editorial illustration of a small harbor ferry on waves beside a logbook clipboard and magnifying glass" class="lesson-scene-img">
+<img src="www/lesson-scenes/Checking-a-Bayesian-Model-Before-and-After.webp" alt="An emerald harbor ferry resting on calm flat water beside a timber pier mast crowded with five stacked ochre warning pennants" class="lesson-scene-img">
 
-The crew manager at Alder Bay Ferry needs to decide whether to schedule a standby deckhand on busy mornings. That call depends on how often a day turns into a crunch day with 5 or more late sailings.
+Alder Bay Ferry needs to know how often a morning turns into a crunch day with 5 or more late sailings out of 12.
 
-Alder Bay runs 12 scheduled sailings every day. Over the last 40 days, the harbor analyst logged how many sailings arrived more than 10 minutes late each day, then fit a Gamma-Poisson model.
+After fitting a Gamma-Poisson model to 40 days of logs, the posterior mean looks calm at 1.39 delays per day. Yet the real log had 24 smooth zero-delay days alongside 6 crunch days with 5 to 8 delays.
 
-The model reports a calm posterior average of 1.39 delays per day, which sounds reassuring (as if most days had 0 to 3 late sailings). Yet the real 40-day log had 24 completely smooth zero-delay days alongside 6 crunch days with 5 to 8 late sailings. How can you catch impossible assumptions before you see the data and spot a misfitting model after you update it?
+How do you catch impossible assumptions before seeing the data and spot a misfitting Bayesian model afterward?
 
 === step === concept
 ## A Generative Model Works in Reverse

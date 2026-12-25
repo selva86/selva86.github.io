@@ -21,17 +21,13 @@ target_minutes: "14"
 === step === cover
 ## Fitting a non-seasonal ARIMA model and reading its coefficients
 
-<img src="www/lesson-scenes/Non-Seasonal-ARIMA-Models.svg" alt="Open insulated meal-kit shipping box beside two cold packs and a planning clipboard showing a rising forecast line" class="lesson-scene-img">
+<img src="www/lesson-scenes/Non-Seasonal-ARIMA-Models.webp" alt="A rising staircase of emerald-taped kraft meal-kit shipping boxes beside a flat dashed ochre forecast line leveling off halfway down" class="lesson-scene-img">
 
-You plan packing shifts and cold-pack orders at a newly launched regional meal-kit warehouse. Every morning for the last 120 consecutive days, you logged how many boxes shipped out the dock.
+Over 120 days at a growing meal-kit warehouse, daily shipments climbed from 184 to 524 boxes, with busy days spilling momentum into the next morning.
 
-Over those four months, daily volume climbed from 184 boxes to 524 boxes, with no annual holiday cycle yet. Over-ordering cold packs and extra packers wastes margin and freezer space, while coming up short leaves meal kits delayed or warm in transit.
+You fit a default ARIMA model in R to plan next month's shifts and cold packs, yet its forecast flattens out within ten days and ignores four months of steady growth.
 
-If growth were a steady straight line of about 3 extra boxes every day, you could lay a ruler across the chart and plan next month in ten seconds. Instead, a busy Tuesday spills momentum into Wednesday, and a surprise promo day or supplier snag leaves a brief echo that fades over a day or two.
-
-Worse, fitting a default ARIMA model on the daily box totals (with no built-in upward trend, called drift) produces forecasts that go essentially flat within ten days, ignoring the climb you just watched for four months.
-
-How do you turn an `ARIMA(p, d, q)` order into a clear forecasting equation, fit it in base R, read every number in the printed table, and project both next week and next month honestly?
+How do you turn an `ARIMA(p, d, q)` order into an honest forecast in base R and read every number in its output?
 
 === step === concept
 ## How one day's box change builds up

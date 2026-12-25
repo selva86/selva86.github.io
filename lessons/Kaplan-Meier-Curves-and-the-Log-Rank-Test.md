@@ -21,13 +21,13 @@ target_minutes: "13"
 === step === cover
 ## Kaplan-Meier Curves and the Log-Rank Test
 
-<img src="www/lesson-scenes/Kaplan-Meier-Curves-and-the-Log-Rank-Test.svg" alt="Flat illustration of a commercial rooftop HVAC condenser unit, a grease cartridge, and a steel ball bearing" class="lesson-scene-img">
+<img src="www/lesson-scenes/Kaplan-Meier-Curves-and-the-Log-Rank-Test.webp" alt="A rooftop HVAC condenser unit with two bearings in front: an intact emerald-sealed bearing on the left beside a cracked ochre-smudged bearing" class="lesson-scene-img">
 
-You manage preventive maintenance for a commercial rooftop HVAC contractor servicing office parks and strip malls. A single failed compressor bearing triggers an emergency crane callout, lost cooling, and angry tenants. Two years ago your crew switched half of a 60-unit fleet of 15-ton rooftop units from Standard grease to pricier Synthetic grease and tracked each unit for up to 24 months until its first bearing failure.
+Over 24 months across a 60-unit rooftop HVAC fleet, your crew tested pricier Synthetic bearing grease against Standard grease, while 33 units remained failure-free or left tracking early.
 
-Your maintenance log is incomplete in the usual real-world way. Several buildings sold or changed vendors before month 24, and 19 units were still running smoothly when the 24-month window closed (33 right-censored units in all across the 60-unit fleet). Those units are right-censored: you know they stayed failure-free at least that long, not when they will eventually fail.
+Averaging only failed units gives 11.61 months for Standard versus 13.78 months for Synthetic, barely a two-month gap, leaving management ready to scrap Synthetic.
 
-Your junior dispatcher averaged only the units that actually failed and got 11.61 months for Standard versus 13.78 months for Synthetic. With a gap of barely two months, management asks whether Synthetic grease is worth the higher price. How do you estimate failure-free survival over time without throwing away censored units, and how do you test whether the two full curves truly differ?
+How do you estimate survival over time without discarding censored units, and test whether the two curves truly differ?
 
 === step === concept
 ## Why Naive Averages Mislead
