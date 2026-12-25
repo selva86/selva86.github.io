@@ -1,8 +1,7 @@
 ---
 title: "Decision Making and Communication Lesson 1: Reading and Reporting an Effect Size"
-catalog_blurb: "How to report a lift correctly and avoid effect sizes that mislead a decision."
-description: "Calder's checkout lift looks tiny in absolute terms but 15% in relative terms, and standardising it can make the wrong metric look like the bigger win."
-keywords: "effect size, absolute lift, relative lift, confidence interval, delta method, Cohen's d, Cohen's h, standardised effect size, A/B testing, product metrics"
+slug: "Reading-and-Reporting-an-Effect-Size"
+description: "Learn to turn A/B test results into absolute change (pp), relative lift (%), 95% confidence bounds, and annualized profit readouts in R."
 post_type: "LESSON"
 curriculum_id: "3.100.1"
 webr: true
@@ -13,316 +12,509 @@ course_title: "Decision Making and Communication"
 course_lesson: "1"
 course_total: "11"
 course_landing: "Decision-Making-and-Communication-Course.html"
-course_next: "Statistical-and-Practical-Significance.html"
 course_prev: ""
+course_next: "Statistical-and-Practical-Significance.html"
+target_minutes: "12"
+catalog_blurb: "Translate A/B results into honest absolute, relative, uncertainty, and business readouts."
 ---
 
 === step === cover
 ## Reading and Reporting an Effect Size
 
-Today let's understand how to report the size of a result from an experiment, not just whether it happened, and why the same test can look big by one number and small by another.
+<img src="www/lesson-scenes/Reading-and-Reporting-an-Effect-Size.webp" alt="A tilted two-pan balance scale: on the raised left pan, a magnifying glass enlarges a single small kraft shipping box, while four emerald-green shipping boxes weigh down the right pan." class="lesson-scene-img">
 
-Calder is an online furniture retailer. It tests a redesigned one-page checkout against its existing three-page checkout: 20,000 shoppers take part, 10,000 see the old three-page checkout and 10,000 see the new one-page checkout.
+**Wayfarer Packs**, an online travel-backpack shop, just finished two A/B tests with 10,000 shoppers in control and 10,000 in treatment for each test.
 
-Start with checkout completion: the share of shoppers who finish buying. The control arm completes at 4.0%. The treatment arm completes at 4.6%.
+The team summary declares an easy winner: the **Back-in-stock alert email** raised conversion by **+40%**, while the **Cart shipping estimate** raised conversion by only **+8%**. Engineering only has time to ship one change this quarter.
 
-Here is that gap as two bars.
-
-::widget chart-plotter {"data":[{"x":"Control","y":4.0,"fill":"Control"},{"x":"Treatment","y":4.6,"fill":"Treatment"}],"geoms":["bar"],"x":"arm","y":"checkout completion rate (percent)"}
-
-Look at how small that gap looks between the two bars. The question is how to report a gap like this one so the number you hand over says what it means.
+Before you commit the team to the email tweak, ask what those two percentages leave out: how can a +8% win bring in far more orders and profit than a +40% win?
 
 === step === concept
-## Absolute lift and relative lift, defined
+## Start with the raw conversion rates
 
-Let's start by putting a number on that gap.
+Headline percentages hide where each test started. Put both Wayfarer Packs experiments side by side with their actual order counts and starting rates.
 
-The control arm's checkout completion rate is 4.0%. Out of 10,000 shoppers, 400 completed checkout. The treatment arm's rate is 4.6%. Out of its 10,000 shoppers, 460 completed checkout.
+| Experiment | Visitors per group | Control orders (rate) | Treatment orders (rate) |
+|---|---|---|---|
+| A: Back-in-stock alert email | 10,000 | 200 (2.0%) | 280 (2.8%) |
+| B: Cart shipping estimate | 10,000 | 3,000 (30.0%) | 3,240 (32.4%) |
 
-Press Run.
+The alert email moved from 2.0% to 2.8% (+0.8 percentage points, pp), gaining 80 orders inside the test. The cart estimate moved from 30.0% to 32.4% (+2.4 pp), gaining 240 orders inside the same test size.
 
-```r
-# Compute Calder's checkout completion rate for each arm, then the absolute and relative lift
-conv_ctrl <- rep(c(1, 0), times = c(400, 9600))
-conv_trt <- rep(c(1, 0), times = c(460, 9540))
+Drawing both pairs on one shared vertical scale makes the difference hard to miss.
 
-conv_ctrl_rate <- mean(conv_ctrl)
-conv_trt_rate <- mean(conv_trt)
-conv_ctrl_rate
-conv_trt_rate
-#> [1] 0.04
-#> [1] 0.046
+<img src="www/lesson-diagrams/Reading-and-Reporting-an-Effect-Size/absolute-vs-relative.svg" alt="Bar chart on a shared 0 to 36 percent axis comparing Wayfarer Packs Alert email rising from 2.0 to 2.8 percent (+0.8 pp, +40 percent relative) against Cart shipping estimate rising from 30.0 to 32.4 percent (+2.4 pp, +8 percent relative)." class="lesson-diagram">
 
-abs_lift_conv <- conv_trt_rate - conv_ctrl_rate
-rel_lift_conv <- abs_lift_conv / conv_ctrl_rate
-abs_lift_conv
-rel_lift_conv
-#> [1] 0.006
-#> [1] 0.15
-```
-
-`conv_ctrl` and `conv_trt` are 10,000 ones and zeros each, a 1 for a shopper who completed checkout and a 0 for one who did not. `mean()` on a column of ones and zeros is just the share of ones, so it gives each arm's completion rate directly: 0.04 for control, 0.046 for treatment.
-
-`abs_lift_conv` is the **absolute lift**: treatment's rate minus control's rate, 0.046 minus 0.04, 0.006. Multiply that by 100 and it reads as 0.6 **percentage points**. The difference in wording matters: 0.6 percentage points is not the same thing as 0.6%. Completion rose from 4.0% to 4.6%, and the gap between those two rates, in points, is 0.6.
-
-`rel_lift_conv` is the **relative lift**: the absolute lift divided by control's rate, 0.006 divided by 0.04, 0.15. That is 15%: treatment's rate is 15% bigger than control's, relative to where control started.
-
-The same gap produces two different numbers. Neither one is wrong. The absolute lift answers "how many more points did completion gain?" The relative lift answers "how much bigger is that gain, compared to where completion started?" Which one you reach for depends on which question you are being asked.
+The tiny alert bars barely creep up, yet their jump is a large fraction of 2.0%. The tall cart bars step up three times as far, yet that step looks small next to 30.0%.
 
 === step === concept
-## The same two lifts on a continuous metric
+## Two ways to report the same jump
 
-Checkout completion is a **proportion**: each shopper either buys or does not. Calder's test also measures a **continuous** metric: how many minutes each shopper spends in a session before checking out.
+Every rate change can be reported in two different units:
 
-`dur_ctrl` and `dur_trt` below are 10,000 simulated session lengths per arm, built so that control's average lands exactly on 6.00 minutes and treatment's lands exactly on 6.30 minutes, both with a standard deviation of 3.00 minutes.
+- **Absolute change (percentage points, pp):** treatment rate minus control rate. Simple subtraction keeps the true size of the jump intact (`2.8% - 2.0% = +0.8 pp`, `32.4% - 30.0% = +2.4 pp`).
+- **Relative lift (percent change, %):** absolute change divided by the control rate. Division turns the jump into a share of where you started (`0.8 / 2.0 = 0.40 (+40.0%)`, `2.4 / 30.0 = 0.08 (+8.0%)`).
 
-```r
-# Compute Calder's average session duration for each arm, then the absolute and relative lift
-set.seed(42)
-z1 <- rnorm(10000)
-dur_ctrl <- (z1 - mean(z1)) / sd(z1) * 3 + 6
+Headlines love relative lift because +40% sounds dramatic. The trap is that a tiny baseline (2.0%) makes a modest gain look huge, while a high baseline (30.0%) makes a much bigger gain look modest.
 
-set.seed(43)
-z2 <- rnorm(10000)
-dur_trt <- (z2 - mean(z2)) / sd(z2) * 3 + 6.3
-
-dur_ctrl_mean <- mean(dur_ctrl)
-dur_trt_mean <- mean(dur_trt)
-dur_ctrl_mean
-dur_trt_mean
-#> [1] 6
-#> [1] 6.3
-
-abs_lift_dur <- dur_trt_mean - dur_ctrl_mean
-rel_lift_dur <- abs_lift_dur / dur_ctrl_mean
-abs_lift_dur
-rel_lift_dur
-#> [1] 0.3
-#> [1] 0.05
-```
-
-The same two definitions carry over untouched. `abs_lift_dur` is treatment's mean minus control's mean, 6.30 minus 6.00, 0.30 minutes. `rel_lift_dur` is that absolute lift divided by control's mean, 0.30 divided by 6.00, 0.05, or 5%.
-
-Absolute lift and relative lift are not tied to proportions. They are two ways of describing any gap between two numbers, a proportion or a continuous mean alike.
-
-Now compare the two metrics. Checkout completion's relative lift is 15%. Session duration's relative lift is only 5%, a third as big, on the same 20,000-shopper test. Which one is the bigger effect?
-
-=== step === widget
-## Comparing the two metrics' relative lift side by side
-
-Here are those two relative lifts side by side, on one chart.
-
-::widget chart-plotter {"data":[{"x":"Checkout completion","y":15,"fill":"Checkout completion"},{"x":"Session duration","y":5,"fill":"Session duration"}],"geoms":["bar"],"x":"metric","y":"relative lift (percent)"}
-
-Checkout completion's bar stands three times as tall as session duration's. Read only the relative lift, and checkout completion looks like the metric that moved the most.
-
-=== step === concept
-## Why the interval on relative lift is not symmetric
-
-A single lift number, 0.6 points or 15%, is one estimate from one test. Reported alone, it hides how much the estimate could still move. The usual way to show that movement is a 95% **confidence interval**: a range built so that, under repeated tests like this one, it would contain the true lift about 95% of the time.
-
-Build that interval for the absolute lift first. Checkout completion is a proportion in each arm, so the standard error of the gap between two proportions is:
-
-\[ SE_{abs} = \sqrt{\frac{p_{ctrl}(1-p_{ctrl})}{n_{ctrl}} + \frac{p_{trt}(1-p_{trt})}{n_{trt}}} \]
-
-where \(p_{ctrl}\) and \(p_{trt}\) are the two completion rates and \(n_{ctrl}\) and \(n_{trt}\) are the two arm sizes, 10,000 each. The 95% interval is the lift plus or minus 1.96 times that standard error, 1.96 being the multiple that carves out the middle 95% of a near-normal distribution.
-
-Now build an interval for the relative lift, 15%. A relative lift is a **ratio** minus 1: treatment's rate divided by control's rate, 1.15, minus 1. A ratio does not spread out symmetrically the way a plain difference does.
-
-Instead, take the ratio's natural log first. On the log scale, the ratio's spread is close to symmetric and close to normal, with standard error:
-
-\[ SE_{\log} = \sqrt{\frac{1-p_{ctrl}}{n_{ctrl}\,p_{ctrl}} + \frac{1-p_{trt}}{n_{trt}\,p_{trt}}} \]
-
-Build the interval there, symmetric around \(\log(p_{trt}/p_{ctrl})\), then undo the log by exponentiating both ends back to an ordinary ratio, and subtract 1 to read it as a percentage lift again. This two-step route, log first, then back, is what the **delta method** does for any quantity that is naturally a ratio.
-
-Compute both intervals, and plot them one above the other.
+In R, compute both quantities directly from the order counts (`rbind` stacks the vectors as labeled rows, and `round(..., 1)` keeps one decimal place):
 
 ```r
-# Compute the 95% interval on the absolute lift and on the relative lift, then plot both
-library(ggplot2)
+# Compare absolute change (pp) and relative lift (%) for both experiments
+p1 <- c(alert = 200 / 10000, cart = 3000 / 10000)
+p2 <- c(alert = 280 / 10000, cart = 3240 / 10000)
 
-se_abs <- sqrt(conv_ctrl_rate * (1 - conv_ctrl_rate) / 10000 +
-  conv_trt_rate * (1 - conv_trt_rate) / 10000)
-abs_lo <- (abs_lift_conv - 1.96 * se_abs) * 100
-abs_hi <- (abs_lift_conv + 1.96 * se_abs) * 100
-
-log_ratio <- log(conv_trt_rate / conv_ctrl_rate)
-se_log <- sqrt((1 - conv_ctrl_rate) / (10000 * conv_ctrl_rate) +
-  (1 - conv_trt_rate) / (10000 * conv_trt_rate))
-rel_lo <- (exp(log_ratio - 1.96 * se_log) - 1) * 100
-rel_hi <- (exp(log_ratio + 1.96 * se_log) - 1) * 100
-
-intervals <- data.frame(
-  metric = c("Absolute lift (points)", "Relative lift (percent)"),
-  estimate = round(c(abs_lift_conv * 100, rel_lift_conv * 100), 2),
-  lower = round(c(abs_lo, rel_lo), 2),
-  upper = round(c(abs_hi, rel_hi), 2)
-)
-intervals
-#>                    metric estimate lower upper
-#> 1  Absolute lift (points)      0.6  0.04  1.16
-#> 2 Relative lift (percent)     15.0  0.87 31.11
-
-ggplot(intervals, aes(x = estimate, y = metric)) +
-  geom_pointrange(aes(xmin = lower, xmax = upper))
+abs_pp <- (p2 - p1) * 100
+rel_pct <- (p2 - p1) / p1 * 100
+round(rbind(control_pct = p1 * 100, treat_pct = p2 * 100, abs_pp, rel_pct), 1)
+#>             alert cart
+#> control_pct   2.0 30.0
+#> treat_pct     2.8 32.4
+#> abs_pp        0.8  2.4
+#> rel_pct      40.0  8.0
 ```
 
-Read the table first. The absolute lift's interval is 0.04 to 1.16 points, around a point estimate of 0.6: 0.56 points below it, 0.56 points above it. The margins are equal on both sides, because a plain difference between two near-normal numbers spreads out the same way in both directions.
-
-The relative lift's interval is 0.87% to 31.11%, around a point estimate of 15%: 14.1 points below it, 16.1 points above it, so the margins are uneven. The plot shows it directly: the top row's bar reaches noticeably further to the right of its dot than to the left of it.
-
-You built the interval symmetric in log units, around \(\log(1.15)\).
-
-But equal steps up and down in log units stop being equal once you exponentiate back, because the exponential function grows faster the higher it starts from.
-
-Stepping up from \(\log(1.15)\) by 1.96 standard errors multiplies the ratio by a bigger factor than stepping down by the same 1.96 standard errors divides it by. So a symmetric step on the log scale lands lopsided on the percentage scale you read.
-
-An asymmetric interval on a relative lift is not a mistake, and it does not mean the underlying data is skewed. The log-and-back construction always produces it when the point estimate sits above 1.
+Read `abs_pp` and `rel_pct` together: Alert A beats Cart B on relative lift (40.0% vs 8.0%), while Cart B triples Alert A on absolute change (2.4 pp vs 0.8 pp).
 
 === step === quiz
-## Quick check: reading a skewed interval
+## Quick check: predict the relative lift
 
-Calder's relative conversion lift of 15% comes back with a 95% interval of roughly 0.9% to 31.1%, visibly longer above 15% than below it. What should you conclude?
+A newsletter signup form rises from a 5% control rate to a 6% treatment rate. Read this short R snippet and predict the number it prints.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- The underlying conversion data must itself be skewed. ::no
-- This is expected. The interval is built symmetric on the log scale, and only looks uneven once it is converted back into a percentage. ::ok Right. The log-and-back construction behind a relative lift's interval always produces this shape once the point estimate sits above 1. The lopsided interval says nothing about the shape of the underlying data.
-- Someone made an arithmetic mistake. A correct interval always has equal margins on both sides. ::no Equal margins hold only for a plain difference's interval, the way the absolute lift's 0.04-to-1.16 interval sits evenly around 0.6. A ratio's interval is built symmetric on the log scale, not the percentage scale, so converting it back makes it lopsided on purpose, not by mistake. Skewed data is not the cause either: the asymmetry comes from the ratio's construction, whatever the data looks like.
-
-=== step === concept
-## Standardising effect sizes across metrics
-
-Checkout completion's relative lift, 15%, and session duration's relative lift, 5%, are not comparable the way they look. One is a lift in a proportion, the other a lift in a mean measured in minutes. To set two different metrics on one scale, you need a **standardised effect size**: a lift re-expressed in units that do not depend on what the metric is measured in.
-
-For a continuous metric like session duration, that standardised size is **Cohen's d**: the absolute lift divided by the metric's standard deviation.
-
-\[ d = \frac{\bar{x}_{trt} - \bar{x}_{ctrl}}{s} \]
-
-For a proportion like checkout completion, dividing by a standard deviation does not work the same way, because a proportion's spread already depends on the proportion itself. Instead, **Cohen's h** first applies an **arcsine square-root transform** to each rate. That standard fix puts proportions on a scale where a gap of the same size counts the same everywhere between 0 and 1. Raw percentage points do not: they count a gap more in the middle and less near the edges. Then Cohen's h takes the plain difference on that transformed scale.
-
-\[ h = 2\arcsin(\sqrt{p_{trt}}) - 2\arcsin(\sqrt{p_{ctrl}}) \]
-
-```r
-# Standardise duration's lift as Cohen's d and conversion's lift as Cohen's h
-cohen_d <- (dur_trt_mean - dur_ctrl_mean) / sd(dur_ctrl)
-cohen_h <- 2 * asin(sqrt(conv_trt_rate)) - 2 * asin(sqrt(conv_ctrl_rate))
-round(cohen_d, 2)
-round(cohen_h, 2)
-round(cohen_h, 4)
-#> [1] 0.1
-#> [1] 0.03
-#> [1] 0.0296
-```
-
-Session duration's Cohen's d is 0.10: the lift expressed in standard deviations instead of minutes. Checkout completion's Cohen's h is 0.0296, which rounds to 0.03: the lift expressed on the arcsine-based scale instead of percentage points.
-
-Neither number carries a unit anymore, points or minutes or percent. So you can set them side by side on one axis, something you could not honestly do with conversion's 0.6 points against duration's 0.30 minutes.
-
-=== step === widget
-## Comparing two standardised effect sizes on one axis
-
-::widget chart-plotter {"data":[{"x":"Checkout completion","y":0.03,"fill":"Checkout completion"},{"x":"Session duration","y":0.1,"fill":"Session duration"}],"geoms":["bar"],"x":"metric","y":"standardised effect size"}
-
-Read only this chart, and session duration's bar stands about three times as tall as checkout completion's: 0.10 against 0.03. Standardising flipped which metric looks bigger. On the relative-lift chart, checkout completion was the taller bar. Here, session duration is.
-
-=== step === concept
-## Why a bigger standardised number can mislead a product decision
-
-::prose-only reuses steps 7 and 8's own numbers, no new computation
-
-Session duration's Cohen's d, 0.10, looks three times the size of checkout completion's Cohen's h, 0.03. Read at face value, that says session duration moved more.
-
-But translate each one back into its metric's real units, and the picture reverses. Session duration's lift is 0.30 extra minutes of browsing per session: a secondary signal of engagement, useful to know, but not revenue on its own. Checkout completion's lift is 0.6 extra percentage points of shoppers who complete a purchase: an outcome that turns directly into revenue, for every one of Calder's 20,000 shoppers.
-
-Comparing 0.10 against 0.03 and stopping there says session duration is the more important effect. That is backwards: checkout completion is the effect Calder's business should care about.
-
-A standardised effect size does its job well: it lets you set two different metrics side by side on one scale. But its number means something only once you translate it back into the metric's real units and weigh that against what the metric is worth to the business. Skip that translation, and the bigger bar on the standardised chart can point you at the wrong decision.
+::predict {"correct":2, "gate":true, "code":"p_ctrl <- 0.05; p_trt <- 0.06; (p_trt - p_ctrl) / p_ctrl * 100", "ok":"Spot on. The jump is +1 percentage point (0.06 - 0.05 = 0.01), and 0.01 divided by the 0.05 baseline is 0.20, or +20% relative lift.", "no":"First subtract control from treatment to get the absolute jump (0.01), then divide by the control rate (0.05) and multiply by 100."}
+- 1
+- 20
+- 16.7
+- 10
+::hint Subtraction gives 0.01 (1 percentage point), not the final relative lift.
+::hint Divide by the control baseline 0.05, not the treatment rate 0.06.
 
 === step === quiz
-## Quiz: which effect size would mislead you
+## Quick check: name the two units
 
-Calder runs a second redesign test. A secondary click-through metric comes back with a Cohen's d of 0.22. The primary purchase-rate metric comes back with a Cohen's h of 0.07. Someone on the team concludes the click-through effect matters more, because its standardised size is bigger.
+Fill in the blanks so the rule distinguishes subtraction from division.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "advanced"}
-- The bigger standardised number always marks the more important effect. ::no
-- That conclusion does not follow yet. Each size needs translating back into its own metric's real units and business weight first, the same trap session duration's number set earlier in this lesson. ::ok Right. A Cohen's d of 0.22 and a Cohen's h of 0.07 sit on the same unitless scale, but the scale tells you only which number is bigger, not which effect matters more to the business. You still have to translate each one back into minutes, points, dollars, or whatever the metric counts.
-- A Cohen's d and a Cohen's h can never be compared at all. ::no You can read the two side by side. They sit on the same standardised scale on purpose, so you can compare a bigger number directly with a smaller one. What you cannot do is take that comparison at face value: the bigger standardised number does not automatically mark the more important effect until you translate both back into their metrics' real units and weigh them against what each metric is worth.
+::fill-blank {"gate":true, "prompt":"Subtracting control from treatment gives the ___, measured in ___, whereas dividing that gap by the control rate gives the ___.", "blanks":["absolute change","percentage points","relative lift"], "bank":["absolute change","percentage points","relative lift","sample size","baseline rate"], "ok":"Exactly right. Subtraction yields absolute change in percentage points (pp); dividing by the control rate yields relative lift (%).", "no":"Match subtraction to the raw difference unit (pp) and division by control to the proportional lift (%)."}
+::hint The first two blanks go together: the quantity found by subtracting rates and the unit abbreviated pp.
+::hint The third blank describes the jump as a fraction of the control rate.
+
+=== step === concept
+## Even on equal traffic, absolute change decides the winner
+
+Rate changes are only half the story. Teams ship changes for extra completed orders.
+
+To isolate the role of the baseline rate, pretend both Wayfarer Packs flows saw the exact same **50,000** visitors per year: Alert A at **+0.8 pp (0.008, +40% relative)** and Cart B at **+2.4 pp (0.024, +8% relative)**. Multiplying each absolute change (as a decimal proportion, not percentage points) by 50,000 gives the extra orders per year.
+
+```r
+# Extra annual orders if both flows received 50,000 visitors
+same_traffic <- 50000
+extra_orders <- c(alert = 0.008, cart = 0.024) * same_traffic
+extra_orders
+#> alert  cart 
+#>   400  1200 
+```
+
+Even with identical yearly traffic, the cart estimate adds **1,200** extra orders while the alert email adds **400**. That 3-to-1 edge comes straight from the 3-to-1 gap in absolute change (`2.4 pp` vs `0.8 pp`), proving that relative lift alone cannot reliably rank two options with different baselines.
+
+=== step === concept
+## Scaling to real annual traffic and profit
+
+In reality, the two flows do not see the same yearly traffic. Wayfarer Packs sends **50,000** back-in-stock alert emails per year, while **200,000** shoppers visit the cart page per year.
+
+Each completed backpack order earns **\$50** in contribution profit (revenue minus product and shipping costs). Multiply the absolute change (as a decimal proportion) by annual visitors to get incremental orders, then multiply by \$50 to get incremental profit.
+
+| Experiment | Absolute change | Annual visitors | Extra orders/yr | Profit/yr (at \$50/order) |
+|---|---|---|---|---|
+| A: Alert email | +0.8 pp (0.008) | 50,000 | 400 | \$20,000 |
+| B: Cart estimate | +2.4 pp (0.024) | 200,000 | 4,800 | \$240,000 |
+
+Here is the same calculation in R from the raw order counts (200 to 280 of 10,000 for Alert A; 3,000 to 3,240 of 10,000 for Cart B), where `data.frame` displays both vectors side by side as clean columns:
+
+```r
+# Annualize incremental orders and profit using real yearly traffic
+abs_diff <- c(alert = 280 / 10000 - 200 / 10000, cart = 3240 / 10000 - 3000 / 10000)
+annual_n <- c(alert = 50000, cart = 200000)
+value_per_order <- 50
+
+annual_orders <- abs_diff * annual_n
+annual_profit <- annual_orders * value_per_order
+data.frame(annual_orders, annual_profit)
+#>       annual_orders annual_profit
+#> alert           400         20000
+#> cart           4800        240000
+```
+
+The "+8%" cart winner is worth **\$240,000 per year**, which is 12 times the **\$20,000 per year** from the "+40%" email headline.
+
+=== step === quiz
+## Quick check: estimate annual extra orders
+
+Suppose a checkout tweak lifts conversion by **+0.5 pp** (0.005) on a page that receives **100,000** visitors per year. Slide to estimate how many extra orders it adds each year.
+
+::slider-guess {"gate":true, "min":0, "max":1000, "step":25, "start":250, "answer":500, "tol":50, "label":"Extra orders per year (+0.5 pp on 100,000 visitors)", "unit":" orders", "ok":"Nice. Convert +0.5 pp to the decimal 0.005, then multiply by 100,000 visitors to get 500 extra orders per year.", "no":"Watch the decimal place: 1% is 0.01, so 0.5% (+0.5 pp) is 0.005, not 0.05."}
+::hint Start with 1% of 100,000, which is 1,000 orders.
+::hint Half of 1% (+0.5 pp) is half of 1,000.
+
+=== step === concept
+## Why a single point estimate can still mislead
+
+So far we treated +0.8 pp and +2.4 pp as exact truth. Because each test is only a finite sample of shoppers, another run would give a slightly different number.
+
+A **95% confidence interval (CI)** adds the missing precision check: it shows the range of true effects that stay consistent with the sample data. (If you repeated the same test procedure many times, 95% of those intervals would contain the true difference.)
+
+To see why that matters, add a small third test from Wayfarer Packs: **C: Mobile gift-note pilot**, which had only **500** shoppers per group instead of 10,000. Control recorded 20 orders (4.0%) and treatment recorded 30 orders (6.0%). Its headline is **+50% relative lift** (+2.0 pp), even bigger than Alert A's +40%.
+
+<img src="www/lesson-diagrams/Reading-and-Reporting-an-Effect-Size/ci-forest-comparison.svg" alt="Horizontal forest plot of absolute change in percentage points with 95 percent confidence intervals: Alert email +0.80 pp [+0.38, +1.22], Cart estimate +2.40 pp [+1.12, +3.68], and Mobile gift-note pilot +2.00 pp [-0.70, +4.70] crossing zero." class="lesson-diagram">
+
+In this **forest plot** (we will compute these exact bounds in the next few slides), look at where each whisker (interval bar) sits:
+
+- **Alert A** (+0.38 to +1.22 pp) and **Cart B** (+1.12 to +3.68 pp) both sit entirely above zero.
+- **Gift-note pilot C** (-0.70 to +4.70 pp) stretches far across the dashed **0 pp** line. The same data could reflect a small drop (-0.70 pp) or a huge win (+4.70 pp), so shipping on "+50%" alone is guesswork.
+
+=== step === concept
+## How one shopper creates spread
+
+On that forest plot, two things control how wide a group's interval stretches: its sample size `n` and its conversion rate `p` (with non-conversion rate `1 - p`).
+
+Code each shopper as a buyer (`1`) or non-buyer (`0`). For Pilot C's control rate (`p = 0.04`), a buyer sits `1 - 0.04 = +0.96` above `p`, and a non-buyer sits `0 - 0.04 = -0.04` below `p`.
+
+Weighting those plain gaps by each outcome's share gives the average gap per shopper, which cancels out: `0.04 * 0.96 + 0.96 * (-0.04) = 0`.
+
+Squaring each gap turns `-0.04` into `(-0.04)^2 = 0.04^2`, so positive and negative gaps do not cancel. Factoring out `0.04 * 0.96` gives the per-shopper average squared spread:
+
+- **Pilot C** (`p = 0.04`): `0.04 * 0.96^2 + 0.96 * 0.04^2 = 0.04 * 0.96 * (0.96 + 0.04) = 0.0384`
+- **Any rate** (`p`): `p * (1 - p)^2 + (1 - p) * p^2 = p * (1 - p) * ((1 - p) + p) = p * (1 - p)`
+
+Keeping this spread in squared units (variance) also lets us add independent groups' variances directly in the steps ahead.
+
+=== step === concept
+## Why 4% spreads wider per shopper than 2%
+
+That per-shopper average squared gap `p * (1 - p)` peaks at 50% (half buy, half do not) and shrinks near 0% or 100%:
+
+| Conversion rate (`p`) | Non-conversion (`1 - p`) | Per-shopper squared spread (`p * (1 - p)`) |
+|---|---|---|
+| 50% (most unpredictable) | `0.50` | `0.50 * 0.50 = 0.25` |
+| 4% (Pilot C control) | `0.96` | `0.04 * 0.96 = 0.0384` |
+| 2% (Alert A control) | `0.98` | `0.02 * 0.98 = 0.0196` |
+
+Notice that Pilot C's 4% rate already has nearly twice the per-shopper squared spread of Alert A's 2% rate (`0.0384` vs `0.0196`).
+
+=== step === quiz
+## Quick check: which conversion rate spreads widest?
+
+Holding sample size equal, which conversion rate has the largest per-shopper squared spread `p * (1 - p)`?
+
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Right. At 50 percent, half of shoppers buy and half do not, giving 0.50 times 0.50 = 0.25, far larger than 0.0384 at 4 percent or 0.0196 at 2 percent.", "no":"Compare the three products: 0.02 times 0.98 = 0.0196, 0.04 times 0.96 = 0.0384, and 0.50 times 0.50 = 0.25."}
+- 2% (Alert A)
+- 4% (Pilot C)
+- 50% (half buy, half do not)
+::hint Compute p times (1 - p) for 0.02, 0.04, and 0.50 and pick the largest product.
+
+=== step === concept
+## Why smaller samples swing wider: sampling variance
+
+When you average `n` independent shoppers' `1`/`0` codes, random highs and lows partially offset one another. For an average of `n` independent observations, squared spread shrinks by a factor of `n` (so 4 times as many shoppers cuts squared spread to one-fourth and its square root in half), giving `p(1 - p) / n` for the group's sample rate:
+
+| Group | Rate and size | Formula and result |
+|---|---|---|
+| Alert A control | `p = 0.02`, `n = 10,000` | `0.02 * 0.98 / 10000 = 0.00000196` |
+| Pilot C control | `p = 0.04`, `n = 500` | `0.04 * 0.96 / 500 = 0.0000768` |
+
+Pilot C's result is about **39 times larger** than Alert A's: having 20 times fewer shoppers (`500` vs `10,000`) accounts for a 20x jump, and Pilot C's higher rate (`4%` vs `2%`) nearly doubles `p(1 - p)` on top of that.
+
+Statisticians call `p(1 - p) / n` the **sampling variance** of a rate. Next, we add control and treatment's variances together, then take the square root.
+
+=== step === quiz
+## Quick check: sample size and variance
+
+If you hold a group's conversion rate steady and double its sample size n from 500 to 1,000, what happens to its sampling variance p(1 - p) / n?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Because n sits in the denominator of p(1 - p) / n, doubling n cuts the sampling variance in half.", "no":"Check where n sits in p(1 - p) / n: dividing the same numerator by a number twice as large makes the result smaller, not larger."}
+- It doubles
+- It is cut in half
+- It stays the same
+::hint Look at where n appears in the fraction p(1 - p) / n: numerator or denominator?
+
+=== step === concept
+## Combining two variances into Alert A's standard error
+
+Now put both groups of Alert A together. Control had `200 / 10,000 = 0.02` (sampling variance `0.00000196`), and treatment had `280 / 10,000 = 0.028` (sampling variance `0.028 * 0.972 / 10000 = 0.0000027216`).
+
+A random low in control and a random high in treatment push the gap in the same direction, so independent variances add directly even when subtracting `p2 - p1`:
+
+- **Summed variance:** `0.00000196 + 0.0000027216 = 0.0000046816`
+- **Square root (back to the rate scale):** `0.002164`
+- **Multiply by 100 (percentage points):** **0.2164 pp** (about **0.22 pp**)
+
+In general, for control rate `p1` (size `n1`) and treatment rate `p2` (size `n2`), that combined spread is the **standard error (SE)** around `diff = p2 - p1` (variances add directly under the square root; raw SEs do not):
+
+$$\text{SE} = \sqrt{\frac{p_1(1 - p_1)}{n_1} + \frac{p_2(1 - p_2)}{n_2}}$$
+
+- **Control variance term** (`p1(1 - p1) / n1`): sampling variance of the control rate.
+- **Treatment variance term** (`p2(1 - p2) / n2`): sampling variance of the treatment rate.
+
+=== step === concept
+## Building the Wald 95% confidence interval
+
+::prose-only defining the 1.96 multiplier and Wald 95% CI from the concrete Alert A SE just computed
+
+Now turn Alert A's `diff = +0.80 pp` and `SE = 0.2164 pp` into an interval. For a bell curve, the middle 95% spans `-1.96` to `+1.96` standard errors.
+
+Taking `0.80 +/- 1.96 * 0.2164` gives roughly **+0.38 to +1.22 pp**.
+
+With large A/B samples (roughly 10 or more conversions and non-conversions in each group, which even Pilot C meets with 20 and 30 orders out of 500 per group), forming `diff +/- 1.96 * SE` gives the **Wald 95% CI**. Let us compute the exact unrounded figures in R next.
+
+=== step === concept
+## Computing Alert A's 95% CI in R
+
+Run the formula directly in R for Alert A (200 of 10,000 in control, 280 of 10,000 in treatment). Here `sqrt` takes the square root, and `round(..., 2)` keeps two decimal places in percentage points:
+
+```r
+# Alert email: standard error and Wald 95% CI in percentage points
+x1 <- 200; n1 <- 10000
+x2 <- 280; n2 <- 10000
+p1 <- x1 / n1
+p2 <- x2 / n2
+diff <- p2 - p1
+se <- sqrt(p1 * (1 - p1) / n1 + p2 * (1 - p2) / n2)
+ci_low <- diff - 1.96 * se
+ci_high <- diff + 1.96 * se
+round(c(se_pp = se * 100, low_pp = ci_low * 100, high_pp = ci_high * 100), 2)
+#>   se_pp  low_pp high_pp 
+#>    0.22    0.38    1.22 
+```
+
+The standard error is **0.22 pp**, giving `low_pp = 0.38` and `high_pp = 1.22`. In plain English, Alert A's 95% CI runs from **+0.38 to +1.22 pp**, matching the top whisker in the forest plot.
+
+=== step === quiz
+## Quick check: read the gift-note pilot
+
+Review the Mobile gift-note pilot results (`20/500 = 4.0%` control, `30/500 = 6.0%` treatment, `+2.00 pp`, `+50%` relative lift, 95% CI `-0.70 pp` to `+4.70 pp`). Select **all** statements that are accurate.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Right. Because the 95% CI includes negative values and zero, the pilot cannot rule out no effect or a small drop, and the small 4.0% baseline inflates +2.0 pp into +50% relative lift.", "no":"Check both the baseline rate (4.0%) and whether the 95% CI crosses zero (-0.70 pp to +4.70 pp)."}
+- Because the 95% CI spans -0.70 pp to +4.70 pp, the data are still compatible with zero effect or a small drop.
+- The +50% headline guarantees the true lift is larger than Alert A and Cart B.
+- The 4.0% baseline explains why a +2.0 pp gain prints as a +50% relative lift.
+- A sample of 500 shoppers per group is already tight enough to forecast exact annual profit.
+::hint Look at the lower end of the interval: -0.70 pp sits below zero.
+::hint Compare +2.0 pp divided by 4.0% with +0.8 pp divided by 2.0%.
+
+=== step === concept
+## Scaling the CI to relative lift and annual profit
+
+Once you have `ci_low` and `ci_high` as proportions, you can turn those two endpoints into relative lift and dollars. Here Alert A uses **50,000 emails/yr** and **\$50/order** (from `200/10,000` in control and `280/10,000` in treatment).
+
+Dividing `ci_low` and `ci_high` by `p1` gives a quick approximate relative range, treating the baseline rate as fixed (since `p1` also has sampling uncertainty). Multiplying by `50000 * 50` converts both bounds into annual profit:
+
+```r
+# Alert email: approximate relative 95% CI (%) and annual profit range (USD)
+x1 <- 200; n1 <- 10000
+x2 <- 280; n2 <- 10000
+p1 <- x1 / n1
+p2 <- x2 / n2
+diff <- p2 - p1
+se <- sqrt(p1 * (1 - p1) / n1 + p2 * (1 - p2) / n2)
+ci_low <- diff - 1.96 * se
+ci_high <- diff + 1.96 * se
+round(c(rel_low = ci_low / p1 * 100, rel_high = ci_high / p1 * 100), 1)
+#>  rel_low rel_high 
+#>     18.8     61.2 
+round(c(low_usd = ci_low * 50000 * 50, high_usd = ci_high * 50000 * 50))
+#>  low_usd high_usd 
+#>     9398    30602 
+```
+
+Both printed ranges translate directly for stakeholders: Alert A's approximate relative lift spans **+18.8% to +61.2%**, and its 95% interval for expected annual profit spans **\$9,398 to \$30,602** (about **\$9.4k to \$30.6k**).
+
+R keeps the unrounded `ci_low` and `ci_high` (about 0.00375915 and 0.01224085) rather than the rounded +0.38 and +1.22 pp, which is why the endpoints are \$9,398 and \$30,602 instead of \$9,500 and \$30,500 (and +18.8% to +61.2% instead of +19.0% to +61.0%).
 
 === step === tryit
-## Your turn: compute, standardise and compare
+## Practice: compute Cart B absolute and relative lift
 
-Calder runs a second test, with two different metrics: an email signup rate, control 2.5%, treatment 2.8%, and a page-load time in seconds, control mean 3.00, treatment mean 2.85, both arms with a standard deviation of 1.00.
-
-For each pair, compute the absolute lift, the relative lift and a standardised effect size: Cohen's h for the signup rate, since it is a proportion, Cohen's d for load time, since it is a continuous mean. Then print both standardised sizes together, so you can compare them.
+Now apply these steps to **B: Cart shipping estimate** (`3,000 / 10,000` in control, `3,240 / 10,000` in treatment), starting with its absolute and relative lift before computing its 95% lower bound next. Replace both `____` blanks so `abs_pp` holds the absolute change in percentage points and `rel_pct` holds the relative lift in percent relative to `p1`.
 
 ```r
-# Two new Calder metrics: an email signup rate and a page-load time in seconds
-signup_ctrl <- rep(c(1, 0), times = c(250, 9750))
-signup_trt <- rep(c(1, 0), times = c(280, 9720))
+# Compute Cart B absolute change (pp) and relative lift (%)
+x1 <- 3000; n1 <- 10000
+x2 <- 3240; n2 <- 10000
+p1 <- x1 / n1
+p2 <- x2 / n2
 
-set.seed(44)
-z3 <- rnorm(10000)
-load_ctrl <- (z3 - mean(z3)) / sd(z3) * 1 + 3.00
-
-set.seed(45)
-z4 <- rnorm(10000)
-load_trt <- (z4 - mean(z4)) / sd(z4) * 1 + 2.85
-
-# Compute each pair's absolute lift, relative lift and standardised effect
-# size (Cohen's h for signup rate, Cohen's d for load time). Round each
-# standardised size to 4 decimals, then print both together.
-# Press Check when it prints.
+abs_pp <- ____
+rel_pct <- ____
+c(abs_pp = abs_pp, rel_pct = rel_pct)
 ```
 
-::check {"regex": "0\\.0187[\\s\\S]*-0\\.15", "gate": true, "difficulty": "intermediate", "ok": "Right: load time's standardised size, Cohen's d of -0.15, is larger in magnitude than signup rate's Cohen's h of 0.0187. But a faster page load is only worth something once you translate those 0.15 seconds back into what that speed is worth to Calder, the same translation session duration needed earlier. A bigger standardised size never settles the comparison on its own.", "no": "Compute each pair the way the earlier conversion and duration steps did: mean(trt) - mean(ctrl) for the absolute lift, then divide that by mean(ctrl) for the relative lift. Take a 2 * asin(sqrt(.)) difference for signup rate's Cohen's h and (mean(trt) - mean(ctrl)) / sd(ctrl) for load time's Cohen's d. Round both standardised sizes to 4 decimals and print them together to compare them."}
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*abs_pp[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*-[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*[)][ \\t]*\\*[ \\t]*100(?:\\.0+)?|100(?:\\.0+)?[ \\t]*\\*[ \\t]*[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*-[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*[)]|[(][ \\t]*(?:[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*-[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*[)][ \\t]*\\*[ \\t]*100(?:\\.0+)?|100(?:\\.0+)?[ \\t]*\\*[ \\t]*[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*-[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*[)])[ \\t]*[)]|(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*\\*[ \\t]*100(?:\\.0+)?[ \\t]*-[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*\\*[ \\t]*100(?:\\.0+)?|[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*\\*[ \\t]*100(?:\\.0+)?[ \\t]*[)][ \\t]*-[ \\t]*[(][ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*\\*[ \\t]*100(?:\\.0+)?[ \\t]*[)]|100(?:\\.0+)?[ \\t]*\\*[ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*-[ \\t]*100(?:\\.0+)?[ \\t]*\\*[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*rel_pct[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*-[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*[)][ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])[ \\t]*\\*[ \\t]*100(?:\\.0+)?|[(][ \\t]*[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*-[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*[)][ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])[ \\t]*[)][ \\t]*\\*[ \\t]*100(?:\\.0+)?|[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*-[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*[)][ \\t]*\\*[ \\t]*100(?:\\.0+)?[ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])|[(][ \\t]*[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*-[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*[)][ \\t]*\\*[ \\t]*100(?:\\.0+)?[ \\t]*[)][ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])|100(?:\\.0+)?[ \\t]*\\*[ \\t]*[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*-[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*[)][ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])|100(?:\\.0+)?[ \\t]*\\*[ \\t]*[(][ \\t]*[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*-[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*[)][ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])[ \\t]*[)]|[(][ \\t]*100(?:\\.0+)?[ \\t]*\\*[ \\t]*[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*-[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*[)][ \\t]*[)][ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])|[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*\\*[ \\t]*100(?:\\.0+)?[ \\t]*-[ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*\\*[ \\t]*100(?:\\.0+)?[ \\t]*[)][ \\t]*/[ \\t]*[(][ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*\\*[ \\t]*100(?:\\.0+)?[ \\t]*[)][ \\t]*\\*[ \\t]*100(?:\\.0+)?|(?:p2[ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])|x2[ \\t]*/[ \\t]*n2[ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])|[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])[ \\t]*[)])[ \\t]*\\*[ \\t]*100(?:\\.0+)?[ \\t]*-[ \\t]*100(?:\\.0+)?|[(][ \\t]*(?:p2[ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])|x2[ \\t]*/[ \\t]*n2[ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])|[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])[ \\t]*[)])[ \\t]*-[ \\t]*1(?:\\.0+)?[ \\t]*[)][ \\t]*\\*[ \\t]*100(?:\\.0+)?|100(?:\\.0+)?[ \\t]*\\*[ \\t]*[(][ \\t]*(?:p2[ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])|x2[ \\t]*/[ \\t]*n2[ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])|[(][ \\t]*(?:p2|x2[ \\t]*/[ \\t]*n2)[ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])[ \\t]*[)])[ \\t]*-[ \\t]*1(?:\\.0+)?[ \\t]*[)]|(?:abs_pp|[(][ \\t]*abs_pp[ \\t]*[)])[ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])|[(][ \\t]*(?:abs_pp|[(][ \\t]*abs_pp[ \\t]*[)])[ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])[ \\t]*[)]|(?:abs_pp|[(][ \\t]*abs_pp[ \\t]*[)])[ \\t]*/[ \\t]*[(][ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*\\*[ \\t]*100(?:\\.0+)?[ \\t]*[)][ \\t]*\\*[ \\t]*100(?:\\.0+)?|[(][ \\t]*(?:abs_pp|[(][ \\t]*abs_pp[ \\t]*[)])[ \\t]*/[ \\t]*[(][ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*\\*[ \\t]*100(?:\\.0+)?[ \\t]*[)][ \\t]*[)][ \\t]*\\*[ \\t]*100(?:\\.0+)?|100(?:\\.0+)?[ \\t]*\\*[ \\t]*(?:abs_pp|[(][ \\t]*abs_pp[ \\t]*[)])[ \\t]*/[ \\t]*[(][ \\t]*(?:p1|x1[ \\t]*/[ \\t]*n1)[ \\t]*\\*[ \\t]*100(?:\\.0+)?[ \\t]*[)]|(?:(?:abs_pp|[(][ \\t]*abs_pp[ \\t]*[)])[ \\t]*/[ \\t]*100(?:\\.0+)?|[(][ \\t]*(?:abs_pp|[(][ \\t]*abs_pp[ \\t]*[)])[ \\t]*/[ \\t]*100(?:\\.0+)?[ \\t]*[)])[ \\t]*/[ \\t]*(?:p1|[(][ \\t]*p1[ \\t]*[)]|[(][ \\t]*x1[ \\t]*/[ \\t]*n1[ \\t]*[)])[ \\t]*\\*[ \\t]*100(?:\\.0+)?)[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*abs_pp[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*abs_pp[ \\t]*(?:<-(?![=])|=(?![=])(?![ \\t]*abs_pp[ \\t]*(?:,|\\n?[ \\t]*[)]))))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*rel_pct[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*rel_pct[ \\t]*(?:<-(?![=])|=(?![=])(?![ \\t]*rel_pct[ \\t]*(?:,|\\n?[ \\t]*[)]))))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*rel_pct[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\babs_pp\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*abs_pp[ \\t]*(?:<-|=)(?![=]))[\\s\\S]*$", "gate":true, "ok":"Clean work. You computed +2.4 percentage points and +8% relative lift directly from p1 and p2.", "no":"Use p1 and p2 rather than typed numbers, subtract control from treatment (p2 - p1), scale both to percent by multiplying by 100, and divide by p1 for relative lift."}
+::hint Remember to subtract control (`p1`) from treatment (`p2`) and multiply by `100` to turn a proportion into percentage points.
+::hint Relative lift divides the proportion gap by `p1` before scaling to percent (or divides `abs_pp` by `p1`).
 ::solution
 ```r
-# Compute absolute lift, relative lift and standardised effect size for both pairs, then compare
-signup_abs <- mean(signup_trt) - mean(signup_ctrl)
-signup_rel <- signup_abs / mean(signup_ctrl)
-signup_h <- 2 * asin(sqrt(mean(signup_trt))) - 2 * asin(sqrt(mean(signup_ctrl)))
+# Compute Cart B absolute change (pp) and relative lift (%)
+x1 <- 3000; n1 <- 10000
+x2 <- 3240; n2 <- 10000
+p1 <- x1 / n1
+p2 <- x2 / n2
 
-# Same three numbers for load time
-load_abs <- mean(load_trt) - mean(load_ctrl)
-load_rel <- load_abs / mean(load_ctrl)
-load_d <- (mean(load_trt) - mean(load_ctrl)) / sd(load_ctrl)
-
-round(signup_abs * 100, 2)
-round(signup_rel * 100, 2)
-#> [1] 0.3
-#> [1] 12
-
-round(load_abs, 2)
-round(load_rel * 100, 2)
-#> [1] -0.15
-#> [1] -5
-
-round(c(signup_h = signup_h, load_d = load_d), 4)
-#> signup_h   load_d 
-#>   0.0187  -0.1500 
+abs_pp <- (p2 - p1) * 100
+rel_pct <- (p2 - p1) / p1 * 100
+c(abs_pp = abs_pp, rel_pct = rel_pct)
 ```
 
-Signup rate's absolute lift is 0.3 percentage points, a 12% relative lift, and a Cohen's h of 0.0187. Load time's absolute lift is -0.15 seconds, a -5% relative lift, and a Cohen's d of -0.15: the negative sign just means load time went down, a faster page, which here is the improvement. Compare the two standardised sizes by their size alone, ignoring sign, and load time's 0.15 is the larger one.
+=== step === tryit
+## Practice: compute Cart B lower-bound profit
+
+Now compute the conservative end of the range for **B: Cart shipping estimate**. The setup gives `diff`, `se`, `annual_n`, and `value` already. Fill in `ci_low` (lower 95% bound on `diff` as a proportion) and `annual_low` (annualized incremental profit in dollars at that lower bound).
+
+```r
+# Compute Cart B 95% lower bound (proportion) and annual profit
+x1 <- 3000; n1 <- 10000
+x2 <- 3240; n2 <- 10000
+p1 <- x1 / n1
+p2 <- x2 / n2
+annual_n <- 200000
+value <- 50
+
+diff <- p2 - p1
+se <- sqrt(p1 * (1 - p1) / n1 + p2 * (1 - p2) / n2)
+
+ci_low <- ____
+annual_low <- ____
+round(annual_low)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ci_low[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:diff|[(][ \\t]*p2[ \\t]*-[ \\t]*p1[ \\t]*[)]|p2[ \\t]*-[ \\t]*p1)[ \\t]*(?:-[ \\t]*(?:(?:(?:1\\.96|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])[ \\t]*\\*[ \\t]*se|se[ \\t]*\\*[ \\t]*(?:1\\.96|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)]))|[(][ \\t]*(?:(?:1\\.96|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])[ \\t]*\\*[ \\t]*se|se[ \\t]*\\*[ \\t]*(?:1\\.96|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)]))[ \\t]*[)])|\\+[ \\t]*(?:(?:(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.025[ \\t]*[)][ \\t]*\\*[ \\t]*se|se[ \\t]*\\*[ \\t]*(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.025[ \\t]*[)])|[(][ \\t]*(?:(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.025[ \\t]*[)][ \\t]*\\*[ \\t]*se|se[ \\t]*\\*[ \\t]*(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.025[ \\t]*[)])[ \\t]*[)]))|[(][ \\t]*(?:diff|[(][ \\t]*p2[ \\t]*-[ \\t]*p1[ \\t]*[)]|p2[ \\t]*-[ \\t]*p1)[ \\t]*(?:-[ \\t]*(?:(?:(?:1\\.96|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])[ \\t]*\\*[ \\t]*se|se[ \\t]*\\*[ \\t]*(?:1\\.96|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)]))|[(][ \\t]*(?:(?:1\\.96|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])[ \\t]*\\*[ \\t]*se|se[ \\t]*\\*[ \\t]*(?:1\\.96|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)]))[ \\t]*[)])|\\+[ \\t]*(?:(?:(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.025[ \\t]*[)][ \\t]*\\*[ \\t]*se|se[ \\t]*\\*[ \\t]*(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.025[ \\t]*[)])|[(][ \\t]*(?:(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.025[ \\t]*[)][ \\t]*\\*[ \\t]*se|se[ \\t]*\\*[ \\t]*(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.025[ \\t]*[)])[ \\t]*[)]))[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*annual_low[ \\t]*(?:<-|=)[ \\t]*(?:(?:ci_low[ \\t]*\\*[ \\t]*annual_n[ \\t]*\\*[ \\t]*value|[(][ \\t]*ci_low[ \\t]*\\*[ \\t]*annual_n[ \\t]*[)][ \\t]*\\*[ \\t]*value|ci_low[ \\t]*\\*[ \\t]*[(][ \\t]*annual_n[ \\t]*\\*[ \\t]*value[ \\t]*[)]|ci_low[ \\t]*\\*[ \\t]*value[ \\t]*\\*[ \\t]*annual_n|[(][ \\t]*ci_low[ \\t]*\\*[ \\t]*value[ \\t]*[)][ \\t]*\\*[ \\t]*annual_n|ci_low[ \\t]*\\*[ \\t]*[(][ \\t]*value[ \\t]*\\*[ \\t]*annual_n[ \\t]*[)]|annual_n[ \\t]*\\*[ \\t]*ci_low[ \\t]*\\*[ \\t]*value|[(][ \\t]*annual_n[ \\t]*\\*[ \\t]*ci_low[ \\t]*[)][ \\t]*\\*[ \\t]*value|annual_n[ \\t]*\\*[ \\t]*[(][ \\t]*ci_low[ \\t]*\\*[ \\t]*value[ \\t]*[)]|annual_n[ \\t]*\\*[ \\t]*value[ \\t]*\\*[ \\t]*ci_low|[(][ \\t]*annual_n[ \\t]*\\*[ \\t]*value[ \\t]*[)][ \\t]*\\*[ \\t]*ci_low|annual_n[ \\t]*\\*[ \\t]*[(][ \\t]*value[ \\t]*\\*[ \\t]*ci_low[ \\t]*[)]|value[ \\t]*\\*[ \\t]*ci_low[ \\t]*\\*[ \\t]*annual_n|[(][ \\t]*value[ \\t]*\\*[ \\t]*ci_low[ \\t]*[)][ \\t]*\\*[ \\t]*annual_n|value[ \\t]*\\*[ \\t]*[(][ \\t]*ci_low[ \\t]*\\*[ \\t]*annual_n[ \\t]*[)]|value[ \\t]*\\*[ \\t]*annual_n[ \\t]*\\*[ \\t]*ci_low|[(][ \\t]*value[ \\t]*\\*[ \\t]*annual_n[ \\t]*[)][ \\t]*\\*[ \\t]*ci_low|value[ \\t]*\\*[ \\t]*[(][ \\t]*annual_n[ \\t]*\\*[ \\t]*ci_low[ \\t]*[)]|[(][ \\t]*(?:ci_low[ \\t]*\\*[ \\t]*annual_n[ \\t]*\\*[ \\t]*value|[(][ \\t]*ci_low[ \\t]*\\*[ \\t]*annual_n[ \\t]*[)][ \\t]*\\*[ \\t]*value|ci_low[ \\t]*\\*[ \\t]*[(][ \\t]*annual_n[ \\t]*\\*[ \\t]*value[ \\t]*[)]|ci_low[ \\t]*\\*[ \\t]*value[ \\t]*\\*[ \\t]*annual_n|[(][ \\t]*ci_low[ \\t]*\\*[ \\t]*value[ \\t]*[)][ \\t]*\\*[ \\t]*annual_n|ci_low[ \\t]*\\*[ \\t]*[(][ \\t]*value[ \\t]*\\*[ \\t]*annual_n[ \\t]*[)]|annual_n[ \\t]*\\*[ \\t]*ci_low[ \\t]*\\*[ \\t]*value|[(][ \\t]*annual_n[ \\t]*\\*[ \\t]*ci_low[ \\t]*[)][ \\t]*\\*[ \\t]*value|annual_n[ \\t]*\\*[ \\t]*[(][ \\t]*ci_low[ \\t]*\\*[ \\t]*value[ \\t]*[)]|annual_n[ \\t]*\\*[ \\t]*value[ \\t]*\\*[ \\t]*ci_low|[(][ \\t]*annual_n[ \\t]*\\*[ \\t]*value[ \\t]*[)][ \\t]*\\*[ \\t]*ci_low|annual_n[ \\t]*\\*[ \\t]*[(][ \\t]*value[ \\t]*\\*[ \\t]*ci_low[ \\t]*[)]|value[ \\t]*\\*[ \\t]*ci_low[ \\t]*\\*[ \\t]*annual_n|[(][ \\t]*value[ \\t]*\\*[ \\t]*ci_low[ \\t]*[)][ \\t]*\\*[ \\t]*annual_n|value[ \\t]*\\*[ \\t]*[(][ \\t]*ci_low[ \\t]*\\*[ \\t]*annual_n[ \\t]*[)]|value[ \\t]*\\*[ \\t]*annual_n[ \\t]*\\*[ \\t]*ci_low|[(][ \\t]*value[ \\t]*\\*[ \\t]*annual_n[ \\t]*[)][ \\t]*\\*[ \\t]*ci_low|value[ \\t]*\\*[ \\t]*[(][ \\t]*annual_n[ \\t]*\\*[ \\t]*ci_low[ \\t]*[)])[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ci_low[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*ci_low[ \\t]*(?:<-(?![=])|=(?![=])(?![ \\t]*ci_low[ \\t]*(?:,|\\n?[ \\t]*[)]))))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*annual_low[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*annual_low[ \\t]*(?:<-(?![=])|=(?![=])(?![ \\t]*annual_low[ \\t]*(?:,|\\n?[ \\t]*[)]))))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*annual_low[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bci_low\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*ci_low[ \\t]*(?:<-|=)(?![=]))[\\s\\S]*$", "gate":true, "ok":"Well done. The 95% lower bound is about +1.12 pp, which still yields roughly USD 111,620 per year in profit.", "no":"Subtract 1.96 times se from diff to get ci_low, then multiply ci_low by both annual_n and value."}
+::hint Lower bound subtracts the margin of error (`1.96 * se`) from `diff`.
+::hint Annual profit multiplies `ci_low` by yearly visitors (`annual_n`) and profit per order (`value`).
+::solution
+```r
+# Compute Cart B 95% lower bound (proportion) and annual profit
+x1 <- 3000; n1 <- 10000
+x2 <- 3240; n2 <- 10000
+p1 <- x1 / n1
+p2 <- x2 / n2
+annual_n <- 200000
+value <- 50
+
+diff <- p2 - p1
+se <- sqrt(p1 * (1 - p1) / n1 + p2 * (1 - p2) / n2)
+
+ci_low <- diff - 1.96 * se
+annual_low <- ci_low * annual_n * value
+round(annual_low)
+```
+
+=== step === widget
+## Compare annual profit bounds side by side
+
+Toggle between `bar` and `point` views to compare annual incremental profit (in thousands of dollars) for Alert A and Cart B across their 95% lower bound, point estimate, and 95% upper bound. Press `Run` to redraw the exact same chart using R.
+
+::widget chart-plotter {"data":[{"x":"A low","y":9.4},{"x":"A est","y":20},{"x":"A high","y":30.6},{"x":"B low","y":111.6},{"x":"B est","y":240},{"x":"B high","y":368.4}],"geoms":["bar","point"],"x":"case","y":"profit_k","code":{"bar":"ggplot(df, aes(factor(case, levels = case), profit_k)) +\n  geom_col(fill = \"#1f7a55\") +\n  labs(x = \"Experiment and 95% bound\", y = \"Annual profit (USD k)\")","point":"ggplot(df, aes(factor(case, levels = case), profit_k)) +\n  geom_point(size = 4, color = \"#1f7a55\") +\n  labs(x = \"Experiment and 95% bound\", y = \"Annual profit (USD k)\")"}}
+
+Notice the gap between `A high` (**\$30.6k**) and `B low` (**\$111.6k**). Even the **lower 95% bound** for Cart B generates more than 3.6 times the **upper 95% bound on expected annual profit** for Alert A.
+
+=== step === concept
+## Putting it together: the four-part readout
+
+Now that you have seen each piece individually, combine them into one short readout format that works for every A/B test. A complete readout answers four questions in one breath:
+
+1. **Baseline and absolute change (pp):** starting rate and the difference (treatment minus control).
+2. **Relative lift (%):** change as a share of control.
+3. **Uncertainty (95% CI):** plausible range for the absolute change.
+4. **Annualized impact:** extra orders and profit with that same range.
+
+Here is how both Wayfarer Packs experiments read side by side in that format:
+
+| Experiment | Complete four-part readout |
+|---|---|
+| A: Alert email | Conversion rose from 2.0% to 2.8% (**+0.80 pp**, +40.0% relative; 95% CI +0.38 to +1.22 pp). At 50,000 emails/yr and \$50/order, that adds about **400 orders/yr** and **\$20,000/yr** (95% CI \$9,398 to \$30,602/yr). |
+| B: Cart estimate | Conversion rose from 30.0% to 32.4% (**+2.40 pp**, +8.0% relative; 95% CI +1.12 to +3.68 pp). At 200,000 cart visits/yr and \$50/order, that adds about **4,800 orders/yr** and **\$240,000/yr** (95% CI \$111,620 to \$368,380/yr). |
+
+With all four parts on one line, the choice is immediate: ship Cart B first, and schedule Alert A behind it if engineering has spare time.
+
+=== step === quiz
+## Quick check: match each readout piece to its question
+
+Pair each piece of the Cart B readout with the exact question it answers for a decision maker.
+
+::match {"gate":true, "prompt":"Match each number from Cart B to the question it answers.", "pairs":[["+2.40 pp (from 30.0%)","How big is the raw jump from the baseline rate?"],["+8.0% relative lift","What fraction higher is treatment than control?"],["95% CI: +1.12 to +3.68 pp","What range stays consistent with sample noise?"],["4,800 orders (USD 240,000/yr)","What yearly volume and profit does this add?"]], "ok":"All four matched cleanly. Together they leave no blind spot between the raw rate, the relative headline, precision, and business value.", "no":"Look at the unit on each card: pp is raw jump, % is share above control, CI is sample uncertainty, and orders/USD is yearly impact."}
+::hint Match the unit labeled CI to the question about sampling noise.
+::hint Distinguish raw jump from control (pp) from proportional share above control (%).
+
+=== step === concept
+## Putting all three tests in one reusable function
+
+When comparing several experiments at once, wrapping the steps into one short R helper keeps every number on the exact same footing. In R, `function(...)` packages the steps into a reusable helper and returns the final named vector `c(...)`.
+
+Here we compare **A: Alert email** (50,000/yr), **B: Cart estimate** (200,000/yr), and **C: Gift-note pilot** (50,000/yr), all at **\$50/order**.
+
+```r
+# Compute 95% CI in percentage points and annual profit
+report_ab <- function(x1, n1, x2, n2, annual_n, value) {
+  p1 <- x1 / n1
+  p2 <- x2 / n2
+  diff <- p2 - p1
+  se <- sqrt(p1 * (1 - p1) / n1 + p2 * (1 - p2) / n2)
+  lo <- diff - 1.96 * se
+  hi <- diff + 1.96 * se
+  c(abs_pp = round(diff * 100, 2), rel_pct = round(diff / p1 * 100, 1),
+    ci_low_pp = round(lo * 100, 2), ci_high_pp = round(hi * 100, 2),
+    profit_k = round(diff * annual_n * value / 1000, 1),
+    low_k = round(lo * annual_n * value / 1000, 1),
+    high_k = round(hi * annual_n * value / 1000, 1))
+}
+data.frame(alert = report_ab(200, 10000, 280, 10000, 50000, 50),
+           cart = report_ab(3000, 10000, 3240, 10000, 200000, 50),
+           pilot = report_ab(20, 500, 30, 500, 50000, 50))
+#>            alert   cart pilot
+#> abs_pp      0.80   2.40   2.0
+#> rel_pct    40.00   8.00  50.0
+#> ci_low_pp   0.38   1.12  -0.7
+#> ci_high_pp  1.22   3.68   4.7
+#> profit_k   20.00 240.00  50.0
+#> low_k       9.40 111.60 -17.5
+#> high_k     30.60 368.40 117.5
+```
+
+Look how quickly the ranking flips: sorted by `rel_pct`, the order is C (+50%), A (+40%), B (+8%).
+
+Sorted by reliable annual profit (`low_k` to `high_k`), **Cart B** wins decisively, **Alert A** is a modest gain whose 95% interval sits well above zero, and **Pilot C** spans **-\$17.5k to +\$117.5k**, so it needs more data before you trust a dollar of that \$50k estimate.
+
+=== step === quiz
+## Quick check: order the readout workflow
+
+Arrange the four steps in the order you run them to turn raw A/B counts into a decision-ready readout.
+
+::reorder {"gate":true, "prompt":"Drag or move the steps into logical calculation order from raw counts to final readout.", "ok":"Correct sequence. Each step feeds cleanly into the next, moving from raw proportions to business impact with uncertainty attached.", "no":"Think about dependencies: you need conversion rates before subtracting them, and you need the absolute CI before scaling it to annual dollars."}
+- Compute control and treatment conversion rates (x / n).
+- Calculate absolute change (pp) and relative lift (%).
+- Build the 95% confidence interval around the absolute change.
+- Scale the estimate and 95% bounds to annual visitors and profit.
+::hint Step 1 must start from the raw order counts and visitor totals.
+::hint Annual business scaling happens last so both the point estimate and its interval carry dollar units.
+
+=== step === quiz
+## Quick check: respond to a headline-only ping
+
+A colleague sends this message: "Banner B won! +25% lift on signups. Should we ship it today?" What is the **single best** response before committing engineering time?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly. Without the baseline rate (absolute pp), 95% confidence interval, and annual traffic/value impact, +25% tells you almost nothing about how big, certain, or worthwhile the win is.", "no":"A bare relative lift hides baseline rate, sample uncertainty, and yearly volume. Ask for the full four-part readout before prioritizing."}
+- Approve Banner B right away because +25% beats the usual +10% benchmark.
+- Ask for the baseline rate (and pp change), the 95% confidence interval, and the expected annual volume and value.
+- Reject Banner B because relative lifts above 20% are usually errors.
+- Ask only for the test duration in days, then ship if it ran for a week.
+::hint Think back to Pilot C (+50% relative lift) and Alert A (+40% relative lift).
+::hint Which option requests all three missing ingredients from the four-part readout?
 
 === step === concept
 ## References
 
-- [Statistical Power Analysis for the Behavioral Sciences](https://search.worldcat.org/title/17877467) - Cohen, J. (1988). The source of Cohen's d and Cohen's h, the two standardised effect sizes you compute for Calder's two metrics.
-- [Trustworthy Online Controlled Experiments](https://doi.org/10.1017/9781108653985) - Kohavi, R., Tang, D. and Xu, Y. (2020), Cambridge University Press. Covers reporting a relative, percent-change lift in online experiments, the quantity you build an asymmetric interval around.
-- [Applying the Delta Method in Metric Analytics: A Practical Guide with Novel Ideas](https://doi.org/10.1145/3219819.3219919) - Deng, A., Knoblich, U. and Lu, J. (2018), KDD '18: 24th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining. The delta-method construction behind the log-scale interval you build for the relative lift.
-- [Calculating and Reporting Effect Sizes to Facilitate Cumulative Science](https://doi.org/10.3389/fpsyg.2013.00863) - Lakens, D. (2013), Frontiers in Psychology, 4, 863. On computing and reporting standardised effect sizes, and their limits when comparing across different measures.
-- [It's the Effect Size, Stupid: What Effect Size Is and Why It Is Important](https://cebma.org/assets/Uploads/Coe-2002.pdf) - Coe, R. (2002), paper presented at the British Educational Research Association annual conference, Exeter. On the gap between a raw effect and a standardised one, and how reporting only the standardised number can mislead a decision.
+::prose-only the sources are text, not a visual
+
+- Kohavi, R., Tang, D., & Xu, Y. (2020). *Trustworthy Online Controlled Experiments: A Practical Guide to A/B Testing*. Cambridge University Press. [DOI 10.1017/9781108653985](https://doi.org/10.1017/9781108653985)
+- Wasserstein, R. L., & Lazar, N. A. (2016). *The ASA's Statement on p-Values: Context, Process, and Purpose*. The American Statistician, 70(2), 129-133. [DOI 10.1080/00031305.2016.1154108](https://doi.org/10.1080/00031305.2016.1154108)
+- R Core Team. [R prop.test documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/prop.test.html) (R `stats` package manual, two-sample proportion intervals and tests).
 
 === step === complete
-## What you can do now with an effect size
-
-Calder's checkout test produced one gap, which you read four different ways. Checkout completion rose 0.6 percentage points, a 15% relative lift. Session duration rose 0.30 minutes, only a 5% relative lift. The relative lift's 95% interval ran from 0.87% to 31.11%. It stretches further above 15% than below it, because a ratio's interval is built symmetric on the log scale and only looks lopsided once you convert it back. And session duration's Cohen's d of 0.10 looked three times checkout completion's Cohen's h of 0.03, even though checkout completion is the metric that drives Calder's revenue directly.
-
-To recap:
-
-- **Absolute lift** is a plain difference, treatment minus control. **Relative lift** is that difference divided by control's value. Neither is wrong; they answer different questions.
-- You build a relative lift's confidence interval symmetric on the log scale, then exponentiate it back, which stretches it unevenly on the percentage scale. That is expected: it is not a mistake and not a sign of skewed data.
-- A **standardised effect size**, Cohen's d for a continuous metric, Cohen's h for a proportion, puts two different metrics on one unitless scale so you can set them side by side.
-- A bigger standardised number is not automatically the more important effect. Translate each one back into its metric's real units, and weigh what that metric is worth to the business, before you trust the comparison.
-
-Next, you will look at what happens once you have an effect size in hand: when a statistically significant result is not worth shipping, and when a result that misses significance is still worth shipping anyway.
+You can now separate **absolute change (percentage points)** from **relative lift (%)** and spot why a dramatic relative headline on a low baseline can hide a tiny real gain. Using R, you computed absolute lift, relative lift, Wald 95% confidence intervals, and annualized profit bounds to assemble a complete **four-part experiment readout** that lets stakeholders compare options honestly.

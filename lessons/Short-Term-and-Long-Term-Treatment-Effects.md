@@ -1,9 +1,8 @@
 ---
 title: "Long-Term Effects Lesson 1: Short-Term and Long-Term Treatment Effects"
-catalog_blurb: "Why an early lift often overstates the real, long-run effect of a change."
-description: "LoopFit's Daily Streak Reminder shows a 35.8% lift in app opens at week 1 that falls to 7.7% by week 8, while a retention gap grows from 0.6 to 8.6 points."
-keywords: "short-term effect, long-term effect, novelty effect, pulled-forward activity, retention, treatment effect, A/B testing, habit formation, compounding effect, experiment metrics"
-post_type: "LESSON"
+description: "Learn why a 1-week A/B lift diverges from steady-state results, distinguish fade-out, delayed build-up, and pull-forward, and track fixed cohorts in R."
+post_type: LESSON
+catalog_blurb: "Spot fade-out, delayed build-up, and pull-forward in cohort lifts."
 curriculum_id: "3.90.1"
 webr: true
 mathjax: false
@@ -13,218 +12,336 @@ course_title: "Long-Term Effects"
 course_lesson: "1"
 course_total: "7"
 course_landing: "Long-Term-Effects-Course.html"
-course_next: "Novelty-and-Primacy-Effects.html"
 course_prev: ""
+course_next: "Novelty-and-Primacy-Effects.html"
+target_minutes: "10"
 ---
 
 === step === cover
 ## Short-Term and Long-Term Treatment Effects
 
-Today let's understand why one test can give two different answers about the same change, depending on how long you wait to measure it.
+<img src="www/lesson-scenes/Short-Term-and-Long-Term-Treatment-Effects.webp" alt="A tall emerald Week 1 bar topped with a small folded kraft grocery bag, curving sharply downward across shrinking tan and amber blocks to a flat sliver." class="lesson-scene-img">
 
-LoopFit, a fitness app, runs an A/B test on a new Daily Streak Reminder: a daily notification that tells a user how many days in a row they have opened the app. 10,000 users take part. 5,000 see the app as it is now (the control group) and 5,000 get the new reminder (the treatment group). LoopFit follows the test for 12 weeks and checks who is still active at the 90-day mark.
+Pantrybell is a weekly grocery refill app for staples like coffee, oats, and soap. Last quarter, the team tested a Homepage Flash-Deal Banner on 4,000 households, splitting them evenly into treatment and control.
 
-One metric LoopFit tracks from day one is simple: how many times a day each user opens the app. Measured at the end of week 1, the control group opens the app 1.22 times a day and the treatment group opens it 1.65 times a day, a 35.8% lift. Measured again at the end of week 8 in the same test, the control group is still at 1.22 and the treatment group has fallen to 1.32, a 7.7% lift.
+Week 1 looked like a clear win: 42.0% of treatment households placed an order, compared with 36.0% in control, a lift of **+6.0 percentage points (pp)**. Twelve weeks later, those exact same households ordered at 36.9% in treatment versus 36.1% in control, only **+0.8 pp**.
 
-The chart below shows that data as bars, one pair for each checkpoint.
-
-::widget chart-plotter {"data":[{"x":"Week 1","y":1.22,"fill":"Control"},{"x":"Week 1","y":1.65,"fill":"Treatment"},{"x":"Week 8","y":1.22,"fill":"Control"},{"x":"Week 8","y":1.32,"fill":"Treatment"}],"geoms":["bar"],"x":"checkpoint","y":"opens per day","code":{"bar":"ggplot(df, aes(factor(checkpoint), opens, fill = arm)) +\n  geom_col(position = \"dodge\")"}}
-
-Look at the gap between the two bars at week 1, then the same gap at week 8. The treatment bar has dropped most of the way back down to the control bar, in the same test, six weeks later. Whatever caused that 35.8% lift did not stay around.
+What happened to the other 5.2 percentage points, and how do you avoid pricing a feature on a Week 1 mirage?
 
 === step === concept
-## What "short-term" and "long-term" mean for a treatment effect
+## Why a Fixed Cohort Matters
 
-The gap between those two numbers, 1.22 against 1.65 at week 1, is called the **treatment effect**. A treatment effect is the difference between the treatment group's result and the control group's result on one metric, measured in the same test.
+First, make sure your dashboard is actually following the same households so new sign-ups cannot hide a drop.
 
-The only thing that changes between week 1 and week 8 is how long after the test started you take the measurement. The metric and the test stay the same. A short-term measurement is taken during the test window or right after it, while the cause of the change is still fresh. A long-term measurement is taken once that cause has had enough time to play out, whether that takes a few more weeks or several more months.
+Suppose a dashboard averages every household active on the app each week, including brand-new sign-ups arriving after launch. Every newcomer sees the Flash-Deal Banner for the first time, gets that fresh Week 1 spike, and masks the fact that earlier households already tuned it out.
 
-So LoopFit's two lifts are not two different experiments. They are a short-term read and a long-term read of the same test: +35.8% at week 1 is the short-term treatment effect on app opens, and +7.7% at week 8 is the long-term treatment effect on that same metric. Several distinct reasons can drive two numbers like these apart. Starting from a short-term number alone, knowing which reason is at work tells you which way the long-term number will move.
+To see whether an effect actually lasts, you track a **fixed cohort**. Assign households to treatment or control once in Week 0, freeze who is in each group, and measure treatment minus control for those same households every week from Week 1 through Week 12.
 
-::prose-only reuses the cover's own numbers, no new data yet
+| Week | Treatment order rate | Control order rate | Lift (pp) |
+| --- | --- | --- | --- |
+| Week 1 | 42.0% | 36.0% | +6.0 pp |
+| Week 4 | 37.8% | 35.5% | +2.3 pp |
+| Week 12 | 36.9% | 36.1% | +0.8 pp |
 
-=== step === concept
-## Reason 1: a lift that is mostly curiosity, not value
-
-Curiosity is one reason a short-term number can overstate a long-term one. A brand new notification draws attention because it is new, before anyone has decided whether it is useful. Some of that early attention is curiosity, not real value, and curiosity fades once the notification stops being new and becomes routine or gets ignored.
-
-Product experiments call this the **novelty effect**. It inflates the short-term number and fades out of the long-term one.
-
-Let's build LoopFit's test data once, with every metric in it, and compute the week-1 and week-8 lift in opens from it.
-
-```r
-# Simulate LoopFit's Daily Streak Reminder test: app opens per day at week 1
-# and week 8, workouts logged, and 90-day retention, for both arms
-set.seed(42)
-opens_wk1_ctrl <- rpois(5000, 1.20)        # week-1 opens per day, control arm
-opens_wk1_trt  <- rpois(5000, 1.68)        # week-1 opens per day, treatment arm
-opens_wk8_ctrl <- rpois(5000, 1.22)        # week-8 opens per day, control arm
-opens_wk8_trt  <- rpois(5000, 1.34)        # week-8 opens per day, treatment arm
-
-workouts_wk2_ctrl  <- rpois(5000, 2.70)    # week-2 workouts logged, control arm
-workouts_wk2_trt   <- rpois(5000, 3.60)    # week-2 workouts logged, treatment arm
-workouts_12wk_ctrl <- rpois(5000, 32.4)    # 12-week workout-day total, control arm
-workouts_12wk_trt  <- rpois(5000, 33.1)    # 12-week workout-day total, treatment arm
-
-retention_wk2_ctrl <- rbinom(5000, 1, 0.981)   # still active at week 2, control arm
-retention_wk2_trt  <- rbinom(5000, 1, 0.984)   # still active at week 2, treatment arm
-retention_d90_ctrl <- rbinom(5000, 1, 0.516)   # still active at day 90, control arm
-retention_d90_trt  <- rbinom(5000, 1, 0.603)   # still active at day 90, treatment arm
-
-lift_wk1 <- (mean(opens_wk1_trt) - mean(opens_wk1_ctrl)) / mean(opens_wk1_ctrl) * 100
-lift_wk8 <- (mean(opens_wk8_trt) - mean(opens_wk8_ctrl)) / mean(opens_wk8_ctrl) * 100
-round(c(week1_lift_pct = lift_wk1, week8_lift_pct = lift_wk8), 1)
-#> week1_lift_pct week8_lift_pct 
-#>           35.8            7.7 
-```
-
-lift_wk1 comes out to 35.8, the lift you saw at the start: (1.65 - 1.22) divided by 1.22 is 0.358, or 35.8%, once you average the week-1 opens across all 5,000 users in each arm. lift_wk8 comes out to 7.7, computed the same way from the week-8 opens. In six weeks, the lift shrank to about a fifth of where it started.
-
-Novelty does not make the real effect negative. It overstates a real, smaller effect while the notification is still unfamiliar. Once the notification stops feeling new, the opens it produces settle back toward what the reminder is worth on an ordinary day, and the gap between the two arms shrinks toward that smaller, real number.
-
-=== step === concept
-## Reason 2: pulling activity forward instead of creating it
-
-Novelty is not the only reason a short-term number can mislead. A different metric, workouts logged, shows a similar problem for a different reason.
-
-A streak reminder can nudge someone to log a workout today that they were going to log later in the week anyway. If that happens, the reminder is not creating new workouts. It moves existing ones earlier.
-
-Look at week 2 alone and the treatment group is logging workouts fast: 2.69 a week for the control group against 3.59 for the treatment group, a 33.3% lift, even bigger than the opens lift you just computed. But a week-2 rate only tells you how busy that one week was. Add up every workout-day each user logs across the full 12-week test, and the picture changes.
-
-::widget chart-plotter {"data":[{"x":"Week 2 rate","y":2.69,"fill":"Control"},{"x":"Week 2 rate","y":3.59,"fill":"Treatment"},{"x":"12-week total","y":32.4,"fill":"Control"},{"x":"12-week total","y":33.3,"fill":"Treatment"}],"geoms":["bar"],"x":"window","y":"workouts","code":{"bar":"ggplot(df, aes(factor(window), workouts, fill = arm)) +\n  geom_col(position = \"dodge\")"}}
-
-Over the full 12 weeks, the control group logs 32.4 workout-days per user and the treatment group logs 33.3, a 2.6% lift. Nearly all of that 33.3% week-2 lift is gone once you count the full 12 weeks.
-
-This cause is different from novelty, yet it leads to the same kind of mistake. A streak reminder can pull a workout a user was going to do on Thursday into a Tuesday instead, which inflates the week-2 rate without a single extra workout happening. Practitioners call this **pulling activity forward**: the short-term rate counts an action that would have happened anyway, measured on an early slice of time before the control group has caught up to it. Like novelty, pulling activity forward overstates the short-term number, and the gap it creates shrinks toward the real, lasting effect.
+The control rate barely moves across the quarter (around 36%), so almost the entire slide from +6.0 pp to +0.8 pp happened inside the treatment group itself.
 
 === step === quiz
-## Quick check: novelty and pulled-forward activity
+## Check: Spot the Fixed Cohort
 
-Check that novelty and pulling activity forward are not just two names for the same thing.
+Which measurement setup exposes whether a feature's effect fades over 12 weeks?
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Both reasons inflate the early lift above the real, lasting effect. Neither curiosity about something new nor workouts moved earlier in time creates anything new, so both gaps shrink toward zero as the short-term boost fades. ::ok Right. The opens lift fell from 35.8% to a smaller real number by week 8 as novelty wore off, and the workouts lift fell from 33.3% to 2.6% once the full 12 weeks were counted. Neither reason created anything extra, so both gaps shrank toward zero.
-- Novelty means the reminder's real effect on opens is negative, not just smaller than the week-1 number suggested. ::no
-- Pulling activity forward means the treatment group genuinely logged more total workouts than the control group. ::no Both wrong answers turn a reason that overstates an early number into something it is not. Novelty does not reverse the sign of the effect. It inflates a real, smaller lift in the same direction, just as the opens lift shrank from 35.8% to 7.7% without ever going negative. Pulling activity forward does not add real workouts, which is why the 12-week total barely moved: 32.4 for the control group against 33.3 for the treatment group, a 2.6% lift nowhere near the 33.3% the week-2 rate alone suggested.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right! Keeping Week 0's randomized groups frozen and subtracting control from treatment each week removes new-user spikes and seasonal swings.", "no":"Mixing in new arrivals hides fade-out behind fresh Week 1 reactions, dropping the control group mixes up seasonal swings with the feature, and a bigger Week 1 sample still measures only Week 1."}
+- Add new sign-ups into treatment and control every week so the sample grows.
+- Freeze the Week 0 randomized households and compute treatment minus control each week.
+- Compare the treatment group's Week 12 order rate directly to its Week 1 rate.
+- Run a larger Week 1 test with 20,000 households instead of 4,000.
+::hint Ask which design compares the exact same households across time while still controlling for weekly swings.
 
 === step === concept
-## Reason 3: an effect too slow for a short test to see
+## Compute Weekly Lift in R
 
-Novelty and pulling activity forward both make a short-term number look bigger than the long-run truth. The third reason works in the opposite direction: it can make a real, large effect look like nothing for as long as the test stays short.
-
-Think about why a daily streak reminder might matter beyond the days right after launch. A habit, like opening the app every day without missing one, takes time to form. Nobody builds a daily habit from one week of reminders. A habit forms gradually, streak by streak, over weeks. Once the habit has formed, the habit, not the reminder, decides whether the user is still opening the app three months later.
-
-This mechanism has a built-in delay. In the first couple of weeks, almost nobody has had time to form the habit yet, and almost nobody in either arm has had time to quit the app. So early on, there is barely anything to measure.
-
-Here are LoopFit's week-2 and day-90 retention numbers from the same 10,000-user test.
+Put Pantrybell's 12-week fixed cohort into a data frame named `banner`. Using `$` picks or creates a column, so subtracting `control_rate` from `treat_rate` gives the weekly percentage-point lift.
 
 ```r
-# Print the week-2 and day-90 retention percentages for both arms
-round(100 * c(week2_control = mean(retention_wk2_ctrl),
-               week2_treatment = mean(retention_wk2_trt),
-               day90_control = mean(retention_d90_ctrl),
-               day90_treatment = mean(retention_d90_trt)), 1)
-#>   week2_control week2_treatment   day90_control day90_treatment 
-#>            97.9            98.5            51.1            59.7 
+# Compute weekly percentage-point lift for the Flash-Deal Banner cohort
+week <- 1:12
+banner <- data.frame(
+  week = week,
+  treat_rate = c(42.0, 40.2, 39.4, 37.8, 37.8, 37.2, 37.4, 36.7, 36.9, 37.1, 36.6, 36.9),
+  control_rate = c(36.0, 35.8, 36.2, 35.5, 36.1, 35.9, 36.3, 35.7, 36.0, 36.2, 35.8, 36.1)
+)
+banner$lift_pp <- round(banner$treat_rate - banner$control_rate, 1)
+print(banner)
+#>    week treat_rate control_rate lift_pp
+#> 1     1       42.0         36.0     6.0
+#> 2     2       40.2         35.8     4.4
+#> 3     3       39.4         36.2     3.2
+#> 4     4       37.8         35.5     2.3
+#> 5     5       37.8         36.1     1.7
+#> 6     6       37.2         35.9     1.3
+#> 7     7       37.4         36.3     1.1
+#> 8     8       36.7         35.7     1.0
+#> 9     9       36.9         36.0     0.9
+#> 10   10       37.1         36.2     0.9
+#> 11   11       36.6         35.8     0.8
+#> 12   12       36.9         36.1     0.8
 ```
 
-At week 2, 97.9% of the control group is still active against 98.5% of the treatment group. The gap is 0.6 percentage points, tiny enough that most teams would call the test a wash and move on.
-
-[NOTE]
-Retention is already a percentage: the share of users still active. So you measure the gap between two retention percentages in percentage points, not as a relative percent lift. 51.1% to 59.7% is a rise of 8.6 percentage points, not an "8.6% lift."
-
-By day 90, the picture has changed. Only 51.1% of the control group is still active, against 59.7% of the treatment group. That 8.6 percentage-point gap is more than ten times the week-2 gap, and large enough to matter to LoopFit's business.
-
-[KEY INSIGHT]
-A short-term test does not just risk measuring a real effect poorly. On a mechanism like this one, it can miss the effect, not because the effect is small but because it has not had time to exist yet.
-
-A delayed, compounding effect is the mirror image of novelty and pulling activity forward. Novelty and pulling activity forward make an early number too big. A delayed, compounding effect makes an early number too small. In the most extreme case, the early number shows nothing while a large, real effect is there, and the effect only reveals itself once enough time has passed for it to compound.
+`round(..., 1)` trims tiny decimal artifacts from floating-point subtraction (like `0.799999999999997` instead of `0.8`). Week 1 starts at 6.0 pp, falls below half its peak by Week 4 (2.3 pp), and flattens near 0.8 to 0.9 pp in Weeks 9 through 12.
 
 === step === widget
-## Watching the gap emerge over time
+## See the Banner Curve Flatten
 
-The widget below shows the same pattern, a gap that opens over time, as a survival curve instead of two snapshots. It uses a built-in two-arm dataset, not LoopFit's numbers. One curve stands in for LoopFit's control group and the other for its treatment group.
+Rows of numbers tell the story, but plotting every week side by side makes the drop immediate. Toggle between **line** (to see the slope flatten) and **bar** (to compare each week directly against Week 1). Click **Run** to redraw the chart in interactive R.
 
-::widget km-curve {}
+::widget chart-plotter {"data":[{"x":"W01","y":6.0},{"x":"W02","y":4.4},{"x":"W03","y":3.2},{"x":"W04","y":2.3},{"x":"W05","y":1.7},{"x":"W06","y":1.3},{"x":"W07","y":1.1},{"x":"W08","y":1.0},{"x":"W09","y":0.9},{"x":"W10","y":0.9},{"x":"W11","y":0.8},{"x":"W12","y":0.8}],"geoms":["line","bar"],"x":"week","y":"lift_pp","code":{"line":"ggplot(banner_plot, aes(week, lift_pp, group = 1)) +\n  geom_line() +\n  geom_point()","bar":"ggplot(banner_plot, aes(week, lift_pp)) +\n  geom_col()"}}
 
-Watch where the two curves sit in the first few weeks: close together, almost touching, the same way LoopFit's week-2 retention sat close together at 97.9% against 98.5%. Then follow them further out. They separate, the same way LoopFit's gap opened from 0.6 points to 8.6 points by day 90.
-
-Toggle between the two arms and look at where each curve crosses 50% on the vertical axis, still active. That crossing point is the **median**: the time by which half of that arm's users have stopped being active. The arm with the later median holds on to more users for longer, the same comparison that 51.1% against 59.7% at day 90 already made in percentages. A survival curve lets you watch that comparison unfold instead of reading it off two single numbers.
+Notice how the biggest drop happens right after Week 1, while the final four weeks (`W09` to `W12`) form a nearly level shelf.
 
 === step === quiz
-## Quiz: naming the reason, predicting the direction
+## Predict: Weeks 9 to 12 Average
 
-A different company runs a test on a different feature. One metric, daily opens, shows a strong week-1 lift that is almost gone by week 6. A separate metric, retention, shows no gap at week 2, but a large gap by day 90. Which explanation fits both patterns from the same test?
+Using `banner`, Weeks 9 through 12 have lifts of `0.9, 0.9, 0.8, 0.8`. Predict what this R expression returns when we filter to weeks 9 and above.
 
-::quiz {"correct": 1, "gate": true, "difficulty": "advanced"}
-- The opens pattern fits novelty or pulling activity forward, both of which overstate an early number before shrinking toward zero. The retention pattern fits a delayed, compounding effect that stays invisible until the habit behind it has had time to form, then grows large once it has. Both are real. They are simply running on different timelines, for different reasons. ::ok Right. LoopFit's numbers showed that shape: a 0.6-point retention gap at week 2 that was an 8.6-point gap waiting to happen, nothing like the shrinking opens pattern that novelty and pulling activity forward produce.
-- The retention result must be noise, since week 2 already showed nothing. ::no
-- A shrinking opens lift and a growing retention gap cannot both be real results from the same test. ::no Neither wrong answer holds up against LoopFit's numbers. The week-2 retention gap was tiny, 0.6 points, because the habit behind it had not had time to form by day 14. It was not noise standing in for a real effect. And a test can produce a shrinking number on one metric and a growing number on another at the same time, for two different reasons, as LoopFit's opens and retention numbers did.
+::predict {"correct":3, "gate":true, "code":"mean(banner$lift_pp[banner$week >= 9])", "ok":"Spot on! (0.9 + 0.9 + 0.8 + 0.8) / 4 = 0.85 pp, far below the 6.0 pp Week 1 headline and even below the 2.0 pp full-quarter average.", "no":"Check the four values inside Weeks 9 to 12: 0.9, 0.9, 0.8, and 0.8. Averaging them lands between 0.8 and 0.9, not at the Week 1 peak or the 12-week mean."}
+- 6.0
+- 2.0
+- 0.85
+- 0.8
+::hint Only four rows satisfy `banner$week >= 9`: two values of 0.9 and two values of 0.8.
+
+=== step === concept
+## Three Ways Short and Long Term Diverge
+
+The Flash-Deal Banner is only one way a 1-week test can mislead you. Over the same quarter, Pantrybell ran two more 12-week fixed-cohort experiments on the exact same weekly order-rate metric.
+
+<img src="www/lesson-diagrams/Short-Term-and-Long-Term-Treatment-Effects/three-patterns.svg" alt="Three side-by-side line charts on a shared -5 to +8 percentage point scale comparing fade-out (+6.0 to +0.85), delayed build-up (+0.5 to +4.40), and pull-forward with sign reversal (+7.0 dipping to -4.0 and settling at -0.20)." class="lesson-diagram">
+
+All three panels share the same vertical axis (`-5` to `+8 pp`), so you can compare their sizes honestly at a glance:
+
+- **Fade-out** (Flash-Deal Banner): early excitement creates a tall Week 1 spike (+6.0 pp), then weekly lift shrinks toward a smaller positive floor (+0.85 pp, Weeks 9 to 12 average).
+- **Delayed build-up** (Shared Restock List): Week 1 looks weak (+0.5 pp) because households need time to invite a partner and stock staples, then lift climbs steadily to +4.40 pp (Weeks 9 to 12 average).
+- **Pull-forward / sign reversal** (Stock-Up Coupon): a two-for-one offer drives buyers to order early (+7.0 pp in Week 1). With full cupboards, they skip Weeks 3 to 7 (dipping to -4.0 pp). Pure pull-forward settles near 0 pp; here, shoppers also wait for future deals, pushing Weeks 9 to 12 to -0.20 pp.
+
+=== step === quiz
+## Check: Match Pattern to Mechanism
+
+Match each 12-week curve to the everyday user behavior driving it.
+
+::match {"gate":true, "prompt":"Pair each Pantrybell feature curve with its matching explanation.", "pairs":[["Banner: +6.0 pp fading to +0.85 pp","Early curiosity drops off, leaving a small real gain"],["Shared list: +0.5 pp climbing to +4.4 pp","Habit and setup take weeks before payoff peaks"],["Stock-up coupon: +7.0 pp dipping to -4.0 pp","Buyers shift future orders into Week 1, then skip"]],"ok":"Clean match! Reading the shape tells you why Week 1 moved, not just how big it looked.", "no":"Look at the direction over time: one shrinks yet stays positive, one climbs as users settle in, and one goes negative right after a big spike."}
+::hint Ask which feature literally fills a household's cupboard so they have no reason to reorder next week.
+
+=== step === concept
+## Three Metrics to Read One Curve
+
+One number cannot describe a changing curve. Whenever you track a fixed cohort, compute three numbers together:
+
+- **Week 1 lift** (`lift_pp[1]`): the snapshot a 1-week A/B test actually sees.
+- **Steady-state lift** (`mean(lift_pp[week >= 9])`): the average weekly lift once the curve flattens. Here we pick Weeks 9 to 12 by inspecting the chart; on a real product, you choose the window where the curve stops moving, not a fixed magic week.
+- **Cumulative lift** (`sum(lift_pp)`): the total lift summed across all 12 weeks, measured in **pp-weeks**. Think of 100 households: a +6.0 pp lift for 1 week means 6 extra ordering households, so summing 12 weeks gives total extra orders per 100 households across the quarter.
+
+<img src="www/lesson-diagrams/Short-Term-and-Long-Term-Treatment-Effects/three-metrics.svg" alt="Two 12-week bar charts on the same -5 to +8 pp scale comparing cumulative sums: Shared Restock List adds up to +38.4 pp-weeks above zero, while Stock-Up Coupon gains +9.0 in Weeks 1 to 2 and loses -12.6 in Weeks 3 to 12 for -3.6 pp-weeks net." class="lesson-diagram">
+
+Summing individual weekly bars catches timing shifts immediately. The coupon's early +9.0 pp-weeks gain gets wiped out by -12.6 pp-weeks of skipped orders, leaving a **net loss of -3.6 pp-weeks**.
+
+=== step === quiz
+## Estimate the Cumulative Lift
+
+Suppose a short 4-week stock-up coupon produces weekly lifts of `+5, +1, -3, -2` percentage points across Weeks 1 to 4. Slide to the 4-week cumulative lift.
+
+::slider-guess {"gate":true, "min":-4, "max":12, "step":0.5, "start":6, "answer":1, "tol":0.5, "label":"4-week cumulative lift (pp-weeks)", "unit":" pp-weeks", "ok":"Exactly right! +5 + 1 = +6 in the first two weeks, minus 3 and 2 in the last two weeks, leaving only +1 pp-week net.", "no":"Add all four weeks including the negative signs: 5 + 1 + (-3) + (-2). Negative weeks cancel out early gains."}
+::hint Combine the positive weeks (+5 and +1) first, then subtract the two negative weeks (-3 and -2).
+
+=== step === concept
+## Compare All Three Features in R
+
+Now compute Week 1 lift, steady-state lift, and 12-week cumulative lift for all three Pantrybell features in one small script. `sum()` adds every number inside a vector, including negatives.
+
+```r
+# Compare Week 1, steady-state (W9-12), and 12-week cumulative lift
+week <- 1:12
+banner_lift <- c(6.0, 4.4, 3.2, 2.3, 1.7, 1.3, 1.1, 1.0, 0.9, 0.9, 0.8, 0.8)
+list_lift   <- c(0.5, 1.0, 1.7, 2.5, 3.2, 3.7, 4.0, 4.2, 4.3, 4.4, 4.4, 4.5)
+coupon_lift <- c(7.0, 2.0, -3.5, -4.0, -2.5, -1.0, -0.5, -0.3, -0.2, -0.2, -0.2, -0.2)
+
+summary_df <- data.frame(
+  feature = c("Banner", "Shared List", "Coupon"),
+  week1_pp = c(banner_lift[1], list_lift[1], coupon_lift[1]),
+  steady_pp = c(
+    mean(banner_lift[week >= 9]),
+    mean(list_lift[week >= 9]),
+    mean(coupon_lift[week >= 9])
+  ),
+  cum_12w = c(sum(banner_lift), sum(list_lift), sum(coupon_lift))
+)
+print(summary_df)
+#>       feature week1_pp steady_pp cum_12w
+#> 1      Banner      6.0      0.85    24.4
+#> 2 Shared List      0.5      4.40    38.4
+#> 3      Coupon      7.0     -0.20    -3.6
+```
+
+Look at the complete ranking flip:
+
+| Window | 1st place | 2nd place | 3rd place |
+| --- | --- | --- | --- |
+| Week 1 alone | Coupon (+7.0 pp) | Banner (+6.0 pp) | Shared List (+0.5 pp) |
+| Weeks 9 to 12 steady state | Shared List (+4.40 pp) | Banner (+0.85 pp) | Coupon (-0.20 pp) |
+| 12-week cumulative | Shared List (+38.4 pp-weeks) | Banner (+24.4 pp-weeks) | Coupon (-3.6 pp-weeks) |
+
+A team deciding on Week 1 alone ships the worst feature, overpays for the runner-up, and kills the biggest long-term winner.
+
+=== step === quiz
+## Check: Spot the Ranking Reversal
+
+Select every statement that is true based on the 12-week comparison table.
+
+| Feature | Week 1 | steady_pp (W9-12) | cum_12w (pp-weeks) |
+| --- | --- | --- | --- |
+| Banner | +6.0 | +0.85 | +24.4 |
+| Shared List | +0.5 | +4.40 | +38.4 |
+| Coupon | +7.0 | -0.20 | -3.6 |
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct! Week 1 picked the losing coupon, while the quiet Shared Restock List won on both steady-state and cumulative lift.", "no":"Re-check the table: the banner settled positive (+0.85 pp), and the coupon proves a big Week 1 spike can still end negative."}
+- Shipping on Week 1 alone picks the worst 12-week feature (the stock-up coupon).
+- The banner lost all of its effect by Week 12 and ended negative.
+- The shared list had the smallest Week 1 lift but the highest cumulative lift.
+- A positive Week 1 lift guarantees a positive 12-week cumulative lift.
+::hint Check both `steady_pp` and `cum_12w` for the Banner and the Coupon before finalizing your picks.
 
 === step === tryit
-## Your turn: which way will this lift move
+## Practice: Score the Shared Restock List
 
-A third team hands you two pairs of numbers from their test and asks which way each one is headed. A usage metric's relative lift was 28.4% at week 1 and 6.1% at week 8. A retention metric's gap was 0.4 percentage points at week 2 and 7.9 percentage points at day 90.
+Now compute the Shared Restock List's numbers straight from its raw cohort rates in `list_df`. Fill both blanks:
 
-Complete the code below. Compare the two numbers in each pair and print one of three verdicts for each pair: "shrinking toward zero" if the second number is smaller than the first, "growing" if the second is larger, or "flat" if the two are about equal.
+1. Create `list_df$lift_pp` as treatment rate minus control rate.
+2. Compute `steady_lift` as the mean lift across weeks 9 and above using `mean()` and logical subsetting.
 
 ```r
-# usage_lift_wk1 and usage_lift_wk8 are a usage metric's relative lift, in
-# percent, measured at week 1 and week 8 of the same test
-usage_lift_wk1 <- 28.4
-usage_lift_wk8 <- 6.1
-
-# retention_gap_wk2 and retention_gap_d90 are a retention metric's gap, in
-# percentage points, measured at week 2 and day 90 of the same test
-retention_gap_wk2 <- 0.4
-retention_gap_d90 <- 7.9
-
-# Compare usage_lift_wk8 against usage_lift_wk1 and print "shrinking toward
-# zero", "growing" or "flat", depending on whether the week-8 number is
-# smaller than, larger than, or about equal to the week-1 number.
-
-# Do the same comparison for retention_gap_d90 against retention_gap_wk2.
-# Press Check when both verdicts print.
+# Score Pantrybell's Shared Restock List fixed cohort
+list_df <- data.frame(
+  week = 1:12,
+  treat_rate = c(36.6, 36.9, 37.7, 38.3, 39.4, 39.7, 39.9, 40.3, 40.3, 40.2, 40.6, 40.5),
+  control_rate = c(36.1, 35.9, 36.0, 35.8, 36.2, 36.0, 35.9, 36.1, 36.0, 35.8, 36.2, 36.0)
+)
+list_df$lift_pp <- ____
+steady_lift <- ____
+c(week1 = list_df$lift_pp[1], steady = steady_lift)
 ```
-::check {"regex": "(?=[\\s\\S]*usage_lift)(?=[\\s\\S]*retention_gap)(?=[\\s\\S]*[<>][\\s\\S]*[<>])(?=[\\s\\S]*(print|cat)[\\s\\S]*(print|cat))", "gate": true, "difficulty": "intermediate", "ok": "Right: the usage pair shrinks toward zero, 28.4% down to 6.1%, the same shape novelty or pulling activity forward produces. The retention pair grows, 0.4 points up to 7.9 points, the same shape a delayed, compounding effect produces.", "no": "Compare the two numbers in each pair directly against each other instead of reading them separately: usage_lift_wk8 against usage_lift_wk1, and retention_gap_d90 against retention_gap_wk2. Then print one of the three verdict strings for each comparison."}
+
+::check {"regex":"^(?=[\\s\\S]*\\blist_df\\$lift_pp\\b)(?=[\\s\\S]*\\bsteady_lift\\b)(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*steady_lift[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*steady_lift[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*list_df\\$lift_pp[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*list_df\\$lift_pp[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*steady_lift[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\blift_pp\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*list_df\\$lift_pp[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*list_df\\$lift_pp[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:(?:list_df\\$treat_rate|list_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"treat_rate\"|\\x27treat_rate\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*-[ \\t]*(?:list_df\\$control_rate|list_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"control_rate\"|\\x27control_rate\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)|with[ \\t]*[(][ \\t]*list_df[ \\t]*,[ \\t]*treat_rate[ \\t]*-[ \\t]*control_rate[ \\t]*[)])|(?:base::)?round[ \\t]*[(][ \\t]*(?:(?:list_df\\$treat_rate|list_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"treat_rate\"|\\x27treat_rate\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*-[ \\t]*(?:list_df\\$control_rate|list_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"control_rate\"|\\x27control_rate\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)|with[ \\t]*[(][ \\t]*list_df[ \\t]*,[ \\t]*treat_rate[ \\t]*-[ \\t]*control_rate[ \\t]*[)])[ \\t]*,[ \\t]*(?:digits[ \\t]*=[ \\t]*)?1[ \\t]*[)])|[(][ \\t]*(?:(?:(?:(?:list_df\\$treat_rate|list_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"treat_rate\"|\\x27treat_rate\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*-[ \\t]*(?:list_df\\$control_rate|list_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"control_rate\"|\\x27control_rate\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)|with[ \\t]*[(][ \\t]*list_df[ \\t]*,[ \\t]*treat_rate[ \\t]*-[ \\t]*control_rate[ \\t]*[)])|(?:base::)?round[ \\t]*[(][ \\t]*(?:(?:list_df\\$treat_rate|list_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"treat_rate\"|\\x27treat_rate\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*-[ \\t]*(?:list_df\\$control_rate|list_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"control_rate\"|\\x27control_rate\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)|with[ \\t]*[(][ \\t]*list_df[ \\t]*,[ \\t]*treat_rate[ \\t]*-[ \\t]*control_rate[ \\t]*[)])[ \\t]*,[ \\t]*(?:digits[ \\t]*=[ \\t]*)?1[ \\t]*[)]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*steady_lift[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:(?:list_df\\$lift_pp|list_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*\\x5B[ \\t]*(?:list_df\\$week[ \\t]*>=[ \\t]*9|list_df\\$week[ \\t]*>[ \\t]*8|9[ \\t]*:[ \\t]*12|c[ \\t]*[(][ \\t]*9[ \\t]*,[ \\t]*10[ \\t]*,[ \\t]*11[ \\t]*,[ \\t]*12[ \\t]*[)])[ \\t]*\\x5D|(?:utils::)?tail[ \\t]*[(][ \\t]*(?:list_df\\$lift_pp|list_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*,[ \\t]*(?:n[ \\t]*=[ \\t]*)?4[ \\t]*[)]|list_df[ \\t]*\\x5B[ \\t]*(?:list_df\\$week[ \\t]*>=[ \\t]*9|list_df\\$week[ \\t]*>[ \\t]*8|9[ \\t]*:[ \\t]*12|c[ \\t]*[(][ \\t]*9[ \\t]*,[ \\t]*10[ \\t]*,[ \\t]*11[ \\t]*,[ \\t]*12[ \\t]*[)])[ \\t]*,[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D|(?:base::)?subset[ \\t]*[(][ \\t]*list_df[ \\t]*,[ \\t]*(?:(?:list_df\\$)?week[ \\t]*>=[ \\t]*9|(?:list_df\\$)?week[ \\t]*>[ \\t]*8)[ \\t]*[)]\\$lift_pp)[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*)?[)]|with[ \\t]*[(][ \\t]*list_df[ \\t]*,[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:lift_pp[ \\t]*\\x5B[ \\t]*(?:week[ \\t]*>=[ \\t]*9|week[ \\t]*>[ \\t]*8|9[ \\t]*:[ \\t]*12)[ \\t]*\\x5D|(?:utils::)?tail[ \\t]*[(][ \\t]*lift_pp[ \\t]*,[ \\t]*(?:n[ \\t]*=[ \\t]*)?4[ \\t]*[)])[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*)?[)][ \\t]*[)])|[(][ \\t]*(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:(?:list_df\\$lift_pp|list_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*\\x5B[ \\t]*(?:list_df\\$week[ \\t]*>=[ \\t]*9|list_df\\$week[ \\t]*>[ \\t]*8|9[ \\t]*:[ \\t]*12|c[ \\t]*[(][ \\t]*9[ \\t]*,[ \\t]*10[ \\t]*,[ \\t]*11[ \\t]*,[ \\t]*12[ \\t]*[)])[ \\t]*\\x5D|(?:utils::)?tail[ \\t]*[(][ \\t]*(?:list_df\\$lift_pp|list_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*,[ \\t]*(?:n[ \\t]*=[ \\t]*)?4[ \\t]*[)]|list_df[ \\t]*\\x5B[ \\t]*(?:list_df\\$week[ \\t]*>=[ \\t]*9|list_df\\$week[ \\t]*>[ \\t]*8|9[ \\t]*:[ \\t]*12|c[ \\t]*[(][ \\t]*9[ \\t]*,[ \\t]*10[ \\t]*,[ \\t]*11[ \\t]*,[ \\t]*12[ \\t]*[)])[ \\t]*,[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D|(?:base::)?subset[ \\t]*[(][ \\t]*list_df[ \\t]*,[ \\t]*(?:(?:list_df\\$)?week[ \\t]*>=[ \\t]*9|(?:list_df\\$)?week[ \\t]*>[ \\t]*8)[ \\t]*[)]\\$lift_pp)[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*)?[)]|with[ \\t]*[(][ \\t]*list_df[ \\t]*,[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:lift_pp[ \\t]*\\x5B[ \\t]*(?:week[ \\t]*>=[ \\t]*9|week[ \\t]*>[ \\t]*8|9[ \\t]*:[ \\t]*12)[ \\t]*\\x5D|(?:utils::)?tail[ \\t]*[(][ \\t]*lift_pp[ \\t]*,[ \\t]*(?:n[ \\t]*=[ \\t]*)?4[ \\t]*[)])[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*)?[)][ \\t]*[)]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work! You reproduced the delayed build-up straight from raw order rates: +0.5 pp in Week 1 climbing to +4.4 pp in Weeks 9 to 12.", "no":"Subtract control_rate from treat_rate using list_df$, then pass list_df$lift_pp subsetted to weeks 9 and above into mean(). Keep both variable names exact and compute them from the columns."}
+::hint For the first blank, reference both rate columns on `list_df` with `$` and put `treat_rate` first.
+::hint For the second blank, subset `list_df$lift_pp` with square brackets keeping rows where `list_df$week >= 9`, and wrap it in `mean()`.
 ::solution
 ```r
-# Compare each pair directly and print a verdict for each one
-if (usage_lift_wk8 < usage_lift_wk1) {
-  print("shrinking toward zero")
-} else if (usage_lift_wk8 > usage_lift_wk1) {
-  print("growing")
-} else {
-  print("flat")
-}
-
-if (retention_gap_d90 < retention_gap_wk2) {
-  print("shrinking toward zero")
-} else if (retention_gap_d90 > retention_gap_wk2) {
-  print("growing")
-} else {
-  print("flat")
-}
-#> [1] "shrinking toward zero"
-#> [1] "growing"
+# Score Pantrybell's Shared Restock List fixed cohort
+list_df <- data.frame(
+  week = 1:12,
+  treat_rate = c(36.6, 36.9, 37.7, 38.3, 39.4, 39.7, 39.9, 40.3, 40.3, 40.2, 40.6, 40.5),
+  control_rate = c(36.1, 35.9, 36.0, 35.8, 36.2, 36.0, 35.9, 36.1, 36.0, 35.8, 36.2, 36.0)
+)
+list_df$lift_pp <- list_df$treat_rate - list_df$control_rate
+steady_lift <- mean(list_df$lift_pp[list_df$week >= 9])
+c(week1 = list_df$lift_pp[1], steady = steady_lift)
 ```
+
+=== step === concept
+## Turning the Curve Into a Decision
+
+Once you have the curve shape and its three metrics, map them to one of three concrete product actions:
+
+| Decision | What the curve shows | Pantrybell example |
+| --- | --- | --- |
+| **Ship** | Flattened clearly above your upkeep cost, with positive steady-state and cumulative lift | Shared Restock List once stable near +4.40 pp |
+| **Run a longer holdout** (keep the control group unexposed longer before launching) | Still climbing or still dropping; the weekly lift has not settled yet | Shared List at Week 2, or Banner at Week 3 |
+| **Kill** | Flattened at zero or below, or negative cumulative lift with zero or negative steady state | Stock-Up Coupon (-0.20 pp steady, -3.6 pp-weeks) |
+
+What about a **modest fade-out** like the Flash-Deal Banner (+0.85 pp steady state, +24.4 pp-weeks)? It is genuinely positive, so it is a cost judgment: keep it only if it is cheap to maintain, and never fund it as if it were a +6.0 pp win.
+
+=== step === quiz
+## Check: Order the Investigation Steps
+
+Arrange these four steps in the order you run them before making a ship decision.
+
+::reorder {"gate":true, "prompt":"Put the cohort tracking workflow in order from first step to last.", "ok":"You nailed the sequence: freeze the cohort first, measure weekly lift, read all three metrics, then decide.", "no":"Start by freezing the Week 0 cohort so new users do not distort the curve, and end with the ship, holdout, or kill decision."}
+- Freeze the Week 0 randomized cohort so new sign-ups do not mask changes.
+- Compute treatment minus control lift for every week.
+- Compare Week 1, steady-state, and cumulative lift to classify the shape.
+- Decide to ship, run a longer holdout, or kill based on the settled curve.
+::hint You cannot summarize a weekly curve until you compute lift, and you cannot compute clean lift until the cohort is fixed.
+
+=== step === concept
+## Case Study: The Pre-Paid Staple Box
+
+Pantrybell just ran one more test: a **Pre-Paid Staple Box** offering a small discount if a household orders two weeks of oats, coffee, and soap at once.
+
+The team's 2-week dashboard looks great and they want to ship immediately:
+
+| Week | Weekly lift (pp) |
+| --- | --- |
+| Week 1 | +5.2 pp |
+| Week 2 | +2.8 pp |
+
+Before approving the launch, you pull the full 12-week fixed-cohort data so you can score steady-state and cumulative lift yourself.
+
+=== step === tryit
+## Challenge: Score the Pre-Paid Staple Box
+
+All 12 weekly lifts are already stored in `box_df$lift_pp`. Fill both blanks:
+
+1. Compute `steady_lift` as the mean lift for weeks 9 and above.
+2. Compute `cum_lift` as the 12-week sum across all rows of `box_df$lift_pp`.
+
+```r
+# Evaluate the Pre-Paid Staple Box across 12 weeks
+box_df <- data.frame(
+  week = 1:12,
+  lift_pp = c(5.2, 2.8, -1.8, -3.4, -2.6, -1.4, -0.8, -0.4, -0.3, -0.3, -0.2, -0.2)
+)
+steady_lift <- ____
+cum_lift <- ____
+c(week1 = box_df$lift_pp[1], steady = steady_lift, total = cum_lift)
+```
+
+::check {"regex":"^(?=[\\s\\S]*\\bsteady_lift\\b)(?=[\\s\\S]*\\bcum_lift\\b)(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*steady_lift[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*steady_lift[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*cum_lift[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*cum_lift[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*steady_lift[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:(?:box_df\\$lift_pp|box_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*\\x5B[ \\t]*(?:box_df\\$week[ \\t]*>=[ \\t]*9|box_df\\$week[ \\t]*>[ \\t]*8|9[ \\t]*:[ \\t]*12|c[ \\t]*[(][ \\t]*9[ \\t]*,[ \\t]*10[ \\t]*,[ \\t]*11[ \\t]*,[ \\t]*12[ \\t]*[)])[ \\t]*\\x5D|(?:utils::)?tail[ \\t]*[(][ \\t]*(?:box_df\\$lift_pp|box_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*,[ \\t]*(?:n[ \\t]*=[ \\t]*)?4[ \\t]*[)]|box_df[ \\t]*\\x5B[ \\t]*(?:box_df\\$week[ \\t]*>=[ \\t]*9|box_df\\$week[ \\t]*>[ \\t]*8|9[ \\t]*:[ \\t]*12|c[ \\t]*[(][ \\t]*9[ \\t]*,[ \\t]*10[ \\t]*,[ \\t]*11[ \\t]*,[ \\t]*12[ \\t]*[)])[ \\t]*,[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D|(?:base::)?subset[ \\t]*[(][ \\t]*box_df[ \\t]*,[ \\t]*(?:(?:box_df\\$)?week[ \\t]*>=[ \\t]*9|(?:box_df\\$)?week[ \\t]*>[ \\t]*8)[ \\t]*[)]\\$lift_pp)[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*)?[)]|with[ \\t]*[(][ \\t]*box_df[ \\t]*,[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:lift_pp[ \\t]*\\x5B[ \\t]*(?:week[ \\t]*>=[ \\t]*9|week[ \\t]*>[ \\t]*8|9[ \\t]*:[ \\t]*12)[ \\t]*\\x5D|(?:utils::)?tail[ \\t]*[(][ \\t]*lift_pp[ \\t]*,[ \\t]*(?:n[ \\t]*=[ \\t]*)?4[ \\t]*[)])[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*)?[)][ \\t]*[)])|[(][ \\t]*(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:(?:box_df\\$lift_pp|box_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*\\x5B[ \\t]*(?:box_df\\$week[ \\t]*>=[ \\t]*9|box_df\\$week[ \\t]*>[ \\t]*8|9[ \\t]*:[ \\t]*12|c[ \\t]*[(][ \\t]*9[ \\t]*,[ \\t]*10[ \\t]*,[ \\t]*11[ \\t]*,[ \\t]*12[ \\t]*[)])[ \\t]*\\x5D|(?:utils::)?tail[ \\t]*[(][ \\t]*(?:box_df\\$lift_pp|box_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*,[ \\t]*(?:n[ \\t]*=[ \\t]*)?4[ \\t]*[)]|box_df[ \\t]*\\x5B[ \\t]*(?:box_df\\$week[ \\t]*>=[ \\t]*9|box_df\\$week[ \\t]*>[ \\t]*8|9[ \\t]*:[ \\t]*12|c[ \\t]*[(][ \\t]*9[ \\t]*,[ \\t]*10[ \\t]*,[ \\t]*11[ \\t]*,[ \\t]*12[ \\t]*[)])[ \\t]*,[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D|(?:base::)?subset[ \\t]*[(][ \\t]*box_df[ \\t]*,[ \\t]*(?:(?:box_df\\$)?week[ \\t]*>=[ \\t]*9|(?:box_df\\$)?week[ \\t]*>[ \\t]*8)[ \\t]*[)]\\$lift_pp)[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*)?[)]|with[ \\t]*[(][ \\t]*box_df[ \\t]*,[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:lift_pp[ \\t]*\\x5B[ \\t]*(?:week[ \\t]*>=[ \\t]*9|week[ \\t]*>[ \\t]*8|9[ \\t]*:[ \\t]*12)[ \\t]*\\x5D|(?:utils::)?tail[ \\t]*[(][ \\t]*lift_pp[ \\t]*,[ \\t]*(?:n[ \\t]*=[ \\t]*)?4[ \\t]*[)])[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*)?[)][ \\t]*[)]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*cum_lift[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:(?:box_df\\$lift_pp|box_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)(?:[ \\t]*\\x5B[ \\t]*1[ \\t]*:[ \\t]*12[ \\t]*\\x5D)?|box_df[ \\t]*\\x5B[ \\t]*(?:1[ \\t]*:[ \\t]*12[ \\t]*)?,[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D)[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*)?[)]|with[ \\t]*[(][ \\t]*box_df[ \\t]*,[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*lift_pp(?:[ \\t]*\\x5B[ \\t]*1[ \\t]*:[ \\t]*12[ \\t]*\\x5D)?[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*)?[)][ \\t]*[)])|[(][ \\t]*(?:(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:(?:box_df\\$lift_pp|box_df\\x5B[ \\t]*\\x5B[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)(?:[ \\t]*\\x5B[ \\t]*1[ \\t]*:[ \\t]*12[ \\t]*\\x5D)?|box_df[ \\t]*\\x5B[ \\t]*(?:1[ \\t]*:[ \\t]*12[ \\t]*)?,[ \\t]*(?:\"lift_pp\"|\\x27lift_pp\\x27)[ \\t]*\\x5D)[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*)?[)]|with[ \\t]*[(][ \\t]*box_df[ \\t]*,[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*lift_pp(?:[ \\t]*\\x5B[ \\t]*1[ \\t]*:[ \\t]*12[ \\t]*\\x5D)?[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*)?[)][ \\t]*[)]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Great catch! Run it and look at those numbers: Week 1 is +5.20 pp, steady state is -0.25 pp, and the 12-week cumulative total is -3.40 pp-weeks.", "no":"Use mean() on box_df$lift_pp subsetted to weeks 9 and above for steady_lift, and sum() on the full box_df$lift_pp vector for cum_lift."}
+::hint Subset `box_df$lift_pp` with `box_df$week >= 9` inside `mean()` for the first blank.
+::hint Pass the entire `box_df$lift_pp` column to `sum()` without subsetting for the second blank.
+::solution
+```r
+# Evaluate the Pre-Paid Staple Box across 12 weeks
+box_df <- data.frame(
+  week = 1:12,
+  lift_pp = c(5.2, 2.8, -1.8, -3.4, -2.6, -1.4, -0.8, -0.4, -0.3, -0.3, -0.2, -0.2)
+)
+steady_lift <- mean(box_df$lift_pp[box_df$week >= 9])
+cum_lift <- sum(box_df$lift_pp)
+c(week1 = box_df$lift_pp[1], steady = steady_lift, total = cum_lift)
+```
+
+=== step === quiz
+## Check: What Should Pantrybell Do?
+
+Your R output for the Pre-Paid Staple Box showed `week1 = 5.20`, `steady = -0.25`, and `total = -3.40`. What is the right call?
+
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Exactly right! The two-week spike just pulled orders forward, then dipped negative and ended at -3.40 pp-weeks net. Kill it and keep your margin.", "no":"Look at both steady state (-0.25 pp) and the 12-week total (-3.40 pp-weeks). The curve already flattened below zero, so shipping loses orders and waiting longer will not rescue a settled negative effect."}
+- Ship it immediately because Weeks 1 and 2 were both strongly positive.
+- Run a longer holdout because the weekly lift is still climbing steadily.
+- Kill it because pull-forward flipped both steady-state and cumulative lift negative.
+::hint Check the sign of `steady` and `total`, and notice whether Weeks 9 to 12 (`-0.3, -0.3, -0.2, -0.2`) are climbing or already nearly flat.
 
 === step === concept
 ## References
 
-- [Focusing on the Long-term: It's Good for Users and Business](https://doi.org/10.1145/2783258.2788583) - Hohnhold, O'Brien and Tang (2015), KDD. Google's own evidence that a short-term metric and a long-term one can move in different directions.
-- [Trustworthy Online Controlled Experiments](https://doi.org/10.1017/9781108653985) - Kohavi, Tang and Xu (2020), Cambridge University Press. The standard reference on novelty effects and the case for holding a group back to measure a long-term effect.
-- [The Surrogate Index: Combining Short-Term Proxies to Estimate Long-Term Treatment Effects More Rapidly and Precisely](https://www.nber.org/papers/w26463) - Athey, Chetty, Imbens and Kang (2019), NBER Working Paper No. 26463. Formalizes why a short measurement window can miss an effect that only compounds with time.
-- [Controlled experiments on the web: survey and practical guide](https://doi.org/10.1007/s10618-008-0114-1) - Kohavi, Longbotham, Sommerfield and Henne (2009), Data Mining and Knowledge Discovery 18. Documents novelty effects and other metric pitfalls that show up in short online tests.
-- [Data-Driven Metric Development for Online Controlled Experiments: Seven Lessons Learned](https://doi.org/10.1145/2939672.2939700) - Deng and Shi (2016), KDD. On choosing metrics, like retention, that reflect lasting value rather than activity pulled forward in time.
+::prose-only the sources are text, not a visual
+
+- Kohavi, R., Tang, D., and Xu, Y. (2020). [Trustworthy Online Controlled Experiments: A Practical Guide to A/B Testing](https://experimentguide.com/). Cambridge University Press.
+- Hohnhold, H., O'Brien, D., and Tang, D. (2015). [Focusing on the Long-term: It's Good for Users and Business](https://doi.org/10.1145/2783258.2788583). Proceedings of KDD 2015.
+- Kohavi, R., Deng, A., Longbotham, R., and Xu, Y. (2014). [Seven Rules of Thumb for Web Site Experimenters](https://doi.org/10.1145/2623330.2623341). Proceedings of KDD 2014.
+- Dmitriev, P., Gupta, S., Kim, D. W., and Vaz, G. (2017). [A Dirty Dozen: Twelve Common Metric Interpretation Pitfalls in Online Controlled Experiments](https://doi.org/10.1145/3097983.3098024). Proceedings of KDD 2017.
 
 === step === complete
-## What you can do now with a short-term lift
+## Lesson Complete
 
-You have now seen three reasons a short-term treatment effect and a long-term one can differ, each demonstrated on one of LoopFit's metrics from the same 10,000-user test.
+You can now spot the three ways a Week 1 A/B lift diverges from a 12-week steady state: **fade-out**, **delayed build-up**, and **pull-forward / sign reversal**. Using R, you tracked a fixed cohort week by week and combined Week 1, steady-state, and cumulative lift to decide whether to ship, run a longer holdout, or kill a feature.
 
-Novelty inflated the opens lift to 35.8% at week 1, before it faded to 7.7% by week 8. Pulling activity forward did the same thing to workouts logged: a 33.3% lift at the week-2 rate fell to a 2.6% lift once you counted the full 12-week total, because most of that early activity was borrowed from later in the test, not created. And a delayed, compounding effect did the opposite to retention: a 0.6 percentage-point gap at week 2 that looked like nothing grew into a real 8.6 percentage-point gap by day 90, once the habit behind it had time to form.
-
-You can now name all three reasons and, given a short-term result, work out which way the long-term number is likely to move: toward zero if novelty or pulling activity forward is at work, or larger if the mechanism behind the effect compounds with time.
-
-In the next lesson you will take the first of these reasons, novelty, and work out how to tell it apart from a real and lasting effect.
+Next lesson digs into why a cohort's lift moves over time by separating new and returning users.
