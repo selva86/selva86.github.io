@@ -1,263 +1,515 @@
 ---
 title: "R Foundations Lesson 3: The Modern R Toolchain (2026)"
-catalog_blurb: "The newer tools that handle bigger data, web APIs and AI from R."
-description: "A tour of the 2026 R toolchain: the Positron editor, pulling web data with httr2, querying data too big to load with duckdb, and calling a language model from R with ellmer."
-keywords: "modern R toolchain, Positron, httr2, duckdb in R, arrow R, ellmer, R API requests, JSON in R, SQL in R, LLM from R, reproducible workflow"
+description: "Match workflow bottlenecks to Positron, DuckDB, httr2, and ellmer, and run live DuckDB SQL queries and JSON API parsing in R."
+catalog_blurb: "Choose between Positron, DuckDB, httr2, and ellmer for modern workflows"
 post_type: "LESSON"
 curriculum_id: "1.8.3"
-webr: true
-lesson_access: "free"
-track: "foundations"
 course_id: "nr-workflow"
 course_title: "R Foundations: Reproducible Workflow"
 course_lesson: "3"
 course_total: "4"
 course_landing: "R-Foundations-Workflow-Course.html"
-course_next: "Capstone-A-Reproducible-Analysis.html"
 course_prev: "Reproducibility-with-renv-and-git.html"
+course_next: "Capstone-A-Reproducible-Analysis.html"
+lesson_access: "free"
+track: "foundations"
+webr: true
+mathjax: false
+target_minutes: "15"
 ---
 
 === step === cover
-::eyebrow Lesson 3 of 4
 ## The Modern R Toolchain (2026)
 
-In Lessons 1 and 2, Maria made her `sales-analysis` project portable and reproducible: the paths work on any machine, and the package versions are pinned so it computes the same answer next year. The project is solid. But the work itself just got harder.
+<img src="www/lesson-scenes/The-Modern-R-Toolchain-2026.svg" alt="Four workload bottlenecks (14 GB, JSON, Notes, and .py) jamming one narrow R script funnel above a dashed divider, contrasted with four clean emerald connector lanes feeding a unified Core R Workflow bar" class="lesson-scene-img">
 
-Her company grew. Last year `sales.csv` had a few hundred rows. This year the orders sit in files with millions of rows, too big to open the old way. The finance team wants revenue reported in euros, which means pulling live exchange rates off the web. And there are thousands of free-text product names nobody has time to categorize by hand.
+You track reliability for a regional EV charging network with 240 highway stations across North, South, East, and West corridors. Your core R scripts already handle daily summaries, yet four everyday bottlenecks keep stopping you cold.
 
-None of that is what R was famous for ten years ago. All of it is comfortable today, because a handful of newer tools have grown up around R. This lesson is a guided tour of that 2026 toolchain, organized around the four jobs every modern analysis needs to do.
+A teammate sends Python checks to run beside your R code, and a 14 GB archive of charging sessions overflows memory before R finishes reading it. A partner's live station feed arrives over the web as JSON, and hundreds of free-text driver fault notes need fast triage.
 
-By the end of this lesson you will be able to:
-
-- Name the four jobs of a modern R workflow and the tool that does each one
-- Pull data from a web API into R by parsing its JSON response
-- Query data too big to load into memory by running SQL through duckdb
-- Call a language model from R with ellmer, and judge when its answer can be trusted
-
-**Prerequisites:** you have a [reproducible project from Lessons 1 and 2](Reproducibility-with-renv-and-git.html), you can [run R and call a function](R-Syntax-and-First-Objects.html), and you can [install and load a package](Install-and-Load-Packages.html). The four jobs below are the whole tour.
-
-::widget process-flow {"steps":[{"title":"Where you work","sub":"Positron, a modern editor for R and Python"},{"title":"Get the data in","sub":"httr2 for web APIs, arrow for huge files"},{"title":"Query it fast","sub":"duckdb runs SQL over data too big to load"},{"title":"AI on tap","sub":"ellmer sends prompts to a language model"}]}
+Which modern tool clears each bottleneck while keeping your core R workflow intact?
 
 === step === concept
-::eyebrow Job 1: where you work
-## The editor: Positron
+## Editing R and Python in One Window
 
-Every analysis starts in an editor, the program you actually type and run R in. For years that was **RStudio**, and RStudio is still excellent. But in 2026 the same company (Posit) ships a newer editor called **Positron**, built for the way data work is done now.
+Start with the Python checks your teammate sent. Suppose they drop `uptime_check.py` into your shared project folder right next to your daily report script, `daily_summary.R`. Jumping between RStudio and a separate Python editor breaks your focus and duplicates project settings.
 
-Think of Positron as the RStudio idea rebuilt on the engine behind VS Code, the most widely used code editor in the world. Concretely, that buys Maria three things:
+**Positron** is Posit's modern polyglot (multi-language) IDE designed to live alongside RStudio. It runs both R and Python consoles inside one window, includes a built-in data explorer for wide tables, and ships with an integrated plots pane. It also opens the exact same `.R` scripts and project folders you already use, leaving any `.Rproj` file untouched for RStudio.
 
-- **One editor for R and Python.** Her teammate writes Python; Maria writes R. Positron runs both in the same window, so a project that mixes the two languages does not need two tools.
-- **A Data Explorer.** Click a data frame and a spreadsheet-like view opens, where she can sort, filter and scan her `orders` data without writing a line of code to peek at it.
-- **The VS Code extension ecosystem.** Themes, Git tools, AI helpers and more, the same add-ons millions of developers already use, work inside Positron.
+| Workflow need | Stay in RStudio | Reach for Positron |
+|---|---|---|
+| Pure R scripts and familiar shortcuts | Ideal default | Also supported |
+| R and Python in one project folder | Needs extra setup | Built in natively |
+| Fast browsing of wide data tables | Standard viewer | Built-in data explorer |
 
-[NOTE]
-You do not have to switch. RStudio is fully supported and many people happily stay. The point of the tour is that Positron is the modern default, especially for projects that mix R and Python or lean on the wider developer toolset. Everything else in this lesson runs identically in either editor.
-
-=== step === concept
-::eyebrow Job 2: get the data in
-## Pulling data from the web with httr2
-
-Maria needs today's USD-to-EUR exchange rate, and it lives on the web behind an **API** (an Application Programming Interface). An API is just a web address you can send a request to and get structured data back, instead of a human-readable page. You ask a specific **endpoint** (one address for one kind of data, here "give me the latest rates"), and it answers.
-
-What it answers with is almost always **JSON** (JavaScript Object Notation): plain text that writes data as nested `name: value` pairs, like a labeled box of boxes. The **httr2** package is the modern R tool for building and sending that web request. A real call needs a network connection, so here is the shape of it rather than a live run:
-
-```r-static
-# httr2 builds a request, sends it over the network, and hands back the response.
-resp <- httr2::request("https://api.example.com/rates") |>
-  httr2::req_url_query(base = "USD") |>
-  httr2::req_perform()
-
-body <- httr2::resp_body_json(resp)   # parse the JSON body into an R list
-body$rates$EUR
-#> [1] 0.92
-```
-
-The response comes back as JSON text. To use it in R you **parse** it: turn the text into a real R list you can index. The **jsonlite** package does exactly that, and we can run it for real on a response pasted in as text (no network needed):
-
-```r
-library(jsonlite)
-
-# This is the kind of text a currency API returns. Here it is inline, so it runs offline:
-response_text <- '{"base":"USD","date":"2026-06-29","rates":{"EUR":0.92,"GBP":0.79,"INR":83.4}}'
-
-rates <- fromJSON(response_text)   # turn the JSON text into a real R list
-rates$base
-#> [1] "USD"
-rates$rates$EUR                    # reach into the parsed list for the USD to EUR rate
-#> [1] 0.92
-```
-
-Now `0.92` is an ordinary R number Maria can multiply her revenue by.
-
-[WARNING]
-Talking to the web has costs the rest of R does not: you need a connection, the server can be slow or down, and most APIs limit how often you may call them (a **rate limit**). For anything beyond a quick fetch, cache the result so you are not hammering the API every time you re-run the script.
+Positron does not replace RStudio or force a rewrite of your R code. You pick the editor that matches the languages in your project folder.
 
 === step === quiz
-::eyebrow Check yourself
-## What does parsing give you?
+## Check: RStudio or Positron?
 
-Maria calls the currency endpoint and gets back the text `{"base":"USD","rates":{"EUR":0.92}}`. She runs `rates <- fromJSON(response_text)`. Why is that parsing step necessary, instead of just using the text directly?
+Your EV network team keeps daily reporting in R and adds a Python script for station alert checks in the same folder. Which statement about Positron is true?
 
-::quiz {"correct":2,"gate":true,"difficulty":"beginner"}
-- It is not necessary; R can do arithmetic on the JSON text as-is ::no R sees the response as one long character string. `"...0.92..." * 3900` is an error, not multiplication. You have to parse it into real values first.
-- Parsing turns the text into an R list, so `rates$rates$EUR` is a number you can compute with ::ok Right. `fromJSON()` converts the JSON text into a nested R list, so `rates$rates$EUR` is the actual number `0.92`, ready to multiply, store, or chart.
-- Parsing downloads the data from the internet ::no The download already happened (that is httr2's job). Parsing only converts the text you already received into structured R values; no network is involved.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly. Positron sits alongside RStudio as a polyglot IDE, giving you both R and Python consoles, a plots pane, and a data explorer without rewriting your R scripts.", "no":"Positron is designed alongside RStudio rather than replacing it, runs both R and Python inside one editor, and reads your existing .R files directly."}
+- Positron requires converting your existing `.R` scripts into Python before running them.
+- Positron runs R and Python together in one editor alongside RStudio, with a built-in data explorer and plots pane.
+- Positron removes support for local projects and plots panes to focus solely on notebooks.
+::hint Remember that Positron is a polyglot IDE built by Posit to extend your editor choices, not break existing R projects.
 
 === step === concept
-::eyebrow Job 3: query it fast
-## Querying big data with duckdb
+## When a Session Archive Exceeds RAM
 
-Maria's orders no longer fit comfortably in memory. The old habit, "read the whole file into a data frame, then summarize," falls over when the file has tens of millions of rows. Two tools fix this, and they work together.
-
-First the file format. A plain CSV stores data row by row, as text, so to total one column you still have to read every row of every column. **Parquet** stores data **columnar** (each column together) and compressed, so a tool can read just the columns a question needs. The **arrow** package reads and writes Parquet, and crucially `open_dataset()` does not load the file, it opens a handle to data still sitting on disk:
-
-```r-static
-# Parquet is a compact, columnar file format. arrow reads and writes it.
-arrow::write_parquet(orders, "orders.parquet")
-big <- arrow::open_dataset("orders.parquet")   # a handle to data still on disk, not loaded
-nrow(big)                                       # counts the rows without loading them; the same call scales to millions
-#> [1] 12
-```
-
-Second the engine. **duckdb** is an analytics database that runs **in-process**: there is no separate server to install or start, it lives inside your R session. You hand it data (a data frame, or a Parquet file it reads straight off disk) and ask questions in **SQL**, the standard language for querying tables. Here is the whole loop on Maria's `orders`. First we build the data inline so this page is self-contained:
+With your editor sorted, turn to the memory bottleneck: a 14 GB archive. Start with a small sample of charging sessions from four highway corridors. Each row logs one completed or faulted stop: station ID, corridor, energy delivered (`kwh`), duration (`minutes`), and `status`.
 
 ```r
-orders <- data.frame(
-  order_id = 1:12,
-  region   = c("North","South","East","West","North","South","East","West","North","South","East","West"),
-  product  = c("Keyboard","Mouse","Monitor","Laptop","Mouse","Monitor","Keyboard","Laptop","Monitor","Keyboard","Mouse","Laptop"),
-  units    = c(3,5,1,1,4,2,2,1,1,6,3,1),
-  revenue  = c(180,75,420,1300,60,840,120,1300,420,360,45,1300)
+# Build a 12-session EV charging sample and inspect the first 4 rows
+sessions <- data.frame(
+  station_id = c("N1", "N2", "N3", "S1", "S2", "S3", "E1", "E2", "E3", "W1", "W2", "W3"),
+  corridor = c("North", "North", "North", "South", "South", "South", "East", "East", "East", "West", "West", "West"),
+  kwh = c(48.2, 52.0, 41.8, 31.5, 44.0, 29.5, 39.8, 26.2, 33.0, 27.6, 18.4, 22.0),
+  minutes = c(32, 36, 28, 24, 30, 22, 29, 19, 25, 21, 15, 18),
+  status = c("ok", "fault", "ok", "ok", "ok", "ok", "fault", "ok", "ok", "ok", "ok", "ok")
 )
-head(orders, 3)
-#>   order_id region  product units revenue
-#> 1        1  North Keyboard     3     180
-#> 2        2  South    Mouse     5      75
-#> 3        3   East  Monitor     1     420
+print(head(sessions, 4))
+#>   station_id corridor  kwh minutes status
+#> 1         N1    North 48.2      32     ok
+#> 2         N2    North 52.0      36  fault
+#> 3         N3    North 41.8      28     ok
+#> 4         S1    South 31.5      24     ok
 ```
 
-Now point duckdb at it and ask, in SQL, for total revenue per region. `SELECT` chooses the columns, `GROUP BY` collapses the rows into one per region, and `SUM(revenue)` totals each group:
+Row 2 shows that station `N2` on the `North` corridor delivered `52.0` kWh over `36` minutes and ended in `fault`.
+
+Reading 12 rows is instant because the table takes only a few kilobytes. In real operations, years of logs across 240 stations can reach 14 GB, and `read.csv()` tries to pull every single byte into RAM before you can filter a single corridor.
+
+=== step === concept
+## Meet DuckDB: Fast SQL Right Inside R
+
+DuckDB solves that memory bottleneck in three parts:
+
+- **DuckDB** (`duckdb`, paired with `DBI`, R's standard database interface) queries tables with **SQL** (a query language for filtering and summarizing tables).
+- **In-process**: it runs right inside your R session with no separate database server.
+- **On-disk scanning**: it reads large local files directly from disk, including CSV and **Parquet** (a compact column-based file format built for fast disk scans), returning only the small summary table you ask for.
+
+=== step === quiz
+## Check: Why DuckDB Beats read.csv() on 14 GB
+
+Why can DuckDB summarize a 14 GB charging archive on a regular laptop without crashing R?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly. DuckDB scans the CSV or Parquet file on disk inside your R session and returns only the small summary table you ask for.", "no":"Think about where DuckDB keeps the 14 GB file: it runs in-process on your machine and scans on disk rather than loading every byte into RAM or uploading it elsewhere."}
+- It compresses the entire 14 GB file into a shorter vector in memory
+- It scans the file on disk and returns only the small summary table you ask for
+- It uploads your local CSV to a cloud server first
+::hint Look at the third bullet on the previous slide: DuckDB reads large local files directly from disk instead of pulling every byte into memory.
+
+=== step === concept
+## How SQL Summarizes Before Loading
+
+Before running DuckDB in R, watch how a SQL summary shrinks rows. Suppose `sessions` held just these 3 rows from two corridors, collapsing into 2 summary rows:
+
+| station_id | corridor | kwh | minutes |
+|---|---|---|---|
+| N1 | North | 48.2 | 32 |
+| N2 | North | 52.0 | 36 |
+| S1 | South | 31.5 | 24 |
+
+After grouping by `corridor` and sorting from highest energy to lowest:
+
+| corridor | n_sessions | total_kwh | avg_min |
+|---|---|---|---|
+| North | 2 | 100.2 | 34.0 |
+| South | 1 | 31.5 | 24.0 |
+
+```sql
+SELECT corridor, COUNT(*) AS n_sessions, ROUND(SUM(kwh), 1) AS total_kwh,
+       ROUND(AVG(minutes), 1) AS avg_min
+FROM sessions GROUP BY corridor ORDER BY total_kwh DESC
+```
+
+Each keyword in the query maps straight onto one step of that collapse:
+
+- `SELECT` picks which columns or calculated totals to return.
+- `COUNT(*)` counts rows per group, `SUM()` adds a column, `AVG()` averages it, and `ROUND(..., 1)` keeps one decimal place.
+- `AS` names each output column (for example, `total_kwh`).
+- `FROM` names the table being read (`sessions`).
+- `GROUP BY` collapses rows sharing the same `corridor` value.
+- `ORDER BY` sorts ascending (smallest to largest, or A to Z for text), while adding `DESC` reverses it to largest to smallest.
+
+=== step === concept
+## The Four-Step DBI Lifecycle
+
+To run DuckDB from R, follow a four-step `DBI` round trip:
+
+- `dbConnect(duckdb())` opens a connection object `con`.
+- `dbWriteTable()` loads your R data frame `sessions` into a DuckDB table named `"sessions"` (`overwrite = TRUE` replaces any prior table of that name).
+- `dbGetQuery()` runs SQL and returns the result.
+- `dbDisconnect(con, shutdown = TRUE)` closes cleanly and releases DuckDB's engine and memory buffers right away.
+
+Here, `dbWriteTable()` loads a small 12-row stand-in so the code runs live inside this page. On a real 14 GB file, skip `dbWriteTable()` and point SQL directly at the CSV or Parquet file path on disk (for example, `FROM 'sessions.parquet'`).
+
+=== step === concept
+## Querying Sessions with DuckDB
+
+Run all four `DBI` steps together on the 12-row `sessions` sample and inspect the corridor summary DuckDB returns:
 
 ```r
+# Aggregate EV charging energy and duration per corridor inside DuckDB
 library(DBI)
 library(duckdb)
 
-con <- dbConnect(duckdb())            # an in-process analytics database: no server to run
-dbWriteTable(con, "orders", orders)   # hand duckdb the data frame as a SQL table named orders
+sessions <- data.frame(
+  station_id = c("N1", "N2", "N3", "S1", "S2", "S3", "E1", "E2", "E3", "W1", "W2", "W3"),
+  corridor   = c("North", "North", "North", "South", "South", "South", "East", "East", "East", "West", "West", "West"),
+  kwh        = c(48.2, 52.0, 41.8, 31.5, 44.0, 29.5, 39.8, 26.2, 33.0, 27.6, 18.4, 22.0),
+  minutes    = c(32, 36, 28, 24, 30, 22, 29, 19, 25, 21, 15, 18),
+  status     = c("ok", "fault", "ok", "ok", "ok", "ok", "fault", "ok", "ok", "ok", "ok", "ok")
+)
 
-dbGetQuery(con, "
-  SELECT region, SUM(revenue) AS total_revenue
-  FROM orders
-  GROUP BY region
-  ORDER BY total_revenue DESC
-")
-#>   region total_revenue
-#> 1   West          3900
-#> 2  South          1275
-#> 3  North           660
-#> 4   East           585
+con <- dbConnect(duckdb())
+dbWriteTable(con, "sessions", sessions, overwrite = TRUE)
+
+corridor_totals <- dbGetQuery(con,
+  "SELECT corridor, COUNT(*) AS n_sessions, ROUND(SUM(kwh), 1) AS total_kwh,
+          ROUND(AVG(minutes), 1) AS avg_min
+   FROM sessions GROUP BY corridor ORDER BY total_kwh DESC")
+print(corridor_totals)
+dbDisconnect(con, shutdown = TRUE)
+#>   corridor n_sessions total_kwh avg_min
+#> 1    North          3       142    32.0
+#> 2    South          3       105    25.3
+#> 3     East          3        99    24.3
+#> 4     West          3        68    18.0
 ```
 
-The win is that duckdb did the grouping itself, reading only what it needed. On a real Parquet file with millions of rows the exact same SQL returns in a blink, without ever loading the file into R.
+North delivered 142 kWh across 3 sessions averaging 32.0 minutes, while West delivered less than half that energy at 68 kWh.
 
-::widget process-flow {"steps":[{"title":"Data on disk","sub":"millions of rows in a Parquet file, too big to open"},{"title":"Point duckdb at it","sub":"no server, nothing loaded into memory"},{"title":"Ask in SQL","sub":"it reads only the rows and columns the query needs"},{"title":"Answer back in R","sub":"a small, tidy result, ready to use"}]}
-
-[NOTE]
-duckdb is built for **analytics**: scanning and aggregating columns of data you read a lot and write rarely. It is not the right tool for an app that updates single rows constantly (that is a transactional database such as Postgres). For "summarize a giant table," it is hard to beat.
-
-=== step === tryit
-::eyebrow Your turn
-## Group by a different column
-
-Maria's next question is about products, not regions: how many units of each product did the company sell in total? The connection `con` and the `orders` table are still live from the query above. Fill in the `GROUP BY` so the totals come out one row per product.
-
-```r
-dbGetQuery(con, "
-  SELECT product, SUM(units) AS total_units
-  FROM orders
-  GROUP BY ____
-  ORDER BY total_units DESC
-")
-```
-::check {"regex":"GROUP\\s+BY\\s+product","gate":true,"difficulty":"beginner","ok":"That is the pattern: GROUP BY product collapses every order into one row per product, and SUM(units) totals each group.","no":"You want one row per product, so group by the product column: GROUP BY product."}
-::solution
-```r
-dbGetQuery(con, "
-  SELECT product, SUM(units) AS total_units
-  FROM orders
-  GROUP BY product
-  ORDER BY total_units DESC
-")
-#>    product total_units
-#> 1    Mouse          12
-#> 2 Keyboard          11
-#> 3  Monitor           4
-#> 4   Laptop           3
-
-dbDisconnect(con, shutdown = TRUE)   # close the database when you are done
-```
-
-=== step === concept
-::eyebrow Job 4: AI on tap
-## Talking to a language model with ellmer
-
-Maria's last problem is the thousands of free-text product names she needs to sort into categories like Hardware or Accessory. A **large language model** (the kind of AI behind chat assistants) is good at exactly this sort of fuzzy, language-shaped labeling. The **ellmer** package lets her send a **prompt** (the instruction and text she wants handled) to a model and get its **response** back, all from inside R. A real call needs an API key and a network connection, so here is the shape:
-
-```r-static
-# ellmer sends a prompt to a large language model from R (needs an API key + network).
-chat <- ellmer::chat_anthropic()
-
-chat$chat("In one word, classify this product as Hardware or Accessory: Wireless Mouse")
-#> [1] "Accessory"
-```
-
-Run that across her product list and she has a draft category for every row, in minutes. ellmer can also ask for structured output (a table of fields rather than free text), which is how you would label thousands of rows reliably.
-
-[WARNING]
-A language model can be **confidently wrong**: it will hand back a clean, plausible answer even when it is mistaken, and it does not tell you which answers to doubt. Treat its labels as a fast first draft, not the truth. Spot-check a real sample by hand, and never feed private data to an outside model without checking your organization's rules. Cost and rate limits apply here too, since every call goes over the network.
+Notice that `status` stays harmlessly in `sessions` because `GROUP BY corridor` ignores extra columns and `SELECT` returns only the 4 summary columns.
 
 === step === quiz
-::eyebrow Check yourself
-## How should Maria use the labels?
+## Predict the DuckDB Result Size
 
-ellmer returns a Hardware-or-Accessory label for all 4,000 product names in a few minutes. What is the responsible way to use those labels in her analysis?
+Suppose `sessions` holds 12 rows across 4 corridors (`North`, `South`, `East`, and `West`), with corridor energy totals of `142`, `105`, `99`, and `68` kWh. In SQL, `HAVING` filters grouped totals after `GROUP BY` runs. How many rows does this query return to R?
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- Treat them as a fast first draft: check a sample by hand, fix the errors, then use them ::ok Exactly. The model is a productive starting point, not an oracle. Verifying a sample tells you the error rate and catches the confident-but-wrong cases before they reach a report.
-- Trust them completely; a modern model does not make mistakes on a task this simple ::no Even on easy tasks a language model can be confidently wrong, and it will not flag which answers to doubt. Unchecked labels can quietly corrupt every downstream number.
-- Do not use the model at all; only hand-labeling can ever be trusted ::no That throws away a real time-saver. The model does the bulk of the work; you verify a sample. Combining the two beats either one alone.
+::predict {"correct":2, "gate":true, "code":"dbGetQuery(con, \"SELECT corridor, SUM(kwh) AS total_kwh FROM sessions GROUP BY corridor HAVING SUM(kwh) >= 100\")", "ok":"Spot on. GROUP BY creates 4 corridor rows (142, 105, 99, 68), and HAVING keeps only the 2 corridors with at least 100 kWh: North and South.", "no":"First group the 12 rows into 4 corridors (142, 105, 99, and 68 kWh), then keep only the corridors whose sum is at least 100."}
+- 4 rows (one per corridor)
+- 2 rows (North and South only)
+- 12 rows (every original session)
+::hint Count how many of the four corridor sums (142, 105, 99, 68) are at least 100.
+
+=== step === widget
+## Compare Corridor Energy Totals
+
+Back to the full 4-row summary from DuckDB: because it returned a tiny table, plotting it in R takes milliseconds even when the raw archive holds millions of sessions. The preview code shown with the chart uses ggplot2 (covered in a later course) just to draw the bars or points; you do not need ggplot2 for this lesson.
+
+Press **Run** to render the bar chart from R, then toggle to **point** to compare how clearly the gap between North (142 kWh) and West (68 kWh) reads across both views. In the preview code, `factor(corridor, levels = corridor)` keeps the four corridors ordered North to West instead of alphabetically.
+
+::widget chart-plotter {"data":[{"x":"North","y":142},{"x":"South","y":105},{"x":"East","y":99},{"x":"West","y":68}], "geoms":["bar","point"], "x":"corridor", "y":"total_kwh", "code":{"bar":"ggplot(df, aes(factor(corridor, levels = corridor), total_kwh)) +\n  geom_col() +\n  labs(x = \"corridor\")", "point":"ggplot(df, aes(factor(corridor, levels = corridor), total_kwh)) +\n  geom_point() +\n  labs(x = \"corridor\")"}}
+
+Notice that whether you view bars or points, the input frame has only the four aggregated numbers DuckDB computed for you.
+
+=== step === tryit
+## Practice: Count Session Statuses in DuckDB
+
+Complete the two blanks below so R runs a SQL `GROUP BY status` query against the `con` DuckDB connection, stores the result in `status_counts`, and shuts down the connection cleanly.
+
+```r
+# Count charging sessions by status in DuckDB and close cleanly
+library(DBI)
+library(duckdb)
+
+sessions <- data.frame(
+  station_id = c("N1", "N2", "S1", "S2", "E1", "W1"),
+  corridor   = c("North", "North", "South", "South", "East", "West"),
+  kwh        = c(48.2, 52.0, 31.5, 44.0, 39.8, 27.6),
+  status     = c("ok", "fault", "ok", "ok", "fault", "ok")
+)
+
+con <- dbConnect(duckdb())
+dbWriteTable(con, "sessions", sessions, overwrite = TRUE)
+
+status_counts <- ____(
+  con,
+  "SELECT status, COUNT(*) AS n FROM sessions GROUP BY status ORDER BY status"
+)
+print(status_counts)
+dbDisconnect(con, shutdown = ____)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*status_counts[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*status_counts[ \\t]*(?:<-|=)(?![=]))(?=(?:(?:[ \\t]*#[^\\n]*|(?:(?!(?:DBI::)?dbDisconnect[ \\t]*[(])[^#\\n])+(?:#[^\\n]*)?|[ \\t]*)\\n)*(?:(?!(?:DBI::)?dbDisconnect[ \\t]*[(])[^#\\n;]*;)*[ \\t]*status_counts[ \\t]*(?:<-|=)[ \\t]*(?:DBI::)?dbGetQuery[ \\t]*[(])(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*status_counts[ \\t]*(?:<-|=)[ \\t]*(?:DBI::)?dbGetQuery[ \\t]*[(]\\s*con\\s*,\\s*(?:\"[^\"]*[Gg][Rr][Oo][Uu][Pp][ \\t]+[Bb][Yy][ \\t]+status\\b[^\"]*\"|\\x27[^\\x27]*[Gg][Rr][Oo][Uu][Pp][ \\t]+[Bb][Yy][ \\t]+status\\b[^\\x27]*\\x27)\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:DBI::)?dbDisconnect[ \\t]*[(][ \\t]*con[ \\t]*,[ \\t]*shutdown[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Clean DuckDB round trip! dbGetQuery() returned 2 rows (fault: 2, ok: 4), and shutdown = TRUE released the database handle.", "no":"Use dbGetQuery (or DBI::dbGetQuery) before dbDisconnect(), and pass shutdown = TRUE (or T) to close cleanly."}
+::hint The DBI function that sends a SQL SELECT statement and returns a data frame is dbGetQuery().
+::hint To release DuckDB memory and file locks immediately on close, pass shutdown = TRUE.
+::solution
+```r
+# Count charging sessions by status in DuckDB and close cleanly
+library(DBI)
+library(duckdb)
+
+sessions <- data.frame(
+  station_id = c("N1", "N2", "S1", "S2", "E1", "W1"),
+  corridor   = c("North", "North", "South", "South", "East", "West"),
+  kwh        = c(48.2, 52.0, 31.5, 44.0, 39.8, 27.6),
+  status     = c("ok", "fault", "ok", "ok", "fault", "ok")
+)
+
+con <- dbConnect(duckdb())
+dbWriteTable(con, "sessions", sessions, overwrite = TRUE)
+
+status_counts <- dbGetQuery(
+  con,
+  "SELECT status, COUNT(*) AS n FROM sessions GROUP BY status ORDER BY status"
+)
+print(status_counts)
+dbDisconnect(con, shutdown = TRUE)
+```
 
 === step === concept
-::eyebrow Putting it together
-## One project, four modern tools
+## Pulling Live Web APIs with httr2
 
-Step back and look at what Maria built. The reproducible project from Lessons 1 and 2 is the foundation; on top of it, each job of the new, harder workload has a sharp 2026 tool:
+Next, your charging network partner **VoltGrid** shares live charger availability through a **web API** (a web address that sends structured data instead of a web page). Your code talks to it by sending an **HTTP request** (the message sent to an **endpoint URL**, the specific web address for one dataset).
 
-1. **Positron** is where she writes and runs the project, R and Python in one editor.
-2. **httr2** (with jsonlite) pulls live data off the web, and **arrow** reads files far too big to open.
-3. **duckdb** answers questions over millions of rows in plain SQL, without loading them.
-4. **ellmer** hands the language-shaped work to a model, which she then verifies.
+Gluing filters and secrets onto a URL string by hand breaks quickly:
 
-::widget process-flow {"steps":[{"title":"Positron","sub":"write and run the project in one editor"},{"title":"httr2 + arrow","sub":"bring in web data and big files"},{"title":"duckdb","sub":"query millions of rows with plain SQL"},{"title":"ellmer","sub":"ask a model to label or summarize, then verify"}]}
+```text
+https://api.voltgrid.example/v1/chargers?corridor=North Bay&key=abc123
+```
 
-[KEY INSIGHT]
-None of this replaces the tidyverse you already know; it extends it to a bigger, more connected world. You still tidy and chart with dplyr and ggplot2. The toolchain just adds the pieces for data that is too big, lives on the web, or needs a model, while your project stays as portable and reproducible as Lesson 2 left it.
+That string puts a raw space inside `North Bay`, which web addresses cannot contain without encoding it (such as `%20`). It also exposes your access key right inside the URL, where logs and Git history can capture it.
+
+**httr2** fixes this with a four-stage pipeline connected by R's native pipe `|>`: build with `request()`, configure filters, headers (extra metadata sent alongside the request), and retries, send with `req_perform()`, and parse with `resp_body_json()`.
+
+<img src="www/lesson-diagrams/The-Modern-R-Toolchain-2026/httr2-json-pipe.svg" alt="Four-stage httr2 pipeline: Build with request(url), Configure with req_url_query() and req_headers(), Send with req_perform(), and Parse with resp_body_json() into an R list or data frame, with an offline note linking to jsonlite::fromJSON()" class="lesson-diagram">
 
 === step === concept
-::eyebrow Go deeper
+## Walking Through an httr2 Pipeline
+
+The snippet below is **reference code only** rather than run live inside this page, because it calls a live VoltGrid address and needs a partner key stored outside your script:
+
+```r-static
+# Reference only: requires live network access and a VoltGrid API key
+library(httr2)
+
+resp <- request("https://api.voltgrid.example/v1/chargers") |>
+  req_url_query(corridor = "North Bay", status = "all") |>
+  req_headers(Authorization = paste("Bearer", Sys.getenv("VOLTGRID_KEY"))) |>
+  req_retry(max_tries = 3) |>
+  req_perform()
+
+payload <- resp_body_json(resp, simplifyVector = TRUE)
+```
+
+- `req_url_query()` attaches URL filters cleanly and encodes spaces for you.
+- `req_headers(Authorization = paste("Bearer", Sys.getenv("VOLTGRID_KEY")))` places your access token in an **HTTP header** (metadata sent alongside the request rather than inside the visible URL), using `"Bearer"` (the standard HTTP prefix meaning "grant access to whoever presents this token").
+- `Sys.getenv("VOLTGRID_KEY")` reads that token from an **environment variable** (a secret setting stored in your operating system outside your script so keys never enter Git).
+- `req_retry(max_tries = 3)` automatically retries brief server hiccups politely (waiting between attempts) instead of failing on the first blip.
+- `req_perform()` sends the finished request over the network and returns the HTTP response.
+- `resp_body_json(resp, simplifyVector = TRUE)` parses the JSON body; `simplifyVector = TRUE` turns an array of uniform JSON objects (a JSON list where every item shares the same fields) into a regular R data frame, and arrays of single values into atomic vectors.
+
+=== step === quiz
+## Order the httr2 Request Pipeline
+
+Arrange these four `httr2` steps in the order data flows from endpoint URL to R data frame.
+
+::reorder {"gate":true, "prompt":"Drag the four stages into execution order, top to bottom.", "ok":"Right! You always build and configure the request object first, perform the HTTP call once, and parse the returned response body last.", "no":"Think about the order of objects: create the request, add filters and headers, send it over the network, then parse the response."}
+- Create the request object for the endpoint URL with request()
+- Attach query filters, headers, and retry rules with req_url_query() and req_retry()
+- Send the HTTP request over the network with req_perform()
+- Parse the JSON response body into R data with resp_body_json()
+::hint You cannot parse a response before sending the request, and you cannot send a request before building and configuring it.
+
+=== step === concept
+## Parsing Returned API JSON Live in R
+
+Once `req_perform()` brings back JSON text, R parses that **payload** (returned JSON data) into familiar objects. Top-level API responses usually wrap **metadata** (context fields like network name and timestamp) around a `data` array of station records.
+
+In a live API call, `resp_body_json(resp, simplifyVector = TRUE)` parses the HTTP response; offline or in this page, `jsonlite::fromJSON()` (where `simplifyVector = TRUE` is already the default) parses raw JSON text into the exact same R list and data-frame shape. Here is a sample response from the same VoltGrid API parsed live with `jsonlite::fromJSON()`:
+
+```r
+# Parse a sample charger-status JSON response into metadata and a data frame
+library(jsonlite)
+api_json <- '{
+  "network": "VoltGrid",
+  "updated_at": "2026-04-12T08:00Z",
+  "data": [
+    {"station_id": "N1", "corridor": "North", "open_bays": 3, "total_bays": 4},
+    {"station_id": "N2", "corridor": "North", "open_bays": 0, "total_bays": 4},
+    {"station_id": "S1", "corridor": "South", "open_bays": 2, "total_bays": 2},
+    {"station_id": "W1", "corridor": "West",  "open_bays": 4, "total_bays": 6}
+  ]
+}'
+payload <- fromJSON(api_json)
+cat("Network:", payload$network, "| Updated:", payload$updated_at, "\n")
+print(payload$data)
+#> Network: VoltGrid | Updated: 2026-04-12T08:00Z 
+#>   station_id corridor open_bays total_bays
+#> 1         N1    North         3          4
+#> 2         N2    North         0          4
+#> 3         S1    South         2          2
+#> 4         W1     West         4          6
+```
+
+`payload$network` and `payload$updated_at` hold single values, while `payload$data` is a standard 4-row data frame showing `N2` has zero open bays out of 4. Every downstream R step works on `payload$data` exactly as if you had read a table.
+
+=== step === tryit
+## Practice: Extract Station Data from JSON
+
+Fill in the two blanks so `fromJSON()` parses `status_json` into `parsed`, and `east_stations` extracts the `stations` data frame from `parsed`.
+
+```r
+# Parse an API JSON payload and extract the stations data frame
+library(jsonlite)
+
+status_json <- '{
+  "region": "East",
+  "stations": [
+    {"station_id": "E1", "open_bays": 4, "online": true},
+    {"station_id": "E2", "open_bays": 0, "online": false},
+    {"station_id": "E3", "open_bays": 2, "online": true}
+  ]
+}'
+
+parsed <- ____(status_json)
+east_stations <- parsed$____
+print(east_stations)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*parsed[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*parsed[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*east_stations[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*east_stations[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*east_stations[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bparsed\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*parsed[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*parsed[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:jsonlite::)?fromJSON[ \\t]*[(][ \\t]*(?:txt[ \\t]*=[ \\t]*)?status_json(?:[ \\t]*,[ \\t]*(?:simplifyVector|simplifyDataFrame)[ \\t]*=[ \\t]*(?:TRUE|T)){0,2}[ \\t]*[)]|status_json[ \\t]*\\|>[ \\t]*(?:jsonlite::)?fromJSON[ \\t]*[(][ \\t]*(?:(?:simplifyVector|simplifyDataFrame)[ \\t]*=[ \\t]*(?:TRUE|T)(?:[ \\t]*,[ \\t]*(?:simplifyVector|simplifyDataFrame)[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*)?[)])|[(][ \\t]*(?:(?:jsonlite::)?fromJSON[ \\t]*[(][ \\t]*(?:txt[ \\t]*=[ \\t]*)?status_json(?:[ \\t]*,[ \\t]*(?:simplifyVector|simplifyDataFrame)[ \\t]*=[ \\t]*(?:TRUE|T)){0,2}[ \\t]*[)]|status_json[ \\t]*\\|>[ \\t]*(?:jsonlite::)?fromJSON[ \\t]*[(][ \\t]*(?:(?:simplifyVector|simplifyDataFrame)[ \\t]*=[ \\t]*(?:TRUE|T)(?:[ \\t]*,[ \\t]*(?:simplifyVector|simplifyDataFrame)[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*)?[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*east_stations[ \\t]*(?:<-|=)[ \\t]*(?:parsed(?:\\$(?:stations|`stations`)|\\x5B[ \\t]*\\x5B[ \\t]*(?:\"stations\"|\\x27stations\\x27)[ \\t]*\\x5D[ \\t]*\\x5D)|[(][ \\t]*(?:parsed(?:\\$(?:stations|`stations`)|\\x5B[ \\t]*\\x5B[ \\t]*(?:\"stations\"|\\x27stations\\x27)[ \\t]*\\x5D[ \\t]*\\x5D))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work! parsed holds the full API response list, and parsed$stations gives you the 3-row East corridor data frame with E2 offline.", "no":"Use fromJSON (or jsonlite::fromJSON) to parse status_json, then extract the stations element from parsed."}
+::hint jsonlite provides fromJSON() to convert raw JSON text into R lists and data frames.
+::hint Look at the key name in status_json that holds the array of station objects: "stations".
+::solution
+```r
+# Parse an API JSON payload and extract the stations data frame
+library(jsonlite)
+
+status_json <- '{
+  "region": "East",
+  "stations": [
+    {"station_id": "E1", "open_bays": 4, "online": true},
+    {"station_id": "E2", "open_bays": 0, "online": false},
+    {"station_id": "E3", "open_bays": 2, "online": true}
+  ]
+}'
+
+parsed <- fromJSON(status_json)
+east_stations <- parsed$stations
+print(east_stations)
+```
+
+=== step === concept
+## Triage Free-Text Tickets with ellmer
+
+Your fourth bottleneck is messy driver notes like `"Screen froze at bay 2 after card tap"` or `"Cable latch stuck, could not unplug at bay 4"`. Simple keyword counts miss everyday paraphrases like `"won't release"` versus `"stuck latch"`.
+
+**ellmer** gives R a single chat interface for calling **large language models (LLMs)** across major providers:
+
+| Provider | Function |
+|---|---|
+| OpenAI | `chat_openai()` |
+| Anthropic | `chat_anthropic()` |
+| Google Gemini | `chat_google_gemini()` |
+
+Unlike `payload$data` (which extracts a column or list element), the `chat` object those functions return carries built-in actions (**methods**) that you call with `$` and parentheses, such as `chat$chat("...")` for a plain-text reply or `chat$chat_structured(...)` for typed R fields.
+
+=== step === concept
+## Request Typed R Fields With a Schema
+
+Plain-text replies are easy to read one by one, but hard to count or filter across 300 fault notes, so a schema requests typed fields instead. The snippet below is **reference code only** because calling an external model requires live network access and a provider API key:
+
+```r-static
+# Illustrative only: requires live network access and a provider API key
+library(ellmer)
+
+chat <- chat_anthropic()
+ticket_schema <- type_object(
+  category = type_string("One of: hardware, software, payment"),
+  bay      = type_integer("Bay number mentioned in the ticket"),
+  urgent   = type_boolean("True if a driver cannot charge or unplug")
+)
+
+chat$chat("Why might a charger screen freeze right after a card tap?")
+ticket <- chat$chat_structured("Screen froze at bay 2 after card tap", type = ticket_schema)
+```
+
+- `ticket_schema` is a **schema** (a blueprint declaring the exact fields and types you require), and `type_boolean()` specifies R's `TRUE`/`FALSE` logical type.
+- For `"Screen froze at bay 2 after card tap"`, `ticket` comes back as a named list: `list(category = "software", bay = 2L, urgent = TRUE)`.
+- `chat_anthropic()` reads `ANTHROPIC_API_KEY` automatically from an environment variable, so no secret ever sits in your script.
+
+=== step === concept
+## Validating Structured AI Outputs Safely
+
+A schema like `type_object()` enforces field **shape**, not business **truth**. An external model can still return a valid string that falls outside your allowed categories, such as `"billing"` instead of `"payment"`.
+
+Suppose you saved three structured `ellmer` ticket results (plus a `ticket_id`) as a JSON array to audit them offline. Run this live check to see how plain R validation flags an unexpected label immediately:
+
+```r
+# Parse structured extraction JSON and flag categories outside the allowed list
+library(jsonlite)
+extracted_json <- '[
+  {"ticket_id": "T101", "category": "software", "bay": 2, "urgent": true},
+  {"ticket_id": "T102", "category": "hardware", "bay": 4, "urgent": true},
+  {"ticket_id": "T103", "category": "billing",  "bay": 1, "urgent": false}
+]'
+ticket_df <- fromJSON(extracted_json)
+allowed <- c("hardware", "software", "payment")
+ticket_df$valid_cat <- ticket_df$category %in% allowed
+print(ticket_df)
+#>   ticket_id category bay urgent valid_cat
+#> 1      T101 software   2   TRUE      TRUE
+#> 2      T102 hardware   4   TRUE      TRUE
+#> 3      T103  billing   1  FALSE     FALSE
+```
+
+Row `T103` came back with `"billing"`, so `valid_cat` turned `FALSE` right away. In real workflows, pair that validation with two habits:
+
+- **Never leak secrets or personal data (personally identifiable information, or PII):** keep API keys in environment variables, and strip driver names, emails, plate numbers, and payment details before sending text to a model.
+- **Always verify outputs:** spot-check extracted fields against the original note before dispatching a technician.
+
+=== step === quiz
+## Check: Safe ellmer Workflow
+
+You plan to classify 300 driver fault notes with `ellmer`. Which two practices keep that workflow safe and reliable?
+
+::multi-select {"correct":[2,4], "gate":true, "ok":"Correct! Strip personal details before calling an external model, and verify extracted labels against allowed values and original ticket text.", "no":"Select both practices that protect secrets or personal data and verify model outputs rather than trusting them blindly."}
+- Paste your provider API key right inside the script so teammates can run it immediately.
+- Strip driver names, emails, and license plates before sending notes to the external model.
+- Skip checking model labels because `type_object()` guarantees every label is factually right.
+- Validate returned categories against an allowed list in R and spot-check edge cases against the raw notes.
+::hint Ask which choices protect sensitive data and remember that schemas check data shape, not factual accuracy.
+
+=== step === concept
+## Seeing All Four Tools Together
+
+Now that each tool is concrete, notice what they share: none of them replaces your core R workflow. Each one handles one modern bottleneck and hands back ordinary R files, lists, or data frames.
+
+<img src="www/lesson-diagrams/The-Modern-R-Toolchain-2026/toolchain-map.svg" alt="Four-row decision map linking R and Python editing to Positron, tables too large for RAM to DBI plus duckdb, live web APIs to httr2, and free-text notes to ellmer, with each row showing its core R handoff and when to skip it" class="lesson-diagram">
+
+Reach for the smallest tool that clears the bottleneck in front of you. If your table already fits in memory, plain R stays simpler; if a partner already exports a static CSV, skip `httr2`; if your text rule is exact, base string matching beats an LLM call; and if you only write R, RStudio still works great.
+
+=== step === quiz
+## Match Each Bottleneck to Its Tool
+
+Match each EV charging operations bottleneck to the modern R tool built to clear it.
+
+::match {"gate":true, "prompt":"Pair each bottleneck on the left with the best tool on the right.", "pairs":[["A 14 GB session archive overflows laptop RAM","DuckDB (DBI + duckdb)"],["Live charger status arrives from a web API with retries","httr2"],["Free-text fault notes need category and urgency tags","ellmer"],["R scripts and Python checks share one project folder","Positron"]], "ok":"All four matched cleanly! Each tool solves one bottleneck while handing ordinary scripts, lists, or data frames back to R.", "no":"Check which bottleneck involves large SQL tables, web HTTP requests, unstructured text, or mixed-language editing."}
+::hint Match big tables to the embedded SQL database, web feeds to the HTTP client, messy notes to the LLM package, and mixed editors to the IDE.
+
+=== step === quiz
+## Fill in the Toolchain Decision
+
+Complete the summary sentence with the two matching tool names from the bank.
+
+::fill-blank {"gate":true, "prompt":"Use ___ for bigger-than-RAM SQL aggregations inside R, and ___ for pipe-friendly web API requests with retries.", "blanks":["DuckDB","httr2"], "bank":["DuckDB","httr2","ellmer","Positron"], "ok":"Right! DuckDB runs fast in-process SQL on large tables, and httr2 builds safe, pipe-friendly HTTP API requests.", "no":"The first slot handles oversized tables with SQL; the second handles live web API calls with retries."}
+::hint One tool talks SQL to oversized files; the other builds HTTP requests with native R pipes.
+
+=== step === concept
 ## References
 
-A few authoritative, free places to take each tool further:
+::prose-only the sources are text, not a visual
 
-- [Positron documentation (Posit)](https://positron.posit.co/) - the official guide to installing and using the Positron editor.
-- [httr2 package site](https://httr2.r-lib.org/) - the official reference for building and sending web requests from R.
-- [duckdb R client documentation](https://r.duckdb.org/) - how to connect, write tables, and run SQL from R, with examples.
-- [Arrow for R](https://arrow.apache.org/docs/r/) - reading and writing Parquet and querying datasets larger than memory.
-- [ellmer package site (tidyverse)](https://ellmer.tidyverse.org/) - the official guide to calling language models from R, including structured output.
+- [Positron Documentation](https://positron.posit.co/) - Posit's official guide to the polyglot R and Python IDE.
+- [DuckDB R Client Documentation](https://r.duckdb.org/) - Official `DBI` and `duckdb` reference for in-process analytical SQL in R.
+- [httr2 Documentation](https://httr2.r-lib.org/) - Pipe-friendly HTTP requests, retries, headers, and JSON response parsing.
+- [ellmer Documentation](https://ellmer.tidyverse.org/) - Calling language models and extracting structured typed data in R.
 
 === step === complete
-## Lesson 3 complete
+## Done: Your Modern R Toolchain
 
-You toured the modern R toolchain and, more importantly, the four jobs it is organized around. **Positron** is the editor that runs R and Python side by side. **httr2** and **jsonlite** bring data in from web APIs; **arrow** reads files too big to open. **duckdb** queries millions of rows with plain SQL without loading them. And **ellmer** brings a language model into R for the fuzzy, language-shaped work, as a draft you verify, never as gospel. All of it sits on the portable, reproducible project you built in Lessons 1 and 2.
-
-Next, Lesson 4: **The Capstone, a reproducible analysis.** You will tie the whole course together in one project that imports, tidies, analyzes and reports, reproducibly from start to finish, using exactly the workflow you have built up lesson by lesson.
+You can now match everyday analytics bottlenecks to Positron, DuckDB, `httr2`, and `ellmer` without abandoning core R. You also ran a live in-process DuckDB SQL aggregation and parsed structured API and extraction JSON payloads directly in R, including checking extracted labels against an allowed list.
