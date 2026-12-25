@@ -1,11 +1,12 @@
 ---
 title: "R Foundations Lesson 1: Lists and Nested Data"
-catalog_blurb: "Hold mixed, nested data in one object, and reach any piece of it."
-description: "Meet the R list: one object that holds mixed types and even other lists. Build one, reach inside with the dollar sign, double and single brackets, and walk nested data."
-keywords: "lists in R, R list, nested list, list indexing in R, double bracket vs single bracket, dollar sign accessor, str function, R for beginners"
+description: "Store mixed types, unequal lengths, and nested records in R lists, inspect them with str(), update named slots, and extract safely with $, [[...]], and [...]."
+catalog_blurb: "Group mixed data in named lists and extract values safely."
+keywords: "R list, nested list, R list indexing, double brackets vs single brackets, dollar sign operator R, str function R, named list R, R data structures"
 post_type: "LESSON"
 curriculum_id: "1.2.1"
 webr: true
+mathjax: false
 lesson_access: "free"
 track: "foundations"
 course_id: "nr-structures"
@@ -13,234 +14,453 @@ course_title: "R Foundations: Data Structures"
 course_lesson: "1"
 course_total: "5"
 course_landing: "R-Foundations-Structures-Course.html"
-course_next: "Data-Frames-and-Tibbles.html"
 course_prev: ""
+course_next: "Data-Frames-and-Tibbles.html"
+target_minutes: "11"
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 5
 ## Lists and Nested Data
-A [vector](Atomic-Vectors-and-Data-Types.html) is strict: every value in it must be the same type, so the moment you mix a word in with your numbers, R quietly turns them all into text. But real records are not all one type. Think of Maya: her name is text, her age is a number, her hobbies are several words, and her address is a little record of its own. To keep all of that in one place, R gives you the **list**: a container with named slots that can hold anything, even other lists.
 
-By the end of this lesson you will be able to:
+<img src="www/lesson-scenes/Lists-and-Nested-Data.webp" alt="An open wooden four-compartment coffee roaster sample box holding dark roasted beans, an emerald scoop, a round brass dial thermometer, and a folded cream sample bag" class="lesson-scene-img">
 
-- Build a list that holds text, numbers and other lists side by side
-- Pull any piece back out with `$`, `[[ ]]` and `[ ]`, and know why `[ ]` behaves differently
-- Reach into a nested list, and see why a data frame is secretly a list too
+Your coffee roastery logs one batch card per roast: batch code `"R-104"`, weight `12.5` kg, a `TRUE` pass check, and three drum temperatures (`196`, `204`, and `211`).
 
-**Prerequisites:** you can run a line of R, store a value with `<-`, and call a function. It helps to know that a [vector holds one type](Atomic-Vectors-and-Data-Types.html). By the end, Maya's whole profile, name, age, hobbies and even her address, will live inside one object you can take apart at will, like the tree below.
+When you pack them together with `c()`, R silently wraps every number and flag in quotes as text. Your temperature average refuses to run, and all six values blur into one flat line instead of four separate fields.
 
-::widget tree-diagram {"root":"maya (list)","l":"hobbies","r":"address","leaves":["hiking","cello","Pune","411001"]}
+How do you store mixed types and grouped readings inside one R object without flattening or converting them?
+
+=== step === widget
+## Why a Vector Breaks on a Batch Card
+
+An atomic vector made with `c()` forces every element to share one single type. Whenever you mix types, R pushes the whole vector up the coercion ladder: `logical` becomes `integer`, `integer` becomes `double`, and anything mixed with text becomes `character`.
+
+Click `+ "hi" (text)` below to watch both `12L` and `TRUE` turn into quoted text. Notice too that every new item joins one flat line, so a vector has no way to keep three temperatures bundled apart from a single bag weight.
+
+::widget vector-coercion {"start":[{"lit":"12L","type":"integer"},{"lit":"TRUE","type":"logical"}]}
 
 === step === concept
-::eyebrow The container
-## A list holds different kinds of things at once
+## Put Each Field in Its Own Slot with list()
 
-Maya's details are different *types*: a word, a number, a few words, soon an address. A vector cannot keep them apart, it would coerce them all to text. A **list** can: you build one with `list()`, naming each slot as you go, and every value keeps its own type.
+A **list** solves both problems at once. Each slot in a list can hold a different type, a different length, or even another list, without forcing anything to convert.
+
+Giving each slot a label like `weight_kg = 12.5` creates a **named list**. You can omit names and rely on positions, though named slots make batch records much easier to read and update.
 
 ```r
-maya <- list(
-  name    = "Maya",
-  age     = 31,
-  hobbies = c("hiking", "cello", "baking")
+# Build a roast batch card with mixed types and lengths
+batch <- list(
+  id = "R-104",
+  weight_kg = 12.5,
+  passed = TRUE,
+  temps = c(196, 204, 211)
 )
-maya
-#> $name
-#> [1] "Maya"
+batch
+#> $id
+#> [1] "R-104"
 #>
-#> $age
-#> [1] 31
+#> $weight_kg
+#> [1] 12.5
 #>
-#> $hobbies
-#> [1] "hiking" "cello"  "baking"
+#> $passed
+#> [1] TRUE
+#>
+#> $temps
+#> [1] 196 204 211
 ```
 
-Notice the printout: each slot is labelled with `$name`, `$age`, `$hobbies`, and the values underneath are untouched. The text is still text, the number is still a number, and `hobbies` is a whole vector tucked into one slot. A list is happy to hold a single value in one slot and a vector in the next.
-
-To see a list's shape at a glance, three tools help. `length()` counts the slots, `names()` lists their labels, and `str()` (for *structure*) prints a compact map of the whole thing:
-
-```r
-length(maya)   # how many slots
-#> [1] 3
-names(maya)    # the slot labels
-#> [1] "name"    "age"     "hobbies"
-str(maya)      # a compact map: each slot, its type, its contents
-#> List of 3
-#>  $ name   : chr "Maya"
-#>  $ age    : num 31
-#>  $ hobbies: chr [1:3] "hiking" "cello" "baking"
-```
-
-`str()` is the single most useful thing to type when you meet an unfamiliar object: it tells you what is inside without dumping the whole contents on your screen.
+Each field prints under its own `$` header. `"R-104"` stays text, `12.5` stays a number, `TRUE` stays logical, and `temps` stays one length-3 numeric vector tucked inside its own slot.
 
 === step === quiz
-::eyebrow Check yourself
-## Vector or list?
+## Check: What Stays Inside a List?
 
-You write two things that look similar: `c("Maya", 31, TRUE)` and `list("Maya", 31, TRUE)`. One coerces, one does not. What is the real difference?
+When you store mixed items inside `list()`, which two statements are true?
 
-::quiz {"correct":2,"gate":true,"difficulty":"beginner"}
-- Both keep the three values with their own types; `list()` is just the slower way to write it ::no A plain vector cannot mix types. `c("Maya", 31, TRUE)` coerces all three up to one type (character: `"Maya" "31" "TRUE"`). Only `list()` keeps each value as its own type.
-- `c()` coerces all three to one type (character); `list()` keeps each value as its own type ::ok Right. `c()` builds an atomic vector, which holds a single type, so it coerces everything to text. `list()` is the container that lets a string, a number and a logical sit side by side, each unchanged.
-- They are identical; `c()` and `list()` are two names for the same function ::no They differ: `c()` returns an atomic vector (one type, so it coerces) while `list()` returns a list (mixed types preserved). Check with `typeof()` on each.
-
-=== step === concept
-::eyebrow Reaching in
-## Pull a slot out by name with $
-
-A list is no use if you cannot get things back out of it. The everyday way is the dollar sign: write the list, a `$`, then the slot's name, and R hands you back what is in that slot.
-
-```r
-maya$name
-#> [1] "Maya"
-maya$age
-#> [1] 31
-maya$hobbies
-#> [1] "hiking" "cello"  "baking"
-```
-
-Each `$` returns the value *inside* the slot, ready to use: `maya$age` is the number `31`, so you can do arithmetic with it, and `maya$hobbies` is the character vector, so you can index it further with `[`:
-
-```r
-maya$age + 1           # it really is a number
-#> [1] 32
-maya$hobbies[2]        # the 2nd hobby, indexing the vector inside the slot
-#> [1] "cello"
-```
-
-[TIP]
-`$` only works with a name you type out, and it does not complain if you get the name wrong. `maya$adress` (a typo) returns `NULL` silently, not an error, so a mysterious `NULL` often means a misspelled slot name.
+::multi-select {"correct":[1,3], "gate":true, "ok":"Right. Each list slot keeps its own type and its own length, so text, flags, and multi-value vectors sit side by side without coercion.", "no":"Remember what printed for batch: only c() forces one type, and each slot in list() keeps its own length."}
+- Each slot keeps its own type, so text and numbers do not coerce each other.
+- Every slot must have the exact same length.
+- One slot can hold a multi-value vector like c(196, 204, 211).
+- list() turns TRUE into the string "TRUE" whenever text is present.
+::hint Compare what happened in the vector widget with the batch list.
+::hint In batch, id has length 1 while temps has length 3.
 
 === step === concept
-::eyebrow The one rule everyone trips on
-## Double brackets open the slot; single brackets keep the wrapper
+## Read the Blueprint with names(), length(), and str()
 
-There are two bracket styles, and the difference catches every beginner. Picture the list as a row of labelled boxes. `[[ ]]` reaches into one box and hands you **what is inside**. A single `[ ]` hands you back a **smaller row of boxes**, that is, a shorter list with the wrapper still on.
-
-```r
-maya[["name"]]      # open the slot: the value itself
-#> [1] "Maya"
-
-maya["name"]        # keep the wrapper: a list of length 1
-#> $name
-#> [1] "Maya"
-```
-
-They look almost the same, but they are not. Ask each one what type it is and the difference is plain: `[[ ]]` gives you the character value, while `[ ]` gives you back a list:
+Once a list grows larger, printing every slot floods your console. Four built-in helpers give you a quick summary: `typeof()` checks the object type, `length()` counts the top-level slots, `names()` lists the slot labels, and `str()` prints a compact **structure** blueprint on one line per slot.
 
 ```r
-class(maya[["name"]])   # the value inside the slot
-#> [1] "character"
-class(maya["name"])     # still a list, just a shorter one
+# Inspect the type, slot count, slot names, and compact structure
+batch <- list(
+  id = "R-104",
+  weight_kg = 12.5,
+  passed = TRUE,
+  temps = c(196, 204, 211)
+)
+typeof(batch)
 #> [1] "list"
+length(batch)
+#> [1] 4
+names(batch)
+#> [1] "id"        "weight_kg" "passed"    "temps"
+str(batch)
+#> List of 4
+#>  $ id       : chr "R-104"
+#>  $ weight_kg: num 12.5
+#>  $ passed   : logi TRUE
+#>  $ temps    : num [1:3] 196 204 211
 ```
 
-`[[ ]]` also takes a position, so `maya[[2]]` is the second slot's value, the number `31`. And `maya$name` is simply a friendly shorthand for `maya[["name"]]`. Here are the three ways in, side by side:
-
-::widget process-flow {"steps":[{"title":"name with $","sub":"maya$name returns the value in that slot"},{"title":"name or position with [[ ]]","sub":"maya[[2]] also returns the value inside"},{"title":"index with single [ ]","sub":"maya[2] keeps the wrapper, returns a shorter list"}]}
-
-[KEY INSIGHT]
-`[[ ]]` and `$` **extract**: they unwrap one slot and give you the value inside. Single `[ ]` **preserves**: it gives you back a list (a shorter one). When your next step breaks because it got a list where it expected a value, you almost always meant `[[ ]]`.
+`typeof(batch)` reports `"list"`, and `length(batch)` reports `4` because it counts top-level slots, not the 6 individual values tucked inside them. In `str(batch)`, `chr` means character text, `num` means numeric, `logi` means logical, and `[1:3]` marks a length-3 vector.
 
 === step === quiz
-::eyebrow Check yourself
-## What does single-bracket give you?
+## Check: Count the Slots
 
-Maya's list has an `age` slot holding the number `31`. You run `maya["age"]` (single brackets). What comes back?
+What number does this expression print?
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- A list of length 1 whose only slot is `age`: single `[ ]` keeps the list wrapper on ::ok Right. Single `[ ]` always returns the same kind of container you indexed, so indexing a list gives back a (shorter) list. To get the bare number `31`, use `maya[["age"]]` or `maya$age`.
-- The number `31` itself, ready for arithmetic ::no That is what `maya[["age"]]` or `maya$age` give you. Single `[ ]` keeps the wrapper, so `maya["age"]` is a one-slot LIST, not the number. Run `class(maya["age"])` and you will see `"list"`.
-- An error, because a name only works inside `[[ ]]` ::no No error: single `[ ]` accepts names too. The difference is the wrapper, `[ ]` returns a list while `[[ ]]` returns the value inside.
+::predict {"correct":2, "gate":true, "code":"length(list(bean = \"Kenya\", scores = c(86, 88, 90), approved = TRUE))", "ok":"Spot on. length() counts the 3 top-level slots (bean, scores, approved), not the 3 numbers packed inside scores.", "no":"Count the top-level slots separated by commas inside list(), not the individual elements inside c()."}
+- 5
+- 3
+- 1
+::hint Remember that scores is one single slot holding a length-3 vector.
+::hint Count the named arguments passed directly to list().
 
 === step === concept
-::eyebrow Lists inside lists
-## A slot can hold another list
+## The Train-Car Rule: Box vs. Contents
 
-Here is what makes lists so powerful: a slot can itself be a list. Maya's address is really several fields, a city and a postal code, so it is natural to store it as its own little list inside `maya`. Let us add it:
+Now that your batch card is built and you can inspect its shape, you need to pull individual fields back out to work with them, like averaging those temperatures.
 
-```r
-maya$address <- list(city = "Pune", pin = 411001)
-str(maya)
-#> List of 4
-#>  $ name   : chr "Maya"
-#>  $ age    : num 31
-#>  $ hobbies: chr [1:3] "hiking" "cello" "baking"
-#>  $ address:List of 2
-#>   ..$ city: chr "Pune"
-#>   ..$ pin : num 411001
-```
+Think of a list as a **train**, where each slot is one numbered and named car carrying its own cargo. R gives you three ways to grab a slot: `[ ]`, `[[ ]]`, and `$`.
 
-See how `str()` indents `address` and shows its two inner slots: that nesting is the whole idea. To reach a value two levels down, you just chain the accessors, reading left to right, "in `maya`, go to `address`, then to `city`":
+<img src="www/lesson-diagrams/Lists-and-Nested-Data/train-car-brackets.svg" alt="Diagram comparing a 4-car batch list train with single brackets returning a 1-car list box, double brackets pulling out the numeric vector cargo, and dollar sign pulling out the same vector by name" class="lesson-diagram">
+
+Single brackets `[ ]` uncouple a car and hand you a smaller train (still a list box). Double brackets `[[ ]]` and `$` open the car and lift out the raw cargo inside. That difference decides whether math functions like `mean()` work or fail.
+
+=== step === concept
+## Single Brackets Return a 1-Slot List
+
+Even when you ask for only one slot, single brackets `[ ]` always return a smaller list. Inside `[ ]`, pass a quoted slot name like `"temps"` or a single numeric position like `4` (the fourth slot, `temps`): both hand back a 1-slot list box.
 
 ```r
-maya$address$city            # dig two levels with $
-#> [1] "Pune"
-maya[["address"]][["pin"]]   # the same dig, written with [[ ]]
-#> [1] 411001
+# Single brackets around one slot still return a 1-slot list
+batch <- list(
+  id = "R-104",
+  weight_kg = 12.5,
+  passed = TRUE,
+  temps = c(196, 204, 211)
+)
+one_slot <- batch["temps"]
+typeof(one_slot)
+#> [1] "list"
+length(one_slot)
+#> [1] 1
 ```
 
-That is the same structure as the tree on the cover, now built for real. Each `$` (or `[[ ]]`) steps you one level deeper into the nest.
+`one_slot` still has type `"list"` and length `1`, so it is a 1-slot container rather than raw numbers (`batch[4]` gives the exact same 1-slot list). If you pass `batch["temps"]` directly to `mean()`, R returns `NA` with a warning (`argument is not numeric or logical: returning NA`) because `mean()` cannot average a list box.
 
-::widget tree-diagram {"root":"maya (list)","l":"hobbies","r":"address","leaves":["hiking","cello","Pune","411001"]}
+=== step === concept
+## Slice Multiple Slots with c() Inside [ ]
+
+Because `[ ]` keeps the list wrapper intact, it shines whenever you want to keep several chosen slots bundled together as a smaller list. Wrap multiple positions or quoted names inside `c()` so R receives a single selection vector:
+
+```r
+# Bundle multiple slot positions (or quoted names) inside c() to keep a sub-list
+batch <- list(
+  id = "R-104",
+  weight_kg = 12.5,
+  passed = TRUE,
+  temps = c(196, 204, 211)
+)
+batch[c(1, 3)]
+#> $id
+#> [1] "R-104"
+#>
+#> $passed
+#> [1] TRUE
+```
+
+`batch[c(1, 3)]` slices out slots 1 (`id`) and 3 (`passed`) as a clean 2-slot list, and passing quoted names like `batch[c("id", "passed")]` returns the exact same 2-slot sub-list.
+
+=== step === quiz
+## Check: Why Does mean(batch["temps"]) Return NA?
+
+You run `mean(batch["temps"])` on the roast batch card and R warns you and returns `NA`. Why did that happen?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right. Single brackets return a 1-slot list box, and mean() only accepts a numeric or logical vector.", "no":"Check what typeof(batch[\"temps\"]) printed: single brackets keep the list container wrapped around the numbers."}
+- The temps slot was coerced to character text when the list was built.
+- Single brackets return a 1-slot list, not the numeric vector inside it.
+- mean() only works on unnamed lists with one slot.
+::hint Recall the train-car diagram: what does batch["temps"] keep around 196, 204, 211?
+::hint mean() expects a raw vector of numbers, not a list container.
+
+=== step === concept
+## Double Brackets [[ ]] and $ Pull Out the Value
+
+To lift the raw cargo out of one slot, use double brackets `[[ ]]` (with a slot name or numeric position) or the dollar sign `$` (with a bare slot name, no quotes).
+
+```r
+# Pull out the numeric vector inside temps and average it
+batch <- list(
+  id = "R-104",
+  weight_kg = 12.5,
+  passed = TRUE,
+  temps = c(196, 204, 211)
+)
+batch[["temps"]]
+#> [1] 196 204 211
+batch[[4]]
+#> [1] 196 204 211
+typeof(batch$temps)
+#> [1] "double"
+mean(batch$temps)
+#> [1] 203.6667
+```
+
+Both `batch[["temps"]]` and `batch[[4]]` print the plain numeric vector `196 204 211`, and `typeof(batch$temps)` confirms it is `"double"` rather than `"list"` (`str()` summarizes double numbers as `num`). With raw numbers in hand, `mean(batch$temps)` computes `203.6667` degrees Celsius with no warning.
+
+=== step === quiz
+## Check: Match Each Extractor to What It Returns
+
+Pair each expression on `batch` with the object it hands back.
+
+::match {"gate":true, "prompt":"Match each list expression with its result.", "pairs":[["batch[\"temps\"]","A 1-slot list containing temps"],["batch[[\"temps\"]]","The numeric vector c(196, 204, 211)"],["batch[c(\"id\", \"passed\")]","A 2-slot list with id and passed"],["batch$weight_kg","The single number 12.5"]], "ok":"Clean match. Single brackets keep the list container, while double brackets and $ pull out the value stored inside one slot.", "no":"Check whether the expression uses single brackets (stays a list) or double brackets / $ (unwraps one slot)."}
+::hint Single brackets [ ] can select multiple slots and always return a list.
+::hint Both [[ ]] and $ unwrap exactly one slot.
+
+=== step === concept
+## Variable Names and Missing Slots
+
+If `[[ ]]` and `$` both pull out one slot, when do they behave differently? Suppose a choice or function stores the field name you want in a variable like `key`.
+
+Because `$` is a typing shortcut, R reads the word right after `$` as a literal slot name rather than evaluating a variable. To look up what `key` holds, use `batch[[key]]` instead of `batch$key`.
+
+```r
+# Look up a slot stored in a variable, and check missing names
+batch <- list(
+  id = "R-104",
+  weight_kg = 12.5,
+  passed = TRUE,
+  temps = c(196, 204, 211)
+)
+key <- "temps"
+batch[[key]]
+#> [1] 196 204 211
+batch$key
+#> NULL
+batch[["roast_date"]]
+#> NULL
+```
+
+`batch[[key]]` checks what `key` holds (`"temps"`) and pulls out `196 204 211`. `batch$key` looks for a slot literally named `"key"`, finds nothing, and quietly returns `NULL` instead of an error, just like asking for `"roast_date"`, which does not exist in `batch`.
 
 === step === tryit
-::eyebrow Your turn
-## Dig two levels down
+## Try It: Pull Out the Temperatures via key and Average Them
 
-`maya` now holds a nested `address` list with a `city` slot set to `"Pune"`. Replace the blank with an expression that digs down and returns Maya's city. Use `$` to step through `address`, then `city`.
+The slot name `"temps"` is stored in the variable `key`. Pull the raw temperature vector out of `batch` into `readings` using double brackets with `key`, then store its average in `avg_temp` using `mean()`.
 
 ```r
-# maya already has a nested address list (city = "Pune", pin = 411001)
-____   # return Maya's city (expect "Pune")
+# Extract the temps vector using key and compute its mean
+batch <- list(
+  id = "R-104",
+  weight_kg = 12.5,
+  passed = TRUE,
+  temps = c(196, 204, 211)
+)
+key <- "temps"
+readings <- ____
+avg_temp <- ____
+avg_temp
 ```
-::check {"regex":"maya\\s*\\$\\s*address\\s*\\$\\s*city","gate":true,"difficulty":"intermediate","ok":"Exactly. maya$address$city steps into the address slot, then into city, returning \"Pune\".","no":"Chain two dollar signs: maya$address$city (into address, then into city)."}
+
+::check {"regex":"^(?=[\\s\\S]*readings)(?=[\\s\\S]*avg_temp)(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*readings[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*readings[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*avg_temp[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*avg_temp[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*avg_temp[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\breadings\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*readings[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*readings[ \\t]*(?:<-|=)[ \\t]*(?:batch[ \\t]*\\x5B\\x5B[ \\t]*key[ \\t]*\\x5D\\x5D|[(][ \\t]*(?:batch[ \\t]*\\x5B\\x5B[ \\t]*key[ \\t]*\\x5D\\x5D)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*avg_temp[ \\t]*(?:<-|=)[ \\t]*(?:mean[ \\t]*[(][ \\t]*readings(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|[(][ \\t]*(?:mean[ \\t]*[(][ \\t]*readings(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work! batch[[key]] unwraps the numeric vector stored under \"temps\", and mean(readings) returns 203.6667.", "no":"Use double brackets around key (no quotes) on batch to fill readings, then pass readings to mean() for avg_temp."}
+::hint Use batch[[key]], not batch$key and not single brackets batch[key].
+::hint For the second line, write avg_temp <- mean(readings).
 ::solution
 ```r
-maya$address$city
-#> [1] "Pune"
+# Extract the temps vector using key and compute its mean
+batch <- list(
+  id = "R-104",
+  weight_kg = 12.5,
+  passed = TRUE,
+  temps = c(196, 204, 211)
+)
+key <- "temps"
+readings <- batch[[key]]
+avg_temp <- mean(readings)
+avg_temp
 ```
 
 === step === concept
-::eyebrow Why this matters
-## Lists are everywhere in R
+## Build a Nested List for Grouped Details
 
-This is not a niche feature. The most common object in all of R, the **data frame**, is a list underneath: a list of equal-length columns. That is why the very same `$` reaches a column:
+Suppose the roastery also records tasting (cupping) results on each batch card: aroma, acidity, and two flavor notes. Rather than cluttering the top level with long prefixed names, place a **nested list** named `cupping` right inside `batch`.
 
-```r
-is.list(mtcars)        # a data frame is a list of columns
-#> [1] TRUE
-mtcars$mpg[1:5]        # so $ pulls a column, exactly like a list slot
-#> [1] 21.0 21.0 22.8 21.4 18.7
-```
-
-The same goes for the results of most functions. Fit a model and what you get back is a list, so you pull pieces out of it by name, just like Maya's profile:
+<img src="www/lesson-diagrams/Lists-and-Nested-Data/nested-batch-tree.svg" alt="Hierarchy tree diagram of the nested batch list containing four top-level fields and a nested cupping sub-list with aroma, acidity, and notes" class="lesson-diagram">
 
 ```r
-fit <- lm(mpg ~ wt, data = mtcars)
-is.list(fit)           # a fitted model is a list too
-#> [1] TRUE
-fit$coefficients       # reach the estimates by name
-#> (Intercept)          wt
-#>   37.285126   -5.344472
+# Nest a cupping sub-list inside the batch card
+batch <- list(
+  id = "R-104",
+  weight_kg = 12.5,
+  passed = TRUE,
+  temps = c(196, 204, 211),
+  cupping = list(
+    aroma = 8.5,
+    acidity = 8.0,
+    notes = c("cocoa", "orange")
+  )
+)
+str(batch)
+#> List of 5
+#>  $ id       : chr "R-104"
+#>  $ weight_kg: num 12.5
+#>  $ passed   : logi TRUE
+#>  $ temps    : num [1:3] 196 204 211
+#>  $ cupping  :List of 3
+#>   ..$ aroma  : num 8.5
+#>   ..$ acidity: num 8
+#>   ..$ notes  : chr [1:2] "cocoa" "orange"
 ```
 
-Once you can build a list and reach inside it, you can take apart almost any object R hands you. That is why this small skill opens up so much of the language.
+`str(batch)` indents nested fields with `..$` directly beneath `$ cupping :List of 3`, showing the whole tree at a glance. Notice R displays `8.0` simply as `num 8`, and `notes` stays a length-2 character vector inside the inner list.
 
 === step === concept
-::eyebrow Go deeper
+## Walk Into a Nested List Step by Step
+
+Read chained list lookups from left to right. Each `$` or `[[ ]]` unwraps one container and hands you whatever sits inside it, so you can keep stepping deeper until you reach the exact value you need.
+
+Once you land on a plain vector instead of a list, single brackets `[ ]` no longer wrap a sub-list box: they pull out vector elements directly.
+
+```r
+# Step into cupping, then pull out a field or one tasting note
+batch <- list(
+  id = "R-104",
+  weight_kg = 12.5,
+  passed = TRUE,
+  temps = c(196, 204, 211),
+  cupping = list(
+    aroma = 8.5,
+    acidity = 8.0,
+    notes = c("cocoa", "orange")
+  )
+)
+batch$cupping$aroma
+#> [1] 8.5
+batch[["cupping"]][["notes"]]
+#> [1] "cocoa"  "orange"
+batch$cupping$notes[2]
+#> [1] "orange"
+```
+
+Both `batch$cupping$aroma` and `batch[["cupping"]][["notes"]]` open `cupping` first and then pull out the inner field. In the last line, `batch$cupping$notes` has already unwrapped past both list layers into a plain character vector, so no list box remains: `[2]` returns the string `"orange"` directly instead of a sub-list.
+
+=== step === quiz
+## Check: Order the Nested Lookup
+
+Put these expressions in order from the outermost container down to the single flavor string `"orange"`.
+
+::reorder {"gate":true, "prompt":"Drag from the full batch card down to the single string \"orange\".", "ok":"Exact chain! Each step narrows from the whole list, to the inner cupping list, to the notes vector, to its second element.", "no":"Start with the full list batch and add one lookup step at a time from left to right."}
+- batch
+- batch$cupping
+- batch$cupping$notes
+- batch$cupping$notes[2]
+::hint Begin with the outermost object holding all five top-level slots.
+::hint The final step pulls the second string out of the notes vector.
+
+=== step === quiz
+## Check: Match the Tool to the Job
+
+Fill each blank with the right R operator or function name.
+
+::fill-blank {"gate":true, "prompt":"Use ___ to return a smaller sub-list, use ___ to unwrap one slot by position or variable, and use ___ to view a compact blueprint of nested slots.", "blanks":["[ ]","[[ ]]","str()"], "bank":["[ ]","[[ ]]","str()","c()","names()"], "ok":"You have the whole toolkit straight: [ ] keeps the list box, [[ ]] unwraps one slot cleanly, and str() summarizes nested structure.", "no":"Re-check which operator preserves the list wrapper, which unwraps a slot using a variable or index, and which prints indented ..$ lines."}
+::hint Only one choice in the bank displays nested types and lengths together.
+::hint Single brackets keep a sub-list; double brackets lift the contents out.
+
+=== step === concept
+## Update, Add, and Remove Named Slots
+
+Batch cards change during quality checks. Assigning a new value to an existing slot overwrites it, assigning to a fresh name appends a new slot, and assigning `NULL` removes the slot completely. The same syntax also works inside nested slots, such as `batch$cupping$aroma <- 9.0`.
+
+```r
+# Update an existing slot, add a new one, and delete a slot
+batch <- list(
+  id = "R-104",
+  weight_kg = 12.5,
+  passed = TRUE,
+  temp_note = "check probe"
+)
+batch$weight_kg <- 12.4
+batch[["roaster"]] <- "Probat-12"
+batch$temp_note <- NULL
+batch$weight_kg
+#> [1] 12.4
+names(batch)
+#> [1] "id"        "weight_kg" "passed"    "roaster"
+```
+
+`batch$weight_kg` updates from `12.5` to `12.4`, and `roaster` joins the end of the list with `"Probat-12"`. Setting `batch$temp_note <- NULL` removes `temp_note` altogether, so it disappears from `names(batch)`.
+
+=== step === quiz
+## Check: What Does Assigning NULL Do?
+
+What number does this code print? (`;` separates statements on one line.)
+
+::predict {"correct":2, "gate":true, "code":"card <- list(a = 1, b = 2); card$a <- NULL; length(card)", "ok":"Right! Assigning NULL deletes the slot instead of keeping an empty slot, so only b remains and length(card) is 1.", "no":"Remember what happened to temp_note when we assigned NULL: the slot vanished from names(batch)."}
+- 2
+- 1
+- 0
+::hint Does card$a <- NULL leave a placeholder behind or remove slot a?
+::hint Count how many named slots are left after slot a is removed.
+
+=== step === tryit
+## Try It: Add a Roaster Slot and Read a Nested Score
+
+Update the batch card below in two lines: first add a top-level slot named `roaster` holding `"Probat-12"` (using either `$` or `[[...]]`), then extract the nested `acidity` score from inside `cupping` and store it in `acid_score`.
+
+```r
+# Add a roaster slot and read the nested acidity score
+batch <- list(
+  id = "R-105",
+  weight_kg = 12.0,
+  cupping = list(aroma = 8.5, acidity = 8.2, notes = c("nutty", "cocoa"))
+)
+# 1. Add a slot named roaster with value "Probat-12"
+____
+# 2. Extract acidity from inside cupping into acid_score
+acid_score <- ____
+acid_score
+```
+
+::check {"regex":"^(?=[\\s\\S]*acid_score)(?=[\\s\\S]*Probat-12)(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)(?=[^\\n])(?:[ \\t]*> |[^#\\n]*____|(?:[^#\\n]*;)?[ \\t]*(?:batch[ \\t]*(?:\\x5B[ \\t]*(?:\"roaster\"|'roaster'|4L?|\"cupping\"|'cupping'|3L?)[ \\t]*\\x5D|\\x5B\\x5B[ \\t]*(?:4L?|\"cupping\"|'cupping'|3L?)[ \\t]*\\x5D\\x5D|\\$cupping)(?:[ \\t]*(?:\\$[A-Za-z._][A-Za-z0-9._]*|\\x5B\\x5B?[ \\t]*(?:\"[^\"\\n]*\"|'[^'\\n]*'|[0-9]+L?)[ \\t]*\\x5D\\x5D?))?[ \\t]*(?:<-|=(?!=))|batch(?:\\$roaster|[ \\t]*\\x5B\\x5B[ \\t]*(?:\"roaster\"|'roaster')[ \\t]*\\x5D\\x5D)[ \\t]*(?:<-|=(?!=))(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?)[ \\t]*batch(?:\\$roaster|[ \\t]*\\x5B\\x5B[ \\t]*(?:\"roaster\"|'roaster')[ \\t]*\\x5D\\x5D)[ \\t]*(?:<-|=(?!=))|acid_score[ \\t]*(?:<-|=(?!=))(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?)[ \\t]*acid_score[ \\t]*(?:<-|=(?!=)))))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*batch(?:\\$roaster|[ \\t]*\\x5B\\x5B[ \\t]*(?:\"roaster\"|'roaster')[ \\t]*\\x5D\\x5D)[ \\t]*(?:<-|=(?!=))[ \\t]*(?:\"Probat-12\"|'Probat-12'|[(][ \\t]*(?:\"Probat-12\"|'Probat-12')[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*acid_score[ \\t]*(?:<-|=(?!=))[ \\t]*(?:batch[ \\t]*(?:\\$cupping|\\x5B\\x5B[ \\t]*(?:\"cupping\"|'cupping'|3L?)[ \\t]*\\x5D\\x5D)[ \\t]*(?:\\$acidity|\\x5B\\x5B[ \\t]*(?:\"acidity\"|'acidity'|2L?)[ \\t]*\\x5D\\x5D)|[(][ \\t]*batch[ \\t]*(?:\\$cupping|\\x5B\\x5B[ \\t]*(?:\"cupping\"|'cupping'|3L?)[ \\t]*\\x5D\\x5D)[ \\t]*(?:\\$acidity|\\x5B\\x5B[ \\t]*(?:\"acidity\"|'acidity'|2L?)[ \\t]*\\x5D\\x5D)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done! batch now carries roaster = \"Probat-12\", and acid_score holds the unwrapped number 8.2.", "no":"Assign \"Probat-12\" to batch$roaster (or batch[[\"roaster\"]]), then walk through cupping to acidity (using $ or [[...]]) for acid_score."}
+::hint Line 1 looks like batch$roaster <- "Probat-12" or batch[["roaster"]] <- "Probat-12".
+::hint Line 2 walks two levels deep: batch$cupping$acidity or batch[["cupping"]][["acidity"]].
+::solution
+```r
+# Add a roaster slot and read the nested acidity score
+batch <- list(
+  id = "R-105",
+  weight_kg = 12.0,
+  cupping = list(aroma = 8.5, acidity = 8.2, notes = c("nutty", "cocoa"))
+)
+# 1. Add a slot named roaster with value "Probat-12"
+batch$roaster <- "Probat-12"
+# 2. Extract acidity from inside cupping into acid_score
+acid_score <- batch$cupping$acidity
+acid_score
+```
+
+=== step === concept
 ## References
 
-A few trustworthy places to take this further, all free:
+::prose-only the sources are text, not a visual
 
-- [Advanced R (2e): Subsetting](https://adv-r.hadley.nz/subsetting.html) - the definitive treatment of `[`, `[[` and `$`, and the preserve-vs-extract rule you just learned.
-- [Advanced R (2e): Vectors](https://adv-r.hadley.nz/vectors-chap.html) - lists as generic vectors, and how they differ from atomic vectors.
-- [An Introduction to R: Lists and data frames](https://cran.r-project.org/doc/manuals/r-release/R-intro.html#Lists-and-data-frames) - the canonical first treatment, straight from the R project.
-- [R for Data Science (2e): Base R](https://r4ds.hadley.nz/base-r) - a friendly, example-led tour of `[[` and `$` for everyday data work.
+- [R Core Team: Creating and Testing Lists](https://stat.ethz.ch/R-manual/R-devel/library/base/html/list.html)
+- [R Core Team: Extract or Replace Parts of an Object](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Extract.html)
+- [R Core Team: Compactly Display the Structure of an Object](https://stat.ethz.ch/R-manual/R-devel/library/utils/html/str.html)
+- [Hadley Wickham: Advanced R, Subsetting](https://adv-r.hadley.nz/subsetting.html)
 
 === step === complete
-## Lesson 1 complete
+## You Can Now Pack and Read Nested Lists
 
-You met R's most flexible container, the list. You built one with `list()`, looked at its shape with `length()`, `names()` and `str()`, and reached inside it three ways: `$` and `[[ ]]` to **extract** the value in a slot, single `[ ]` to **preserve** a shorter list. You saw a list hold another list, chained accessors to dig two levels deep, and learned that data frames and fitted models are lists too, so these same tools open them up.
+You built named and nested R lists holding mixed types and unequal lengths with `list()`, then inspected their shape using `length()`, `names()`, `typeof()`, and `str()`. You separated sub-list slicing (`[ ]`) from value extraction (`[[ ]]` and `$`), handled variable keys and missing slots returning `NULL`, walked safely into nested records, and updated, added, or removed named slots.
 
-Next, Lesson 2: Data Frames and Tibbles. Now that you know a data frame is really a list of equal-length columns, you will meet it head on, build one, see what makes its columns line up into rows, and learn what a tibble adds on top.
+Those same extraction habits carry straight into tabular data frames, where every column acts like a named list slot.

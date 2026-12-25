@@ -1,223 +1,543 @@
 ---
 title: "R Foundations Lesson 2: Data Frames and Tibbles"
-catalog_blurb: "Store data as a table of typed columns, and what a tibble adds."
-description: "A data frame stores your data as a table of equal-length, typed columns. Build one in R, index its rows and columns, and see what a tibble adds on top."
-keywords: "data frame in R, tibble, data.frame, as_tibble, R columns and rows, data frame indexing, str dim nrow, R for beginners, tidyverse tibble"
+description: "Build rectangular data frames in R, inspect rows and columns, slice cells safely, and spot the three base R quirks that tibbles fix."
+catalog_blurb: "Build rectangular tables, extract columns safely, and compare tibbles."
+keywords: "data frame in R, tibble vs data frame, data.frame function, drop FALSE in R, R subsetting rows columns, R foundations"
 post_type: "LESSON"
 curriculum_id: "1.2.2"
-webr: true
-lesson_access: "free"
-track: "foundations"
 course_id: "nr-structures"
 course_title: "R Foundations: Data Structures"
 course_lesson: "2"
 course_total: "5"
 course_landing: "R-Foundations-Structures-Course.html"
-course_next: "Inspecting-Data-Structure.html"
 course_prev: "Lists-and-Nested-Data.html"
+course_next: "Inspecting-Data-Structure.html"
+target_minutes: "12"
+lesson_access: "free"
+track: "foundations"
+webr: true
+mathjax: false
 ---
 
 === step === cover
-::eyebrow Lesson 2 of 5
+
 ## Data Frames and Tibbles
-In [Lesson 1](Lists-and-Nested-Data.html) you kept one person's whole record, Maya's name, age and hobbies, inside a single list. But Maya is not hiking alone. Her trail club has four people, and every one of them has the *same* fields: a name, an age, a count of hikes attended, and whether they have paid their dues.
 
-Stack those four records so the fields line up into neat columns, and you get a rectangle: a `name` column, an `age` column, and so on, with one person per row. That rectangle is the **data frame**, the single most important object in all of R, and the shape almost every dataset you will ever load arrives in.
+<img src="www/lesson-scenes/Data-Frames-and-Tibbles.webp" alt="A two-tier wooden pottery drying rack holding aligned deep-emerald mugs and ochre vases, with one missing piece slot shown as a dashed amber outline" class="lesson-scene-img">
 
-By the end of this lesson you will be able to:
+Your pottery studio tracks four weekend kiln batches, logging each batch code, piece count, peak temperature, and whether the load has cooled for pickup.
 
-- Build a data frame from equal-length, typed columns and read its shape
-- Pull out rows and columns with `$`, `[[ ]]` and two-number `[row, column]` indexing
-- Turn it into a **tibble** and say exactly what a tibble changes
+You store those four columns in a plain list, and someone forgets to record the fourth cooling entry, leaving 4 batch codes paired with only 3 cooling flags. R never warns you, so rows silently drift out of alignment, and even base R tables later spring printing and slicing surprises of their own.
 
-**Prerequisites:** you can run a line of R and assign with `<-`, and you know that a [vector holds one type](Atomic-Vectors-and-Data-Types.html) and a [list holds mixed, named slots](Lists-and-Nested-Data.html). The club roster below is the data frame you are about to build, one column at a time.
-
-::widget dataframe-builder {"columns":[{"name":"name","type":"character","values":["Maya","Theo","Ada","Ben"]},{"name":"age","type":"integer","values":[31,27,35,42]},{"name":"visits","type":"integer","values":[12,5,9,20]},{"name":"member","type":"logical","values":["TRUE","FALSE","TRUE","TRUE"]}]}
+How do you lock typed columns into one aligned table in R and handle the quirks that tibbles fix?
 
 === step === concept
-::eyebrow The idea
-## A data frame is columns of equal length
 
-Here is the precise definition, and it leans on exactly what you learned in Lesson 1. A **data frame is a list of columns**. Each column is a vector, so each column holds a single type: `name` is text, `age` is a whole number, `member` is `TRUE`/`FALSE`. Different columns can be different types, just like the slots of a list.
+## Why a Plain List Falls Short
 
-The one extra rule that turns a list into a table is this: **every column must be the same length.** Four names, four ages, four visit-counts, four membership flags. Because all the columns are the same length, position 1 of every column belongs together (that is Maya's row), position 2 is Theo's row, and so on. Equal-length columns are what make rows exist.
-
-You build one with `data.frame()`, naming each column as you go, exactly like naming list slots:
+A plain `list()` lets every slot hold whatever length it wants. Suppose you recorded four firing batches, but forgot to enter the cooling check for the fourth one.
 
 ```r
-club <- data.frame(
-  name   = c("Maya", "Theo", "Ada", "Ben"),
-  age    = c(31L, 27L, 35L, 42L),
-  visits = c(12L, 5L, 9L, 20L),
-  member = c(TRUE, FALSE, TRUE, TRUE)
+# Store four kiln vectors in a plain list (cooled is missing one entry)
+log_list <- list(
+  batch = c("B01", "B02", "B03", "B04"),
+  pieces = c(14, 18, 12, 16),
+  temp_c = c(1220, 1185, 1160, 1225),
+  cooled = c(TRUE, TRUE, FALSE)
 )
-club
-#>   name age visits member
-#> 1 Maya  31     12   TRUE
-#> 2 Theo  27      5  FALSE
-#> 3  Ada  35      9   TRUE
-#> 4  Ben  42     20   TRUE
+str(log_list)
+#> List of 4
+#>  $ batch : chr [1:4] "B01" "B02" "B03" "B04"
+#>  $ pieces: num [1:4] 14 18 12 16
+#>  $ temp_c: num [1:4] 1220 1185 1160 1225
+#>  $ cooled: logi [1:3] TRUE TRUE FALSE
 ```
 
-The fastest way to see what is inside any data frame is `str()` (for *structure*), the same tool you used on lists. It names each column, its type, and its first values, all in a few lines:
+R accepts `log_list` with zero complaint. Look at the last line of `str(log_list)`: `cooled` has length `3` (`[1:3]`), while the other three slots have length `4` (`[1:4]`).
+
+Nothing ties position 4 of `batch` (`"B04"`) to a cooling status. For tabular records where every row describes one firing batch, you want R to enforce matching column lengths.
+
+=== step === concept
+
+## A Data Frame Is a List of Equal Columns
+
+A **data frame** solves that problem by locking vectors side by side inside named columns. Underneath, it is still a list of typed vectors, except every column must share the same length.
+
+Below, we restore the missing cooling check and add a fifth batch, `"B05"`, giving us five weekend batches to explore.
 
 ```r
-str(club)
-#> 'data.frame':	4 obs. of  4 variables:
-#>  $ name  : chr  "Maya" "Theo" "Ada" "Ben"
-#>  $ age   : int  31 27 35 42
-#>  $ visits: int  12 5 9 20
-#>  $ member: logi  TRUE FALSE TRUE TRUE
+# Build a 5-row, 4-column kiln firing log with data.frame()
+kiln <- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+kiln
+str(kiln)
+#>   batch pieces temp_c cooled
+#> 1   B01     14   1220   TRUE
+#> 2   B02     18   1185   TRUE
+#> 3   B03     12   1160  FALSE
+#> 4   B04     16   1225   TRUE
+#> 5   B05     15   1190  FALSE
+#> 'data.frame':	5 obs. of  4 variables:
+#>  $ batch : chr  "B01" "B02" "B03" "B04" ...
+#>  $ pieces: num  14 18 12 16 15
+#>  $ temp_c: num  1220 1185 1160 1225 1190
+#>  $ cooled: logi  TRUE TRUE FALSE TRUE FALSE
 ```
 
-Read it as "4 observations (rows) of 4 variables (columns)", then one line per column: name is `chr` (character), age and visits are `int` (integer), member is `logi` (logical). The `$` in front of each name is the same `$` from lists, because a data frame really is a list underneath.
+Printing `kiln` lines up one firing batch per row, numbered `1` through `5` down the left side. Running `str(kiln)` exposes what sits underneath: 5 observations (rows) of 4 variables (columns), where `batch` stays character (`chr`), `pieces` and `temp_c` stay numeric (`num`), and `cooled` stays logical (`logi`).
 
-[WARNING]
-The equal-length rule is strict. `data.frame(x = 1:3, y = 1:2)` fails with `arguments imply differing number of rows: 3, 2`. R will silently recycle a shorter column only when the longer length is an exact multiple of it (so length 2 into length 4 works, but 2 into 3 errors). When a build fails, mismatched column lengths are the usual culprit.
+<img src="www/lesson-diagrams/Data-Frames-and-Tibbles/data-frame-as-list.svg" alt="Diagram comparing a plain list allowing mismatched lengths with a kiln data frame locking four equal-length typed columns into five aligned rows" class="lesson-diagram">
+
+=== step === concept
+
+## Length Mismatches and Silent Recycling
+
+Now go back to a 4-batch firing log (like Slide 2) and watch how `data.frame()` handles mismatched column lengths.
+
+If you pass a 4-item `batch` vector beside a 3-item `cooled` vector, `data.frame()` stops immediately with `arguments imply differing number of rows: 4, 3`, catching the dropped check before rows drift out of line.
+
+When the shorter length divides evenly into the longer one (like 2 into 4), however, base R silently repeats (**recycles**) the shorter vector with zero warning:
+
+```r
+# Exact multiples (4 rows and 2 flags) recycle silently in data.frame()
+data.frame(
+  batch = c("B01", "B02", "B03", "B04"),
+  cooled = c(TRUE, FALSE)
+)
+#>   batch cooled
+#> 1   B01   TRUE
+#> 2   B02  FALSE
+#> 3   B03   TRUE
+#> 4   B04  FALSE
+```
+
+Look at the `cooled` column: R quietly repeated `TRUE, FALSE` onto rows 3 and 4 (`TRUE FALSE TRUE FALSE`). Always pass equal-length vectors when each row carries its own reading, so a missing check never turns into silently repeated data.
+
+=== step === quiz
+
+## Check: What Holds a Data Frame Together
+
+Underneath the printed table, how does R actually store `kiln`?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Yes. A data frame is a list of equal-length vectors, so each column keeps its own type (text, numeric, or logical) while every row stays aligned.", "no":"Look back at the str(kiln) output: each column starts with $ and shows its own type (chr, num, logi), yet all four columns share length 5."}
+- One long character vector with commas separating every cell
+- A list of equal-length vectors where each column keeps its own type
+- Four separate vectors that only line up when printed to the console
+- A grid where every column must hold the same data type
+::hint Look at how `str(kiln)` prints each column starting with `$`.
+::hint Each column shows a different type label (`chr`, `num`, `logi`), while every row lines up cleanly.
 
 === step === widget
-::eyebrow Feel it
-## Toggle a column, watch the shape
 
-The roster has four columns. Turn one off and the data frame is genuinely different: fewer columns, a new `dim`, and the same equal-length rows. The point to feel is that a data frame is just typed columns clicked together, and you can add or drop a column without disturbing the others. Toggle the buttons below, watch the dimension and the per-column types update, then press **Run** to build that exact data frame in R.
+## Explore Columns and Dimensions
 
-::widget dataframe-builder {"columns":[{"name":"name","type":"character","values":["Maya","Theo","Ada","Ben"]},{"name":"age","type":"integer","values":[31,27,35,42]},{"name":"visits","type":"integer","values":[12,5,9,20]},{"name":"member","type":"logical","values":["TRUE","FALSE","TRUE","TRUE"]}]}
+Toggle columns on and off below to see how a data frame behaves as a collection of typed columns. Watch the table, `dim(df)` (which prints rows first, then columns), each column type badge, and the generated `data.frame()` code update together.
 
-Notice that no matter which columns you keep, every column still has four entries. That is the invariant: drop a column and you lose a *variable*; you never lose a *row* unless you remove an entry from every column at once.
+::widget dataframe-builder {"columns":[{"name":"batch","type":"character","values":["B01","B02","B03","B04","B05"]},{"name":"pieces","type":"numeric","values":[14,18,12,16,15]},{"name":"temp_c","type":"numeric","values":[1220,1185,1160,1225,1190]},{"name":"cooled","type":"logical","values":["TRUE","TRUE","FALSE","TRUE","FALSE"]}]}
 
-=== step === quiz
-::eyebrow Check yourself
-## What is a column, really?
-
-Suppose you try to mix a number and a word inside one column, for example a column built from `c(31, "Maya")`. A column is a vector, and you met what vectors do with mixed types in Lesson 1. What actually happens?
-
-::quiz {"correct":2,"gate":true,"difficulty":"beginner"}
-- The column keeps them side by side, a number and a word, both in their original types ::no A column is a single vector, and a vector holds exactly one type. It cannot keep a number and a word as-is. To mix types you would use separate columns, or a list-column.
-- Both values are coerced to text, `"31"` and `"Maya"`, because a column is one vector of one type ::ok Right. Each column is an atomic vector, so it holds one type only. `c(31, "Maya")` coerces the number up to text. Different types belong in different columns, which is exactly what a data frame is for.
-- R refuses to build it and throws an error about mixed types ::no No error: R quietly coerces to a common type (here, character). That silent coercion is precisely why it matters that a column is one-typed.
+Try turning off `cooled` and pressing Run in the code box below the preview. Notice that the row count stays `5` while the column count drops from `4` to `3`, because removing one slot from the list removes one column.
 
 === step === concept
-::eyebrow Reaching in
-## Indexing the grid: rows and columns
 
-A list was one-dimensional: you reached one slot at a time. A data frame has two axes, rows and columns, so it takes two coordinates. The friendly column accessors carry straight over from lists, and then square brackets gain a second slot, written `df[rows, columns]`.
+## Checking Shape with nrow(), ncol(), and names()
 
-```r
-club$visits            # one column by name, returned as a plain vector
-#> [1] 12  5  9 20
-
-club[["name"]]         # a column by name with [[ ]], the value inside the slot
-#> [1] "Maya" "Theo" "Ada"  "Ben"
-
-club[1, ]              # row 1, all columns: a one-row data frame
-#>   name age visits member
-#> 1 Maya  31     12   TRUE
-
-club[ , "age"]         # every row, just the age column: a vector
-#> [1] 31 27 35 42
-```
-
-Leaving a slot empty means "all of it": `club[1, ]` keeps every column of row 1, and `club[ , "age"]` keeps every row of the `age` column. The real power comes from putting a *condition* in the row slot, a logical test that picks rows where it is `TRUE`:
+When a table arrives from someone else, check its shape before touching any values. Three base R helpers tell you the essentials: `nrow()` counts rows, `ncol()` counts columns, and `names()` lists the column labels, plus `length()` as a clue to what sits underneath.
 
 ```r
-club[club$visits > 8, c("name", "visits")]   # busy members, two columns
-#>   name visits
-#> 1 Maya     12
-#> 3  Ada      9
-#> 4  Ben     20
+# Inspect row count, column count, list length, and column names
+kiln <- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+nrow(kiln)
+ncol(kiln)
+length(kiln)
+names(kiln)
+#> [1] 5
+#> [1] 4
+#> [1] 4
+#> [1] "batch"  "pieces" "temp_c" "cooled"
 ```
 
-Read that inside-out: `club$visits > 8` is a vector of four `TRUE`/`FALSE` values, and the row slot keeps only the rows marked `TRUE`. This row-filter-plus-column-pick is the everyday motion of working with data in R.
+There are `5` firing batches (rows) and `4` variables (columns), named `"batch"`, `"pieces"`, `"temp_c"`, and `"cooled"`. Notice the quiet clue in `length(kiln)`: it returns `4`, not `5` and not `20`, because underneath `kiln` is a list containing `4` column vectors.
 
-[KEY INSIGHT]
-`df[rows, columns]` is the whole grammar of a data frame. Either coordinate can be empty (meaning "all"), a name, a number, or a logical test. `df$col` and `df[["col"]]` are just the quick path to a single column.
+=== step === quiz
+
+## Predict: Counting a Rectangular Table
+
+Suppose `kiln` holds 5 firing batches across 4 columns (`batch`, `pieces`, `temp_c`, `cooled`). What do these two lines print?
+
+::predict {"correct":2, "gate":true, "code":"nrow(kiln)\nlength(kiln)", "ok":"Right. nrow(kiln) counts the 5 rows, while length(kiln) counts the 4 list elements (columns) that make up the data frame.", "no":"Remember how R stores a data frame underneath: it is a list whose elements are the columns, not the individual cells or rows."}
+- `5` and `20`
+- `5` and `4`
+- `4` and `5`
+- `20` and `4`
+::hint `nrow()` always returns the number of observations (rows).
+::hint A data frame is built on a list where each column is one element, so `length()` counts columns.
+
+=== step === concept
+
+## Pulling One Column with $, [[ ]], and [ ]
+
+Because a data frame is a named list underneath, the same three list operators pull out a single column. The difference is whether you want the raw vector or a 1-column table.
+
+```r
+# Compare $, [[ ]], and [ ] on a single column
+kiln <- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+kiln$pieces
+kiln[["pieces"]]
+kiln["pieces"]
+sum(kiln$pieces)
+#> [1] 14 18 12 16 15
+#> [1] 14 18 12 16 15
+#>   pieces
+#> 1     14
+#> 2     18
+#> 3     12
+#> 4     16
+#> 5     15
+#> [1] 75
+```
+
+Both `kiln$pieces` and `kiln[["pieces"]]` unwrap the column and return a plain numeric vector, ready for math like `sum(kiln$pieces)` (`75` total pieces fired). Single-bracket `kiln["pieces"]` keeps the table frame around it, returning a 1-column data frame with its header and row numbers.
+
+Use `[[...]]` whenever the column name is stored inside a variable (for instance, `col <- "pieces"` then `kiln[[col]]`), because `$` only looks for the literal text you type right after it.
+
+=== step === quiz
+
+## Match Column Extraction Operators
+
+Match each expression on `kiln` with what R gives back.
+
+::match {"gate":true, "prompt":"Link each column lookup with the object it returns:", "pairs":[["kiln$pieces","Plain numeric vector of piece counts (unquoted name)"],["kiln[[\"pieces\"]]","Plain numeric vector (works with a quoted name or variable)"],["kiln[\"pieces\"]","1-column data frame keeping the table wrapper"]],"ok":"Clean match. Both $ and [[ ]] unwrap the column vector, while single-bracket [ ] keeps the data frame wrapper.","no":"Check whether the operator unwraps the list slot into a plain vector ($ and [[ ]]) or keeps a table around it ([ ])."}
+::hint Single brackets on a list return a smaller list (here, a 1-column data frame).
+::hint Double brackets `[[ ]]` accept quotes and variables, whereas `$` takes a bare column name.
+
+=== step === concept
+
+## Slicing Rows and Cells with [row, col]
+
+Adding a comma inside single brackets turns a data frame lookup into a two-slot grid slice: `df[row, col]`, always rows first and columns second. Leave either slot blank to keep every row or every column.
+
+```r
+# Slice one cell, one full row, a mini table, and one column
+kiln <- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+kiln[2, 3]
+kiln[2, ]
+kiln[c(1, 3), c("batch", "temp_c")]
+kiln[, "temp_c"]
+#> [1] 1185
+#>   batch pieces temp_c cooled
+#> 2   B02     18   1185   TRUE
+#>   batch temp_c
+#> 1   B01   1220
+#> 3   B03   1160
+#> [1] 1220 1185 1160 1225 1190
+```
+
+`kiln[2, 3]` grabs one cell: row 2, column 3 (`1185` degrees). `kiln[2, ]` keeps all columns for batch `"B02"` as a 1-row data frame, and `kiln[c(1, 3), c("batch", "temp_c")]` returns a smaller 2-by-2 data frame.
+
+Look closely at the fourth line, `kiln[, "temp_c"]`: even with the comma, selecting just one column quietly stripped away the table frame and returned a plain numeric vector.
+
+=== step === concept
+
+## Keeping a Table Shape with drop = FALSE
+
+That sudden switch from data frame to plain vector breaks downstream code that expects a table (for example, calling `ncol()` or passing it to a table function). Adding `drop = FALSE` tells base R not to drop the table wrapper when only one column remains.
+
+```r
+# Compare default drop behavior against drop = FALSE
+kiln <- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+kiln[, "temp_c", drop = FALSE]
+ncol(kiln[, "temp_c"])
+ncol(kiln[, "temp_c", drop = FALSE])
+#>   temp_c
+#> 1   1220
+#> 2   1185
+#> 3   1160
+#> 4   1225
+#> 5   1190
+#> NULL
+#> [1] 1
+```
+
+Without `drop = FALSE`, `ncol(kiln[, "temp_c"])` prints `NULL` (R's empty 'nothing here' value), because a plain vector has no columns. With `drop = FALSE`, R keeps a 1-column data frame and `ncol()` cleanly reports `1`.
+
+You now have two safe ways to keep a single-column table in base R: leave out the comma (`kiln["temp_c"]`) or add `drop = FALSE` (`kiln[, "temp_c", drop = FALSE]`).
+
+=== step === quiz
+
+## Check: Vector or Data Frame?
+
+Which of these expressions return a **data frame** (not a plain vector)?
+
+::multi-select {"correct":[1,4,5], "gate":true, "ok":"Exact. kiln[\"temp_c\"] keeps the list wrapper, drop = FALSE prevents simplification, and kiln[2, ] keeps all four columns for row 2.", "no":"Check the two ways a single column drops to a vector: $ always unwraps, and [row, col] with one column drops unless you pass drop = FALSE."}
+- `kiln["temp_c"]`
+- `kiln$temp_c`
+- `kiln[, "temp_c"]`
+- `kiln[, "temp_c", drop = FALSE]`
+- `kiln[2, ]`
+::hint Expressions that extract a column with `$` or with `[ , "col"]` and no `drop = FALSE` return a plain vector.
+::hint Leaving out the comma (`kiln["temp_c"]`), adding `drop = FALSE`, or slicing one row with all columns keeps the data frame.
 
 === step === tryit
-::eyebrow Your turn
-## Find the regulars
 
-`club` has a `visits` column counting hikes attended: Maya 12, Theo 5, Ada 9, Ben 20. Use a logical test in the **row** slot to return the names of everyone who came on more than 10 hikes (Maya and Ben). Fill in the blank.
+## Practice: Inspect and Slice the Kiln Log
+
+Complete the two blanks in the editor so that:
+1. `n_batches` stores the row count of `kiln` using `nrow()`.
+2. `temps_df` keeps `"temp_c"` as a 1-column data frame using `[row, col]` indexing with `drop = FALSE`.
 
 ```r
-club[____, "name"]   # names of members with more than 10 visits
+# Build the kiln firing log (5 batches, 4 columns)
+kiln <- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+
+# Store the row count and keep temp_c as a 1-column data frame
+n_batches <- ____
+temps_df <- ____
+
+n_batches
+temps_df
 ```
-::check {"regex":"club\\s*\\$\\s*visits\\s*>\\s*10","gate":true,"difficulty":"intermediate","ok":"Exactly. club$visits > 10 is a TRUE/FALSE vector; the row slot keeps the TRUE rows, and \"name\" picks the column. You get Maya and Ben.","no":"Put a logical test in the row slot: club[club$visits > 10, \"name\"]."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*n_batches[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*n_batches[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*temps_df[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*temps_df[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*n_batches[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?nrow[ \\t]*[(][ \\t]*kiln[ \\t]*[)]|[(][ \\t]*(?:(?:base::)?nrow[ \\t]*[(][ \\t]*kiln[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*temps_df[ \\t]*(?:<-|=)[ \\t]*(?:kiln[ \\t]*\\x5B[ \\t]*,[ \\t]*(?:(?:(?:\"temp_c\")|(?:'temp_c'))|3L?)[ \\t]*,[ \\t]*drop[ \\t]*=[ \\t]*(?:FALSE|F)[ \\t]*\\x5D|[(][ \\t]*(?:kiln[ \\t]*\\x5B[ \\t]*,[ \\t]*(?:(?:(?:\"temp_c\")|(?:'temp_c'))|3L?)[ \\t]*,[ \\t]*drop[ \\t]*=[ \\t]*(?:FALSE|F)[ \\t]*\\x5D)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. n_batches captures 5 rows dynamically with nrow(), and drop = FALSE keeps temp_c as a 1-column data frame.", "no":"Use nrow(kiln) for n_batches, and slice kiln[, \"temp_c\", drop = FALSE] (with the comma and drop = FALSE) for temps_df."}
+::hint Call `nrow(kiln)` instead of typing `5`, so the code updates if more batches are added later.
+::hint Inside `kiln[ , , ]`, leave the row slot blank, put `"temp_c"` (or `3`) in the column slot, and add `drop = FALSE` as the third argument.
 ::solution
 ```r
-club[club$visits > 10, "name"]
-#> [1] "Maya" "Ben"
+# Build the kiln firing log (5 batches, 4 columns)
+kiln <- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+
+# Store the row count and keep temp_c as a 1-column data frame
+n_batches <- nrow(kiln)
+temps_df <- kiln[, "temp_c", drop = FALSE]
+
+n_batches
+temps_df
 ```
 
 === step === concept
-::eyebrow The upgrade
-## What a tibble adds
 
-A `data.frame` works, but it carries a few rough edges from R's early days. The **tibble** is a modern data frame from the tidyverse: same rectangle of typed columns, with safer, friendlier defaults. You make one with `tibble()` directly, or convert an existing data frame with `as_tibble()`:
+## Adding a Computed Column
 
-```r
-library(tibble)
-club_tbl <- as_tibble(club)
-club_tbl
-#> # A tibble: 4 x 4
-#>   name    age visits member
-#>   <chr> <int>  <int> <lgl>
-#> 1 Maya     31     12 TRUE
-#> 2 Theo     27      5 FALSE
-#> 3 Ada      35      9 TRUE
-#> 4 Ben      42     20 TRUE
-```
+Once you can read values out of `kiln`, you can add new columns right onto it. Adding a column works just like adding a new named slot to a list: assign a vector of the same length to a new name with `$`. A single length-1 value also works, because R intentionally repeats it for every row.
 
-Look at what the printout tells you for free: the dimensions (`4 x 4`) up top, and each column's type right under its name (`<chr>`, `<int>`, `<lgl>`). A plain data frame prints none of that, and a big one floods your screen with every row. A tibble shows only what fits and reports the rest.
-
-The second difference bites people in real code. Ask a base data frame for a single column with single brackets and it quietly drops the table, handing back a bare vector. A tibble keeps the table:
+Suppose the studio charges 3 dollars per piece fired and wants a `fee_usd` column right inside `kiln`.
 
 ```r
-class(club[ , "name"])        # base data.frame: dropped to a vector
-#> [1] "character"
-class(club_tbl[ , "name"])    # tibble: still a table
-#> [1] "tbl_df"     "tbl"        "data.frame"
+# Add a computed firing fee column (3 dollars per piece)
+kiln <- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+kiln$fee_usd <- kiln$pieces * 3
+kiln
+ncol(kiln)
+sum(kiln$fee_usd)
+#>   batch pieces temp_c cooled fee_usd
+#> 1   B01     14   1220   TRUE      42
+#> 2   B02     18   1185   TRUE      54
+#> 3   B03     12   1160  FALSE      36
+#> 4   B04     16   1225   TRUE      48
+#> 5   B05     15   1190  FALSE      45
+#> [1] 5
+#> [1] 225
 ```
 
-That "helpful" drop in base R is a classic source of bugs, code that expected a one-column table and got a vector instead. A tibble never surprises you that way, and it never silently turns your text columns into factors either.
+R multiplies each of the 5 piece counts by `3`, appends `fee_usd` as the 5th column (`ncol(kiln)` climbs from `4` to `5`), and leaves all earlier columns intact. Summing `kiln$fee_usd` gives `225` dollars across the 75 total pieces (14 + 18 + 12 + 16 + 15 = 75).
+
+=== step === tryit
+
+## Practice: Add a Capacity Column
+
+Each kiln shelf holds `20` pieces maximum. Fill in the two blanks so that:
+1. A new column `open_spots` stores `20` minus the batch's piece count.
+2. The last line prints all column names of `kiln` with `names()`.
+
+```r
+# Build the kiln firing log (5 batches, 4 columns)
+kiln <- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+
+# Add open_spots (20 minus pieces) and print column names
+kiln$open_spots <- ____
+____(kiln)
+```
+
+::check {"regex":"^(?=[\\s\\S]*?open_spots)(?=[\\s\\S]*?names)(?![\\s\\S]*?#>)(?![\\s\\S]*?(?:^|\\n)[ \\t]*> )(?![\\s\\S]*?(?:^|\\n)[^#\\n]*____)(?![\\s\\S]*?(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:kiln[ \\t]*\\$[ \\t]*open_spots|kiln[ \\t]*\\x5B[ \\t]*\\x5B[ \\t]*(?:(?:\"open_spots\")|(?:'open_spots'))[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:kiln[ \\t]*\\$[ \\t]*open_spots|kiln[ \\t]*\\x5B[ \\t]*\\x5B[ \\t]*(?:(?:\"open_spots\")|(?:'open_spots'))[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*?(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:kiln[ \\t]*\\$[ \\t]*open_spots|kiln[ \\t]*\\x5B[ \\t]*\\x5B[ \\t]*(?:(?:\"open_spots\")|(?:'open_spots'))[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*(?:<-|=)[ \\t]*(?:20(?:\\.0+|L)?[ \\t]*-[ \\t]*(?:(?:kiln[ \\t]*\\$[ \\t]*pieces|kiln[ \\t]*\\x5B[ \\t]*\\x5B[ \\t]*(?:(?:(?:\"pieces\")|(?:'pieces'))|2L?)[ \\t]*\\x5D[ \\t]*\\x5D|kiln[ \\t]*\\x5B[ \\t]*,[ \\t]*(?:(?:(?:\"pieces\")|(?:'pieces'))|2L?)[ \\t]*\\x5D)|[(][ \\t]*(?:kiln[ \\t]*\\$[ \\t]*pieces|kiln[ \\t]*\\x5B[ \\t]*\\x5B[ \\t]*(?:(?:(?:\"pieces\")|(?:'pieces'))|2L?)[ \\t]*\\x5D[ \\t]*\\x5D|kiln[ \\t]*\\x5B[ \\t]*,[ \\t]*(?:(?:(?:\"pieces\")|(?:'pieces'))|2L?)[ \\t]*\\x5D)[ \\t]*[)])|[(][ \\t]*20(?:\\.0+|L)?[ \\t]*-[ \\t]*(?:(?:kiln[ \\t]*\\$[ \\t]*pieces|kiln[ \\t]*\\x5B[ \\t]*\\x5B[ \\t]*(?:(?:(?:\"pieces\")|(?:'pieces'))|2L?)[ \\t]*\\x5D[ \\t]*\\x5D|kiln[ \\t]*\\x5B[ \\t]*,[ \\t]*(?:(?:(?:\"pieces\")|(?:'pieces'))|2L?)[ \\t]*\\x5D)|[(][ \\t]*(?:kiln[ \\t]*\\$[ \\t]*pieces|kiln[ \\t]*\\x5B[ \\t]*\\x5B[ \\t]*(?:(?:(?:\"pieces\")|(?:'pieces'))|2L?)[ \\t]*\\x5D[ \\t]*\\x5D|kiln[ \\t]*\\x5B[ \\t]*,[ \\t]*(?:(?:(?:\"pieces\")|(?:'pieces'))|2L?)[ \\t]*\\x5D)[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;(?:(?:[^#\\n]*;)?[ \\t]*|[^#\\n]*(?:#[^\\n]*)?\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?[ \\t]*)|(?:#[^\\n]*)?\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?[ \\t]*)(?:(?:base::)?print[ \\t]*[(][ \\t]*(?:base::)?names[ \\t]*[(][ \\t]*kiln[ \\t]*[)][ \\t]*[)]|(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:base::)?names[ \\t]*[(][ \\t]*kiln[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Great job. kiln$open_spots computes 6, 2, 8, 4, and 5 from kiln$pieces, and names(kiln) confirms the new 5th column.", "no":"Compute the column from the data with 20 - kiln$pieces (do not hardcode the numbers), then call names(kiln)."}
+::hint Subtract the `pieces` column (`kiln$pieces`) from `20` on the right side of `<-`.
+::hint Use `names(kiln)` on the last line to print the vector of column names.
+::solution
+```r
+# Build the kiln firing log (5 batches, 4 columns)
+kiln <- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+
+# Add open_spots (20 minus pieces) and print column names
+kiln$open_spots <- 20 - kiln$pieces
+names(kiln)
+```
+
+=== step === concept
+
+## Three Quirks of Base Data Frames
+
+Base `data.frame` works reliably in every R session, yet three defaults catch beginners off guard as tables grow. You already met one of them (`kiln[, "temp_c"]` silently dropping to a plain vector), and printing a 500-row base data frame dumps hundreds of rows across your console without showing column types.
+
+Watch the third quirk happen live when someone forgets `_c` and writes `kiln$temp`:
+
+```r
+# Partial $ matching silently finds temp_c with no warning
+kiln <- data.frame(
+  batch = c("B01", "B02", "B03", "B04", "B05"),
+  pieces = c(14, 18, 12, 16, 15),
+  temp_c = c(1220, 1185, 1160, 1225, 1190),
+  cooled = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+kiln$temp
+kiln$missing
+#> [1] 1220 1185 1160 1225 1190
+#> NULL
+```
+
+Because `temp_c` is the only column starting with `"temp"`, base R guesses you meant `temp_c` and prints `1220 1185 1160 1225 1190` with zero warning. If you later add a second column starting with `"temp"` (such as `temp_f`), `kiln$temp` becomes ambiguous: base R stops guessing which column you meant and suddenly switches to `NULL` (just like `kiln$missing` above).
+
+=== step === concept
+
+## How Tibbles Fix Those Three Quirks
+
+A **tibble** (from the `tibble` package) keeps the exact same structure underneath: a list of equal-length typed columns. It adds three stricter safeguards on top so printing, partial `$` names, and single-column slices behave predictably.
+
+Wrap an existing base data frame with `tibble::as_tibble()` to turn on all three safeguards. The read-only example below shows what changes in an R session that has the `tibble` package installed:
+
+```r-static
+# Compare tibble::as_tibble(), printing, $temp, and [, "temp_c"]
+kiln_tbl <- tibble::as_tibble(kiln)
+kiln_tbl
+#> # A tibble: 5 x 4
+#>   batch pieces temp_c cooled
+#>   <chr>  <dbl>  <dbl> <lgl>
+#> 1 B01       14   1220 TRUE
+#> 2 B02       18   1185 TRUE
+#> 3 B03       12   1160 FALSE
+#> 4 B04       16   1225 TRUE
+#> 5 B05       15   1190 FALSE
+
+kiln_tbl$temp
+#> NULL
+#> Warning message:
+#> Unknown or uninitialised column: `temp`.
+
+kiln_tbl[, "temp_c"]
+#> # A tibble: 5 x 1
+#>   temp_c
+#>    <dbl>
+#> 1   1220
+#> 2   1185
+#> 3   1160
+#> 4   1225
+#> 5   1190
+```
+
+Under each column header, tibble prints its short type label: `<chr>` for character text, `<dbl>` for double (decimal/numeric) values, and `<lgl>` for logical `TRUE`/`FALSE`.
+
+On tables over 20 rows, tibble prints only the first 10 rows and only as many columns as fit on screen.
+
+It also warns immediately on partial `$` names like `kiln_tbl$temp` (returning `NULL` instead of guessing), and keeps `kiln_tbl[, "temp_c"]` as a 1-column tibble automatically.
+
+=== step === concept
+
+## Data Frame vs. Tibble at a Glance
+
+Compare the same three everyday operations side by side: printing large tables, partial `$` matching, and single-column `[` slicing.
+
+<img src="www/lesson-diagrams/Data-Frames-and-Tibbles/dataframe-vs-tibble.svg" alt="Side-by-side comparison of base data.frame and tibble across printing, partial dollar-sign matching, and single-column bracket subsetting" class="lesson-diagram">
+
+To build a brand-new tibble directly instead of converting `kiln`, pass named column vectors to `tibble::tibble(batch = ..., pieces = ..., temp_c = ..., cooled = ...)` just like `data.frame()`.
 
 === step === quiz
-::eyebrow Check yourself
-## Is a tibble a different kind of thing?
 
-A colleague says: "I cannot pass a tibble to base functions like `nrow()` or `lm()`, a tibble is a separate object." Are they right?
+## Fill In: Three Tibble Safeguards
 
-::quiz {"correct":2,"gate":true,"difficulty":"intermediate"}
-- Yes, a tibble is its own object type, so base functions reject it until you convert it back ::no They do not reject it. A tibble inherits from `data.frame`, so anything that accepts a data frame accepts a tibble unchanged.
-- No, a tibble IS a data frame (it inherits from one); it only changes the printing and a few subsetting defaults ::ok Exactly. `is.data.frame(club_tbl)` is `TRUE`. A tibble is a data frame with safer defaults, so `nrow()`, `lm()` and the rest work on it directly.
-- Only the tidyverse functions like `filter()` accept tibbles; base R cannot read them at all ::no Base R reads tibbles fine, because a tibble still is a data frame. The tidyverse verbs simply prefer to return tibbles.
+Complete the sentence comparing a tibble to a base R data frame.
+
+::fill-blank {"gate":true, "prompt":"Unlike a base data frame, a large tibble (over 20 rows) prints the first ___ rows with column type labels, rejects partial ___ matching with a warning, and keeps single-column ___ selection as a tibble.", "blanks":["10","$","["], "bank":["10","$","[","50","names","drop"], "ok":"All three right. On tables over 20 rows, tibble prints only the first 10; strict $ names and consistent [ subsetting prevent the other two base data frame surprises.", "no":"Check the three tibble fixes from the previous slides: row count shown for tables over 20 rows, the unquoted column operator that allows partial names, and the bracket operator that takes [row, col]."}
+::hint Large tibbles show only the first ten rows by default, not fifty.
+::hint The second blank is the operator used in `kiln_tbl$temp`, and the third is the bracket used in `kiln_tbl[, "temp_c"]`.
+
+=== step === quiz
+
+## Reorder: Build, Check, and Slice Safely
+
+Put these four workflow steps in the right order when creating and inspecting a new kiln firing table from raw vectors.
+
+::reorder {"gate":true, "prompt":"Arrange these steps from first to last:", "ok":"Solid workflow: align the vectors, build the data frame, verify its shape and names, then slice safely or wrap it as a tibble.", "no":"Start with raw vectors before constructing the table, inspect its shape before pulling columns, and end with safe single-column slicing."}
+- Prepare equal-length typed vectors for batch, pieces, temp_c, and cooled
+- Combine the vectors into a table with `data.frame()`
+- Verify the shape and headers using `nrow()`, `ncol()`, and `names()`
+- Slice one column with `drop = FALSE` or convert with `tibble::as_tibble()`
+::hint You need the column vectors in hand before calling `data.frame()`.
+::hint Check `nrow()`, `ncol()`, and `names()` right after building the table, before slicing columns.
 
 === step === concept
-::eyebrow Which to use
-## Both are data frames, so which?
 
-Because a tibble *is* a data frame, you rarely have to choose carefully, and you can move between them at will.
-
-- **Base `data.frame()`** ships with R, needs no packages, and is everywhere in older code and base examples.
-- **`tibble()`** comes with the tidyverse and adds the guardrails you just saw: typed compact printing, no surprise coercion, and single-bracket subsetting that keeps the table.
-- You will meet both constantly. Reading a CSV with the tidyverse hands you a tibble; many built-in datasets and base functions hand you a plain data frame. `as_tibble()` and `as.data.frame()` convert either way in one step.
-
-[KEY INSIGHT]
-The one real gotcha is the single-bracket drop: old code that relies on `df[ , 1]` returning a vector behaves differently on a tibble, which returns a one-column tibble. When you want one column as a vector and want to be sure, ask for it explicitly with `df[["col"]]` or `df$col`, which behave the same on both.
-
-=== step === concept
-::eyebrow Go deeper
 ## References
 
-A few trustworthy places to take this further, all free:
+::prose-only the sources are text, not a visual
 
-- [tibble: the tibble vignette](https://tibble.tidyverse.org/articles/tibble.html) - what a tibble changes versus `data.frame`, straight from the package authors.
-- [Advanced R (2e): Data frames and tibbles](https://adv-r.hadley.nz/vectors-chap.html) - the precise structure (a named list of equal-length vectors) and the differences a tibble introduces.
-- [An Introduction to R: Data frames](https://cran.r-project.org/doc/manuals/r-release/R-intro.html#Data-frames) - the canonical base-R treatment from the R project itself.
-- [R for Data Science (2e): Data transformation](https://r4ds.hadley.nz/data-transform) - working with data frames and tibbles in everyday analysis.
+- [R Base Manual: data.frame](https://stat.ethz.ch/R-manual/R-devel/library/base/html/data.frame.html) - official documentation for constructing data frames, row checks, and defaults.
+- [R Base Manual: Extract.data.frame](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Extract.data.frame.html) - full rules for `$`, `[[`, `[`, `drop = FALSE`, and partial name matching.
+- [tibble Reference: tibble()](https://tibble.tidyverse.org/reference/tibble.html) - creating tibbles from column vectors with strict types and names.
+- [tibble Reference: as_tibble()](https://tibble.tidyverse.org/reference/as_tibble.html) - converting existing base data frames and lists into tibbles.
+- [Advanced R, Chapter 3: Vectors](https://adv-r.hadley.nz/vectors-chap.html) - how data frames and tibbles are built on top of lists of equal-length vectors.
 
 === step === complete
-## Lesson 2 complete
 
-You met R's workhorse object, the data frame: a list of equal-length, typed columns that line up into rows. You built the club roster with `data.frame()`, read its shape with `str()`, and indexed it on two axes with `$`, `[[ ]]` and `df[rows, columns]`, including a logical row filter. Then you upgraded it to a **tibble** and named what it adds: typed compact printing, single-bracket subsetting that keeps the table, and no silent coercion, all while still being a data frame.
+## Firing Log Locked In
 
-Next, Lesson 3: Inspecting Data Structure. Now that you can build these objects, you will learn to walk up to *any* object R hands you, a vector, a list, a data frame, a model result, and read its shape at a glance with `str()`, `class()`, `length()`, `dim()`, `names()` and `attributes()`.
+You built a rectangular firing log with `data.frame()`, confirmed its shape with `nrow()`, `ncol()`, and `names()`, pulled vectors and tables with `$`, `[[...]]`, and `[row, col]`, preserved single-column tables with `drop = FALSE`, and added computed columns right onto the table.
+
+You also saw why a data frame is a list of equal-length typed vectors underneath, and how `tibble::tibble()` and `tibble::as_tibble()` fix three everyday base R quirks: compact type-labeled printing, no silent partial `$` matching, and consistent `[` slicing that stays a tibble.
+
+Next up, you will inspect the types, classes, and hidden labels inside any R object using R's full structure-inspection toolkit.
