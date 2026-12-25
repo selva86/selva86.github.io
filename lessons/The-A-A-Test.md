@@ -1,8 +1,7 @@
 ---
 title: "Experiment Trustworthiness Lesson 1: The A/A Test"
-catalog_blurb: "Why a test with no real difference can still come back significant sometimes."
-description: "Portside runs an A/A test on its own experimentation platform and learns why a significant result there is always a false positive, never a real effect."
-keywords: "A/A test, false positive, Type I error, p-value, two-proportion test, prop.test, multiple comparisons, pre-launch check, significance threshold, experimentation platform"
+description: "Learn why teams run A/A tests before trusting an experiment tool, why a single p < 0.05 result is an expected 5% false positive, and how to simulate repeated A/A runs in R."
+catalog_blurb: "Spot platform bugs by checking whether false positives stay near 5%."
 post_type: "LESSON"
 curriculum_id: "3.40.1"
 webr: true
@@ -13,316 +12,322 @@ course_title: "Experiment Trustworthiness"
 course_lesson: "1"
 course_total: "7"
 course_landing: "Experiment-Trustworthiness-Course.html"
-course_next: "Sample-Ratio-Mismatch.html"
 course_prev: ""
+course_next: "Sample-Ratio-Mismatch.html"
+target_minutes: "12"
+difficulty: "beginner"
 ---
 
 === step === cover
 ## The A/A Test
 
-Today let's understand the A/A test, the check an experimentation team runs before it trusts a new platform with anything real.
+<img src="www/lesson-scenes/The-A-A-Test.webp" alt="A minimalist balance scale holding two identical train-ticket cards, tilted slightly downward on the right with a small amber spark above the right card." class="lesson-scene-img">
 
-Portside is an online marketplace, and it has just finished setting up a new experimentation platform, the system that will split visitors into groups to test future changes to the site. Before Portside trusts that system with anything real, it runs one test where both groups see the exact same checkout page. Nothing is different between them, on purpose.
+RailHop, a regional train-ticket app, just rebuilt the tool that splits commuters into test groups. Before running real feature tests, the team runs a dry run: 2,000 commuters go to Group A, 2,000 go to Group B, and both groups see the exact same ticket-booking page.
 
-So that test has nothing real to find, and it should almost always come back not significant.
+A week later, the dashboard flashes green: **192 bookings in Group A (9.6%)** versus **235 bookings in Group B (11.75%)**, with `p = 0.032`.
 
-A significant result with nothing real behind it is not as rare as it sounds, because pure luck can look like a real finding more often than you would guess. Watch the guessing game below: ten purely random guesses with no skill involved, and see how often luck alone lands nine or more of them right.
-
-::widget luck-simulator {"trials": 10, "p": 0.5, "observed": 9, "unit": "correct guesses"}
-
-An A/A test can fall into the same trap. Run the game a few times and watch how often a lucky streak turns up even though nothing about the guesser ever changed.
+How can two identical pages produce a statistically significant winner, and how do you tell normal luck from a broken test tool?
 
 === step === concept
-## What an A/A test is, and why any significant result is a false positive
+## Identical Pages, Zero Real Lift
 
-An **A/A test** is an experiment where both groups see the identical experience: not a new checkout page against an old one, not an orange button against a blue one, but the exact same page shown to both groups.
+<img src="www/lesson-diagrams/The-A-A-Test/aa-vs-ab-setup.svg" alt="Comparison diagram showing a regular A/B test serving two different pages versus an A/A test serving the exact same page to both groups, where the true difference is zero." class="lesson-diagram">
 
-So by design, the two groups in an A/A test have no real difference. Any gap you measure between them, however large, comes only from which visitors happened to land in which group.
+In a regular A/B test, Group A sees the old page and Group B sees a new page. A winning number there could be a real improvement, random noise, or a bug in the tool.
 
-Now, how do you decide whether a gap like that is worth paying attention to? You run a statistical test, and it returns a **p-value**: the chance of seeing a gap at least this large if there is no difference between the groups. If that p-value falls below an agreed line, usually 0.05 and called **alpha**, you call the result significant.
-
-An A/A test has no real difference by construction, so any result that clears that 0.05 line cannot be a real finding. That result has to be a **false positive**, also called a **Type I error**: the test flagging a difference that was never there.
-
-[KEY INSIGHT]
-In an A/A test, significant can never mean real. Both groups saw the same page, so a significant result only ever means the test's false-alarm rate caught up with you this time.
-
-=== step === concept
-## Running Portside's A/A test and reading the counts
-
-Portside splits 20,000 visitors at random into two groups. Both groups see the identical checkout page, so nothing differs between them except which visitors happened to land where.
-
-Build the two groups' counts and look at their conversion rates.
-
-```r
-# Build Portside's A/A test counts: two groups, same checkout page
-aa_test <- data.frame(
-  group = c(1, 2),
-  n = c(20000, 20000),
-  conversions = c(2444, 2304)
-)
-aa_test$rate <- aa_test$conversions / aa_test$n
-aa_test
-#>   group     n conversions   rate
-#> 1     1 20000        2444 0.1222
-#> 2     2 20000        2304 0.1152
-```
-
-Group 1 converts at 12.22%, group 2 at 11.52%. That is a 0.70 percentage point gap between two groups that, by Portside's design, should behave identically.
-
-So which is it: did group 1 genuinely convert better, or is 0.70 points just the kind of wobble you get whenever you split 40,000 visitors into two piles at random?
-
-=== step === widget
-## Is a 0.70-point gap more than noise?
-
-To judge whether 0.70 points is unusual, put it on a common scale: standard errors instead of percentage points. A **standard error** here is the typical size of the wobble you would expect from splitting visitors into two groups purely at random. Measuring a gap in standard errors tells you how many of those typical wobbles the gap sits away from zero.
-
-If Portside's platform works the way it should, the gap between two identical groups clusters around zero most of the time. Larger gaps are occasional and thin out the further you move from zero. Portside's 0.70 point gap lands 2.164 standard errors out from that centre.
-
-::widget null-distribution {"tails": 2, "max": 4, "start": 2.164, "label": "the A/A test gap, in standard errors"}
-
-Drag the slider and watch the shaded area, the p-value, shrink as the gap moves further from zero, and grow as it moves back toward it. At 2.164 standard errors, the shaded area is already fairly thin on both sides, because the curve is tallest at zero and this gap sits well out in one of its tails.
-
-That number, 2.164, is called a **z-statistic**: how many standard errors the real gap sits from zero.
-
-=== step === concept
-## Confirming it by hand: the z-test and prop.test()
-
-You already know the gap sits 2.164 standard errors from zero. Now see where that 2.164 comes from, and turn it into an exact p-value.
-
-First, pool both groups together to find the rate you would expect if there were one shared conversion rate behind both of them.
-
-\[ \hat p = \frac{2444 + 2304}{20000 + 20000} = \frac{4748}{40000} = 0.1187 \]
-
-Second, use that pooled rate to compute the standard error: the size of a typical gap you would expect from two random groups of this size, if nothing differed between them.
-
-\[ SE = \sqrt{0.1187 \times (1 - 0.1187) \times \left(\frac{1}{20000} + \frac{1}{20000}\right)} \]
-
-Third, divide the observed gap by that standard error. That ratio is the z-statistic: how many standard errors the real gap sits from zero.
-
-\[ z = \frac{0.1222 - 0.1152}{SE} \]
-
-Press Run to carry out all three steps, then check the result against R's `prop.test()`.
-
-```r
-# Compute the pooled proportion, standard error, and z-statistic by hand
-pooled <- sum(aa_test$conversions) / sum(aa_test$n)
-se <- sqrt(pooled * (1 - pooled) * (1 / aa_test$n[1] + 1 / aa_test$n[2]))
-z <- (aa_test$rate[1] - aa_test$rate[2]) / se
-p_hand <- 2 * (1 - pnorm(z))
-c(pooled = pooled, se = se, z = z, p_hand = p_hand)
-#>      pooled          se           z      p_hand 
-#> 0.118700000 0.003234352 2.164266790 0.030443880 
-
-# Confirm the same test with R's own two-proportion test
-prop.test(aa_test$conversions, aa_test$n)
-#> 
-#> 	2-sample test for equality of proportions with continuity correction
-#> 
-#> data:  aa_test$conversions out of aa_test$n
-#> X-squared = 4.6174, df = 1, p-value = 0.03165
-#> alternative hypothesis: two.sided
-#> 95 percent confidence interval:
-#>  0.0006111583 0.0133888417
-#> sample estimates:
-#> prop 1 prop 2 
-#> 0.1222 0.1152 
-```
-
-The hand calculation gives z = 2.164 and a p-value of 0.030. `prop.test()` agrees closely, at p = 0.03165. The small difference comes from a continuity correction that `prop.test()` applies by default. Both p-values sit comfortably under the usual 0.05 threshold.
-
-So by the usual rule, Portside's A/A test is significant. You already know what that has to mean here: a false positive, because nothing about the two groups differed.
+Here, RailHop showed both groups the exact same page, so the true difference in booking rate is exactly `0`. Running an experiment where both groups receive identical experiences is called an **A/A test**. Teams run it before launching real experiments to check that their splitter, booking tracker, and analysis code behave honestly.
 
 === step === quiz
-## Quick check: reading a significant A/A test correctly
+## What a Flagged Gap Means
 
-Portside's A/A test came back significant: p = 0.03165, under the usual 0.05 threshold. What does this result tell you?
+RailHop showed the exact same booking page to both groups, and Group B logged `235` bookings versus `192` in Group A (`p = 0.032`). What do you know for sure?
 
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- Portside's experimentation platform has a bug that needs fixing before it can be trusted. ::no
-- Nothing real differs between the two groups, since both saw the identical checkout page, so this significant result is a false positive. ::ok Right. Both groups saw the identical page, so there was nothing real for the platform to find. p = 0.03165 under 0.05 just means this particular A/A test landed in the slice of cases where pure chance alone clears the bar.
-- Group 1 really does convert better than group 2, just by a small 0.70 point margin. ::no
-- The result would stop being a false positive if Portside tested on more than 20,000 visitors a group. ::no A false positive here has nothing to do with sample size. Both groups saw the exact same checkout page, so there is no real difference of any size for a bigger sample to confirm. A significant result only ever means this test's false-alarm rate caught up with it.
-
-=== step === widget
-## What a calibrated false-positive rate looks like, run twenty times
-
-Portside's single A/A test came back significant. But before reading too much into one result, see what a correctly working 5% false-alarm rate looks like over many repeated tests.
-
-The game below runs 20 single-metric A/A tests at a time, each carrying exactly a 5% chance of a false alarm, the same threshold you just saw at work. A marker sits at 1, the number of false alarms you would expect on average across 20 such tests.
-
-::widget luck-simulator {"trials": 20, "p": 0.05, "observed": 1, "unit": "false alarms"}
-
-Run it a few times, in batches of 20. Some batches land on 0 false alarms, some land on 1, and sometimes a batch lands on 2, 3, or more, purely from the spread luck produces around that expected 1.
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Right. Because both pages are identical, there is no real page effect. That leaves two possibilities: pure chance or a bug in tracking or assignment.", "no":"Look at what both groups actually saw. Identical pages cannot create a real layout lift, and one significant result on its own does not yet prove the tool is broken."}
+- Group B has a better page design that lifted bookings.
+- The traffic splitter is definitely broken and must be scrapped today.
+- There is no true page effect, so the gap is either pure luck or a platform bug.
+::hint Ask yourself: could a page difference cause a gap when both groups saw the exact same page?
+::hint Think about whether a single `p = 0.032` result can happen even when a test tool works properly.
 
 === step === concept
-## Checking the real rate: 2,000 repeats of Portside's own test
+## Testing One A/A Result in R
 
-The game above showed what a calibrated 5% false-alarm rate looks like in small batches of 20. Now check whether Portside's single-metric A/A test runs at that rate, using far more repeats than any one batch of 20 could show.
-
-Simulate Portside's exact test 2,000 times. Each time, draw a fresh conversion count for both groups from Portside's pooled conversion rate, 0.12, then run `prop.test()` exactly as before and record the p-value.
+Let us reproduce the exact check RailHop's dashboard ran. In R, `prop.test()` compares two booking counts (`192` and `235`) out of two group sizes (`2000` and `2000`), and adding `$p.value` pulls out just the p-value from the test result.
 
 ```r
-# Repeat Portside's own single-metric A/A test 2,000 times in simulation
-set.seed(1)
-n_reps <- 2000
-sim_single <- numeric(n_reps)
-for (i in 1:n_reps) {
-  arm1 <- rbinom(1, 20000, 0.12)
-  arm2 <- rbinom(1, 20000, 0.12)
-  sim_single[i] <- prop.test(c(arm1, arm2), c(20000, 20000))$p.value
-}
-mean(sim_single < 0.05)
-#> [1] 0.054
+# Test RailHop's single A/A result (192 vs 235 bookings out of 2,000 each)
+res <- prop.test(c(192, 235), c(2000, 2000))
+res$p.value
+#> [1] 0.03151201
 ```
 
-`rbinom(1, 20000, 0.12)` draws one simulated conversion count out of 20,000 visitors, each converting with probability 0.12, Portside's pooled rate. The code draws both arms the same way, so by construction neither arm has a real advantage: that gives you 2,000 fresh A/A tests, all of them truly null.
-
-Out of those 2,000 replicate tests, 5.4% came back significant. That is close to the nominal 5% a single-metric test promises: Portside's pipeline, at least when checking one metric at a time, behaves as a correctly calibrated test should.
-
-[NOTE]
-Nominal here means the rate the 0.05 threshold is supposed to produce by design. Empirical means the rate measured by running the test over and over. A healthy pipeline makes the two match.
-
-=== step === concept
-## Four flags out of twenty: broken pipeline, or something else?
-::prose-only the count is stated in words here, and the explanation follows afterward
-
-Portside has run 20 of these pre-launch A/A tests on its platform over time, checking real metrics each time, not simulated ones. Out of those 20 real tests, 4 came back significant on at least one metric.
-
-You just confirmed that a single-metric A/A test's false-positive rate matches its nominal 5%. At that rate, 20 tests should produce around 1 false alarm, not 4.
-
-So why did Portside see 4, four times what a correctly calibrated 5% rate predicts?
-
-=== step === concept
-## Checking several metrics raises the real false-positive rate
-
-The single-metric simulation left something out: it checked exactly one metric, checkout conversion rate. Portside's real dashboard checks five metrics on every A/A test it runs: checkout conversion rate, average order value, items per order, time on page, and bounce rate.
-
-Each of those five metrics gets a two-proportion test, and each test by itself has a 5% chance of a false alarm. Portside calls the whole A/A test a false alarm if even one of the five flags.
-
-So what is the chance that at least one of five independently tested metrics flags, purely by chance? Work it out from the other direction: first find the chance that all five correctly show no effect, then subtract that from 1.
-
-\[ P(\text{no metric flags}) = 0.95^5 = 0.774 \]
-
-\[ P(\text{at least one flags}) = 1 - 0.774 = 0.226 \]
-
-So checking five metrics instead of one raises the false-alarm rate from 5% to about 22.6%, as long as the five metrics behave independently of each other.
-
-```r
-# The chance all five metrics correctly show no effect, and its complement
-analytic_rate <- 1 - 0.95^5
-analytic_rate
-#> [1] 0.2262191
-```
-
-Confirm that rate by simulation, the same way as before, except that each replicate now runs five independent metric checks instead of one. A replicate counts as a false alarm if any of the five comes back significant.
-
-```r
-# Simulate 5,000 replicate A/A tests, each checking five metrics
-set.seed(2)
-n_reps <- 5000
-n_metrics <- 5
-sim_multi <- logical(n_reps)
-for (i in 1:n_reps) {
-  flags <- logical(n_metrics)
-  for (m in 1:n_metrics) {
-    arm1 <- rbinom(1, 20000, 0.12)
-    arm2 <- rbinom(1, 20000, 0.12)
-    flags[m] <- prop.test(c(arm1, arm2), c(20000, 20000))$p.value < 0.05
-  }
-  sim_multi[i] <- any(flags)
-}
-mean(sim_multi)
-#> [1] 0.2264
-```
-
-5,000 replicate five-metric A/A tests flagged 22.64% of the time, matching the 22.6% the arithmetic predicted.
-
-Now go back to Portside's real 20 tests. At a 22.64% false-alarm rate, 20 tests predict about 20 x 0.2264 = 4.5 tests with at least one flag. Portside saw 4. The pipeline was never broken: checking five metrics instead of one almost explains the whole gap by itself.
+Rounded to three decimals, that is `p = 0.032`, right below the standard `0.05` cutoff. Because the true difference is `0`, calling this result significant is a **false positive** (also called a **Type I error**): claiming a real difference exists when none does.
 
 === step === quiz
-## Quick check: the cost of checking many metrics
+## Name the Error
 
-Suppose a different experimentation dashboard checks three metrics on every A/A test instead of five, each one independently carrying the usual 5% chance of a false alarm. What is the chance that at least one of the three flags, purely by chance?
+Complete this sentence about RailHop's result.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- About 5%, the same as a single metric, since each metric still carries its own 5% threshold on its own. ::no
-- About 15%, since three metrics at 5% each simply add up to 3 times 5%. ::no
-- About 14.3%, since the chance all three correctly show no effect is 0.95 cubed, 0.857, and the chance at least one flags is 1 minus that. ::ok Right. The chance none of the three flags is 0.95^3, about 0.857, so the chance at least one flags is 1 - 0.857 = 0.143. Adding the three 5% rates together looks close but is not correct, because it double-counts the rarer cases where more than one metric flags at once.
-- About 0.0125%, since the chance all three flag together is 0.05 cubed. ::no That multiplies the three 5% rates together, which is the chance all three flag at once, an extremely rare event. The question asks for at least one flagging, the far more common case: 1 minus the chance that none of them flags, 1 - 0.95^3 = 0.143.
+::fill-blank {"gate":true, "prompt":"In an A/A test, the true difference between groups is ___. When prop.test() returns a p-value below ___, it triggers a ___ (also called a Type I error).", "blanks":["zero","0.05","false positive"], "bank":["zero","0.05","false positive","0.50","real lift","missing value"], "ok":"Exactly. With a true difference of zero, any result below the 0.05 cutoff is a false positive.", "no":"Match each slot to its role: what is the true gap between identical pages, what is the standard p-value cutoff, and what do we call a fake winner?"}
+::hint Both groups saw the same booking page, so the true effect cannot be positive or negative.
+::hint The standard significance threshold compares the p-value against 0.05.
+
+=== step === concept
+## Why 5% Still Happens by Chance
+
+So RailHop hit a false positive. How often does that happen on a tool that actually works?
+
+Setting a significance cutoff of \(\alpha = 0.05\) accepts a small false-alarm rate so you can still spot real changes later. Even on a completely healthy platform where nothing differs between groups, random luck leaving a few dozen more commuters booking in one group than the other will push `p` below `0.05` about **1 time in every 20 tests** (5%).
+
+| Number of healthy A/A tests | Expected false positives at \(\alpha = 0.05\) |
+|---|---|
+| 20 tests | about 1 |
+| 100 tests | about 5 |
+| 500 tests | about 25 |
+
+That is why a single `p = 0.032` result does **not** prove RailHop's new splitter is broken. One unlucky draw can happen on any working tool. To check whether the tool itself is faulty, you have to watch the **rate** of false positives across many A/A tests.
+
+=== step === widget
+## Feel What 5% Looks Like
+
+One A/A test gives you only one outcome, so it hides the long-run rate. In the simulator below, each "game" stands for **10 independent A/A tests** on a healthy platform, where every test has a 5% chance of crossing `p < 0.05` by luck alone.
+
+Click **Run 100** and then **Run 1,000**. Watch how often pure chance produces **3 or more false positives** (a 30%+ rate) out of 10 tests:
+
+::widget luck-simulator {"trials": 10, "p": 0.05, "observed": 3, "unit": "false positives", "seed": 42}
+
+Most batches of 10 land on `0` or `1` false positive. Reaching `3` or more by luck alone is rare: roughly 1% of the time in the simulation (and about 1.2% in exact math).
+
+=== step === quiz
+## Estimate the Healthy Rate
+
+Combining the 0.05 cutoff with what you just saw, predict a healthy platform's long-run result.
+
+::slider-guess {"gate":true, "min":0, "max":50, "step":1, "start":25, "answer":5, "tol":2, "label":"On a healthy platform, what percentage of 500 A/A tests should return p below 0.05?", "unit":" percent", "ok":"Spot on. With an alpha cutoff of 0.05, a healthy platform triggers false positives roughly 5% of the time (around 25 out of 500 tests).", "no":"Remember the cutoff: when both groups are truly identical, how often does pure luck slip below alpha = 0.05?"}
+::hint Convert the significance cutoff `0.05` into a percentage.
+::hint On a healthy platform, the false-positive rate matches `alpha` rather than jumping toward 25% or 50%.
+
+=== step === concept
+## Simulate One A/A Pair in R
+
+Now let us build that check in R. Start with just **one** simulated A/A test at RailHop's traffic (2,000 commuters per group) and roughly matching RailHop's ~10% baseline rate (`0.10`).
+
+`rbinom(1, 2000, 0.10)` draws one random count of bookings out of 2,000 commuters when each commuter has a 10% chance of booking. Calling it twice with the same `0.10` mimics two identical pages.
+
+```r
+# Simulate one healthy A/A test (2,000 commuters per group, 10% true rate)
+set.seed(7)
+book_a <- rbinom(1, 2000, 0.10)
+book_b <- rbinom(1, 2000, 0.10)
+c(a = book_a, b = book_b)
+#>   a   b 
+#> 203 190
+prop.test(c(book_a, book_b), c(2000, 2000))$p.value
+#> [1] 0.5238358
+```
+
+With `set.seed(7)`, Group A happened to get `203` bookings and Group B got `190`, giving `p = 0.524` (no alarm).
 
 === step === tryit
-## Your turn: find the false-positive rate for eight metrics
+## Test One New A/A Pair
 
-Suppose Portside's dashboard grows from five metrics to eight: checkout conversion rate, average order value, items per order, time on page, bounce rate, cart abandonment rate, pages per session, and refund rate.
+Another dry run at RailHop logs `188` bookings in Group A and `224` bookings in Group B, each out of `2,000` commuters.
 
-The code below is the same five-metric calculation you just ran: the analytic rate, then the simulation that confirms it. Change `n_metrics` from 5 to 8, in the one line where it is set, then press Run and Check.
+Use `prop.test()` on those two counts and sizes, extract its `$p.value` into `p_val`, and store in `flagged` whether `p_val` is strictly below the `0.05` cutoff. Click **Check** when ready.
 
 ```r
-# Compute the analytic chance that at least one of several independently
-# tested metrics flags by pure chance
-n_metrics <- 5
-analytic_rate <- 1 - 0.95^n_metrics
-analytic_rate
-
-# Simulate replicate A/A tests checking that many metrics, and compare
-set.seed(119)
-n_reps <- 5000
-sim_rate <- logical(n_reps)
-for (i in 1:n_reps) {
-  flags <- logical(n_metrics)
-  for (m in 1:n_metrics) {
-    arm1 <- rbinom(1, 20000, 0.12)
-    arm2 <- rbinom(1, 20000, 0.12)
-    flags[m] <- prop.test(c(arm1, arm2), c(20000, 20000))$p.value < 0.05
-  }
-  sim_rate[i] <- any(flags)
-}
-mean(sim_rate)
+# Test a new RailHop A/A pair (188 vs 224 out of 2,000 each)
+p_val <- ____
+flagged <- ____
+p_val
+flagged
 ```
-::check {"regex": "n_metrics[ ]*<-[ ]*8", "gate": true, "difficulty": "intermediate", "ok": "Right: the analytic rate is 1 - 0.95^8, about 0.337, and the simulation lands close to it. Eight independently checked metrics push the real false-positive rate above a third, more than six times the 5% a single metric promises.", "no": "Change the one line n_metrics <- 5 to n_metrics <- 8. That single edit drives both the analytic formula and the simulation loop below it, since both read n_metrics."}
+
+::check {"regex": "^(?=[\\s\\S]*\\bp_val\\b)(?=[\\s\\S]*\\bflagged\\b)(?=[\\s\\S]*\\bprop\\.test\\b)(?![\\s\\S]*(?:#>|(?:^|\\n)[ \\t]*> |____))(?![\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*(p_val|flagged)[ \\t]*(?:<-|=)(?!=)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*)\\1[ \\t]*(?:<-|=)(?!=))(?![\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*flagged[ \\t]*(?:<-|=)(?!=)[^\\n#;]*\\bp_val\\b(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*)p_val[ \\t]*(?:<-|=)(?!=))(?=(?:[\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*p_val[ \\t]*(?:<-|=)(?!=)[ \\t]*(?:(?:stats::)?prop\\.test\\s*[(]\\s*(?:x\\s*=\\s*)?c\\s*[(]\\s*(?:188(?:\\.0+)?\\s*,\\s*224(?:\\.0+)?|224(?:\\.0+)?\\s*,\\s*188(?:\\.0+)?)\\s*[)]\\s*,\\s*(?:n\\s*=\\s*)?c\\s*[(]\\s*2000(?:\\.0+)?\\s*,\\s*2000(?:\\.0+)?\\s*[)](?:\\s*,\\s*correct\\s*=\\s*(?:TRUE|T))?\\s*[)](?:\\$p\\.value|\\x5B\\x5B[ \\t]*(?:\"p\\.value\"|\\x27p\\.value\\x27)[ \\t]*\\x5D\\x5D)|[(][ \\t]*(?:stats::)?prop\\.test\\s*[(]\\s*(?:x\\s*=\\s*)?c\\s*[(]\\s*(?:188(?:\\.0+)?\\s*,\\s*224(?:\\.0+)?|224(?:\\.0+)?\\s*,\\s*188(?:\\.0+)?)\\s*[)]\\s*,\\s*(?:n\\s*=\\s*)?c\\s*[(]\\s*2000(?:\\.0+)?\\s*,\\s*2000(?:\\.0+)?\\s*[)](?:\\s*,\\s*correct\\s*=\\s*(?:TRUE|T))?\\s*[)][ \\t]*[)](?:\\$p\\.value|\\x5B\\x5B[ \\t]*(?:\"p\\.value\"|\\x27p\\.value\\x27)[ \\t]*\\x5D\\x5D)|[(][ \\t]*(?:stats::)?prop\\.test\\s*[(]\\s*(?:x\\s*=\\s*)?c\\s*[(]\\s*(?:188(?:\\.0+)?\\s*,\\s*224(?:\\.0+)?|224(?:\\.0+)?\\s*,\\s*188(?:\\.0+)?)\\s*[)]\\s*,\\s*(?:n\\s*=\\s*)?c\\s*[(]\\s*2000(?:\\.0+)?\\s*,\\s*2000(?:\\.0+)?\\s*[)](?:\\s*,\\s*correct\\s*=\\s*(?:TRUE|T))?\\s*[)](?:\\$p\\.value|\\x5B\\x5B[ \\t]*(?:\"p\\.value\"|\\x27p\\.value\\x27)[ \\t]*\\x5D\\x5D)[ \\t]*[)])(?=[ \\t]*(?:;|#|\\n|$))|[\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)(?!=)[ \\t]*(?:(?:stats::)?prop\\.test\\s*[(]\\s*(?:x\\s*=\\s*)?c\\s*[(]\\s*(?:188(?:\\.0+)?\\s*,\\s*224(?:\\.0+)?|224(?:\\.0+)?\\s*,\\s*188(?:\\.0+)?)\\s*[)]\\s*,\\s*(?:n\\s*=\\s*)?c\\s*[(]\\s*2000(?:\\.0+)?\\s*,\\s*2000(?:\\.0+)?\\s*[)](?:\\s*,\\s*correct\\s*=\\s*(?:TRUE|T))?\\s*[)]|[(][ \\t]*(?:stats::)?prop\\.test\\s*[(]\\s*(?:x\\s*=\\s*)?c\\s*[(]\\s*(?:188(?:\\.0+)?\\s*,\\s*224(?:\\.0+)?|224(?:\\.0+)?\\s*,\\s*188(?:\\.0+)?)\\s*[)]\\s*,\\s*(?:n\\s*=\\s*)?c\\s*[(]\\s*2000(?:\\.0+)?\\s*,\\s*2000(?:\\.0+)?\\s*[)](?:\\s*,\\s*correct\\s*=\\s*(?:TRUE|T))?\\s*[)][ \\t]*[)])(?=[ \\t]*(?:;|#|\\n|$))(?!(?:;(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*)\\2(?:[ \\t]*(?:<-|=)(?!=)|\\$p\\.value[ \\t]*(?:<-|=)(?!=)|\\x5B\\x5B[^\\n\\x5D]*\\x5D\\x5D[ \\t]*(?:<-|=)(?!=)))(?:;(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*)p_val[ \\t]*(?:<-|=)(?!=)[ \\t]*(?:\\2(?:\\$p\\.value|\\x5B\\x5B[ \\t]*(?:\"p\\.value\"|\\x27p\\.value\\x27)[ \\t]*\\x5D\\x5D)|[(][ \\t]*\\2(?:\\$p\\.value|\\x5B\\x5B[ \\t]*(?:\"p\\.value\"|\\x27p\\.value\\x27)[ \\t]*\\x5D\\x5D)[ \\t]*[)])(?=[ \\t]*(?:;|#|\\n|$))))(?=[\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*flagged[ \\t]*(?:<-|=)(?!=)[ \\t]*(?:p_val[ \\t]*<[ \\t]*0?\\.050*|0?\\.050*[ \\t]*>[ \\t]*p_val|[(][ \\t]*(?:p_val[ \\t]*<[ \\t]*0?\\.050*|0?\\.050*[ \\t]*>[ \\t]*p_val)[ \\t]*[)])(?=[ \\t]*(?:;|#|\\n|$)))[\\s\\S]*$", "gate": true, "ok": "Nice work! With 188 vs 224 out of 2,000 each, p = 0.0687, so flagged is FALSE. It did not cross the 0.05 cutoff.", "no": "Check both blanks: p_val should call prop.test() on c(188, 224) and c(2000, 2000) with `$p.value` (or pull `$p.value` from a saved test result), and flagged should test whether p_val is strictly less than 0.05."}
+::hint Call `prop.test()` with a vector of the two booking counts first and a vector of the two group sizes second, then append `$p.value`.
+::hint Use `<` (strictly less than) to compare `p_val` to `0.05` and store the logical result in `flagged`.
 ::solution
 ```r
-# Set n_metrics to 8, then compute the analytic rate and simulate it
-n_metrics <- 8
-analytic_rate <- 1 - 0.95^n_metrics
-analytic_rate
-#> [1] 0.3365796
-
-set.seed(119)
-n_reps <- 5000
-sim_rate <- logical(n_reps)
-for (i in 1:n_reps) {
-  flags <- logical(n_metrics)
-  for (m in 1:n_metrics) {
-    arm1 <- rbinom(1, 20000, 0.12)
-    arm2 <- rbinom(1, 20000, 0.12)
-    flags[m] <- prop.test(c(arm1, arm2), c(20000, 20000))$p.value < 0.05
-  }
-  sim_rate[i] <- any(flags)
-}
-mean(sim_rate)
-#> [1] 0.3368
+# Test a new RailHop A/A pair (188 vs 224 out of 2,000 each)
+p_val <- prop.test(c(188, 224), c(2000, 2000))$p.value
+flagged <- p_val < 0.05
+p_val
+#> [1] 0.06866215
+flagged
+#> [1] FALSE
 ```
 
-The arithmetic gives 0.3366 and the 5,000 replicate simulations give 0.3368. Checking eight metrics instead of one turns a 5% false-positive rate into one above 33%.
+=== step === quiz
+## Count False Positives in One Line
+
+Before repeating 500 times, predict what this shortcut returns when you feed it a small vector of five p-values:
+
+::predict {"correct":2, "gate":true, "code":"p_vals <- c(0.03, 0.42, 0.81, 0.01, 0.25)\nmean(p_vals < 0.05)", "ok":"Yes! p_vals < 0.05 gives TRUE, FALSE, FALSE, TRUE, FALSE. R treats TRUE as 1 and FALSE as 0, so mean() returns 2 / 5 = 0.4.", "no":"First count how many of those five numbers are below 0.05, then divide that count by the total length of the vector (5)."}
+- 0.2
+- 0.4
+- 2.0
+::hint `p_vals < 0.05` returns a `TRUE`/`FALSE` vector of length 5; check which entries are smaller than `0.05`.
+::hint In R, `mean()` of a logical vector computes the fraction of `TRUE` values.
+
+=== step === concept
+## Repeat 500 Times: Healthy Platform
+
+Now wrap that one-pair check inside a `for` loop to run **500 healthy A/A tests**. First, `numeric(n_sims)` creates a placeholder vector of 500 zeros so R has a slot to store each run's p-value.
+
+```r
+# Simulate 500 healthy A/A tests (both groups truly 10%)
+set.seed(101)
+n_sims <- 500
+n_per_group <- 2000
+p_vals <- numeric(n_sims)
+for (i in 1:n_sims) {
+  xa <- rbinom(1, n_per_group, 0.10)
+  xb <- rbinom(1, n_per_group, 0.10)
+  p_vals[i] <- prop.test(c(xa, xb), c(n_per_group, n_per_group))$p.value
+}
+mean(p_vals < 0.05)
+#> [1] 0.046
+sum(p_vals < 0.05)
+#> [1] 23
+```
+
+Out of 500 identical-page runs, **23 tests (4.6%)** returned `p < 0.05`, hovering right around the 5% rate you expect when nothing is wrong.
+
+=== step === concept
+## What a Broken Platform Looks Like
+
+Now suppose a tracking bug silently drops 15% of Group B's logged bookings, so Group A logs `10%` while Group B logs only `8.5%` even though both groups saw the exact same page.
+
+```r
+# Simulate 500 broken A/A tests (Group B drops from 10% to 8.5%)
+set.seed(101)
+n_sims <- 500
+n_per_group <- 2000
+p_broken <- numeric(n_sims)
+for (i in 1:n_sims) {
+  xa <- rbinom(1, n_per_group, 0.10)
+  xb <- rbinom(1, n_per_group, 0.085)
+  p_broken[i] <- prop.test(c(xa, xb), c(n_per_group, n_per_group))$p.value
+}
+mean(p_broken < 0.05)
+#> [1] 0.358
+sum(p_broken < 0.05)
+#> [1] 179
+```
+
+Instead of staying near 5%, the false-positive rate shoots up to **35.8%** (`179` of `500` runs).
+
+=== step === concept
+## Comparing Healthy and Broken p-Values
+
+<img src="www/lesson-diagrams/The-A-A-Test/healthy-vs-broken-pvalues.svg" alt="Two stacked histograms on identical axes comparing 500 simulated A/A test p-values: the healthy platform stays roughly flat with 23 of 500 (4.6 percent) below 0.05, while a broken tracker piles up on the left with 179 of 500 (35.8 percent) below 0.05." class="lesson-diagram">
+
+The two stacked histograms above place all 500 simulated `p`-values from `0` to `1` along the horizontal axis. On a healthy platform, every `p`-value from `0` to `1` is roughly equally likely, so the top histogram stays roughly flat with `23` of `500` (`4.6%`) in the leftmost orange bar below `0.05`.
+
+With the broken tracker in the bottom histogram, `p`-values pile up sharply on the left: `179` of `500` (`35.8%`) fall below `0.05`. Notice the flip side too: **one** A/A test alone would miss this 15% logging bug about **64% of the time**, because `p` still lands at or above `0.05` in the other `321` of `500` runs.
+
+=== step === quiz
+## Order the Diagnostic Workflow
+
+Put these four steps in the right order to validate an experimentation platform using A/A tests.
+
+::reorder {"gate":true, "prompt":"Drag the steps into the order you run them from start to finish:", "ok":"Great sequence! Serving identical experiences comes first, testing and summarizing the p-value rate come next, and comparing against 5% drives the decision.", "no":"Start with how you set up the traffic split, then compute p-values, summarize their rate below 0.05, and compare that rate to the healthy 5% baseline."}
+- Send both Group A and Group B the exact same experience.
+- Run prop.test() on each split and save its p-value.
+- Calculate the fraction of tests with p below 0.05.
+- Compare that rate to 5% and investigate if it spikes far above.
+::hint You cannot compute a p-value until both groups have experienced the identical setup.
+::hint Only after calculating the overall false-positive rate do you compare it against 5% and decide whether to investigate.
+
+=== step === tryit
+## Simulate a Broken Logging Tracker
+
+Now test an even worse tracking bug at RailHop: Group A still logs `10%` of commuters, while Group B's broken tracker silently drops bookings down to **8%** (`0.08`).
+
+Fill in both blanks below: update Group B's booking probability in `rbinom()`, and compute the share of the 300 simulated tests with a p-value strictly below `0.05` inside `fp_rate`. Click **Check** to verify your simulation.
+
+```r
+# Simulate 300 broken A/A tests (Group B logs 8% instead of 10%)
+set.seed(12)
+n_sims <- 300
+n_per_group <- 2000
+p_vals <- numeric(n_sims)
+for (i in 1:n_sims) {
+  xa <- rbinom(1, n_per_group, 0.10)
+  xb <- rbinom(1, n_per_group, ____)
+  p_vals[i] <- prop.test(c(xa, xb), c(n_per_group, n_per_group))$p.value
+}
+fp_rate <- ____
+fp_rate
+```
+
+::check {"regex": "^(?=[\\s\\S]*\\bfp_rate\\b)(?=[\\s\\S]*\\bprop\\.test\\b)(?=[\\s\\S]*\\brbinom\\b)(?![\\s\\S]*(?:#>|(?:^|\\n)[ \\t]*> |____))(?![\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*(fp_rate|n_sims|n_per_group|p_vals)[ \\t]*(?:<-|=)(?!=)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*)\\1[ \\t]*(?:<-|=)(?!=))(?![\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*fp_rate[ \\t]*(?:<-|=)(?!=)[^\\n#;]*\\bp_vals\\b(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*)p_vals[ \\t]*(?:<-|=)(?!=))(?=[\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*set\\.seed[ \\t]*[(][ \\t]*12[ \\t]*[)](?=[ \\t]*(?:;|#|\\n|$)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*n_sims[ \\t]*(?:<-|=)(?!=)[ \\t]*300(?:\\.0+)?(?=[ \\t]*(?:;|#|\\n|$)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*n_per_group[ \\t]*(?:<-|=)(?!=)[ \\t]*2000(?:\\.0+)?(?=[ \\t]*(?:;|#|\\n|$)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*p_vals[ \\t]*(?:<-|=)(?!=)[ \\t]*(?:base::)?numeric[ \\t]*[(][ \\t]*(?:n_sims|300(?:\\.0+)?)[ \\t]*[)](?=[ \\t]*(?:;|#|\\n|$)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*for[ \\t]*[(][ \\t]*i[ \\t]+in[ \\t]+(?:1:n_sims|1:300|seq_len[(][ \\t]*(?:n_sims|300)[ \\t]*[)]|seq_along[(][ \\t]*p_vals[ \\t]*[)])[ \\t]*[)][ \\t]*\\{(?=(?:(?:[^#\"\\x27\\n;}]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;}]*)*;)*[ \\t]*|[^}]*\\n(?:[^#\"\\x27\\n;}]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;}]*)*;)*[ \\t]*)xa[ \\t]*(?:<-|=)(?!=)[ \\t]*(?:stats::)?rbinom[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?1[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?(?:n_per_group|2000(?:\\.0+)?)[ \\t]*,[ \\t]*(?:prob[ \\t]*=[ \\t]*)?0?\\.10*[ \\t]*[)](?=[ \\t]*(?:;|#|\\n|\\}|$))(?!(?:;(?:[^#\"\\x27\\n;}]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;}]*)*;)*[ \\t]*|[^\\n}]*\\n(?:[^}]*\\n)?(?:[^#\"\\x27\\n;}]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;}]*)*;)*[ \\t]*)xa[ \\t]*(?:<-|=)(?!=)))(?=(?:(?:[^#\"\\x27\\n;}]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;}]*)*;)*[ \\t]*|[^}]*\\n(?:[^#\"\\x27\\n;}]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;}]*)*;)*[ \\t]*)xb[ \\t]*(?:<-|=)(?!=)[ \\t]*(?:stats::)?rbinom[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?1[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?(?:n_per_group|2000(?:\\.0+)?)[ \\t]*,[ \\t]*(?:prob[ \\t]*=[ \\t]*)?0?\\.080*[ \\t]*[)](?=[ \\t]*(?:;|#|\\n|\\}|$))(?!(?:;(?:[^#\"\\x27\\n;}]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;}]*)*;)*[ \\t]*|[^\\n}]*\\n(?:[^}]*\\n)?(?:[^#\"\\x27\\n;}]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;}]*)*;)*[ \\t]*)xb[ \\t]*(?:<-|=)(?!=)))(?=(?:(?:[^#\"\\x27\\n;}]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;}]*)*;)*[ \\t]*|[^}]*\\n(?:[^#\"\\x27\\n;}]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;}]*)*;)*[ \\t]*)p_vals\\x5Bi\\x5D[ \\t]*(?:<-|=)(?!=)[ \\t]*(?:(?:stats::)?prop\\.test\\s*[(]\\s*(?:x\\s*=\\s*)?c\\s*[(]\\s*(?:xa\\s*,\\s*xb|xb\\s*,\\s*xa)\\s*[)]\\s*,\\s*(?:n\\s*=\\s*)?c\\s*[(]\\s*(?:n_per_group|2000(?:\\.0+)?)\\s*,\\s*(?:n_per_group|2000(?:\\.0+)?)\\s*[)](?:\\s*,\\s*correct\\s*=\\s*(?:TRUE|T))?\\s*[)](?:\\$p\\.value|\\x5B\\x5B[ \\t]*(?:\"p\\.value\"|\\x27p\\.value\\x27)[ \\t]*\\x5D\\x5D)|[(][ \\t]*(?:stats::)?prop\\.test\\s*[(]\\s*(?:x\\s*=\\s*)?c\\s*[(]\\s*(?:xa\\s*,\\s*xb|xb\\s*,\\s*xa)\\s*[)]\\s*,\\s*(?:n\\s*=\\s*)?c\\s*[(]\\s*(?:n_per_group|2000(?:\\.0+)?)\\s*,\\s*(?:n_per_group|2000(?:\\.0+)?)\\s*[)](?:\\s*,\\s*correct\\s*=\\s*(?:TRUE|T))?\\s*[)][ \\t]*[)](?:\\$p\\.value|\\x5B\\x5B[ \\t]*(?:\"p\\.value\"|\\x27p\\.value\\x27)[ \\t]*\\x5D\\x5D))(?=[ \\t]*(?:;|#|\\n|\\}|$))(?!(?:;(?:[^#\"\\x27\\n;}]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;}]*)*;)*[ \\t]*|[^\\n}]*\\n(?:[^}]*\\n)?(?:[^#\"\\x27\\n;}]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;}]*)*;)*[ \\t]*)p_vals\\x5Bi\\x5D[ \\t]*(?:<-|=)(?!=)))[^}]*\\}(?:;(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\"\\x27\\n;]*(?:(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27)[^#\"\\x27\\n;]*)*;)*[ \\t]*)fp_rate[ \\t]*(?:<-|=)(?!=)[ \\t]*(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:p_vals[ \\t]*<[ \\t]*0?\\.050*|0?\\.050*[ \\t]*>[ \\t]*p_vals)[ \\t]*[)]|(?:base::)?sum[ \\t]*[(][ \\t]*(?:p_vals[ \\t]*<[ \\t]*0?\\.050*|0?\\.050*[ \\t]*>[ \\t]*p_vals)[ \\t]*[)][ \\t]*/[ \\t]*(?:n_sims|300|length[ \\t]*[(][ \\t]*p_vals[ \\t]*[)]))|(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:p_vals[ \\t]*<[ \\t]*0?\\.050*|0?\\.050*[ \\t]*>[ \\t]*p_vals)[ \\t]*[)]|(?:base::)?sum[ \\t]*[(][ \\t]*(?:p_vals[ \\t]*<[ \\t]*0?\\.050*|0?\\.050*[ \\t]*>[ \\t]*p_vals)[ \\t]*[)][ \\t]*/[ \\t]*(?:n_sims|300|length[ \\t]*[(][ \\t]*p_vals[ \\t]*[)]))[ \\t]*[)]|[(][ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:p_vals[ \\t]*<[ \\t]*0?\\.050*|0?\\.050*[ \\t]*>[ \\t]*p_vals)[ \\t]*[)]|(?:base::)?sum[ \\t]*[(][ \\t]*(?:p_vals[ \\t]*<[ \\t]*0?\\.050*|0?\\.050*[ \\t]*>[ \\t]*p_vals)[ \\t]*[)][ \\t]*/[ \\t]*(?:n_sims|300|length[ \\t]*[(][ \\t]*p_vals[ \\t]*[)]))[ \\t]*[)])(?=[ \\t]*(?:;|#|\\n|$)))[\\s\\S]*$", "gate": true, "ok": "You caught it! With Group B logging 8% instead of 10%, the false-positive rate spikes to 56.3%, over eleven times higher than the healthy 5% baseline.", "no": "Keep set.seed(12), n_sims <- 300, n_per_group <- 2000, and Group A at 0.10. Set the Group B probability inside rbinom() to 0.08, and compute fp_rate as the fraction of p_vals strictly less than 0.05."}
+::hint Put `0.08` as the third argument to `rbinom()` on the `xb` line.
+::hint Reuse the `mean()` logical-comparison shortcut you predicted earlier to calculate the share of `p_vals` below `0.05`.
+::solution
+```r
+# Simulate 300 broken A/A tests (Group B logs 8% instead of 10%)
+set.seed(12)
+n_sims <- 300
+n_per_group <- 2000
+p_vals <- numeric(n_sims)
+for (i in 1:n_sims) {
+  xa <- rbinom(1, n_per_group, 0.10)
+  xb <- rbinom(1, n_per_group, 0.08)
+  p_vals[i] <- prop.test(c(xa, xb), c(n_per_group, n_per_group))$p.value
+}
+fp_rate <- mean(p_vals < 0.05)
+fp_rate
+#> [1] 0.5633333
+```
+
+=== step === concept
+## One Rule of Thumb Before You Launch
+
+Here is how to read A/A test results before trusting any new experimentation tool:
+
+- **One flagged A/A test** (`p < 0.05`): possible by pure luck (about 5% of the time), so inspect logs and re-run rather than assuming a real lift or scrapping the tool immediately.
+- **Repeated A/A tests near 5%**: good evidence that false positives match your `0.05` cutoff.
+- **Repeated A/A tests far above 5%**: strong signal of a broken splitter, tracking bug, or analysis error: pause real launches until you find it.
+
+A/A testing checks the false-positive rate, but a buggy splitter can also send too many commuters to one side even before you look at bookings. Checking that split ratio comes up next in this course.
+
+=== step === quiz
+## Spot the True Statements
+
+Select **all** statements that are true about A/A tests at the `0.05` cutoff.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct! Identical pages guarantee zero true effect (so p below 0.05 is a false positive), and a healthy platform hovers near 5% across repeated runs.", "no":"Re-check both extremes: a single p below 0.05 does not prove a bug, and a single A/A test often misses a real 15% logging drop."}
+- Because both pages are identical, any p below 0.05 result is guaranteed to reflect no real page effect: a false positive from pure luck or a platform bug.
+- A single p = 0.032 A/A result proves the experimentation platform is broken.
+- On a healthy platform, repeated A/A tests flag p below 0.05 roughly 5% of the time.
+- One A/A test alone will always catch a 15% booking drop in Group B.
+::hint Remember what our 500-run broken-tracker simulation showed: `p` stayed at or above `0.05` in about 64% of runs even when Group B lost 15% of its logged bookings.
+::hint Ask which two statements accurately describe the healthy false-positive rate and the meaning of `p < 0.05` on identical pages.
+
+=== step === quiz
+## Match Each Result to Its Action
+
+Match each A/A test outcome (at `alpha = 0.05`) to the right conclusion.
+
+::match {"gate":true, "prompt":"Pair each observation with the decision it supports:", "pairs":[["1 A/A test gives p = 0.032","Expected occasionally; do not panic or assume a lift"],["500 A/A tests give 4.6% with p below 0.05","Healthy false-positive rate; proceed with checks"],["500 A/A tests give 35.8% with p below 0.05","Broken platform or tracking bug; pause launches"]], "ok":"All three matched cleanly. You now judge the false-positive rate across repeated runs rather than reacting blindly to a single p-value.", "no":"Compare each rate to the expected 5% cutoff, and remember that a single test can swing by chance."}
+::hint A single `p = 0.032` happens roughly once in every 20 healthy runs.
+::hint `4.6%` sits right beside `5%`, whereas `35.8%` is more than seven times too high.
 
 === step === concept
 ## References
 
-- Kohavi, R., Tang, D., and Xu, Y. (2020). [Trustworthy Online Controlled Experiments](https://doi.org/10.1017/9781108653985). Cambridge University Press. The A/A test as a pre-launch check on an experimentation platform's pipeline, and the multiple comparisons problem of checking several metrics on one test, used throughout this lesson.
-- Wasserstein, R.L. and Lazar, N.A. (2016). [The ASA Statement on p-Values: Context, Process, and Purpose](https://doi.org/10.1080/00031305.2016.1154108). The American Statistician, 70(2), 129-133. The correct reading of a p-value this lesson relies on throughout.
-- [Test of equal or given proportions](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/prop.test.html) - R Core Team. The documentation for `prop.test()`, the two-proportion test used on Portside's counts.
+::prose-only the sources are text, not a visual
+
+- Kohavi, R., Tang, D., and Xu, Y. (2020). [Trustworthy Online Controlled Experiments, Chapter 19: The A/A Test](https://doi.org/10.1017/9781108653985.025). Cambridge University Press.
+- Kohavi, R., Tang, D., and Xu, Y. [ExperimentGuide companion site](https://experimentguide.com/). Official notes and resources for online controlled experiments.
+- R Core Team. [R Documentation: prop.test](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/prop.test.html). Two-sample test for equality of proportions and continuity correction details.
+- Diez, D., Cetinkaya-Rundel, M., and Barr, C. D. [OpenIntro Statistics](https://www.openintro.org/os). Foundations for inference, p-values, and Type I errors.
 
 === step === complete
-## What an A/A test tells you, and what to watch next
+## Lesson Complete
 
-Run back through what Portside's A/A test taught you.
+You can now explain why teams run an A/A test before trusting an experimentation platform and why a single `p < 0.05` result is an expected ~5% false positive (Type I error), not proof of a real lift or automatic proof of a broken tool.
 
-- An A/A test shows both groups the identical experience, so the groups have no real difference by design. Any result that clears the usual 0.05 threshold is therefore always a false positive, never evidence that anything changed.
-- Checking one metric, Portside's false-positive rate measured 5.4% across 2,000 replicate tests, close to the nominal 5% a single-metric test promises.
-- But Portside's real dashboard checks five metrics on every test, and that alone raises the real false-positive rate to 22.64%. The 5,000 replicate simulations confirm that rate, and it matches the arithmetic, 1 - 0.95^5.
-- At that 22.64% rate, 20 real A/A tests predict about 4.5 with at least one false alarm. Portside saw 4. The pipeline was never broken: checking five metrics instead of one explains nearly all of the extra false alarms.
-
-So before trusting any experimentation platform with a real test, run an A/A test on it first, and count how many metrics it checks each time, because that count alone decides how often it will cry wolf.
-
-One more thing to check before trusting a platform: whether the two groups it produced came out at the sizes you asked for.
+You also simulated repeated A/A tests in R using `rbinom()` and `prop.test()` to verify whether a platform's false-positive rate hovers near 5% (healthy) or spikes sharply above 5% (broken tracker or assignment bug).

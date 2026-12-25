@@ -1,8 +1,7 @@
 ---
 title: "Experiment Sensitivity Lesson 1: Variance and Statistical Sensitivity"
-catalog_blurb: "The three levers that decide whether an A/B test can detect its own lift."
-description: "Alderbrook tests a $2 revenue lift that barely clears the usual significance cutoff, and this lesson shows how traffic, variance and the split each move it."
-keywords: "standard error, z-statistic, statistical significance, sample size, variance reduction, A/B testing, revenue per visitor, traffic split, detectability"
+description: "Learn how metric spread (sd), total sample size (N), and traffic split move the two-sample standard error and z-statistic in A/B tests, and verify each lever in R."
+keywords: "statistical sensitivity, A/B testing variance, standard error, sample size, traffic split, 50/50 split, z-statistic, experiment design, R"
 post_type: "LESSON"
 curriculum_id: "3.50.1"
 webr: true
@@ -13,245 +12,499 @@ course_title: "Experiment Sensitivity"
 course_lesson: "1"
 course_total: "9"
 course_landing: "Experiment-Sensitivity-Course.html"
-course_next: "Triggering.html"
 course_prev: ""
+course_next: "Triggering.html"
+target_minutes: "12"
+catalog_blurb: "See how spread, sample size, and traffic split move A/B sensitivity."
 ---
 
 === step === cover
 ## Variance and Statistical Sensitivity
 
-Today let's understand why a $2.00 lift can be real and still nearly invisible in the data, and what decides whether a test can find it.
+<img src="www/lesson-scenes/Variance-and-Statistical-Sensitivity.webp" alt="A balanced two-pan scale holding a small seed pot and a large heavy stack of stone pavers on both sides, with one small green mulch bag added to the right pan so the scale barely tilts" class="lesson-scene-img">
 
-Alderbrook is an online retailer that just redesigned its product page and ran it as an A/B test against the current page. Its metric was revenue per visitor: how much each visitor spends on average, whether they buy anything or not. Control saw the current page and Treatment saw the redesign. Treatment's average revenue per visitor came in at $66.00 against Control's $64.00, a lift of $2.00.
+Cedarline Garden Shop tests a new checkout prompt that suggests a cedar mulch bag to online buyers. After 10,000 checkout visitors split evenly between the old page and the new page, average order value is $48.00 in Control and $51.00 in Treatment: a +$3.00 lift.
 
-On its own, $2.00 sounds small. Before you decide whether it is, look at what a single visitor's revenue looks like in each arm, not just the two averages.
+Yet the significance test stops short of the `|z| >= 1.96` bar (`p < 0.05`). The prompt looks helpful, but the test cannot separate that +$3.00 gain from ordinary swings between small seed orders and large stone paver orders.
 
-Below is a small simulated snapshot of 150 visitors in each arm: switch between the histogram and the boxplot to see how much the two arms overlap.
-
-::widget chart-plotter {"data":[{"x":"Control","y":111.19},{"x":"Control","y":101.6},{"x":"Control","y":101.07},{"x":"Control","y":236.54},{"x":"Control","y":44.09},{"x":"Control","y":69.15},{"x":"Control","y":14.93},{"x":"Control","y":59.83},{"x":"Control","y":67.02},{"x":"Control","y":9.11},{"x":"Control","y":14.36},{"x":"Control","y":96.32},{"x":"Control","y":11.42},{"x":"Control","y":22.8},{"x":"Control","y":146.81},{"x":"Control","y":111.9},{"x":"Control","y":11.24},{"x":"Control","y":226.21},{"x":"Control","y":28},{"x":"Control","y":111.06},{"x":"Control","y":26.8},{"x":"Control","y":24.91},{"x":"Control","y":68.49},{"x":"Control","y":44.26},{"x":"Control","y":47.31},{"x":"Control","y":53.7},{"x":"Control","y":14.89},{"x":"Control","y":12},{"x":"Control","y":77.17},{"x":"Control","y":14.43},{"x":"Control","y":147.82},{"x":"Control","y":3.1},{"x":"Control","y":9.79},{"x":"Control","y":57.99},{"x":"Control","y":75.87},{"x":"Control","y":58.16},{"x":"Control","y":103.97},{"x":"Control","y":71.26},{"x":"Control","y":51.77},{"x":"Control","y":49.07},{"x":"Control","y":77.02},{"x":"Control","y":449.37},{"x":"Control","y":52.89},{"x":"Control","y":27.95},{"x":"Control","y":57.41},{"x":"Control","y":134.07},{"x":"Control","y":125.29},{"x":"Control","y":52.79},{"x":"Control","y":45.85},{"x":"Control","y":134.95},{"x":"Control","y":98.79},{"x":"Control","y":135.59},{"x":"Control","y":38.91},{"x":"Control","y":12.2},{"x":"Control","y":11.77},{"x":"Control","y":7.55},{"x":"Control","y":139.95},{"x":"Control","y":53.92},{"x":"Control","y":23.46},{"x":"Control","y":68.71},{"x":"Control","y":156.64},{"x":"Control","y":103.24},{"x":"Control","y":12.32},{"x":"Control","y":45.74},{"x":"Control","y":17.63},{"x":"Control","y":39.28},{"x":"Control","y":26.98},{"x":"Control","y":27.68},{"x":"Control","y":103.57},{"x":"Control","y":15.76},{"x":"Control","y":18.51},{"x":"Control","y":59.25},{"x":"Control","y":64.47},{"x":"Control","y":50.21},{"x":"Control","y":44.79},{"x":"Control","y":12.52},{"x":"Control","y":60.89},{"x":"Control","y":2.14},{"x":"Control","y":114.57},{"x":"Control","y":41.87},{"x":"Control","y":63.85},{"x":"Control","y":21.57},{"x":"Control","y":76.86},{"x":"Control","y":42.21},{"x":"Control","y":75.53},{"x":"Control","y":108.25},{"x":"Control","y":12.26},{"x":"Control","y":74.59},{"x":"Control","y":61.44},{"x":"Control","y":74.94},{"x":"Control","y":16.61},{"x":"Control","y":5.95},{"x":"Control","y":43.83},{"x":"Control","y":75.24},{"x":"Control","y":80.26},{"x":"Control","y":120.18},{"x":"Control","y":26.34},{"x":"Control","y":25.94},{"x":"Control","y":47.62},{"x":"Control","y":118.32},{"x":"Control","y":72.5},{"x":"Control","y":28.3},{"x":"Control","y":59.24},{"x":"Control","y":143.84},{"x":"Control","y":226.22},{"x":"Control","y":2.64},{"x":"Control","y":41.17},{"x":"Control","y":49.19},{"x":"Control","y":14.38},{"x":"Control","y":165.59},{"x":"Control","y":104.41},{"x":"Control","y":39.39},{"x":"Control","y":20.59},{"x":"Control","y":82.82},{"x":"Control","y":24.72},{"x":"Control","y":57.4},{"x":"Control","y":129.52},{"x":"Control","y":53.78},{"x":"Control","y":31.64},{"x":"Control","y":66.93},{"x":"Control","y":113.49},{"x":"Control","y":59.72},{"x":"Control","y":23.32},{"x":"Control","y":60.83},{"x":"Control","y":33.15},{"x":"Control","y":85.76},{"x":"Control","y":114.5},{"x":"Control","y":59.34},{"x":"Control","y":73.94},{"x":"Control","y":38.16},{"x":"Control","y":17.14},{"x":"Control","y":32.69},{"x":"Control","y":153.33},{"x":"Control","y":18.21},{"x":"Control","y":66.9},{"x":"Control","y":49.81},{"x":"Control","y":95.7},{"x":"Control","y":41.24},{"x":"Control","y":85.38},{"x":"Control","y":5.16},{"x":"Control","y":25.14},{"x":"Control","y":54.62},{"x":"Control","y":28.94},{"x":"Control","y":59.12},{"x":"Control","y":2.83},{"x":"Control","y":108.9},{"x":"Control","y":23.64},{"x":"Control","y":38.26},{"x":"Control","y":47.64},{"x":"Control","y":23.14},{"x":"Treatment","y":63.69},{"x":"Treatment","y":61.47},{"x":"Treatment","y":51.67},{"x":"Treatment","y":78.89},{"x":"Treatment","y":26.51},{"x":"Treatment","y":48.63},{"x":"Treatment","y":55.38},{"x":"Treatment","y":14.11},{"x":"Treatment","y":64.78},{"x":"Treatment","y":223.75},{"x":"Treatment","y":110.53},{"x":"Treatment","y":24.52},{"x":"Treatment","y":22.92},{"x":"Treatment","y":40.66},{"x":"Treatment","y":177.54},{"x":"Treatment","y":93.01},{"x":"Treatment","y":118.94},{"x":"Treatment","y":2.38},{"x":"Treatment","y":99.77},{"x":"Treatment","y":49.39},{"x":"Treatment","y":11.19},{"x":"Treatment","y":248.27},{"x":"Treatment","y":17.27},{"x":"Treatment","y":34.86},{"x":"Treatment","y":79.9},{"x":"Treatment","y":200.37},{"x":"Treatment","y":38.98},{"x":"Treatment","y":57.38},{"x":"Treatment","y":43.01},{"x":"Treatment","y":12.84},{"x":"Treatment","y":23.13},{"x":"Treatment","y":65.87},{"x":"Treatment","y":56.95},{"x":"Treatment","y":17.89},{"x":"Treatment","y":28.52},{"x":"Treatment","y":35.19},{"x":"Treatment","y":67.11},{"x":"Treatment","y":11.24},{"x":"Treatment","y":96.28},{"x":"Treatment","y":4.99},{"x":"Treatment","y":31.86},{"x":"Treatment","y":26.45},{"x":"Treatment","y":52.7},{"x":"Treatment","y":21.55},{"x":"Treatment","y":37.71},{"x":"Treatment","y":9.98},{"x":"Treatment","y":52.33},{"x":"Treatment","y":4.56},{"x":"Treatment","y":4.37},{"x":"Treatment","y":23.76},{"x":"Treatment","y":38.08},{"x":"Treatment","y":20.69},{"x":"Treatment","y":34.81},{"x":"Treatment","y":132.02},{"x":"Treatment","y":60.64},{"x":"Treatment","y":98.13},{"x":"Treatment","y":252.17},{"x":"Treatment","y":6.62},{"x":"Treatment","y":11.51},{"x":"Treatment","y":93.95},{"x":"Treatment","y":133.01},{"x":"Treatment","y":21.54},{"x":"Treatment","y":145.08},{"x":"Treatment","y":22.18},{"x":"Treatment","y":57.41},{"x":"Treatment","y":66.88},{"x":"Treatment","y":98.57},{"x":"Treatment","y":161.79},{"x":"Treatment","y":53.89},{"x":"Treatment","y":64.43},{"x":"Treatment","y":81.81},{"x":"Treatment","y":154.44},{"x":"Treatment","y":59.06},{"x":"Treatment","y":37.89},{"x":"Treatment","y":95.27},{"x":"Treatment","y":28.77},{"x":"Treatment","y":69.14},{"x":"Treatment","y":12.77},{"x":"Treatment","y":24.82},{"x":"Treatment","y":50.92},{"x":"Treatment","y":184.04},{"x":"Treatment","y":232.5},{"x":"Treatment","y":82.21},{"x":"Treatment","y":52.95},{"x":"Treatment","y":33.16},{"x":"Treatment","y":94.03},{"x":"Treatment","y":80.27},{"x":"Treatment","y":110.83},{"x":"Treatment","y":8.7},{"x":"Treatment","y":55.66},{"x":"Treatment","y":7.22},{"x":"Treatment","y":120.39},{"x":"Treatment","y":52.02},{"x":"Treatment","y":44.63},{"x":"Treatment","y":63.27},{"x":"Treatment","y":3.49},{"x":"Treatment","y":20.1},{"x":"Treatment","y":53.27},{"x":"Treatment","y":5.49},{"x":"Treatment","y":28.92},{"x":"Treatment","y":108.29},{"x":"Treatment","y":6.91},{"x":"Treatment","y":27.47},{"x":"Treatment","y":100.84},{"x":"Treatment","y":85.45},{"x":"Treatment","y":186.01},{"x":"Treatment","y":83.16},{"x":"Treatment","y":30.78},{"x":"Treatment","y":9.27},{"x":"Treatment","y":44.05},{"x":"Treatment","y":115},{"x":"Treatment","y":87.3},{"x":"Treatment","y":39.61},{"x":"Treatment","y":134.11},{"x":"Treatment","y":132.98},{"x":"Treatment","y":108.34},{"x":"Treatment","y":98.97},{"x":"Treatment","y":28.28},{"x":"Treatment","y":110.78},{"x":"Treatment","y":30.95},{"x":"Treatment","y":155.99},{"x":"Treatment","y":7.78},{"x":"Treatment","y":40.12},{"x":"Treatment","y":92.96},{"x":"Treatment","y":20.44},{"x":"Treatment","y":12.6},{"x":"Treatment","y":71.74},{"x":"Treatment","y":35.26},{"x":"Treatment","y":26.6},{"x":"Treatment","y":44.56},{"x":"Treatment","y":70.82},{"x":"Treatment","y":7.75},{"x":"Treatment","y":47.72},{"x":"Treatment","y":78.82},{"x":"Treatment","y":60.46},{"x":"Treatment","y":158.23},{"x":"Treatment","y":61.33},{"x":"Treatment","y":16.53},{"x":"Treatment","y":26.77},{"x":"Treatment","y":30.23},{"x":"Treatment","y":179.9},{"x":"Treatment","y":91.17},{"x":"Treatment","y":85.79},{"x":"Treatment","y":127.75},{"x":"Treatment","y":38.36},{"x":"Treatment","y":142.18},{"x":"Treatment","y":26.01},{"x":"Treatment","y":102.96},{"x":"Treatment","y":58.49},{"x":"Treatment","y":45.6}],"geoms":["histogram","boxplot"],"x":"arm","y":"revenue_per_visitor","code":{"histogram":"ggplot(revenue, aes(revenue_per_visitor)) +\n  geom_histogram(bins = 20) +\n  facet_wrap(~arm)","boxplot":"ggplot(revenue, aes(arm, revenue_per_visitor)) +\n  geom_boxplot()"}}
-
-That overlap means you cannot settle Alderbrook's $2.00 lift by eyeballing it. The gap between the two averages is small next to how much a single visitor's revenue varies.
+Why can a real +$3.00 lift miss the significance bar with 10,000 visitors, and which three levers inside the test's noise measure (the standard error) can help the test detect it?
 
 === step === concept
-::prose-only restates the cover's overlapping chart in words; no new computation yet
-## Why the size of a lift does not decide whether a test can find it
+## Signal Meets Noise
 
-The chart above showed two distributions sitting almost on top of each other, even though one of them truly averages $2.00 more than the other. That overlap is the puzzle you will solve.
+When you compare two group means in an A/B test, the z-statistic measures **signal divided by noise**: `z = lift / SE`. Here, `lift` is the difference in average spend (the signal), and **standard error** (`SE`) measures how much that difference could bounce by chance alone (the noise).
 
-Statisticians call a lift like Alderbrook's $2.00 the signal: the real, average difference the redesign produced. The noise is how much a single visitor's revenue swings around that average.
+**Statistical sensitivity** is how easily your test clears the significance bar (`|z| >= 1.96` for two-sided `p < 0.05`) when a real lift exists. Smaller `SE` means less noise, a larger `|z|`, and higher sensitivity.
 
-The same $2.00 signal behaves differently depending on how much noise surrounds it. Against a metric where every visitor spends close to the average, a $2.00 lift stands out clearly. Against a metric where visitors' spending swings as widely as Alderbrook's revenue per visitor does, the noise buries that same $2.00 lift.
+| Group | Visitors (`n`) | Mean order value | Order spread (`sd`) |
+|---|---|---|---|
+| Control | 5,000 | $48.00 | $90.00 |
+| Treatment | 5,000 | $51.00 | $90.00 |
 
-So the size of a lift never decides, by itself, whether a test can find it. The signal measured against the noise decides that, not the signal alone.
+Notice that `sd` ($90.00) is larger than the $48.00 mean because mixing small seed orders with large stone paver orders pushes a few purchases far above the average.
 
 === step === concept
-## The standard error of a difference in two means
+## The Two-Sample Standard Error
 
-To tell whether Alderbrook's $2.00 lift is signal or noise, you need to measure the noise in the same units as the lift: dollars. That measurement is called a standard error.
+Using `_c` for Control and `_t` for Treatment, the two-sample standard error combines each group's spread and visitor count:
 
-A standard error measures how much a sample average would move if you ran the same test again on a fresh batch of visitors. Pull a different 5,000 visitors into Control next week, and its average revenue per visitor would not land on exactly $64.00 again. It would land somewhere close, and the standard error says how close.
+`SE = sqrt(sd_c^2 / n_c + sd_t^2 / n_t)`
 
-Alderbrook's history says each visitor's revenue, in either arm, varies around its average with a standard deviation of $50.00, written sigma. Assume Control and Treatment share that one sigma. To get the standard error of the difference between the two arms' averages, square sigma, divide it by each arm's visitor count, add the two results together, then take the square root.
+For each group, squaring spread gives its **variance** (`sd^2`), and dividing by visitor count (`sd^2 / n`) gives the variance of that group's sample mean (how much that group's average bounces by chance). Because Control and Treatment are independent, their mean variances add together before `sqrt()` returns squared dollars back to dollars.
 
-Compute that for the baseline test, 5,000 visitors in each arm.
+This code computes `SE` and `z` from Cedarline's baseline values.
 
 ```r
-# Compute the standard error of the difference between Control and Treatment
-sigma <- 50
-n_a <- 5000
-n_b <- 5000
-lift <- 2
-se <- sqrt(sigma^2 / n_a + sigma^2 / n_b)
-se
-#> [1] 1
+# Compute the baseline two-sample SE and z-statistic for Cedarline
+lift <- 51 - 48
+sd_c <- 90
+sd_t <- 90
+n_c <- 5000
+n_t <- 5000
+se <- sqrt(sd_c^2 / n_c + sd_t^2 / n_t)
+z <- lift / se
+c(lift = lift, se = round(se, 2), z = round(z, 2))
+#> lift   se    z 
+#> 3.00 1.80 1.67
 ```
 
-se comes out to $1.00. That is the typical size of the gap you would see between two freshly drawn 5,000-visitor averages, purely from which visitors happened to land in each batch.
+With `SE = $1.80`, the +$3.00 lift lands at `z = 1.67`, short of `1.96`.
 
 === step === widget
-## Why a sample average has a standard error at all
+## Slide z Across the 1.96 Bar
 
-Before you go further with the formula, see mechanically why a standard error exists.
+Before changing any lever inside `SE`, feel how close Cedarline's test sits to the cutoff. The slider below starts at `1.65`, the nearest slider tick to `1.67`, where the two-sided p-value is `0.099`. At unrounded `z = 3 / 1.8` (`1.667`), `p` is `0.096`.
 
-Picture drawing a batch of visitors into Control. Chance decides which people, out of everyone who could have visited, land in that batch. A different batch would catch a different mix of visitors, a few big spenders more or less, a few non-buyers more or less. Since an average is a sum divided by a count, a different mix of visitors gives a different sum, and so a different average.
+Drag the slider upward to watch the shaded tail area shrink until it crosses `p = 0.05`.
 
-The widget below makes that concrete with a small lineup of 12 that stands in for a much larger batch of Alderbrook visitors.
+::widget null-distribution {"tails":2,"max":4,"start":1.65,"label":"Observed z-statistic"}
 
-::widget bootstrap-sample {"n": 12, "tail": "This strip stands for a much smaller slice of one of the 5,000-visitor batches Alderbrook draws. Which visitors land in a batch moves around the same way, and a standard error measures that movement."}
-
-Draw the lineup again and watch which entries repeat, which get skipped, and how that changes who ends up in the batch. Each of Alderbrook's 5,000-visitor batches works the same way: a slightly different mix of visitors gives a slightly different average revenue per visitor. The $1.00 standard error you just computed measures that movement from batch to batch.
-
-=== step === concept
-## Turning the $2.00 lift into a z-statistic
-
-Now put the lift and its standard error together. Divide Alderbrook's $2.00 lift by its $1.00 standard error, and you get the lift measured in standard errors from zero, a quantity called a z-statistic.
-
-```r
-# Convert the $2.00 lift into a z-statistic
-z <- lift / se
-z
-#> [1] 2
-```
-
-z comes out to 2.00: Alderbrook's $2.00 lift sits exactly 2.00 standard errors above zero.
-
-With thousands of visitors in each arm, the difference between the two arms' averages is close enough to a normal distribution that you can read z against a fixed cutoff. For a two-sided test at the usual 5% significance level, that cutoff is 1.96: a lift clears it once z moves past 1.96 standard errors from zero.
-
-```r
-# Check whether Alderbrook's z clears the usual 1.96 cutoff
-z > 1.96
-#> [1] TRUE
-```
-
-Alderbrook's baseline z of 2.00 just clears that line, with no safety margin.
+Notice the flip right at `1.96`: the moment `|z|` reaches `1.96`, the combined tail area drops to `0.05` and the result counts as statistically significant.
 
 === step === quiz
-## Quick check: reading the z-statistic
+## Check: What Clears the Bar?
 
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- A bigger standard error always means a more reliable result, so z would rise too. ::no
-- z would fall, because z is the $2.00 lift divided by the standard error, and dividing by a bigger number gives a smaller result. ::ok Right. Raising the standard error while the lift stays fixed always pulls z down, because z is the lift measured in standard errors from zero.
-- z would stay at 2.00, since z only depends on the lift and never on the standard error. ::no
-- A different batch of visitors means the redesign no longer has a real effect, so z would fall to zero. ::no A different batch of 5,000 visitors gives a slightly different average because a different mix of visitors landed in it. The batch-drawing widget makes that effect visible, and the real $2.00 lift from the redesign has not gone anywhere. z is the lift divided by the standard error, so when the standard error goes up and the lift stays the same, z goes down. It never drops to zero just because one batch happened to differ from another.
+For Cedarline's exact +$3.00 lift (`SE = $1.80`, `z = 1.67`), what must happen to `SE` so that `z = lift / SE` reaches at least `1.96`?
 
-=== step === concept
-## Lever one: more traffic shrinks the standard error
-
-Lever one is the sample size: raise it and watch what happens to z. Keep Alderbrook's $2.00 lift and $50.00 standard deviation as they were, and quadruple the traffic in each arm, from 5,000 to 20,000 visitors.
-
-```r
-# Recompute the standard error and z-statistic at four times the baseline traffic
-n_a <- 20000
-n_b <- 20000
-se <- sqrt(sigma^2 / n_a + sigma^2 / n_b)
-z <- lift / se
-se
-#> [1] 0.5
-z
-#> [1] 4
-```
-
-se drops from $1.00 to $0.50, and z doubles from 2.00 to 4.00.
-
-Look at where n sits in the formula: you divide sigma squared by n first, and only then take the square root. Quadrupling n divides sigma squared over n by four, and the square root of a quarter is a half, not a quarter. That is why four times the traffic only buys half the standard error, not a quarter of it.
-
-And because z is the lift divided by the standard error, halving the standard error on an unchanged $2.00 lift doubles z, from 2.00 to 4.00.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Because z divides lift by SE, you need SE at most 3.00 / 1.96 (about $1.53) for a +$3.00 lift to clear the 1.96 bar.", "no":"Look at z = lift / SE. Making SE larger shrinks z, and leaving SE at $1.80 keeps z stuck at 1.67."}
+- Stay at $1.80 because 10,000 visitors is already enough.
+- Drop to about $1.53 or smaller so 3.00 / SE reaches 1.96.
+- Grow larger than $1.80 so the test allows wider order swings.
+::hint Start from the cutoff rule: `3.00 / SE >= 1.96`.
+::hint Divide both sides by `1.96`: `SE <= 3.00 / 1.96`.
 
 === step === concept
-## Lever two: a smaller standard deviation shrinks the standard error
+## Lever 1: Metric Spread (sd)
 
-Lever two differs from lever one: instead of touching the traffic, you shrink the metric's standard deviation. Suppose Alderbrook caps a handful of its largest orders, a few customers who buy in bulk and skew revenue per visitor upward, so each visitor's revenue varies less around the average. Say that capping cuts sigma in half, from $50.00 to $25.00, while the traffic stays at the baseline's 5,000 visitors per arm.
+Before touching visitor counts or the traffic split, start with the first lever: **metric spread** (`sd`). Two groups can share the exact same average order value and still swing wildly from shopper to shopper.
+
+Look at two tiny four-order samples that both average $48.00:
 
 ```r
-# Recompute the standard error and z-statistic after halving the metric's standard deviation
-sigma <- 25
-n_a <- 5000
-n_b <- 5000
-se <- sqrt(sigma^2 / n_a + sigma^2 / n_b)
-z <- lift / se
-se
-#> [1] 0.5
-z
-#> [1] 4
+# Compare mean and spread for two four-order samples
+calm_orders <- c(46, 48, 48, 50)
+mixed_orders <- c(10, 18, 60, 104)
+c(calm_mean = mean(calm_orders), calm_sd = round(sd(calm_orders), 2))
+#> calm_mean   calm_sd 
+#>     48.00      1.63
+c(mixed_mean = mean(mixed_orders), mixed_sd = round(sd(mixed_orders), 2))
+#> mixed_mean   mixed_sd 
+#>       48.0       43.3
 ```
 
-se drops to $0.50 and z rises to 4.00: the same numbers lever one reached by quadrupling the traffic.
+Both samples average $48.00, yet four similar mulch orders keep `calm_sd` at `$1.63`. Mixing small seed orders with a $104 stone paver purchase pushes `mixed_sd` all the way to `$43.30`.
 
-That is not a coincidence. sigma factors out of the square root: se equals sigma times the square root of 1 over n_a plus 1 over n_b. n sits inside that square root, so n shrinks the standard error only as fast as a square root allows. sigma sits outside the square root, with nothing slowing it down, so halving sigma halves the standard error, one for one.
+=== step === concept
+## Why Cutting Spread Shrinks Noise Directly
 
-So halving the metric's standard deviation buys as much detectability as quadrupling the sample size, but the two levers cost different things. Quadrupling the sample size, from 5,000 to 20,000 visitors per arm, costs four times the traffic. Halving sigma costs whatever it takes to shrink the metric's spread, capping or trimming its most extreme values for instance, and needs no extra visitors.
+::prose-only algebraic factoring before the noise-zone diagram
+
+When both groups share the same spread `sd`, you can factor `sd` straight out of the square root:
+
+`SE = sqrt(sd^2 / n_c + sd^2 / n_t) = sd * sqrt(1 / n_c + 1 / n_t)`
+
+Because `sd` sits in the **numerator** of `SE`, wider swings directly multiply the noise, and cutting `sd` reduces `SE` by the exact same factor. For Cedarline (`10,000` visitors split `50/50`), halving `sd` from `$90` to `$45` cuts `SE` from `$1.80` to `$0.90` and doubles `z = 3.00 / SE` from `1.67` to `3.33`.
+
+Later lessons cover practical ways to shrink spread; for now, treat `sd` as a dial to see its effect on `SE`.
+
+=== step === concept
+## Seeing the 95% Noise Zone in Dollars
+
+To picture why `z = 1.67` misses while `z = 3.33` clears the bar, rewrite `|lift / SE| < 1.96` on the dollar scale: `lift` sits within `±1.96 * SE` of `$0`. If the true lift were `$0`, repeated runs would fall inside that chance-noise zone 95% of the time.
+
+<img src="www/lesson-diagrams/Variance-and-Statistical-Sensitivity/spread-and-se.svg" alt="Two stacked null sampling distributions on a shared axis from minus 4 to plus 4 dollars. At sd 90 dollars, SE is 1.80 dollars and the plus 3 dollar lift sits inside the gray 95 percent noise zone (z equals 1.67, not significant). At sd 45 dollars, SE is 0.90 dollars and the plus 3 dollar lift sits outside the gray 95 percent noise zone (z equals 3.33, significant)." class="lesson-diagram">
+
+- **Top panel** (`sd = $90`, `SE = $1.80`): the noise zone spans `-$3.53` to `+$3.53` and swallows the `+$3.00` lift (`z = 1.67`, not significant).
+- **Bottom panel** (`sd = $45`, `SE = $0.90`): the noise zone shrinks in half to `-$1.76` to `+$1.76`, leaving `+$3.00` clearly outside (`z = 3.33`, significant).
+
+=== step === quiz
+## Predict: Narrower Spread ($60)
+
+Suppose Cedarline's metric spread drops from `$90` to `$60` in both arms while `lift = 3` and `n_c = n_t = 5000` stay unchanged (baseline `SE = $1.80`). What value does this code print?
+
+::predict {"correct":3, "gate":true, "code":"lift <- 3\nn_c <- 5000; n_t <- 5000\nsd_val <- 60\nse <- sqrt(sd_val^2 / n_c + sd_val^2 / n_t)\nround(lift / se, 2)", "ok":"Exactly. Two-thirds of the baseline spread (60 / 90 = 2/3) cuts SE from $1.80 to $1.20, lifting z from 1.67 to 2.5 without adding a single visitor.", "no":"Track the numerator: sd drops to two-thirds of $90, so SE drops to two-thirds of $1.80 ($1.20). Then compute 3 / 1.20."}
+- 1.11
+- 1.67
+- 2.5
+- 3.33
+::hint First compare the new spread (`$60`) with the baseline spread (`$90`): `60 / 90 = 2/3`.
+::hint Multiply baseline `SE` (`$1.80`) by `2/3` to get `$1.20`, then compute `3 / 1.20`.
+
+=== step === concept
+## Lever 2: Total Traffic (N)
+
+What if order values keep swinging at `sd = $90`, and Cedarline simply lets the test run longer? Let `N = n_c + n_t` be total visitors split 50/50 (`N / 2` per arm). This block holds `sd = $90` and the observed `+$3.00` lift fixed to isolate how `N` moves `SE` and `z`.
+
+Because `total_n` holds four values, R computes `SE` and `z` for all four sizes at once, and `data.frame()` displays them as a table.
+
+```r
+# Compare SE and z across four total sample sizes (50/50 split, sd = 90)
+lift <- 3
+sd_val <- 90
+total_n <- c(2500, 10000, 20000, 40000)
+se_vals <- sqrt(sd_val^2 / (total_n / 2) + sd_val^2 / (total_n / 2))
+z_vals <- lift / se_vals
+data.frame(N = total_n, se = round(se_vals, 2), z = round(z_vals, 2))
+#>       N   se    z
+#> 1  2500 3.60 0.83
+#> 2 10000 1.80 1.67
+#> 3 20000 1.27 2.36
+#> 4 40000 0.90 3.33
+```
+
+Doubling `N` from `10,000` to `20,000` (row 3) does not cut `SE` in half: it divides `SE` by `sqrt(2)` (about `1.41`), dropping `SE` to `$1.27` and clearing `1.96` at `z = 2.36`. (In a live rerun, the sample mean fluctuates too.)
+
+=== step === concept
+## Why You Must Quadruple N to Halve SE
+
+At a 50/50 split with equal `sd` (`n_c = n_t = N / 2`), substituting `N / 2` into `sd * sqrt(1 / n_c + 1 / n_t)` gives `sd * sqrt(2 / N + 2 / N) = sd * sqrt(4 / N) = 2 * sd / sqrt(N)`.
+
+Because `N` sits **inside a square root in the denominator**, cutting `SE` in half requires multiplying `N` by **4** (since `sqrt(4) = 2`):
+
+| Total visitors (`N`) | Step from prior row | `SE` (`sd = $90`) | `z` (`+$3.00` lift) |
+|---|---|---|---|
+| `2,500` | Quarter baseline | `$3.60` | `0.83` |
+| `10,000` | `4x` traffic halves `SE` | `$1.80` | `1.67` |
+| `40,000` | `4x` traffic halves `SE` | `$0.90` | `3.33` |
+
+Notice row 3 (`40,000` visitors): it reaches **SE = $0.90 and z = 3.33**, the exact same gain as halving `sd` from `$90` to `$45` at `10,000` visitors.
+
+=== step === quiz
+## Match the Change to Its SE Effect
+
+Starting from Cedarline's baseline (`sd = $90`, `N = 10,000`, 50/50 split, `SE = $1.80`), match each single change to the resulting `SE`.
+
+::match {"gate":true, "prompt":"Match each experiment change to its new standard error:", "pairs":[["Cut sd in half (to $45)","Cuts SE in half to $0.90"],["Double total traffic N (to 20,000)","Divides SE by sqrt(2) to $1.27"],["Double sd (to $180)","Doubles SE to $3.60"],["Multiply total traffic N by 9 (to 90,000)","Divides SE by 3 to $0.60"]], "ok":"Clean match. SE scales directly with sd and inversely with sqrt(N), so multiplying N by 9 divides SE by 3 (down to $0.60), while doubling sd doubles SE to $3.60.", "no":"Remember: SE moves linearly with sd, and with 1 / sqrt(N) for total traffic."}
+::hint Compare `sqrt(2)` (about `1.41`) with `sqrt(9)` (`3`).
+::hint Because `sd` sits in the numerator, doubling `sd` multiplies `SE` by `2`.
+
+=== step === concept
+## Lever 3: Traffic Split (50/50 vs Skewed)
+
+Teams often send only a small slice of visitors to a new checkout flow to limit risk. Suppose Cedarline keeps **total traffic at 10,000** (`sd = $90`), but changes the split from **50/50** (`5,000` vs `5,000`) to **90/10** (`9,000` Control vs `1,000` Treatment).
+
+Recall that `sd^2 / n` is each arm's variance share inside the sum `sd^2 / n_c + sd^2 / n_t`.
+
+```r
+# Compare each arm's variance share for 50/50 vs 90/10 at N = 10,000
+sd_val <- 90
+c_50 <- sd_val^2 / 5000
+t_50 <- sd_val^2 / 5000
+c_90 <- sd_val^2 / 9000
+t_90 <- sd_val^2 / 1000
+c(var_c_50 = c_50, var_t_50 = t_50, sum_50 = c_50 + t_50, se_50 = sqrt(c_50 + t_50))
+#> var_c_50 var_t_50   sum_50    se_50 
+#>     1.62     1.62     3.24     1.80
+c(var_c_90 = c_90, var_t_90 = t_90, sum_90 = c_90 + t_90, se_90 = sqrt(c_90 + t_90), ratio = t_90 / c_90)
+#> var_c_90 var_t_90   sum_90    se_90    ratio 
+#>      0.9      8.1      9.0      3.0      9.0
+```
+
+At `50/50`, both arms carry equal variance (`1.62` each, sum `3.24`, `SE = $1.80`). At `90/10`, the small Treatment arm contributes **9 times more variance** than Control (`8.1` vs `0.9`), pushing `SE` to `$3.00`. **The smaller arm is the bottleneck.**
+
+=== step === concept
+## Effective Sample Size Across Splits
+
+Comparing `SE` across four splits of `10,000` visitors (at `sd = $90` and `lift = +$3.00`) makes the cost of an uneven rollout concrete:
+
+<img src="www/lesson-diagrams/Variance-and-Statistical-Sensitivity/traffic-split-se.svg" alt="Horizontal stacked bars showing four splits of 10,000 visitors at sd 90 dollars. 50/50 gives SE 1.80, z 1.67, equivalent 50/50 N 10,000. 80/20 gives SE 2.25, z 1.33, equivalent N 6,400. 90/10 gives SE 3.00, z 1.00, equivalent N 3,600. 95/5 gives SE 4.13, z 0.73, equivalent N 1,900." class="lesson-diagram">
+
+That rightmost column shows **effective 50/50 sample size**: a `90/10` test on `10,000` visitors has the exact same `SE` (`$3.00`) as a `50/50` test on only **3,600 visitors (1,800 per arm)**, because `sqrt(90^2 / 1800 + 90^2 / 1800) = sqrt(4.5 + 4.5) = $3.00`.
+
+You will see the one-line formula for `3,600` right after combining all three levers. At `95/5`, effective `N` shrinks to `1,900` (`z = 0.73`).
 
 === step === widget
-## What a smaller standard deviation looks like in the data
+## Compare SE Across Traffic Splits
 
-Lever two is not just an equation: you can see the effect of capping a handful of oversized orders in the data.
+Switch between `bar` and `line` below to see how `SE` responds as Cedarline pushes the `10,000`-visitor split away from `50/50` (holding `sd = $90` fixed). You can also click Run inside the panel to render the same plot with R.
 
-Below is the same simulated revenue snapshot you saw at the start, now pooled across both arms and shown before and after capping its largest orders. Switch between the histogram and the boxplot to see the spread narrow.
+::widget chart-plotter {"data":[{"x":"50/50","y":1.8},{"x":"60/40","y":1.84},{"x":"70/30","y":1.96},{"x":"80/20","y":2.25},{"x":"90/10","y":3.0}],"geoms":["bar","line"],"x":"split","y":"se_dollars","code":{"bar":"ggplot(df, aes(split, se_dollars)) +\n  geom_col()","line":"ggplot(df, aes(split, se_dollars, group = 1)) +\n  geom_line() +\n  geom_point()"}}
 
-::widget chart-plotter {"data":[{"x":"Uncapped","y":111.19},{"x":"Uncapped","y":101.6},{"x":"Uncapped","y":101.07},{"x":"Uncapped","y":236.54},{"x":"Uncapped","y":44.09},{"x":"Uncapped","y":69.15},{"x":"Uncapped","y":14.93},{"x":"Uncapped","y":59.83},{"x":"Uncapped","y":67.02},{"x":"Uncapped","y":9.11},{"x":"Uncapped","y":14.36},{"x":"Uncapped","y":96.32},{"x":"Uncapped","y":11.42},{"x":"Uncapped","y":22.8},{"x":"Uncapped","y":146.81},{"x":"Uncapped","y":111.9},{"x":"Uncapped","y":11.24},{"x":"Uncapped","y":226.21},{"x":"Uncapped","y":28},{"x":"Uncapped","y":111.06},{"x":"Uncapped","y":26.8},{"x":"Uncapped","y":24.91},{"x":"Uncapped","y":68.49},{"x":"Uncapped","y":44.26},{"x":"Uncapped","y":47.31},{"x":"Uncapped","y":53.7},{"x":"Uncapped","y":14.89},{"x":"Uncapped","y":12},{"x":"Uncapped","y":77.17},{"x":"Uncapped","y":14.43},{"x":"Uncapped","y":147.82},{"x":"Uncapped","y":3.1},{"x":"Uncapped","y":9.79},{"x":"Uncapped","y":57.99},{"x":"Uncapped","y":75.87},{"x":"Uncapped","y":58.16},{"x":"Uncapped","y":103.97},{"x":"Uncapped","y":71.26},{"x":"Uncapped","y":51.77},{"x":"Uncapped","y":49.07},{"x":"Uncapped","y":77.02},{"x":"Uncapped","y":449.37},{"x":"Uncapped","y":52.89},{"x":"Uncapped","y":27.95},{"x":"Uncapped","y":57.41},{"x":"Uncapped","y":134.07},{"x":"Uncapped","y":125.29},{"x":"Uncapped","y":52.79},{"x":"Uncapped","y":45.85},{"x":"Uncapped","y":134.95},{"x":"Uncapped","y":98.79},{"x":"Uncapped","y":135.59},{"x":"Uncapped","y":38.91},{"x":"Uncapped","y":12.2},{"x":"Uncapped","y":11.77},{"x":"Uncapped","y":7.55},{"x":"Uncapped","y":139.95},{"x":"Uncapped","y":53.92},{"x":"Uncapped","y":23.46},{"x":"Uncapped","y":68.71},{"x":"Uncapped","y":156.64},{"x":"Uncapped","y":103.24},{"x":"Uncapped","y":12.32},{"x":"Uncapped","y":45.74},{"x":"Uncapped","y":17.63},{"x":"Uncapped","y":39.28},{"x":"Uncapped","y":26.98},{"x":"Uncapped","y":27.68},{"x":"Uncapped","y":103.57},{"x":"Uncapped","y":15.76},{"x":"Uncapped","y":18.51},{"x":"Uncapped","y":59.25},{"x":"Uncapped","y":64.47},{"x":"Uncapped","y":50.21},{"x":"Uncapped","y":44.79},{"x":"Uncapped","y":12.52},{"x":"Uncapped","y":60.89},{"x":"Uncapped","y":2.14},{"x":"Uncapped","y":114.57},{"x":"Uncapped","y":41.87},{"x":"Uncapped","y":63.85},{"x":"Uncapped","y":21.57},{"x":"Uncapped","y":76.86},{"x":"Uncapped","y":42.21},{"x":"Uncapped","y":75.53},{"x":"Uncapped","y":108.25},{"x":"Uncapped","y":12.26},{"x":"Uncapped","y":74.59},{"x":"Uncapped","y":61.44},{"x":"Uncapped","y":74.94},{"x":"Uncapped","y":16.61},{"x":"Uncapped","y":5.95},{"x":"Uncapped","y":43.83},{"x":"Uncapped","y":75.24},{"x":"Uncapped","y":80.26},{"x":"Uncapped","y":120.18},{"x":"Uncapped","y":26.34},{"x":"Uncapped","y":25.94},{"x":"Uncapped","y":47.62},{"x":"Uncapped","y":118.32},{"x":"Uncapped","y":72.5},{"x":"Uncapped","y":28.3},{"x":"Uncapped","y":59.24},{"x":"Uncapped","y":143.84},{"x":"Uncapped","y":226.22},{"x":"Uncapped","y":2.64},{"x":"Uncapped","y":41.17},{"x":"Uncapped","y":49.19},{"x":"Uncapped","y":14.38},{"x":"Uncapped","y":165.59},{"x":"Uncapped","y":104.41},{"x":"Uncapped","y":39.39},{"x":"Uncapped","y":20.59},{"x":"Uncapped","y":82.82},{"x":"Uncapped","y":24.72},{"x":"Uncapped","y":57.4},{"x":"Uncapped","y":129.52},{"x":"Uncapped","y":53.78},{"x":"Uncapped","y":31.64},{"x":"Uncapped","y":66.93},{"x":"Uncapped","y":113.49},{"x":"Uncapped","y":59.72},{"x":"Uncapped","y":23.32},{"x":"Uncapped","y":60.83},{"x":"Uncapped","y":33.15},{"x":"Uncapped","y":85.76},{"x":"Uncapped","y":114.5},{"x":"Uncapped","y":59.34},{"x":"Uncapped","y":73.94},{"x":"Uncapped","y":38.16},{"x":"Uncapped","y":17.14},{"x":"Uncapped","y":32.69},{"x":"Uncapped","y":153.33},{"x":"Uncapped","y":18.21},{"x":"Uncapped","y":66.9},{"x":"Uncapped","y":49.81},{"x":"Uncapped","y":95.7},{"x":"Uncapped","y":41.24},{"x":"Uncapped","y":85.38},{"x":"Uncapped","y":5.16},{"x":"Uncapped","y":25.14},{"x":"Uncapped","y":54.62},{"x":"Uncapped","y":28.94},{"x":"Uncapped","y":59.12},{"x":"Uncapped","y":2.83},{"x":"Uncapped","y":108.9},{"x":"Uncapped","y":23.64},{"x":"Uncapped","y":38.26},{"x":"Uncapped","y":47.64},{"x":"Uncapped","y":23.14},{"x":"Uncapped","y":63.69},{"x":"Uncapped","y":61.47},{"x":"Uncapped","y":51.67},{"x":"Uncapped","y":78.89},{"x":"Uncapped","y":26.51},{"x":"Uncapped","y":48.63},{"x":"Uncapped","y":55.38},{"x":"Uncapped","y":14.11},{"x":"Uncapped","y":64.78},{"x":"Uncapped","y":223.75},{"x":"Uncapped","y":110.53},{"x":"Uncapped","y":24.52},{"x":"Uncapped","y":22.92},{"x":"Uncapped","y":40.66},{"x":"Uncapped","y":177.54},{"x":"Uncapped","y":93.01},{"x":"Uncapped","y":118.94},{"x":"Uncapped","y":2.38},{"x":"Uncapped","y":99.77},{"x":"Uncapped","y":49.39},{"x":"Uncapped","y":11.19},{"x":"Uncapped","y":248.27},{"x":"Uncapped","y":17.27},{"x":"Uncapped","y":34.86},{"x":"Uncapped","y":79.9},{"x":"Uncapped","y":200.37},{"x":"Uncapped","y":38.98},{"x":"Uncapped","y":57.38},{"x":"Uncapped","y":43.01},{"x":"Uncapped","y":12.84},{"x":"Uncapped","y":23.13},{"x":"Uncapped","y":65.87},{"x":"Uncapped","y":56.95},{"x":"Uncapped","y":17.89},{"x":"Uncapped","y":28.52},{"x":"Uncapped","y":35.19},{"x":"Uncapped","y":67.11},{"x":"Uncapped","y":11.24},{"x":"Uncapped","y":96.28},{"x":"Uncapped","y":4.99},{"x":"Uncapped","y":31.86},{"x":"Uncapped","y":26.45},{"x":"Uncapped","y":52.7},{"x":"Uncapped","y":21.55},{"x":"Uncapped","y":37.71},{"x":"Uncapped","y":9.98},{"x":"Uncapped","y":52.33},{"x":"Uncapped","y":4.56},{"x":"Uncapped","y":4.37},{"x":"Uncapped","y":23.76},{"x":"Uncapped","y":38.08},{"x":"Uncapped","y":20.69},{"x":"Uncapped","y":34.81},{"x":"Uncapped","y":132.02},{"x":"Uncapped","y":60.64},{"x":"Uncapped","y":98.13},{"x":"Uncapped","y":252.17},{"x":"Uncapped","y":6.62},{"x":"Uncapped","y":11.51},{"x":"Uncapped","y":93.95},{"x":"Uncapped","y":133.01},{"x":"Uncapped","y":21.54},{"x":"Uncapped","y":145.08},{"x":"Uncapped","y":22.18},{"x":"Uncapped","y":57.41},{"x":"Uncapped","y":66.88},{"x":"Uncapped","y":98.57},{"x":"Uncapped","y":161.79},{"x":"Uncapped","y":53.89},{"x":"Uncapped","y":64.43},{"x":"Uncapped","y":81.81},{"x":"Uncapped","y":154.44},{"x":"Uncapped","y":59.06},{"x":"Uncapped","y":37.89},{"x":"Uncapped","y":95.27},{"x":"Uncapped","y":28.77},{"x":"Uncapped","y":69.14},{"x":"Uncapped","y":12.77},{"x":"Uncapped","y":24.82},{"x":"Uncapped","y":50.92},{"x":"Uncapped","y":184.04},{"x":"Uncapped","y":232.5},{"x":"Uncapped","y":82.21},{"x":"Uncapped","y":52.95},{"x":"Uncapped","y":33.16},{"x":"Uncapped","y":94.03},{"x":"Uncapped","y":80.27},{"x":"Uncapped","y":110.83},{"x":"Uncapped","y":8.7},{"x":"Uncapped","y":55.66},{"x":"Uncapped","y":7.22},{"x":"Uncapped","y":120.39},{"x":"Uncapped","y":52.02},{"x":"Uncapped","y":44.63},{"x":"Uncapped","y":63.27},{"x":"Uncapped","y":3.49},{"x":"Uncapped","y":20.1},{"x":"Uncapped","y":53.27},{"x":"Uncapped","y":5.49},{"x":"Uncapped","y":28.92},{"x":"Uncapped","y":108.29},{"x":"Uncapped","y":6.91},{"x":"Uncapped","y":27.47},{"x":"Uncapped","y":100.84},{"x":"Uncapped","y":85.45},{"x":"Uncapped","y":186.01},{"x":"Uncapped","y":83.16},{"x":"Uncapped","y":30.78},{"x":"Uncapped","y":9.27},{"x":"Uncapped","y":44.05},{"x":"Uncapped","y":115},{"x":"Uncapped","y":87.3},{"x":"Uncapped","y":39.61},{"x":"Uncapped","y":134.11},{"x":"Uncapped","y":132.98},{"x":"Uncapped","y":108.34},{"x":"Uncapped","y":98.97},{"x":"Uncapped","y":28.28},{"x":"Uncapped","y":110.78},{"x":"Uncapped","y":30.95},{"x":"Uncapped","y":155.99},{"x":"Uncapped","y":7.78},{"x":"Uncapped","y":40.12},{"x":"Uncapped","y":92.96},{"x":"Uncapped","y":20.44},{"x":"Uncapped","y":12.6},{"x":"Uncapped","y":71.74},{"x":"Uncapped","y":35.26},{"x":"Uncapped","y":26.6},{"x":"Uncapped","y":44.56},{"x":"Uncapped","y":70.82},{"x":"Uncapped","y":7.75},{"x":"Uncapped","y":47.72},{"x":"Uncapped","y":78.82},{"x":"Uncapped","y":60.46},{"x":"Uncapped","y":158.23},{"x":"Uncapped","y":61.33},{"x":"Uncapped","y":16.53},{"x":"Uncapped","y":26.77},{"x":"Uncapped","y":30.23},{"x":"Uncapped","y":179.9},{"x":"Uncapped","y":91.17},{"x":"Uncapped","y":85.79},{"x":"Uncapped","y":127.75},{"x":"Uncapped","y":38.36},{"x":"Uncapped","y":142.18},{"x":"Uncapped","y":26.01},{"x":"Uncapped","y":102.96},{"x":"Uncapped","y":58.49},{"x":"Uncapped","y":45.6},{"x":"Capped","y":111.19},{"x":"Capped","y":101.6},{"x":"Capped","y":101.07},{"x":"Capped","y":150},{"x":"Capped","y":44.09},{"x":"Capped","y":69.15},{"x":"Capped","y":14.93},{"x":"Capped","y":59.83},{"x":"Capped","y":67.02},{"x":"Capped","y":9.11},{"x":"Capped","y":14.36},{"x":"Capped","y":96.32},{"x":"Capped","y":11.42},{"x":"Capped","y":22.8},{"x":"Capped","y":146.81},{"x":"Capped","y":111.9},{"x":"Capped","y":11.24},{"x":"Capped","y":150},{"x":"Capped","y":28},{"x":"Capped","y":111.06},{"x":"Capped","y":26.8},{"x":"Capped","y":24.91},{"x":"Capped","y":68.49},{"x":"Capped","y":44.26},{"x":"Capped","y":47.31},{"x":"Capped","y":53.7},{"x":"Capped","y":14.89},{"x":"Capped","y":12},{"x":"Capped","y":77.17},{"x":"Capped","y":14.43},{"x":"Capped","y":147.82},{"x":"Capped","y":3.1},{"x":"Capped","y":9.79},{"x":"Capped","y":57.99},{"x":"Capped","y":75.87},{"x":"Capped","y":58.16},{"x":"Capped","y":103.97},{"x":"Capped","y":71.26},{"x":"Capped","y":51.77},{"x":"Capped","y":49.07},{"x":"Capped","y":77.02},{"x":"Capped","y":150},{"x":"Capped","y":52.89},{"x":"Capped","y":27.95},{"x":"Capped","y":57.41},{"x":"Capped","y":134.07},{"x":"Capped","y":125.29},{"x":"Capped","y":52.79},{"x":"Capped","y":45.85},{"x":"Capped","y":134.95},{"x":"Capped","y":98.79},{"x":"Capped","y":135.59},{"x":"Capped","y":38.91},{"x":"Capped","y":12.2},{"x":"Capped","y":11.77},{"x":"Capped","y":7.55},{"x":"Capped","y":139.95},{"x":"Capped","y":53.92},{"x":"Capped","y":23.46},{"x":"Capped","y":68.71},{"x":"Capped","y":150},{"x":"Capped","y":103.24},{"x":"Capped","y":12.32},{"x":"Capped","y":45.74},{"x":"Capped","y":17.63},{"x":"Capped","y":39.28},{"x":"Capped","y":26.98},{"x":"Capped","y":27.68},{"x":"Capped","y":103.57},{"x":"Capped","y":15.76},{"x":"Capped","y":18.51},{"x":"Capped","y":59.25},{"x":"Capped","y":64.47},{"x":"Capped","y":50.21},{"x":"Capped","y":44.79},{"x":"Capped","y":12.52},{"x":"Capped","y":60.89},{"x":"Capped","y":2.14},{"x":"Capped","y":114.57},{"x":"Capped","y":41.87},{"x":"Capped","y":63.85},{"x":"Capped","y":21.57},{"x":"Capped","y":76.86},{"x":"Capped","y":42.21},{"x":"Capped","y":75.53},{"x":"Capped","y":108.25},{"x":"Capped","y":12.26},{"x":"Capped","y":74.59},{"x":"Capped","y":61.44},{"x":"Capped","y":74.94},{"x":"Capped","y":16.61},{"x":"Capped","y":5.95},{"x":"Capped","y":43.83},{"x":"Capped","y":75.24},{"x":"Capped","y":80.26},{"x":"Capped","y":120.18},{"x":"Capped","y":26.34},{"x":"Capped","y":25.94},{"x":"Capped","y":47.62},{"x":"Capped","y":118.32},{"x":"Capped","y":72.5},{"x":"Capped","y":28.3},{"x":"Capped","y":59.24},{"x":"Capped","y":143.84},{"x":"Capped","y":150},{"x":"Capped","y":2.64},{"x":"Capped","y":41.17},{"x":"Capped","y":49.19},{"x":"Capped","y":14.38},{"x":"Capped","y":150},{"x":"Capped","y":104.41},{"x":"Capped","y":39.39},{"x":"Capped","y":20.59},{"x":"Capped","y":82.82},{"x":"Capped","y":24.72},{"x":"Capped","y":57.4},{"x":"Capped","y":129.52},{"x":"Capped","y":53.78},{"x":"Capped","y":31.64},{"x":"Capped","y":66.93},{"x":"Capped","y":113.49},{"x":"Capped","y":59.72},{"x":"Capped","y":23.32},{"x":"Capped","y":60.83},{"x":"Capped","y":33.15},{"x":"Capped","y":85.76},{"x":"Capped","y":114.5},{"x":"Capped","y":59.34},{"x":"Capped","y":73.94},{"x":"Capped","y":38.16},{"x":"Capped","y":17.14},{"x":"Capped","y":32.69},{"x":"Capped","y":150},{"x":"Capped","y":18.21},{"x":"Capped","y":66.9},{"x":"Capped","y":49.81},{"x":"Capped","y":95.7},{"x":"Capped","y":41.24},{"x":"Capped","y":85.38},{"x":"Capped","y":5.16},{"x":"Capped","y":25.14},{"x":"Capped","y":54.62},{"x":"Capped","y":28.94},{"x":"Capped","y":59.12},{"x":"Capped","y":2.83},{"x":"Capped","y":108.9},{"x":"Capped","y":23.64},{"x":"Capped","y":38.26},{"x":"Capped","y":47.64},{"x":"Capped","y":23.14},{"x":"Capped","y":63.69},{"x":"Capped","y":61.47},{"x":"Capped","y":51.67},{"x":"Capped","y":78.89},{"x":"Capped","y":26.51},{"x":"Capped","y":48.63},{"x":"Capped","y":55.38},{"x":"Capped","y":14.11},{"x":"Capped","y":64.78},{"x":"Capped","y":150},{"x":"Capped","y":110.53},{"x":"Capped","y":24.52},{"x":"Capped","y":22.92},{"x":"Capped","y":40.66},{"x":"Capped","y":150},{"x":"Capped","y":93.01},{"x":"Capped","y":118.94},{"x":"Capped","y":2.38},{"x":"Capped","y":99.77},{"x":"Capped","y":49.39},{"x":"Capped","y":11.19},{"x":"Capped","y":150},{"x":"Capped","y":17.27},{"x":"Capped","y":34.86},{"x":"Capped","y":79.9},{"x":"Capped","y":150},{"x":"Capped","y":38.98},{"x":"Capped","y":57.38},{"x":"Capped","y":43.01},{"x":"Capped","y":12.84},{"x":"Capped","y":23.13},{"x":"Capped","y":65.87},{"x":"Capped","y":56.95},{"x":"Capped","y":17.89},{"x":"Capped","y":28.52},{"x":"Capped","y":35.19},{"x":"Capped","y":67.11},{"x":"Capped","y":11.24},{"x":"Capped","y":96.28},{"x":"Capped","y":4.99},{"x":"Capped","y":31.86},{"x":"Capped","y":26.45},{"x":"Capped","y":52.7},{"x":"Capped","y":21.55},{"x":"Capped","y":37.71},{"x":"Capped","y":9.98},{"x":"Capped","y":52.33},{"x":"Capped","y":4.56},{"x":"Capped","y":4.37},{"x":"Capped","y":23.76},{"x":"Capped","y":38.08},{"x":"Capped","y":20.69},{"x":"Capped","y":34.81},{"x":"Capped","y":132.02},{"x":"Capped","y":60.64},{"x":"Capped","y":98.13},{"x":"Capped","y":150},{"x":"Capped","y":6.62},{"x":"Capped","y":11.51},{"x":"Capped","y":93.95},{"x":"Capped","y":133.01},{"x":"Capped","y":21.54},{"x":"Capped","y":145.08},{"x":"Capped","y":22.18},{"x":"Capped","y":57.41},{"x":"Capped","y":66.88},{"x":"Capped","y":98.57},{"x":"Capped","y":150},{"x":"Capped","y":53.89},{"x":"Capped","y":64.43},{"x":"Capped","y":81.81},{"x":"Capped","y":150},{"x":"Capped","y":59.06},{"x":"Capped","y":37.89},{"x":"Capped","y":95.27},{"x":"Capped","y":28.77},{"x":"Capped","y":69.14},{"x":"Capped","y":12.77},{"x":"Capped","y":24.82},{"x":"Capped","y":50.92},{"x":"Capped","y":150},{"x":"Capped","y":150},{"x":"Capped","y":82.21},{"x":"Capped","y":52.95},{"x":"Capped","y":33.16},{"x":"Capped","y":94.03},{"x":"Capped","y":80.27},{"x":"Capped","y":110.83},{"x":"Capped","y":8.7},{"x":"Capped","y":55.66},{"x":"Capped","y":7.22},{"x":"Capped","y":120.39},{"x":"Capped","y":52.02},{"x":"Capped","y":44.63},{"x":"Capped","y":63.27},{"x":"Capped","y":3.49},{"x":"Capped","y":20.1},{"x":"Capped","y":53.27},{"x":"Capped","y":5.49},{"x":"Capped","y":28.92},{"x":"Capped","y":108.29},{"x":"Capped","y":6.91},{"x":"Capped","y":27.47},{"x":"Capped","y":100.84},{"x":"Capped","y":85.45},{"x":"Capped","y":150},{"x":"Capped","y":83.16},{"x":"Capped","y":30.78},{"x":"Capped","y":9.27},{"x":"Capped","y":44.05},{"x":"Capped","y":115},{"x":"Capped","y":87.3},{"x":"Capped","y":39.61},{"x":"Capped","y":134.11},{"x":"Capped","y":132.98},{"x":"Capped","y":108.34},{"x":"Capped","y":98.97},{"x":"Capped","y":28.28},{"x":"Capped","y":110.78},{"x":"Capped","y":30.95},{"x":"Capped","y":150},{"x":"Capped","y":7.78},{"x":"Capped","y":40.12},{"x":"Capped","y":92.96},{"x":"Capped","y":20.44},{"x":"Capped","y":12.6},{"x":"Capped","y":71.74},{"x":"Capped","y":35.26},{"x":"Capped","y":26.6},{"x":"Capped","y":44.56},{"x":"Capped","y":70.82},{"x":"Capped","y":7.75},{"x":"Capped","y":47.72},{"x":"Capped","y":78.82},{"x":"Capped","y":60.46},{"x":"Capped","y":150},{"x":"Capped","y":61.33},{"x":"Capped","y":16.53},{"x":"Capped","y":26.77},{"x":"Capped","y":30.23},{"x":"Capped","y":150},{"x":"Capped","y":91.17},{"x":"Capped","y":85.79},{"x":"Capped","y":127.75},{"x":"Capped","y":38.36},{"x":"Capped","y":142.18},{"x":"Capped","y":26.01},{"x":"Capped","y":102.96},{"x":"Capped","y":58.49},{"x":"Capped","y":45.6}],"geoms":["histogram","boxplot"],"x":"version","y":"revenue_per_visitor","code":{"histogram":"ggplot(revenue, aes(revenue_per_visitor)) +\n  geom_histogram(bins = 20) +\n  facet_wrap(~version)","boxplot":"ggplot(revenue, aes(version, revenue_per_visitor)) +\n  geom_boxplot()"}}
-
-The capped version's values pile up closer to the centre, and capping cuts short the long right tail the uncapped version carries. That narrower spread is what a smaller sigma looks like, once you stop treating it as a number in a formula.
-
-=== step === concept
-## Lever three: how the sample is split between the two arms
-
-Lever three does not touch the total traffic or the metric's spread. It changes only how you divide that traffic between the two arms. Keep the same 10,000 total visitors as the baseline, Alderbrook's original sigma of $50.00, and the same $2.00 lift. But instead of splitting the visitors evenly, send 9,000 to Control and only 1,000 to Treatment.
-
-```r
-# Recompute the standard error and z-statistic for an uneven 9,000/1,000 split of the same 10,000 total visitors
-sigma <- 50
-n_a <- 9000
-n_b <- 1000
-se <- sqrt(sigma^2 / n_a + sigma^2 / n_b)
-z <- lift / se
-round(se, 2)
-#> [1] 1.67
-round(z, 2)
-#> [1] 1.2
-```
-
-The standard error rises to $1.67 and z falls to 1.20, below the 1.96 line Alderbrook's baseline test cleared. Nothing about the redesign changed: the same 10,000 visitors took part, split differently.
-
-Why does the uneven split cost so much? Look at Treatment's term in the formula, sigma squared over n_b: with only 1,000 visitors in that arm, that term is 2500 divided by 1000, which is 2.5. Control's parallel term, sigma squared over n_a, is only 2500 divided by 9000, about 0.28. The small arm dominates the formula far more than the large arm helps it.
-
-Splitting the same total evenly, the way the baseline test already does, gives the smallest standard error. Moving visitors away from either arm, in either direction, only raises the standard error and never lowers it.
+Look at the curve shape in `line` view: moving from `50/50` to `60/40` barely nudges `SE` (`$1.80` to `$1.84`), because a near-even split keeps both arms large. Pushing past `80/20` to `90/10` bends the curve sharply upward.
 
 === step === quiz
-## Quick check: comparing the three levers
+## Estimate SE at 40,000 Visitors and 90/10
 
-Suppose Alderbrook, keeping the original 5,000 visitors in each arm, caps even more orders and brings sigma down from $25.00 to $12.50. Which lever is that, and what happens to z?
+You already know that at `N = 40,000`, `sd = $90`, and a `50/50` split, `SE` is `$0.90`. Now suppose Cedarline keeps `40,000` visitors and `sd = $90` but shifts to a **90/10 split** (`36,000` vs `4,000`).
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Lever three, the traffic split, and z falls. ::no
-- Lever two, the metric's standard deviation, and z doubles again. ::ok Right. Cutting sigma in half again, with traffic unchanged, is lever two once more: because the standard error scales directly with sigma, halving sigma a second time doubles z again, from 4.00 to 8.00.
-- Lever one, the sample size, and z stays at 4.00 since traffic never changed. ::no
-- Lever three, the traffic split, and z rises. ::no This change touches neither the total traffic nor how that traffic is split between the two arms. It shrinks the metric's standard deviation, which is lever two, the same lever that took sigma from $50.00 to $25.00 earlier. Lever three changes only when visitors move between the two arms, and the traffic, not the spread, is what stayed fixed here.
+::slider-guess {"gate":true, "min":0.5, "max":3.0, "step":0.05, "start":1.0, "answer":1.5, "tol":0.15, "label":"Estimated SE ($) at N = 40,000, sd = $90, split = 90/10:", "unit":" dollars", "ok":"Spot on. A 90/10 split multiplies SE by 5/3 (about 1.67) compared with 50/50, turning $0.90 into exactly $1.50.", "no":"Scale the 50/50 SE ($0.90) by the same 90/10 penalty you saw at N = 10,000 ($1.80 up to $3.00)."}
+::hint At `N = 40,000` and `50/50`, `SE = $0.90`. Changing the split to `90/10` multiplies `SE` by the exact same factor as at `N = 10,000`.
+::hint At `N = 10,000`, `SE` grew from `$1.80` to `$3.00`, which is `3.00 / 1.80` (about `1.67` times larger).
+
+=== step === concept
+## Substituting Traffic Share Into SE
+
+::prose-only three-step substitution from arm counts to traffic share
+
+Now combine spread (`sd`), total traffic (`N`), and traffic split into one equation. Call Treatment's traffic share `p_treat` (not `p`, so it never collides with the p-value), leaving Control with `1 - p_treat`:
+
+- Start with equal spread: `SE = sd * sqrt(1 / n_c + 1 / n_t)`.
+- Substitute `n_c = N * (1 - p_treat)` and `n_t = N * p_treat`: `SE = sd * sqrt(1 / (N * (1 - p_treat)) + 1 / (N * p_treat))`.
+- Factor out `1 / sqrt(N)`: `SE = (sd / sqrt(N)) * sqrt(1 / (1 - p_treat) + 1 / p_treat)`.
+
+=== step === concept
+## Simplifying to One Compact Formula
+
+::prose-only algebraic simplification of the split factor and baseline check
+
+Inside the square root, put the two split fractions over a common denominator:
+
+- `1 / (1 - p_treat) + 1 / p_treat = (p_treat + 1 - p_treat) / (p_treat * (1 - p_treat))`
+- Since `p_treat + 1 - p_treat = 1`, that simplifies to `1 / (p_treat * (1 - p_treat))`.
+
+Taking the square root and multiplying back by `sd / sqrt(N)` gives the equal-spread formula:
+
+`SE = sd / sqrt(N * p_treat * (1 - p_treat))`
+
+Check at Cedarline's `50/50` baseline (`p_treat = 0.5`): `0.5 * 0.5 = 0.25`, `10,000 * 0.25 = 2,500`, and `90 / sqrt(2,500) = 90 / 50 = $1.80`.
+
+=== step === concept
+## Why 50/50 Maximizes Sensitivity
+
+In `SE = sd / sqrt(N * p_treat * (1 - p_treat))`, making `p_treat * (1 - p_treat)` larger in the denominator shrinks `SE`. Compare that product across five concrete splits:
+
+| Split | `p_treat` | `1 - p_treat` | Product `p_treat * (1 - p_treat)` |
+|---|---|---|---|
+| **50/50** | `0.50` | `0.50` | **0.2500** (peak) |
+| **51/49** | `0.49` | `0.51` | `0.2499` |
+| **60/40** | `0.40` | `0.60` | `0.2400` |
+| **80/20** | `0.20` | `0.80` | `0.1600` |
+| **90/10** | `0.10` | `0.90` | `0.0900` |
+
+Any move away from `50/50` shrinks the product, shrinks the denominator, and inflates `SE`. Under equal spread, `50/50` always gives the smallest noise for a fixed `N`.
+
+=== step === quiz
+## Which Split Gives Smaller Noise?
+
+Two tests run with the exact same total traffic (`N = 10,000`) and equal spread (`sd = $90`): Test A uses a **70/30** split (`p_treat = 0.30`), and Test B uses an **85/15** split (`p_treat = 0.15`). Which test has the smaller standard error?
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Right. 0.30 times 0.70 is 0.21, larger than 0.15 times 0.85 (0.1275), so the 70/30 split keeps a larger denominator and smaller SE.", "no":"Compare p_treat times (1 - p_treat) for both splits: whichever product is closer to the 0.25 peak gives the smaller SE."}
+- Test A (70/30 split), because `0.30 * 0.70 = 0.21` is closer to `0.25`.
+- Test B (85/15 split), because putting 85% in Control shrinks noise.
+- Both have identical SE because total traffic is `10,000` in both tests.
+::hint A larger denominator in `SE = sd / sqrt(N * p_treat * (1 - p_treat))` means smaller noise.
+
+=== step === concept
+## Deriving Effective 50/50 Sample Size
+
+At equal `sd`, two tests have the exact same `SE = sd / sqrt(N * p_treat * (1 - p_treat))` whenever the expressions inside `sqrt(...)` match.
+
+Set a 50/50 test of size `N_eff` (where `0.50 * 0.50 = 0.25`) equal to a skewed test of size `N`:
+
+- Match the denominators: `N_eff * 0.25 = N * p_treat * (1 - p_treat)`
+- Divide both sides by `0.25` (the same as multiplying by `4`): `N_eff = 4 * p_treat * (1 - p_treat) * N`
+
+At `N = 10,000`, an **80/20** split (`0.20 * 0.80 = 0.16`) yields `N_eff = 4 * 0.16 * 10,000 = 6,400`, and a **90/10** split (`0.10 * 0.90 = 0.09`) yields `N_eff = 4 * 0.09 * 10,000 = 3,600`.
+
+=== step === quiz
+## Check Your Split Intuition
+
+A team runs a 60/40 test on 10,000 visitors (`p_treat = 0.4`, `1 - p_treat = 0.6`). Using `4 * p_treat * (1 - p_treat) * N`, what is its effective 50/50 sample size?
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Exact: 4 times 0.4 times 0.6 = 0.96, so a 60/40 split keeps 96% of its sensitivity (9,600 effective 50/50 visitors), barely losing anything.", "no":"Multiply 4 times 0.4 times 0.6 to get the effective fraction (0.96), then multiply by 10,000."}
+- 9,600 effective 50/50 visitors
+- 6,000 effective 50/50 visitors
+- 4,000 effective 50/50 visitors
+::hint First compute the effective fraction: `4 * 0.4 * 0.6`.
+
+=== step === concept
+## All Three Sensitivity Levers at a Glance
+
+Together, these three levers determine how small `SE` can get for any fixed lift:
+
+| Lever | Where it sits | Effect on SE | Fastest rule of thumb |
+|---|---|---|---|
+| Spread (`sd`) | Numerator | Linear (halving `sd` halves `SE`) | Smaller spread shrinks `SE` directly |
+| Total traffic (`N`) | Square root in denominator | Inverse square root (4x `N` halves `SE`) | Quadrupling `N` halves `SE` |
+| Split share (`p_treat`) | `p_treat * (1 - p_treat)` in denominator | Minimum at 50/50 (product peaks at 0.25) | `SE` is lowest at `p_treat = 0.50` (equal spread) |
+
+=== step === concept
+## Comparing All Three Levers in R
+
+To test baseline, half spread, quadruple traffic, and a 90/10 split without retyping the formula, wrap `sd_val / sqrt(N * p_treat * (1 - p_treat))` inside a reusable R helper with `function()`. Then stack the four named rows into one table with `rbind()`.
+
+```r
+# Compute equal-spread SE and z across spread, N, and traffic split
+calc_z <- function(lift, sd_val, N, p_treat) {
+  se <- sd_val / sqrt(N * p_treat * (1 - p_treat))
+  round(c(se = se, z = lift / se), 2)
+}
+rbind(
+  baseline = calc_z(3, 90, 10000, 0.5),
+  half_sd  = calc_z(3, 45, 10000, 0.5),
+  quad_n   = calc_z(3, 90, 40000, 0.5),
+  split_90 = calc_z(3, 90, 10000, 0.1)
+)
+#>           se    z
+#> baseline 1.8 1.67
+#> half_sd  0.9 3.33
+#> quad_n   0.9 3.33
+#> split_90 3.0 1.00
+```
+
+Both `half_sd` and `quad_n` cut `SE` to `$0.90` and push `z` to `3.33`, clearing `1.96` easily. By contrast, `split_90` pushes `SE` up to `$3.00` and drags `z` down to `1.00`, buried inside chance noise.
 
 === step === tryit
-## Your turn: find the standard error and z for a new split
+## Try It: Halving Spread vs Quadrupling Traffic
 
-Alderbrook is considering one more split of the same 10,000 total visitors: 8,000 to Control and 2,000 to Treatment, keeping sigma at $50.00 and the $2.00 lift unchanged. Compute the standard error and the z-statistic for that split, the same way you did for the 9,000/1,000 split, and check whether z clears the 1.96 line.
+Replace the two `____` blanks below using `sqrt()` so that `se_half_sd` cuts `sd_base` in half (at `n_base` and `p_treat = 0.5`) and `se_quad_n` multiplies `n_base` by four (at `sd_base` and `p_treat = 0.5`), then press **Check**. Both values should compute cleanly from the setup variables, not hardcoded numbers.
 
 ```r
-# sigma is 50 and lift is 2, unchanged from the baseline test.
-# Set n_a to 8000 and n_b to 2000, then compute se and z the
-# same way as before.
-# Three lines. Press Check when you have them.
+# Compare halving spread against quadrupling total traffic (50/50 split)
+sd_base <- 90
+n_base <- 10000
+p_treat <- 0.5
+
+se_half_sd <- ____
+se_quad_n <- ____
+c(half_sd = se_half_sd, quad_n = se_quad_n)
 ```
-::check {"regex": "(?=[\\s\\S]*8000)(?=[\\s\\S]*2000)(?=[\\s\\S]*sqrt[(])", "gate": true, "difficulty": "intermediate", "ok": "Right: se comes out to $1.25 and z to 1.60, below the 1.96 line. Even an 8,000/2,000 split, far less extreme than 9,000/1,000, still costs enough standard error to lose a lift that cleared the line at an even 5,000/5,000 split.", "no": "Reuse the standard error formula with the new split: se <- sqrt(sigma^2 / 8000 + sigma^2 / 2000), then z <- lift / se."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*\\bse_half_sd\\b)(?=[\\s\\S]*\\bse_quad_n\\b)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(se_half_sd|se_quad_n|sd_base|n_base|p_treat) *(?:<-|=)(?!=)(?:[^\\n#]*;[^\\n#]*|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?) *\\1 *(?:<-|=)(?!=))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se_half_sd *(?:<-|=)(?!=)(?=(?:[^()#;\\n]|[(](?:[^()#;\\n]|[(](?:[^()#;\\n]|[(](?:[^()#;\\n]|[(][^()#;\\n]*[)])*[)])*[)])*[)])*(?:;|#[^\\n]*|$|\\n))(?![^#;\\n]*sqrt[^#;\\n]*sqrt)(?![^#;\\n]*(?:[(] *\\*|\\* *[)]|[(] *[)]|[)] *[(]|(?:4|n_base|p_treat|[)]) *(?:4|n_base|p_treat|[(])))(?:(?=[^#;\\n]*sqrt *[(](?! *\\*)(?=[^#;\\n]*n_base)(?=[^#;\\n]*1 *- *p_treat)(?=[^#;\\n]*p_treat[^#;\\n]*p_treat)(?![^#;\\n]*(?:p_treat(?:[^#;\\n]*p_treat){2}|1 *- *p_treat[^#;\\n]*1 *- *p_treat|n_base[^#;\\n]*n_base|\\* *\\*))(?:n_base|p_treat|[(] *1 *- *p_treat *[)]|[()* ])+[)]) *(?:[(] *)?(?:(?:[(] *)?(?:sd_base *(?:/ *2|\\* *0?\\.5)|0?\\.5 *\\* *sd_base) *[)]? *(?:/ *sqrt *[(][^#;\\n+/02-9]+[)]|\\* *[(]? *1 */ *sqrt *[(][^#;\\n+/02-9]+[)] *[)]?)|[(]? *1 */ *sqrt *[(][^#;\\n+/02-9]+[)] *[)]? *\\* *(?:[(] *)?(?:sd_base *(?:/ *2|\\* *0?\\.5)|0?\\.5 *\\* *sd_base) *[)]?|(?:[(] *)?sd_base *[)]? */ *[(] *(?:2 *\\* *sqrt *[(][^#;\\n+/02-9]+[)]|sqrt *[(][^#;\\n+/02-9]+[)] *\\* *2) *[)]|[(]? *(?:[(] *)?sd_base *[)]? */ *sqrt *[(][^#;\\n+/02-9]+[)] *[)]? *(?:/ *2|\\* *0?\\.5)|0?\\.5 *\\* *[(] *(?:[(] *)?sd_base *[)]? */ *sqrt *[(][^#;\\n+/02-9]+[)] *[)]) *[)]?| *(?:[(] *)?2 *\\* *(?:[(] *)?(?:sd_base *(?:/ *2|\\* *0?\\.5)|0?\\.5 *\\* *sd_base) *[)]? */ *sqrt *[(] *n_base *[)] *[)]?|(?=[^#;\\n]*sqrt *[(][^+\\n#;]*/ *(?:[(] *(?:n_base */ *2) *[)] *[)]? *\\+ *[^+\\n#;]*/ *[(] *(?:n_base */ *2) *[)]|[(] *(?:0?\\.5 *\\* *n_base) *[)] *[)]? *\\+ *[^+\\n#;]*/ *[(] *(?:0?\\.5 *\\* *n_base) *[)]|[(] *(?:n_base *\\* *0?\\.5) *[)] *[)]? *\\+ *[^+\\n#;]*/ *[(] *(?:n_base *\\* *0?\\.5) *[)]|[(] *(?:(?:n_base *\\* *p_treat|p_treat *\\* *n_base)) *[)] *[)]? *\\+ *[^+\\n#;]*/ *[(] *(?:(?:n_base *\\* *[(] *(?:1 *- *p_treat) *[)]|[(] *(?:1 *- *p_treat) *[)] *\\* *n_base)) *[)]|[(] *(?:(?:n_base *\\* *[(] *(?:1 *- *p_treat) *[)]|[(] *(?:1 *- *p_treat) *[)] *\\* *n_base)) *[)] *[)]? *\\+ *[^+\\n#;]*/ *[(] *(?:(?:n_base *\\* *p_treat|p_treat *\\* *n_base)) *[)]) *[)] *(?:[)]|\\*)?) *(?:[(] *)?(?:(?:[(] *)?(?:sd_base *(?:/ *2|\\* *0?\\.5)|0?\\.5 *\\* *sd_base) *[)]? *\\* *sqrt *[(] *1 */ *[(][^+#;\\n]*[)] *\\+ *1 */ *[(][^+#;\\n]*[)] *[)]|sqrt *[(] *1 */ *[(][^+#;\\n]*[)] *\\+ *1 */ *[(][^+#;\\n]*[)] *[)] *\\* *(?:[(] *)?(?:sd_base *(?:/ *2|\\* *0?\\.5)|0?\\.5 *\\* *sd_base) *[)]?|sqrt *[(] *(?:[(]? *(?:[(] *(?:sd_base *(?:/ *2|\\* *0?\\.5)|0?\\.5 *\\* *sd_base) *[)] *(?:\\^|\\*\\*) *2|[(]? *sd_base *(?:\\^|\\*\\*) *2 */ *4 *[)]?) */ *[(][^+#;\\n]*[)] *[)]? *\\+ *[(]? *(?:[(] *(?:sd_base *(?:/ *2|\\* *0?\\.5)|0?\\.5 *\\* *sd_base) *[)] *(?:\\^|\\*\\*) *2|[(]? *sd_base *(?:\\^|\\*\\*) *2 */ *4 *[)]?) */ *[(][^+#;\\n]*[)] *[)]?|(?:[(] *(?:sd_base *(?:/ *2|\\* *0?\\.5)|0?\\.5 *\\* *sd_base) *[)] *(?:\\^|\\*\\*) *2|[(]? *sd_base *(?:\\^|\\*\\*) *2 */ *4 *[)]?) *\\* *[(] *1 */ *[(][^+#;\\n]*[)] *\\+ *1 */ *[(][^+#;\\n]*[)] *[)]) *[)]) *[)]?)[ \\t]*(?:;|#[^\\n]*|$|\\n))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se_quad_n *(?:<-|=)(?!=)(?=(?:[^()#;\\n]|[(](?:[^()#;\\n]|[(](?:[^()#;\\n]|[(](?:[^()#;\\n]|[(][^()#;\\n]*[)])*[)])*[)])*[)])*(?:;|#[^\\n]*|$|\\n))(?![^#;\\n]*sqrt[^#;\\n]*sqrt)(?![^#;\\n]*(?:[(] *\\*|\\* *[)]|[(] *[)]|[)] *[(]|(?:4|n_base|p_treat|[)]) *(?:4|n_base|p_treat|[(])))(?:(?=[^#;\\n]*sqrt *[(](?! *\\*)(?=[^#;\\n]*\\b4\\b)(?=[^#;\\n]*n_base)(?=[^#;\\n]*1 *- *p_treat)(?=[^#;\\n]*p_treat[^#;\\n]*p_treat)(?![^#;\\n]*(?:p_treat(?:[^#;\\n]*p_treat){2}|1 *- *p_treat[^#;\\n]*1 *- *p_treat|n_base[^#;\\n]*n_base|\\b4\\b[^#;\\n]*\\b4\\b|\\* *\\*))(?:4|n_base|p_treat|[(] *1 *- *p_treat *[)]|[()* ])+[)]) *(?:[(] *)?(?:(?:[(] *)?sd_base *[)]? *(?:/ *sqrt *[(][^#;\\n+/0235-9]+[)]|\\* *[(]? *1 */ *sqrt *[(][^#;\\n+/0235-9]+[)] *[)]?)|[(]? *1 */ *sqrt *[(][^#;\\n+/0235-9]+[)] *[)]? *\\* *(?:[(] *)?sd_base *[)]?) *[)]?| *(?:[(] *)?2 *\\* *(?:[(] *)?sd_base *[)]? */ *sqrt *[(] *[(]? *(?:4 *\\* *n_base|n_base *\\* *4) *[)]? *[)] *[)]?|(?=[^#;\\n]*sqrt *[(][^+\\n#;]*/ *(?:[(] *(?:2 *\\* *n_base) *[)] *[)]? *\\+ *[^+\\n#;]*/ *[(] *(?:2 *\\* *n_base) *[)]|[(] *(?:n_base *\\* *2) *[)] *[)]? *\\+ *[^+\\n#;]*/ *[(] *(?:n_base *\\* *2) *[)]|[(] *(?:[(]? *4 *\\* *n_base *[)]? */ *2) *[)] *[)]? *\\+ *[^+\\n#;]*/ *[(] *(?:[(]? *4 *\\* *n_base *[)]? */ *2) *[)]|[(] *(?:[(]? *n_base *\\* *4 *[)]? */ *2) *[)] *[)]? *\\+ *[^+\\n#;]*/ *[(] *(?:[(]? *n_base *\\* *4 *[)]? */ *2) *[)]|(?=[^#;\\n]*1 *- *p_treat)(?![^#;\\n]*(?:\\b(4|n_base|p_treat)\\b(?:[^#;\\n]*\\b\\2\\b){2}|1 *- *p_treat[^#;\\n]*1 *- *p_treat))(?=[^+\\n#;]*\\b4\\b)(?=[^+\\n#;]*n_base)(?=[^+\\n#;]*p_treat)(?![^+\\n#;]*\\* *\\*)[(](?! *\\*)(?:4|n_base|p_treat|[(] *1 *- *p_treat *[)]|[()* ])+[)] *[)]? *\\+ *[^+\\n#;]*/ *(?=[^+\\n#;]*\\b4\\b)(?=[^+\\n#;]*n_base)(?=[^+\\n#;]*p_treat)(?![^+\\n#;]*\\* *\\*)[(](?! *\\*)(?:4|n_base|p_treat|[(] *1 *- *p_treat *[)]|[()* ])+[)]) *[)] *(?:[)]|\\*)?) *(?:[(] *)?(?:(?:[(] *)?sd_base *[)]? *\\* *sqrt *[(] *1 */ *[(][^+#;\\n]*[)] *\\+ *1 */ *[(][^+#;\\n]*[)] *[)]|sqrt *[(] *1 */ *[(][^+#;\\n]*[)] *\\+ *1 */ *[(][^+#;\\n]*[)] *[)] *\\* *(?:[(] *)?sd_base *[)]?|sqrt *[(] *(?:[(]? *[(]? *(?:[(] *)?sd_base *[)]? *(?:\\^|\\*\\*) *2 *[)]? */ *[(][^+#;\\n]*[)] *[)]? *\\+ *[(]? *[(]? *(?:[(] *)?sd_base *[)]? *(?:\\^|\\*\\*) *2 *[)]? */ *[(][^+#;\\n]*[)] *[)]?|[(]? *(?:[(] *)?sd_base *[)]? *(?:\\^|\\*\\*) *2 *[)]? *\\* *[(] *1 */ *[(][^+#;\\n]*[)] *\\+ *1 */ *[(][^+#;\\n]*[)] *[)]) *[)]) *[)]?)[ \\t]*(?:;|#[^\\n]*|$|\\n))[\\s\\S]*$","gate":true,"ok":"Exact match. Both expressions return 0.90, proving in R that halving spread matches quadrupling traffic.","no":"Use the equal-spread standard error formula with half the spread in the first line and four times the traffic in the second."}
+::hint Use `sd_base / 2` as the spread for `se_half_sd`, keeping `n_base` and `p_treat` unchanged.
+::hint For `se_quad_n`, keep `sd_base` unchanged and replace `n_base` with `4 * n_base` inside `sqrt()`.
 ::solution
 ```r
-# Compute se and z for an 8,000/2,000 split of the same 10,000 total visitors
-sigma <- 50
-n_a <- 8000
-n_b <- 2000
-lift <- 2
-se <- sqrt(sigma^2 / n_a + sigma^2 / n_b)
-z <- lift / se
-round(se, 2)
-#> [1] 1.25
-round(z, 2)
-#> [1] 1.6
+# Compare halving spread against quadrupling total traffic (50/50 split)
+sd_base <- 90
+n_base <- 10000
+p_treat <- 0.5
+
+se_half_sd <- (sd_base / 2) / sqrt(n_base * p_treat * (1 - p_treat))
+se_quad_n <- sd_base / sqrt((4 * n_base) * p_treat * (1 - p_treat))
+c(half_sd = se_half_sd, quad_n = se_quad_n)
+#> half_sd  quad_n 
+#>     0.9     0.9
 ```
 
-Even this gentler 8,000/2,000 split still leaves Alderbrook's redesign undetectable. That is the cost lever three imposes whenever traffic drifts away from an even split.
+=== step === concept
+## How a Skewed Split Can Hide a Real Win
+
+Now watch sample size and split interact on a 40,000-visitor test (with `sd = $90` and `lift = +$3.00`), enough to catch the lift clearly under a balanced split.
+
+Again, `p_treat` holds four splits so R computes all four rows at once.
+
+```r
+# Check how skewing a 40,000-visitor test shifts SE and z
+lift <- 3
+sd_val <- 90
+N <- 40000
+p_treat <- c(0.50, 0.20, 0.10, 0.05)
+se_vals <- sd_val / sqrt(N * p_treat * (1 - p_treat))
+data.frame(
+  split = c("50/50", "80/20", "90/10", "95/5"),
+  se = round(se_vals, 2),
+  z = round(lift / se_vals, 2)
+)
+#>   split   se    z
+#> 1 50/50 0.90 3.33
+#> 2 80/20 1.12 2.67
+#> 3 90/10 1.50 2.00
+#> 4  95/5 2.06 1.45
+```
+
+As the split skews from `50/50` to `90/10` to `95/5`, `z` slides from `3.33` to `2.00` (two-sided `p = 0.046`) down to **1.45** (two-sided `p = 0.146`), hiding a real win that `40,000` visitors would have caught. (In row 2, the exact `SE` is `$1.125`, which R's `round()` rounds to even as `1.12`.)
+
+=== step === tryit
+## Try It: Compute SE and z for a 90/10 Test
+
+Complete `se_90` and `z_90` for Cedarline's `90/10` test on `40,000` visitors (`n_c = 36000`, `n_t = 4000`, `sd_val = 90`, `lift = 3`), then press **Check**. Use `sqrt()` and the two-sample standard error formula rather than typing the final numbers directly.
+
+```r
+# Compute SE and z for a 90/10 checkout test with 40,000 visitors
+lift <- 3
+sd_val <- 90
+n_c <- 36000
+n_t <- 4000
+
+se_90 <- ____
+z_90 <- ____
+c(se = se_90, z = z_90)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*\\bse_90\\b)(?=[\\s\\S]*\\bz_90\\b)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(se_90|z_90|lift|sd_val|n_c|n_t|p_treat) *(?:<-|=)(?!=)(?:[^\\n#]*;[^\\n#]*|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?) *\\1 *(?:<-|=)(?!=))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*z_90 *(?:<-|=)(?!=)[^\\n#;]*\\bse_90\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?) *se_90 *(?:<-|=)(?!=))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se_90 *(?:<-|=)(?!=)(?:[^\\n#]*;[^\\n#]*|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?) *p_treat *(?:<-|=)(?!=))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se_90 *(?:<-|=)(?!=)(?=(?:[^()#;\\n]|[(](?:[^()#;\\n]|[(](?:[^()#;\\n]|[(](?:[^()#;\\n]|[(][^()#;\\n]*[)])*[)])*[)])*[)])*(?:;|#[^\\n]*|$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:se_90 *(?:<-|=)(?!=)(?:(?=[^#;\\n]*/ *(?:[(] *(?:n_c|36000) *[)]|(?:n_c|36000))(?!\\w))(?=[^#;\\n]*/ *(?:[(] *(?:n_t|4000) *[)]|(?:n_t|4000))(?!\\w)) *(?:[(] *)?(?:sqrt *[(] *(?:[(]? *(?:[(] *)?(?:(?:[(] *)?(?:sd_val|90)(?: *[)])? *(?:\\^|\\*\\*) *2|(?:sd_val|90) *\\* *(?:sd_val|90)|8100)(?: *[)])? */ *(?:(?:[(] *(?:n_c|36000) *[)]|(?:n_c|36000))|(?:[(] *(?:n_t|4000) *[)]|(?:n_t|4000))) *[)]? *\\+ *[(]? *(?:[(] *)?(?:(?:[(] *)?(?:sd_val|90)(?: *[)])? *(?:\\^|\\*\\*) *2|(?:sd_val|90) *\\* *(?:sd_val|90)|8100)(?: *[)])? */ *(?:(?:[(] *(?:n_c|36000) *[)]|(?:n_c|36000))|(?:[(] *(?:n_t|4000) *[)]|(?:n_t|4000))) *[)]?|(?:[(] *)?(?:(?:[(] *)?(?:sd_val|90)(?: *[)])? *(?:\\^|\\*\\*) *2|(?:sd_val|90) *\\* *(?:sd_val|90)|8100)(?: *[)])? *\\* *[(] *1 */ *(?:(?:[(] *(?:n_c|36000) *[)]|(?:n_c|36000))|(?:[(] *(?:n_t|4000) *[)]|(?:n_t|4000))) *\\+ *1 */ *(?:(?:[(] *(?:n_c|36000) *[)]|(?:n_c|36000))|(?:[(] *(?:n_t|4000) *[)]|(?:n_t|4000))) *[)]|[(] *1 */ *(?:(?:[(] *(?:n_c|36000) *[)]|(?:n_c|36000))|(?:[(] *(?:n_t|4000) *[)]|(?:n_t|4000))) *\\+ *1 */ *(?:(?:[(] *(?:n_c|36000) *[)]|(?:n_c|36000))|(?:[(] *(?:n_t|4000) *[)]|(?:n_t|4000))) *[)] *\\* *(?:[(] *)?(?:(?:[(] *)?(?:sd_val|90)(?: *[)])? *(?:\\^|\\*\\*) *2|(?:sd_val|90) *\\* *(?:sd_val|90)|8100)(?: *[)])?) *[)]|(?:[(] *)?(?:sd_val|90)(?: *[)])? *\\* *sqrt *[(] *1 */ *(?:(?:[(] *(?:n_c|36000) *[)]|(?:n_c|36000))|(?:[(] *(?:n_t|4000) *[)]|(?:n_t|4000))) *\\+ *1 */ *(?:(?:[(] *(?:n_c|36000) *[)]|(?:n_c|36000))|(?:[(] *(?:n_t|4000) *[)]|(?:n_t|4000))) *[)]|sqrt *[(] *1 */ *(?:(?:[(] *(?:n_c|36000) *[)]|(?:n_c|36000))|(?:[(] *(?:n_t|4000) *[)]|(?:n_t|4000))) *\\+ *1 */ *(?:(?:[(] *(?:n_c|36000) *[)]|(?:n_c|36000))|(?:[(] *(?:n_t|4000) *[)]|(?:n_t|4000))) *[)] *\\* *(?:[(] *)?(?:sd_val|90)(?: *[)])?)(?: *[)])?| *(?:[(] *)?(?:[(] *)?(?:sd_val|90)(?: *[)])? */ *sqrt *[(] *(?:(?:[(] *(?:n_c *\\+ *n_t|n_t *\\+ *n_c) *[)]|40000) *\\* *[(]? *(?:0?\\.10? *\\* *(?:0?\\.90?|[(] *1 *- *0?\\.10? *[)])|0?\\.90? *\\* *(?:0?\\.10?|[(] *1 *- *0?\\.90? *[)])|[(] *1 *- *0?\\.10? *[)] *\\* *0?\\.10?|[(] *1 *- *0?\\.90? *[)] *\\* *0?\\.90?|0?\\.09) *[)]?|[(]? *(?:0?\\.10? *\\* *(?:0?\\.90?|[(] *1 *- *0?\\.10? *[)])|0?\\.90? *\\* *(?:0?\\.10?|[(] *1 *- *0?\\.90? *[)])|[(] *1 *- *0?\\.10? *[)] *\\* *0?\\.10?|[(] *1 *- *0?\\.90? *[)] *\\* *0?\\.90?|0?\\.09) *[)]? *\\* *(?:[(] *(?:n_c *\\+ *n_t|n_t *\\+ *n_c) *[)]|40000)) *[)](?: *[)])?)[ \\t]*(?:;|#[^\\n]*|$|\\n)|p_treat *(?:<-|=)(?!=) *[(]? *(?:n_t|n_c) */ *[(] *(?:n_c *\\+ *n_t|n_t *\\+ *n_c) *[)] *[)]?[ \\t]*(?:;(?:[^#\\n]*;)?|(?:#[^\\n]*)?\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*se_90 *(?:<-|=)(?!=) *(?:[(] *)?(?:[(] *)?(?:sd_val|90)(?: *[)])? */ *sqrt *[(] *(?:(?:[(] *(?:n_c *\\+ *n_t|n_t *\\+ *n_c) *[)]|40000) *\\* *[(]? *(?:p_treat *\\* *[(] *1 *- *p_treat *[)]|[(] *1 *- *p_treat *[)] *\\* *p_treat) *[)]?|[(]? *(?:p_treat *\\* *[(] *1 *- *p_treat *[)]|[(] *1 *- *p_treat *[)] *\\* *p_treat) *[)]? *\\* *(?:[(] *(?:n_c *\\+ *n_t|n_t *\\+ *n_c) *[)]|40000)|[(] *(?:[(] *(?:n_c *\\+ *n_t|n_t *\\+ *n_c) *[)]|40000) *\\* *p_treat *[)] *\\* *[(] *1 *- *p_treat *[)]|[(] *(?:[(] *(?:n_c *\\+ *n_t|n_t *\\+ *n_c) *[)]|40000) *\\* *[(] *1 *- *p_treat *[)] *[)] *\\* *p_treat) *[)](?: *[)])?[ \\t]*(?:;|#[^\\n]*|$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*z_90 *(?:<-|=)(?!=) *(?:(?:[(] *)?(?:[(] *)?(?:lift|3)(?: *[)])? */ *(?:[(] *)?se_90(?: *[)])?(?: *[)])?|round *[(] *(?:[(] *)?(?:[(] *)?(?:lift|3)(?: *[)])? */ *(?:[(] *)?se_90(?: *[)])?(?: *[)])? *(?:, *(?:digits *= *)?\\d+ *)?[)])[ \\t]*(?:;|#[^\\n]*|$|\\n))[\\s\\S]*$","gate":true,"ok":"Well done. You get SE = 1.50 and z = 2.00, confirming that a 90/10 split barely clears 1.96 even with 40,000 visitors.","no":"First compute se_90 using the square root of the sum of each arm's squared spread divided by its visitor count, then compute z_90 as signal divided by SE."}
+::hint For `se_90`, wrap the sum of Control's variance share and Treatment's variance share inside `sqrt()`.
+::hint Once `se_90` is computed, divide `lift` by `se_90` to get `z_90`.
+::solution
+```r
+# Compute SE and z for a 90/10 checkout test with 40,000 visitors
+lift <- 3
+sd_val <- 90
+n_c <- 36000
+n_t <- 4000
+
+se_90 <- sqrt(sd_val^2 / n_c + sd_val^2 / n_t)
+z_90 <- lift / se_90
+c(se = se_90, z = z_90)
+#>  se   z 
+#> 1.5 2.0
+```
+
+=== step === quiz
+## Check: Which Changes Increase Sensitivity?
+
+Holding all other inputs fixed, select every change that raises `|z|` (makes a real +$3.00 lift easier to detect).
+
+::multi-select {"correct":[1,3,4], "gate":true, "ok":"All three right. Smaller spread, larger total traffic, and a split closer to 50/50 each shrink SE and boost |z|.", "no":"Test each option against the equal-spread SE formula: sensitivity rises only when SE gets smaller."}
+- Cut metric sd from $90 to $45
+- Move the traffic split from 50/50 to 90/10
+- Raise total visitors N from 10,000 to 40,000
+- Move the traffic split from 80/20 to 50/50
+- Lower total visitors N from 10,000 to 2,500
+::hint Ask whether each change shrinks `SE` or grows `SE`.
+::hint Remember that `p_treat * (1 - p_treat)` is largest at `50/50`, so moving toward `50/50` shrinks `SE`.
+
+=== step === widget
+## Putting Sensitivity to Work Before Launch
+
+Before Cedarline restarts a checkout experiment, three quick checks protect the team from burning weeks of traffic on a noisy test:
+
+::widget process-flow {"steps":[{"title":"Check spread (sd)","sub":"Wide swings bury small lifts inside a large SE."},{"title":"Balance the split","sub":"Stay near 50/50 so neither arm bottlenecks SE."},{"title":"Size traffic (N)","sub":"Remember halving sd matches quadrupling N."}]}
+
+Recall that effective `50/50` sample size is `4 * p_treat * (1 - p_treat) * N` (`3,600` at `90/10` when `N = 10,000`).
+
+=== step === quiz
+## Fill in the Sensitivity Rule
+
+Complete the core summary of how the three levers move the two-sample standard error.
+
+::fill-blank {"gate":true, "prompt":"Holding lift fixed, cutting spread in ___ shrinks SE by the same factor as multiplying total traffic by ___, and when both arms have equal spread, a ___ split always gives the smallest SE for a given N.", "blanks":["half","four","50/50"], "bank":["half","four","two","50/50","90/10","eight"], "ok":"Exactly right. Those three facts sum up the mechanics of statistical sensitivity in two-sample A/B tests.", "no":"Check the square root on N: to match cutting sd by 2, N must grow by 2 squared. And p_treat times (1 - p_treat) peaks at the balanced split."}
+::hint Because `N` sits under a square root, `sqrt(N)` must double to match cutting `sd` in half.
+::hint Balanced traffic maximizes `p_treat * (1 - p_treat)`.
 
 === step === concept
 ## References
 
-- Kohavi, R., Tang, D., and Xu, Y. (2020). [Trustworthy Online Controlled Experiments](https://doi.org/10.1017/9781108653985). Cambridge University Press. The standard reference on sensitivity and variance reduction in online experiments, the broader subject this lesson's three levers belong to.
-- Neyman, J. (1934). [On the Two Different Aspects of the Representative Method: the Method of Stratified Sampling and the Method of Purposive Selection](https://doi.org/10.2307/2342192). Journal of the Royal Statistical Society, 97(4), 558-625. The classical result on splitting a fixed total sample across groups to minimize the standard error of a comparison, the basis for lever three.
-- Gelman, A. and Carlin, J. (2014). [Beyond Power Calculations: Assessing Type S (Sign) and Type M (Magnitude) Errors](https://doi.org/10.1177/1745691614551642). Perspectives on Psychological Science, 9(6), 641-651. Why a result's detectability depends on the standard error behind it, not on the size of the effect alone.
-- [power.t.test: power calculations for one- and two-sample t tests](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/power.t.test.html) - R Core Team. The documentation for `power.t.test()`, the base R function built on the same standard error and sample size relationship this lesson's formula rests on.
+::prose-only the sources are text, not a visual
+
+- Kohavi, R., Tang, D., and Xu, Y. (2020). [Trustworthy Online Controlled Experiments: A Practical Guide to A/B Testing](https://experimentguide.com/). Official companion site for the Cambridge University Press book on A/B test design and sensitivity.
+- NIST/SEMATECH. [e-Handbook of Statistical Methods, Section 1.3.5.3: Two-Sample t-Test for Equal Means](https://www.itl.nist.gov/div898/handbook/eda/section3/eda353.htm). Reference definitions for two-sample standard error and variance assumptions.
+- Cetinkaya-Rundel, M., and Hardin, J. [Introduction to Modern Statistics, Chapter 20: Inference for Comparing Two Independent Means](https://openintro-ims.netlify.app/inference-two-means). Clear walkthrough of comparing two group means and standard error structure.
+- R Core Team. [R Manual: sd Standard Deviation Documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/sd.html). Official specification of R's sample standard deviation calculation.
 
 === step === complete
-## What decides whether a test can detect anything, and the three levers that help
+## Lesson Complete
 
-Run back through what Alderbrook's test showed.
+You can now explain how metric spread (`sd`), total sample size (`N`), and traffic split shape the two-sample standard error and `z`-statistic for a fixed lift. You also computed each effect in R to verify why halving spread matches quadrupling traffic and why `50/50` minimizes noise when both arms have equal spread.
 
-- A $2.00 lift is not detectable or undetectable on its own. The lift measured against its standard error, the z-statistic, decides that.
-- At the baseline test, 5,000 visitors per arm and sigma at $50.00, Alderbrook's $2.00 lift gave a standard error of $1.00 and a z of 2.00, just clearing the usual 1.96 line.
-- Lever one, quadrupling the traffic to 20,000 visitors per arm, and lever two, halving sigma to $25.00, each independently doubled z to 4.00. More traffic buys detectability through a square root, while a smaller sigma buys the same detectability one for one.
-- Lever three, splitting the same 10,000 total visitors unevenly, 9,000 to Control and 1,000 to Treatment, dropped z to 1.20, below the line, even though the total traffic never changed.
-
-The standard error of a difference in two means is one formula, and you have three ways to shrink it: more traffic, a smaller standard deviation, and an even split between the two arms.
+Next up in the course, you will see how triggering isolates the visitors who actually saw a change so unaffected traffic stops diluting your lift and adding noise.
