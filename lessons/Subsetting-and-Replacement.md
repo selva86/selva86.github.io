@@ -1,314 +1,555 @@
 ---
 title: "R Foundations Lesson 1: Subsetting and Replacement"
-catalog_blurb: "Pull out and overwrite exactly the values you want from any object."
-description: "Reach into any R object and change it: positive, negative, logical and named indices, single vs double brackets and the dollar sign, and replacing values in place."
-keywords: "subsetting in R, R indexing, logical indexing, negative indexing, single vs double bracket, dollar sign R, replacement assignment, subset data frame, R for beginners"
-post_type: "LESSON"
+description: "Select elements from vectors, lists, and data frames using four index types and three accessors, then safely replace matched values in place without NA traps."
+catalog_blurb: "Select and safely replace values in vectors, lists, and frames."
+post_type: LESSON
 curriculum_id: "1.3.1"
-webr: true
-lesson_access: "free"
-track: "foundations"
 course_id: "nr-programming"
 course_title: "R Foundations: Programming"
 course_lesson: "1"
 course_total: "5"
 course_landing: "R-Foundations-Programming-Course.html"
-course_next: "Control-Flow-in-R.html"
 course_prev: ""
+course_next: "Control-Flow-in-R.html"
+lesson_access: "free"
+track: "foundations"
+webr: true
+mathjax: false
+target_minutes: "12"
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 5
 ## Subsetting and Replacement
+<img src="www/lesson-scenes/Subsetting-and-Replacement.webp" alt="A vintage emerald mechanical stopwatch with an amber warning wedge resting on a folded kraft race bib with corner safety pins" class="lesson-scene-img">
 
-You are tutoring a small weekend R study group. Five friends, Mara, Dev, Ada, Theo and Iris, just took a quiz graded out of 100, and you have their scores: 58, 91, 73, 49 and 84. Almost everything you will ever do with data comes down to two moves. First, reaching in to pull out the pieces you want: the top scorers, the ones who need help, one person's result. Second, writing new values back in: fixing a mis-marked answer, applying a grade floor. Those two moves are **subsetting** (reading a part) and **replacement** (writing a part), and this lesson is about doing both cleanly.
+You volunteer to score a Saturday 5K trail run for five runners whose normal finish times sit between 24.5 and 31.2 minutes. When you open the timing sheet to compute the average, two entries break the math.
 
-By the end of this lesson you will be able to:
+One runner's chip never fired (leaving a missing value), and another stopwatch stayed running until after lunch at 185.0 minutes, dragging the average to 67.2 minutes. Worse, filtering out slow times keeps pulling the missing slot right back into your results.
 
-- Pull elements out of a vector with `[` using positions, a "drop these" minus sign, a TRUE/FALSE condition, and names
-- Tell `[` (keeps the container) apart from `[[` and `$` (hand you the one thing inside)
-- Subset a data frame by rows and columns, and overwrite exactly the values you choose
-
-**Prerequisites:** you can build a [vector](Atomic-Vectors-and-Data-Types.html), a [list](Lists-and-Nested-Data.html) and a [data frame](Data-Frames-and-Tibbles.html), and you have met R's [comparison operators](Operators-Recycling-and-Coercion.html) like `>=` and `==`.
-
-::widget table-transform {"code":"gradebook[gradebook$score >= 60, ]","caption":"The payoff: one condition inside the brackets keeps only the rows you want, here the students who passed.","before":{"cols":["name","score"],"rows":[["Mara",58],["Dev",91],["Ada",73],["Theo",49],["Iris",84]]},"after":{"cols":["name","score"],"rows":[["Dev",91],["Ada",73],["Iris",84]]}}
+How do you select the exact values you need in R and fix bad entries in place without corrupting the rest?
 
 === step === concept
-::eyebrow Pull by position
-## The square bracket picks elements out
+## Meet the Saturday 5K Timing Sheet
 
-The single square bracket, `[ ]`, is how you reach into a vector and pull elements out. You write the vector, then in the brackets you say which elements you want. The simplest "which" is a position number.
+Start with one small piece of the sheet: five runners' finish times in minutes, stored in a named numeric vector.
 
-First, build the scores once. Each lesson runs in a fresh R session, so we create the data right here (run this):
-
-```r
-scores <- c(Mara = 58, Dev = 91, Ada = 73, Theo = 49, Iris = 84)
-scores
-#> Mara  Dev  Ada Theo Iris 
-#>   58   91   73   49   84
-```
-
-These scores have **names** (the friends), printed above each value. Now pull Dev out. Dev is the 2nd element, so ask for position 2:
+Ola's timing chip missed the finish mat (`NA`), and Kai's stopwatch kept running long after crossing the line (`185.0` minutes). Because of Ola's missing reading, `mean(times)` cannot compute an average yet, and even ignoring `NA` would be badly pulled upward by Kai.
 
 ```r
-scores[2]
-#> Dev 
-#>  91
+# Store the five Saturday 5K finish times (minutes)
+times <- c(Mina = 24.5, Dev = 28.0, Ola = NA, Sam = 31.2, Kai = 185.0)
+times
+#>  Mina   Dev   Ola   Sam   Kai 
+#>  24.5  28.0    NA  31.2 185.0 
+length(times)
+#> [1] 5
+mean(times)
+#> [1] NA
+mean(times, na.rm = TRUE)
+#> [1] 67.175
 ```
 
-To pull out several at once, put a vector of positions inside the brackets. `c(1, 3)` gives the 1st and 3rd; the colon `2:4` is shorthand for "2, 3, 4":
-
-```r
-scores[c(1, 3)]   # Mara and Ada
-#> Mara  Ada 
-#>   58   73
-scores[2:4]       # Dev, Ada, Theo
-#>  Dev  Ada Theo 
-#>   91   73   49
-```
-
-[KEY INSIGHT]
-`scores[i]` returns a **vector**, the same kind of thing you started with, just shorter. It can hold zero, one, or many elements depending on what you ask for. That "keeps the container" idea matters later when we meet the double bracket.
+Here `length(times)` counts the 5 slots, and `mean(times, na.rm = TRUE)` skips Ola's `NA` only to get skewed to `67.175` minutes by Kai. Notice that R counts positions starting at `1`, not `0`: slot 1 is Mina (`24.5`), slot 3 is Ola (`NA`), and slot 5 is Kai (`185.0`).
 
 === step === concept
-::eyebrow Drop, test, and name
-## Three more ways to say "which"
+## Picking Values by Position or Name
 
-A position number says "give me this one." Three other kinds of index are far more useful in practice.
+Square brackets `[ ]` let you pick elements straight out of a vector. Three index types cover direct lookups:
 
-**A minus sign drops positions.** `scores[-4]` means "everything except the 4th." The minus is not a value to look up; it removes that position. This is how you say "all the others":
+- **Positive integers** keep the slots you list (`times[c(1, 4)]`).
+- **Negative integers** drop the slots you list (`times[-5]`).
+- **Character names** match element labels (`times["Dev"]`).
 
-```r
-scores[-4]        # everyone except Theo (position 4)
-#> Mara  Dev  Ada Iris 
-#>   58   91   73   84
-scores[-c(4, 5)]  # drop the last two
-#> Mara  Dev  Ada 
-#>   58   91   73
-```
-
-**A TRUE/FALSE vector keeps the TRUEs.** This is the workhorse. A comparison like `scores >= 60` produces one TRUE or FALSE per element. Put that vector in the brackets and R keeps only the elements lined up with a TRUE:
+Run the four lookups below to fetch slots by position, pair, exclusion, and name.
 
 ```r
-scores >= 60            # the test result: one logical per student
-#> Mara   Dev   Ada  Theo  Iris 
-#> FALSE  TRUE  TRUE FALSE  TRUE
-scores[scores >= 60]    # keep only the TRUE ones: the students who passed
-#>  Dev  Ada Iris 
-#>   91   73   84
-```
-
-**A name selects by name.** Because the scores are named, you can ask for `"Dev"` directly instead of counting to position 2:
-
-```r
-scores["Dev"]
+# Select by position, exclude by negative index, or look up by name
+times <- c(Mina = 24.5, Dev = 28.0, Ola = NA, Sam = 31.2, Kai = 185.0)
+times[1]
+#> Mina 
+#> 24.5 
+times[c(1, 4)]
+#> Mina  Sam 
+#> 24.5 31.2 
+times[-5]
+#> Mina  Dev  Ola  Sam 
+#> 24.5 28.0   NA 31.2 
+times["Dev"]
 #> Dev 
-#>  91
-scores[c("Mara", "Iris")]
-#> Mara Iris 
-#>   58   84
+#>  28 
 ```
 
-[WARNING]
-A logical index should be the **same length** as the vector. If it is shorter, R silently **recycles** it, reusing it from the start, which quietly returns the wrong elements. Build the condition from the vector itself (`scores >= 60`) and it always lines up.
+The four results return Mina (`24.5`), the pair Mina and Sam (`24.5` and `31.2`), all four runners after dropping Kai, and Dev's time (`28`).
+
+=== step === concept
+## Two Index Guardrails: Zero and Mixing Signs
+
+Because R starts counting at `1`, asking for slot `0` does not pick the first runner or trigger an error. It silently returns an empty vector of length zero (`named numeric(0)`).
+
+```r
+# Zero returns an empty typed vector, not the first runner
+times <- c(Mina = 24.5, Dev = 28.0, Ola = NA, Sam = 31.2, Kai = 185.0)
+times[0]
+#> named numeric(0)
+```
+
+One hard rule: never mix positive and negative numbers inside the same index. R stops with an error because it cannot tell whether you want to keep or drop:
+
+```r-static
+# Mixing negative and positive indices halts R with an error
+times[c(-1, 2)]
+#> Error in times[c(-1, 2)] : only 0's may be mixed with negative subscripts
+```
+
+Here `subscripts` is R's term for indices (and `0` is allowed beside negatives only because it selects nothing).
 
 === step === quiz
-::eyebrow Check yourself
-## Which line returns the passing scores?
+## Quick Check: Dropping Positions
 
-You want the **scores themselves** of everyone who passed (60 or more), not just a column of TRUE/FALSE. Which line does that?
+Use the same five-runner vector:
 
-::quiz {"correct":1,"gate":true,"difficulty":"beginner"}
-- `scores[scores >= 60]` ::ok Right. The condition goes inside the brackets, so R keeps the elements where it is TRUE and hands you those scores.
-- `scores >= 60` ::no That on its own returns the TRUE/FALSE test result, not the scores. You still have to put it inside `scores[ ... ]` to pull the elements out.
-- `scores[>= 60]` ::no R cannot read a bare condition in the brackets. It needs a full logical vector, which you get by writing `scores >= 60` first.
+`times <- c(Mina = 24.5, Dev = 28.0, Ola = NA, Sam = 31.2, Kai = 185.0)`
+
+What does the expression below return?
+
+::predict {"correct":2, "gate":true, "code":"times[c(-3, -5)]", "ok":"Negative integers exclude positions 3 (Ola) and 5 (Kai), leaving Mina, Dev, and Sam.", "no":"Remember that negative indices drop the listed positions instead of counting backward from the end."}
+- Only Ola (NA) and Kai (185.0)
+- Mina (24.5), Dev (28.0), and Sam (31.2)
+- Sam (31.2) alone, because negative numbers count from the right
+::hint Negative indices tell R which slots to remove from the vector.
+::hint Slot 3 is Ola and slot 5 is Kai; keep everything else in its original order.
+
+=== step === concept
+## Selecting with a Logical Mask
+
+Sometimes you want runners who match a rule rather than a fixed position. Run `times > 30` to ask each runner separately whether they finished over 30 minutes, then pass that result straight inside `[ ]`:
+
+```r
+# Test which runners finished over 30 minutes and pass the mask to [ ]
+times <- c(Mina = 24.5, Dev = 28.0, Ola = NA, Sam = 31.2, Kai = 185.0)
+times > 30
+#>  Mina   Dev   Ola   Sam   Kai 
+#> FALSE FALSE    NA  TRUE  TRUE 
+times[times > 30]
+#>  <NA>   Sam   Kai 
+#>    NA  31.2 185.0 
+```
+
+A vector of `TRUE`, `FALSE`, or `NA` values with one entry per slot is called a **logical mask**. For Ola (`NA`), R cannot answer yes or no, so it writes `NA` into the mask, and passing that mask straight into `[ ]` leaves an `<NA> NA` placeholder (blanking out even Ola's name) beside Sam (`31.2`) and Kai (`185.0`).
+
+=== step === concept
+## Guarding a Mask with !is.na()
+
+To drop Ola's `<NA>` placeholder, first check why `!= NA` fails and how `!is.na()` works instead. In R, `!` means "not" and flips `TRUE` and `FALSE`.
+
+```r
+# Compare times != NA against !is.na(times) combined with times > 30
+times <- c(Mina = 24.5, Dev = 28.0, Ola = NA, Sam = 31.2, Kai = 185.0)
+times != NA
+#> Mina  Dev  Ola  Sam  Kai 
+#>   NA   NA   NA   NA   NA 
+!is.na(times)
+#>  Mina   Dev   Ola   Sam   Kai 
+#>  TRUE  TRUE FALSE  TRUE  TRUE 
+times[!is.na(times) & times > 30]
+#>   Sam   Kai 
+#>  31.2 185.0 
+```
+
+Comparing any value to `NA` with `!=` returns `NA` for every single slot (`NA NA NA NA NA`) because `NA` stands for an unknown value, so R cannot confirm whether a known time differs from it. Always use `is.na()` instead.
+
+Prefixing with `!is.na(times)` marks Ola as `FALSE`, and `&` checks every slot element by element: once one side is `FALSE`, the pair is `FALSE` even though `times > 30` is `NA`, leaving only Sam (`31.2`) and Kai (`185.0`).
+
+=== step === concept
+## Visual Recap: Four Vector Indexing Modes
+
+Before practicing logical guards, compare all four vector indexing modes side by side below. Look closely at the bottom two rows to contrast the unguarded `<NA>` placeholder against the clean guarded result.
+
+<img src="www/lesson-diagrams/Subsetting-and-Replacement/vector-index-modes.svg" alt="Diagram showing positive, negative, named, and guarded logical subsetting across the five-element times vector, contrasted with an unguarded NA mask" class="lesson-diagram">
+
+=== step === quiz
+## Guarding Against NA in a Mask
+
+Given `times <- c(Mina = 24.5, Dev = 28.0, Ola = NA, Sam = 31.2, Kai = 185.0)`, which expression returns only the valid finish times strictly under 30 minutes (`Mina` and `Dev`), with no `NA` placeholder?
+
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"!is.na(times) turns missing slots into FALSE, so & keeps only known runners under 30 minutes.", "no":"Checking times != NA gives NA for every slot, is.na() selects only the missing slot, and times < 30 without a guard keeps an NA placeholder."}
+- `times[times < 30]`
+- `times[is.na(times) & times < 30]`
+- `times[!is.na(times) & times < 30]`
+- `times[times != NA & times < 30]`
+::hint First ask which function detects missing values reliably (`== NA` and `!= NA` always yield `NA`).
+::hint Combine "not missing" (`!is.na(times)`) with `times < 30` using single `&`.
+
+=== step === concept
+## Replacing Matched Slots in Place
+
+Once you can select the exact slots you want, you can overwrite them directly. Here we put the subsetting expression on the *left* side of `<-` to cap Kai's runaway `185.0` at `60.0` minutes first, then fill Ola's missing `NA` with `29.0` from the paper backup sheet:
+
+```r
+# Cap the runaway stopwatch reading and fill Ola's missing chip time
+times <- c(Mina = 24.5, Dev = 28.0, Ola = NA, Sam = 31.2, Kai = 185.0)
+times[!is.na(times) & times > 60] <- 60.0
+times[is.na(times)] <- 29.0
+times
+#> Mina  Dev  Ola  Sam  Kai 
+#> 24.5 28.0 29.0 31.2 60.0 
+mean(times)
+#> [1] 34.54
+```
+
+Putting `[ ]` on the left of `<-` is called **in-place replacement**: R overwrites only the matched slots while Mina, Dev, and Sam keep their original times, and `mean(times)` computes cleanly at `34.54` minutes.
+
+Always guard conditional replacements with `!is.na(...)` before the comparison. With a single value on the right side (`60.0`), an atomic vector happens to skip `NA` slots, yet on a data frame an unguarded `NA` in the mask halts R with an error (as you will see shortly).
 
 === step === tryit
-::eyebrow Your turn
-## Find the students who need help
+## Try It: Clean a Backup Vector
 
-The friends who scored **below 60** need a follow-up session. Replace the blank so the line returns just their scores from `scores`. (You should get back Mara and Theo.)
+A backup stopwatch sheet has one missing reading (`B`) and one forgotten timer (`D`). First cap any reading strictly above `60` to `60.0` using a guarded logical mask (`!is.na(laps)` combined with `&`). Second, replace the missing reading with `27.0` using `is.na(laps)`.
 
 ```r
-scores <- c(Mara = 58, Dev = 91, Ada = 73, Theo = 49, Iris = 84)
-____   # the scores below 60
+# First cap times over 60 at 60.0, then fill the missing value with 27.0
+laps <- c(A = 23.0, B = NA, C = 29.5, D = 140.0, E = 26.5)
+laps[____] <- 60.0
+laps[____] <- 27.0
+laps
 ```
-::check {"regex":"scores\\s*[[]\\s*scores\\s*<\\s*60\\s*\\]","gate":true,"difficulty":"beginner","ok":"Exactly. scores < 60 builds the TRUE/FALSE test, and putting it inside scores[ ... ] keeps just the failing scores, Mara and Theo.","no":"Build the condition, then index with it: scores[scores < 60]."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*laps[ \\t]*\\x5B[ \\t]*(?:(?:(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*laps[ \\t]*[)]|[(][ \\t]*(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*laps[ \\t]*[)])[ \\t]*[)])[ \\t]*&(?!&)[ \\t]*(?:(?:laps[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*laps)|[(][ \\t]*(?:(?:laps[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*laps))[ \\t]*[)])|(?:(?:laps[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*laps)|[(][ \\t]*(?:(?:laps[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*laps))[ \\t]*[)])[ \\t]*&(?!&)[ \\t]*(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*laps[ \\t]*[)]|[(][ \\t]*(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*laps[ \\t]*[)])[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*laps[ \\t]*[)]|[(][ \\t]*(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*laps[ \\t]*[)])[ \\t]*[)])[ \\t]*&(?!&)[ \\t]*(?:(?:laps[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*laps)|[(][ \\t]*(?:(?:laps[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*laps))[ \\t]*[)])|(?:(?:laps[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*laps)|[(][ \\t]*(?:(?:laps[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*laps))[ \\t]*[)])[ \\t]*&(?!&)[ \\t]*(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*laps[ \\t]*[)]|[(][ \\t]*(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*laps[ \\t]*[)])[ \\t]*[)])))[ \\t]*[)])[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*60(?:\\.0*)?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*laps[ \\t]*\\x5B[ \\t]*(?:is\\.na[ \\t]*[(][ \\t]*laps[ \\t]*[)]|[(][ \\t]*(?:is\\.na[ \\t]*[(][ \\t]*laps[ \\t]*[)])[ \\t]*[)])[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*27(?:\\.0*)?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Clean work. Both bad slots were repaired safely while A, C, and E kept their original times.", "no":"Guard the above-60 condition with !is.na(laps) using single &, and use is.na(laps) for the 27.0 replacement."}
+::hint For the first blank, combine `!is.na(laps)` and `laps > 60` with `&`.
+::hint For the second blank, test which slots are missing using `is.na(laps)`.
 ::solution
 ```r
-scores[scores < 60]
-#> Mara Theo 
-#>   58   49
+# First cap times over 60 at 60.0, then fill the missing value with 27.0
+laps <- c(A = 23.0, B = NA, C = 29.5, D = 140.0, E = 26.5)
+laps[!is.na(laps) & laps > 60] <- 60.0
+laps[is.na(laps)] <- 27.0
+laps
+#>    A    B    C    D    E 
+#> 23.0 27.0 29.5 60.0 26.5 
 ```
 
 === step === concept
-::eyebrow One thing, or the box around it
-## Single bracket vs double bracket
+## Lists: One Bracket Keeps the Box
 
-So far `[ ]` always handed back a vector. But sometimes you want the one element *inside*, not a smaller container holding it. That is the difference between the single bracket `[ ]` and the double bracket `[[ ]]`.
+Vectors hold a single type. When a race-day packet mixes text, numbers, and flags, it lives inside a `list()`.
 
-Think of a spice rack. `rack[1]` gives you the rack with only the first jar in it, still a rack. `rack[[1]]` reaches in and hands you the jar itself. Lists make the difference visible. Build one student's record, which mixes a name, a vector of three quiz attempts, and a TRUE/FALSE:
+Think of a list named `race` as a cardboard shipping box holding labeled items, including a clean four-runner sample in `times`. **Single brackets** (`[ ]`) keep the box wrapped around whatever you pick, so `race["times"]` returns a 1-item list, not a numeric vector. **Double brackets** (`[[ ]]`) reach inside and pull the object itself out.
 
-```r
-student <- list(name = "Dev", scores = c(91, 88, 95), passed = TRUE)
-student[["name"]]    # reach in: the value itself
-#> [1] "Dev"
-student["name"]      # keep the container: a one-item list
-#> $name
-#> [1] "Dev"
-```
-
-They look similar but are different types. Ask R what each one *is*:
+Below, `class()` reports an object's outward type and `str()` prints its internal shape.
 
 ```r
-class(student[["name"]])   # the thing inside
-#> [1] "character"
-class(student["name"])     # a list holding the thing
-#> [1] "list"
-```
-
-The dollar sign `$` is a friendly shorthand for `[[` by name. These two lines are identical, and you can keep drilling, here taking the 2nd quiz attempt:
-
-```r
-student$scores       # same as student[["scores"]]
-#> [1] 91 88 95
-student$scores[2]    # drill into scores, then index position 2
-#> [1] 88
-```
-
-[WARNING]
-`$` only works with a name you type literally. If the name is stored in a variable, `$` will not use it, so reach for `[[`: with `col <- "scores"`, use `student[[col]]`, not `student$col`. Also, `$` on a name that does not exist returns `NULL` with no error, an easy bug to miss.
-
-=== step === concept
-::eyebrow Rows and columns
-## Subsetting a data frame
-
-A data frame is the table you will spend most of your time in. It is subset with **two** indices inside one bracket pair: `df[rows, cols]`, rows first, columns second. Build the gradebook, then take a slice:
-
-```r
-gradebook <- data.frame(
-  name     = c("Mara", "Dev", "Ada", "Theo", "Iris"),
-  score    = c(58, 91, 73, 49, 84),
-  attended = c(8, 10, 9, 5, 10),
-  stringsAsFactors = FALSE
+# Compare single brackets and double brackets on a named list
+race <- list(
+  course = "Pine Loop",
+  distance_km = 5,
+  times = c(24.5, 28.0, 31.2, 26.8),
+  wet = FALSE
 )
-gradebook[c(2, 5), c("name", "score")]   # rows 2 and 5, two columns
-#>   name score
-#> 2  Dev    91
-#> 5 Iris    84
+class(race["times"])
+#> [1] "list"
+str(race["times"])
+#> List of 1
+#>  $ times: num [1:4] 24.5 28 31.2 26.8
+class(race[["times"]])
+#> [1] "numeric"
+str(race[["times"]])
+#>  num [1:4] 24.5 28 31.2 26.8
+mean(race[["times"]])
+#> [1] 27.625
 ```
 
-Leave a slot **blank** to mean "all of them." `gradebook[1, ]` is the whole first row; `gradebook[, "score"]` is the whole score column. A single column comes back as a plain vector, while `$` and `[[` do the same:
+Single brackets return `List of 1` (class `"list"`), which is why `mean(race["times"])` would warn and return `NA`. Double brackets unwrap `num [1:4]` (class `"numeric"`), averaging cleanly to `27.625` minutes.
+
+=== step === concept
+## Choosing Between [[ ]] and $
+
+The dollar-sign accessor `$` is a quick shorthand for `[[ ]]` when you type a slot's literal name, like `race$times`. Watch what happens when you store a slot name inside a variable `field` instead:
 
 ```r
-gradebook[1, ]            # all columns of row 1
-#>   name score attended
-#> 1 Mara    58        8
-gradebook$score           # the column, as a vector (same as gradebook[["score"]])
-#> [1] 58 91 73 49 84
+# Compare literal $, variable key in $, and variable key in [[ ]]
+race <- list(
+  course = "Pine Loop",
+  distance_km = 5,
+  times = c(24.5, 28.0, 31.2, 26.8),
+  wet = FALSE
+)
+field <- "times"
+race$times
+#> [1] 24.5 28.0 31.2 26.8
+race$field
+#> NULL
+race[[field]]
+#> [1] 24.5 28.0 31.2 26.8
 ```
 
-The logical-index trick scales straight up to rows: a condition in the **row** slot filters the table. That is the line from the cover:
+`race$times` unwraps the four finish times, but `race$field` ignores the variable and looks for a slot literally named `"field"`, returning `NULL` (meaning "no such slot exists"). Whenever the key lives in a variable, use `race[[field]]`.
+
+Compare all three list accessors side by side below to see which one keeps the outer box and which two unwrap the vector inside:
+
+<img src="www/lesson-diagrams/Subsetting-and-Replacement/brackets-box-vs-item.svg" alt="Side-by-side diagram showing single brackets keeping the outer list container around times while double brackets and dollar sign unwrap the numeric vector inside" class="lesson-diagram">
+
+=== step === concept
+## Selecting by Position and Updating a List Slot
+
+Double brackets `[[ ]]` also accept a numeric position (where `$` cannot), and both `$` and `[[ ]]` work on the left side of `<-` to update a list slot in place:
 
 ```r
-gradebook[gradebook$score >= 60, ]   # keep the rows where score passed
-#>   name score attended
-#> 2  Dev    91       10
-#> 3  Ada    73        9
-#> 5 Iris    84       10
+# Pull the third slot by position and update the wet flag in place
+race <- list(
+  course = "Pine Loop",
+  distance_km = 5,
+  times = c(24.5, 28.0, 31.2, 26.8),
+  wet = FALSE
+)
+race[[3]]
+#> [1] 24.5 28.0 31.2 26.8
+race$wet <- TRUE
+race$wet
+#> [1] TRUE
 ```
 
-::widget table-transform {"code":"gradebook[c(2, 5), c(\"name\", \"score\")]","caption":"Two indices in one bracket pair: pick rows 2 and 5, and keep only the name and score columns.","before":{"cols":["name","score","attended"],"rows":[["Mara",58,8],["Dev",91,10],["Ada",73,9],["Theo",49,5],["Iris",84,10]]},"after":{"cols":["name","score"],"rows":[["Dev",91],["Iris",84]]}}
-
-[WARNING]
-Pulling a single column with `gradebook[, "score"]` **drops** it to a vector. If you need it to stay a one-column data frame, say `gradebook[, "score", drop = FALSE]`. The single bracket `gradebook["score"]` (no comma) also keeps it a data frame.
+`race[[3]]` pulls out the third slot (`times`), and `race$wet <- TRUE` (or `race[["wet"]] <- TRUE`) switches `wet` to `TRUE` without disturbing the other slots.
 
 === step === quiz
-::eyebrow Check yourself
-## Plain vector, or one-column table?
+## Match the List Accessor
 
-From the `gradebook` data frame, which expression gives you the score column as a **plain numeric vector**, not a one-column data frame?
+Suppose `race` is our race-day packet list and `field <- "times"`. Match each expression to what it returns.
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- `gradebook[["score"]]` ::ok Right. The double bracket (like `gradebook$score`) reaches in and hands back the column itself, a numeric vector.
-- `gradebook["score"]` ::no The single bracket keeps the container, so you get a one-column data frame back, not the bare vector. Same spice-rack rule as lists.
-- `gradebook[, "score", drop = FALSE]` ::no `drop = FALSE` deliberately KEEPS it a one-column data frame, the opposite of what you want here.
+::match {"gate":true, "prompt":"Match each expression to its return value.", "pairs":[["race[\"times\"]","A 1-item list still wrapping the vector"],["race[[\"times\"]]","The numeric vector of finish times"],["race[[field]]","Looks up the slot named inside field"],["race$field","NULL (no slot literally named field)"]],"ok":"Spot on. Single brackets preserve the list wrapper, [[ ]] evaluates names in variables, and $ reads the text after it literally.", "no":"Check whether the accessor keeps the list container ([ ]), unwraps it ([[ ]] or $), and whether it evaluates a variable name."}
+::hint Single brackets `[ ]` always return a list when used on a list.
+::hint `$` takes the name literally and ignores any variable holding a string.
+
+=== step === widget
+## Data Frames: Equal-Length Columns
+
+The club's full Saturday log combines text, numbers, and logical flags into a **data frame**. Every column is a vector of the same length, which means under the hood a data frame is actually a list of columns.
+
+Toggle columns on and off below to explore `dim(df)` (it prints rows then columns, here 5 and 4): watch rows stay fixed at 5 while the column count drops, then click Run in the Build it in R block beneath the table.
+
+::widget dataframe-builder {"columns":[{"name":"runner","type":"character","values":["Mina","Dev","Ola","Sam","Kai"]},{"name":"wave","type":"character","values":["A","A","B","B","A"]},{"name":"time_min","type":"double","values":[24.5,28.0,"NA",31.2,185.0]},{"name":"checked","type":"logical","values":["TRUE","TRUE","FALSE","TRUE","FALSE"]}]}
 
 === step === concept
-::eyebrow Write it back
-## Replacement: a subset on the left of the arrow
+## Two-Slot Subsetting: [rows, cols]
 
-Here is the move that ties everything together. **Any subset you can read, you can also write to** by putting it on the left of the assignment arrow `<-`. R writes the right-hand values into exactly the positions the subset picked out.
-
-Start with a department rule: nobody scores below 60. Select the failing scores with the same logical index as before, but this time assign to them. The single value 60 on the right is **recycled** to fill every matched position:
+Call our Saturday table `log_df`. Because a data frame has two dimensions, `[ ]` takes **two slots separated by a comma**: `log_df[rows, cols]`. Leave the column slot blank to keep all columns, or leave the row slot blank to keep all rows.
 
 ```r
-scores[scores < 60] <- 60   # bump every failing score up to the floor
-scores
-#> Mara  Dev  Ada Theo Iris 
-#>   60   91   73   60   84
+# Slice specific rows or specific columns from log_df using [rows, cols]
+log_df <- data.frame(
+  runner = c("Mina", "Dev", "Ola", "Sam", "Kai"),
+  wave = c("A", "A", "B", "B", "A"),
+  time_min = c(24.5, 28.0, NA, 31.2, 185.0),
+  checked = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+log_df[c(1, 3), ]
+#>   runner wave time_min checked
+#> 1   Mina    A     24.5    TRUE
+#> 3    Ola    B       NA   FALSE
+log_df[, c("runner", "time_min")]
+#>   runner time_min
+#> 1   Mina     24.5
+#> 2    Dev     28.0
+#> 3    Ola       NA
+#> 4    Sam     31.2
+#> 5    Kai    185.0
 ```
 
-Mara (58) and Theo (49) were both pulled up to 60; everyone else was untouched. You can also write to a single element by name, say Theo's quiz was re-marked to 67:
+`log_df[c(1, 3), ]` keeps rows 1 and 3 (Mina and Ola) across all four columns, while `log_df[, c("runner", "time_min")]` keeps all five runners for just those two columns.
+
+=== step === concept
+## One Column: Vector or Data Frame?
+
+Pulling out a single column from `log_df` behaves differently depending on whether you include a comma. Compare the printed outputs and `is.data.frame()` (which returns `TRUE` only when the object is still a data frame):
 
 ```r
-scores["Theo"] <- 67
-scores
-#> Mara  Dev  Ada Theo Iris 
-#>   60   91   73   67   84
+# Compare bare vector extraction against keeping a 1-column data frame
+log_df <- data.frame(
+  runner = c("Mina", "Dev", "Ola", "Sam", "Kai"),
+  wave = c("A", "A", "B", "B", "A"),
+  time_min = c(24.5, 28.0, NA, 31.2, 185.0),
+  checked = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+log_df[, "time_min"]
+#> [1]  24.5  28.0    NA  31.2 185.0
+log_df["time_min"]
+#>   time_min
+#> 1     24.5
+#> 2     28.0
+#> 3       NA
+#> 4     31.2
+#> 5    185.0
+is.data.frame(log_df[, "time_min"])
+#> [1] FALSE
+is.data.frame(log_df["time_min"])
+#> [1] TRUE
+is.data.frame(log_df[, "time_min", drop = FALSE])
+#> [1] TRUE
 ```
 
-The same idea adds a **new column**: assign to a column name that does not exist yet and R creates it. Here `ifelse()` returns "pass" or "fail" per row:
+Notice the difference on screen:
+
+- **Bare numeric vector** (`FALSE`): `log_df[, "time_min"]` drops the table wrapper, matching `log_df$time_min` and `log_df[["time_min"]]` (since a data frame is a list of columns).
+- **1-column data frame** (`TRUE`): omit the comma (`log_df["time_min"]`) or add `drop = FALSE` after a second comma (`log_df[, "time_min", drop = FALSE]`).
+
+Use `drop = FALSE` whenever later code expects a table rather than a bare vector, such as selecting columns from a variable that happens to hold only one name; it prints the same 1-column table as `log_df["time_min"]`.
+
+=== step === quiz
+## Vector or Data Frame?
+
+Select every expression that returns a **1-column data frame** (not a bare numeric vector) from `log_df`.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Omitting the comma (list-style [\"time_min\"]) and passing drop = FALSE both keep the 1-column data frame structure.", "no":"Look for the two forms that preserve the table wrapper. Bare [, \"time_min\"], $, and [[ ]] all extract a numeric vector."}
+- `log_df["time_min"]`
+- `log_df[, "time_min"]`
+- `log_df[, "time_min", drop = FALSE]`
+- `log_df$time_min`
+- `log_df[["time_min"]]`
+::hint One safe form treats the data frame like a list with no comma inside `[ ]`.
+::hint The other safe form adds `drop = FALSE` inside the two-slot brackets.
+
+=== step === concept
+## Filtering Data Frame Rows
+
+Row filtering uses the exact same logical mask rule you learned on vectors, only with a comma after the mask: `log_df[mask, ]`. Leave off `!is.na(...)` and Ola's missing time turns into a phantom row filled with `NA`s.
 
 ```r
-gradebook$grade <- ifelse(gradebook$score >= 60, "pass", "fail")
-gradebook
-#>   name score attended grade
-#> 1 Mara    58        8  fail
-#> 2  Dev    91       10  pass
-#> 3  Ada    73        9  pass
-#> 4 Theo    49        5  fail
-#> 5 Iris    84       10  pass
+# Compare an unguarded row filter against a guarded row filter
+log_df <- data.frame(
+  runner = c("Mina", "Dev", "Ola", "Sam", "Kai"),
+  wave = c("A", "A", "B", "B", "A"),
+  time_min = c(24.5, 28.0, NA, 31.2, 185.0),
+  checked = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+log_df[log_df$time_min > 30, ]
+#>    runner wave time_min checked
+#> NA   <NA> <NA>       NA      NA
+#> 4     Sam    B     31.2    TRUE
+#> 5     Kai    A    185.0   FALSE
+log_df[!is.na(log_df$time_min) & log_df$time_min > 30, ]
+#>   runner wave time_min checked
+#> 4    Sam    B     31.2    TRUE
+#> 5    Kai    A    185.0   FALSE
 ```
 
-::widget table-transform {"code":"gradebook$grade <- ifelse(gradebook$score >= 60, \"pass\", \"fail\")","caption":"Assigning to a column name that does not exist yet creates it: a new grade column appears, filled row by row.","before":{"cols":["name","score"],"rows":[["Mara",58],["Dev",91],["Ada",73],["Theo",49],["Iris",84]]},"after":{"cols":["name","score","grade"],"rows":[["Mara",58,"fail"],["Dev",91,"pass"],["Ada",73,"pass"],["Theo",49,"fail"],["Iris",84,"pass"]]}}
+Adding `!is.na(log_df$time_min) &` removes the phantom `<NA>` row, leaving only Sam (`31.2`) and Kai (`185.0`).
+
+=== step === concept
+## Repairing Data Frame Cells in Place
+
+On data frames, guarding with `!is.na(...)` is even more important for **replacement**. Running `log_df[log_df$time_min > 60, "time_min"] <- 60.0` immediately stops with an error (`missing values are not allowed in subscripted assignments of data frames`). Add `!is.na(...)` and both repairs run cleanly.
+
+```r
+# Safely cap Kai's time and fill Ola's missing reading in place
+log_df <- data.frame(
+  runner = c("Mina", "Dev", "Ola", "Sam", "Kai"),
+  wave = c("A", "A", "B", "B", "A"),
+  time_min = c(24.5, 28.0, NA, 31.2, 185.0),
+  checked = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+log_df[!is.na(log_df$time_min) & log_df$time_min > 60, "time_min"] <- 60.0
+log_df[is.na(log_df$time_min), "time_min"] <- 29.0
+log_df
+#>   runner wave time_min checked
+#> 1   Mina    A     24.5    TRUE
+#> 2    Dev    A     28.0    TRUE
+#> 3    Ola    B     29.0   FALSE
+#> 4    Sam    B     31.2    TRUE
+#> 5    Kai    A     60.0   FALSE
+mean(log_df$time_min)
+#> [1] 34.54
+```
+
+Mina, Dev, and Sam stayed untouched, Ola is now `29.0`, Kai is capped at `60.0`, and the club mean is now `34.54` minutes.
+
+=== step === quiz
+## Put the Cleaning Steps in Order
+
+Drag these steps into the right order for safely repairing faulty readings above 60 in a data frame column that also contains `NA` values.
+
+::reorder {"gate":true, "prompt":"Order the workflow from first check to final verification.", "ok":"That sequence spots missing values before masking, avoids the subscripted assignment error, and confirms untouched rows stayed intact.", "no":"Inspect the column first, build a guarded mask before writing into df[mask, col], and verify the result last."}
+- Inspect the column for NA values and implausible readings
+- Build a logical mask starting with !is.na(df$col)
+- Overwrite only matched cells using df[mask, "col"] <- new_value
+- Confirm untouched rows kept their values and check the updated mean
+::hint You need to know whether `NA`s exist before you can guard your mask.
+::hint Verification always comes after the replacement runs.
 
 === step === tryit
-::eyebrow Put it together
-## Apply a grade floor to the table
+## Try It: Fix the 5K Log Table
 
-The same 60-point floor now has to be applied to the **gradebook's `score` column**, not the standalone `scores` vector. Select the failing scores inside the column and assign 60 to them. Replace the blank, then check. (Mara and Theo should land on 60.)
+Repair `log_df` in place. First, cap any non-missing `time_min` strictly above `60` to `60.0` using `!is.na(log_df$time_min)` combined with `&`. Second, replace Ola's `NA` in `time_min` with `29.0` using `is.na(log_df$time_min)`.
 
 ```r
-gradebook <- data.frame(name = c("Mara", "Dev", "Ada", "Theo", "Iris"),
-                        score = c(58, 91, 73, 49, 84),
-                        attended = c(8, 10, 9, 5, 10),
-                        stringsAsFactors = FALSE)
-____   # bump every score below 60 up to 60, in the score column
-gradebook$score
+# First cap time_min values over 60 at 60.0, then replace NA with 29.0
+log_df <- data.frame(
+  runner = c("Mina", "Dev", "Ola", "Sam", "Kai"),
+  wave = c("A", "A", "B", "B", "A"),
+  time_min = c(24.5, 28.0, NA, 31.2, 185.0),
+  checked = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+log_df[____, "time_min"] <- 60.0
+log_df[____, "time_min"] <- 29.0
+log_df
 ```
-::check {"regex":"gradebook\\$score\\s*[[]\\s*gradebook\\$score\\s*<\\s*60\\s*\\]\\s*<-\\s*60","gate":true,"difficulty":"intermediate","ok":"That is the whole lesson in one line: reach into gradebook$score, pick the failing values with a logical index, and write 60 into exactly those positions.","no":"Index the column with a condition, then assign: gradebook$score[gradebook$score < 60] <- 60."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*log_df[ \\t]*\\x5B[ \\t]*(?:(?:(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*log_df\\$time_min[ \\t]*[)]|[(][ \\t]*(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*log_df\\$time_min[ \\t]*[)])[ \\t]*[)])[ \\t]*&(?!&)[ \\t]*(?:(?:log_df\\$time_min[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*log_df\\$time_min)|[(][ \\t]*(?:(?:log_df\\$time_min[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*log_df\\$time_min))[ \\t]*[)])|(?:(?:log_df\\$time_min[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*log_df\\$time_min)|[(][ \\t]*(?:(?:log_df\\$time_min[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*log_df\\$time_min))[ \\t]*[)])[ \\t]*&(?!&)[ \\t]*(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*log_df\\$time_min[ \\t]*[)]|[(][ \\t]*(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*log_df\\$time_min[ \\t]*[)])[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*log_df\\$time_min[ \\t]*[)]|[(][ \\t]*(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*log_df\\$time_min[ \\t]*[)])[ \\t]*[)])[ \\t]*&(?!&)[ \\t]*(?:(?:log_df\\$time_min[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*log_df\\$time_min)|[(][ \\t]*(?:(?:log_df\\$time_min[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*log_df\\$time_min))[ \\t]*[)])|(?:(?:log_df\\$time_min[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*log_df\\$time_min)|[(][ \\t]*(?:(?:log_df\\$time_min[ \\t]*>[ \\t]*60(?:\\.0*)?|60(?:\\.0*)?[ \\t]*<[ \\t]*log_df\\$time_min))[ \\t]*[)])[ \\t]*&(?!&)[ \\t]*(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*log_df\\$time_min[ \\t]*[)]|[(][ \\t]*(?:![ \\t]*is\\.na[ \\t]*[(][ \\t]*log_df\\$time_min[ \\t]*[)])[ \\t]*[)])))[ \\t]*[)])[ \\t]*,[ \\t]*(?:\"time_min\"|'time_min')[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*60(?:\\.0*)?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*log_df[ \\t]*\\x5B[ \\t]*(?:is\\.na[ \\t]*[(][ \\t]*log_df\\$time_min[ \\t]*[)]|[(][ \\t]*(?:is\\.na[ \\t]*[(][ \\t]*log_df\\$time_min[ \\t]*[)])[ \\t]*[)])[ \\t]*,[ \\t]*(?:\"time_min\"|'time_min')[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*29(?:\\.0*)?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nicely done. Guarding with !is.na(log_df$time_min) prevents the data-frame error and leaves Mina, Dev, and Sam untouched.", "no":"Check both row masks: the 60.0 cap needs !is.na(log_df$time_min) combined with log_df$time_min above 60 using single &, and the 29.0 fix needs is.na(log_df$time_min)."}
+::hint Reference the column inside the row mask as `log_df$time_min`.
+::hint Combine `!is.na(log_df$time_min)` and `log_df$time_min > 60` using single `&`.
 ::solution
 ```r
-gradebook$score[gradebook$score < 60] <- 60
-gradebook$score
-#> [1] 60 91 73 60 84
+# First cap time_min values over 60 at 60.0, then replace NA with 29.0
+log_df <- data.frame(
+  runner = c("Mina", "Dev", "Ola", "Sam", "Kai"),
+  wave = c("A", "A", "B", "B", "A"),
+  time_min = c(24.5, 28.0, NA, 31.2, 185.0),
+  checked = c(TRUE, TRUE, FALSE, TRUE, FALSE)
+)
+log_df[!is.na(log_df$time_min) & log_df$time_min > 60, "time_min"] <- 60.0
+log_df[is.na(log_df$time_min), "time_min"] <- 29.0
+log_df
+#>   runner wave time_min checked
+#> 1   Mina    A     24.5    TRUE
+#> 2    Dev    A     28.0    TRUE
+#> 3    Ola    B     29.0   FALSE
+#> 4    Sam    B     31.2    TRUE
+#> 5    Kai    A     60.0   FALSE
 ```
 
 === step === concept
-::eyebrow Go deeper
+## Quick Cheat Sheet: Picking the Right Tool
+
+Every subsetting task in base R maps cleanly to one pattern:
+
+| Goal | Pattern | What comes back |
+|---|---|---|
+| Pick vector slots by position or name | `times[c(1, 4)]`, `times["Dev"]` | Shorter named vector |
+| Drop vector slots | `times[-5]` | Vector without slot 5 |
+| Keep a list box or 1-column frame | `race["times"]`, `log_df["time_min"]`, `log_df[, "time_min", drop = FALSE]` | 1-item list or 1-column data frame |
+| Pull an item out (or use a variable key) | `race[["times"]]`, `race[[key]]`, `race$times` | Underlying vector or object |
+| Filter rows or replace safely with `NA`s | `df[!is.na(df$x) & df$x > 60, ]`, `df[... , "x"] <- 60` | Clean rows or repaired column |
+
+On our Saturday 5K log, repairing Ola's `29.0` and capping Kai's `60.0` moved the mean finish time from `NA` (and a skewed `67.175` if you simply skipped Ola's `NA` while leaving Kai's `185.0` in) to a clean `34.54` minutes.
+
+=== step === quiz
+## Fill In the Key Rules
+
+Complete both quick rules from memory.
+
+::fill-blank {"gate":true, "prompt":"To pull a vector from a list using a name stored in a variable, use ___. To keep a single data frame column as a table, set ___ = FALSE.", "blanks":["[[ ]]","drop"], "bank":["[[ ]]","drop","$","keep","[ ]"], "ok":"Double brackets evaluate a variable name, and drop = FALSE stops a single-column slice from collapsing into a vector.", "no":"Think about which accessor evaluates a variable holding a slot name, and which argument stops R from dropping the table structure."}
+::hint `$` treats text literally, and `[ ]` on a list keeps the outer box.
+::hint In `log_df[, "time_min", ____ = FALSE]`, the argument controls whether R drops the table wrapper.
+
+=== step === concept
 ## References
 
-A few authoritative places to take subsetting further, all free:
+::prose-only the sources are text, not a visual
 
-- [Advanced R (2e): Subsetting](https://adv-r.hadley.nz/subsetting.html) - the definitive treatment of `[`, `[[` and `$`, including the spice-rack distinction.
-- [An Introduction to R: Index vectors](https://cran.r-project.org/doc/manuals/r-release/R-intro.html#Index-vectors) - the official manual on the four ways to select a subset.
-- [The R Language Definition: Indexing](https://cran.r-project.org/doc/manuals/r-release/R-lang.html#Indexing) - the precise, formal rules for every index type and for replacement.
-- [Hands-On Programming with R: Modifying values](https://rstudio-education.github.io/hopr/modify.html) - a gentle, beginner-first walk through `x[i] <- value`.
+- [An Introduction to R: Index vectors](https://cran.r-project.org/doc/manuals/r-release/R-intro.html#Index-vectors)
+- [R Language Definition: Indexing](https://cran.r-project.org/doc/manuals/r-release/R-lang.html#Indexing)
+- [Advanced R: Subsetting (Hadley Wickham)](https://adv-r.hadley.nz/subsetting.html)
+- [R Documentation: Extract or Replace Parts of a Data Frame](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Extract.data.frame.html)
 
 === step === complete
-## Lesson 1 complete
+## Lesson Complete
 
-You can now reach into any R object and change it. You pulled elements from a vector by position, with a "drop these" minus sign, with a TRUE/FALSE condition, and by name; you separated `[` (which keeps the container) from `[[` and `$` (which hand you the one thing inside); you sliced a data frame by rows and columns; and you put any subset on the left of `<-` to overwrite exactly the values you chose, including a whole column at once.
-
-Next, Lesson 2: Control Flow in R. Subsetting let you pick the right rows; control flow lets your code make decisions and repeat work, with `if`/`else` to branch and `for`/`while` loops to run a step many times, watched one iteration at a time.
+You selected exact values from vectors, lists, and data frames using positive, negative, named, and logical indices, and chose accurately between `[ ]`, `[[ ]]`, and `$`. You also repaired missing and faulty entries in place while guarding logical masks with `!is.na(...)` so untouched rows stay safe. Up next, you will automate repeating checks and branches with loops and conditionals.
