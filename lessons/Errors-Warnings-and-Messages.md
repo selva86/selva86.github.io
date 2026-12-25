@@ -1,13 +1,11 @@
 ---
 title: "R Foundations Lesson 1: Errors, Warnings and Messages"
-catalog_blurb: "Signal problems clearly so users know exactly what to fix."
-description: "How stop, warning and message signal problems in R, when to reach for each, and how to write clear error messages that your users can actually act on."
-keywords: "R error handling, stop in R, warning in R, message in R, actionable error messages, condition system in R, signalling conditions, base R debugging"
-post_type: "LESSON"
-curriculum_id: "1.7.1"
+description: "Choose between stop(), warning(), and message() in R functions, write actionable messages with call. = FALSE, and suppress output safely."
+keywords: "R stop warning message, R errors warnings messages, call. = FALSE, suppressMessages, suppressWarnings, R condition handling, R debugging"
+mathjax: false
 webr: true
-lesson_access: "free"
-track: "foundations"
+curriculum_id: "1.7.1"
+post_type: "LESSON"
 course_id: "nr-debugging"
 course_title: "R Foundations: Debugging"
 course_lesson: "1"
@@ -15,244 +13,490 @@ course_total: "3"
 course_landing: "R-Foundations-Debugging-Course.html"
 course_next: "tryCatch-and-Input-Validation.html"
 course_prev: ""
+lesson_access: "free"
+catalog_blurb: "Signal errors, warnings, and notices clearly in your R functions"
+target_minutes: "12"
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 3
 ## Errors, Warnings and Messages
 
-Priya runs a small lending library. She is writing one R function, `late_fee()`, that takes how many days a book is overdue and returns what the borrower owes at 25 cents a day. Five days late is a tidy `5 * 0.25 = $1.25`.
+<img src="www/lesson-scenes/Errors-Warnings-and-Messages.webp" alt="A tilted cardboard shipping parcel on an emerald platform scale triggering the middle amber lamp on an attached three-lamp signal post" class="lesson-scene-img">
 
-But the real world is messier than that. Sometimes the scanner hands her *3.5* days. Sometimes a typo sends in *-3* days, a book returned before it was even due. Her function needs a way to *speak up*: to say "just so you know", to say "this looks off", and to say "I cannot continue". R gives her exactly three voices for that, and they differ by one thing: how loudly they interrupt.
+A regional parcel desk prices shipments with a simple rule: $5 base fee plus $2 per kilogram. One morning, a clerk types `-4` instead of `4`, and the function quietly returns `-3` (paying the customer $3 to mail a box).
 
-This lesson is about those three voices, `message()`, `warning()` and `stop()`, the escalation ladder in the diagram below. Get them right and the people using your code (often future-you) know precisely what happened and what to do next.
+Later, a `32` kg box arrives, above the `25` kg standard tier. Silently capping it at `25` kg returns `$55` instead of `$69`, losing `$14` on a single shipment.
 
-By the end of this lesson you will be able to:
-
-- Pick the right signal, `message()`, `warning()` or `stop()`, for a given situation
-- Use `message()` to report progress without changing the result or halting
-- Use `warning()` to flag a recoverable problem, and know warnings are easy to miss
-- Use `stop()` to halt cleanly on an unrecoverable problem
-- Write an error message a stranger can actually act on
-
-**Prerequisites:** you can [run R and call a function](R-Syntax-and-First-Objects.html), you can [write your own function](Writing-Functions-in-R.html) with arguments and a return value, and you know [`if` and `else`](Control-Flow-in-R.html).
-
-::widget process-flow {"steps":[{"title":"message()","sub":"just so you know; the code keeps running"},{"title":"warning()","sub":"this looks off; the code keeps running, but it is flagged"},{"title":"stop()","sub":"cannot continue; the code halts right here"}]}
+When your own function sees a broken input, a risky fallback, or a routine default, how should it speak up?
 
 === step === concept
-::eyebrow The mental model
-## Three ways your code can speak up
+## Three Ways R Can Speak Up
 
-When R hits one of these three calls, it raises a **condition**: a small signal that says "something happened here." A condition does not have to be a disaster. The three you will use every day differ by *severity*, which decides whether your code keeps running.
+Before writing a single input guard (a check at the top of a function), look at three real moments at the shipping desk:
 
-| You call | Severity | Does the function keep running? | Shown as | Use it when... |
-|---|---|---|---|---|
-| `message()` | info | yes | a plain note | you want to report progress or a choice you made |
-| `warning()` | caution | yes (the warning is held until the end) | `Warning message:` | something is odd but you can sensibly continue |
-| `stop()` | error | **no, it halts** | `Error:` | you cannot produce a correct result, so you must not try |
+- `weight_kg = -4` is impossible. Continuing produces `-$3`, so the function should halt immediately.
+- `weight_kg = 32` is above the `25` kg limit. Capping it at `25` kg still returns `$55`, but the clerk needs a caution.
+- `zone = "local"` uses the normal `$0` extra surcharge (compared with `$4` for regional). Everything is exact, so a quiet note is enough.
 
-[KEY INSIGHT]
-The single question that picks the signal for you is: **can the function still do its job correctly?** Yes, no problem at all: a `message()`. Yes, but the caller should know: a `warning()`. No: a `stop()`. Severity is not about how you feel; it is about whether the work can honestly continue.
+Base R gives you three built-in condition functions for those exact three moments: **error** (`stop()`), **warning** (`warning()`), and **message** (`message()`). Picking the right one depends on whether the returned answer can still be trusted.
 
-For Priya's `late_fee()`: announcing the charge is a message, silently rounding a fractional day is a warning, and refusing a negative day is a stop. We will build each one now.
-
-=== step === concept
-::eyebrow The quiet voice
-## message(): a note off to the side
-
-A `message()` is a sticky note. It tells whoever is watching what your code is doing, the result is unaffected and the function rolls right on. Here is Priya's first version, which announces each calculation:
-
-```r
-# Priya's late-fee helper, with a progress note
-late_fee <- function(days_late, rate = 0.25) {
-  message("Calculating fee for ", days_late, " days at $", rate, "/day.")
-  days_late * rate
-}
-
-fee <- late_fee(5)
-#> Calculating fee for 5 days at $0.25/day.
-fee
-#> [1] 1.25
-```
-
-Notice the note appeared, and then `fee` is still exactly `1.25`. That is the whole point: the message is information *about* the work, not part of the result.
-
-Two details that matter. First, `message()` glues its pieces together with no spaces between them, so you write the spaces you want inside the quotes (`"... for "`, `" days at $"`). Second, a message is printed to a separate channel called *standard error*, not mixed into your real output, and `message()` itself returns nothing. So a message never pollutes a value you are saving or piping onward.
-
-When you do not want the chatter, silence it at the call site with `suppressMessages()`. The work still happens; only the note is hidden:
-
-```r
-quiet_fee <- suppressMessages(late_fee(5))
-quiet_fee
-#> [1] 1.25
-```
-
-[NOTE]
-Reach for `message()`, not `print()` or `cat()`, for status updates. Because messages go to the side channel, a user can switch them off with `suppressMessages()` and they never contaminate the data your function returns. `print()` and `cat()` cannot be silenced that cleanly.
+<img src="www/lesson-diagrams/Errors-Warnings-and-Messages/condition-ladder.svg" alt="Severity ladder comparing stop(), warning(), and message() across stopping execution, returning a value, and parcel examples" class="lesson-diagram">
 
 === step === quiz
-::eyebrow Check yourself
-## What does a message do to your function?
+## Match the Severity to the Bug
 
-Inside a function you call `message("halfway done")` and then keep computing. What happens to the function *after* that `message()` line runs?
+A clerk accidentally enters `weight_kg = -4` into the shipping-cost function. If the function keeps going, it will calculate a `-$3` shipping fee. Which signal belongs here?
 
-::quiz {"correct":1,"gate":true,"difficulty":"beginner"}
-- It keeps running and returns its result as usual ::ok Right. A message is purely informational: it prints a note to the side channel and execution continues, so the function still returns its normal value.
-- It stops immediately, the way an error does ::no That describes `stop()`, not `message()`. A message never halts execution; the function carries on to its return value.
-- It pauses and waits for the user to type a response ::no `message()` does not prompt or pause for input. It prints its note and the code moves straight on to the next line.
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Right. A negative weight makes the formula return nonsense, so stop() halts immediately before any wrong fee comes back.", "no":"Look at whether the returned number makes sense. If continuing produces -$3, the function must halt rather than return a bad price."}
+- `stop()`, because continuing produces a nonsense shipping fee
+- `warning()`, because it should still return `-$3` with a note
+- `message()`, because negative weights are routine defaults
+
+::hint Ask yourself: can the clerk safely use `-$3` as a real invoice total?
 
 === step === concept
-::eyebrow The caution voice
-## warning(): something looks off, but carry on
+## Stopping Broken Inputs With stop()
 
-A `warning()` is the yellow caution light. Your code can still finish, but it wants the caller to know it made a judgement call. Priya sometimes gets a fractional day like `3.5` from the scanner. She decides that is recoverable: round to whole days, but flag it so nobody is surprised by the rounding.
+A guard belongs at the top of a function, before the price formula runs. Start with a simple guard that calls `stop()` whenever `weight_kg` is zero or negative.
 
 ```r
-late_fee <- function(days_late, rate = 0.25) {
-  if (days_late != round(days_late)) {
-    warning("days_late was ", days_late, "; rounding to ", round(days_late), " whole days.")
-    days_late <- round(days_late)
+# Guard against non-positive parcel weights before computing the fee
+shipping_cost <- function(weight_kg) {
+  if (weight_kg <= 0) {
+    stop("weight_kg must be positive.")
   }
-  message("Calculating fee for ", days_late, " days at $", rate, "/day.")
-  days_late * rate
+  5 + 2 * weight_kg
 }
-
-fee <- late_fee(3.5)
-fee
-#> [1] 1
+shipping_cost(8)
+#> [1] 21
 ```
 
-Run that and watch the *order* of what prints. The `warning()` line runs first in the code, yet its "Warning message:" appears **after** the "Calculating fee for 4 days" note. That is because, by default, R holds warnings until the function finishes and then reports them together. A warning is a deferred caution, not an interruption: the function ran to completion and returned `1` (four days at 25 cents).
-
-Because warnings are held to the end and printed in a muted style, they are genuinely easy to miss in a long run. When you want them gone on purpose, wrap the call in `suppressWarnings()`:
-
-```r
-fee <- suppressWarnings(late_fee(3.5))
-fee
-#> [1] 1
-```
-
-[NOTE]
-If a warning really should be treated as fatal, you can promote every warning to an error for a session with `options(warn = 2)`. That is a debugging trick for hunting down a warning's source, not something to leave on in normal code.
-
-=== step === concept
-::eyebrow The hard stop
-## stop(): refuse to continue
-
-A `stop()` is a road barrier. When your function cannot produce a correct answer, the honest move is to halt rather than return nonsense. A book returned *before* it was due, `-3` days late, is meaningless input: there is no sensible fee. So Priya guards against it.
-
-When `stop()` runs, R raises an **error** condition, immediately abandons the rest of the function, and unwinds back to the top. Nothing after the `stop()` line executes. Because that halt cannot happen inside this in-browser session without ending the run, here is what it looks like in your own R console:
+On the valid `8` kg parcel, `weight_kg <= 0` is `FALSE`, so R skips `stop()` and returns `21` (`$5 + $2 * 8`). Now look at what R prints when someone passes `-4` instead (shown as a static display block so the error does not halt the page):
 
 ```r-static
-late_fee(-3)
-#> Error in late_fee(-3) : days_late must be 0 or more; you gave -3.
-# execution stops here. the lines below never run.
+# Exact output when calling shipping_cost(-4)
+shipping_cost(-4)
+#> Error in shipping_cost(-4) : weight_kg must be positive.
+#> Execution halted
 ```
 
-Now the runnable version. Defining the function is always safe, the guard only fires when someone actually passes bad input, so this block defines `late_fee()` with two guards and then calls it with a *valid* number:
-
-```r
-late_fee <- function(days_late, rate = 0.25) {
-  if (!is.numeric(days_late)) {
-    stop("days_late must be a number; you gave ", class(days_late), ".")
-  }
-  if (days_late < 0) {
-    stop("days_late must be 0 or more; you gave ", days_late, ".")
-  }
-  days_late * rate
-}
-
-late_fee(5)     # a valid call sails straight through the guards
-#> [1] 1.25
-```
-
-The two guards sit at the very top, a habit worth keeping: check the inputs first, fail fast and loudly, and only then do the real work on data you trust.
-
-[KEY INSIGHT]
-`message()`, `warning()` and `stop()` are all **conditions**, the same underlying mechanism at three severities. That shared nature is the hinge of the next lesson: because an error is just a condition R signals, you can *catch* it with `tryCatch()` and recover instead of crashing.
+`stop()` **halts execution right where it runs.** The `5 + 2 * weight_kg` line never executes, and no value is returned.
 
 === step === concept
-::eyebrow The craft
-## Write an error message someone can act on
+## Guarding Text and NA Inputs Safely
 
-`stop()` halts your code; a *good* `stop()` message tells the reader how to get going again. The difference between a message that wastes ten minutes and one that fixes the problem instantly is whether it answers three questions: **what went wrong, what was expected versus what arrived, and what to do about it (including the offending value).**
-
-| Vague, unhelpful | Actionable | Why the second wins |
-|---|---|---|
-| `stop("invalid input")` | `stop("days_late must be 0 or more; you gave ", days_late, ".")` | names the argument, the rule, and the actual bad value |
-| `stop("bad data")` | `stop("scores must be numeric; column grade is character. Convert it with as.numeric().")` | says which column, what type it is, and the exact fix |
-
-[KEY INSIGHT]
-A reader hits your error with zero context. Give them the noun (which argument or column), the rule it broke (expected versus actual), and the value that broke it. Paste the real value into the message with extra arguments to `stop()`, exactly like `message()` and `warning()` do, so the reader sees `-3`, not a generic complaint.
-
-A small kindness with outsized payoff: the person reading "you gave -3" is very often you, six months from now, with no memory of how this function works.
-
-=== step === tryit
-::eyebrow Your turn
-## Write the actionable message
-
-Here is Priya's finished helper, with all three voices working together: a guard that **stops** on impossible input, a **warning** that rounds a fractional day, and a **message** that reports the charge. One piece is missing, the error message itself.
-
-Replace the `____` so the message is *actionable*: name the argument `days_late`, state the rule, and paste in the bad value (follow the pattern from the table). Then check your answer.
+What if a clerk types `"heavy"` or leaves a weight blank (`NA`)? Expand the guard so it checks for non-numeric text and `NA` before comparing against `0`.
 
 ```r
-late_fee <- function(days_late, rate = 0.25) {
-  if (!is.numeric(days_late) || days_late < 0) {
-    stop("____")                       # make this actionable
+# Check numeric type and NA before comparing weight_kg <= 0
+shipping_cost <- function(weight_kg) {
+  if (!is.numeric(weight_kg) || is.na(weight_kg) || weight_kg <= 0) {
+    stop("weight_kg must be positive.")
   }
-  if (days_late != round(days_late)) {
-    warning("days_late was ", days_late, "; rounding to ", round(days_late), ".")
-    days_late <- round(days_late)
-  }
-  message("Charging for ", days_late, " days at $", rate, "/day.")
-  days_late * rate
+  5 + 2 * weight_kg
 }
-late_fee(7)
+shipping_cost(8)
+#> [1] 21
 ```
-::check {"regex":"stop.*days_late","gate":true,"difficulty":"intermediate","ok":"Good. Naming days_late inside the stop() message tells the reader exactly which argument was wrong; pasting the value in with an extra argument makes it even clearer.","no":"Mention the argument by name inside stop(): start the message with days_late, for example name the argument, state the rule, then paste the value with a second argument."}
-::solution
-```r
-late_fee <- function(days_late, rate = 0.25) {
-  if (!is.numeric(days_late) || days_late < 0) {
-    stop("days_late must be a non-negative number; you gave ", days_late, ".")
-  }
-  if (days_late != round(days_late)) {
-    warning("days_late was ", days_late, "; rounding to ", round(days_late), ".")
-    days_late <- round(days_late)
-  }
-  message("Charging for ", days_late, " days at $", rate, "/day.")
-  days_late * rate
-}
-late_fee(7)
-#> Charging for 7 days at $0.25/day.
-#> [1] 1.75
-```
+
+For the valid `8` kg parcel, all three checks are `FALSE`, so R skips `stop()` and returns `21` (`$5 + $2 * 8`).
+
+The double bar `||` means **OR**. R checks from left to right and stops as soon as one test is `TRUE`, immediately running `stop()`:
+
+- `"heavy"` triggers `stop()` at `!is.numeric(weight_kg)`, so the remaining tests never run.
+- `NA` triggers `stop()` at `is.na(weight_kg)`, so `NA <= 0` never runs (otherwise `NA <= 0` gives `NA`, and `if()` requires a single `TRUE` or `FALSE`).
 
 === step === quiz
-::eyebrow Check yourself
-## Which voice fits?
+## What Happens After stop()?
 
-Your function reads a configuration file that lists which reports to build. On this run the file is missing entirely, so the function has nothing at all to work with. Which signal should it use?
+Read this snippet carefully. What is the value of `total` after this script attempts to run?
 
-::quiz {"correct":3,"gate":true,"difficulty":"intermediate"}
-- `message()`, because the file being missing is just useful information ::no A message would let the function press on with no configuration and silently build the wrong thing. This situation is fatal, not informational.
-- `warning()`, so the run continues and you notice the warning later ::no A warning lets broken code keep running on data it does not have. Warnings are also easy to miss, exactly the wrong outcome when the work cannot succeed.
-- `stop()`, because without the file there is no correct result to return ::ok Right. The function genuinely cannot do its job, so halting now with a clear message is the honest choice, far better than returning a wrong or empty answer.
+::predict {"correct":3, "gate":true, "code":"shipping_cost <- function(weight_kg) {\n  if (weight_kg <= 0) stop(\"weight_kg must be positive.\")\n  5 + 2 * weight_kg\n}\ntotal <- 99\nresult <- shipping_cost(-4)\ntotal <- result", "ok":"Spot on. stop() aborts shipping_cost(-4) immediately, so the assignment to result and the update to total never execute. total stays 99.", "no":"Remember that stop() halts execution right away. It never returns NA or -3 to the caller."}
+- `total` becomes `-3` because the formula still runs
+- `total` becomes `NA` because `stop()` returns a missing value
+- `total` stays `99` because execution halts before `total <- result` runs
+
+::hint Follow the line that runs right after `total <- 99`. Does `shipping_cost(-4)` ever hand a value back?
 
 === step === concept
-::eyebrow Go deeper
+## Flagging Risky Results With warning()
+
+Sometimes a function can still give a usable answer, but only after capping or adjusting the input. When a `32` kg box exceeds our `25` kg standard tier, we cap it at `25` and raise a warning.
+
+```r
+# Cap parcels above 25 kg and emit a warning while still returning a quote
+shipping_cost <- function(weight_kg) {
+  if (weight_kg > 25) {
+    warning("weight_kg (", weight_kg, ") exceeds 25 kg; capped at 25 kg.")
+    weight_kg <- 25
+  }
+  5 + 2 * weight_kg
+}
+fee <- shipping_cost(32)
+fee
+#> [1] 55
+```
+
+When you run that block, `fee` prints `55`, and R sends this text to its warning stream (a separate channel from normal printed output):
+
+```r-static
+# Exact warning emitted by shipping_cost(32) in R 4.6.0
+#> Warning message:
+#> In shipping_cost(32) : weight_kg (32) exceeds 25 kg; capped at 25 kg.
+```
+
+`warning()` **keeps running and still returns a value.** Notice how `warning()` joins comma-separated pieces together with no extra spaces added beyond what you type inside the quotes. Use a warning whenever the output is usable, yet unusual or capped.
+
+=== step === widget
+## Seeing the Cap Across Six Orders
+
+Toggle between `bar` and `line` to view six Monday orders (`3`, `8`, `12`, `20`, `25`, and `32` kg) priced by `shipping_cost()`. Capping `32` kg at `25` kg makes both boxes tie at `$55`.
+
+The preview code shown with the chart uses ggplot2 (covered in a later course) just to draw the bars or line; you do not need ggplot2 for this lesson.
+
+::widget chart-plotter {"data":[{"x":3,"y":11},{"x":8,"y":21},{"x":12,"y":29},{"x":20,"y":45},{"x":25,"y":55},{"x":32,"y":55}],"geoms":["bar","line"],"x":"weight_kg","y":"quoted_usd"}
+
+In `bar`, the six bars sit at equal spacing (even though the parcel weights are unevenly spaced), and the cap holds both `25` kg and `32` kg at `$55`.
+
+In `line`, weight runs numerically along the horizontal axis (press Run for full labeled axes). Every parcel up to `25` kg climbs by `$2` per kg, while the flat line from `25` kg to `32` kg marks where the cap stopped the price from climbing above `$55`.
+
+=== step === quiz
+## Price the Ignored Warning
+
+An uncapped parcel costs `$5` plus `$2` per kg. On a `32` kg parcel, `shipping_cost(32)` caps the weight at `25` kg and returns `$55` with a warning.
+
+::slider-guess {"gate":true, "min":0, "max":30, "step":1, "start":5, "answer":14, "tol":0, "label":"If the desk ignores the warning on one 32 kg box, how many dollars undercharged is the quote?", "unit":" dollars", "ok":"Exact. Uncapped pricing is 5 plus 2 times 32, which equals 69 dollars. Subtracting the capped 55 dollar quote leaves a 14 dollar shortfall on one box.", "no":"Compare 5 plus 2 dollars per kg for 32 kg against the capped quote of 55 dollars. How many extra kilograms went unbilled?"}
+::hint Compute the uncapped quote: `5 + 2 * 32`.
+::hint Now subtract the capped quote (`55`), or multiply the `7` unbilled kilograms by `$2`.
+
+=== step === concept
+## Sending Clean Notices With message()
+
+Errors halt and warnings caution, leaving one case: routine news when nothing went wrong. To see it, add a `zone` argument that defaults to `"local"` (`$0` surcharge) versus `"regional"` (`$4` surcharge). Nothing is wrong when a parcel ships locally, so use `message()` to confirm the default.
+
+```r
+# Confirm the routine local zone default with message() and return the exact fee
+shipping_cost <- function(weight_kg, zone = "local") {
+  surcharge <- 0
+  if (zone == "local") {
+    message("Using local zone (0 surcharge).")
+  } else if (zone == "regional") {
+    surcharge <- 4
+  }
+  5 + 2 * weight_kg + surcharge
+}
+shipping_cost(10)
+#> [1] 25
+```
+
+When you run this block, R prints `25` to normal output and sends `Using local zone (0 surcharge).` to its message stream. Calling `shipping_cost(10, zone = "regional")` skips the notice and returns `29` (`$5 + $2 * 10 + $4`).
+
+=== step === concept
+## Why message() Beats cat() and print()
+
+Why not use `cat()` or `print()` for a routine notice? Run the block below to see what happens when a caller tries to silence `message()` and `cat()` with `suppressMessages()`. Inside `cat()`, `\n` adds a newline so the next output starts on its own line.
+
+```r
+# Compare message() against cat() under suppressMessages()
+msg_quote <- function(weight_kg) {
+  message("Using local zone (0 surcharge).")
+  5 + 2 * weight_kg
+}
+cat_quote <- function(weight_kg) {
+  cat("Using local zone (0 surcharge).\n")
+  5 + 2 * weight_kg
+}
+suppressMessages(msg_quote(10))
+suppressMessages(cat_quote(10))
+#> [1] 25
+#> Using local zone (0 surcharge).
+#> [1] 25
+```
+
+The first `[1] 25` came from `msg_quote(10)`, with its message silenced. The second call printed `Using local zone (0 surcharge).` straight to normal output before returning `[1] 25`, and `print()` behaves the same way under `suppressMessages()`.
+
+`message()` **writes to R's message stream, so callers can turn it off cleanly** with `suppressMessages()`. `cat()` and `print()` write straight to normal output, so `suppressMessages()` cannot hide them.
+
+=== step === quiz
+## Pick the Right Output Function
+
+Match each shipping-desk situation to the R function that fits it best.
+
+::match {"gate":true, "prompt":"Match each situation on the left with the matching R function on the right.", "pairs":[["weight_kg is NA, so no price can be computed","stop()"],["weight_kg is 32, capped at 25 kg before pricing","warning()"],["zone is local, using the default 0 surcharge","message()"],["text sent to normal output that suppressMessages() cannot hide","cat() or print()"]], "ok":"All four matched. Each condition level carries a clear contract: stop() halts, warning() cautions, message() informs, and cat() bypasses message suppression.", "no":"Think about whether R should halt, return a capped value, return a routine note, or print straight to standard output."}
+::hint Remember which function lets `suppressMessages()` hide it and which function ignores `suppressMessages()`.
+
+=== step === concept
+## Dropping Noisy Call Headers With call. = FALSE
+
+Now that you can pick the right signal (`stop()`, `warning()`, or `message()`), the next step is formatting its text so callers can act on it right away.
+
+By default, `stop()` and `warning()` attach the function call header (`Error in ... :`). Suppose a user calls `shipping_cost(-4)` and an internal helper `check_weight(x)` fires `stop()`: the default header prints that internal helper name the caller never typed.
+
+```r-static
+# Default when shipping_cost(-4) delegates to internal helper check_weight(x):
+#> Error in check_weight(x) : weight_kg must be positive.
+
+# Default on a direct call:
+#> Error in shipping_cost(-4) : weight_kg must be positive.
+
+# With call. = FALSE:
+#> Error: weight_kg must be positive.
+```
+
+Pass `call. = FALSE` (note the trailing dot in `call.`) inside `stop()` or `warning()` to drop that header so the explanation comes first. `message()` never prints a call header, so it does not take `call.`.
+
+=== step === concept
+## Three Parts of an Actionable Message
+
+Once `call. = FALSE` clears away the call header, make the text earn its space with three concrete parts: **what went wrong**, **what value arrived**, and **how to fix it**.
+
+<img src="www/lesson-diagrams/Errors-Warnings-and-Messages/anatomy-of-condition.svg" alt="Side-by-side comparison of default stop output versus call. = FALSE, plus three parts of an actionable message: what went wrong, value that arrived, and how to fix it" class="lesson-diagram">
+
+Notice how `"weight_kg must be positive, got -4. Pass a number above 0."` gives the caller everything they need to repair the input immediately without opening your source code.
+
+=== step === concept
+## Applying call. = FALSE in shipping_cost()
+
+Here both `stop()` and `warning()` in `shipping_cost()` use `call. = FALSE` and follow the three-part message rule.
+
+```r
+# Define shipping_cost() with clean, actionable error and warning text
+shipping_cost <- function(weight_kg) {
+  if (!is.numeric(weight_kg) || is.na(weight_kg) || weight_kg <= 0) {
+    stop("weight_kg must be positive, got ", weight_kg, ". Pass a number above 0.", call. = FALSE)
+  }
+  if (weight_kg > 25) {
+    warning("weight_kg (", weight_kg, ") exceeds 25 kg; capped at 25 kg. Use freight pricing.", call. = FALSE)
+    weight_kg <- 25
+  }
+  5 + 2 * weight_kg
+}
+shipping_cost(8)
+#> [1] 21
+```
+
+Notice there is no error or warning on `8` kg, so R simply returns `21`. If someone later enters `-4`, `"heavy"`, or `NA`, the error drops the call header and tells them exactly what arrived and how to fix it. If someone enters `32`, the warning prints the capped weight and points them to freight pricing while still returning `55`.
+
+=== step === quiz
+## Complete the Condition Rule
+
+Fill both blanks to finish the rule for writing clean user-facing conditions.
+
+::fill-blank {"gate":true, "prompt":"Pass ___ inside stop() or warning() to hide the noisy call prefix, and include the bad ___ plus a clear fix.", "blanks":["call. = FALSE","value"], "bank":["call. = FALSE","value","call. = TRUE","line number"], "ok":"Exactly right. call. = FALSE strips the call header, and printing the actual bad value alongside a fix helps the caller correct it in seconds.", "no":"Look for the option that turns off the function call header, and the concrete input detail that helps a user spot their mistake."}
+::hint To turn the call header off, set `call.` to the logical opposite of `TRUE`.
+::hint Telling someone weight_kg was wrong helps far more when you also print `-4` or `NA`.
+
+=== step === tryit
+## Write Your Own Input Guards
+
+Finish `parcel_fee()` below by filling the two `____` blanks with the right condition functions.
+
+- Halt execution when `weight_kg` is not numeric, `NA`, or `<= 0`.
+- Keep running and cap at `25` kg when `weight_kg > 25`, while alerting the caller.
+- Leave the final `parcel_fee(10)` line intact so you can confirm it returns `25`.
+
+```r
+# Add the matching condition function in each branch of parcel_fee()
+parcel_fee <- function(weight_kg) {
+  if (!is.numeric(weight_kg) || is.na(weight_kg) || weight_kg <= 0) {
+    ____("weight_kg must be positive, got ", weight_kg, ". Pass a number above 0.", call. = FALSE)
+  }
+  if (weight_kg > 25) {
+    ____("weight_kg (", weight_kg, ") capped at 25 kg. Use freight pricing.", call. = FALSE)
+    weight_kg <- 25
+  }
+  5 + 2 * weight_kg
+}
+parcel_fee(10)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*parcel_fee[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*parcel_fee[ \\t]*(?:<-|=)(?![=]))(?=(?:weight_kg[ \\t]*<=[ \\t]*0[ \\t]*[)](?:[ \\t\\n]*#[^\\n]*(?:\\n|$))*[ \\t\\n]*(?:[{](?=(?:(?:base::)?stop[ \\t]*[(]|[^\"'#}]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#}]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#}])(?:base::)?stop[ \\t]*[(]))(?!(?:(?:base::)?(?:warning|message)[ \\t]*[(]|[^\"'#}]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#}]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#}])(?:base::)?(?:warning|message)[ \\t]*[(]))|(?![{])(?:base::)?stop[ \\t]*[(])|[^\"'#]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#])weight_kg[ \\t]*<=[ \\t]*0[ \\t]*[)](?:[ \\t\\n]*#[^\\n]*(?:\\n|$))*[ \\t\\n]*(?:[{](?=(?:(?:base::)?stop[ \\t]*[(]|[^\"'#}]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#}]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#}])(?:base::)?stop[ \\t]*[(]))(?!(?:(?:base::)?(?:warning|message)[ \\t]*[(]|[^\"'#}]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#}]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#}])(?:base::)?(?:warning|message)[ \\t]*[(]))|(?![{])(?:base::)?stop[ \\t]*[(])))(?=(?:weight_kg[ \\t]*>[ \\t]*25[ \\t]*[)](?:[ \\t\\n]*#[^\\n]*(?:\\n|$))*[ \\t\\n]*(?:[{](?=(?:(?:base::)?warning[ \\t]*[(]|[^\"'#}]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#}]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#}])(?:base::)?warning[ \\t]*[(]))(?!(?:(?:base::)?(?:stop|message)[ \\t]*[(]|[^\"'#}]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#}]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#}])(?:base::)?(?:stop|message)[ \\t]*[(]))|(?![{])(?:base::)?warning[ \\t]*[(])|[^\"'#]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#])weight_kg[ \\t]*>[ \\t]*25[ \\t]*[)](?:[ \\t\\n]*#[^\\n]*(?:\\n|$))*[ \\t\\n]*(?:[{](?=(?:(?:base::)?warning[ \\t]*[(]|[^\"'#}]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#}]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#}])(?:base::)?warning[ \\t]*[(]))(?!(?:(?:base::)?(?:stop|message)[ \\t]*[(]|[^\"'#}]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#}]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#}])(?:base::)?(?:stop|message)[ \\t]*[(]))|(?![{])(?:base::)?warning[ \\t]*[(])))(?=(?:parcel_fee[ \\t]*[(][ \\t]*(?:weight_kg[ \\t]*=[ \\t]*)?10(?:\\.0+|L)?[ \\t]*[)]|[^\"'#]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#])parcel_fee[ \\t]*[(][ \\t]*(?:weight_kg[ \\t]*=[ \\t]*)?10(?:\\.0+|L)?[ \\t]*[)]))[\\s\\S]*$", "gate":true, "ok":"Nice work. Invalid or non-positive weights now halt with an actionable error, and overweight boxes return a capped quote with a clear warning.", "no":"Check both branches carefully: use the halting function for invalid weights and the caution function for capped weights above 25 kg."}
+::hint First blank (inside the `weight_kg <= 0` branch): choose the condition function that stops execution immediately.
+::hint Second blank (inside the `weight_kg > 25` branch): choose the condition function that warns the caller and still runs `weight_kg <- 25`.
+::solution
+```r
+# Add the matching condition function in each branch of parcel_fee()
+parcel_fee <- function(weight_kg) {
+  if (!is.numeric(weight_kg) || is.na(weight_kg) || weight_kg <= 0) {
+    stop("weight_kg must be positive, got ", weight_kg, ". Pass a number above 0.", call. = FALSE)
+  }
+  if (weight_kg > 25) {
+    warning("weight_kg (", weight_kg, ") capped at 25 kg. Use freight pricing.", call. = FALSE)
+    weight_kg <- 25
+  }
+  5 + 2 * weight_kg
+}
+parcel_fee(10)
+```
+
+=== step === concept
+## Silencing Routine Chatter With suppressMessages()
+
+Now that your functions send clear signals, how do callers silence routine chatter without hiding real warnings? In a batch run of 500 local parcels, seeing `Using local zone (0 surcharge).` 500 times buries useful output. Wrapping the call in `suppressMessages()` silences that routine notice while letting warnings pass right through.
+
+```r
+# Silence routine messages while keeping overweight warnings visible
+shipping_quote <- function(weight_kg, zone = "local") {
+  if (zone == "local") {
+    message("Using local zone (0 surcharge).")
+  }
+  if (weight_kg > 25) {
+    warning("weight_kg (", weight_kg, ") capped at 25 kg. Use freight pricing.", call. = FALSE)
+    weight_kg <- 25
+  }
+  5 + 2 * weight_kg
+}
+suppressMessages(shipping_quote(10))
+suppressMessages(shipping_quote(32))
+#> [1] 25
+#> [1] 55
+```
+
+When you click Run, the first call returns `25` with zero message clutter. The second call returns `55` and **still** displays `Warning message: weight_kg (32) capped at 25 kg. Use freight pricing.`
+
+=== step === concept
+## Why suppressWarnings() Should Stay Rare
+
+Silencing warnings works with a similar wrapper, `suppressWarnings()`, but it carries a much bigger risk. Run this block to see what disappears when `as.numeric()` tries to convert text to numbers (called coercion).
+
+```r
+# Show how suppressWarnings() hides an unexpected NA coercion warning
+raw_weights <- c("10", "oops")
+as.numeric(raw_weights)
+suppressWarnings(as.numeric(raw_weights))
+#> [1] 10 NA
+#> [1] 10 NA
+```
+
+Both lines return `10 NA`, yet the second hides `Warning message: NAs introduced by coercion` (meaning converting `"oops"` to a number failed and produced `NA`). Use `suppressMessages()` freely for **noisy routine notices**, and use `suppressWarnings()` **sparingly**, only around one exact call whose warning you already understand and expect. Neither wrapper catches errors from `stop()`.
+
+=== step === quiz
+## Safe vs Risky Suppression
+
+Select every true statement about `suppressMessages()` and `suppressWarnings()`.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Right. suppressMessages() hides only message() notices and leaves warnings and return values intact, whereas suppressWarnings() can conceal real bugs like unexpected NAs.", "no":"Think about which output stream each helper touches, and remember that neither helper catches stop() errors."}
+- `suppressMessages()` silences `message()` notices while keeping return values and warnings intact.
+- `suppressMessages()` also hides text printed by `print()` or `cat()`.
+- `suppressWarnings()` can hide unrelated bugs inside the wrapped code, such as an unexpected `NA`.
+- `suppressWarnings()` prevents `stop()` errors from halting the script.
+
+::hint Check what happened to `cat()` under `suppressMessages()` earlier, and remember `stop()` is a higher severity level than `warning()`.
+
+=== step === concept
+## Putting All Three Together
+
+Here is the complete `shipping_cost()` calculator combining every piece: a `stop()` guard for broken inputs, a `warning()` for oversized parcels capped at `25` kg, and a `message()` for the local zone default. Both `stop()` and `warning()` pass `call. = FALSE` (`message()` never prints a call header).
+
+```r
+# Complete shipping calculator using stop(), warning(), and message() together
+shipping_cost <- function(weight_kg, zone = "local") {
+  if (!is.numeric(weight_kg) || is.na(weight_kg) || weight_kg <= 0) {
+    stop("weight_kg must be positive, got ", weight_kg, ". Pass a number above 0.", call. = FALSE)
+  }
+  if (weight_kg > 25) {
+    warning("weight_kg (", weight_kg, ") capped at 25 kg. Use freight pricing.", call. = FALSE)
+    weight_kg <- 25
+  }
+  surcharge <- 0
+  if (zone == "local") {
+    message("Using local zone (0 surcharge).")
+  } else if (zone == "regional") {
+    surcharge <- 4
+  }
+  5 + 2 * weight_kg + surcharge
+}
+shipping_cost(8)
+#> [1] 21
+```
+
+On `shipping_cost(8)`, the guard and overweight checks stay quiet, R sends `Using local zone (0 surcharge).` to the message stream, and the function returns `21` (`$5 + $2 * 8 + $0`).
+
+=== step === quiz
+## Trace One Call in Order
+
+Drag these events into the exact order R runs them for `shipping_cost(32, zone = "regional")`. Recall how `shipping_cost()` works: it guards against non-numeric/`NA`/`<= 0` weights (`stop()`), caps weights above `25` kg (`warning()`), applies a `$0` local message or `$4` regional surcharge, and returns `5 + 2 * weight_kg + surcharge`.
+
+::reorder {"gate":true, "prompt":"Order the execution from first event to final returned value.", "ok":"Exact sequence. Each guard runs top to bottom, the warning fires without stopping execution, weight_kg is capped at 25, and 59 is returned (5 + 50 + 4).", "no":"Trace the function from top to bottom. Watch how warning() runs before the capping assignment and surcharge calculation."}
+- Caller invokes `shipping_cost(32, zone = "regional")`.
+- The invalid-input guard checks `32` and evaluates to `FALSE`, so R continues.
+- The overweight check finds `32 > 25` is `TRUE` and emits a `warning()`.
+- Execution keeps going, sets `weight_kg <- 25`, and picks `surcharge <- 4` with no local message.
+- R computes `5 + 2 * 25 + 4` and returns `59` alongside the warning.
+
+::hint Check `zone == "regional"` carefully: does the local-zone `message()` fire on this call?
+
+=== step === tryit
+## Clean Up a Noisy Batch Call
+
+Fix the two `____` blanks in this script without changing the function logic:
+
+- Inside `warning()`, add the argument that drops the noisy function call header.
+- Assign `quiet_total` the result of calling `check_parcel(10)` while silencing routine messages only (so any future overweight warning remains visible).
+
+```r
+# Drop the call header from warning() and silence only routine messages for quiet_total
+check_parcel <- function(weight_kg, zone = "local") {
+  if (zone == "local") {
+    message("Using local zone (0 surcharge).")
+  }
+  if (weight_kg > 25) {
+    warning("weight_kg (", weight_kg, ") capped at 25 kg. Use freight pricing.", ____)
+    weight_kg <- 25
+  }
+  5 + 2 * weight_kg
+}
+quiet_total <- ____
+quiet_total
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*check_parcel[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*check_parcel[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*quiet_total[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*quiet_total[ \\t]*(?:<-|=)(?![=]))(?=(?:weight_kg[ \\t]*>[ \\t]*25[ \\t]*[)](?:[ \\t\\n]*#[^\\n]*(?:\\n|$))*[ \\t\\n]*(?:[{](?:[^\"'#}]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#}]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#}]))?|(?![{]))(?:base::)?warning[ \\t]*[(][^\"'#()]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$)|[(][^\"'#()]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#()]*)*[)])[^\"'#()]*)*,(?:[ \\t\\n]*#[^\\n]*(?:\\n|$))*[ \\t\\n]*call\\.[ \\t]*=[ \\t]*(?:FALSE|F)(?![\\w.])|[^\"'#]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#])weight_kg[ \\t]*>[ \\t]*25[ \\t]*[)](?:[ \\t\\n]*#[^\\n]*(?:\\n|$))*[ \\t\\n]*(?:[{](?:[^\"'#}]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#}]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#}]))?|(?![{]))(?:base::)?warning[ \\t]*[(][^\"'#()]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$)|[(][^\"'#()]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#()]*)*[)])[^\"'#()]*)*,(?:[ \\t\\n]*#[^\\n]*(?:\\n|$))*[ \\t\\n]*call\\.[ \\t]*=[ \\t]*(?:FALSE|F)(?![\\w.])))(?!(?:(?:base::)?suppressWarnings[ \\t]*[(]|[^\"'#]*(?:(?:\"(?:\\x5C[\\s\\S]|[^\"\\x5C])*\"|'(?:\\x5C[\\s\\S]|[^'\\x5C])*'|#[^\\n]*(?:\\n|$))[^\"'#]*)*(?:#[^\\n]*(?:\\n|$)|[^\\w.:\"'#])(?:base::)?suppressWarnings[ \\t]*[(]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*quiet_total[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*)?(?:(?:base::)?suppressMessages[ \\t]*[(][ \\t\\n]*(?:expr[ \\t]*=[ \\t]*)?(?:check_parcel[ \\t]*[(][ \\t]*(?:(?:weight_kg[ \\t]*=[ \\t]*)?10(?:\\.0+|L)?(?:[ \\t]*,[ \\t]*(?:zone[ \\t]*=[ \\t]*)?[\"']local[\"'])?|zone[ \\t]*=[ \\t]*[\"']local[\"'][ \\t]*,[ \\t]*weight_kg[ \\t]*=[ \\t]*10(?:\\.0+|L)?)[ \\t]*[)]|[{][ \\t\\n]*check_parcel[ \\t]*[(][ \\t]*(?:(?:weight_kg[ \\t]*=[ \\t]*)?10(?:\\.0+|L)?(?:[ \\t]*,[ \\t]*(?:zone[ \\t]*=[ \\t]*)?[\"']local[\"'])?|zone[ \\t]*=[ \\t]*[\"']local[\"'][ \\t]*,[ \\t]*weight_kg[ \\t]*=[ \\t]*10(?:\\.0+|L)?)[ \\t]*[)][ \\t\\n]*[}])[ \\t\\n]*[)]|check_parcel[ \\t]*[(][ \\t]*(?:(?:weight_kg[ \\t]*=[ \\t]*)?10(?:\\.0+|L)?(?:[ \\t]*,[ \\t]*(?:zone[ \\t]*=[ \\t]*)?[\"']local[\"'])?|zone[ \\t]*=[ \\t]*[\"']local[\"'][ \\t]*,[ \\t]*weight_kg[ \\t]*=[ \\t]*10(?:\\.0+|L)?)[ \\t]*[)][ \\t]*\\|>[ \\t\\n]*(?:base::)?suppressMessages[ \\t]*[(][ \\t]*[)])(?:[ \\t]*[)])?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Clean finish. Warnings drop the noisy call header, quiet_total returns 25 with no routine message, and real warnings still surface.", "no":"Check both blanks: add the argument that hides the call header inside warning(), and wrap check_parcel(10) in the helper that hides only messages (never warnings)."}
+::hint First blank (inside `warning(...)`): pass the named argument with a trailing dot (`call.`) set to `FALSE`.
+::hint Second blank (`quiet_total`): wrap `check_parcel(10)` in `suppressMessages(...)`, not `suppressWarnings(...)`.
+::solution
+```r
+# Drop the call header from warning() and silence only routine messages for quiet_total
+check_parcel <- function(weight_kg, zone = "local") {
+  if (zone == "local") {
+    message("Using local zone (0 surcharge).")
+  }
+  if (weight_kg > 25) {
+    warning("weight_kg (", weight_kg, ") capped at 25 kg. Use freight pricing.", call. = FALSE)
+    weight_kg <- 25
+  }
+  5 + 2 * weight_kg
+}
+quiet_total <- suppressMessages(check_parcel(10))
+quiet_total
+```
+
+=== step === concept
+## Choosing the Right Signal at a Glance
+
+Use this table whenever you write a guard or notice in your own functions:
+
+| Function | Halts execution? | Function still returns a value? | Silenced by `suppressMessages()`? | Best for |
+|---|---|---|---|---|
+| `stop()` | Yes | No | No | Broken inputs that yield nonsense |
+| `warning()` | No | Yes | No | Capped, fallback, or incomplete results |
+| `message()` | No | Yes | Yes | Routine defaults and notices |
+| `cat()` / `print()` | No | Yes | No | Explicit console display, not conditions |
+
+Pair `stop()` and `warning()` with `call. = FALSE` and three concrete pieces: what went wrong, what value arrived, and how to fix it. Silence routine chatter freely with `suppressMessages()`, and keep `suppressWarnings()` rare so real bugs stay visible.
+
+=== step === concept
 ## References
 
-A few authoritative, free places to take this further:
+::prose-only the sources are text, not a visual
 
-- [Advanced R (2e): Conditions](https://adv-r.hadley.nz/conditions.html) - Hadley Wickham on R's condition system: how `message`, `warning` and `stop` signal conditions, and how handlers catch them.
-- [Tidyverse style guide: Error messages](https://style.tidyverse.org/error-messages.html) - a practical checklist for writing error messages people can act on; the source of the "state the problem, then what to do" habit.
-- [R Language Definition: Condition handling](https://cran.r-project.org/doc/manuals/r-release/R-lang.html#Condition-handling) - the official specification of how errors, warnings and conditions behave.
-- [Base R help: stop, warning and message](https://stat.ethz.ch/R-manual/R-devel/library/base/html/stop.html) - the canonical reference pages for the three functions you used here.
+- [Advanced R, Chapter 8: Conditions](https://adv-r.hadley.nz/conditions.html)
+- [Base R documentation: stop()](https://stat.ethz.ch/R-manual/R-devel/library/base/html/stop.html)
+- [Base R documentation: warning()](https://stat.ethz.ch/R-manual/R-devel/library/base/html/warning.html)
+- [Base R documentation: message()](https://stat.ethz.ch/R-manual/R-devel/library/base/html/message.html)
 
 === step === complete
-## Lesson 1 complete
+## Clear Signals Ready
 
-You now have all three of R's voices. You can drop a `message()` to report progress without touching the result, raise a `warning()` to flag a recoverable oddity (knowing it is deferred to the end and easy to miss), and `stop()` cleanly when the work cannot honestly continue, with an error message that names the argument, the rule and the offending value. The thread tying them together: all three are *conditions* R signals at different severities.
+You can now choose cleanly between `stop()` to halt on broken inputs, `warning()` to flag capped or risky return values, and `message()` for silenceable routine notices. You also know how to drop noisy call headers with `call. = FALSE`, state what went wrong with the bad value and a fix, and use `suppressMessages()` without hiding real warnings behind `suppressWarnings()`.
 
-Next, Lesson 2: tryCatch and Input Validation. So far you have learned to *raise* signals; now you will learn to *catch* them, recovering from an error instead of crashing, and to guard a function's inputs up front with `stopifnot()` so the guards you hand-wrote today become a single tidy line.
+In the next lesson, you will build on these signals by catching errors safely and writing compact input checks with `tryCatch()` and `stopifnot()`.
