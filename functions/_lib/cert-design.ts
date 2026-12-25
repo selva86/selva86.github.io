@@ -46,7 +46,7 @@ function esc(s: string): string {
 function nameSize(n: string): number { const l = n.length; return l <= 22 ? 92 : l <= 28 ? 76 : 64; }
 function titleSize(t: string): number { const l = t.length; return l <= 20 ? 54 : l <= 26 ? 46 : 40; }
 
-export function sealSvg(code: string, year: number, idSuffix: string, size: number): string {
+export function sealSvg(year: number, idSuffix: string, size: number): string {
   const ring = `rscRing${idSuffix}`;
   return `<svg viewBox="0 0 160 160" width="${size}" height="${size}" aria-hidden="true" style="display:block">` +
     `<defs><path id="${ring}" d="M80,80 m-60,0 a60,60 0 1,1 120,0 a60,60 0 1,1 -120,0"/></defs>` +
@@ -55,8 +55,7 @@ export function sealSvg(code: string, year: number, idSuffix: string, size: numb
     `<text font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="9" font-weight="700" letter-spacing="2.6" fill="#D9BE7C">` +
     `<textPath href="#${ring}">R-STATISTICS.CO · CERTIFICATION AUTHORITY · ${year} ·</textPath></text>` +
     `<circle cx="80" cy="80" r="46" fill="#134A33" stroke="#C9A85E" stroke-width="1.5"/>` +
-    `<text x="80" y="88" text-anchor="middle" font-family="'Cormorant Garamond', Georgia, serif" font-weight="600" font-size="46" fill="#E9D49A">R</text>` +
-    `<text x="80" y="108" text-anchor="middle" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-weight="800" font-size="10" letter-spacing="2.5" fill="#D9BE7C">${esc(code)}</text>` +
+    `<text x="80" y="95" text-anchor="middle" font-family="'Cormorant Garamond', Georgia, serif" font-weight="600" font-size="46" fill="#E9D49A">R</text>` +
     `</svg>`;
 }
 
@@ -96,7 +95,7 @@ export function renderCertificateHtml(d: CertData): string {
   const year = new Date(d.issuedAt * 1000).getUTCFullYear();
   const hasScore = d.score != null && isFinite(d.score);
   return `<div class="rsc-frame"><div class="rsc" role="img" aria-label="${esc(`${d.title} certificate awarded to ${d.holder}`)}">` +
-    `<div class="rsc-l">${sealSvg(d.code, year, "", 290)}` +
+    `<div class="rsc-l">${sealSvg(year, "", 290)}` +
     `<div class="rsc-lt"><span class="rsc-k1">Professional Certificate</span><span class="rsc-k2">Code-graded · verifiable</span></div></div>` +
     `<div class="rsc-r">` +
     `<div class="rsc-hd"><b>r-statistics.co</b><span>Certification Authority</span></div>` +
@@ -180,7 +179,7 @@ export function renderCertificateSvg(d: CertData): string {
     `<rect width="1280" height="800" fill="#fff"/>` +
     `<clipPath id="lp"><rect width="380" height="800"/></clipPath>` +
     `<rect width="380" height="800" fill="#0F3F2A"/><g clip-path="url(#lp)">${rings.join("")}</g>` +
-    `<g transform="translate(45 199) scale(1.8125)">${sealSvg(d.code, year, "S", 160).replace(/^<svg[^>]*>|<\/svg>$/g, "")}</g>` +
+    `<g transform="translate(45 199) scale(1.8125)">${sealSvg(year, "S", 160).replace(/^<svg[^>]*>|<\/svg>$/g, "")}</g>` +
     `<text text-anchor="middle" ${J} font-size="17" font-weight="700" letter-spacing="3.4" fill="#D9BE7C"><tspan x="190" y="540">PROFESSIONAL</tspan><tspan x="190" y="562">CERTIFICATE</tspan></text>` +
     `<text x="190" y="595" text-anchor="middle" ${S} font-size="19" fill="#BFE3CF">Code-graded · verifiable</text>` +
     `<rect x="380" width="6" height="800" fill="#C9A85E"/>` +
@@ -214,7 +213,7 @@ html,body{margin:0}*{box-sizing:border-box}
 .m{font-size:24px;line-height:1.4;color:#363D39}
 .f{margin-top:auto;border-top:1.5px solid #E3E6E4;padding-top:22px;font-size:21px;color:#59605C}
 .f b{color:#1F6B4A;font-weight:600}
-</style></head><body><div class="c"><div class="l">${sealSvg(t.code, t.year, "", 250)}<span class="k1">Professional Certificate</span></div>
+</style></head><body><div class="c"><div class="l">${sealSvg(t.year, "", 250)}<span class="k1">Professional Certificate</span></div>
 <div class="r"><div class="hd">r-statistics.co</div><div class="b"><span class="e">A verified credential</span><span class="t">${esc(t.title)}</span>
 <span class="m">Mastery of ${esc(t.mastery)}, shown in code-graded R exercises.</span></div>
 <div class="f">Code-graded · verify any credential at <b>r-statistics.co/verify</b></div></div></div></body></html>`;
