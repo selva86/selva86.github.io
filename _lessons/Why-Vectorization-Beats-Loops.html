@@ -1,8 +1,8 @@
 ---
 title: "R Foundations Lesson 1: Why Vectorization Beats Loops"
-description: "Stop looping over elements one at a time. See why a single operation on a whole vector in R is shorter, clearer and far faster, and when a loop still wins."
-keywords: "vectorization in R, vectorized operations, R for loop vs vectorized, recycling rule R, why R loops are slow, R performance, base R, ifelse vectorized"
-mathjax: true
+description: "Learn why whole-vector R operations beat element-by-element for loops, how to avoid the grow-with-c() trap with pre-allocation, and when a stateful for loop still wins."
+keywords: "R vectorization, R for loop vs vectorized, pre-allocation numeric(n), ifelse, rowSums, colMeans, cumsum, grow vector c()"
+mathjax: false
 webr: true
 curriculum_id: "1.6.1"
 post_type: "LESSON"
@@ -14,408 +14,3026 @@ course_landing: "R-Foundations-Iteration-Course.html"
 course_next: "The-apply-Family.html"
 course_prev: ""
 lesson_access: "free"
-catalog_blurb: "Why operating on a whole vector at once beats looping element by element."
+catalog_blurb: "Replace slow R loops with fast whole-vector code and pre-allocate safely."
+target_minutes: "13"
 ---
 {% raw %}
-<!-- md2lesson:generated -->
-
-<section class="lesson-step" data-step="1" data-step-type="cover">
-<div class="lesson-step-eyebrow">Lesson 1 of 4</div>
-<h2>Why Vectorization Beats Loops</h2>
-
-<p>You run Rosewood Bakery. This morning six items sit on the shelf: a croissant at $3.20, a muffin at $2.50, a bagel at $2.00, a scone at $2.80, a donut at $1.90 and a loaf at $4.50. Costs went up, so every price needs to rise 8%.</p>
-
-<p>You already know how to do this with a <code>for</code> loop: visit price one, raise it, store it; visit price two, raise it, store it; and so on. The widget below steps a <code>for</code> loop one pass at a time, so you can watch what one trip per element really looks like. Step through it and watch it crawl.</p>
-
-<p>This lesson is about a faster, clearer idea: tell R to raise <strong>the whole price list at once</strong>, in a single expression, with no loop and no counter. That move is called <em>vectorization</em>, and once you see it you will reach for it constantly.</p>
-
-<p>By the end of this lesson you will be able to:</p>
-
-<ul>
-
-<li>Rewrite an element-by-element loop as a single vectorized expression</li>
-
-<li>Explain <em>recycling</em>: how one number, or a matching list of numbers, is applied across a whole vector</li>
-
-<li>Reach for a vectorized conditional or summary instead of a hand-written loop</li>
-
-<li>Explain <em>why</em> vectorized code runs far faster than the equivalent R loop</li>
-
-</ul>
-
-<p><strong>Prerequisites:</strong> you can build and name a <a href="Atomic-Vectors-and-Data-Types.html">vector</a>, you can write a <code>for</code> loop and use [<code>ifelse()</code>](Control-Flow-in-R.html), and you know R's <a href="Operators-Recycling-and-Coercion.html">comparison operators</a> like <code>&gt;=</code> return TRUE/FALSE.</p>
-<div class="lesson-widget" data-widget-type="control-flow" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-</section>
-
-<section class="lesson-step" data-step="2" data-step-type="concept">
-<div class="lesson-step-eyebrow">The core idea</div>
-<h2>One operation, the whole vector at once</h2>
-
-<p>Here are the bakery's six prices. Each lesson runs in a fresh R session, so build them once now (run this):</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Rosewood Bakery: today's six shelf prices, in dollars
-prices &lt;- c(croissant = 3.20, muffin = 2.50, bagel = 2.00,
-            scone = 2.80, donut = 1.90, loaf = 4.50)
-prices
-#&gt; croissant    muffin     bagel     scone     donut      loaf
-#&gt;      3.20      2.50      2.00      2.80      1.90      4.50</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>To raise every price by 8% the loop way, you create a place to store the answers, then walk the prices one index at a time:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># the loop way: a counter, a place to store results, one element per pass
-raised_loop &lt;- numeric(length(prices))          # six empty slots
-for (i in seq_along(prices)) {
-  raised_loop[i] &lt;- round(prices[i] * 1.08, 2)
+<!-- lrp:polished:v1 -->
+<style data-lrp="1">
+/* =========================================================================
+   Lesson Reading Pass v1 (deterministic editorial typography & layout layer)
+   No em-dashes, no eyebrows, no 999px pills, no thick AI left stripes.
+   ========================================================================= */
+:root {
+  --lrp-ink: #0f172a;
+  --lrp-body: #273244;
+  --lrp-mut: #556377;
+  --lrp-faint: #7b889c;
+  --lrp-line: #dce4ee;
+  --lrp-line-soft: #e8eef5;
+  --lrp-surface: #ffffff;
+  --lrp-tint: #f5f9f7;
+  --lrp-tint-line: #d4e4dc;
+  --lrp-accent: #166b48;
+  --lrp-accent-soft: #e6f3ec;
+  --lrp-bad: #b43c2f;
+  --lrp-code-bg: #f1f5f9;
+  --lrp-code-line: #d8e2ec;
+  --lrp-prose-size: 16.5px;
+  /* Mechanical keycap tokens (pressed-out vs pressed-in) */
+  --lrp-key-top: #ffffff;
+  --lrp-key-bot: #f3f6fa;
+  --lrp-key-hover-bot: #eaeff5;
+  --lrp-key-border: #c9d4e2;
+  --lrp-key-lip: #b4c1d2;
+  --lrp-key-bezel: #e6ecf3;
+  --lrp-key-on-top: #deefe7;
+  --lrp-key-on-bot: #eaf7f0;
+  --lrp-key-on-border: #1b7350;
+  --lrp-key-on-ink: #0d281f;
+  --lrp-rail-bg: #f6f8fb;
 }
-raised_loop</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+html.dark {
+  --lrp-ink: #f1f5f9;
+  --lrp-body: #cfd8e3;
+  --lrp-mut: #94a3b8;
+  --lrp-faint: #74849a;
+  --lrp-line: #283344;
+  --lrp-line-soft: #1f2937;
+  --lrp-surface: #141b26;
+  --lrp-tint: #13221c;
+  --lrp-tint-line: #214335;
+  --lrp-accent: #4ade80;
+  --lrp-accent-soft: rgba(52, 211, 153, .14);
+  --lrp-bad: #f87171;
+  --lrp-code-bg: #1c2635;
+  --lrp-code-line: #2e3b4e;
+  --lrp-key-top: #1d2636;
+  --lrp-key-bot: #161e2b;
+  --lrp-key-hover-bot: #1b2535;
+  --lrp-key-border: #334155;
+  --lrp-key-lip: #0b1018;
+  --lrp-key-bezel: #0f1622;
+  --lrp-key-on-top: #102a20;
+  --lrp-key-on-bot: #153529;
+  --lrp-key-on-border: #34d399;
+  --lrp-key-on-ink: #bbf7d0;
+  --lrp-rail-bg: #0f1520;
+}
 
-<p>That works, but look at all the machinery: an empty vector, an index <code>i</code>, a <code>seq_along()</code>, and a manual write into slot <code>i</code>. Now the <strong>vectorized</strong> way, the same job in one line:</p>
+/* Text size scale driven by Comfort Bar */
+.lm-app[data-lrp-size="sm"] { --lrp-prose-size: 15.5px; }
+.lm-app[data-lrp-size="md"] { --lrp-prose-size: 16.5px; }
+.lm-app[data-lrp-size="lg"] { --lrp-prose-size: 18px; }
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">raised &lt;- round(prices * 1.08, 2)
-raised
-#&gt; croissant    muffin     bagel     scone     donut      loaf
-#&gt;      3.46      2.70      2.16      3.02      2.05      4.86</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+/* ---- 0. Architectural Top Chrome (Deduplicated Breadcrumb + Unified Telemetry Rail + Mechanical Keys) ---- */
+.lm-app .lm-top {
+  height: 50px;
+  padding: 0 20px;
+  gap: 10px;
+  background: var(--lrp-surface);
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lm-app .lm-popover { top: 48px; }
 
-<p><code>prices * 1.08</code> multiplies <strong>every</strong> element at once and hands back a whole new vector, names and all. No counter, no storage to set up, no index to get wrong.</p>
+/* Back key: matte slate mechanical keycap so it anchors left edge cleanly */
+.lm-app .lm-exit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 29px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f4f7fa 0%, #e7edf4 100%);
+  border: 1px solid #c5d1df;
+  border-bottom-color: #aebcce;
+  color: #334155;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2px 0 #aebcce, 0 3px 5px -2px rgba(15, 23, 42, .12);
+  transform: translateY(-1px);
+  transition: transform 70ms cubic-bezier(.2, .8, .2, 1), box-shadow 70ms cubic-bezier(.2, .8, .2, 1), border-color .12s, color .12s;
+}
+html.dark .lm-app .lm-exit {
+  background: linear-gradient(180deg, #1f2a3c 0%, #17202e 100%);
+  border-color: #334155;
+  border-bottom-color: #0b1018;
+  color: #cbd5e1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 2px 0 #0b1018;
+}
+.lm-app .lm-exit svg { width: 15px; height: 15px; flex: none; }
+.lm-app .lm-exit:hover {
+  color: #0d281f;
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, #f8fafc 0%, #dfe7f0 100%);
+}
+html.dark .lm-app .lm-exit:hover { color: #f8fafc; }
+.lm-app .lm-exit:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 3px rgba(15, 23, 42, .16), 0 0 0 #aebcce;
+}
 
-<p>This is what <em>vectorized</em> means precisely. If \(x = (x_1, x_2, \dots, x_n)\) is a vector of length \(n\) (here \(n = 6\)), a vectorized function \(f\) applied to \(x\) returns the length-\(n\) vector formed by applying \(f\) to each element:</p>
+/* Breadcrumb: priority-truncating flex trail so current lesson title stays visible */
+.lm-app .lm-title {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lrp-ink);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lm-app .lm-title.lm-crumbs a {
+  flex: 0 2 auto;
+  min-width: 0;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lrp-mut);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color .12s, border-color .12s;
+}
+.lm-app .lm-title.lm-crumbs a:hover,
+.lm-app .lm-title.lm-crumbs a:focus {
+  color: var(--lrp-ink);
+  border-bottom-color: var(--lrp-mut);
+}
+.lm-app .lm-title.lm-crumbs a.lrp-crumb-root {
+  flex: none;
+  max-width: none;
+}
+.lm-app .lm-title.lm-crumbs a.lrp-crumb-track {
+  max-width: 150px;
+  flex: 0 3 auto;
+}
+.lm-app .lm-title .lm-sep {
+  flex: none;
+  color: #cbd5e1;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 400;
+  user-select: none;
+}
+html.dark .lm-app .lm-title .lm-sep { color: #3d4d63; }
+.lm-app .lm-title .lm-crumb-cur {
+  flex: 0 1 auto;
+  min-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lrp-ink);
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+.lm-app .lm-title .lm-crumb-les.lrp-les-idx {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--lrp-line);
+  background: var(--lrp-rail-bg);
+  color: var(--lrp-mut);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  margin-left: 2px;
+}
 
-<p>\[ f(x) = \big(f(x_1),\, f(x_2),\, \dots,\, f(x_n)\big) \]</p>
+/* Right cluster: single unified Swiss-instrument telemetry bar + unboxed quiet utility icons */
+.lm-app .lm-top-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.lm-app .lm-meta-bar {
+  display: inline-flex;
+  align-items: stretch;
+  height: 32px;
+  gap: 0;
+  padding: 0;
+  background: var(--lrp-surface);
+  border: 1px solid #cdd7e3;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  overflow: hidden;
+}
+html.dark .lm-app .lm-meta-bar {
+  border-color: #2f3d52;
+  box-shadow: none;
+}
+.lm-app .lm-meta-bar > .lm-meta-sep { display: none; }
 
-<p>The loop is still happening, you just are not writing it. R runs it for you, in one step, over the whole vector.</p>
+/* Order: Timer (single Deep Forest anchor) -> Progress -> XP -> Daily Goal (one uniform crisp white surface) */
+.lm-app .lm-meta-bar > .lm-timer {
+  order: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  background: #0d281f;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+  color: #ffffff;
+  border-right: 1px solid #163d2f;
+}
+html.dark .lm-app .lm-meta-bar > .lm-timer {
+  background: #0b231b;
+  border-right-color: #1f4c3c;
+}
+.lm-app .lm-timer svg {
+  width: 14.5px;
+  height: 14.5px;
+  color: #6ee7b7;
+  stroke-width: 2.1;
+  flex: none;
+}
 
-<div class="callout callout-insight"><div class="callout-label">Key Insight</div><div class="callout-body">A vectorized expression describes <em>what</em> you want for the whole vector (raise every price 8%) instead of spelling out <em>how</em> to walk it element by element. Shorter to write, harder to get wrong, and, as you will see, far faster.</div></div>
-</section>
+.lm-app .lm-meta-bar > .lm-stepn {
+  order: 2;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 0 11px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  color: var(--lrp-mut);
+  border-right: 1px solid var(--lrp-line-soft);
+}
+.lm-app .lm-meta-bar > .lm-stepn::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2.5px;
+  width: var(--lrp-comp-w, 0%);
+  background: var(--lrp-accent);
+  transition: width .28s cubic-bezier(.22, 1, .36, 1);
+}
+.lm-app .lm-stepn .lm-stepw { display: none; }
+.lm-app .lm-stepn .lrp-comp-pct {
+  color: var(--lrp-accent);
+  font-weight: 700;
+}
+.lm-app .lm-stepn .lrp-comp-dot {
+  color: #cbd5e1;
+  font-weight: 400;
+  margin: 0 5px;
+}
+html.dark .lm-app .lm-stepn .lrp-comp-dot { color: #475569; }
+.lm-app .lm-stepn b.lm-cur { color: var(--lrp-ink); font-weight: 650; margin-right: 1px; }
 
-<section class="lesson-step" data-step="3" data-step-type="concept">
-<div class="lesson-step-eyebrow">How lengths line up</div>
-<h2>Recycling: how one number meets many</h2>
+/* Cell 3: Clean neutral XP readout (same surface, no pastel shading, no AI tell) */
+.lm-app .lm-meta-bar > .lm-xp-cluster {
+  order: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 11px;
+  background: transparent;
+  border-right: 1px solid var(--lrp-line-soft);
+}
+.lm-app .lm-xp-chip {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-mut);
+}
+.lm-app .lm-xp-chip b { color: var(--lrp-ink); font-weight: 650; }
+.lm-app .lm-xp-chip .lm-xp-unit { font-size: 11px; font-weight: 500; color: var(--lrp-faint); letter-spacing: .02em; margin-left: 3px; }
+.lm-app .lm-xp-chip.has-xp,
+.lm-app .lm-xp-chip.has-xp b { color: var(--lrp-accent); }
+.lm-app .lm-xp-chip.has-xp .lm-xp-unit { color: color-mix(in srgb, var(--lrp-accent) 76%, var(--lrp-mut)); }
+.lm-app .lm-xp-cluster .lm-combo-badge,
+.lm-app .lm-xp-cluster .lm-shield-badge {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  padding: 0 0 0 8px;
+  margin-left: 4px;
+  border: 0;
+  border-left: 1px solid var(--lrp-line-soft);
+  border-radius: 0;
+  background: transparent;
+  color: var(--lrp-ink);
+}
+.lm-app .lm-xp-cluster .lm-combo-badge.hot {
+  background: transparent;
+  border-color: var(--lrp-line-soft);
+  color: var(--lrp-accent);
+  font-weight: 650;
+}
+.lm-app .lm-xp-cluster .lm-shield-badge {
+  color: var(--lrp-mut);
+  font-weight: 500;
+}
+html.dark .lm-app .lm-xp-cluster .lm-combo-badge { color: #e2e8f0; border-left-color: rgba(255, 255, 255, .12); }
+html.dark .lm-app .lm-xp-cluster .lm-combo-badge.hot { color: #5eead4; }
+html.dark .lm-app .lm-xp-cluster .lm-shield-badge { color: #94a3b8; border-left-color: rgba(255, 255, 255, .12); }
 
-<p>In <code>prices * 1.08</code>, one value (<code>1.08</code>) met six values. How? Through R's <strong>recycling rule</strong>: when you combine vectors of different lengths, the shorter one is repeated as needed to match the longer one. A single number is length 1, so it gets reused for every element.</p>
+/* Cell 4: Clean unified Daily XP goal ring */
+.lm-app .lm-meta-bar > .lm-ring-btn {
+  order: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px 0 10px;
+  border: 0;
+  border-radius: 0 5px 5px 0;
+  background: transparent;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  color: var(--lrp-mut);
+  transition: background-color .12s, color .12s;
+}
+.lm-app .lm-meta-bar > .lm-ring-btn:hover,
+.lm-app .lm-meta-bar > .lm-ring-btn.active {
+  background: #f3f6fa;
+  border-color: transparent;
+  color: var(--lrp-ink);
+}
+html.dark .lm-app .lm-meta-bar > .lm-ring-btn:hover,
+html.dark .lm-app .lm-meta-bar > .lm-ring-btn.active {
+  background: rgba(255, 255, 255, .07);
+  color: #f8fafc;
+}
+.lm-app .lm-ring-svg { width: 17px; height: 17px; }
+.lm-app .lm-ring-svg circle:first-child { stroke: #d3dce6; }
+html.dark .lm-app .lm-ring-svg circle:first-child { stroke: #334155; }
+.lm-app .lm-ring-txt { display: inline-flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
+.lm-app .lrp-ring-lbl { font-size: 11.5px; color: var(--lrp-faint); font-weight: 500; }
+.lm-app .lm-ring-txt b { font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: 12.5px; font-weight: 650; color: var(--lrp-ink); }
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">prices * 2          # the length-1 value 2 is recycled across all six prices
-#&gt; croissant    muffin     bagel     scone     donut      loaf
-#&gt;      6.40      5.00      4.00      5.60      3.80      9.00</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+/* Remove Today's 3 Mini-Quests button & popover (not needed in lesson top bar) */
+.lm-app .lm-quest-btn,
+.lm-app .lm-quest-pop { display: none !important; }
 
-<p>When <strong>two equal-length</strong> vectors meet, they line up position by position, element 1 with element 1, element 2 with element 2, and so on. Say each item has its own promo discount in dollars:</p>
+/* Unboxed quiet utility toggles (Sound + Fullscreen): zero white-box clutter at rest, Deep Forest press when active */
+.lm-app .lrp-util-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.lm-app .lrp-util-grp > .lm-sound,
+.lm-app .lrp-util-grp > .lm-fs {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #475569;
+  box-shadow: none;
+  transform: none;
+  transition: background-color .12s, color .12s, border-color .12s, transform 70ms ease;
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound,
+html.dark .lm-app .lrp-util-grp > .lm-fs { color: #94a3b8; }
+.lm-app .lrp-util-grp > .lm-sound:hover,
+.lm-app .lrp-util-grp > .lm-fs:hover {
+  background: #eef2f6;
+  border-color: #d5dee8;
+  color: #0d281f;
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound:hover,
+html.dark .lm-app .lrp-util-grp > .lm-fs:hover {
+  background: #1d2738;
+  border-color: #334155;
+  color: #f8fafc;
+}
+.lm-app .lrp-util-grp > .lm-sound:active,
+.lm-app .lrp-util-grp > .lm-fs:active,
+.lm-app .lrp-util-grp > .lm-sound.is-muted,
+.lm-app .lrp-util-grp > .lm-fs.is-fs {
+  transform: translateY(1px);
+  background: #0d281f;
+  border-color: #0d281f;
+  color: #ffffff;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .28);
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound.is-muted,
+html.dark .lm-app .lrp-util-grp > .lm-fs.is-fs {
+  background: #166b48;
+  border-color: #34d399;
+  color: #ffffff;
+}
+.lm-app .lrp-util-grp svg { width: 15px; height: 15px; }
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">discount &lt;- c(0.00, 0.20, 0.00, 0.50, 0.30, 0.00)   # dollars off each item
-prices - discount                                   # element by element
-#&gt; croissant    muffin     bagel     scone     donut      loaf
-#&gt;      3.20      2.30      2.00      2.30      1.60      4.50</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+/* Remove redundant Get certified CTA in lesson top bar (Upgrade lives directly above in site navbar & rail) */
+.lm-app .lm-top .lm-cert { display: none !important; }
 
-<p>Formally, when two vectors \(x\) and \(y\) of the same length combine with an operator \(\star\), the result \(z\) has \(z_i = x_i \star y_i\) for each position \(i\). If \(y\) has length 1, that single \(y_1\) is recycled, so \(z_i = x_i \star y_1\) for every \(i\).</p>
+/* Left-rail Course Certificate crisp monochrome stroke icon (matches rail line-icon system) */
+.lm-app .lm-rail-cert {
+  gap: 10px;
+  padding: 13px 2px 6px;
+}
+.lm-app .lm-rc-seal {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  color: #d9bc72;
+}
+.lm-app .lm-rc-seal svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+.lm-app .lm-rail-cert:hover .lm-rc-seal {
+  color: #f0d794;
+}
+.lm-app .lm-rc-body b { font-size: 13px; letter-spacing: -.005em; }
+.lm-app .lm-rc-body span { font-size: 11.5px; color: #9ec0b2; }
 
-<p>Recycling even works when the longer length is an exact multiple of the shorter. But if it is <strong>not</strong> a clean multiple, R still recycles and warns you, a sign your lengths probably do not mean what you think:</p>
+/* Responsive top-chrome shedding (never clips telemetry or overflows right edge) */
+@media (max-width: 1260px) {
+  .lm-app .lrp-ring-lbl { display: none; }
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-root,
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-root + .lm-sep { display: none; }
+}
+@media (max-width: 1080px) {
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-track,
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-track + .lm-sep { display: none; }
+}
+@media (max-width: 940px) {
+  .lm-app .lm-top { padding: 0 14px; gap: 8px; }
+  .lm-app .lm-ring-txt { display: none; }
+}
+@media (max-width: 860px) {
+  .lm-app .lm-title.lm-crumbs a,
+  .lm-app .lm-title.lm-crumbs .lm-sep { display: none; }
+}
+@media (max-width: 680px) {
+  .lm-app .lm-meta-bar > .lm-timer { display: none; }
+  .lm-app .lm-meta-bar > .lm-stepn,
+  .lm-app .lm-meta-bar > .lm-xp-cluster { padding: 0 8px; }
+  .lm-app .lm-quest-btn .lm-q-count { display: none; }
+  .lm-app .lm-fs { display: none; }
+}
+@media (max-width: 480px) {
+  .lm-app .lm-top { padding: 0 10px; gap: 6px; }
+  .lm-app .lm-title { display: none; }
+  .lm-app .lm-meta-bar > .lm-ring-btn { padding: 0 6px; }
+}
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">prices + c(0.10, 0.20, 0.40, 0.05)   # length 6 and length 4 do not divide evenly
-#&gt; Warning message:
-#&gt; longer object length is not a multiple of shorter object length</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+/* ---- 1. Unified Reading Column: prose, code, tables, and cards share one crisp 780px rail ---- */
+.lm-stage .lesson-step {
+  max-width: 780px;
+  padding: 16px 32px 72px;
+}
+.lm-stage .lesson-step > h2 {
+  max-width: none;
+  font-size: clamp(24px, 3vw, 31px);
+  line-height: 1.18;
+  letter-spacing: -.018em;
+  margin: 0 0 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lm-stage .lesson-step[data-step-type="complete"] > h2 {
+  max-width: none;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.lm-stage .lesson-step > p,
+.lm-stage .lesson-step > ul.lrp-list,
+.lm-stage .lesson-step > ol.lrp-ol {
+  max-width: none;
+  font-size: var(--lrp-prose-size);
+  line-height: 1.68;
+  color: var(--lrp-body);
+}
+.lm-stage .lesson-step > p { margin: 13px 0 0; }
+.lm-stage .lesson-step > p.lrp-lead {
+  font-size: calc(var(--lrp-prose-size) + 0.6px);
+  color: var(--lrp-ink);
+  margin-top: 2px;
+}
 
-<div class="callout callout-warning"><div class="callout-label">Warning</div><div class="callout-body">A "longer object length is not a multiple of shorter object length" warning almost always means you combined two vectors that were supposed to be the same length but were not. Treat it as a bug to fix, not noise to ignore.</div></div>
-</section>
+/* Action cue paired directly above code/widget/diagram (block flow so inline <code> never splits into flex columns) */
+.lm-stage .lesson-step > p.lrp-cue {
+  position: relative;
+  max-width: none;
+  margin: 18px 0 -8px;
+  padding: 6px 0 6px 20px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--lrp-mut);
+}
+.lm-stage .lesson-step > p.lrp-cue::before {
+  content: "\2192";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  color: var(--lrp-accent);
+  font-weight: 700;
+}
 
-<section class="lesson-step" data-step="4" data-step-type="quiz" data-gate="1">
-<div class="lesson-step-eyebrow">Check yourself</div>
-<h2>Raise every price, one line</h2>
+/* Editorial takeaway band right after visual/code/table (aligned to exact same full column width) */
+.lrp-takeaway {
+  max-width: none;
+  margin: 20px 0 0;
+  padding: 15px 18px;
+  background: var(--lrp-tint);
+  border-top: 1px solid var(--lrp-tint-line);
+  border-bottom: 1px solid var(--lrp-tint-line);
+  border-radius: 4px;
+}
+.lrp-takeaway p {
+  margin: 0;
+  font-size: calc(var(--lrp-prose-size) - 0.5px);
+  line-height: 1.62;
+  color: var(--lrp-ink);
+}
+.lrp-takeaway p + p { margin-top: 10px; }
+.lrp-takeaway strong { color: var(--lrp-accent); font-weight: 650; }
 
-<p>You have <code>prices</code>, a length-6 numeric vector of shelf prices, and you want <strong>every</strong> price raised by 8% in a single expression. Which one does that correctly?</p>
-<section class="exercise" data-exercise-id="Why-Vectorization-Beats-Loops-step4" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx"><code>prices * 1.08</code></span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx"><code>prices[i] * 1.08</code>, run once for each <code>i</code></span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx"><code>sum(prices) * 1.08</code></span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. The length-1 value <code>1.08</code> is recycled across all six elements, so you get a length-6 vector of raised prices back, no loop, counter or storage needed.</div><div class="lesson-qfb lesson-qfb-no">That raises the <em>total</em> by 8% and collapses six prices into one number. You want each of the six prices raised, which keeps all six. <code>sum()</code> is a reduction, not an element-wise operation.</div></div>
-</section>
-</section>
+/* Quiet editorial footnote / side-note */
+.lm-stage .lesson-step > p.lrp-note {
+  max-width: none;
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--lrp-line);
+  font-size: 13.8px;
+  line-height: 1.58;
+  color: var(--lrp-mut);
+}
 
-<section class="lesson-step" data-step="5" data-step-type="concept">
-<div class="lesson-step-eyebrow">Why it reads better</div>
-<h2>Clearer code: say what, not how</h2>
+/* ---- 2. Grouped Chapter + Check Milestone Progress Bar (replaces 27-40 dash clutter) ---- */
+.lm-main.lrp-has-journey > .lm-segs { display: none !important; }
+.lrp-journey {
+  flex: none;
+  background: var(--lrp-surface);
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lrp-journey.lm-gated { visibility: hidden; }
+.lrp-journey-inner {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 11px 32px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lrp-j-track {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: 6px;
+  border-radius: 3px;
+  background: #e2e8f0;
+  overflow: hidden;
+  min-width: 24px;
+}
+html.dark .lrp-j-track { background: #263244; }
+.lrp-j-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: var(--lrp-accent);
+  border-radius: 3px;
+  transition: width .28s cubic-bezier(.22, 1, .36, 1);
+  pointer-events: none;
+}
+.lrp-j-seg {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: default;
+}
+.lrp-j-seg + .lrp-j-seg::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, .55);
+  pointer-events: none;
+}
+html.dark .lrp-j-seg + .lrp-j-seg::before { background: rgba(15, 23, 42, .5); }
+.lrp-j-seg.is-jumpable { cursor: pointer; }
+.lrp-j-seg.is-jumpable:hover { background: rgba(15, 23, 42, .08); }
+.lrp-j-track.is-active {
+  box-shadow: 0 0 0 2px var(--lrp-accent-soft);
+}
 
-<p>Speed gets the headlines, but clarity is the daily win. A vectorized line reads like the sentence you would say out loud. Compare labelling each item "premium" or "everyday". The loop spells out the bookkeeping:</p>
+.lrp-j-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid #cbd5e1;
+  background: var(--lrp-surface);
+  color: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  transition: border-color .16s, background-color .16s, box-shadow .16s, color .16s;
+}
+html.dark .lrp-j-check { border-color: #3b4b63; }
+.lrp-j-check svg { width: 10px; height: 10px; display: block; }
+.lrp-j-check.is-jumpable { cursor: pointer; }
+.lrp-j-check.is-cur {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent-soft);
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-check.is-solved,
+.lrp-j-check.is-done {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent);
+  color: #ffffff;
+}
+.lrp-j-check.is-cur.is-solved {
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-tip {
+  position: fixed;
+  z-index: 120;
+  display: none;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px -8px rgba(15, 23, 42, .45);
+}
 
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># the loop way
-tier_loop &lt;- character(length(prices))
-for (i in seq_along(prices)) {
-  if (prices[i] &gt;= 3) {
-    tier_loop[i] &lt;- &quot;premium&quot;
-  } else {
-    tier_loop[i] &lt;- &quot;everyday&quot;
+/* Hide legacy v1 eyebrows (replaced by clean grouped progress indicator) */
+.lm-stage .lesson-step > .lesson-step-eyebrow { display: none; }
+
+/* Hide Comfort Bar on paywall/account gates and completion celebration screen */
+.lm-stage.lm-gatelock > .lrp-comfort-bar,
+.lm-stage.lm-gate-checking > .lrp-comfort-bar,
+.lrp-comfort-bar[hidden] { display: none !important; }
+
+/* ---- 2b. Fixed-Position Reading Comfort Bar (3D Mechanical Keycap Controls, exact 780px alignment) ---- */
+.lrp-comfort-bar {
+  max-width: 780px;
+  margin: 14px auto 0;
+  padding: 0 32px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  overflow: visible;
+}
+.lrp-cb-left {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lrp-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lrp-cb-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Recessed matte switch tray housing Focus pace & Split code (matches A-/A/A+ & utility bezel) */
+.lrp-cb-tray {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid var(--lrp-key-border);
+  border-radius: 7px;
+  background: var(--lrp-key-bezel);
+  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, .11);
+}
+html.dark .lrp-cb-tray { box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, .45); }
+
+/* Tactile mechanical keycap: proud & raised when off, sunk flush into the bezel when latched on */
+.lrp-cb-btn {
+  position: relative;
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  color: #334155;
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  border-radius: 5px;
+  padding: 4px 10px 4px 8px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 2px 0 var(--lrp-key-lip),
+    0 3px 5px -2px rgba(15, 23, 42, .14);
+  transform: translateY(-0.5px);
+  transition:
+    transform 70ms cubic-bezier(.2, .8, .2, 1),
+    box-shadow 70ms cubic-bezier(.2, .8, .2, 1),
+    background-color 110ms ease,
+    border-color 110ms ease,
+    color 110ms ease;
+}
+html.dark .lrp-cb-btn {
+  color: var(--lrp-body);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .07),
+    0 2px 0 var(--lrp-key-lip),
+    0 3px 6px -2px rgba(0, 0, 0, .45);
+}
+.lrp-cb-btn svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: #64748b;
+  transition: color 110ms ease;
+}
+html.dark .lrp-cb-btn svg { color: var(--lrp-faint); }
+
+.lrp-cb-btn:hover {
+  border-color: #94a3b8;
+  border-bottom-color: #7c8b9e;
+  color: var(--lrp-ink);
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lrp-cb-btn:hover svg { color: var(--lrp-ink); }
+.lrp-cb-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px rgba(15, 23, 42, .18),
+    0 0 0 var(--lrp-key-lip);
+}
+.lrp-cb-btn:focus:not(:focus-visible),
+.lrp-cb-grp button:focus:not(:focus-visible) { outline: none; }
+
+/* Latched pressed-in mechanical state: deep physical recess, zero colored LED dots */
+.lrp-cb-btn.is-on {
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  border-top-color: color-mix(in srgb, var(--lrp-key-on-border) 82%, #000);
+  color: var(--lrp-key-on-ink);
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px rgba(13, 40, 31, .24),
+    inset 0 1px 1.5px rgba(13, 40, 31, .16),
+    0 0 0 var(--lrp-key-lip);
+}
+html.dark .lrp-cb-btn.is-on {
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, .58),
+    0 0 0 var(--lrp-key-lip);
+}
+.lrp-cb-btn.is-on svg { color: var(--lrp-key-on-border); }
+
+/* Segmented 3-key tactile rocker inside recessed aluminum bezel (A- | A | A+) */
+.lrp-cb-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--lrp-key-border);
+  border-radius: 7px;
+  background: var(--lrp-key-bezel);
+  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, .11);
+}
+html.dark .lrp-cb-grp { box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, .45); }
+.lrp-cb-grp button {
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  border-radius: 5px;
+  color: var(--lrp-mut);
+  padding: 3.5px 8px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  min-width: 29px;
+  text-align: center;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .9),
+    0 1.5px 0 var(--lrp-key-lip),
+    0 2px 3px rgba(15, 23, 42, .09);
+  transform: translateY(-0.5px);
+  transition:
+    transform 70ms cubic-bezier(.2, .8, .2, 1),
+    box-shadow 70ms cubic-bezier(.2, .8, .2, 1),
+    color 100ms ease,
+    border-color 100ms ease;
+}
+html.dark .lrp-cb-grp button {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 1.5px 0 var(--lrp-key-lip);
+}
+.lrp-cb-grp button:hover {
+  color: var(--lrp-ink);
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lrp-cb-grp button:active,
+.lrp-cb-grp button.is-on {
+  transform: translateY(1px);
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  color: var(--lrp-key-on-ink);
+  box-shadow:
+    inset 0 2px 4px rgba(13, 40, 31, .22),
+    inset 0 1px 1px rgba(13, 40, 31, .14),
+    0 0 0 var(--lrp-key-lip);
+}
+html.dark .lrp-cb-grp button.is-on {
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .55);
+}
+.lrp-cb-wide { display: none; }
+@media (min-width: 1180px) { .lrp-cb-wide { display: inline-flex; } }
+@media (max-width: 680px) {
+  .lrp-journey-inner { padding: 9px 18px; gap: 4px; }
+  .lrp-j-track { min-width: 10px; height: 5px; }
+  .lrp-j-check { width: 11px; height: 11px; border-radius: 3px; border-width: 1.3px; }
+  .lrp-j-check svg { width: 7px; height: 7px; }
+  .lrp-comfort-bar { padding: 0 18px 4px; justify-content: flex-end; }
+  .lrp-cb-left { display: none; }
+}
+
+/* ---- 3. Smart 3-Way Inline Code Tokens (zero grey ransom note) ---- */
+.lm-stage .lesson-step code.lrp-num {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: .96em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--lrp-ink);
+  padding: 0 1px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-sym {
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-style: italic;
+  font-size: 1.03em;
+  font-weight: 600;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--lrp-ink);
+  padding: 0 2px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-math {
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: .98em;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  color: var(--lrp-ink);
+  border: 0 !important;
+  padding: 0 2px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-math sup { font-size: .72em; line-height: 0; vertical-align: super; }
+.lm-stage .lesson-step code.lrp-r {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: .83em;
+  background: var(--lrp-code-bg) !important;
+  color: var(--lrp-ink);
+  border: 1px solid var(--lrp-code-line);
+  padding: 1px 5px !important;
+  border-radius: 4px;
+}
+
+/* ---- 4. Cover Slide Unified Editorial Sheet (seamless text wrap around illustration) ---- */
+.lm-stage .lesson-step.lrp-step-cover > h2 {
+  max-width: none;
+  font-size: clamp(28px, 3.6vw, 37px);
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-bottom: 16px;
+}
+.lrp-cover-sheet {
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 10px;
+  padding: 26px 30px 28px;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .18);
+}
+@media (min-width: 1120px) {
+  .lrp-cover-sheet {
+    margin-left: -31px;
+    margin-right: -31px;
   }
 }
-tier_loop</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p><code>ifelse()</code> is the vectorized conditional, it makes the same decision for every element at once and returns a vector of labels:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">tier &lt;- ifelse(prices &gt;= 3, &quot;premium&quot;, &quot;everyday&quot;)
-tier
-#&gt; croissant    muffin     bagel     scone     donut      loaf
-#&gt;  &quot;premium&quot; &quot;everyday&quot; &quot;everyday&quot; &quot;everyday&quot; &quot;everyday&quot;  &quot;premium&quot;</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The other everyday move is a <strong>reduction</strong>: collapsing a whole vector into a single summary number. R ships these vectorized and ready, no loop required:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">sum(prices)    # total shelf value
-#&gt; [1] 16.9
-mean(prices)   # average price
-#&gt; [1] 2.816667
-max(prices)    # the priciest item
-#&gt; [1] 4.5</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<div class="callout callout-insight"><div class="callout-label">Key Insight</div><div class="callout-body">Most loops you are tempted to write fall into two buckets: transform every element (use a vectorized operator or <code>ifelse()</code>) or boil the vector down to a summary (use a reduction like <code>sum()</code>, <code>mean()</code> or <code>max()</code>). In both cases the vectorized form is shorter and says exactly what it does.</div></div>
-</section>
-
-<section class="lesson-step" data-step="6" data-step-type="tryit" data-gate="1">
-<div class="lesson-step-eyebrow">Your turn</div>
-<h2>Vectorize a points calculation</h2>
-
-<p>Rosewood gives 10 loyalty points per dollar. Compute <code>points</code> for <strong>every</strong> item at once, no loop, by multiplying the whole <code>prices</code> vector. Fill in the blank, then check. (You should get one points value per item.)</p>
-<section class="exercise" data-exercise-id="Why-Vectorization-Beats-Loops-step6" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-tryit" data-check-regex="prices\s*\*\s*10"><textarea class="lesson-tryit-input" spellcheck="false">prices &lt;- c(croissant = 3.20, muffin = 2.50, bagel = 2.00,
-            scone = 2.80, donut = 1.90, loaf = 4.50)
-# 10 loyalty points per dollar, for EVERY item at once
-points &lt;- ____
-points</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Exactly. prices * 10 multiplies all six elements at once and returns a vector of points, wrapping it in round() just tidies the decimals.</span><span class="lesson-tryit-fb lesson-tryit-no">Multiply the whole vector by 10 in one expression: prices * 10 (you can wrap it in round() to drop the decimals).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r">prices &lt;- c(croissant = 3.20, muffin = 2.50, bagel = 2.00,
-            scone = 2.80, donut = 1.90, loaf = 4.50)
-points &lt;- round(prices * 10)
-points
-#&gt; croissant    muffin     bagel     scone     donut      loaf
-#&gt;        32        25        20        28        19        45</code></pre></details></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="concept">
-<div class="lesson-step-eyebrow">The real reason it is fast</div>
-<h2>Why it runs faster</h2>
-
-<p>Six prices finish instantly either way. The difference shows up at scale, so step the loop widget below once more and count: every pass is a separate trip through R's interpreter, R reads the next element, works out what to do with it, computes it, then stores the result. Five passes here. Now picture the bakery's full sales log: not six numbers but 100,000 line items this year.</p>
-<div class="lesson-widget" data-widget-type="control-flow" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>A vectorized call does <strong>not</strong> make 100,000 separate trips. R recognises <code>x * 10</code> as one operation on the whole vector and hands the actual element-by-element loop to fast compiled code (written in C) underneath. One trip through the interpreter, then a tight machine-level loop. The R loop pays the interpreter's overhead 100,000 times; the vectorized call pays it once. Time both on the bakery's sales log and see:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">set.seed(1)
-n &lt;- 100000
-x &lt;- runif(n, 1, 100)        # 100,000 sale amounts, in dollars
-
-# vectorized: one compiled loop does the whole vector
-t_vec &lt;- system.time(points_vec &lt;- round(x * 10))
-
-# the FAIR loop: preallocated, one interpreted R pass per element
-points_loop &lt;- numeric(n)
-t_loop &lt;- system.time(
-  for (i in seq_along(x)) points_loop[i] &lt;- round(x[i] * 10)
-)
-
-t_vec[&quot;elapsed&quot;]                      # near zero
-t_loop[&quot;elapsed&quot;]                     # many times larger
-identical(points_vec, points_loop)    # same answer, very different effort
-#&gt; [1] TRUE</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Your exact elapsed times will vary by machine, but the vectorized line is typically dozens to hundreds of times faster, while <code>identical()</code> confirms both produce the very same result.</p>
-
-<div class="callout callout-warning"><div class="callout-label">Warning</div><div class="callout-body">There is a worse loop habit that makes things slower still: <strong>growing</strong> a result with <code>c()</code> on every pass. Each <code>c()</code> copies the whole vector to a bigger spot, so the cost balloons as the vector grows. If you must loop, <em>preallocate</em> and fill by index.</div></div>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># the trap: regrows (and recopies) the vector every single pass
-bad &lt;- c()
-for (i in 1:5) bad &lt;- c(bad, i^2)
-
-# the fix: make the space once, then fill slot by slot
-good &lt;- numeric(5)
-for (i in 1:5) good[i] &lt;- i^2
-good
-#&gt; [1]  1  4  9 16 25</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-</section>
-
-<section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
-<div class="lesson-step-eyebrow">Check yourself</div>
-<h2>Where does the speed come from?</h2>
-
-<p>Your vectorized <code>x * 10</code> finishes almost instantly, while the equivalent <em>preallocated</em> <code>for</code> loop over the same 100,000 numbers takes far longer. Both do exactly the same multiplications. Why is the loop so much slower?</p>
-<section class="exercise" data-exercise-id="Why-Vectorization-Beats-Loops-step8" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Each loop pass is a separate trip through R's interpreter, while the vectorized call hands the whole job to one fast compiled loop underneath</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The loop does more arithmetic than the vectorized version</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Vectorized code automatically uses the GPU or multiple CPU cores</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. The arithmetic is identical; the loop's cost is paying the interpreter's per-pass overhead 100,000 times instead of once.</div><div class="lesson-qfb lesson-qfb-no">Plain vectorized arithmetic is single-threaded too. Its speed comes from running one compiled C loop instead of 100,000 interpreted R steps, not from parallel hardware.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="9" data-step-type="concept">
-<div class="lesson-step-eyebrow">Know the limits</div>
-<h2>When a loop is still the right tool</h2>
-
-<p>Vectorization is the default, not a law. The one case it cannot replace is a <strong>genuine sequential dependence</strong>: when each value needs the value the loop just computed. There is no "whole vector at once" because element <code>m</code> does not exist until element <code>m - 1</code> is done.</p>
-
-<p>Suppose Rosewood saves up: each month the balance earns 1% interest <em>on last month's balance</em>, then a $200 deposit lands. Month 2 depends on month 1, month 3 on month 2, and so on, a chain. A loop expresses that chain directly:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">balance &lt;- numeric(12)
-balance[1] &lt;- 200                       # first deposit
-for (m in 2:12) {
-  balance[m] &lt;- balance[m - 1] * 1.01 + 200   # needs LAST month's balance
+.lrp-cover-body {
+  display: flow-root;
 }
-round(balance, 2)
-#&gt; [1]  200.00  402.00  606.02  812.08 1020.20 1230.40 1442.71 1657.13
-#&gt; [9] 1873.71 2092.44 2313.37 2536.50</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
+.lrp-cover-art {
+  float: right;
+  width: 224px;
+  margin: 0 0 14px 28px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.lrp-cover-art img.lesson-scene-img {
+  float: none !important;
+  margin: 0 auto !important;
+  width: auto !important;
+  max-width: 100% !important;
+  max-height: 224px !important;
+  height: auto !important;
+  object-fit: contain;
+  mix-blend-mode: normal !important;
+  display: block;
+}
+.lrp-cover-body p {
+  margin: 12px 0 0;
+  font-size: var(--lrp-prose-size);
+  line-height: 1.66;
+  color: var(--lrp-body);
+}
+.lrp-cover-body p.lrp-cover-lead {
+  margin-top: 0;
+  margin-bottom: 16px;
+  font-size: calc(var(--lrp-prose-size) + 2px);
+  line-height: 1.56;
+  color: var(--lrp-ink);
+  font-weight: 500;
+}
+.lrp-cover-body .lrp-cover-num {
+  font-weight: 600;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+/* Quiet inline typographic closing question directly on the white sheet (zero colored box) */
+.lrp-cover-body p.lrp-drive-q {
+  clear: both;
+  position: relative;
+  margin: 22px 0 0;
+  padding-top: 18px;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 18.5px;
+  line-height: 1.48;
+  font-weight: 600;
+  color: var(--lrp-ink);
+  max-width: 58ch;
+}
+.lrp-cover-body p.lrp-drive-q::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 1.5px;
+  background: var(--lrp-accent);
+  opacity: .55;
+}
+@media (max-width: 640px) {
+  .lrp-cover-sheet { padding: 20px 20px 22px; }
+  .lrp-cover-art {
+    float: none;
+    width: 156px;
+    margin: 0 auto 16px;
+  }
+  .lrp-cover-body p.lrp-drive-q { font-size: 16.5px; margin-top: 18px; padding-top: 14px; }
+}
 
-<p>The widget shows why no single vectorized expression does this: each box reads the box before it.</p>
-<div class="lesson-widget" data-widget-type="process-flow" data-widget-config='{"steps":[{"title":"Month 1","sub":"start with the $200 deposit"},{"title":"Month 2","sub":"grow month 1 by 1%, add $200"},{"title":"Month 3","sub":"grow month 2 by 1%, add $200"},{"title":"...and on","sub":"each month needs the prior month balance"}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<div class="callout callout-note"><div class="callout-label">Note</div><div class="callout-body">Loops are also the natural fit for <em>side effects</em>, doing something each pass rather than computing a value: printing progress, writing files, or calling a service once per row. The rule of thumb: if each result is independent, vectorize; if each result feeds the next, loop.</div></div>
+/* ---- 5. Mathematical Equation & Derivation Plates ---- */
+.lrp-eq-plate {
+  margin: 18px 0;
+  padding: 20px 24px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.lrp-eq-center {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 18px;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lrp-eq-line { display: inline; white-space: nowrap; }
+.lrp-eq-fracline { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+.lrp-eq-lhs { font-style: italic; font-weight: 600; }
+.lrp-eq-op, .lrp-eq-cont-op { color: var(--lrp-mut); font-style: normal; padding: 0 2px; }
+.lrp-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  line-height: 1.3;
+}
+.lrp-frac-num {
+  padding: 0 8px 4px;
+  border-bottom: 1.5px solid var(--lrp-ink);
+}
+.lrp-frac-den { padding: 4px 8px 0; }
+.lrp-eq-plate sup { font-size: .72em; line-height: 0; vertical-align: super; }
+
+.lrp-eq-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 16.5px;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lrp-eq-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+.lrp-eq-idx {
+  flex: none;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lrp-faint);
+  width: 20px;
+}
+.lrp-eq-expr { display: inline-flex; align-items: center; gap: 6px; }
+.lrp-eq-row.lrp-eq-result {
+  background: var(--lrp-tint);
+  border: 1px solid var(--lrp-tint-line);
+  padding: 8px 12px;
+  margin-top: 2px;
+  font-weight: 600;
+}
+.lrp-eq-row.lrp-eq-result .lrp-eq-idx { color: var(--lrp-accent); }
+.lrp-eq-gap { height: 1px; background: var(--lrp-line-soft); margin: 4px 0; }
+.lrp-eq-note {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--lrp-mut);
+  padding: 2px 8px;
+}
+.lrp-eq-arrow-row {
+  display: grid;
+  grid-template-columns: 78px 20px 1fr;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px 2px 24px;
+  font-size: 15px;
+}
+.lrp-eq-ar-l { font-family: "IBM Plex Sans", sans-serif; font-size: 13px; font-weight: 600; color: var(--lrp-mut); text-align: right; }
+.lrp-eq-ar-sym { color: var(--lrp-accent); text-align: center; }
+
+/* ---- 6. Editorial Data Tables + Spark-Bars ---- */
+.lrp-table-wrap {
+  margin: 18px 0;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.lrp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.48;
+  color: var(--lrp-body);
+}
+.lrp-table thead th {
+  text-align: left;
+  padding: 11px 14px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--lrp-mut);
+  border-bottom: 1.5px solid var(--lrp-line);
+  background: #f8fafc;
+  white-space: nowrap;
+}
+html.dark .lrp-table thead th { background: #101722; }
+.lrp-table tbody td {
+  padding: 11px 14px;
+  border-top: 1px solid var(--lrp-line-soft);
+  vertical-align: top;
+}
+.lrp-table tbody tr:first-child td { border-top: 0; }
+.lrp-table tbody tr:hover td { background: rgba(22, 107, 72, .03); }
+.lrp-table .lrp-num-col {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lrp-table .lrp-key-col { font-weight: 600; color: var(--lrp-ink); white-space: nowrap; }
+.lrp-table .lrp-stage-col {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--lrp-accent);
+  width: 44px;
+}
+.lrp-table tr.lrp-row-summary td {
+  border-top: 1.5px solid var(--lrp-tint-line);
+  background: var(--lrp-tint);
+  font-weight: 600;
+  color: var(--lrp-ink);
+}
+.lrp-table .lrp-status-ok { color: var(--lrp-accent); font-weight: 600; }
+.lrp-table .lrp-status-bad { color: var(--lrp-bad); font-weight: 600; }
+
+.lrp-bar-cell { min-width: 118px; }
+.lrp-cell-bar {
+  margin-top: 5px;
+  height: 4px;
+  width: 100%;
+  background: var(--lrp-line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.lrp-num-col .lrp-cell-bar {
+  max-width: 132px;
+  margin-left: auto;
+}
+.lrp-cell-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--lrp-accent);
+  border-radius: 2px;
+}
+.lrp-cell-bar-fill.is-before { background: #94a3b8; }
+.lrp-cell-bar-fill.is-after { background: var(--lrp-accent); }
+
+/* ---- 7. Structured Lists -> Comparison Cards / Spec Strip / Refs ---- */
+.lrp-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.lrp-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+@media (max-width: 680px) {
+  .lrp-compare-grid, .lrp-spec-grid { grid-template-columns: 1fr; }
+}
+.lrp-card {
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lrp-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--lrp-line-soft);
+}
+.lrp-card-num {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--lrp-accent);
+}
+.lrp-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lrp-ink);
+  letter-spacing: -.01em;
+}
+.lrp-card-body {
+  font-size: 14.8px;
+  line-height: 1.58;
+  color: var(--lrp-body);
+}
+.lrp-card-body::first-letter { text-transform: uppercase; }
+
+/* Numbered editorial rail (plain 1. 2. 3., zero 01/02 AI tells) */
+.lesson-step ol.lrp-ol {
+  list-style: none;
+  padding-left: 0;
+  counter-reset: lrp-ol-c;
+  margin: 16px 0;
+}
+.lesson-step ol.lrp-ol > li {
+  counter-increment: lrp-ol-c;
+  position: relative;
+  padding: 10px 0 10px 28px;
+  border-top: 1px solid var(--lrp-line-soft);
+  margin: 0;
+}
+.lesson-step ol.lrp-ol > li:first-child { border-top: 0; }
+.lesson-step ol.lrp-ol > li::before {
+  content: counter(lrp-ol-c) ".";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-accent);
+}
+
+/* Bibliography references */
+.lesson-step ul.lrp-refs {
+  list-style: none;
+  padding-left: 0;
+  margin: 18px 0 0;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow: hidden;
+  max-width: 78ch;
+}
+.lesson-step ul.lrp-refs > li {
+  margin: 0;
+  padding: 13px 18px;
+  border-top: 1px solid var(--lrp-line-soft);
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--lrp-body);
+}
+.lesson-step ul.lrp-refs > li:first-child { border-top: 0; }
+.lesson-step ul.lrp-refs a {
+  color: var(--lrp-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.lesson-step ul.lrp-refs a:hover { text-decoration: underline; }
+
+/* ---- 8. Framed Diagram Gallery + Lightbox ---- */
+.lrp-diagram-frame {
+  position: relative;
+  margin: 20px 0;
+  padding: 10px 18px 18px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .22);
+}
+.lrp-diagram-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+.lrp-diagram-frame img.lesson-diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  cursor: zoom-in;
+}
+.lrp-zoom-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  background: var(--lrp-surface);
+  color: var(--lrp-mut);
+  border: 1px solid var(--lrp-line);
+  border-radius: 5px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .13s, color .13s, background-color .13s;
+}
+.lrp-zoom-btn svg { width: 13px; height: 13px; display: block; }
+.lrp-zoom-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+
+.lrp-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(15, 23, 42, .78);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  cursor: zoom-out;
+}
+.lrp-lightbox.open { display: flex; }
+.lrp-lightbox-inner {
+  max-width: 94vw;
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .42);
+  overflow: auto;
+  cursor: default;
+}
+.lrp-lightbox-inner img { display: block; max-width: 100%; max-height: 82vh; width: auto; height: auto; }
+
+/* ---- 9. Deep Forest Code Boxes (harmonized with #0d281f rail, zero AI tells) ---- */
+.lm-stage .lesson-step .webr-container {
+  margin: 18px 0;
+  border-radius: 9px;
+  border: 1px solid #17382d;
+  background: #0a1d17;
+  box-shadow: 0 10px 26px -22px rgba(7, 25, 19, .55);
+  animation: none !important;
+}
+.lm-stage .lesson-step .webr-container:hover,
+.lm-stage .lesson-step .webr-container:focus-within {
+  border-color: #214e3f;
+  box-shadow: 0 12px 28px -20px rgba(7, 25, 19, .62);
+}
+.lm-stage .lesson-step .webr-header,
+.lrp-tryit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  min-height: 38px;
+  background: #0f2820;
+  border-bottom: 1px solid rgba(167, 243, 208, .12);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+.lm-stage .lesson-step .webr-header-badge,
+.lrp-r-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(52, 211, 153, .12);
+  border: 1px solid rgba(110, 231, 183, .28);
+  color: #6ee7b7;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  line-height: 1;
+}
+.lm-stage .lesson-step .webr-header-label,
+.lrp-tryit-lbl {
+  font-size: 12px;
+  font-weight: 500;
+  color: #cce3d8;
+  letter-spacing: .01em;
+}
+.lm-stage .lesson-step .webr-copy-btn {
+  color: #8ab0a0;
+  border-radius: 5px;
+}
+.lm-stage .lesson-step .webr-copy-btn:hover {
+  background: rgba(167, 243, 208, .10);
+  color: #ffffff;
+}
+.lm-stage .lesson-step .webr-copy-btn.copied { color: #6ee7b7; }
+.lm-stage .lesson-step .webr-run-btn {
+  background: #166b48 !important;
+  border-color: #1c7c54 !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 4px 11px;
+  transition: background-color .13s, border-color .13s;
+}
+.lm-stage .lesson-step .webr-run-btn:hover:not(:disabled) {
+  background: #1d8057 !important;
+  border-color: #259668 !important;
+}
+.lm-stage .lesson-step .webr-run-shortcut {
+  color: #b7ebd3;
+  opacity: .78;
+}
+
+/* The Deep Forest code surface, its gutter, both syntax palettes and the
+   try-it shells USED TO BE HERE, inline, in every lesson this script
+   touched. Moved out on 2026-12-23 and deliberately not replaced:
+
+     www/webr.css         the .webr-editor surface, the line-number gutter
+                          and the Pygments AND Prism palettes. Sitewide, on
+                          all 2,096 pages that load it, so a tutorial now
+                          gets the same code box a lesson does.
+     www/lesson-mode.css  --lm-code, the .lrp-* shells, .lrp-blank-tok and
+                          the .lrp-code-ln gutter and tokens. 620 lesson
+                          pages.
+
+   Both are content-hashed, so they are fetched once and reused. This block
+   was roughly 5.4 KB of UNCACHEABLE CSS re-sent with every lesson, and it
+   was the larger half of a 36.5 KB inline-style penalty measured on
+   What-a-P-Value-Is-and-Is-Not.html (83,206 bytes of inline <style> against
+   46,719 on an untouched lesson).
+
+   DO NOT PUT COLOURS BACK HERE. An inline block wins over both files on
+   specificity, so a value restored here would silently pin every processed
+   lesson to it and the two CSS files would drift without anything failing.
+   The chrome above (.webr-container, .webr-header, the buttons) stays
+   inline for now: it is lesson-scoped and has no sitewide equivalent yet. */
+/* Bottom Expected Output Shelf (matching Deep Forest header) */
+.lrp-exp-wrap {
+  border-top: 1px solid rgba(167, 243, 208, .12);
+  background: #0f2820;
+}
+.lrp-exp-wrap.is-superseded { display: none; }
+.lrp-exp-toggle {
+  width: 100%;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #c2dbd0;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color .13s, color .13s;
+}
+.lrp-exp-toggle:hover { background: rgba(167, 243, 208, .06); color: #ffffff; }
+.lrp-exp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: #34d399;
+  flex: none;
+}
+.lrp-exp-lbl { flex: 1; min-width: 0; }
+.lrp-exp-cta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #86efac;
+  padding: 2px 8px;
+  border: 1px solid rgba(134, 239, 172, .28);
+  border-radius: 4px;
+}
+.lrp-exp-body {
+  padding: 12px 14px 14px;
+  background: var(--lrp-surface);
+  border-top: 1px solid var(--lrp-line);
+  color: var(--lrp-body);
+}
+.lrp-exp-raw {
+  margin: 0;
+  padding: 10px 12px;
+  background: #0a1d17;
+  color: #d7e7e0;
+  border-radius: 6px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+/* Parsed KPI readout strip & formatted mini-table (for BOTH expected & live R output) */
+.lrp-parsed-out {
+  background: var(--lrp-surface);
+  color: var(--lrp-body);
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--lrp-line);
+}
+.lrp-parsed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lrp-parsed-title {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--lrp-accent);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+.lrp-raw-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--lrp-line);
+  color: var(--lrp-mut);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lrp-raw-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+.lrp-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lrp-kpi-strip:last-child { margin-bottom: 0; }
+.lrp-kpi-cell {
+  background: #f8fafc;
+  border: 1px solid var(--lrp-line);
+  border-radius: 6px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+html.dark .lrp-kpi-cell { background: #101722; }
+.lrp-kpi-cell.is-best {
+  background: var(--lrp-tint);
+  border-color: var(--lrp-tint-line);
+}
+.lrp-kpi-k {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  color: var(--lrp-mut);
+}
+.lrp-kpi-v {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-ink);
+  line-height: 1.2;
+}
+.lrp-kpi-cell.is-best .lrp-kpi-v { color: var(--lrp-accent); }
+
+.lrp-out-tbl-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--lrp-line);
+  border-radius: 6px;
+  margin-bottom: 10px;
+}
+.lrp-out-tbl-wrap:last-child { margin-bottom: 0; }
+.lrp-out-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lrp-out-tbl th {
+  text-align: left;
+  padding: 7px 10px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lrp-mut);
+  background: #f8fafc;
+  border-bottom: 1px solid var(--lrp-line);
+}
+html.dark .lrp-out-tbl th { background: #101722; }
+.lrp-out-tbl td {
+  padding: 6px 10px;
+  border-top: 1px solid var(--lrp-line-soft);
+  color: var(--lrp-body);
+}
+.lrp-out-tbl tr:first-child td { border-top: 0; }
+.lrp-out-tbl .is-num { text-align: right; }
+.lrp-out-tbl .is-key { font-weight: 600; color: var(--lrp-ink); }
+.lrp-out-tbl .is-pos { color: var(--lrp-accent); font-weight: 600; }
+.lrp-out-tbl .is-neg { color: var(--lrp-bad); font-weight: 600; }
+.lrp-out-bar {
+  margin-top: 3px;
+  height: 3px;
+  background: var(--lrp-line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+  min-width: 52px;
+}
+.lrp-out-bar span { display: block; height: 100%; background: var(--lrp-accent); }
+
+/* Hide raw .webr-output when formatted view is active */
+.webr-code-block.lrp-fmt-active > pre.webr-output.has-content { display: none; }
+
+/* ---- 10. Wide Desktop Split Code Workbench (breaks out ONLY code container so top buttons never move) ---- */
+@media (min-width: 1180px) {
+  .lm-app.lrp-wide-code .lesson-step.lrp-step-code .webr-container {
+    width: min(1040px, calc(100vw - 340px));
+    margin-left: 50%;
+    transform: translateX(-50%);
+  }
+  .lm-app.lrp-wide-code .webr-code-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1.28fr) minmax(320px, 0.88fr);
+    align-items: start;
+  }
+  .lm-app.lrp-wide-code .webr-header { grid-column: 1 / -1; }
+  .lm-app.lrp-wide-code .webr-editor {
+    grid-column: 1;
+    overflow-x: auto;
+    border-right: 1px solid rgba(148, 163, 184, .18);
+  }
+  .lm-app.lrp-wide-code .webr-buttons { grid-column: 1; }
+  .lm-app.lrp-wide-code .lrp-exp-wrap,
+  .lm-app.lrp-wide-code .lrp-parsed-out,
+  .lm-app.lrp-wide-code > .webr-output {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+    border-top: 0;
+  }
+}
+
+/* ---- 11. Active Checkpoint Card + 2x2 Short Option Grid ---- */
+.lesson-step.lrp-step-check > section.exercise {
+  margin-top: 18px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 10px 26px -22px rgba(15, 23, 42, .22);
+}
+.lesson-step.lrp-step-check > section.exercise > .lesson-quiz,
+.lesson-step.lrp-step-check > section.exercise > .lesson-predict,
+.lesson-step.lrp-step-check > section.exercise > .lesson-multi,
+.lesson-step.lrp-step-check > section.exercise > .lesson-match,
+.lesson-step.lrp-step-check > section.exercise > .lesson-fill,
+.lesson-step.lrp-step-check > section.exercise > .lesson-reorder,
+.lesson-step.lrp-step-check > section.exercise > .lesson-slider,
+.lesson-step.lrp-step-check > section.exercise > .lesson-tryit {
+  margin-top: 0;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
+}
+.lrp-opt-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.lrp-opt-grid2 .lesson-opt { margin-top: 0; }
+@media (max-width: 520px) { .lrp-opt-grid2 { grid-template-columns: 1fr; } }
+
+/* Match check: force equal row heights across left and right columns so pairs align cleanly */
+.lesson-match-grid {
+  align-items: stretch !important;
+}
+.lesson-match-col {
+  grid-auto-rows: 1fr !important;
+  align-content: stretch !important;
+}
+.lesson-match-item {
+  height: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 560px) {
+  .lesson-match-col { grid-auto-rows: auto !important; }
+  .lesson-match-item { height: auto; }
+}
+
+/* ---- 12. Focus Pace (Beat-by-Beat Progressive Reveal) ---- */
+.lrp-beat-hidden { display: none !important; }
+.lrp-beat-reveal {
+  animation: lrp-fade-up .22s ease both;
+}
+@keyframes lrp-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.lrp-next-beat-wrap {
+  margin: 18px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lrp-next-beat-btn {
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  color: var(--lrp-accent);
+  border: 1px solid var(--lrp-accent);
+  border-bottom-color: color-mix(in srgb, var(--lrp-accent) 80%, #000);
+  border-radius: 7px;
+  padding: 8px 16px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2.5px 0 rgba(22, 107, 72, .28), 0 4px 8px -3px rgba(15, 23, 42, .14);
+  transform: translateY(-1px);
+  transition: transform 75ms cubic-bezier(.2, .8, .2, 1), box-shadow 75ms cubic-bezier(.2, .8, .2, 1), background-color .13s, color .13s;
+}
+.lrp-next-beat-btn:hover { background: var(--lrp-accent); color: #ffffff; }
+.lrp-next-beat-btn:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 2px 4px rgba(13, 40, 31, .28), 0 0 0 transparent;
+}
+.lrp-next-beat-hint {
+  font-size: 12px;
+  color: var(--lrp-faint);
+}
+
+@media (max-width: 680px) {
+  .lm-stage .lesson-step { padding: 18px 18px 64px; }
+  .lrp-comfort-bar { padding: 0 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lrp-beat-reveal { animation: none; }
+}
+</style>
+<!-- md2lesson:generated -->
+<div class="lm-meta" data-target-minutes="13" hidden=""></div>
+<section class="lesson-step lrp-step-cover" data-step="1" data-step-type="cover">
+<h2>Why Vectorization Beats Loops</h2><div class="lrp-cover-sheet"><div class="lrp-cover-body"><figure class="lrp-cover-art"><img alt="One lone solar panel wrapped in an amber looping arrow contrasted with four solar panels on a rail crossed simultaneously by a single emerald arrow" class="lesson-scene-img" src="www/lesson-scenes/Why-Vectorization-Beats-Loops.webp"/></figure><p class="lrp-cover-lead">Picture running the monitoring desk for a city solar microgrid with 4,000 rooftop panels reporting hourly kilowatt-hour readings.</p><p>Your script loops over each panel one by one to multiply output by the $<span class="lrp-cover-num">0.20</span> credit rate, and it appends every answer onto a growing vector with <code class="lrp-r">c()</code>. On four panels it finishes instantly.</p><p data-lrp-split="1">At full neighborhood scale it stalls because R repeats checks and recopies the whole result over and over.</p><p class="lrp-drive-q">How do you push that repetitive work down into R's fast built-in engine, and when is a <code class="lrp-r">for</code> loop still the right tool?</p></div></div>
+
+
+
+
 </section>
+<section class="lesson-step lrp-step-code" data-step="2" data-step-type="concept">
+<h2>One Calculation on Every Panel</h2>
+<p class="lrp-lead">Start with just four rooftop panels producing <code class="lrp-num">10</code>, <code class="lrp-num">15</code>, <code class="lrp-num">25</code>, and <code class="lrp-num">5</code> kilowatt-hours (kWh) at a credit rate of <code class="lrp-r">$0.20</code> per kWh.</p>
+<p>Compare a familiar <code class="lrp-r">for</code> loop against multiplying the entire vector directly (we will unpack the <code class="lrp-r">c()</code> appending trap shortly). Here <code class="lrp-r">numeric(length(kwh))</code> creates four <code class="lrp-num">0</code> slots to hold the loop's results, and <code class="lrp-r">seq_along(kwh)</code> generates the positions <code class="lrp-num">1, 2, 3, 4</code>.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Multiply four panel readings by $0.20 using a loop vs whole-vector math
+kwh &lt;- c(10, 15, 25, 5)
+rate &lt;- 0.20
 
-<section class="lesson-step" data-step="10" data-step-type="concept">
-<div class="lesson-step-eyebrow">Go deeper</div>
+credits_loop &lt;- numeric(length(kwh))
+for (i in seq_along(kwh)) {
+  credits_loop[i] &lt;- kwh[i] * rate
+}
+
+credits_vec &lt;- kwh * rate
+credits_loop
+#&gt; [1] 2 3 5 1
+credits_vec</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="[1] 2 3 5 1"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (1 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1] 2 3 5 1</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Both produce the exact same <code class="lrp-r">$2</code>, <code class="lrp-r">$3</code>, <code class="lrp-r">$5</code>, and <code class="lrp-r">$1</code> in solar credits (<code class="lrp-r">2 3 5 1</code>). Applying one operation across an entire vector at once instead of stepping through elements in an R loop is called <strong>vectorization</strong>.</p></div>
+</section>
+<section class="lesson-step lrp-step-diagram" data-step="3" data-step-type="concept">
+<h2>Why Whole Vectors Are Faster</h2>
+<p class="lrp-lead">R is an interpreted language (it reads and checks each R instruction one step at a time), so every pass inside an R <code class="lrp-r">for</code> loop pays a small bookkeeping tax.</p><p data-lrp-split="1">R checks the type of <code class="lrp-r">kwh[i]</code>, looks up the <code class="lrp-math">*</code> operator, updates <code class="lrp-r">i</code>, and stores the single result, repeating that routine 4,000 separate times (once per panel).</p>
+<figure class="lrp-diagram-frame"><div class="lrp-diagram-bar"><button aria-label="Expand diagram" class="lrp-zoom-btn" title="Expand diagram" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" x2="14" y1="3" y2="10"></line><line x1="3" x2="10" y1="21" y2="14"></line></svg><span>Expand</span></button></div><img alt="Diagram comparing an R-level for loop repeating type checks and operator lookups 4,000 times against vectorized kwh * 0.20 checking types once in R and running a single compiled C loop" class="lesson-diagram lrp-zoomable" src="www/lesson-diagrams/Why-Vectorization-Beats-Loops/r-loop-vs-c-sweep.svg"/></figure>
+<div class="lrp-takeaway"><p>When you write <code class="lrp-math">kwh · rate</code>, the loop does not vanish.</p><p data-lrp-split="1">R checks the types of <code class="lrp-r">kwh</code> and <code class="lrp-r">rate</code> <strong>once</strong>, then hands the whole block of numbers to a tight loop written in compiled C code (pre-translated machine code built into R) with no per-element R bookkeeping.</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="4" data-step-type="quiz">
+<h2>Check: Spot the Faster Path</h2>
+<p class="lrp-lead">Why does <code class="lrp-math">kwh · 0.20</code> run faster than an element-by-element <code class="lrp-r">for</code> loop across 4,000 solar panels?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Why-Vectorization-Beats-Loops-step4" data-grade-mode="self-check">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Vectorized arithmetic still visits every element; the speedup comes from where that loop runs.</div></div></div><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">It skips multiplying elements that are close to zero.</span></button>
+<button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">It checks types once and runs the loop inside compiled C code.</span></button>
+<button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">It splits the vector across four CPU cores automatically.</span></button>
+<button class="lesson-opt" data-i="4" type="button"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">It rounds every reading to a whole integer before multiplying.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. R still loops over all 4,000 values, but type checks happen once and the tight loop runs inside compiled C code.</div><div class="lesson-qfb lesson-qfb-no">Think about what R stops repeating on every iteration when you pass the whole vector instead of indexing one element at a time.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="5" data-step-type="concept">
+<h2>Pair Two Equal-Length Vectors</h2>
+<p class="lrp-lead">Vectorization is not limited to multiplying a vector by one single number. The same C-level sweep works when pairing two equal-length vectors slot by slot.</p>
+<p>Suppose those same four panels (<code class="lrp-num">10</code>, <code class="lrp-num">15</code>, <code class="lrp-num">25</code>, <code class="lrp-num">5</code> kWh) each have a baseline building draw (<code class="lrp-num">4</code>, <code class="lrp-num">5</code>, <code class="lrp-num">10</code>, <code class="lrp-num">2</code> kWh). Subtracting the two vectors computes every panel's surplus energy in one call.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Subtract baseline building draw from each panel's output element by element
+kwh &lt;- c(10, 15, 25, 5)
+base_kwh &lt;- c(4, 5, 10, 2)
+kwh - base_kwh</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="[1]  6 10 15  3"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (1 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1]  6 10 15  3</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>R pairs slot 1 with slot 1 (<code class="lrp-math">10 − 4 = 6</code>), slot 2 with slot 2 (<code class="lrp-math">15 − 5 = 10</code>), slot 3 with slot 3 (<code class="lrp-math">25 − 10 = 15</code>), and slot 4 with slot 4 (<code class="lrp-math">5 − 2 = 3</code>), returning <code class="lrp-num">6</code>, <code class="lrp-num">10</code>, <code class="lrp-num">15</code>, and <code class="lrp-num">3</code> surplus kWh.</p></div>
+</section>
+<section class="lesson-step lrp-step-code" data-step="6" data-step-type="concept">
+<h2>Flag Every Panel with ifelse()</h2>
+<p class="lrp-lead">Next, the desk needs to flag any panel producing below <code class="lrp-num">12</code> kWh as <code class="lrp-r">"check"</code> and everything else as <code class="lrp-r">"ok"</code>.</p>
+<p>A comparison like <code class="lrp-r">kwh &lt; 12</code> is already vectorized: it tests every reading in one sweep and returns a logical vector of <code class="lrp-r">TRUE</code> and <code class="lrp-r">FALSE</code> values.</p><p data-lrp-split="1">Standard <code class="lrp-r">if (kwh &lt; 12)</code> only accepts a single <code class="lrp-r">TRUE</code> or <code class="lrp-r">FALSE</code> condition and errors on a length-4 vector, so use <code class="lrp-r">ifelse(test, yes, no)</code> for two-branch choices across an entire vector.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Flag low-output solar panels without an if/else loop
+kwh &lt;- c(10, 15, 25, 5)
+kwh &lt; 12
+#&gt; [1]  TRUE FALSE FALSE  TRUE
+status &lt;- ifelse(kwh &lt; 12, "check", "ok")
+status</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw='[1] "check" "ok"    "ok"    "check"'><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (1 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1] "check" "ok"    "ok"    "check"</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Every <code class="lrp-r">TRUE</code> slot pulls <code class="lrp-r">"check"</code> and every <code class="lrp-r">FALSE</code> slot pulls <code class="lrp-r">"ok"</code>, so panels 1 and 4 (<code class="lrp-num">10</code> and <code class="lrp-num">5</code> kWh) are flagged <code class="lrp-r">"check"</code> while panels 2 and 3 (<code class="lrp-num">15</code> and <code class="lrp-num">25</code> kWh) are <code class="lrp-r">"ok"</code>.</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="7" data-step-type="quiz">
+<h2>Predict: Vectorized Threshold Check</h2>
+<p class="lrp-lead">Read the code carefully, paying attention to the strict less-than comparison on <code class="lrp-num">12</code>. What does it print?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Why-Vectorization-Beats-Loops-step7" data-grade-mode="self-check">
+<div class="lesson-predict" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Evaluate c(8, 12, 20, 6) below 12 element by element first, then substitute "low" for TRUE and "ok" for FALSE.</div></div></div><pre class="lesson-predict-code"><code>ifelse(c(8, 12, 20, 6) &lt; 12, "low", "ok")</code></pre><div class="lrp-opt-grid2"><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">"low"</span></button><button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">"low" "low" "ok" "low"</span></button><button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">"low" "ok" "ok" "low"</span></button><button class="lesson-opt" data-i="4" type="button"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">TRUE FALSE FALSE TRUE</span></button></div>
+
+
+
+<div class="lesson-qfb lesson-qfb-ok">Correct. Only 8 and 6 are strictly below 12, so position 2 evaluates to FALSE and returns "ok".</div><div class="lesson-qfb lesson-qfb-no">Check each value against strictly below 12: is 12 less than 12, or equal to 12?</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="8" data-step-type="concept">
+<h2>Summarize Grids with rowSums() and colMeans()</h2>
+<p class="lrp-lead">So far every example used a single one-dimensional vector; now move to a two-dimensional table (a matrix). Across four midday hours, the monitoring desk arranges <strong>3 rooftop panels</strong> (rows) across <strong>4 hours</strong> (columns) in a matrix named <code class="lrp-r">grid</code>.</p>
+<p>Instead of writing nested <code class="lrp-r">for</code> loops to walk every row and column, base R gives you compiled C summary helpers: <code class="lrp-r">rowSums()</code>, <code class="lrp-r">colSums()</code>, <code class="lrp-r">rowMeans()</code>, and <code class="lrp-r">colMeans()</code>.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Total kWh per panel (rows) and average panel output per hour (columns)
+grid &lt;- matrix(
+  c(4, 6, 8, 5,
+    3, 5, 7, 4,
+    2, 4, 6, 3),
+  nrow = 3,
+  byrow = TRUE
+)
+rownames(grid) &lt;- c("panel_1", "panel_2", "panel_3")
+colnames(grid) &lt;- c("h1", "h2", "h3", "h4")
+rowSums(grid)
+#&gt; panel_1 panel_2 panel_3
+#&gt;      23      19      15
+colMeans(grid)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="h1 h2 h3 h4
+ 3  5  7  4"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (4 summary values)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">h1 h2 h3 h4
+ 3  5  7  4</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p><code class="lrp-r">rowSums(grid)</code> adds across columns to give each panel's four-hour total (<code class="lrp-r">panel_1</code> = <code class="lrp-num">23</code> kWh, <code class="lrp-r">panel_2</code> = <code class="lrp-num">19</code>, <code class="lrp-r">panel_3</code> = <code class="lrp-num">15</code>), while <code class="lrp-r">colMeans(grid)</code> averages down rows to give each hour's average panel output (peaking at <code class="lrp-num">7</code> kWh in <code class="lrp-r">h3</code> and dipping to <code class="lrp-num">3</code> kWh in <code class="lrp-r">h1</code>).</p></div>
+</section>
+<section class="lesson-step lrp-step-code" data-step="9" data-step-type="concept">
+<h2>Track Running Totals with cumsum()</h2>
+<p class="lrp-lead">Sometimes the hourly dashboard needs the running total generated so far from hour 1 through the current hour.</p>
+<p>Summing the three panels in each hour of <code class="lrp-r">grid</code> with <code class="lrp-r">colSums(grid)</code> gives <code class="lrp-num">9, 15, 21, 12</code> kWh (<code class="lrp-math">4 + 3 + 2 = 9</code>, <code class="lrp-math">6 + 5 + 4 = 15</code>, <code class="lrp-math">8 + 7 + 6 = 21</code>, and <code class="lrp-math">5 + 4 + 3 = 12</code>).</p>
+<p>Rather than maintaining a running-total variable inside a <code class="lrp-r">for</code> loop, <code class="lrp-r">cumsum()</code> computes the entire running total in one compiled C call.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Running total of microgrid output across four hours
+hourly &lt;- c(9, 15, 21, 12)
+cumsum(hourly)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="[1]  9 24 45 57"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (1 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1]  9 24 45 57</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Element 1 is <code class="lrp-num">9</code>, element 2 is <code class="lrp-math">9 + 15 = 24</code>, element 3 is <code class="lrp-math">24 + 21 = 45</code>, and element 4 is <code class="lrp-math">45 + 12 = 57</code>, matching the combined four-hour total across all three panels (<code class="lrp-num">57</code> kWh).</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="10" data-step-type="quiz">
+<h2>Match: Pick the Right Vectorized Tool</h2>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Why-Vectorization-Beats-Loops-step10" data-grade-mode="self-check">
+<div class="lesson-match"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Match each microgrid reporting task (panels as rows, hours as columns) to the base R tool that replaces its loop.</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Remember that columns represent hours in our panel-by-hour grid, so averaging down each column uses colMeans().</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button class="lesson-match-item lesson-match-l" data-pair="1" type="button"><span class="lesson-match-tag"></span><span>Multiply every panel kWh by 0.20</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="2" type="button"><span class="lesson-match-tag"></span><span>Label panels below 12 kWh as check</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="3" type="button"><span class="lesson-match-tag"></span><span>Average across panels for each hour</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="4" type="button"><span class="lesson-match-tag"></span><span>Running total generated hour by hour</span></button></div><div class="lesson-match-col lesson-match-right"><button class="lesson-match-item lesson-match-r" data-pair="1" type="button"><span class="lesson-match-tag"></span><span>Whole-vector multiplication</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="2" type="button"><span class="lesson-match-tag"></span><span>ifelse()</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="3" type="button"><span class="lesson-match-tag"></span><span>colMeans()</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="4" type="button"><span class="lesson-match-tag"></span><span>cumsum()</span></button></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check matches</button><button class="lesson-reset-btn" type="button">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Every match hits the right vectorized tool for its exact shape: whole-vector multiplication, conditional labels, column averages, and cumulative sums.</div><div class="lesson-qfb lesson-qfb-no">Look at the shape of each output: a transformed number, a two-branch label, one average per column, or a growing sum across one vector.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="11" data-step-type="tryit">
+<h2>Try It: Vectorize the Panel Report</h2>
+<p class="lrp-lead">Complete the two blanks using vectorized R expressions (no <code class="lrp-r">for</code> loop):</p>
+<ul class="lrp-list">
+<li>Assign <code class="lrp-r">payout</code> to <code class="lrp-r">panel_kwh</code> multiplied by <code class="lrp-r">rate</code>.</li>
+<li>Assign <code class="lrp-r">alert</code> using <code class="lrp-r">ifelse()</code> so panels below <code class="lrp-num">10</code> kWh get <code class="lrp-r">"check"</code> and all other panels get <code class="lrp-r">"ok"</code>.</li>
+</ul>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Why-Vectorization-Beats-Loops-step11" data-grade-mode="self-check">
+<div class="lesson-tryit" data-check-regex='^(?![\s\S]*(?:^|\r?\n)[^#\r\n]*\bfor[ \t]*[(])(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\r?\n)[ \t]*&gt; )(?![\s\S]*(?:^|\r?\n)[^#\r\n]*____)(?![\s\S]*(?:^|\r?\n)(?:[^#\r\n]*;)?[ \t]*(panel_kwh|rate|payout|alert)[ \t]*(?:&lt;-|=)(?![=])(?:[^#\r\n]*;|[^\r\n]*\r?\n(?:[\s\S]*?\r?\n)?(?:[^#\r\n]*;)?)[ \t]*\1[ \t]*(?:&lt;-|=)(?![=]))(?=[\s\S]*(?:^|\r?\n)(?:[^#\r\n]*;)?[ \t]*panel_kwh[ \t]*(?:&lt;-|=)(?![=])[ \t]*(?:base::)?c\s*[(]\s*14(?:\.0+|L)?\s*,\s*9(?:\.0+|L)?\s*,\s*18(?:\.0+|L)?\s*,\s*6(?:\.0+|L)?\s*,\s*12(?:\.0+|L)?\s*[)][ \t]*(?=(?:;|(?:#[^\r\n]*)?(?:$|\r?\n))))(?=[\s\S]*(?:^|\r?\n)(?:[^#\r\n]*;)?[ \t]*rate[ \t]*(?:&lt;-|=)(?![=])[ \t]*0?\.20*[ \t]*(?=(?:;|(?:#[^\r\n]*)?(?:$|\r?\n))))(?=[\s\S]*(?:^|\r?\n)(?:[^#\r\n]*;)?[ \t]*payout[ \t]*(?:&lt;-|=)(?![=])[ \t]*(?:(?:panel_kwh[ \t]*\*[ \t]*(?:rate|0?\.20*)|(?:rate|0?\.20*)[ \t]*\*[ \t]*panel_kwh)|[(][ \t]*(?:panel_kwh[ \t]*\*[ \t]*(?:rate|0?\.20*)|(?:rate|0?\.20*)[ \t]*\*[ \t]*panel_kwh)[ \t]*[)])[ \t]*(?=(?:;|(?:#[^\r\n]*)?(?:$|\r?\n))))(?=[\s\S]*(?:^|\r?\n)(?:[^#\r\n]*;)?[ \t]*alert[ \t]*(?:&lt;-|=)(?![=])[ \t]*(?:(?:base::)?ifelse\s*[(]\s*(?:test\s*=\s*)?(?:(?:(?:panel_kwh\s*&lt;\s*10(?:\.0+|L)?|10(?:\.0+|L)?\s*&gt;\s*panel_kwh)|[(]\s*(?:panel_kwh\s*&lt;\s*10(?:\.0+|L)?|10(?:\.0+|L)?\s*&gt;\s*panel_kwh)\s*[)])\s*,\s*(?:yes\s*=\s*)?(?:"check"|\x27check\x27)\s*,\s*(?:no\s*=\s*)?(?:"ok"|\x27ok\x27)|(?:(?:panel_kwh\s*&gt;=\s*10(?:\.0+|L)?|10(?:\.0+|L)?\s*&lt;=\s*panel_kwh)|[(]\s*(?:panel_kwh\s*&gt;=\s*10(?:\.0+|L)?|10(?:\.0+|L)?\s*&lt;=\s*panel_kwh)\s*[)])\s*,\s*(?:yes\s*=\s*)?(?:"ok"|\x27ok\x27)\s*,\s*(?:no\s*=\s*)?(?:"check"|\x27check\x27))\s*[)]|[(]\s*(?:base::)?ifelse\s*[(]\s*(?:test\s*=\s*)?(?:(?:(?:panel_kwh\s*&lt;\s*10(?:\.0+|L)?|10(?:\.0+|L)?\s*&gt;\s*panel_kwh)|[(]\s*(?:panel_kwh\s*&lt;\s*10(?:\.0+|L)?|10(?:\.0+|L)?\s*&gt;\s*panel_kwh)\s*[)])\s*,\s*(?:yes\s*=\s*)?(?:"check"|\x27check\x27)\s*,\s*(?:no\s*=\s*)?(?:"ok"|\x27ok\x27)|(?:(?:panel_kwh\s*&gt;=\s*10(?:\.0+|L)?|10(?:\.0+|L)?\s*&lt;=\s*panel_kwh)|[(]\s*(?:panel_kwh\s*&gt;=\s*10(?:\.0+|L)?|10(?:\.0+|L)?\s*&lt;=\s*panel_kwh)\s*[)])\s*,\s*(?:yes\s*=\s*)?(?:"ok"|\x27ok\x27)\s*,\s*(?:no\s*=\s*)?(?:"check"|\x27check\x27))\s*[)]\s*[)])[ \t]*(?=(?:;|(?:#[^\r\n]*)?(?:$|\r?\n))))[\s\S]*$'><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> First blank (payout): multiply the whole vector panel_kwh by rate directly.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Second blank (alert): call ifelse() with test panel_kwh &lt; 10, yes "check", and no "ok".</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute panel payouts and flag panels under 10 kWh
+panel_kwh &lt;- c(14, 9, 18, 6, 12)
+rate &lt;- 0.20
+payout &lt;- ____
+alert &lt;- ____
+payout
+alert</textarea><div class="lesson-tryit-actions"><button class="lesson-tryit-check" type="button">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Clean and loop-free: payout scales all five readings at once, and ifelse() flags positions 2 and 4 as "check".</span><span class="lesson-tryit-fb lesson-tryit-no">Keep both lines vectorized without a for loop. Multiply panel_kwh by rate for payout, and pass panel_kwh below 10, "check", and "ok" to ifelse() for alert.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute panel payouts and flag panels under 10 kWh
+panel_kwh &lt;- c(14, 9, 18, 6, 12)
+rate &lt;- 0.20
+payout &lt;- panel_kwh * rate
+alert &lt;- ifelse(panel_kwh &lt; 10, "check", "ok")
+payout
+#&gt; [1] 2.8 1.8 3.6 1.2 2.4
+alert
+#&gt; [1] "ok"    "check" "ok"    "check" "ok"</code></pre></details></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-diagram" data-step="12" data-step-type="concept">
+<h2>The Grow-with-c() Trap</h2>
+<p class="lrp-lead">Vectorization removes simple loops, but some tasks still need a <code class="lrp-r">for</code> loop. When you write one, starting with an empty <code class="lrp-r">out &lt;- c()</code> and appending with <code class="lrp-r">out &lt;- c(out, val)</code> triggers a hidden slowdown.</p>
+<figure class="lrp-diagram-frame"><div class="lrp-diagram-bar"><button aria-label="Expand diagram" class="lrp-zoom-btn" title="Expand diagram" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" x2="14" y1="3" y2="10"></line><line x1="3" x2="10" y1="21" y2="14"></line></svg><span>Expand</span></button></div><img alt="Memory diagram for four elements comparing c(out, val) copying old elements repeatedly for 10 total writes against numeric(4) allocating once for 4 total writes and zero copies" class="lesson-diagram lrp-zoomable" src="www/lesson-diagrams/Why-Vectorization-Beats-Loops/grow-vs-preallocate.svg"/></figure>
+<div class="lrp-takeaway"><p>Each <code class="lrp-r">c(out, val)</code> call allocates a brand-new vector one slot longer and copies every older value over again.</p><p>On just 4 panels, growing performs <code class="lrp-math">1 + 2 + 3 + 4 = 10</code> total element writes (1 on pass 1, 2 on pass 2, 3 on pass 3, and 4 on pass 4), compared with <code class="lrp-num">4</code> writes when you <strong>pre-allocate</strong> all 4 slots up front with <code class="lrp-r">numeric(4)</code> (reserving the vector's size once before looping, just like <code class="lrp-r">numeric(length(kwh))</code> earlier).</p><p>That snowball effect is <strong>quadratic copying</strong>: doubling the input roughly quadruples the total element writes (<code class="lrp-num">4</code> panels take <code class="lrp-num">10</code> writes, while doubling to <code class="lrp-num">8</code> panels takes <code class="lrp-math">1 + 2 + ... + 8 = 36</code> writes, nearly 4 times as many).</p></div>
+
+
+</section>
+<section class="lesson-step lrp-step-code" data-step="13" data-step-type="concept">
+<h2>Watch Element Writes Explode With n</h2>
+<p class="lrp-lead">For <code class="lrp-sym">n</code> panels, the triangle sum <code class="lrp-math">1 + 2 + ... + n</code> equals <code class="lrp-math">n · (n + 1) / 2</code> total element writes (for <code class="lrp-num">n = 4</code>, that is <code class="lrp-math">4 · 5 / 2 = 10</code>), whereas pre-allocating performs exactly <code class="lrp-sym">n</code> writes.</p>
+<p>The code below compares exact element writes instead of wall-clock time, which varies across machines, so every number stays identical everywhere.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Exact element writes: growing with c() vs pre-allocating numeric(n)
+n &lt;- c(4, 100, 4000)
+grow_writes &lt;- n * (n + 1) / 2
+prealloc_writes &lt;- n
+data.frame(
+  panels = n,
+  grow_c = grow_writes,
+  preallocated = prealloc_writes,
+  ratio = grow_writes / prealloc_writes
+)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="  panels  grow_c preallocated  ratio
+1      4      10            4    2.5
+2    100    5050          100   50.5
+3   4000 8002000         4000 2000.5"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (4 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">  panels  grow_c preallocated  ratio
+1      4      10            4    2.5
+2    100    5050          100   50.5
+3   4000 8002000         4000 2000.5</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Growing with <code class="lrp-r">c()</code> costs <code class="lrp-r">2.5x</code> the writes at <code class="lrp-num">4</code> panels, <code class="lrp-r">50.5x</code> at <code class="lrp-num">100</code> panels, and <code class="lrp-num">8,002,000</code> writes (<code class="lrp-r">2,000.5x</code> the work) at <code class="lrp-num">4,000</code> panels.</p></div>
+</section>
+<section class="lesson-step lrp-step-widget" data-step="14" data-step-type="widget">
+<h2>Explore: How Fast Element Writes Pile Up</h2>
+<p class="lrp-lead">Switch between <code class="lrp-r">bar</code> and <code class="lrp-r">line</code> below to see how exact <code class="lrp-r">c(out, val)</code> element writes accelerate from 20 panels to 100 panels. Notice that doubling panels from <code class="lrp-num">40</code> to <code class="lrp-num">80</code> jumps from <code class="lrp-num">820</code> to <code class="lrp-num">3,240</code> writes, roughly four times the work.</p>
+<p>By comparison, pre-allocating with <code class="lrp-r">numeric(n)</code> would climb only from <code class="lrp-num">20</code> to <code class="lrp-num">100</code> writes, barely above zero on this 0-to-5,050 scale (not plotted here).</p>
+<p>The interactive chart below uses <code class="lrp-r">ggplot2</code> syntax (not required for this lesson): <code class="lrp-r">ggplot(df, aes(...))</code> maps the five panel counts to the horizontal axis and element writes to the vertical axis, and <code class="lrp-math">+</code> adds <code class="lrp-r">geom_col()</code> for bars or <code class="lrp-r">geom_line()</code> for a connected line.</p>
+<div class="lesson-widget" data-widget-config='{"data":[{"x":20,"y":210},{"x":40,"y":820},{"x":60,"y":1830},{"x":80,"y":3240},{"x":100,"y":5050}],"geoms":["bar","line"],"x":"panels","y":"writes"}' data-widget-type="chart-plotter"><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="15" data-step-type="quiz">
+<h2>Estimate: Element Writes at 10 Panels</h2>
+<p class="lrp-lead">If a <code class="lrp-r">for</code> loop starts empty and grows a vector using <code class="lrp-r">out &lt;- c(out, val)</code> for <code class="lrp-num">n = 10</code> panels, how many total element writes does it perform?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Why-Vectorization-Beats-Loops-step15" data-grade-mode="self-check">
+<div class="lesson-slider" data-answer="55" data-max="100" data-min="10" data-step="1" data-tol="2" data-unit=" writes"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Total writes for n = 10 panels</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">30 writes</strong><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> For n = 4, 1 + 2 + 3 + 4 = 10. Now add 1 through 10 (or compute 10 times 11 divided by 2).</div></div></div><div class="lesson-slider-wrap"><input class="lesson-slider-input" max="100" min="10" step="1" type="range" value="30"/><div class="lesson-slider-ticks"><span>10 writes</span><span>100 writes</span></div><div class="lesson-slider-reveal" hidden=""></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on: 10 times 11 divided by 2 equals 55 total element writes just to fill 10 slots.</div><div class="lesson-qfb lesson-qfb-no">Use the triangle sum formula n times (n + 1) divided by 2 with n = 10.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="16" data-step-type="concept">
+<h2>Pre-Allocate with numeric(n)</h2>
+<p class="lrp-lead">To stop R from recopying old results on every pass, reserve the full output vector <strong>once</strong> before the loop starts, then write each answer into its slot <code class="lrp-r">out[i]</code>.</p>
+<p>Use <code class="lrp-r">numeric(n)</code> for numbers, <code class="lrp-r">character(n)</code> for text strings, and <code class="lrp-r">logical(n)</code> for <code class="lrp-r">TRUE</code>/<code class="lrp-r">FALSE</code> flags so the container matches the output type. Reuse the simple <code class="lrp-math">* 0.20</code> calculation below just to isolate the pre-allocation pattern before tackling a loop you cannot vectorize.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Pre-allocate output once, then fill each slot by index
+kwh &lt;- c(10, 15, 25, 5)
+out &lt;- numeric(length(kwh))
+for (i in seq_along(kwh)) {
+  out[i] &lt;- kwh[i] * 0.20
+}
+out</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="[1] 2 3 5 1"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (1 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1] 2 3 5 1</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>The loop writes <code class="lrp-num">2, 3, 5, 1</code> into the pre-allocated slots in just 4 writes.</p><p>Prefer <code class="lrp-r">seq_along(kwh)</code> over <code class="lrp-r">1:length(kwh)</code>. If <code class="lrp-r">kwh</code> ever arrives empty (length 0), <code class="lrp-r">seq_along(kwh)</code> cleanly runs zero times, whereas <code class="lrp-r">1:0</code> counts backwards through two bogus iterations (for <code class="lrp-num">i = 1</code>, then <code class="lrp-num">i = 0</code>).</p></div>
+
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="17" data-step-type="quiz">
+<h2>Reorder: Build a Safe Pre-Allocated Loop</h2>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Why-Vectorization-Beats-Loops-step17" data-grade-mode="self-check">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Put these steps in the right order to build a safe, pre-allocated loop.</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Which line has to exist before out[i] can be written inside the loop?</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Allocate the full output vector with numeric(length(x))</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Loop over indices with for (i in seq_along(x))</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Compute the new value and write it into out[i]</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Return or inspect the completed out vector</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">That sequence reserves memory once, loops safely even on empty input, fills each slot without copying, and finishes with the complete vector.</div><div class="lesson-qfb lesson-qfb-no">Start by reserving the full container before the loop begins, and inspect the result only after the loop finishes.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="18" data-step-type="concept">
+<h2>When a for Loop Still Wins</h2>
+<p class="lrp-lead">Not every calculation can run all elements independently at once. Imagine the microgrid <strong>battery bank</strong>, which holds between <code class="lrp-num">0</code> and <code class="lrp-num">100</code> kWh and starts at <code class="lrp-num">50</code> kWh.</p>
+<p>Each hour brings a net change (<code class="lrp-math">+</code> surplus charging, <code class="lrp-math">-</code> evening drain). Any overflow above <code class="lrp-num">100</code> kWh spills away and is lost forever, and charge cannot drop below <code class="lrp-num">0</code>.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compare plain cumsum() against a clamped stateful battery loop
+start_kwh &lt;- 50
+net_kwh &lt;- c(35, 30, -40, -70, 20)
+
+naive_level &lt;- start_kwh + cumsum(net_kwh)
+
+battery &lt;- numeric(length(net_kwh))
+level &lt;- start_kwh
+for (i in seq_along(net_kwh)) {
+  level &lt;- min(100, max(0, level + net_kwh[i])) # floor at 0, cap at 100
+  battery[i] &lt;- level
+}
+
+data.frame(
+  hour = seq_along(net_kwh),
+  net = net_kwh,
+  naive_cumsum = naive_level,
+  clamped_loop = battery
+)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="  hour net naive_cumsum clamped_loop
+1    1  35           85           85
+2    2  30          115          100
+3    3 -40           75           60
+4    4 -70            5            0
+5    5  20           25           20"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (6 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">  hour net naive_cumsum clamped_loop
+1    1  35           85           85
+2    2  30          115          100
+3    3 -40           75           60
+4    4 -70            5            0
+5    5  20           25           20</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Inside the loop, <code class="lrp-r">max(0, ...)</code> prevents the battery from dropping below <code class="lrp-num">0</code>, and <code class="lrp-r">min(100, ...)</code> caps overflow at <code class="lrp-num">100</code>.</p><p>At hour 2, <code class="lrp-r">cumsum()</code> reports an impossible <code class="lrp-num">115</code> kWh instead of <code class="lrp-num">100</code>, carrying that phantom 15 kWh into hour 3 (<code class="lrp-num">75</code> instead of <code class="lrp-num">60</code>).</p><p data-lrp-split="1">It then hides the hour 4 empty floor (<code class="lrp-math">60 − 70 = -10</code> clamped to <code class="lrp-num">0</code>, versus <code class="lrp-num">5</code> from <code class="lrp-r">cumsum()</code>).</p><p>When hour <code class="lrp-r">i</code> depends on the adjusted state of hour <code class="lrp-math">i − 1</code>, a pre-allocated <strong>stateful loop</strong> is the clearest tool.</p></div>
+
+
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="19" data-step-type="quiz">
+<h2>Check: Pick Every Vectorizable Task</h2>
+<p class="lrp-lead">Which of these solar-desk tasks can be vectorized directly without a stateful <code class="lrp-r">for</code> loop? Select all that apply.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Why-Vectorization-Beats-Loops-step19" data-grade-mode="self-check">
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Two of these four tasks compute each entry using only its own row or element, with no carry-over rule from the prior hour.</div></div></div><button aria-pressed="false" class="lesson-mopt" data-i="1" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Convert every panel reading from kWh to dollars using a flat credit rate.</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="2" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Track battery charge capped at 100 kWh where overflow is discarded before the next hour.</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="3" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Flag every panel below 10 kWh as "check" and the rest as "ok".</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="4" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Trigger a backup generator whenever the prior hour ends below 20 kWh, refilling the battery for the next hour.</span></button><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Correct. Flat conversions and independent threshold flags process every element at once, whereas capped batteries and generator triggers carry adjusted state from hour to hour.</div><div class="lesson-qfb lesson-qfb-no">Ask whether hour i depends on the adjusted outcome of hour i - 1. Independent per-panel work vectorizes; feedback rules need a loop.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-data" data-step="20" data-step-type="concept">
+<h2>The Three-Case Decision Rule</h2>
+<p class="lrp-lead">Before writing a loop on a new dataset, match the task to the simplest row below.</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Situation</th>
+<th>Best Tool</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col">Every element transforms or compares independently</td>
+<td>Whole-vector math or <code class="lrp-r">ifelse()</code></td>
+<td><code class="lrp-math">kwh · 0.20</code>, <code class="lrp-r">ifelse(kwh &lt; 12, "check", "ok")</code></td>
+</tr>
+<tr>
+<td class="lrp-key-col">You need row/column totals, averages, or running sums</td>
+<td>Compiled C summary helper</td>
+<td><code class="lrp-r">rowSums(grid)</code>, <code class="lrp-r">colMeans(grid)</code>, <code class="lrp-r">cumsum(hourly)</code></td>
+</tr>
+<tr>
+<td class="lrp-key-col">Element <code class="lrp-r">i</code> depends on the adjusted result of <code class="lrp-math">i − 1</code></td>
+<td>Pre-allocated <code class="lrp-r">for</code> loop</td>
+<td><code class="lrp-r">out &lt;- numeric(n)</code>, then assign <code class="lrp-r">out[i]</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>Reach for compiled helpers first, and whenever a stateful rule requires a <code class="lrp-r">for</code> loop, reserve the output vector up front.</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="21" data-step-type="quiz">
+<h2>Complete the Rule</h2>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Why-Vectorization-Beats-Loops-step21" data-grade-mode="self-check">
+<div class="lesson-fill"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> The first blank names what you do before the loop starts; the second blank is the function that creates n numeric zeros.</div></div></div><div class="lesson-fill-sent">To avoid recopying old elements inside a loop, <button class="lesson-blank-slot" data-answer="pre-allocate" data-slot="0" type="button">___</button> the output with <button class="lesson-blank-slot" data-answer="numeric(n)" data-slot="1" type="button">___</button> instead of growing it with c().</div><div class="lesson-chip-bank"><button class="lesson-chip" data-chip="0" data-val="pre-allocate" type="button">pre-allocate</button><button class="lesson-chip" data-chip="1" data-val="numeric(n)" type="button">numeric(n)</button><button class="lesson-chip" data-chip="2" data-val="cumsum(n)" type="button">cumsum(n)</button><button class="lesson-chip" data-chip="3" data-val="vectorize" type="button">vectorize</button></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check answer</button><button class="lesson-reset-btn" type="button">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right. Pre-allocating with numeric(n) reserves every slot once so the loop performs n writes instead of quadratic copying.</div><div class="lesson-qfb lesson-qfb-no">Pick the habit that reserves fixed storage before a loop starts and the base R function that creates n zero slots.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="22" data-step-type="tryit">
+<h2>Try It: Pre-Allocate the Battery Loop</h2>
+<p class="lrp-lead">A smaller backup battery holds <code class="lrp-num">0</code> to <code class="lrp-num">60</code> kWh and starts at <code class="lrp-num">20</code> kWh. Complete the two blanks to reserve the full output vector before the loop and store each hour's clamped level by index (do not grow with <code class="lrp-r">c()</code>).</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Why-Vectorization-Beats-Loops-step22" data-grade-mode="self-check">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*(?:^|\r?\n)(?:[^#\r\n]*;)?[ \t]*level_log[ \t]*(?:&lt;-|=)(?![=])[ \t]*(?:base::)?c[ \t]*[(])(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\r?\n)[ \t]*&gt; )(?![\s\S]*(?:^|\r?\n)[^#\r\n]*____)(?![\s\S]*(?:^|\r?\n)(?:[^#\r\n]*;)?[ \t]*(changes|level_log)[ \t]*(?:&lt;-|=)(?![=])(?:[^#\r\n]*;|[^\r\n]*\r?\n(?:[\s\S]*?\r?\n)?(?:[^#\r\n]*;)?)[ \t]*\1[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\r?\n)(?:[^#\r\n]*;)?[ \t]*cur[ \t]*(?:&lt;-|=)(?![=])(?![ \t]*(?:(?:20(?:\.0+|L)?|[(][ \t]*20(?:\.0+|L)?[ \t]*[)])[ \t]*(?:;|(?:#[^\r\n]*)?(?=$|\r?\n|\}))|(?:(?:min[ \t]*[(][ \t]*60(?:\.0+|L)?[ \t]*,[ \t]*max[ \t]*[(][ \t]*0(?:\.0+|L)?[ \t]*,[ \t]*(?:cur[ \t]*\+[ \t]*changes[ \t]*\x5B[ \t]*i[ \t]*\x5D|changes[ \t]*\x5B[ \t]*i[ \t]*\x5D[ \t]*\+[ \t]*cur)[ \t]*[)][ \t]*[)]|max[ \t]*[(][ \t]*0(?:\.0+|L)?[ \t]*,[ \t]*min[ \t]*[(][ \t]*60(?:\.0+|L)?[ \t]*,[ \t]*(?:cur[ \t]*\+[ \t]*changes[ \t]*\x5B[ \t]*i[ \t]*\x5D|changes[ \t]*\x5B[ \t]*i[ \t]*\x5D[ \t]*\+[ \t]*cur)[ \t]*[)][ \t]*[)])|[(][ \t]*(?:min[ \t]*[(][ \t]*60(?:\.0+|L)?[ \t]*,[ \t]*max[ \t]*[(][ \t]*0(?:\.0+|L)?[ \t]*,[ \t]*(?:cur[ \t]*\+[ \t]*changes[ \t]*\x5B[ \t]*i[ \t]*\x5D|changes[ \t]*\x5B[ \t]*i[ \t]*\x5D[ \t]*\+[ \t]*cur)[ \t]*[)][ \t]*[)]|max[ \t]*[(][ \t]*0(?:\.0+|L)?[ \t]*,[ \t]*min[ \t]*[(][ \t]*60(?:\.0+|L)?[ \t]*,[ \t]*(?:cur[ \t]*\+[ \t]*changes[ \t]*\x5B[ \t]*i[ \t]*\x5D|changes[ \t]*\x5B[ \t]*i[ \t]*\x5D[ \t]*\+[ \t]*cur)[ \t]*[)][ \t]*[)])[ \t]*[)])[ \t]*(?:;|(?:#[^\r\n]*)?(?=$|\r?\n|\})))))(?![\s\S]*(?:^|\r?\n)(?:[^#\r\n]*;)?[ \t]*level_log[ \t]*\x5B(?![ \t]*i[ \t]*\x5D[ \t]*(?:&lt;-|=)(?![=])[ \t]*(?:cur|[(][ \t]*cur[ \t]*[)])[ \t]*(?:;|(?:#[^\r\n]*)?(?=$|\r?\n|\})))[^\r\n\x5D]*\x5D[ \t]*(?:&lt;-|=)(?![=]))(?=[\s\S]*(?:^|\r?\n)(?:[^#\r\n]*;)?[ \t]*changes[ \t]*(?:&lt;-|=)(?![=])[ \t]*(?:base::)?c\s*[(]\s*25(?:\.0+|L)?\s*,\s*25(?:\.0+|L)?\s*,\s*-30(?:\.0+|L)?\s*,\s*-40(?:\.0+|L)?\s*,\s*15(?:\.0+|L)?\s*[)][ \t]*(?=(?:;|(?:#[^\r\n]*)?(?:$|\r?\n))))(?=[\s\S]*(?:^|\r?\n)(?:[^#\r\n]*;)?[ \t]*level_log[ \t]*(?:&lt;-|=)(?![=])[ \t]*(?:(?:base::)?numeric[ \t]*[(][ \t]*(?:(?:length[ \t]*=[ \t]*)?length[ \t]*[(][ \t]*changes[ \t]*[)]|5(?:\.0+|L)?)[ \t]*[)]|[(][ \t]*(?:base::)?numeric[ \t]*[(][ \t]*(?:(?:length[ \t]*=[ \t]*)?length[ \t]*[(][ \t]*changes[ \t]*[)]|5(?:\.0+|L)?)[ \t]*[)][ \t]*[)])[ \t]*(?=(?:;|(?:#[^\r\n]*)?(?:$|\r?\n)))(?:[^#\r\n]*;|[^\r\n]*\r?\n(?:[\s\S]*?\r?\n)?(?:[^#\r\n]*;)?)[ \t]*for[ \t]*[(])(?=[\s\S]*(?:^|\r?\n)(?:[^#\r\n]*;)?[ \t]*cur[ \t]*(?:&lt;-|=)(?![=])[ \t]*(?:20(?:\.0+|L)?|[(][ \t]*20(?:\.0+|L)?[ \t]*[)])[ \t]*(?=(?:;|(?:#[^\r\n]*)?(?:$|\r?\n)))(?:[^#\r\n]*;|[^\r\n]*\r?\n(?:[\s\S]*?\r?\n)?(?:[^#\r\n]*;)?)[ \t]*for[ \t]*[(])(?=[\s\S]*(?:^|\r?\n)(?:[^#\r\n]*;)?[ \t]*for[ \t]*[(][ \t]*i[ \t]*in[ \t]*seq_along[ \t]*[(][ \t]*changes[ \t]*[)][ \t]*[)](?:[ \t]*(?:#[^\r\n]*)?\r?\n)*[ \t]*\{(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*[ \t]*cur[ \t]*(?:&lt;-|=)(?![=])[ \t]*(?:(?:min[ \t]*[(][ \t]*60(?:\.0+|L)?[ \t]*,[ \t]*max[ \t]*[(][ \t]*0(?:\.0+|L)?[ \t]*,[ \t]*(?:cur[ \t]*\+[ \t]*changes[ \t]*\x5B[ \t]*i[ \t]*\x5D|changes[ \t]*\x5B[ \t]*i[ \t]*\x5D[ \t]*\+[ \t]*cur)[ \t]*[)][ \t]*[)]|max[ \t]*[(][ \t]*0(?:\.0+|L)?[ \t]*,[ \t]*min[ \t]*[(][ \t]*60(?:\.0+|L)?[ \t]*,[ \t]*(?:cur[ \t]*\+[ \t]*changes[ \t]*\x5B[ \t]*i[ \t]*\x5D|changes[ \t]*\x5B[ \t]*i[ \t]*\x5D[ \t]*\+[ \t]*cur)[ \t]*[)][ \t]*[)])|[(][ \t]*(?:min[ \t]*[(][ \t]*60(?:\.0+|L)?[ \t]*,[ \t]*max[ \t]*[(][ \t]*0(?:\.0+|L)?[ \t]*,[ \t]*(?:cur[ \t]*\+[ \t]*changes[ \t]*\x5B[ \t]*i[ \t]*\x5D|changes[ \t]*\x5B[ \t]*i[ \t]*\x5D[ \t]*\+[ \t]*cur)[ \t]*[)][ \t]*[)]|max[ \t]*[(][ \t]*0(?:\.0+|L)?[ \t]*,[ \t]*min[ \t]*[(][ \t]*60(?:\.0+|L)?[ \t]*,[ \t]*(?:cur[ \t]*\+[ \t]*changes[ \t]*\x5B[ \t]*i[ \t]*\x5D|changes[ \t]*\x5B[ \t]*i[ \t]*\x5D[ \t]*\+[ \t]*cur)[ \t]*[)][ \t]*[)])[ \t]*[)])(?:;[ \t]*|[ \t]*(?:#[^\r\n]*)?\r?\n(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*[ \t]*)level_log[ \t]*\x5B[ \t]*i[ \t]*\x5D[ \t]*(?:&lt;-|=)(?![=])[ \t]*(?:cur|[(][ \t]*cur[ \t]*[)])(?:[ \t]*;)?[ \t]*(?:(?:#[^\r\n]*)?\r?\n(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*)?[ \t]*\})[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> First blank (level_log): call numeric(length(changes)) to reserve five zero slots up front.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Second blank (level_log[i]): write cur straight into slot i of level_log.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Pre-allocate the log and track a 0 to 60 kWh battery
+changes &lt;- c(25, 25, -30, -40, 15)
+level_log &lt;- ____
+cur &lt;- 20
+for (i in seq_along(changes)) {
+  cur &lt;- min(60, max(0, cur + changes[i]))
+  ____ &lt;- cur
+}
+level_log</textarea><div class="lesson-tryit-actions"><button class="lesson-tryit-check" type="button">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Well done. You reserved five numeric slots up front and wrote each clamped battery reading (45, 60, 30, 0, 15) straight into its index with zero recopying.</span><span class="lesson-tryit-fb lesson-tryit-no">Reserve space using numeric(length(changes)) for level_log before the loop, then assign cur into level_log[i] inside the loop body.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Pre-allocate the log and track a 0 to 60 kWh battery
+changes &lt;- c(25, 25, -30, -40, 15)
+level_log &lt;- numeric(length(changes))
+cur &lt;- 20
+for (i in seq_along(changes)) {
+  cur &lt;- min(60, max(0, cur + changes[i]))
+  level_log[i] &lt;- cur
+}
+level_log
+#&gt; [1] 45 60 30  0 15</code></pre></details></div>
+</section>
+</section>
+<section class="lesson-step" data-step="23" data-step-type="concept">
 <h2>References</h2>
-
-<p>A few authoritative, free places to take vectorization further:</p>
-
-<ul>
-
-<li><a href="https://adv-r.hadley.nz/perf-improve.html">Advanced R (2e): Improving performance, "Vectorise"</a> - Hadley Wickham on why vectorized code is fast and how to spot loops worth replacing.</li>
-
-<li><a href="https://www.burns-stat.com/pages/Tutor/R_inferno.pdf">The R Inferno (Patrick Burns)</a> - Circle 2 ("Growing objects") and Circle 3 ("Failing to vectorize") are the classic, vivid treatment of the exact traps in this lesson.</li>
-
-<li><a href="https://rstudio-education.github.io/hopr/speed.html">Hands-On Programming with R: Speed</a> - a beginner-first chapter that builds up vectorized code and benchmarks it against loops.</li>
-
-<li><a href="https://cran.r-project.org/doc/manuals/r-release/R-intro.html">An Introduction to R: Simple manipulations</a> - the official manual on vector arithmetic and the recycling rule.</li>
-
+<ul class="lrp-refs">
+<li class="lrp-ref-item"><a href="https://cran.r-project.org/doc/manuals/r-release/R-intro.html">An Introduction to R (R Core Team)</a></li>
+<li class="lrp-ref-item"><a href="https://adv-r.hadley.nz/perf-improve.html">Advanced R, Chapter 24: Improving Performance (Hadley Wickham)</a></li>
+<li class="lrp-ref-item"><a href="https://stat.ethz.ch/R-manual/R-devel/library/base/html/colSums.html">R Manual: Form Row and Column Sums and Means</a></li>
+<li class="lrp-ref-item"><a href="https://stat.ethz.ch/R-manual/R-devel/library/base/html/ifelse.html">R Manual: Conditional Element Selection (ifelse)</a></li>
 </ul>
 </section>
-
-<section class="lesson-step" data-step="11" data-step-type="complete">
-<h2>Lesson 1 complete</h2>
-
-<p>You can now turn an element-by-element loop into a single vectorized expression, you understand recycling (a length-1 value reused for every element, equal-length vectors lined up position by position, and the warning when lengths do not divide evenly), you reach for <code>ifelse()</code> and reductions like <code>sum()</code> instead of writing the loop yourself, and you can say <em>why</em> the vectorized form is so much faster: one trip through the interpreter and a compiled inner loop, not 100,000 interpreted passes. You also know the honest exception, a genuine sequential dependence still wants a loop.</p>
-
-<p>Next, Lesson 2: The apply Family. Not every "do this to each element" job is plain arithmetic, sometimes you need to run your <em>own</em> function over each piece of a list or each row of a matrix. <code>apply()</code>, <code>lapply()</code>, <code>sapply()</code> and the type-safe <code>vapply()</code> give you vectorization's clarity for those jobs too.</p>
+<section class="lesson-step" data-step="24" data-step-type="complete">
+<h2>Vectorization Over Loops Complete</h2>
+<p class="lrp-lead">You can now replace element-by-element loops with whole-vector math, <code class="lrp-r">ifelse()</code>, and compiled summary helpers (<code class="lrp-r">rowSums()</code>, <code class="lrp-r">colMeans()</code>, <code class="lrp-r">cumsum()</code>). You also saw why growing a vector with <code class="lrp-r">c()</code> performs quadratic copying, how <code class="lrp-r">numeric(n)</code> eliminates that waste, and when a stateful <code class="lrp-r">for</code> loop remains the clearest tool.</p>
+<p>Up next: iterating cleanly across lists and matrix margins with the apply family.</p>
 </section>
+<script data-lrp="1">
+(function () {
+  'use strict';
 
+  function ready(fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
+    else setTimeout(fn, 0);
+  }
+
+  /* ---- Deterministic parser for R console output (KPI strip + styled table) ---- */
+  function isNumToken(s) { return /^[+-]?\d+(?:\.\d+)?%?$/.test(s); }
+  function isIdentToken(s) { return /^[A-Za-z0-9_.%]+$/.test(s) && !isNumToken(s); }
+
+  function parseROutputToHTML(rawText, titleLabel) {
+    var lines = (rawText || '').replace(/\r/g, '').split('\n').filter(function (l) { return l.trim().length > 0; });
+    if (!lines.length) return null;
+
+    var blocks = [];
+    var i = 0;
+    while (i < lines.length) {
+      var ln = lines[i].trim();
+
+      /* Pattern 1: "Grand mean: 60 minutes | kappa: 9" */
+      if (/^[A-Za-z][^:]{1,28}:\s+\S+/.test(ln) && (ln.indexOf('|') !== -1 || ln.length < 50)) {
+        var pairs = ln.split('|').map(function (seg) {
+          var idx = seg.indexOf(':');
+          if (idx === -1) return null;
+          return { k: seg.slice(0, idx).trim(), v: seg.slice(idx + 1).trim() };
+        }).filter(Boolean);
+        if (pairs.length) {
+          blocks.push({ kind: 'kpi', items: pairs });
+          i++;
+          continue;
+        }
+      }
+
+      /* Pattern 2: Header row + 1..N aligned rows (either 1-row named vector or multi-row data.frame) */
+      var hCols = ln.split(/\s+/);
+      if (i + 1 < lines.length && hCols.length >= 2 && hCols.every(isIdentToken)) {
+        var nextCols = lines[i + 1].trim().split(/\s+/);
+        if (nextCols.length === hCols.length) {
+          var rows = [];
+          var j = i + 1;
+          while (j < lines.length) {
+            var rc = lines[j].trim().split(/\s+/);
+            if (rc.length === hCols.length) { rows.push(rc); j++; }
+            else break;
+          }
+          if (rows.length === 1 && rows[0].every(isNumToken) && hCols.length <= 5) {
+            var kpis = hCols.map(function (k, ci) { return { k: k, v: rows[0][ci] }; });
+            /* Highlight minimum when comparing pooling MSEs (no_pool / complete / partial) */
+            var joined = hCols.join(' ').toLowerCase();
+            if (joined.indexOf('partial') !== -1 && (joined.indexOf('no_pool') !== -1 || joined.indexOf('complete') !== -1)) {
+              var minIdx = 0;
+              for (var m = 1; m < kpis.length; m++) {
+                if (parseFloat(kpis[m].v) < parseFloat(kpis[minIdx].v)) minIdx = m;
+              }
+              kpis[minIdx].best = true;
+            }
+            blocks.push({ kind: 'kpi', items: kpis });
+            i = j;
+            continue;
+          }
+          if (rows.length >= 2) {
+            blocks.push({ kind: 'table', headers: hCols, rows: rows });
+            i = j;
+            continue;
+          }
+        }
+      }
+      i++;
+    }
+
+    if (!blocks.length) return null;
+
+    function esc(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    var out = '<div class="lrp-parsed-head">' +
+      '<span class="lrp-parsed-title">' + esc(titleLabel) + '</span>' +
+      '<button type="button" class="lrp-raw-btn" data-mode="fmt">Raw console</button>' +
+      '</div><div class="lrp-parsed-vis">';
+
+    blocks.forEach(function (b) {
+      if (b.kind === 'kpi') {
+        out += '<div class="lrp-kpi-strip">';
+        b.items.forEach(function (it) {
+          out += '<div class="lrp-kpi-cell' + (it.best ? ' is-best' : '') + '">' +
+            '<span class="lrp-kpi-k">' + esc(it.k) + '</span>' +
+            '<span class="lrp-kpi-v">' + esc(it.v) + '</span></div>';
+        });
+        out += '</div>';
+      } else if (b.kind === 'table') {
+        var nc = b.headers.length;
+        var colNum = [];
+        var colUnit = [];
+        for (var c = 0; c < nc; c++) {
+          var allN = b.rows.every(function (r) { return isNumToken(r[c]); });
+          colNum.push(allN);
+          var allU = allN && /^(?:B|B_\w+|weight|share|prob\w*)$/.test(b.headers[c]) &&
+            b.rows.every(function (r) { var v = parseFloat(r[c]); return v >= 0 && v <= 1; });
+          colUnit.push(allU);
+        }
+        out += '<div class="lrp-out-tbl-wrap"><table class="lrp-out-tbl"><thead><tr>';
+        b.headers.forEach(function (h, c) {
+          out += '<th' + (colNum[c] ? ' class="is-num"' : '') + '>' + esc(h) + '</th>';
+        });
+        out += '</tr></thead><tbody>';
+        b.rows.forEach(function (r) {
+          out += '<tr>';
+          r.forEach(function (val, c) {
+            var cls = [];
+            if (c === 0 && !colNum[0]) cls.push('is-key');
+            if (colNum[c]) cls.push('is-num');
+            if (b.headers[c].toLowerCase() === 'shift' && colNum[c]) {
+              var nv = parseFloat(val);
+              if (nv > 0) cls.push('is-pos');
+              else if (nv < 0) cls.push('is-neg');
+            }
+            var cellHtml = esc(val);
+            if (colUnit[c]) {
+              var pct = Math.max(2, Math.min(100, parseFloat(val) * 100)).toFixed(1);
+              cellHtml += '<div class="lrp-out-bar"><span style="width:' + pct + '%"></span></div>';
+            }
+            out += '<td' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + '>' + cellHtml + '</td>';
+          });
+          out += '</tr>';
+        });
+        out += '</tbody></table></div>';
+      }
+    });
+
+    out += '</div><pre class="lrp-exp-raw" hidden>' + esc(rawText) + '</pre>';
+    return out;
+  }
+
+  function wireRawToggle(root) {
+    var btn = root.querySelector('.lrp-raw-btn');
+    var vis = root.querySelector('.lrp-parsed-vis');
+    var raw = root.querySelector('.lrp-exp-raw');
+    if (!btn || !vis || !raw) return;
+    btn.addEventListener('click', function () {
+      var showRaw = btn.getAttribute('data-mode') === 'fmt';
+      btn.setAttribute('data-mode', showRaw ? 'raw' : 'fmt');
+      btn.textContent = showRaw ? 'Formatted view' : 'Raw console';
+      vis.hidden = showRaw;
+      raw.hidden = !showRaw;
+    });
+  }
+
+  function bootWhenMounted() {
+    var app = document.querySelector('.lm-app');
+    var stage = app && app.querySelector('.lm-stage');
+    if (app && stage) { initLRP(app, stage); return; }
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      var a = document.querySelector('.lm-app');
+      var s = a && a.querySelector('.lm-stage');
+      if (a && s) {
+        clearInterval(timer);
+        initLRP(a, s);
+      } else if (tries > 120) {
+        clearInterval(timer);
+      }
+    }, 30);
+  }
+
+  ready(bootWhenMounted);
+
+  function initLRP(app, stage) {
+    if (app.dataset.lrpInit === '1') return;
+    app.dataset.lrpInit = '1';
+
+    /* ---- 0. Architectural Top Chrome (Deduplicated Breadcrumb + Completion % + Daily Label + Utility Tray) ---- */
+    var compPctEl = null;
+    var stepnEl = null;
+    (function upgradeTopChrome() {
+      var topBar = app.querySelector('.lm-top');
+      if (!topBar) return;
+
+      /* A. Deduplicate breadcrumb text cleanly whenever lesson-mode.js renders or updates .lm-title */
+      var titleEl = topBar.querySelector('.lm-title');
+      function polishCrumbs() {
+        if (!titleEl) return;
+        var rawSig = titleEl.textContent || '';
+        if (titleEl.dataset.lrpCrumbSig === rawSig) return;
+
+        if (titleEl.classList.contains('lm-crumbs')) {
+          var links = Array.prototype.slice.call(titleEl.querySelectorAll('a'));
+          /* Rename "Roadmap" root crumb to "All Tracks" while keeping its /roadmap/ link */
+          if (links.length >= 1 && /^roadmap$/i.test((links[0].textContent || '').trim())) {
+            links[0].textContent = 'All Tracks';
+            links[0].setAttribute('title', 'All Tracks');
+            links[0].classList.add('lrp-crumb-root');
+            if (links.length >= 3) links[1].classList.add('lrp-crumb-track');
+          } else if (links.length >= 2) {
+            links[0].classList.add('lrp-crumb-track');
+          }
+          links.forEach(function (a) {
+            if (!a.getAttribute('title')) a.setAttribute('title', (a.textContent || '').trim());
+          });
+
+          /* Replace noisy chevron separators with crisp architectural slashes */
+          Array.prototype.forEach.call(titleEl.querySelectorAll('.lm-sep'), function (s) {
+            s.textContent = '/';
+          });
+
+          /* Strip duplicated "<Course Title> Lesson N: " prefix from current lesson crumb */
+          var cur = titleEl.querySelector('.lm-crumb-cur');
+          if (cur) {
+            var fullT = (cur.getAttribute('data-full-title') || cur.textContent || '').trim();
+            cur.setAttribute('data-full-title', fullT);
+            cur.setAttribute('title', fullT);
+            var cleanT = fullT.replace(/^.+?\bLesson\s+\d+\s*:\s*/i, '').trim();
+            if (!cleanT || cleanT === fullT) {
+              var courseLink = links.length ? links[links.length - 1] : null;
+              var cName = courseLink ? (courseLink.textContent || '').trim() : '';
+              if (cName && fullT.toLowerCase().indexOf(cName.toLowerCase()) === 0) {
+                var rest = fullT.slice(cName.length).replace(/^\s*[:\-]\s*/, '').trim();
+                if (rest) cleanT = rest;
+              }
+            }
+            if (cleanT) cur.textContent = cleanT;
+          }
+
+          /* Convert "· Lesson 2 of 7" into compact tabular index frame "2/7" */
+          var les = titleEl.querySelector('.lm-crumb-les');
+          if (les) {
+            var lTxt = (les.textContent || '').trim();
+            var m = lTxt.match(/Lesson\s+(\d+)\s+of\s+(\d+)/i);
+            if (m) {
+              les.textContent = m[1] + '/' + m[2];
+              les.setAttribute('title', 'Lesson ' + m[1] + ' of ' + m[2]);
+              les.classList.add('lrp-les-idx');
+            }
+          }
+        } else {
+          /* Fallback before/without courses.json roadmap: strip duplicated "<Course> Lesson N: " prefix */
+          var firstNode = titleEl.firstChild;
+          if (firstNode && firstNode.nodeType === 3) {
+            var txt = firstNode.nodeValue || '';
+            var cleaned = txt.replace(/^.+?\bLesson\s+\d+\s*:\s*/i, '');
+            if (cleaned !== txt) {
+              titleEl.setAttribute('title', txt.trim());
+              firstNode.nodeValue = cleaned;
+            }
+          }
+        }
+        titleEl.dataset.lrpCrumbSig = titleEl.textContent || '';
+      }
+
+      polishCrumbs();
+      if (titleEl) {
+        var cObs = new MutationObserver(polishCrumbs);
+        cObs.observe(titleEl, { childList: true, attributes: true, attributeFilter: ['class'] });
+      }
+
+      /* B. Add live Lesson Completion % prefix inside .lm-stepn */
+      stepnEl = topBar.querySelector('.lm-stepn');
+      if (stepnEl && !stepnEl.querySelector('.lrp-comp-pct')) {
+        compPctEl = document.createElement('span');
+        compPctEl.className = 'lrp-comp-pct';
+        compPctEl.textContent = '0%';
+        var dot = document.createElement('span');
+        dot.className = 'lrp-comp-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        dot.textContent = '\u00b7';
+        stepnEl.insertBefore(dot, stepnEl.firstChild);
+        stepnEl.insertBefore(compPctEl, dot);
+        Array.prototype.forEach.call(stepnEl.childNodes, function (nd) {
+          if (nd.nodeType === 3 && /\s*\/\s*/.test(nd.nodeValue || '')) {
+            nd.nodeValue = (nd.nodeValue || '').replace(/\s*\/\s*/g, '/');
+          }
+        });
+        stepnEl.setAttribute('title', 'Lesson completion and current step');
+      }
+
+      /* C. Clarify Daily XP Goal ring so it is never confused with lesson completion % */
+      var ringBtn = topBar.querySelector('.lm-ring-btn');
+      var ringTxt = ringBtn && ringBtn.querySelector('.lm-ring-txt');
+      if (ringTxt && !ringTxt.querySelector('.lrp-ring-lbl')) {
+        var rLbl = document.createElement('span');
+        rLbl.className = 'lrp-ring-lbl';
+        rLbl.textContent = 'Daily';
+        ringTxt.insertBefore(rLbl, ringTxt.firstChild);
+        ringBtn.setAttribute('title', 'Daily XP goal (click for streak details)');
+      }
+
+      /* D. Add estimated target duration tooltip on timer */
+      var timerEl = topBar.querySelector('.lm-timer');
+      var metaEl = document.querySelector('.lm-meta[data-target-minutes]');
+      if (timerEl) {
+        var tMin = metaEl && metaEl.getAttribute('data-target-minutes');
+        timerEl.setAttribute('title', tMin ? ('Elapsed time (~' + tMin + ' min lesson)') : 'Elapsed lesson time');
+      }
+
+      /* E. Join Sound + Fullscreen into a crisp 2-keycap mechanical switch tray */
+      var soundBtn = topBar.querySelector('.lm-sound');
+      var fsBtn = topBar.querySelector('.lm-fs');
+      if (soundBtn && fsBtn && !soundBtn.closest('.lrp-util-grp')) {
+        var tray = document.createElement('span');
+        tray.className = 'lrp-util-grp';
+        tray.setAttribute('role', 'group');
+        tray.setAttribute('aria-label', 'Audio and display controls');
+        soundBtn.parentNode.insertBefore(tray, soundBtn);
+        tray.appendChild(soundBtn);
+        tray.appendChild(fsBtn);
+        document.addEventListener('fullscreenchange', function () {
+          fsBtn.classList.toggle('is-fs', !!document.fullscreenElement);
+        });
+      }
+
+      /* F. Upgrade left-rail Course Certificate icon to clean 24px monochrome stroke certificate (SF Symbols / Phosphor style) */
+      var railEl = app.querySelector('.lm-rail');
+      var LRP_CERT_SEAL =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+          '<path d="M12.5 18H4.5A2 2 0 0 1 2.5 16V6A2 2 0 0 1 4.5 4H19.5A2 2 0 0 1 21.5 6V10.5"/>' +
+          '<line x1="6.5" y1="8.5" x2="14.5" y2="8.5"/>' +
+          '<line x1="6.5" y1="12.5" x2="11.5" y2="12.5"/>' +
+          '<circle cx="17.5" cy="15" r="3"/>' +
+          '<path d="M16 17.6V21.5L17.5 20.5L19 21.5V17.6"/>' +
+        '</svg>';
+      function upgradeRailCertSeal() {
+        if (!railEl) return;
+        var seals = railEl.querySelectorAll('.lm-rc-seal');
+        Array.prototype.forEach.call(seals, function (el) {
+          if (el.dataset.lrpSeal === '1') return;
+          el.dataset.lrpSeal = '1';
+          el.innerHTML = LRP_CERT_SEAL;
+        });
+      }
+      upgradeRailCertSeal();
+      if (railEl) {
+        var rObs = new MutationObserver(upgradeRailCertSeal);
+        rObs.observe(railEl, { childList: true, subtree: true });
+      }
+    })();
+
+    /* ---- 1. Light-backdrop SVG Lightbox ---- */
+    var lb = document.createElement('div');
+    lb.className = 'lrp-lightbox';
+    lb.innerHTML = '<div class="lrp-lightbox-inner"><img alt=""></div>';
+    document.body.appendChild(lb);
+    var lbImg = lb.querySelector('img');
+    function openLb(img) {
+      if (!img) return;
+      lbImg.src = img.src;
+      lbImg.alt = img.alt || '';
+      lb.classList.add('open');
+    }
+    lb.addEventListener('click', function (e) {
+      if (e.target === lb) lb.classList.remove('open');
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && lb.classList.contains('open')) lb.classList.remove('open');
+    });
+    stage.addEventListener('click', function (e) {
+      var btn = e.target.closest('.lrp-zoom-btn');
+      if (btn) {
+        var frame = btn.closest('.lrp-diagram-frame');
+        openLb(frame && frame.querySelector('img.lesson-diagram'));
+        return;
+      }
+      var img = e.target.closest('img.lrp-zoomable');
+      if (img) openLb(img);
+    });
+
+    /* ---- 1b. Pre-Click Syntax Highlighting + Line Numbers on ALL R Code Surfaces ---- */
+    (function enhanceAllCodeSurfaces() {
+      function highlightRToLines(raw, markBlanks) {
+        var code = (raw || '').replace(/\r\n/g, '\n').replace(/\n+$/, '');
+        var hl;
+        if (window.Prism && window.Prism.languages && window.Prism.languages.r) {
+          hl = window.Prism.highlight(code, window.Prism.languages.r, 'r');
+        } else {
+          hl = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+        if (markBlanks) {
+          hl = hl.replace(/____/g, '<span class="lrp-blank-tok">____</span>');
+        }
+        return hl.split('\n').map(function (ln) {
+          return '<span class="cl">' + ln + '</span>';
+        }).join('\n');
+      }
+
+      /* A. Any un-pygmentized .webr-editor gets instant Prism colors + line numbers before click */
+      Array.prototype.forEach.call(stage.querySelectorAll('.webr-editor'), function (ed) {
+        if (ed.dataset.webrHydrated || ed.querySelector('.cl')) return;
+        ed.innerHTML = highlightRToLines(ed.textContent || '', false);
+      });
+
+      /* B. ::predict code snippets and ::solution blocks get instant syntax coloring + line numbers */
+      Array.prototype.forEach.call(stage.querySelectorAll('.lesson-predict-code, .lesson-tryit-sol pre'), function (pre) {
+        if (pre.dataset.lrpHl === '1') return;
+        var codeEl = pre.querySelector('code') || pre;
+        codeEl.innerHTML = highlightRToLines(codeEl.textContent || '', false);
+        pre.classList.add('lrp-code-ln');
+        pre.dataset.lrpHl = '1';
+      });
+
+      /* C. Hands-on try-it <textarea> upgraded to live Prism + CodeJar editor with line numbers
+            while keeping the native <textarea> synced for lesson-mode.js grading & resume */
+      if (window.CodeJar && window.Prism && window.Prism.languages && window.Prism.languages.r) {
+        Array.prototype.forEach.call(stage.querySelectorAll('.lesson-tryit'), function (ti) {
+          var ta = ti.querySelector('textarea.lesson-tryit-input');
+          if (!ta || ta.dataset.lrpUpgraded === '1') return;
+          ta.dataset.lrpUpgraded = '1';
+
+          var shell = document.createElement('div');
+          shell.className = 'lrp-tryit-shell';
+          shell.innerHTML =
+            '<div class="lrp-tryit-head">' +
+              '<span class="lrp-tryit-head-l"><span class="lrp-r-mark">R</span><span class="lrp-tryit-lbl">Complete the R code</span></span>' +
+              '<span class="lrp-tryit-kbd">Ctrl+Enter to check</span>' +
+            '</div>';
+          var ed = document.createElement('div');
+          ed.className = 'lrp-tryit-code lrp-code-ln';
+          ed.setAttribute('role', 'textbox');
+          ed.setAttribute('aria-multiline', 'true');
+          ed.setAttribute('aria-label', 'Editable R exercise code');
+          ed.setAttribute('spellcheck', 'false');
+          shell.appendChild(ed);
+
+          ta.insertAdjacentElement('beforebegin', shell);
+          ta.classList.add('lrp-ta-hidden');
+
+          var jar = window.CodeJar(ed, function (el) {
+            el.innerHTML = highlightRToLines(el.textContent || '', true);
+          }, { tab: '  ', indentOn: /[({\[]$/, catchTab: true, preserveIdent: true, addClosing: false, history: true });
+
+          jar.updateCode(ta.value || '');
+          jar.onUpdate(function (val) { ta.value = val; });
+
+          /* Keep CodeJar in sync if lesson-mode.js Reset starter / Retry writes ta.value */
+          ti.addEventListener('click', function (e) {
+            if (e.target && e.target.closest('button') && !e.target.closest('.lrp-tryit-shell')) {
+              setTimeout(function () {
+                if (jar.toString() !== ta.value) jar.updateCode(ta.value || '');
+              }, 25);
+            }
+          });
+
+          ed.addEventListener('keydown', function (e) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+              e.preventDefault();
+              ta.value = jar.toString();
+              var chk = ti.querySelector('.lesson-tryit-check');
+              if (chk) chk.click();
+            }
+          });
+        });
+      }
+    })();
+
+    /* ---- 2. Expected Output Shelf + Live WebR Output Formatter ---- */
+    Array.prototype.forEach.call(stage.querySelectorAll('.webr-code-block'), function (block) {
+      var expWrap = block.querySelector('.lrp-exp-wrap');
+      if (expWrap) {
+        var toggle = expWrap.querySelector('.lrp-exp-toggle');
+        var body = expWrap.querySelector('.lrp-exp-body');
+        var cta = expWrap.querySelector('.lrp-exp-cta');
+        var rawText = expWrap.getAttribute('data-exp-raw') || '';
+        var parsedHtml = parseROutputToHTML(rawText, 'Expected output');
+        if (parsedHtml && body) {
+          body.innerHTML = parsedHtml;
+          wireRawToggle(body);
+        }
+        if (toggle && body) {
+          toggle.addEventListener('click', function () {
+            var open = body.hasAttribute('hidden');
+            if (open) body.removeAttribute('hidden');
+            else body.setAttribute('hidden', '');
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (cta) cta.textContent = open ? 'Hide' : 'Preview';
+          });
+        }
+      }
+
+      var outPre = block.querySelector('pre.webr-output');
+      if (!outPre) return;
+      var obs = new MutationObserver(function () {
+        if (outPre.classList.contains('has-content') && !outPre.classList.contains('has-error')) {
+          if (expWrap) expWrap.classList.add('is-superseded');
+          var liveTxt = outPre.textContent || '';
+          var fmt = parseROutputToHTML(liveTxt, 'Live R output');
+          var existing = block.querySelector('.lrp-parsed-out');
+          if (existing) existing.remove();
+          if (fmt) {
+            var holder = document.createElement('div');
+            holder.className = 'lrp-parsed-out';
+            holder.innerHTML = fmt;
+            wireRawToggle(holder);
+            outPre.insertAdjacentElement('afterend', holder);
+            block.classList.add('lrp-fmt-active');
+          } else {
+            block.classList.remove('lrp-fmt-active');
+          }
+          /* In Focus Pace mode, clicking Run smoothly reveals the post-code takeaway! */
+          var step = block.closest('.lesson-step');
+          if (step && focusOn) revealNextBeat(step, true);
+        } else if (!outPre.classList.contains('has-content')) {
+          var ex2 = block.querySelector('.lrp-parsed-out');
+          if (ex2) ex2.remove();
+          block.classList.remove('lrp-fmt-active');
+        }
+      });
+      obs.observe(outPre, { attributes: true, attributeFilter: ['class'], childList: true });
+    });
+
+    /* ---- 3. Focus Pace (Progressive Beat Reveal) ---- */
+    var FOCUS_KEY = 'rsc-lrp-focus';
+    var SIZE_KEY = 'rsc-lrp-size';
+    var WIDE_KEY = 'rsc-lrp-wide';
+    var qs = new URLSearchParams(location.search);
+    var focusOn = qs.get('focus') === '1' || localStorage.getItem(FOCUS_KEY) === '1';
+    var curSize = localStorage.getItem(SIZE_KEY) || 'md';
+    var wideOn = localStorage.getItem(WIDE_KEY) === '1';
+    app.setAttribute('data-lrp-size', curSize);
+    if (wideOn) app.classList.add('lrp-wide-code');
+
+    function getStepBeats(step) {
+      if (step.getAttribute('data-step-type') !== 'concept') return [];
+      var h2 = step.querySelector(':scope > h2');
+      if (h2 && h2.textContent.trim().toLowerCase() === 'references') return [];
+      var kids = Array.prototype.slice.call(step.children).filter(function (el) {
+        return el.tagName !== 'H2' && !el.classList.contains('lrp-next-beat-wrap');
+      });
+      if (kids.length < 3) return [];
+      /* Group lead + cue with their attached visual into natural pedagogical beats */
+      var beats = [];
+      var cur = [];
+      kids.forEach(function (el) {
+        cur.push(el);
+        var isVisual = el.classList.contains('webr-container') ||
+          el.classList.contains('lrp-table-wrap') ||
+          el.classList.contains('lrp-diagram-frame') ||
+          el.classList.contains('lrp-eq-plate') ||
+          el.classList.contains('lrp-compare-grid') ||
+          el.classList.contains('lrp-spec-grid') ||
+          el.classList.contains('lrp-takeaway');
+        if (isVisual || cur.length >= 2) {
+          beats.push(cur);
+          cur = [];
+        }
+      });
+      if (cur.length) beats.push(cur);
+      return beats.length >= 2 ? beats : [];
+    }
+
+    function applyFocusToStep(step) {
+      var oldBtn = step.querySelector('.lrp-next-beat-wrap');
+      if (oldBtn) oldBtn.remove();
+      Array.prototype.forEach.call(step.children, function (el) {
+        el.classList.remove('lrp-beat-hidden', 'lrp-beat-reveal');
+      });
+      if (!focusOn) return;
+      var beats = getStepBeats(step);
+      if (!beats.length) return;
+      step._lrpBeats = beats;
+      step._lrpShown = 1;
+      for (var b = 1; b < beats.length; b++) {
+        beats[b].forEach(function (el) { el.classList.add('lrp-beat-hidden'); });
+      }
+      var wrap = document.createElement('div');
+      wrap.className = 'lrp-next-beat-wrap';
+      wrap.innerHTML =
+        '<button type="button" class="lrp-next-beat-btn">Continue reading &darr;</button>' +
+        '<span class="lrp-next-beat-hint">1 of ' + beats.length + ' parts</span>';
+      wrap.querySelector('.lrp-next-beat-btn').addEventListener('click', function () {
+        revealNextBeat(step, false);
+      });
+      step.appendChild(wrap);
+    }
+
+    function revealNextBeat(step, onlyTakeaway) {
+      if (!step || !step._lrpBeats) return;
+      var beats = step._lrpBeats;
+      if (step._lrpShown >= beats.length) return;
+      if (onlyTakeaway) {
+        var nextEls = beats[step._lrpShown];
+        if (!nextEls.some(function (el) { return el.classList.contains('lrp-takeaway'); })) return;
+      }
+      beats[step._lrpShown].forEach(function (el) {
+        el.classList.remove('lrp-beat-hidden');
+        el.classList.add('lrp-beat-reveal');
+      });
+      step._lrpShown++;
+      var wrap = step.querySelector('.lrp-next-beat-wrap');
+      if (wrap) {
+        if (step._lrpShown >= beats.length) wrap.remove();
+        else {
+          var hint = wrap.querySelector('.lrp-next-beat-hint');
+          if (hint) hint.textContent = step._lrpShown + ' of ' + beats.length + ' parts';
+        }
+      }
+    }
+
+    function applyFocusAll() {
+      Array.prototype.forEach.call(stage.querySelectorAll('.lesson-step'), applyFocusToStep);
+    }
+
+    /* ---- 4. Quiet Fixed-Position Reading Comfort Bar ---- */
+    var bar = document.createElement('div');
+    bar.className = 'lrp-comfort-bar';
+    bar.setAttribute('aria-label', 'Reading view controls');
+    bar.innerHTML =
+      '<span class="lrp-cb-left"></span>' +
+      '<div class="lrp-cb-right">' +
+        '<span class="lrp-cb-tray" role="group" aria-label="Reading mode">' +
+          '<button type="button" class="lrp-cb-btn lrp-cb-focus' + (focusOn ? ' is-on' : '') + '" aria-pressed="' + (focusOn ? 'true' : 'false') + '" title="Reveal multi-part concept slides step by step">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg>' +
+            '<span>Focus pace</span></button>' +
+          '<button type="button" class="lrp-cb-btn lrp-cb-wide' + (wideOn ? ' is-on' : '') + '" aria-pressed="' + (wideOn ? 'true' : 'false') + '" title="Show R code and output side by side on wide screens">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>' +
+            '<span>Split code</span></button>' +
+        '</span>' +
+        '<span class="lrp-cb-grp" role="group" aria-label="Text size">' +
+          '<button type="button" data-sz="sm"' + (curSize === 'sm' ? ' class="is-on"' : '') + '>A-</button>' +
+          '<button type="button" data-sz="md"' + (curSize === 'md' ? ' class="is-on"' : '') + '>A</button>' +
+          '<button type="button" data-sz="lg"' + (curSize === 'lg' ? ' class="is-on"' : '') + '>A+</button>' +
+        '</span>' +
+      '</div>';
+    stage.insertBefore(bar, stage.firstChild);
+    var partLabelEl = bar.querySelector('.lrp-cb-left');
+
+    /* ---- 5. Grouped Chapter + Check Milestone Progress Bar ---- */
+    (function buildGroupedJourney() {
+      var main = app.querySelector('.lm-main');
+      var nativeSegsWrap = main && main.querySelector('.lm-segs');
+      if (!main || !nativeSegsWrap) return;
+      var nativeSegs = Array.prototype.slice.call(nativeSegsWrap.querySelectorAll('i'));
+      if (nativeSegs.length < 4) return;
+
+      /* Partition contiguous non-practice steps into blocks, interspaced by check milestones */
+      var groups = [];
+      var curBlock = null;
+      var partCount = 0;
+      var checkCount = 0;
+      nativeSegs.forEach(function (el, idx) {
+        var isCheck = el.hasAttribute('data-practice');
+        if (isCheck) {
+          curBlock = null;
+          checkCount++;
+          groups.push({ kind: 'check', idx: idx, checkNum: checkCount });
+        } else {
+          if (!curBlock) {
+            partCount++;
+            curBlock = { kind: 'block', partNum: partCount, indices: [] };
+            groups.push(curBlock);
+          }
+          curBlock.indices.push(idx);
+        }
+      });
+
+      var journey = document.createElement('div');
+      journey.className = 'lrp-journey';
+      journey.setAttribute('aria-label', 'Lesson section progress');
+      var inner = document.createElement('div');
+      inner.className = 'lrp-journey-inner';
+      journey.appendChild(inner);
+
+      var tip = document.createElement('div');
+      tip.className = 'lrp-j-tip';
+      document.body.appendChild(tip);
+
+      function showTip(anchor, text) {
+        if (!text) return;
+        tip.textContent = text;
+        tip.style.display = 'block';
+        var r = anchor.getBoundingClientRect();
+        var x = r.left + r.width / 2 - tip.offsetWidth / 2;
+        tip.style.left = Math.max(10, Math.min(x, window.innerWidth - tip.offsetWidth - 10)) + 'px';
+        tip.style.top = (r.bottom + 8) + 'px';
+      }
+      function hideTip() { tip.style.display = 'none'; }
+
+      var checkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+
+      var renderedGroups = [];
+      groups.forEach(function (g) {
+        if (g.kind === 'block') {
+          var track = document.createElement('div');
+          track.className = 'lrp-j-track';
+          /* Gentle proportional width: scales smoothly with step count without letting 1 block dominate */
+          track.style.flex = String(Math.min(4.2, 0.7 + g.indices.length * 0.65)) + ' 1 0';
+          var fill = document.createElement('span');
+          fill.className = 'lrp-j-fill';
+          track.appendChild(fill);
+          var segBtns = g.indices.map(function (idx, localPos) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'lrp-j-seg';
+            b.setAttribute('data-step-idx', String(idx));
+            var rawTip = nativeSegs[idx].getAttribute('data-tip') || ('Step ' + (idx + 1));
+            var lbl = 'Part ' + g.partNum + ' (' + (localPos + 1) + '/' + g.indices.length + '): ' + rawTip;
+            b.setAttribute('aria-label', lbl);
+            b.addEventListener('mouseenter', function () { showTip(b, lbl); });
+            b.addEventListener('mouseleave', hideTip);
+            b.addEventListener('click', function () { nativeSegs[idx].click(); });
+            track.appendChild(b);
+            return { idx: idx, el: b };
+          });
+          inner.appendChild(track);
+          renderedGroups.push({ kind: 'block', partNum: g.partNum, indices: g.indices, track: track, fill: fill, segBtns: segBtns });
+        } else {
+          var cb = document.createElement('button');
+          cb.type = 'button';
+          cb.className = 'lrp-j-check';
+          cb.innerHTML = checkSvg;
+          var rawTip2 = nativeSegs[g.idx].getAttribute('data-tip') || ('Check ' + g.checkNum);
+          var lbl2 = 'Check ' + g.checkNum + ': ' + rawTip2;
+          cb.setAttribute('aria-label', lbl2);
+          cb.addEventListener('mouseenter', function () { showTip(cb, lbl2); });
+          cb.addEventListener('mouseleave', hideTip);
+          cb.addEventListener('click', function () { nativeSegs[g.idx].click(); });
+          inner.appendChild(cb);
+          renderedGroups.push({ kind: 'check', checkNum: g.checkNum, idx: g.idx, el: cb });
+        }
+      });
+
+      nativeSegsWrap.insertAdjacentElement('afterend', journey);
+      main.classList.add('lrp-has-journey');
+
+      function syncJourney() {
+        journey.classList.toggle('lm-gated', nativeSegsWrap.classList.contains('lm-gated'));
+        var curIdx = -1;
+        nativeSegs.forEach(function (el, idx) {
+          if (el.classList.contains('cur')) curIdx = idx;
+        });
+        /* Fallback when preview script sets .lm-on directly */
+        if (curIdx === -1) {
+          var activeStep = stage.querySelector('.lesson-step.lm-on, .lesson-step.on');
+          if (activeStep) {
+            var n = parseInt(activeStep.getAttribute('data-step') || '1', 10) - 1;
+            if (n >= 0 && n < nativeSegs.length) curIdx = n;
+          }
+        }
+
+        var statusText = '';
+        renderedGroups.forEach(function (rg) {
+          if (rg.kind === 'block') {
+            var doneCount = 0;
+            var hasCur = false;
+            rg.segBtns.forEach(function (sb) {
+              var nEl = nativeSegs[sb.idx];
+              var isDone = nEl.classList.contains('done') || (curIdx >= 0 && sb.idx < curIdx);
+              var isCur = nEl.classList.contains('cur') || sb.idx === curIdx;
+              var isVis = isDone || isCur || nEl.classList.contains('visited');
+              sb.el.classList.toggle('is-jumpable', isVis && !isCur);
+              if (isDone) doneCount += 1;
+              else if (isCur) { doneCount += 0.6; hasCur = true; }
+            });
+            var pct = Math.max(0, Math.min(100, (doneCount / rg.indices.length) * 100));
+            rg.fill.style.width = pct.toFixed(1) + '%';
+            rg.track.classList.toggle('is-active', hasCur);
+            if (hasCur) {
+              var posInBlock = rg.indices.indexOf(curIdx) + 1;
+              statusText = 'Part ' + rg.partNum + ' of ' + partCount +
+                (rg.indices.length > 1 ? '  \u00b7  ' + posInBlock + ' of ' + rg.indices.length : '');
+            }
+          } else {
+            var nEl2 = nativeSegs[rg.idx];
+            var isCur2 = nEl2.classList.contains('cur') || rg.idx === curIdx;
+            var isDone2 = nEl2.classList.contains('done') || (curIdx >= 0 && rg.idx < curIdx);
+            var isSolved2 = nEl2.classList.contains('solved');
+            var isVis2 = isDone2 || isCur2 || nEl2.classList.contains('visited');
+            rg.el.classList.toggle('is-cur', isCur2);
+            rg.el.classList.toggle('is-done', isDone2);
+            rg.el.classList.toggle('is-solved', isSolved2);
+            rg.el.classList.toggle('is-jumpable', isVis2 && !isCur2);
+            if (isCur2) {
+              statusText = 'Check ' + rg.checkNum + ' of ' + checkCount;
+            }
+          }
+        });
+        if (partLabelEl && statusText) partLabelEl.textContent = statusText;
+        /* Sync live lesson completion percentage in top telemetry bar */
+        if (compPctEl && stepnEl && curIdx >= 0 && nativeSegs.length > 0) {
+          var compPct = nativeSegs.length > 1
+            ? Math.round((curIdx / (nativeSegs.length - 1)) * 100)
+            : 100;
+          compPct = Math.max(0, Math.min(100, compPct));
+          compPctEl.textContent = compPct + '%';
+          stepnEl.style.setProperty('--lrp-comp-w', compPct + '%');
+        }
+        /* Hide Comfort Bar on completion celebration screen so the card centers cleanly */
+        var curStepEl = (curIdx >= 0 && stage.querySelectorAll('.lesson-step')[curIdx]) ||
+          stage.querySelector('.lesson-step.on, .lesson-step.lm-on');
+        var isComplete = !!(curStepEl && curStepEl.getAttribute('data-step-type') === 'complete');
+        bar.hidden = isComplete;
+      }
+
+      syncJourney();
+      var jObs = new MutationObserver(syncJourney);
+      jObs.observe(nativeSegsWrap, { attributes: true, subtree: true, attributeFilter: ['class'] });
+      var sObs = new MutationObserver(syncJourney);
+      sObs.observe(stage, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
+    })();
+
+    var focusBtn = bar.querySelector('.lrp-cb-focus');
+    focusBtn.addEventListener('click', function () {
+      focusOn = !focusOn;
+      focusBtn.classList.toggle('is-on', focusOn);
+      focusBtn.setAttribute('aria-pressed', focusOn ? 'true' : 'false');
+      try { localStorage.setItem(FOCUS_KEY, focusOn ? '1' : '0'); } catch (e) {}
+      applyFocusAll();
+    });
+
+    var wideBtn = bar.querySelector('.lrp-cb-wide');
+    wideBtn.addEventListener('click', function () {
+      wideOn = !wideOn;
+      wideBtn.classList.toggle('is-on', wideOn);
+      wideBtn.setAttribute('aria-pressed', wideOn ? 'true' : 'false');
+      app.classList.toggle('lrp-wide-code', wideOn);
+      try { localStorage.setItem(WIDE_KEY, wideOn ? '1' : '0'); } catch (e) {}
+    });
+
+    Array.prototype.forEach.call(bar.querySelectorAll('[data-sz]'), function (b) {
+      b.addEventListener('click', function () {
+        curSize = b.getAttribute('data-sz');
+        app.setAttribute('data-lrp-size', curSize);
+        Array.prototype.forEach.call(bar.querySelectorAll('[data-sz]'), function (x) {
+          x.classList.toggle('is-on', x === b);
+        });
+        try { localStorage.setItem(SIZE_KEY, curSize); } catch (e) {}
+      });
+    });
+
+    if (focusOn) applyFocusAll();
+  }
+})();
+</script>
 {% endraw %}

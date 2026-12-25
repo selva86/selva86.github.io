@@ -1,273 +1,723 @@
 ---
 title: "R Foundations Lesson 2: The apply Family"
-catalog_blurb: "Run your own function over each piece of a list or matrix."
-description: "Run your own function over each element of a list or each row of a matrix, with no loop needed. Learn lapply, sapply, the type-safe vapply, and apply in R."
-keywords: "apply family in R, lapply, sapply, vapply, apply function, base R iteration, functionals in R, lapply vs sapply, apply over matrix rows, MARGIN argument"
+description: "Replace repetitive loops across lists, data frame columns, and matrices with lapply, sapply, type-safe vapply, and apply while keeping return shapes predictable."
 post_type: "LESSON"
 curriculum_id: "1.6.2"
-webr: true
-mathjax: true
-lesson_access: "free"
-track: "foundations"
 course_id: "nr-iteration"
 course_title: "R Foundations: Iteration"
 course_lesson: "2"
 course_total: "4"
 course_landing: "R-Foundations-Iteration-Course.html"
-course_next: "The-purrr-map-Family.html"
 course_prev: "Why-Vectorization-Beats-Loops.html"
+course_next: "The-purrr-map-Family.html"
+lesson_access: "free"
+track: "foundations"
+webr: true
+mathjax: false
+target_minutes: "12"
+catalog_blurb: "Summarize lists, columns, and matrices cleanly with safe return shapes."
 ---
 
 === step === cover
-::eyebrow Lesson 2 of 4
 ## The apply Family
+<img src="www/lesson-scenes/The-apply-Family.webp" alt="Four unequal compartments of colored temperature circles dropping one summary circle each into a four-slot tray, except the rightmost amber compartment overflows with two circles and tilts the tray downward" class="lesson-scene-img">
 
-In Lesson 1 you replaced hand-written loops with vectorized expressions: `prices * 1.08` raised every price at once. But that trick only works for R's built-in operations like `*` and `+`. What if you need to run *your own* function over each item, where each "item" is itself a whole vector (say a week of daily sales for one bakery product), or each row of a grid of numbers?
+A fresh-produce cold-storage depot logs hourly temperatures in degrees Celsius across four rooms: `greens`, `dairy`, `berries`, and `roots`. Each wireless sensor checks in on its own schedule, so the depot stores those unequal-length readings together in one R list.
 
-That is the job of the **apply family**: `lapply`, `sapply`, the type-safe `vapply`, and `apply`. You hand R a function and a collection; R runs the function on each piece and collects the answers, with no loop in sight.
+Yesterday, a monitoring script returned one peak temperature per room in a neat vector. Overnight, `roots` hit its high temperature twice, and that same line handed back a list instead, breaking the temperature alert right after it.
 
-By the end of this lesson you will be able to:
-
-- Run your own function over each element of a list with `lapply`, and know it always returns a list
-- Use `sapply` for a quick simplified result, and recognise when its return type becomes unpredictable
-- Reach for `vapply` when you want a guaranteed shape, and a clear error when you do not get it
-- Summarise the rows or columns of a matrix with `apply` and its `MARGIN` argument
-
-**Prerequisites:** Lesson 1 ([vectorization](Why-Vectorization-Beats-Loops.html)), and you can [write a function](Writing-Functions-in-R.html) and build a [list](Lists-and-Nested-Data.html).
-
-::widget process-flow {"steps":[{"title":"Take each piece","sub":"each element of a list, or each row of a matrix"},{"title":"Run your function","sub":"the same function you wrote, applied to that piece"},{"title":"Collect the results","sub":"gathered back into one object for you"}]}
+How do you run one function across every room, data frame column, or matrix row and column without loop boilerplate or surprise shape changes?
 
 === step === concept
-::eyebrow The shared idea
-## One pattern, run on every piece
+## One List, Four Unequal Rooms
 
-Rosewood Bakery now tracks **daily units sold** for each item: a separate run of numbers per product. That shape, several vectors bundled under one name, is a **list**, not a flat vector. Build this week's list once now (run it):
+Here is Monday's temperature log from the depot. Notice that `greens` has 4 readings, `dairy` has 3, `berries` has 5, and `roots` has 4.
+
+A plain `for` loop can compute each room's average, but it forces you to allocate an empty output container, copy over the room names, and index every slot by hand.
 
 ```r
-# Rosewood Bakery: units sold Mon to Sat, one vector per item
-sales <- list(
-  croissant = c(40, 45, 50, 50, 55, 60),
-  muffin    = c(20, 25, 30, 30, 35, 40),
-  bagel     = c(35, 38, 40, 40, 42, 45)
+# Compute each room's average temperature using a manual for loop
+room_logs <- list(
+  greens  = c(3.2, 3.5, 3.0, 3.9),
+  dairy   = c(2.1, 2.4, 2.7),
+  berries = c(1.0, 1.4, 1.2, 1.6, 1.8),
+  roots   = c(4.8, 5.0, 5.2, 5.4)
 )
-sales
-#> $croissant
-#> [1] 40 45 50 50 55 60
-#> 
-#> $muffin
-#> [1] 20 25 30 30 35 40
-#> 
-#> $bagel
-#> [1] 35 38 40 40 42 45
+out <- vector("list", length(room_logs))
+names(out) <- names(room_logs)
+for (i in seq_along(room_logs)) {
+  out[[i]] <- mean(room_logs[[i]])
+}
+out
+#> $greens
+#> [1] 3.4
+#>
+#> $dairy
+#> [1] 2.4
+#>
+#> $berries
+#> [1] 1.4
+#>
+#> $roots
+#> [1] 5.1
 ```
 
-Say you want the average daily sales for each item. You cannot write `mean(sales)`, that would try to average the whole tangle at once. You want `mean()` run *separately* on each element, and the three answers collected together. That "run a function on each piece, then collect" pattern is exactly what the apply family automates.
+`berries` averages the coldest at 1.4 °C and `roots` the warmest at 5.1 °C (with `greens` at 3.4 and `dairy` at 2.4).
 
-Here is the idea precisely. If your collection is \(x = (x_1, x_2, \dots, x_n)\), a list with \(n\) elements (here \(n = 3\)), and \(f\) is the function you supply (here `mean`), then `lapply` computes
-
-\[ \text{lapply}(x, f) = \big(f(x_1),\, f(x_2),\, \dots,\, f(x_n)\big) \]
-
-and hands the \(n\) answers back. Programmers call this *mapping* a function over a collection: \(x_i\) is the i-th element and \(n\) is how many there are.
-
-[KEY INSIGHT]
-Every member of the apply family is the same sentence with a different ending: "run this function on each piece, and return the results as ___." The only thing that changes is the shape of what you get back.
-
-=== step === concept
-::eyebrow The workhorse
-## lapply(): always hands back a list
-
-`lapply()` (think *list-apply*) is the most predictable member. Give it a list (or any vector) and a function, and it returns a **list of the same length**, with the function run on each element and the names carried over.
-
-```r
-mean_list <- lapply(sales, mean)   # run mean() on each item
-mean_list
-#> $croissant
-#> [1] 50
-#> 
-#> $muffin
-#> [1] 30
-#> 
-#> $bagel
-#> [1] 40
-
-class(mean_list)                   # what did we get back?
-#> [1] "list"
-length(mean_list)                  # one entry per input element
-#> [1] 3
-```
-
-No counter, no `for`, no place to store results, just "run `mean` on each item." And the answer is *always* a list, every time, whatever the function returns. That total predictability is why `lapply` is the safe default when you will feed the result into more code.
+The **apply family** removes that setup work. You hand R the container and the function to run on each piece, and R handles the loop and keeps the names intact. The first helper in the family, `lapply(container, fn)`, takes the list first and the function to run second.
 
 === step === quiz
-::eyebrow Check yourself
-## What comes back?
+## Quick Check: Passing a Function
 
-You run `lapply(sales, mean)` on the three-item `sales` list. What is the shape of the result?
+Suppose you want `lapply()` to compute the mean temperature for every room in `room_logs`. Which call passes the function itself instead of trying to run it too early?
 
-::quiz {"correct":1,"gate":true,"difficulty":"beginner"}
-- A list of length 3, holding one mean per item ::ok Right. `lapply` always returns a list the same length as its input: one element per piece, names preserved, whatever the function gives back.
-- A numeric vector of length 3 ::no That is what `sapply` would try to give you. `lapply` never simplifies, it always returns a list. That guarantee is its whole point.
-- A single number: the mean of all the sales at once ::no `mean` is run *per element*, not once over everything, so you get three means, not one. Running a function on each piece is the entire idea here.
-
-=== step === concept
-::eyebrow The convenient one
-## sapply(): simplify when possible
-
-Reading a list back every time is tedious when each answer is just one number. `sapply()` (*simplify-apply*) runs the same job as `lapply`, then tries to **simplify** the result to the simplest shape that fits.
-
-When every call returns a single number, you get a tidy named vector:
-
-```r
-sapply(sales, mean)     # one number each, so it folds down to a vector
-#> croissant    muffin     bagel 
-#>        50        30        40
-```
-
-When every call returns the same count of values, you get a matrix, one column per item:
-
-```r
-sapply(sales, range)    # range() gives 2 numbers each, so a 2-row matrix
-#>      croissant muffin bagel
-#> [1,]        40     20    35
-#> [2,]        60     40    45
-```
-
-Convenient. But notice the catch hiding in the word *tries*: the shape you get depends on what the function returns. Ask "which days sold more than 40?" and the items have different counts of such days (muffin had none, so its result is the empty `numeric(0)`), so `sapply` cannot line them up and silently falls back to a list:
-
-```r
-sapply(sales, function(x) x[x > 40])
-#> $croissant
-#> [1] 45 50 50 55 60
-#> 
-#> $muffin
-#> numeric(0)
-#> 
-#> $bagel
-#> [1] 42 45
-```
-
-[WARNING]
-`sapply` can return a vector, a matrix, *or* a list from the same line of code, depending on the data it happens to see that day. Great at the console; risky inside a script, where the next line assumes a fixed shape and breaks when the data shifts.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Passing mean by name lets lapply() call it once on each room vector inside room_logs.", "no":"Look closely at the parentheses. Writing mean() calls mean immediately with no data, and passing mean as a quoted string is text, not a function object."}
+- `lapply(room_logs, mean())`
+- `lapply(room_logs, mean)`
+- `lapply(room_logs, "mean(x)")`
+::hint Leave off the parentheses after the function name so R hands over the function rather than its output.
 
 === step === concept
-::eyebrow The safe one
-## vapply(): state the shape up front
+## lapply() Always Returns a List
 
-`vapply()` (*verify-apply*) closes that trap. It works like `sapply`, but you add one argument that **declares the shape every call must return**. R checks each result against your template and refuses to continue if any result does not match.
+The `l` in `lapply()` stands for **list**. No matter what each call produces, `lapply()` always wraps the answers inside a list of the same length and keeps the input names.
 
-The template `numeric(1)` means "each call returns exactly one number":
+Run `mean()` and `range()` across `room_logs`. Even though `mean()` gives one number per room and `range()` gives two, the outer container is always a list.
 
 ```r
-vapply(sales, mean, numeric(1))   # promise: one number per item
-#> croissant    muffin     bagel 
-#>        50        30        40
+# Apply mean and range across room_logs; both outputs are named lists
+room_logs <- list(
+  greens  = c(3.2, 3.5, 3.0, 3.9),
+  dairy   = c(2.1, 2.4, 2.7),
+  berries = c(1.0, 1.4, 1.2, 1.6, 1.8),
+  roots   = c(4.8, 5.0, 5.2, 5.4)
+)
+room_means <- lapply(room_logs, mean)
+class(room_means)
+#> [1] "list"
+room_means
+#> $greens
+#> [1] 3.4
+#>
+#> $dairy
+#> [1] 2.4
+#>
+#> $berries
+#> [1] 1.4
+#>
+#> $roots
+#> [1] 5.1
+#>
+lapply(room_logs, range)
+#> $greens
+#> [1] 3.0 3.9
+#>
+#> $dairy
+#> [1] 2.1 2.7
+#>
+#> $berries
+#> [1] 1.0 1.8
+#>
+#> $roots
+#> [1] 4.8 5.4
 ```
 
-Same clean vector as `sapply` gave here, but now it is *guaranteed*, not hoped for. And if a result ever breaks the promise, you get a loud, immediate error instead of a silently wrong object. Ask `range` (which returns two numbers) for a one-number template and R stops you cold:
+`class(room_means)` prints `"list"`, holding one mean per room (`3.4`, `2.4`, `1.4`, `5.1`), while `range()` stores a two-value min/max pair in each slot (such as `3.0` to `3.9` for `greens` and `1.0` to `1.8` for `berries`).
+
+That guaranteed list output makes `lapply()` rock-solid inside scripts. Downstream code never has to guess what outer container it will receive.
+
+=== step === concept
+## Data Frames Are Lists of Columns
+
+At the loading dock, the depot also keeps a small table called `deliveries`, with one row per room and four columns: `room`, `crates`, `temp_c`, and `weight_kg`.
+
+Under the hood, an R data frame **is a list of equal-length columns**. That means `lapply()` walks straight across the columns with no extra code.
+
+```r
+# Inspect the class and numeric status of every column in deliveries
+deliveries <- data.frame(
+  room = c("greens", "dairy", "berries", "roots"),
+  crates = c(18, 12, 24, 15),
+  temp_c = c(3.4, 2.4, 1.4, 5.1),
+  weight_kg = c(216, 180, 144, 300)
+)
+lapply(deliveries, class)
+#> $room
+#> [1] "character"
+#>
+#> $crates
+#> [1] "numeric"
+#>
+#> $temp_c
+#> [1] "numeric"
+#>
+#> $weight_kg
+#> [1] "numeric"
+#>
+lapply(deliveries, is.numeric)
+#> $room
+#> [1] FALSE
+#>
+#> $crates
+#> [1] TRUE
+#>
+#> $temp_c
+#> [1] TRUE
+#>
+#> $weight_kg
+#> [1] TRUE
+```
+
+Notice you did not write a single index or column name. One call checked all four columns at once, mixing text (`character`) and number (`numeric`) types cleanly, and `is.numeric()` flagged `room` as `FALSE` while marking `crates`, `temp_c`, and `weight_kg` as `TRUE`.
+
+=== step === quiz
+## Predict: What lapply() Hands Back
+
+Every room in `room_logs` has a single whole-number count of readings (4, 3, 5, and 4). What does this expression print?
+
+::predict {"correct":3, "gate":true, "code":"class(lapply(room_logs, length))", "ok":"Spot on. Even when every single element returns one integer, lapply() always returns a list.", "no":"Remember the l in lapply(). It never unwraps the results into a plain integer or numeric vector."}
+- `"integer"`
+- `"numeric"`
+- `"list"`
+::hint The first letter of lapply() names the output type it guarantees every single time.
+
+=== step === concept
+## Passing Extra Arguments Like na.rm = TRUE
+
+Suppose a sensor drops out and `berries` has an `NA` replacing `1.2` in a copy called `room_logs_na`. Without extra help, `mean()` returns `NA` for `berries`.
+
+Any extra named argument you place after the function name in `lapply()` is **forwarded straight to that function** on every element. Here `na.rm = TRUE` tells `mean()` to ignore the missing reading.
+
+```r
+# Forward na.rm = TRUE so mean() skips the missing berries reading
+room_logs <- list(
+  greens  = c(3.2, 3.5, 3.0, 3.9),
+  dairy   = c(2.1, 2.4, 2.7),
+  berries = c(1.0, 1.4, 1.2, 1.6, 1.8),
+  roots   = c(4.8, 5.0, 5.2, 5.4)
+)
+room_logs_na <- room_logs
+room_logs_na$berries <- c(1.0, 1.4, NA, 1.6, 1.8)
+lapply(room_logs_na, mean, na.rm = TRUE)
+#> $greens
+#> [1] 3.4
+#>
+#> $dairy
+#> [1] 2.4
+#>
+#> $berries
+#> [1] 1.45
+#>
+#> $roots
+#> [1] 5.1
+```
+
+Notice `berries` now averages `1.45`, the mean of the 4 remaining readings (`1.0`, `1.4`, `1.6`, `1.8`). The other three rooms keep their original means unchanged.
+
+=== step === concept
+## Writing Inline Anonymous Functions
+
+When no built-in function fits, write an **anonymous function**: a short, unnamed helper defined inline right inside `lapply()`.
+
+You can write `function(x) max(x) - min(x)` or R's shorter shorthand <code>&#92;(x) max(x) - min(x)</code> (replacing the word `function` with a backslash). Both mean the exact same thing, with `x` standing for one room's vector at a time.
+
+```r
+# Compute each room's temperature spread with an inline anonymous function
+room_logs <- list(
+  greens  = c(3.2, 3.5, 3.0, 3.9),
+  dairy   = c(2.1, 2.4, 2.7),
+  berries = c(1.0, 1.4, 1.2, 1.6, 1.8),
+  roots   = c(4.8, 5.0, 5.2, 5.4)
+)
+lapply(room_logs, function(x) max(x) - min(x))
+#> $greens
+#> [1] 0.9
+#>
+#> $dairy
+#> [1] 0.6
+#>
+#> $berries
+#> [1] 0.8
+#>
+#> $roots
+#> [1] 0.6
+```
+
+`greens` varies widest at `0.9` °C, `berries` by `0.8`, and `dairy` and `roots` by `0.6`. Writing <code>&#92;(x)</code> instead of `function(x)` prints the exact same list, so pick whichever one reads more clearly to you.
+
+=== step === quiz
+## Check: Custom Summaries in lapply()
+
+Fill in the two blanks so this rule matches what you just ran.
+
+::fill-blank {"gate":true, "prompt":"To skip missing values inside lapply(), pass mean without parentheses and add ___ as an extra argument, or write an ___ function such as function(x) max(x) - min(x) when no built-in fits.", "blanks":["na.rm = TRUE","anonymous"], "bank":["na.rm = TRUE","anonymous","na.rm = FALSE","named"], "ok":"Exactly right. Extra named arguments like na.rm = TRUE pass straight into mean(), and an inline unnamed helper is called an anonymous function.", "no":"Think about which argument ignores NA values and what R calls a short inline function without a saved variable name."}
+::hint The first blank is the argument that drops missing readings before averaging; the second is the opposite of a named function.
+
+=== step === concept
+## sapply() Tries to Simplify for You
+
+Reading a four-item list on screen feels clunky when every room only has one number. That is why `sapply()` exists: the `s` stands for **simplify**.
+
+`sapply()` runs `lapply()` first, then tries to pack the results into a simpler shape. If every call returns length 1, you get a named vector. If every call returns the same length above 1 (like `range()` returning 2 numbers), you get a matrix.
+
+```r
+# Compare sapply() output when every room returns 1 number vs 2 numbers
+room_logs <- list(
+  greens  = c(3.2, 3.5, 3.0, 3.9),
+  dairy   = c(2.1, 2.4, 2.7),
+  berries = c(1.0, 1.4, 1.2, 1.6, 1.8),
+  roots   = c(4.8, 5.0, 5.2, 5.4)
+)
+sapply(room_logs, mean)
+#>  greens   dairy berries   roots
+#>     3.4     2.4     1.4     5.1
+sapply(room_logs, range)
+#>      greens dairy berries roots
+#> [1,]    3.0   2.1     1.0   4.8
+#> [2,]    3.9   2.7     1.8   5.4
+```
+
+At the console, `sapply()` keeps output compact. You immediately see a clean row of means (`3.4`, `2.4`, `1.4`, `5.1`) or a tidy 2-by-4 matrix where row 1 holds each room's low and row 2 holds its high (for example, `3.0` and `3.9` for `greens`).
+
+=== step === concept
+## When sapply() Works on Monday
+
+Now trace the depot bug from the opening screen. The helper `peak_vals <- function(x) x[x == max(x)]` keeps every reading equal to a room's maximum temperature.
+
+On Monday (`room_logs`), every room has one unique high reading, so `sapply()` simplifies cleanly to a named numeric vector and the alert test `peaks_mon > 4.5` runs without trouble.
+
+```r
+# Monday: every room has one unique peak, so sapply() returns a numeric vector
+room_logs <- list(
+  greens  = c(3.2, 3.5, 3.0, 3.9),
+  dairy   = c(2.1, 2.4, 2.7),
+  berries = c(1.0, 1.4, 1.2, 1.6, 1.8),
+  roots   = c(4.8, 5.0, 5.2, 5.4)
+)
+peak_vals <- function(x) x[x == max(x)]
+
+peaks_mon <- sapply(room_logs, peak_vals)
+peaks_mon
+#>  greens   dairy berries   roots
+#>     3.9     2.7     1.8     5.4
+peaks_mon > 4.5
+#>  greens   dairy berries   roots
+#>   FALSE   FALSE   FALSE    TRUE
+```
+
+`peaks_mon` gives one peak per room (`3.9`, `2.7`, `1.8`, `5.4`), and `peaks_mon > 4.5` flags only `roots` as `TRUE` because `5.4` is above the `4.5` °C alert line.
+
+=== step === concept
+## The Hidden Script-Breaker on Tuesday
+
+Overnight, `roots` hits its high of `5.4` °C twice (`c(4.8, 5.4, 4.8, 5.4)`). Now `peak_vals()` returns **two** numbers for `roots` while the other three rooms still return one.
+
+```r
+# Tuesday: roots has a tied peak, so sapply() silently falls back to a list
+room_logs <- list(
+  greens  = c(3.2, 3.5, 3.0, 3.9),
+  dairy   = c(2.1, 2.4, 2.7),
+  berries = c(1.0, 1.4, 1.2, 1.6, 1.8),
+  roots   = c(4.8, 5.0, 5.2, 5.4)
+)
+tuesday_logs <- room_logs
+tuesday_logs$roots <- c(4.8, 5.4, 4.8, 5.4)
+peak_vals <- function(x) x[x == max(x)]
+
+peaks_tue <- sapply(tuesday_logs, peak_vals)
+class(peaks_tue)
+#> [1] "list"
+peaks_tue
+#> $greens
+#> [1] 3.9
+#>
+#> $dairy
+#> [1] 2.7
+#>
+#> $berries
+#> [1] 1.8
+#>
+#> $roots
+#> [1] 5.4 5.4
+```
+
+`class(peaks_tue)` quietly flips to `"list"` because `$roots` now holds two values (`5.4 5.4`) while `greens` (`3.9`), `dairy` (`2.7`), and `berries` (`1.8`) hold one. `sapply()` prints zero warning; the script crashes only later when the alert compares that list against `4.5`:
 
 ```r-static
-vapply(sales, range, numeric(1))
-#> Error in vapply(sales, range, numeric(1)) : 
-#>   values must be length 1, but FUN(X[[1]]) result is length 2
+# Running the alert comparison on Tuesday's list fails downstream
+peaks_tue > 4.5
+# Error: 'list' object cannot be coerced to type 'double'
 ```
 
-[KEY INSIGHT]
-At the console, `sapply` is fine. In a script or a package, prefer `vapply`: the extra template turns a shape mismatch from a silent bug into an error on the very line that caused it.
-
-=== step === tryit
-::eyebrow Your turn
-## Get the peak day, safely
-
-Rosewood wants the single best day's units for **each** item, returned as a named numeric vector, and it should error loudly if any item ever returns more than one value. Reach for the type-safe member of the family and fill in the function. (`max` returns the largest value of a vector.)
-
-```r
-# sales is already built above
-peak <- vapply(sales, ____, numeric(1))
-peak
-```
-::check {"regex":"vapply\\s*\\(\\s*sales\\s*,\\s*max\\s*,\\s*numeric\\s*\\(\\s*1\\s*\\)","gate":true,"difficulty":"beginner","ok":"Exactly. vapply runs max on each item and the numeric(1) template guarantees one number back per item, erroring at once if not.","no":"Use max as the function and keep the numeric(1) template: vapply(sales, max, numeric(1))."}
-::solution
-```r
-peak <- vapply(sales, max, numeric(1))
-peak
-#> croissant    muffin     bagel 
-#>        60        40        45
-```
-
-=== step === concept
-::eyebrow Over a grid
-## apply(): summarise a matrix by row or column
-
-The first three work on lists. `apply()` is for a **matrix**: a rectangular grid of numbers, all the same type, with rows and columns. Stack the per-item vectors into one grid: `rbind` binds vectors together as rows, and `do.call` hands all three to it at once (items become rows, days become columns):
-
-```r
-# items in rows, days in columns
-weekly <- do.call(rbind, sales)
-colnames(weekly) <- c("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
-weekly
-#>           Mon Tue Wed Thu Fri Sat
-#> croissant  40  45  50  50  55  60
-#> muffin     20  25  30  30  35  40
-#> bagel      35  38  40  40  42  45
-```
-
-`apply()` takes a second argument, `MARGIN`, that says which way to slice: `1` runs your function on each **row**, `2` on each **column**. (Same order as `nrow` then `ncol`, and the same order you index with `weekly[row, column]`.)
-
-```r
-apply(weekly, 1, sum)   # MARGIN = 1: total per item (one per row)
-#> croissant    muffin     bagel 
-#>       300       180       240 
-
-apply(weekly, 2, sum)   # MARGIN = 2: total per day (one per column)
-#> Mon Tue Wed Thu Fri Sat 
-#>  95 108 120 120 132 145
-```
-
-::widget process-flow {"steps":[{"title":"Pick a margin","sub":"rows is MARGIN 1, columns is MARGIN 2"},{"title":"Run your function","sub":"apply runs it on each row, or each column"},{"title":"Collect","sub":"one result per slice, returned as a vector"}]}
+That silent shape shift (where `'double'` is R's internal name for decimal numbers) is why `sapply()` is handy at the console but risky inside unattended scripts.
 
 === step === quiz
-::eyebrow Check yourself
-## Which way does it slice?
+## Check: When sapply() Changes Shape
 
-`weekly` has items as its rows and days as its columns. You run `apply(weekly, 2, sum)`. What do you get back?
+Select every output shape that `sapply()` can return, depending on what the function hands back for each element.
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- One total per day: the sum down each column ::ok Right. `MARGIN = 2` means columns, so `sum` runs on each column and you get one total per day.
-- One total per item: the sum across each row ::no That is `MARGIN = 1` (rows). With `2` you slice the other way, giving one result per column.
-- A single grand total of every number in the matrix ::no That is just `sum(weekly)`. `apply` with a `MARGIN` always gives one result *per slice*, never one overall.
-
-=== step === concept
-::eyebrow Choosing well
-## Which one should you reach for?
-
-They all share the pattern; they differ in what they return and how safe they are.
-
-| Function | Works on | Returns | Reach for it when |
-|---|---|---|---|
-| `lapply` | list / vector | always a list | you want a predictable shape to pass onward |
-| `sapply` | list / vector | vector, matrix, or list | a quick answer at the console |
-| `vapply` | list / vector | the shape you declare | scripts and packages, where safety matters |
-| `apply` | matrix / array | a vector or matrix | summarising rows or columns of a grid |
-
-Two honest limits. First, `apply` is *not* the C-level vectorization from Lesson 1; it runs an R-level loop over the slices, so for plain numeric totals the purpose-built `rowSums()`, `colSums()`, `rowMeans()` and `colMeans()` are both clearer and faster. Second, the family's quirks (especially `sapply`'s shifting return type) are exactly what the **purrr** package was built to fix, with a consistent, type-stable set of `map` functions. That is Lesson 3.
-
-[NOTE]
-Rule of thumb: at the console, `sapply` for speed of typing; in code you will keep, `lapply` or `vapply` for a shape you can rely on; for a matrix, `apply` (or the faster `rowSums`/`colSums` when you just need totals).
+::multi-select {"correct":[1,2,3], "gate":true, "ok":"Correct. sapply() can produce a vector, a matrix, or a list, and it never stops with an error when lengths stop matching.", "no":"Look at all three cases we just saw: length-1 results, equal lengths greater than 1, and unequal lengths when roots had a tie."}
+- A numeric vector when every element returns one number
+- A matrix when every element returns the same length greater than one
+- A list when elements return different lengths
+- An error whenever two elements return different lengths
+::hint Think about Tuesday's tied peak in roots: did sapply() stop with an error, or did it silently fall back?
 
 === step === concept
-::eyebrow Go deeper
+## Enforcing a Return Contract With vapply()
+
+When you want a clean vector or matrix inside a script without `sapply()`'s guesswork, use `vapply(X, FUN, FUN.VALUE)`.
+
+Here `X` is the input container, `FUN` is the function to run on each element, and `FUN.VALUE` is a **template** telling R the exact type and length every single call must return.
+
+Pass `numeric(1)` (a 1-element zero placeholder vector) for one decimal number, `integer(1)` for one whole-number count, or `numeric(2)` for two decimal numbers.
+
+```r
+# Enforce exact return types and lengths on room_logs with vapply()
+room_logs <- list(
+  greens  = c(3.2, 3.5, 3.0, 3.9),
+  dairy   = c(2.1, 2.4, 2.7),
+  berries = c(1.0, 1.4, 1.2, 1.6, 1.8),
+  roots   = c(4.8, 5.0, 5.2, 5.4)
+)
+vapply(room_logs, mean, numeric(1))
+#>  greens   dairy berries   roots
+#>     3.4     2.4     1.4     5.1
+vapply(room_logs, length, integer(1))
+#>  greens   dairy berries   roots
+#>       4       3       5       4
+vapply(room_logs, range, numeric(2))
+#>      greens dairy berries roots
+#> [1,]    3.0   2.1     1.0   4.8
+#> [2,]    3.9   2.7     1.8   5.4
+```
+
+Those three calls print the four room means (`3.4`, `2.4`, `1.4`, `5.1`), reading counts `4`, `3`, `5`, and `4`, and a 2-by-4 matrix of each room's min and max.
+
+=== step === concept
+## Catching Tuesday's Tie Loudly with vapply()
+
+Now watch what happens on Tuesday, when `roots` hits `5.4` °C twice (`c(4.8, 5.4, 4.8, 5.4)`) and `peak_vals()` returns two values instead of one. Because we promised `numeric(1)`, `vapply()` refuses to silently fall back to a list and stops immediately right at the broken call:
+
+```r-static
+# vapply() refuses to silently fall back when roots returns two peaks
+vapply(tuesday_logs, peak_vals, numeric(1))
+# Error in vapply(tuesday_logs, peak_vals, numeric(1)) :
+#   values must be length 1,
+#  but FUN(X[[4]]) result is length 2
+```
+
+Instead of letting a list leak ten lines downstream, `vapply()` points straight at the fourth room (`X[[4]]`, which is `roots`) and tells you exactly what broke.
+
+=== step === quiz
+## Predict: When the Template Does Not Match
+
+In `room_logs`, `range()` returns two numbers (the low and the high) for each room. What happens if you call `vapply()` with a `numeric(1)` template instead of `numeric(2)`?
+
+::predict {"correct":2, "gate":true, "code":"vapply(room_logs, range, numeric(1))", "ok":"Exactly right. vapply() checks every call against FUN.VALUE and stops loudly as soon as range() returns length 2 instead of length 1.", "no":"Remember how vapply() enforces FUN.VALUE: numeric(1) demands exactly one decimal number per element, while range() returns two."}
+- It keeps only the first value from each room.
+- It stops immediately with an error about length 2 vs length 1.
+- It silently falls back to a list like sapply().
+::hint Compare the length range() returns (2 numbers) against the length numeric(1) promises (1 number).
+
+=== step === concept
+## Empty Inputs Still Respect the Template
+
+That strict template also protects your script when a batch arrives empty (for instance, zero rooms had alerts overnight). Compare what all three helpers hand back on an empty `list()`:
+
+```r
+# Compare lapply(), sapply(), and vapply() on an empty list()
+lapply(list(), mean)
+#> list()
+sapply(list(), mean)
+#> list()
+vapply(list(), mean, numeric(1))
+#> numeric(0)
+```
+
+`lapply()` and `sapply()` both return an empty list (`list()`), whereas `vapply()` honors `FUN.VALUE` and returns `numeric(0)` (an empty numeric vector) so any numeric comparison right after it stays safe instead of crashing on a list.
+
+=== step === concept
+## Choosing Between lapply(), sapply(), and vapply()
+
+Put all three side by side on Tuesday's tied peak in `roots`. The input and the `peak_vals` function are identical; only the return contract changes.
+
+<img src="www/lesson-diagrams/The-apply-Family/list-return-shapes.svg" alt="Diagram comparing lapply returning a predictable list of 4 rooms, sapply silently switching from a vector to a list when roots returns 5.4 and 5.4, and vapply stopping immediately with a length mismatch error" class="lesson-diagram">
+
+| Function | Return shape | Empty `list()` | Best used for |
+| --- | --- | --- | --- |
+| `lapply()` | Always a list | Empty list | Complex outputs or any script needing a list |
+| `sapply()` | Vector, matrix, or list (guesses) | Empty list | Quick interactive checks at the console |
+| `vapply()` | Matches `FUN.VALUE` or stops loudly | Matches template, e.g. `numeric(0)` | Scripts and pipelines needing strict type safety |
+
+Keep `lapply()` when a list is what you want, reach for `vapply()` whenever a script expects a flat vector or matrix, and save `sapply()` for exploring at the console.
+
+=== step === quiz
+## Match Each List Helper to Its Promise
+
+Pair each function or template with the exact promise it makes.
+
+::match {"gate":true, "prompt":"Match each item on the left to its exact contract on the right.", "pairs":[["lapply()","Always returns a list, whatever each call produces"],["sapply()","Simplifies when it can, which can shift between vector, matrix, and list"],["vapply()","Checks every result against FUN.VALUE and stops loudly on a mismatch"],["numeric(2)","Template promising two decimal numbers per element"]], "ok":"Clean sweep. You can tell all three contracts and a length-2 numeric template apart at a glance.", "no":"Check the first letter of each helper: l means list, s means simplify (guesses), and v means verified against the FUN.VALUE template."}
+::hint Remember range() returns two decimal numbers per room, so its template needs length 2.
+
+=== step === concept
+## Filtering Data Frame Columns with logical(1)
+
+Because a data frame is a list of columns, `vapply()` with `logical(1)` (a template for one `TRUE` or `FALSE` value) lets you flag which columns are numeric and filter a mixed-type table cleanly in two lines.
+
+```r
+# Flag numeric columns in deliveries with logical(1) and keep only those columns
+deliveries <- data.frame(
+  room = c("greens", "dairy", "berries", "roots"),
+  crates = c(18, 12, 24, 15),
+  temp_c = c(3.4, 2.4, 1.4, 5.1),
+  weight_kg = c(216, 180, 144, 300)
+)
+is_num <- vapply(deliveries, is.numeric, logical(1))
+is_num
+#>      room    crates    temp_c weight_kg
+#>     FALSE      TRUE      TRUE      TRUE
+deliveries[is_num]
+#>   crates temp_c weight_kg
+#> 1     18    3.4       216
+#> 2     12    2.4       180
+#> 3     24    1.4       144
+#> 4     15    5.1       300
+```
+
+`is_num` marks `room` as `FALSE` and the three numeric columns as `TRUE`. Single brackets with no comma (`deliveries[is_num]`) select the columns marked `TRUE`, dropping `room` and keeping `crates`, `temp_c`, and `weight_kg`.
+
+=== step === tryit
+## Practice: Pick Out Numeric Columns Safely
+
+Complete both `vapply()` calls so `is_num` flags the numeric columns in `deliveries` and `col_means` computes the mean of each numeric column. Replace each `____` with the right template.
+
+```r
+# Flag numeric columns in deliveries and compute their means safely
+deliveries <- data.frame(
+  room = c("greens", "dairy", "berries", "roots"),
+  crates = c(18, 12, 24, 15),
+  temp_c = c(3.4, 2.4, 1.4, 5.1),
+  weight_kg = c(216, 180, 144, 300)
+)
+
+is_num <- vapply(deliveries, is.numeric, ____)
+col_means <- vapply(deliveries[is_num], mean, ____)
+col_means
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*is_num[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*is_num[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*col_means[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*col_means[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*col_means[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bis_num\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*is_num[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*is_num[ \\t]*(?:<-|=)[ \\t]*(?:base::)?vapply[ \\t]*[(][ \\t]*(?:X[ \\t]*=[ \\t]*)?deliveries[ \\t]*,[ \\t]*(?:FUN[ \\t]*=[ \\t]*)?(?:base::)?is\\.numeric[ \\t]*,[ \\t]*(?:FUN\\.VALUE[ \\t]*=[ \\t]*)?(?:(?:base::)?logical[ \\t]*[(][ \\t]*1L?[ \\t]*[)]|TRUE|FALSE)(?:[ \\t]*,[ \\t]*USE\\.NAMES[ \\t]*=[ \\t]*(?:TRUE|FALSE|T|F))?[ \\t]*[)](?:[ \\t]*;[ \\t]*|[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n(?:[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*is_num[ \\t]*[)]|is_num|#[^\\r\\n]*)?\\r?\\n)*[ \\t]*)col_means[ \\t]*(?:<-|=)[ \\t]*(?:base::)?vapply[ \\t]*[(][ \\t]*(?:X[ \\t]*=[ \\t]*)?deliveries\\x5B[ \\t]*(?:,[ \\t]*)?is_num(?:[ \\t]*,[ \\t]*drop[ \\t]*=[ \\t]*(?:FALSE|F))?[ \\t]*\\x5D[ \\t]*,[ \\t]*(?:FUN[ \\t]*=[ \\t]*)?(?:base::)?mean[ \\t]*,[ \\t]*(?:FUN\\.VALUE[ \\t]*=[ \\t]*)?(?:(?:base::)?(?:numeric|double)[ \\t]*[(][ \\t]*1L?[ \\t]*[)]|0(?:\\.0)?|1(?:\\.0)?)(?:[ \\t]*,[ \\t]*(?:na\\.rm|USE\\.NAMES)[ \\t]*=[ \\t]*(?:TRUE|FALSE|T|F))*[ \\t]*[)][ \\t]*(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. logical(1) enforces one TRUE or FALSE per column, and numeric(1) enforces one mean per numeric column: crates 17.25, temp_c 3.075, and weight_kg 210.", "no":"Check each FUN.VALUE template. is.numeric() returns one TRUE or FALSE value, while mean() returns one decimal number."}
+::hint First blank (is_num): is.numeric() returns a single TRUE or FALSE for each column, so use logical(1).
+::hint Second blank (col_means): mean() returns a single decimal number for each numeric column, so use numeric(1).
+::solution
+```r
+# Flag numeric columns in deliveries and compute their means safely
+deliveries <- data.frame(
+  room = c("greens", "dairy", "berries", "roots"),
+  crates = c(18, 12, 24, 15),
+  temp_c = c(3.4, 2.4, 1.4, 5.1),
+  weight_kg = c(216, 180, 144, 300)
+)
+
+is_num <- vapply(deliveries, is.numeric, logical(1))
+col_means <- vapply(deliveries[is_num], mean, numeric(1))
+col_means
+#>    crates    temp_c weight_kg
+#>    17.250     3.075   210.000
+```
+
+=== step === concept
+## From Lists to a Numeric Matrix
+
+So far, every container was a list (including data frames). Now suppose the depot stores average daily temperatures in a **4-by-5 numeric matrix** called `daily_temps`: 4 rooms as rows, 5 weekdays as columns, and one missing reading (`NA`) for `berries` on Thursday after a sensor reboot.
+
+Because R stores a matrix internally as one flat vector of 20 cells rather than a list of rows or columns, passing `daily_temps` to `lapply()` treats it as 20 separate single numbers instead of 4 rooms or 5 weekdays.
+
+```r
+# Build the 4 x 5 daily_temps matrix and see why lapply() splits it into 20 cells
+daily_temps <- matrix(
+  c(3.2, 3.4, 3.6, 3.3, 3.5,
+    2.1, 2.3, 2.5, 2.4, 2.7,
+    1.1, 1.3, 1.5, NA,  1.7,
+    4.8, 5.0, 5.2, 5.1, 5.4),
+  nrow = 4, byrow = TRUE,
+  dimnames = list(
+    c("greens", "dairy", "berries", "roots"),
+    c("Mon", "Tue", "Wed", "Thu", "Fri")
+  )
+)
+length(lapply(daily_temps, mean))
+#> [1] 20
+```
+
+`lapply()` returns a list of `20` separate one-number means rather than summarizing across rooms or weekdays.
+
+=== step === concept
+## Summarizing Rows with apply()
+
+To summarize **whole rows or whole columns** of a numeric matrix, use `apply(X, MARGIN, FUN, ...)`.
+
+Here `X` is the matrix, `FUN` is the function to run, and `...` forwards extra arguments like `na.rm = TRUE`. Set `MARGIN = 1` to walk across each row (giving one result per room) or `MARGIN = 2` to walk down each column (giving one result per weekday).
+
+```r
+# Compute each room's row mean across weekdays with MARGIN = 1
+daily_temps <- matrix(
+  c(3.2, 3.4, 3.6, 3.3, 3.5,
+    2.1, 2.3, 2.5, 2.4, 2.7,
+    1.1, 1.3, 1.5, NA,  1.7,
+    4.8, 5.0, 5.2, 5.1, 5.4),
+  nrow = 4, byrow = TRUE,
+  dimnames = list(
+    c("greens", "dairy", "berries", "roots"),
+    c("Mon", "Tue", "Wed", "Thu", "Fri")
+  )
+)
+apply(daily_temps, 1, mean)
+#>  greens   dairy berries   roots
+#>     3.4     2.4      NA     5.1
+```
+
+`greens`, `dairy`, and `roots` return their row means (`3.4`, `2.4`, `5.1`), while `berries` returns `NA` because of its missing Thursday reading until we forward `na.rm = TRUE`.
+
+=== step === concept
+## Skipping NA Across Rows and Columns
+
+Just like `lapply()`, any extra named argument after the function name in `apply()` passes straight into that function for every row or column. Add `na.rm = TRUE` so Thursday's missing `berries` reading does not poison its row or column mean.
+
+<img src="www/lesson-diagrams/The-apply-Family/apply-margin-grid.svg" alt="Grid showing the 4 by 5 matrix daily_temps with an NA highlighted at berries on Thursday, green horizontal arrows for MARGIN = 1 yielding room means 3.4, 2.4, 1.4, and 5.1, and blue vertical arrows for MARGIN = 2 yielding weekday means 2.80, 3.00, 3.20, 3.60, and 3.325" class="lesson-diagram">
+
+```r
+# Summarize rows (MARGIN = 1) and columns (MARGIN = 2) while skipping NA
+daily_temps <- matrix(
+  c(3.2, 3.4, 3.6, 3.3, 3.5,
+    2.1, 2.3, 2.5, 2.4, 2.7,
+    1.1, 1.3, 1.5, NA,  1.7,
+    4.8, 5.0, 5.2, 5.1, 5.4),
+  nrow = 4, byrow = TRUE,
+  dimnames = list(
+    c("greens", "dairy", "berries", "roots"),
+    c("Mon", "Tue", "Wed", "Thu", "Fri")
+  )
+)
+apply(daily_temps, 1, mean, na.rm = TRUE)
+#>  greens   dairy berries   roots
+#>     3.4     2.4     1.4     5.1
+apply(daily_temps, 2, mean, na.rm = TRUE)
+#>   Mon   Tue   Wed   Thu   Fri
+#> 2.800 3.000 3.200 3.600 3.325
+```
+
+With `na.rm = TRUE`, `berries` recovers to `1.4` °C across its four observed days. Look at the weekday averages (`MARGIN = 2`): Monday through Wednesday rise steadily by `0.20` degrees each day (`2.80`, `3.00`, `3.20`). Thursday then jumps to `3.60` before Friday settles at `3.325`, because `berries` (the coldest room) dropped out on Thursday.
+
+=== step === quiz
+## Estimate Thursday Without the Missing Room
+
+On Thursday, `daily_temps` recorded `3.3` for `greens`, `2.4` for `dairy`, `NA` for `berries`, and `5.1` for `roots`. Slide to the mean that `apply(daily_temps, 2, mean, na.rm = TRUE)` reports for Thursday.
+
+::slider-guess {"gate":true, "min":1.0, "max":5.5, "step":0.1, "start":3.0, "answer":3.6, "tol":0.3, "label":"Thursday column mean (skipping NA)", "unit":" °C", "ok":"Right on target. Skipping berries leaves (3.3 + 2.4 + 5.1) / 3 = 3.6 °C, which is why Thursday looks warmer than Wednesday and Friday.", "no":"Add the three observed Thursday rooms (3.3, 2.4, and 5.1) and divide by 3, not 4, because na.rm = TRUE drops the NA."}
+::hint Sum only the three present rooms (3.3 + 2.4 + 5.1 = 10.8) and divide by 3.
+
+=== step === concept
+## Custom Row Summaries and Built-In Shortcuts
+
+`apply()` also accepts inline anonymous functions whenever a built-in summary does not fit, such as each room's weekly temperature spread (`max` minus `min`). Because this anonymous function takes only `x`, pass `na.rm = TRUE` directly inside `max()` and `min()`.
+
+```r
+# Compute each room's weekly temperature spread across its five weekdays
+daily_temps <- matrix(
+  c(3.2, 3.4, 3.6, 3.3, 3.5,
+    2.1, 2.3, 2.5, 2.4, 2.7,
+    1.1, 1.3, 1.5, NA,  1.7,
+    4.8, 5.0, 5.2, 5.1, 5.4),
+  nrow = 4, byrow = TRUE,
+  dimnames = list(
+    c("greens", "dairy", "berries", "roots"),
+    c("Mon", "Tue", "Wed", "Thu", "Fri")
+  )
+)
+apply(daily_temps, 1, function(x) max(x, na.rm = TRUE) - min(x, na.rm = TRUE))
+#>  greens   dairy berries   roots
+#>     0.4     0.6     0.6     0.6
+```
+
+`greens` stays tightest across the week at a `0.4` °C spread (`3.2` to `3.6`), while `dairy`, `berries`, and `roots` each span `0.6` °C.
+
+Tip: for plain row or column sums and means on numeric matrices, R also includes faster shortcuts (`rowMeans()`, `colMeans()`, `rowSums()`, `colSums()`). Reach for `apply()` when you pass custom functions or summaries like `max`, `median`, or inline spread calculations.
+
+=== step === widget
+## Explore Weekday Averages in a Chart
+
+The chart below plots the weekday averages from `apply(daily_temps, 2, mean, na.rm = TRUE)` rounded to two decimals (`Mon = 2.80`, `Tue = 3.00`, `Wed = 3.20`, `Thu = 3.60`, `Fri = 3.33`). Switch between `bar`, `line`, and `point` views to see Thursday's spike stand out when `berries` goes missing.
+
+The preview code shown with the chart uses `ggplot2` (covered in a later course) just to draw the five weekday bars, connected line, or dots; you do not need `ggplot2` for this lesson.
+
+::widget chart-plotter {"data":[{"x":"Mon","y":2.8},{"x":"Tue","y":3.0},{"x":"Wed","y":3.2},{"x":"Thu","y":3.6},{"x":"Fri","y":3.33}],"geoms":["bar","line","point"],"x":"day","y":"avg_c","code":{"bar":"ggplot(df, aes(factor(day, levels = day), avg_c)) +\n  geom_col()","line":"ggplot(df, aes(factor(day, levels = day), avg_c, group = 1)) +\n  geom_line() +\n  geom_point()","point":"ggplot(df, aes(factor(day, levels = day), avg_c)) +\n  geom_point()"}}
+
+=== step === tryit
+## Practice: Row Peaks and Weekday Means
+
+Complete both `apply()` calls on `daily_temps`. Set `room_max` to each room's highest observed temperature across the week, and set `day_avg` to each weekday's mean temperature across all available rooms, skipping `NA` in both.
+
+```r
+# Compute each room's peak temperature and each weekday's average
+daily_temps <- matrix(
+  c(3.2, 3.4, 3.6, 3.3, 3.5,
+    2.1, 2.3, 2.5, 2.4, 2.7,
+    1.1, 1.3, 1.5, NA,  1.7,
+    4.8, 5.0, 5.2, 5.1, 5.4),
+  nrow = 4, byrow = TRUE,
+  dimnames = list(
+    c("greens", "dairy", "berries", "roots"),
+    c("Mon", "Tue", "Wed", "Thu", "Fri")
+  )
+)
+
+room_max <- apply(daily_temps, 1, ____, na.rm = TRUE)
+day_avg <- apply(daily_temps, ____, mean, na.rm = TRUE)
+room_max
+day_avg
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*room_max[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*room_max[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*day_avg[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*day_avg[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*(?:room_max[ \\t]*(?:<-|=)[ \\t]*(?:base::)?apply[ \\t]*[(][ \\t]*(?:X[ \\t]*=[ \\t]*)?daily_temps[ \\t]*,[ \\t]*(?:MARGIN[ \\t]*=[ \\t]*)?1L?[ \\t]*,[ \\t]*(?:FUN[ \\t]*=[ \\t]*)?(?:base::)?max[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)](?:[ \\t]*;[ \\t]*|[ \\t]*(?:;[ \\t]*)?(?:#[^\\r\\n]*)?\\r?\\n(?:[ \\t]*(?:(?:(?:base::)?print[ \\t]*[(][ \\t]*room_max[ \\t]*[)]|room_max)[ \\t]*(?:;[ \\t]*)?)?(?:#[^\\r\\n]*)?\\r?\\n)*[ \\t]*)day_avg[ \\t]*(?:<-|=)[ \\t]*(?:base::)?apply[ \\t]*[(][ \\t]*(?:X[ \\t]*=[ \\t]*)?daily_temps[ \\t]*,[ \\t]*(?:MARGIN[ \\t]*=[ \\t]*)?2L?[ \\t]*,[ \\t]*(?:FUN[ \\t]*=[ \\t]*)?(?:base::)?mean[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|day_avg[ \\t]*(?:<-|=)[ \\t]*(?:base::)?apply[ \\t]*[(][ \\t]*(?:X[ \\t]*=[ \\t]*)?daily_temps[ \\t]*,[ \\t]*(?:MARGIN[ \\t]*=[ \\t]*)?2L?[ \\t]*,[ \\t]*(?:FUN[ \\t]*=[ \\t]*)?(?:base::)?mean[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)](?:[ \\t]*;[ \\t]*|[ \\t]*(?:;[ \\t]*)?(?:#[^\\r\\n]*)?\\r?\\n(?:[ \\t]*(?:(?:(?:base::)?print[ \\t]*[(][ \\t]*day_avg[ \\t]*[)]|day_avg)[ \\t]*(?:;[ \\t]*)?)?(?:#[^\\r\\n]*)?\\r?\\n)*[ \\t]*)room_max[ \\t]*(?:<-|=)[ \\t]*(?:base::)?apply[ \\t]*[(][ \\t]*(?:X[ \\t]*=[ \\t]*)?daily_temps[ \\t]*,[ \\t]*(?:MARGIN[ \\t]*=[ \\t]*)?1L?[ \\t]*,[ \\t]*(?:FUN[ \\t]*=[ \\t]*)?(?:base::)?max[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n)))[\\s\\S]*$", "gate":true, "ok":"Great job. MARGIN = 1 with max finds peaks (3.6, 2.7, 1.7, 5.4) across each room row, and MARGIN = 2 with mean computes the five weekday averages down each column.", "no":"Double-check both blanks: room_max needs the function that finds the largest value without parentheses, and day_avg needs the margin number for columns."}
+::hint First blank (room_max): pass max by name with no parentheses so apply() calls it on every room row.
+::hint Second blank (day_avg): rows are 1, so columns are 2.
+::solution
+```r
+# Compute each room's peak temperature and each weekday's average
+daily_temps <- matrix(
+  c(3.2, 3.4, 3.6, 3.3, 3.5,
+    2.1, 2.3, 2.5, 2.4, 2.7,
+    1.1, 1.3, 1.5, NA,  1.7,
+    4.8, 5.0, 5.2, 5.1, 5.4),
+  nrow = 4, byrow = TRUE,
+  dimnames = list(
+    c("greens", "dairy", "berries", "roots"),
+    c("Mon", "Tue", "Wed", "Thu", "Fri")
+  )
+)
+
+room_max <- apply(daily_temps, 1, max, na.rm = TRUE)
+day_avg <- apply(daily_temps, 2, mean, na.rm = TRUE)
+room_max
+#>  greens   dairy berries   roots
+#>     3.6     2.7     1.7     5.4
+day_avg
+#>   Mon   Tue   Wed   Thu   Fri
+#> 2.800 3.000 3.200 3.600 3.325
+```
+
+=== step === concept
 ## References
+::prose-only the sources are text, not a visual
 
-A few authoritative, free places to take this further:
-
-- [Advanced R (2e): Functionals](https://adv-r.hadley.nz/functionals.html) - Hadley Wickham on apply and map as functionals, why they beat loops, and how the base and purrr families relate.
-- [R Programming for Data Science: Loop Functions](https://bookdown.org/rdpeng/rprogdatascience/loop-functions.html) - Roger Peng's clear walkthrough of lapply, sapply, vapply, apply and mapply with worked examples.
-- [base R help: lapply, sapply and vapply](https://stat.ethz.ch/R-manual/R-devel/library/base/html/lapply.html) - the official documentation for the exact arguments, including vapply's FUN.VALUE template.
-- [An Introduction to R: vectorized operations and applying functions](https://cran.r-project.org/doc/manuals/r-release/R-intro.html) - the official manual's treatment of working over vectors and arrays.
+- [R Documentation: lapply, sapply, and vapply](https://stat.ethz.ch/R-manual/R-devel/library/base/html/lapply.html)
+- [R Documentation: apply over array margins](https://stat.ethz.ch/R-manual/R-devel/library/base/html/apply.html)
+- [Advanced R: Functionals (Chapter 9)](https://adv-r.hadley.nz/functionals.html)
+- [R for Data Science (2e): Iteration](https://r4ds.hadley.nz/iteration.html)
 
 === step === complete
-## Lesson 2 complete
+## You Have the apply Family Down
 
-You can now push your own function over a whole collection without writing the loop yourself: `lapply` for a guaranteed list, `sapply` for a quick simplified answer (mindful that its shape can shift), `vapply` when you want that shape locked down and checked, and `apply` with `MARGIN` to total or summarise the rows or columns of a matrix. You also know the honest limits: `apply` is a loop in disguise, and `sapply`'s convenience can bite in a script.
+You can now run built-in or anonymous functions across lists and data frame columns with `lapply()`, `sapply()`, and type-safe `vapply()`, and you know why `sapply()`'s silent shape shifts break unattended scripts.
 
-Next, Lesson 3: The purrr map Family. You will meet `map` and its type-stable cousins (`map_dbl`, `map_chr` and friends), `map2` and `pmap` for walking several inputs in step, and `walk` for side effects, the modern, consistent toolkit that smooths over exactly the rough edges you just saw.
+You also summarized rows (`MARGIN = 1`) and columns (`MARGIN = 2`) of a numeric matrix with `apply()` while forwarding `na.rm = TRUE` to keep missing readings from swallowing the result.
