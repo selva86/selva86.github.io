@@ -1,7 +1,8 @@
 ---
 title: "Importing Data Lesson 4: Databases and Big Files"
-description: "Work with data beyond a single CSV: query a database from R with DBI and dbplyr, read only the columns you need from huge files, and fix Parquet and text encodings."
-keywords: "R database, DBI, duckdb, dbplyr, SQL in R, dbGetQuery, collect, read Parquet in R, arrow, big data in R, col_select, file encoding in R, locale, readr"
+description: "Query only the rows and columns you need from SQL databases with DBI and duckdb, trim big CSVs with readr, and know when columnar Parquet wins."
+keywords: "duckdb, DBI, RSQLite, dbGetQuery, dbListTables, dbDisconnect, readr, col_select, n_max, encoding, Parquet, arrow, importing big data R"
+mathjax: false
 webr: true
 curriculum_id: "1.4.4"
 post_type: "LESSON"
@@ -13,414 +14,3142 @@ course_landing: "R-Foundations-Import-Course.html"
 course_next: "Saving-and-Exporting-Data.html"
 course_prev: "JSON-and-Web-Data.html"
 lesson_access: "free"
-catalog_blurb: "Query data in a database, and read files too big to load."
+catalog_blurb: "Query SQL databases and trim oversized files before loading"
+target_minutes: "12"
 ---
 {% raw %}
+<!-- lrp:polished:v1 -->
+<style data-lrp="1">
+/* =========================================================================
+   Lesson Reading Pass v1 (deterministic editorial typography & layout layer)
+   No em-dashes, no eyebrows, no 999px pills, no thick AI left stripes.
+   ========================================================================= */
+:root {
+  --lrp-ink: #0f172a;
+  --lrp-body: #273244;
+  --lrp-mut: #556377;
+  --lrp-faint: #7b889c;
+  --lrp-line: #dce4ee;
+  --lrp-line-soft: #e8eef5;
+  --lrp-surface: #ffffff;
+  --lrp-tint: #f5f9f7;
+  --lrp-tint-line: #d4e4dc;
+  --lrp-accent: #166b48;
+  --lrp-accent-soft: #e6f3ec;
+  --lrp-bad: #b43c2f;
+  --lrp-code-bg: #f1f5f9;
+  --lrp-code-line: #d8e2ec;
+  --lrp-prose-size: 16.5px;
+  /* Mechanical keycap tokens (pressed-out vs pressed-in) */
+  --lrp-key-top: #ffffff;
+  --lrp-key-bot: #f3f6fa;
+  --lrp-key-hover-bot: #eaeff5;
+  --lrp-key-border: #c9d4e2;
+  --lrp-key-lip: #b4c1d2;
+  --lrp-key-bezel: #e6ecf3;
+  --lrp-key-on-top: #deefe7;
+  --lrp-key-on-bot: #eaf7f0;
+  --lrp-key-on-border: #1b7350;
+  --lrp-key-on-ink: #0d281f;
+  --lrp-rail-bg: #f6f8fb;
+}
+html.dark {
+  --lrp-ink: #f1f5f9;
+  --lrp-body: #cfd8e3;
+  --lrp-mut: #94a3b8;
+  --lrp-faint: #74849a;
+  --lrp-line: #283344;
+  --lrp-line-soft: #1f2937;
+  --lrp-surface: #141b26;
+  --lrp-tint: #13221c;
+  --lrp-tint-line: #214335;
+  --lrp-accent: #4ade80;
+  --lrp-accent-soft: rgba(52, 211, 153, .14);
+  --lrp-bad: #f87171;
+  --lrp-code-bg: #1c2635;
+  --lrp-code-line: #2e3b4e;
+  --lrp-key-top: #1d2636;
+  --lrp-key-bot: #161e2b;
+  --lrp-key-hover-bot: #1b2535;
+  --lrp-key-border: #334155;
+  --lrp-key-lip: #0b1018;
+  --lrp-key-bezel: #0f1622;
+  --lrp-key-on-top: #102a20;
+  --lrp-key-on-bot: #153529;
+  --lrp-key-on-border: #34d399;
+  --lrp-key-on-ink: #bbf7d0;
+  --lrp-rail-bg: #0f1520;
+}
+
+/* Text size scale driven by Comfort Bar */
+.lm-app[data-lrp-size="sm"] { --lrp-prose-size: 15.5px; }
+.lm-app[data-lrp-size="md"] { --lrp-prose-size: 16.5px; }
+.lm-app[data-lrp-size="lg"] { --lrp-prose-size: 18px; }
+
+/* ---- 0. Architectural Top Chrome (Deduplicated Breadcrumb + Unified Telemetry Rail + Mechanical Keys) ---- */
+.lm-app .lm-top {
+  height: 50px;
+  padding: 0 20px;
+  gap: 10px;
+  background: var(--lrp-surface);
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lm-app .lm-popover { top: 48px; }
+
+/* Back key: matte slate mechanical keycap so it anchors left edge cleanly */
+.lm-app .lm-exit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 29px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f4f7fa 0%, #e7edf4 100%);
+  border: 1px solid #c5d1df;
+  border-bottom-color: #aebcce;
+  color: #334155;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2px 0 #aebcce, 0 3px 5px -2px rgba(15, 23, 42, .12);
+  transform: translateY(-1px);
+  transition: transform 70ms cubic-bezier(.2, .8, .2, 1), box-shadow 70ms cubic-bezier(.2, .8, .2, 1), border-color .12s, color .12s;
+}
+html.dark .lm-app .lm-exit {
+  background: linear-gradient(180deg, #1f2a3c 0%, #17202e 100%);
+  border-color: #334155;
+  border-bottom-color: #0b1018;
+  color: #cbd5e1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 2px 0 #0b1018;
+}
+.lm-app .lm-exit svg { width: 15px; height: 15px; flex: none; }
+.lm-app .lm-exit:hover {
+  color: #0d281f;
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, #f8fafc 0%, #dfe7f0 100%);
+}
+html.dark .lm-app .lm-exit:hover { color: #f8fafc; }
+.lm-app .lm-exit:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 3px rgba(15, 23, 42, .16), 0 0 0 #aebcce;
+}
+
+/* Breadcrumb: priority-truncating flex trail so current lesson title stays visible */
+.lm-app .lm-title {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lrp-ink);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lm-app .lm-title.lm-crumbs a {
+  flex: 0 2 auto;
+  min-width: 0;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lrp-mut);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color .12s, border-color .12s;
+}
+.lm-app .lm-title.lm-crumbs a:hover,
+.lm-app .lm-title.lm-crumbs a:focus {
+  color: var(--lrp-ink);
+  border-bottom-color: var(--lrp-mut);
+}
+.lm-app .lm-title.lm-crumbs a.lrp-crumb-root {
+  flex: none;
+  max-width: none;
+}
+.lm-app .lm-title.lm-crumbs a.lrp-crumb-track {
+  max-width: 150px;
+  flex: 0 3 auto;
+}
+.lm-app .lm-title .lm-sep {
+  flex: none;
+  color: #cbd5e1;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 400;
+  user-select: none;
+}
+html.dark .lm-app .lm-title .lm-sep { color: #3d4d63; }
+.lm-app .lm-title .lm-crumb-cur {
+  flex: 0 1 auto;
+  min-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lrp-ink);
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+.lm-app .lm-title .lm-crumb-les.lrp-les-idx {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--lrp-line);
+  background: var(--lrp-rail-bg);
+  color: var(--lrp-mut);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  margin-left: 2px;
+}
+
+/* Right cluster: single unified Swiss-instrument telemetry bar + unboxed quiet utility icons */
+.lm-app .lm-top-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.lm-app .lm-meta-bar {
+  display: inline-flex;
+  align-items: stretch;
+  height: 32px;
+  gap: 0;
+  padding: 0;
+  background: var(--lrp-surface);
+  border: 1px solid #cdd7e3;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  overflow: hidden;
+}
+html.dark .lm-app .lm-meta-bar {
+  border-color: #2f3d52;
+  box-shadow: none;
+}
+.lm-app .lm-meta-bar > .lm-meta-sep { display: none; }
+
+/* Order: Timer (single Deep Forest anchor) -> Progress -> XP -> Daily Goal (one uniform crisp white surface) */
+.lm-app .lm-meta-bar > .lm-timer {
+  order: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  background: #0d281f;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+  color: #ffffff;
+  border-right: 1px solid #163d2f;
+}
+html.dark .lm-app .lm-meta-bar > .lm-timer {
+  background: #0b231b;
+  border-right-color: #1f4c3c;
+}
+.lm-app .lm-timer svg {
+  width: 14.5px;
+  height: 14.5px;
+  color: #6ee7b7;
+  stroke-width: 2.1;
+  flex: none;
+}
+
+.lm-app .lm-meta-bar > .lm-stepn {
+  order: 2;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 0 11px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  color: var(--lrp-mut);
+  border-right: 1px solid var(--lrp-line-soft);
+}
+.lm-app .lm-meta-bar > .lm-stepn::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2.5px;
+  width: var(--lrp-comp-w, 0%);
+  background: var(--lrp-accent);
+  transition: width .28s cubic-bezier(.22, 1, .36, 1);
+}
+.lm-app .lm-stepn .lm-stepw { display: none; }
+.lm-app .lm-stepn .lrp-comp-pct {
+  color: var(--lrp-accent);
+  font-weight: 700;
+}
+.lm-app .lm-stepn .lrp-comp-dot {
+  color: #cbd5e1;
+  font-weight: 400;
+  margin: 0 5px;
+}
+html.dark .lm-app .lm-stepn .lrp-comp-dot { color: #475569; }
+.lm-app .lm-stepn b.lm-cur { color: var(--lrp-ink); font-weight: 650; margin-right: 1px; }
+
+/* Cell 3: Clean neutral XP readout (same surface, no pastel shading, no AI tell) */
+.lm-app .lm-meta-bar > .lm-xp-cluster {
+  order: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 11px;
+  background: transparent;
+  border-right: 1px solid var(--lrp-line-soft);
+}
+.lm-app .lm-xp-chip {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-mut);
+}
+.lm-app .lm-xp-chip b { color: var(--lrp-ink); font-weight: 650; }
+.lm-app .lm-xp-chip .lm-xp-unit { font-size: 11px; font-weight: 500; color: var(--lrp-faint); letter-spacing: .02em; margin-left: 3px; }
+.lm-app .lm-xp-chip.has-xp,
+.lm-app .lm-xp-chip.has-xp b { color: var(--lrp-accent); }
+.lm-app .lm-xp-chip.has-xp .lm-xp-unit { color: color-mix(in srgb, var(--lrp-accent) 76%, var(--lrp-mut)); }
+.lm-app .lm-xp-cluster .lm-combo-badge,
+.lm-app .lm-xp-cluster .lm-shield-badge {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  padding: 0 0 0 8px;
+  margin-left: 4px;
+  border: 0;
+  border-left: 1px solid var(--lrp-line-soft);
+  border-radius: 0;
+  background: transparent;
+  color: var(--lrp-ink);
+}
+.lm-app .lm-xp-cluster .lm-combo-badge.hot {
+  background: transparent;
+  border-color: var(--lrp-line-soft);
+  color: var(--lrp-accent);
+  font-weight: 650;
+}
+.lm-app .lm-xp-cluster .lm-shield-badge {
+  color: var(--lrp-mut);
+  font-weight: 500;
+}
+html.dark .lm-app .lm-xp-cluster .lm-combo-badge { color: #e2e8f0; border-left-color: rgba(255, 255, 255, .12); }
+html.dark .lm-app .lm-xp-cluster .lm-combo-badge.hot { color: #5eead4; }
+html.dark .lm-app .lm-xp-cluster .lm-shield-badge { color: #94a3b8; border-left-color: rgba(255, 255, 255, .12); }
+
+/* Cell 4: Clean unified Daily XP goal ring */
+.lm-app .lm-meta-bar > .lm-ring-btn {
+  order: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px 0 10px;
+  border: 0;
+  border-radius: 0 5px 5px 0;
+  background: transparent;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  color: var(--lrp-mut);
+  transition: background-color .12s, color .12s;
+}
+.lm-app .lm-meta-bar > .lm-ring-btn:hover,
+.lm-app .lm-meta-bar > .lm-ring-btn.active {
+  background: #f3f6fa;
+  border-color: transparent;
+  color: var(--lrp-ink);
+}
+html.dark .lm-app .lm-meta-bar > .lm-ring-btn:hover,
+html.dark .lm-app .lm-meta-bar > .lm-ring-btn.active {
+  background: rgba(255, 255, 255, .07);
+  color: #f8fafc;
+}
+.lm-app .lm-ring-svg { width: 17px; height: 17px; }
+.lm-app .lm-ring-svg circle:first-child { stroke: #d3dce6; }
+html.dark .lm-app .lm-ring-svg circle:first-child { stroke: #334155; }
+.lm-app .lm-ring-txt { display: inline-flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
+.lm-app .lrp-ring-lbl { font-size: 11.5px; color: var(--lrp-faint); font-weight: 500; }
+.lm-app .lm-ring-txt b { font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: 12.5px; font-weight: 650; color: var(--lrp-ink); }
+
+/* Remove Today's 3 Mini-Quests button & popover (not needed in lesson top bar) */
+.lm-app .lm-quest-btn,
+.lm-app .lm-quest-pop { display: none !important; }
+
+/* Unboxed quiet utility toggles (Sound + Fullscreen): zero white-box clutter at rest, Deep Forest press when active */
+.lm-app .lrp-util-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.lm-app .lrp-util-grp > .lm-sound,
+.lm-app .lrp-util-grp > .lm-fs {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #475569;
+  box-shadow: none;
+  transform: none;
+  transition: background-color .12s, color .12s, border-color .12s, transform 70ms ease;
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound,
+html.dark .lm-app .lrp-util-grp > .lm-fs { color: #94a3b8; }
+.lm-app .lrp-util-grp > .lm-sound:hover,
+.lm-app .lrp-util-grp > .lm-fs:hover {
+  background: #eef2f6;
+  border-color: #d5dee8;
+  color: #0d281f;
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound:hover,
+html.dark .lm-app .lrp-util-grp > .lm-fs:hover {
+  background: #1d2738;
+  border-color: #334155;
+  color: #f8fafc;
+}
+.lm-app .lrp-util-grp > .lm-sound:active,
+.lm-app .lrp-util-grp > .lm-fs:active,
+.lm-app .lrp-util-grp > .lm-sound.is-muted,
+.lm-app .lrp-util-grp > .lm-fs.is-fs {
+  transform: translateY(1px);
+  background: #0d281f;
+  border-color: #0d281f;
+  color: #ffffff;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .28);
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound.is-muted,
+html.dark .lm-app .lrp-util-grp > .lm-fs.is-fs {
+  background: #166b48;
+  border-color: #34d399;
+  color: #ffffff;
+}
+.lm-app .lrp-util-grp svg { width: 15px; height: 15px; }
+
+/* Remove redundant Get certified CTA in lesson top bar (Upgrade lives directly above in site navbar & rail) */
+.lm-app .lm-top .lm-cert { display: none !important; }
+
+/* Left-rail Course Certificate crisp monochrome stroke icon (matches rail line-icon system) */
+.lm-app .lm-rail-cert {
+  gap: 10px;
+  padding: 13px 2px 6px;
+}
+.lm-app .lm-rc-seal {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  color: #d9bc72;
+}
+.lm-app .lm-rc-seal svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+.lm-app .lm-rail-cert:hover .lm-rc-seal {
+  color: #f0d794;
+}
+.lm-app .lm-rc-body b { font-size: 13px; letter-spacing: -.005em; }
+.lm-app .lm-rc-body span { font-size: 11.5px; color: #9ec0b2; }
+
+/* Responsive top-chrome shedding (never clips telemetry or overflows right edge) */
+@media (max-width: 1260px) {
+  .lm-app .lrp-ring-lbl { display: none; }
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-root,
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-root + .lm-sep { display: none; }
+}
+@media (max-width: 1080px) {
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-track,
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-track + .lm-sep { display: none; }
+}
+@media (max-width: 940px) {
+  .lm-app .lm-top { padding: 0 14px; gap: 8px; }
+  .lm-app .lm-ring-txt { display: none; }
+}
+@media (max-width: 860px) {
+  .lm-app .lm-title.lm-crumbs a,
+  .lm-app .lm-title.lm-crumbs .lm-sep { display: none; }
+}
+@media (max-width: 680px) {
+  .lm-app .lm-meta-bar > .lm-timer { display: none; }
+  .lm-app .lm-meta-bar > .lm-stepn,
+  .lm-app .lm-meta-bar > .lm-xp-cluster { padding: 0 8px; }
+  .lm-app .lm-quest-btn .lm-q-count { display: none; }
+  .lm-app .lm-fs { display: none; }
+}
+@media (max-width: 480px) {
+  .lm-app .lm-top { padding: 0 10px; gap: 6px; }
+  .lm-app .lm-title { display: none; }
+  .lm-app .lm-meta-bar > .lm-ring-btn { padding: 0 6px; }
+}
+
+/* ---- 1. Unified Reading Column: prose, code, tables, and cards share one crisp 780px rail ---- */
+.lm-stage .lesson-step {
+  max-width: 780px;
+  padding: 16px 32px 72px;
+}
+.lm-stage .lesson-step > h2 {
+  max-width: none;
+  font-size: clamp(24px, 3vw, 31px);
+  line-height: 1.18;
+  letter-spacing: -.018em;
+  margin: 0 0 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lm-stage .lesson-step[data-step-type="complete"] > h2 {
+  max-width: none;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.lm-stage .lesson-step > p,
+.lm-stage .lesson-step > ul.lrp-list,
+.lm-stage .lesson-step > ol.lrp-ol {
+  max-width: none;
+  font-size: var(--lrp-prose-size);
+  line-height: 1.68;
+  color: var(--lrp-body);
+}
+.lm-stage .lesson-step > p { margin: 13px 0 0; }
+.lm-stage .lesson-step > p.lrp-lead {
+  font-size: calc(var(--lrp-prose-size) + 0.6px);
+  color: var(--lrp-ink);
+  margin-top: 2px;
+}
+
+/* Action cue paired directly above code/widget/diagram (block flow so inline <code> never splits into flex columns) */
+.lm-stage .lesson-step > p.lrp-cue {
+  position: relative;
+  max-width: none;
+  margin: 18px 0 -8px;
+  padding: 6px 0 6px 20px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--lrp-mut);
+}
+.lm-stage .lesson-step > p.lrp-cue::before {
+  content: "\2192";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  color: var(--lrp-accent);
+  font-weight: 700;
+}
+
+/* Editorial takeaway band right after visual/code/table (aligned to exact same full column width) */
+.lrp-takeaway {
+  max-width: none;
+  margin: 20px 0 0;
+  padding: 15px 18px;
+  background: var(--lrp-tint);
+  border-top: 1px solid var(--lrp-tint-line);
+  border-bottom: 1px solid var(--lrp-tint-line);
+  border-radius: 4px;
+}
+.lrp-takeaway p {
+  margin: 0;
+  font-size: calc(var(--lrp-prose-size) - 0.5px);
+  line-height: 1.62;
+  color: var(--lrp-ink);
+}
+.lrp-takeaway p + p { margin-top: 10px; }
+.lrp-takeaway strong { color: var(--lrp-accent); font-weight: 650; }
+
+/* Quiet editorial footnote / side-note */
+.lm-stage .lesson-step > p.lrp-note {
+  max-width: none;
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--lrp-line);
+  font-size: 13.8px;
+  line-height: 1.58;
+  color: var(--lrp-mut);
+}
+
+/* ---- 2. Grouped Chapter + Check Milestone Progress Bar (replaces 27-40 dash clutter) ---- */
+.lm-main.lrp-has-journey > .lm-segs { display: none !important; }
+.lrp-journey {
+  flex: none;
+  background: var(--lrp-surface);
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lrp-journey.lm-gated { visibility: hidden; }
+.lrp-journey-inner {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 11px 32px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lrp-j-track {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: 6px;
+  border-radius: 3px;
+  background: #e2e8f0;
+  overflow: hidden;
+  min-width: 24px;
+}
+html.dark .lrp-j-track { background: #263244; }
+.lrp-j-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: var(--lrp-accent);
+  border-radius: 3px;
+  transition: width .28s cubic-bezier(.22, 1, .36, 1);
+  pointer-events: none;
+}
+.lrp-j-seg {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: default;
+}
+.lrp-j-seg + .lrp-j-seg::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, .55);
+  pointer-events: none;
+}
+html.dark .lrp-j-seg + .lrp-j-seg::before { background: rgba(15, 23, 42, .5); }
+.lrp-j-seg.is-jumpable { cursor: pointer; }
+.lrp-j-seg.is-jumpable:hover { background: rgba(15, 23, 42, .08); }
+.lrp-j-track.is-active {
+  box-shadow: 0 0 0 2px var(--lrp-accent-soft);
+}
+
+.lrp-j-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid #cbd5e1;
+  background: var(--lrp-surface);
+  color: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  transition: border-color .16s, background-color .16s, box-shadow .16s, color .16s;
+}
+html.dark .lrp-j-check { border-color: #3b4b63; }
+.lrp-j-check svg { width: 10px; height: 10px; display: block; }
+.lrp-j-check.is-jumpable { cursor: pointer; }
+.lrp-j-check.is-cur {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent-soft);
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-check.is-solved,
+.lrp-j-check.is-done {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent);
+  color: #ffffff;
+}
+.lrp-j-check.is-cur.is-solved {
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-tip {
+  position: fixed;
+  z-index: 120;
+  display: none;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px -8px rgba(15, 23, 42, .45);
+}
+
+/* Hide legacy v1 eyebrows (replaced by clean grouped progress indicator) */
+.lm-stage .lesson-step > .lesson-step-eyebrow { display: none; }
+
+/* Hide Comfort Bar on paywall/account gates and completion celebration screen */
+.lm-stage.lm-gatelock > .lrp-comfort-bar,
+.lm-stage.lm-gate-checking > .lrp-comfort-bar,
+.lrp-comfort-bar[hidden] { display: none !important; }
+
+/* ---- 2b. Fixed-Position Reading Comfort Bar (3D Mechanical Keycap Controls, exact 780px alignment) ---- */
+.lrp-comfort-bar {
+  max-width: 780px;
+  margin: 14px auto 0;
+  padding: 0 32px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  overflow: visible;
+}
+.lrp-cb-left {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lrp-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lrp-cb-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Recessed matte switch tray housing Focus pace & Split code (matches A-/A/A+ & utility bezel) */
+.lrp-cb-tray {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid var(--lrp-key-border);
+  border-radius: 7px;
+  background: var(--lrp-key-bezel);
+  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, .11);
+}
+html.dark .lrp-cb-tray { box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, .45); }
+
+/* Tactile mechanical keycap: proud & raised when off, sunk flush into the bezel when latched on */
+.lrp-cb-btn {
+  position: relative;
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  color: #334155;
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  border-radius: 5px;
+  padding: 4px 10px 4px 8px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 2px 0 var(--lrp-key-lip),
+    0 3px 5px -2px rgba(15, 23, 42, .14);
+  transform: translateY(-0.5px);
+  transition:
+    transform 70ms cubic-bezier(.2, .8, .2, 1),
+    box-shadow 70ms cubic-bezier(.2, .8, .2, 1),
+    background-color 110ms ease,
+    border-color 110ms ease,
+    color 110ms ease;
+}
+html.dark .lrp-cb-btn {
+  color: var(--lrp-body);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .07),
+    0 2px 0 var(--lrp-key-lip),
+    0 3px 6px -2px rgba(0, 0, 0, .45);
+}
+.lrp-cb-btn svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: #64748b;
+  transition: color 110ms ease;
+}
+html.dark .lrp-cb-btn svg { color: var(--lrp-faint); }
+
+.lrp-cb-btn:hover {
+  border-color: #94a3b8;
+  border-bottom-color: #7c8b9e;
+  color: var(--lrp-ink);
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lrp-cb-btn:hover svg { color: var(--lrp-ink); }
+.lrp-cb-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px rgba(15, 23, 42, .18),
+    0 0 0 var(--lrp-key-lip);
+}
+.lrp-cb-btn:focus:not(:focus-visible),
+.lrp-cb-grp button:focus:not(:focus-visible) { outline: none; }
+
+/* Latched pressed-in mechanical state: deep physical recess, zero colored LED dots */
+.lrp-cb-btn.is-on {
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  border-top-color: color-mix(in srgb, var(--lrp-key-on-border) 82%, #000);
+  color: var(--lrp-key-on-ink);
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px rgba(13, 40, 31, .24),
+    inset 0 1px 1.5px rgba(13, 40, 31, .16),
+    0 0 0 var(--lrp-key-lip);
+}
+html.dark .lrp-cb-btn.is-on {
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, .58),
+    0 0 0 var(--lrp-key-lip);
+}
+.lrp-cb-btn.is-on svg { color: var(--lrp-key-on-border); }
+
+/* Segmented 3-key tactile rocker inside recessed aluminum bezel (A- | A | A+) */
+.lrp-cb-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--lrp-key-border);
+  border-radius: 7px;
+  background: var(--lrp-key-bezel);
+  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, .11);
+}
+html.dark .lrp-cb-grp { box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, .45); }
+.lrp-cb-grp button {
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  border-radius: 5px;
+  color: var(--lrp-mut);
+  padding: 3.5px 8px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  min-width: 29px;
+  text-align: center;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .9),
+    0 1.5px 0 var(--lrp-key-lip),
+    0 2px 3px rgba(15, 23, 42, .09);
+  transform: translateY(-0.5px);
+  transition:
+    transform 70ms cubic-bezier(.2, .8, .2, 1),
+    box-shadow 70ms cubic-bezier(.2, .8, .2, 1),
+    color 100ms ease,
+    border-color 100ms ease;
+}
+html.dark .lrp-cb-grp button {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 1.5px 0 var(--lrp-key-lip);
+}
+.lrp-cb-grp button:hover {
+  color: var(--lrp-ink);
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lrp-cb-grp button:active,
+.lrp-cb-grp button.is-on {
+  transform: translateY(1px);
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  color: var(--lrp-key-on-ink);
+  box-shadow:
+    inset 0 2px 4px rgba(13, 40, 31, .22),
+    inset 0 1px 1px rgba(13, 40, 31, .14),
+    0 0 0 var(--lrp-key-lip);
+}
+html.dark .lrp-cb-grp button.is-on {
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .55);
+}
+.lrp-cb-wide { display: none; }
+@media (min-width: 1180px) { .lrp-cb-wide { display: inline-flex; } }
+@media (max-width: 680px) {
+  .lrp-journey-inner { padding: 9px 18px; gap: 4px; }
+  .lrp-j-track { min-width: 10px; height: 5px; }
+  .lrp-j-check { width: 11px; height: 11px; border-radius: 3px; border-width: 1.3px; }
+  .lrp-j-check svg { width: 7px; height: 7px; }
+  .lrp-comfort-bar { padding: 0 18px 4px; justify-content: flex-end; }
+  .lrp-cb-left { display: none; }
+}
+
+/* ---- 3. Smart 3-Way Inline Code Tokens (zero grey ransom note) ---- */
+.lm-stage .lesson-step code.lrp-num {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: .96em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--lrp-ink);
+  padding: 0 1px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-sym {
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-style: italic;
+  font-size: 1.03em;
+  font-weight: 600;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--lrp-ink);
+  padding: 0 2px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-math {
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: .98em;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  color: var(--lrp-ink);
+  border: 0 !important;
+  padding: 0 2px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-math sup { font-size: .72em; line-height: 0; vertical-align: super; }
+.lm-stage .lesson-step code.lrp-r {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: .83em;
+  background: var(--lrp-code-bg) !important;
+  color: var(--lrp-ink);
+  border: 1px solid var(--lrp-code-line);
+  padding: 1px 5px !important;
+  border-radius: 4px;
+}
+
+/* ---- 4. Cover Slide Unified Editorial Sheet (seamless text wrap around illustration) ---- */
+.lm-stage .lesson-step.lrp-step-cover > h2 {
+  max-width: none;
+  font-size: clamp(28px, 3.6vw, 37px);
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-bottom: 16px;
+}
+.lrp-cover-sheet {
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 10px;
+  padding: 26px 30px 28px;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .18);
+}
+@media (min-width: 1120px) {
+  .lrp-cover-sheet {
+    margin-left: -31px;
+    margin-right: -31px;
+  }
+}
+.lrp-cover-body {
+  display: flow-root;
+}
+.lrp-cover-art {
+  float: right;
+  width: 224px;
+  margin: 0 0 14px 28px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.lrp-cover-art img.lesson-scene-img {
+  float: none !important;
+  margin: 0 auto !important;
+  width: auto !important;
+  max-width: 100% !important;
+  max-height: 224px !important;
+  height: auto !important;
+  object-fit: contain;
+  mix-blend-mode: normal !important;
+  display: block;
+}
+.lrp-cover-body p {
+  margin: 12px 0 0;
+  font-size: var(--lrp-prose-size);
+  line-height: 1.66;
+  color: var(--lrp-body);
+}
+.lrp-cover-body p.lrp-cover-lead {
+  margin-top: 0;
+  margin-bottom: 16px;
+  font-size: calc(var(--lrp-prose-size) + 2px);
+  line-height: 1.56;
+  color: var(--lrp-ink);
+  font-weight: 500;
+}
+.lrp-cover-body .lrp-cover-num {
+  font-weight: 600;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+/* Quiet inline typographic closing question directly on the white sheet (zero colored box) */
+.lrp-cover-body p.lrp-drive-q {
+  clear: both;
+  position: relative;
+  margin: 22px 0 0;
+  padding-top: 18px;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 18.5px;
+  line-height: 1.48;
+  font-weight: 600;
+  color: var(--lrp-ink);
+  max-width: 58ch;
+}
+.lrp-cover-body p.lrp-drive-q::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 1.5px;
+  background: var(--lrp-accent);
+  opacity: .55;
+}
+@media (max-width: 640px) {
+  .lrp-cover-sheet { padding: 20px 20px 22px; }
+  .lrp-cover-art {
+    float: none;
+    width: 156px;
+    margin: 0 auto 16px;
+  }
+  .lrp-cover-body p.lrp-drive-q { font-size: 16.5px; margin-top: 18px; padding-top: 14px; }
+}
+
+/* ---- 5. Mathematical Equation & Derivation Plates ---- */
+.lrp-eq-plate {
+  margin: 18px 0;
+  padding: 20px 24px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.lrp-eq-center {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 18px;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lrp-eq-line { display: inline; white-space: nowrap; }
+.lrp-eq-fracline { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+.lrp-eq-lhs { font-style: italic; font-weight: 600; }
+.lrp-eq-op, .lrp-eq-cont-op { color: var(--lrp-mut); font-style: normal; padding: 0 2px; }
+.lrp-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  line-height: 1.3;
+}
+.lrp-frac-num {
+  padding: 0 8px 4px;
+  border-bottom: 1.5px solid var(--lrp-ink);
+}
+.lrp-frac-den { padding: 4px 8px 0; }
+.lrp-eq-plate sup { font-size: .72em; line-height: 0; vertical-align: super; }
+
+.lrp-eq-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 16.5px;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lrp-eq-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+.lrp-eq-idx {
+  flex: none;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lrp-faint);
+  width: 20px;
+}
+.lrp-eq-expr { display: inline-flex; align-items: center; gap: 6px; }
+.lrp-eq-row.lrp-eq-result {
+  background: var(--lrp-tint);
+  border: 1px solid var(--lrp-tint-line);
+  padding: 8px 12px;
+  margin-top: 2px;
+  font-weight: 600;
+}
+.lrp-eq-row.lrp-eq-result .lrp-eq-idx { color: var(--lrp-accent); }
+.lrp-eq-gap { height: 1px; background: var(--lrp-line-soft); margin: 4px 0; }
+.lrp-eq-note {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--lrp-mut);
+  padding: 2px 8px;
+}
+.lrp-eq-arrow-row {
+  display: grid;
+  grid-template-columns: 78px 20px 1fr;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px 2px 24px;
+  font-size: 15px;
+}
+.lrp-eq-ar-l { font-family: "IBM Plex Sans", sans-serif; font-size: 13px; font-weight: 600; color: var(--lrp-mut); text-align: right; }
+.lrp-eq-ar-sym { color: var(--lrp-accent); text-align: center; }
+
+/* ---- 6. Editorial Data Tables + Spark-Bars ---- */
+.lrp-table-wrap {
+  margin: 18px 0;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.lrp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.48;
+  color: var(--lrp-body);
+}
+.lrp-table thead th {
+  text-align: left;
+  padding: 11px 14px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--lrp-mut);
+  border-bottom: 1.5px solid var(--lrp-line);
+  background: #f8fafc;
+  white-space: nowrap;
+}
+html.dark .lrp-table thead th { background: #101722; }
+.lrp-table tbody td {
+  padding: 11px 14px;
+  border-top: 1px solid var(--lrp-line-soft);
+  vertical-align: top;
+}
+.lrp-table tbody tr:first-child td { border-top: 0; }
+.lrp-table tbody tr:hover td { background: rgba(22, 107, 72, .03); }
+.lrp-table .lrp-num-col {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lrp-table .lrp-key-col { font-weight: 600; color: var(--lrp-ink); white-space: nowrap; }
+.lrp-table .lrp-stage-col {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--lrp-accent);
+  width: 44px;
+}
+.lrp-table tr.lrp-row-summary td {
+  border-top: 1.5px solid var(--lrp-tint-line);
+  background: var(--lrp-tint);
+  font-weight: 600;
+  color: var(--lrp-ink);
+}
+.lrp-table .lrp-status-ok { color: var(--lrp-accent); font-weight: 600; }
+.lrp-table .lrp-status-bad { color: var(--lrp-bad); font-weight: 600; }
+
+.lrp-bar-cell { min-width: 118px; }
+.lrp-cell-bar {
+  margin-top: 5px;
+  height: 4px;
+  width: 100%;
+  background: var(--lrp-line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.lrp-num-col .lrp-cell-bar {
+  max-width: 132px;
+  margin-left: auto;
+}
+.lrp-cell-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--lrp-accent);
+  border-radius: 2px;
+}
+.lrp-cell-bar-fill.is-before { background: #94a3b8; }
+.lrp-cell-bar-fill.is-after { background: var(--lrp-accent); }
+
+/* ---- 7. Structured Lists -> Comparison Cards / Spec Strip / Refs ---- */
+.lrp-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.lrp-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+@media (max-width: 680px) {
+  .lrp-compare-grid, .lrp-spec-grid { grid-template-columns: 1fr; }
+}
+.lrp-card {
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lrp-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--lrp-line-soft);
+}
+.lrp-card-num {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--lrp-accent);
+}
+.lrp-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lrp-ink);
+  letter-spacing: -.01em;
+}
+.lrp-card-body {
+  font-size: 14.8px;
+  line-height: 1.58;
+  color: var(--lrp-body);
+}
+.lrp-card-body::first-letter { text-transform: uppercase; }
+
+/* Numbered editorial rail (plain 1. 2. 3., zero 01/02 AI tells) */
+.lesson-step ol.lrp-ol {
+  list-style: none;
+  padding-left: 0;
+  counter-reset: lrp-ol-c;
+  margin: 16px 0;
+}
+.lesson-step ol.lrp-ol > li {
+  counter-increment: lrp-ol-c;
+  position: relative;
+  padding: 10px 0 10px 28px;
+  border-top: 1px solid var(--lrp-line-soft);
+  margin: 0;
+}
+.lesson-step ol.lrp-ol > li:first-child { border-top: 0; }
+.lesson-step ol.lrp-ol > li::before {
+  content: counter(lrp-ol-c) ".";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-accent);
+}
+
+/* Bibliography references */
+.lesson-step ul.lrp-refs {
+  list-style: none;
+  padding-left: 0;
+  margin: 18px 0 0;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow: hidden;
+  max-width: 78ch;
+}
+.lesson-step ul.lrp-refs > li {
+  margin: 0;
+  padding: 13px 18px;
+  border-top: 1px solid var(--lrp-line-soft);
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--lrp-body);
+}
+.lesson-step ul.lrp-refs > li:first-child { border-top: 0; }
+.lesson-step ul.lrp-refs a {
+  color: var(--lrp-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.lesson-step ul.lrp-refs a:hover { text-decoration: underline; }
+
+/* ---- 8. Framed Diagram Gallery + Lightbox ---- */
+.lrp-diagram-frame {
+  position: relative;
+  margin: 20px 0;
+  padding: 10px 18px 18px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .22);
+}
+.lrp-diagram-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+.lrp-diagram-frame img.lesson-diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  cursor: zoom-in;
+}
+.lrp-zoom-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  background: var(--lrp-surface);
+  color: var(--lrp-mut);
+  border: 1px solid var(--lrp-line);
+  border-radius: 5px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .13s, color .13s, background-color .13s;
+}
+.lrp-zoom-btn svg { width: 13px; height: 13px; display: block; }
+.lrp-zoom-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+
+.lrp-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(15, 23, 42, .78);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  cursor: zoom-out;
+}
+.lrp-lightbox.open { display: flex; }
+.lrp-lightbox-inner {
+  max-width: 94vw;
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .42);
+  overflow: auto;
+  cursor: default;
+}
+.lrp-lightbox-inner img { display: block; max-width: 100%; max-height: 82vh; width: auto; height: auto; }
+
+/* ---- 9. Deep Forest Code Boxes (harmonized with #0d281f rail, zero AI tells) ---- */
+.lm-stage .lesson-step .webr-container {
+  margin: 18px 0;
+  border-radius: 9px;
+  border: 1px solid #17382d;
+  background: #0a1d17;
+  box-shadow: 0 10px 26px -22px rgba(7, 25, 19, .55);
+  animation: none !important;
+}
+.lm-stage .lesson-step .webr-container:hover,
+.lm-stage .lesson-step .webr-container:focus-within {
+  border-color: #214e3f;
+  box-shadow: 0 12px 28px -20px rgba(7, 25, 19, .62);
+}
+.lm-stage .lesson-step .webr-header,
+.lrp-tryit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  min-height: 38px;
+  background: #0f2820;
+  border-bottom: 1px solid rgba(167, 243, 208, .12);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+.lm-stage .lesson-step .webr-header-badge,
+.lrp-r-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(52, 211, 153, .12);
+  border: 1px solid rgba(110, 231, 183, .28);
+  color: #6ee7b7;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  line-height: 1;
+}
+.lm-stage .lesson-step .webr-header-label,
+.lrp-tryit-lbl {
+  font-size: 12px;
+  font-weight: 500;
+  color: #cce3d8;
+  letter-spacing: .01em;
+}
+.lm-stage .lesson-step .webr-copy-btn {
+  color: #8ab0a0;
+  border-radius: 5px;
+}
+.lm-stage .lesson-step .webr-copy-btn:hover {
+  background: rgba(167, 243, 208, .10);
+  color: #ffffff;
+}
+.lm-stage .lesson-step .webr-copy-btn.copied { color: #6ee7b7; }
+.lm-stage .lesson-step .webr-run-btn {
+  background: #166b48 !important;
+  border-color: #1c7c54 !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 4px 11px;
+  transition: background-color .13s, border-color .13s;
+}
+.lm-stage .lesson-step .webr-run-btn:hover:not(:disabled) {
+  background: #1d8057 !important;
+  border-color: #259668 !important;
+}
+.lm-stage .lesson-step .webr-run-shortcut {
+  color: #b7ebd3;
+  opacity: .78;
+}
+
+/* The Deep Forest code surface, its gutter, both syntax palettes and the
+   try-it shells USED TO BE HERE, inline, in every lesson this script
+   touched. Moved out on 2026-12-23 and deliberately not replaced:
+
+     www/webr.css         the .webr-editor surface, the line-number gutter
+                          and the Pygments AND Prism palettes. Sitewide, on
+                          all 2,096 pages that load it, so a tutorial now
+                          gets the same code box a lesson does.
+     www/lesson-mode.css  --lm-code, the .lrp-* shells, .lrp-blank-tok and
+                          the .lrp-code-ln gutter and tokens. 620 lesson
+                          pages.
+
+   Both are content-hashed, so they are fetched once and reused. This block
+   was roughly 5.4 KB of UNCACHEABLE CSS re-sent with every lesson, and it
+   was the larger half of a 36.5 KB inline-style penalty measured on
+   What-a-P-Value-Is-and-Is-Not.html (83,206 bytes of inline <style> against
+   46,719 on an untouched lesson).
+
+   DO NOT PUT COLOURS BACK HERE. An inline block wins over both files on
+   specificity, so a value restored here would silently pin every processed
+   lesson to it and the two CSS files would drift without anything failing.
+   The chrome above (.webr-container, .webr-header, the buttons) stays
+   inline for now: it is lesson-scoped and has no sitewide equivalent yet. */
+/* Bottom Expected Output Shelf (matching Deep Forest header) */
+.lrp-exp-wrap {
+  border-top: 1px solid rgba(167, 243, 208, .12);
+  background: #0f2820;
+}
+.lrp-exp-wrap.is-superseded { display: none; }
+.lrp-exp-toggle {
+  width: 100%;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #c2dbd0;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color .13s, color .13s;
+}
+.lrp-exp-toggle:hover { background: rgba(167, 243, 208, .06); color: #ffffff; }
+.lrp-exp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: #34d399;
+  flex: none;
+}
+.lrp-exp-lbl { flex: 1; min-width: 0; }
+.lrp-exp-cta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #86efac;
+  padding: 2px 8px;
+  border: 1px solid rgba(134, 239, 172, .28);
+  border-radius: 4px;
+}
+.lrp-exp-body {
+  padding: 12px 14px 14px;
+  background: var(--lrp-surface);
+  border-top: 1px solid var(--lrp-line);
+  color: var(--lrp-body);
+}
+.lrp-exp-raw {
+  margin: 0;
+  padding: 10px 12px;
+  background: #0a1d17;
+  color: #d7e7e0;
+  border-radius: 6px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+/* Parsed KPI readout strip & formatted mini-table (for BOTH expected & live R output) */
+.lrp-parsed-out {
+  background: var(--lrp-surface);
+  color: var(--lrp-body);
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--lrp-line);
+}
+.lrp-parsed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lrp-parsed-title {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--lrp-accent);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+.lrp-raw-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--lrp-line);
+  color: var(--lrp-mut);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lrp-raw-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+.lrp-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lrp-kpi-strip:last-child { margin-bottom: 0; }
+.lrp-kpi-cell {
+  background: #f8fafc;
+  border: 1px solid var(--lrp-line);
+  border-radius: 6px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+html.dark .lrp-kpi-cell { background: #101722; }
+.lrp-kpi-cell.is-best {
+  background: var(--lrp-tint);
+  border-color: var(--lrp-tint-line);
+}
+.lrp-kpi-k {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  color: var(--lrp-mut);
+}
+.lrp-kpi-v {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-ink);
+  line-height: 1.2;
+}
+.lrp-kpi-cell.is-best .lrp-kpi-v { color: var(--lrp-accent); }
+
+.lrp-out-tbl-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--lrp-line);
+  border-radius: 6px;
+  margin-bottom: 10px;
+}
+.lrp-out-tbl-wrap:last-child { margin-bottom: 0; }
+.lrp-out-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lrp-out-tbl th {
+  text-align: left;
+  padding: 7px 10px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lrp-mut);
+  background: #f8fafc;
+  border-bottom: 1px solid var(--lrp-line);
+}
+html.dark .lrp-out-tbl th { background: #101722; }
+.lrp-out-tbl td {
+  padding: 6px 10px;
+  border-top: 1px solid var(--lrp-line-soft);
+  color: var(--lrp-body);
+}
+.lrp-out-tbl tr:first-child td { border-top: 0; }
+.lrp-out-tbl .is-num { text-align: right; }
+.lrp-out-tbl .is-key { font-weight: 600; color: var(--lrp-ink); }
+.lrp-out-tbl .is-pos { color: var(--lrp-accent); font-weight: 600; }
+.lrp-out-tbl .is-neg { color: var(--lrp-bad); font-weight: 600; }
+.lrp-out-bar {
+  margin-top: 3px;
+  height: 3px;
+  background: var(--lrp-line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+  min-width: 52px;
+}
+.lrp-out-bar span { display: block; height: 100%; background: var(--lrp-accent); }
+
+/* Hide raw .webr-output when formatted view is active */
+.webr-code-block.lrp-fmt-active > pre.webr-output.has-content { display: none; }
+
+/* ---- 10. Wide Desktop Split Code Workbench (breaks out ONLY code container so top buttons never move) ---- */
+@media (min-width: 1180px) {
+  .lm-app.lrp-wide-code .lesson-step.lrp-step-code .webr-container {
+    width: min(1040px, calc(100vw - 340px));
+    margin-left: 50%;
+    transform: translateX(-50%);
+  }
+  .lm-app.lrp-wide-code .webr-code-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1.28fr) minmax(320px, 0.88fr);
+    align-items: start;
+  }
+  .lm-app.lrp-wide-code .webr-header { grid-column: 1 / -1; }
+  .lm-app.lrp-wide-code .webr-editor {
+    grid-column: 1;
+    overflow-x: auto;
+    border-right: 1px solid rgba(148, 163, 184, .18);
+  }
+  .lm-app.lrp-wide-code .webr-buttons { grid-column: 1; }
+  .lm-app.lrp-wide-code .lrp-exp-wrap,
+  .lm-app.lrp-wide-code .lrp-parsed-out,
+  .lm-app.lrp-wide-code > .webr-output {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+    border-top: 0;
+  }
+}
+
+/* ---- 11. Active Checkpoint Card + 2x2 Short Option Grid ---- */
+.lesson-step.lrp-step-check > section.exercise {
+  margin-top: 18px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 10px 26px -22px rgba(15, 23, 42, .22);
+}
+.lesson-step.lrp-step-check > section.exercise > .lesson-quiz,
+.lesson-step.lrp-step-check > section.exercise > .lesson-predict,
+.lesson-step.lrp-step-check > section.exercise > .lesson-multi,
+.lesson-step.lrp-step-check > section.exercise > .lesson-match,
+.lesson-step.lrp-step-check > section.exercise > .lesson-fill,
+.lesson-step.lrp-step-check > section.exercise > .lesson-reorder,
+.lesson-step.lrp-step-check > section.exercise > .lesson-slider,
+.lesson-step.lrp-step-check > section.exercise > .lesson-tryit {
+  margin-top: 0;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
+}
+.lrp-opt-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.lrp-opt-grid2 .lesson-opt { margin-top: 0; }
+@media (max-width: 520px) { .lrp-opt-grid2 { grid-template-columns: 1fr; } }
+
+/* Match check: force equal row heights across left and right columns so pairs align cleanly */
+.lesson-match-grid {
+  align-items: stretch !important;
+}
+.lesson-match-col {
+  grid-auto-rows: 1fr !important;
+  align-content: stretch !important;
+}
+.lesson-match-item {
+  height: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 560px) {
+  .lesson-match-col { grid-auto-rows: auto !important; }
+  .lesson-match-item { height: auto; }
+}
+
+/* ---- 12. Focus Pace (Beat-by-Beat Progressive Reveal) ---- */
+.lrp-beat-hidden { display: none !important; }
+.lrp-beat-reveal {
+  animation: lrp-fade-up .22s ease both;
+}
+@keyframes lrp-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.lrp-next-beat-wrap {
+  margin: 18px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lrp-next-beat-btn {
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  color: var(--lrp-accent);
+  border: 1px solid var(--lrp-accent);
+  border-bottom-color: color-mix(in srgb, var(--lrp-accent) 80%, #000);
+  border-radius: 7px;
+  padding: 8px 16px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2.5px 0 rgba(22, 107, 72, .28), 0 4px 8px -3px rgba(15, 23, 42, .14);
+  transform: translateY(-1px);
+  transition: transform 75ms cubic-bezier(.2, .8, .2, 1), box-shadow 75ms cubic-bezier(.2, .8, .2, 1), background-color .13s, color .13s;
+}
+.lrp-next-beat-btn:hover { background: var(--lrp-accent); color: #ffffff; }
+.lrp-next-beat-btn:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 2px 4px rgba(13, 40, 31, .28), 0 0 0 transparent;
+}
+.lrp-next-beat-hint {
+  font-size: 12px;
+  color: var(--lrp-faint);
+}
+
+@media (max-width: 680px) {
+  .lm-stage .lesson-step { padding: 18px 18px 64px; }
+  .lrp-comfort-bar { padding: 0 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lrp-beat-reveal { animation: none; }
+}
+</style>
 <!-- md2lesson:generated -->
+<div class="lm-meta" data-target-minutes="12" hidden=""></div>
+<section class="lesson-step lrp-step-cover" data-step="1" data-step-type="cover">
+<h2>Databases and Big Files</h2><div class="lrp-cover-sheet"><div class="lrp-cover-body"><figure class="lrp-cover-art"><img alt="A massive overflowing archive drawer funneling down to just two sleek selected green row cards" class="lesson-scene-img" src="www/lesson-scenes/Databases-and-Big-Files.webp"/></figure><p class="lrp-cover-lead">A city electric utility logs hourly readings from 12,000 smart meters: meter ID, substation, hour, kilowatt-hours, voltage, and status code. Over a single year, that grows to roughly 105 million rows.</p><p>Yet today's question is small: how much energy did Westside substation draw on Tuesday? Loading all <span class="lrp-cover-num">105</span> million rows into laptop memory just to keep one substation wastes time and can stall or crash R.</p><p class="lrp-drive-q">How do you pull only the rows and columns you need when the full dataset lives in a SQL database or an oversized file?</p></div></div>
 
-<section class="lesson-step" data-step="1" data-step-type="cover">
-<div class="lesson-step-eyebrow">Lesson 4 of 5</div>
-<h2>Databases and Big Files</h2>
 
-<p>In lessons 1 to 3 you opened files: a <code>.csv</code>, an Excel workbook, an SPSS file, even JSON straight off a web API. Every one of them shared a quiet assumption: the whole thing fits in R's memory, so you read it all in and work on it.</p>
 
-<p>Maria's corner bakery has grown into a small chain of shops. Two years of every till receipt no longer fit in one emailed spreadsheet: they live in a <strong>database</strong>. Her analytics provider drops a monthly <strong>Parquet</strong> file. And an old flour supplier still sends a giant text export whose accented names arrive scrambled. None of these wants to be read whole.</p>
 
-<p>This lesson teaches the one idea that handles all of them: <strong>bring your question to the data, instead of dragging all the data into R.</strong> By the end you will be able to:</p>
-
-<ul>
-
-<li>Connect to a <strong>database</strong> from R and load a table into it</li>
-
-<li>Send a question in <strong>SQL</strong> and get back only the small answer</li>
-
-<li>Query a database with the <strong>dplyr</strong> verbs you already know, and pull the result with <code>collect()</code></li>
-
-<li>Read only the columns you need from a file too big to open, and fix a garbled <strong>encoding</strong></li>
-
-</ul>
-
-<p><strong>Prerequisites:</strong> lessons 1 to 3 (you know a <strong>tibble</strong>, that columns have a <strong>type</strong>, <code>read_csv()</code>, and <code>library()</code>). No SQL is assumed; every term is defined as it appears. The map below is the whole lesson in one picture.</p>
-<div class="lesson-widget" data-widget-type="process-flow" data-widget-config='{"steps":[{"title":"Point at the source","sub":"a database, or a file too big to load"},{"title":"Ask only what you need","sub":"a query, or just the columns that matter"},{"title":"The engine does the work","sub":"it filters and totals where the data lives"},{"title":"Pull only the answer","sub":"a small tibble comes back into R"}]}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
 </section>
-
-<section class="lesson-step" data-step="2" data-step-type="concept">
-<div class="lesson-step-eyebrow">Where big data lives</div>
-<h2>A database holds the data; you send it questions</h2>
-
-<p>A <strong>database</strong> is a program built to store tables and answer questions about them, even when those tables hold millions of rows. Think of it as the bakery's stockroom: you do not carry the whole stockroom to the front counter, you send back a note asking for "two trays of croissants" and only those come out.</p>
-
-<p>To talk to one from R you open a <strong>connection</strong>: a live link to the database that you send questions down and get answers back through. R uses one consistent toolkit for this called <strong>DBI</strong> (the DataBase Interface), so the same handful of functions work whether the database is SQLite, Postgres, or, here, <strong>duckdb</strong>, a fast database that needs no separate server and runs right inside your R session. That makes it perfect for learning, and genuinely useful for big local files.</p>
-
-<p>We will stand up a tiny sales table so every step is real. In a true project this table would already hold years of data; the few rows here behave exactly the same way.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">library(DBI)
-library(duckdb)
-
-sales &lt;- data.frame(
-  shop  = c(&quot;Old Town&quot;,&quot;Old Town&quot;,&quot;Old Town&quot;,&quot;Riverside&quot;,&quot;Riverside&quot;,&quot;Riverside&quot;),
-  item  = c(&quot;croissant&quot;,&quot;muffin&quot;,&quot;baguette&quot;,&quot;croissant&quot;,&quot;muffin&quot;,&quot;baguette&quot;),
-  qty   = c(14, 11, 6, 9, 13, 8),
-  price = c(2.50, 3.25, 4.00, 2.50, 3.25, 4.00),
-  stringsAsFactors = FALSE
-)
-
-con &lt;- dbConnect(duckdb())        # open a connection to an in-memory database
-dbWriteTable(con, &quot;sales&quot;, sales) # store the data frame as a table called &quot;sales&quot;
-dbListTables(con)                 # what tables does the database now hold?
-#&gt; [1] &quot;sales&quot;</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<div class="callout callout-note"><div class="callout-label">Note</div><div class="callout-body"><code>dbConnect()</code> opens the link and <code>dbDisconnect(con, shutdown = TRUE)</code> closes it when you are done. Everything between is the same no matter which database sits on the other end: that is the whole point of DBI.</div></div>
+<section class="lesson-step lrp-step-diagram" data-step="2" data-step-type="concept">
+<h2>Pull Only What You Need</h2>
+<p class="lrp-lead">The habit behind big-data imports is simple: <strong>filter before you load</strong>. Instead of dragging an entire archive into R and dropping unwanted pieces afterward, tell the storage layer which rows and columns you want first.</p>
+<figure class="lrp-diagram-frame"><div class="lrp-diagram-bar"><button aria-label="Expand diagram" class="lrp-zoom-btn" title="Expand diagram" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" x2="14" y1="3" y2="10"></line><line x1="3" x2="10" y1="21" y2="14"></line></svg><span>Expand</span></button></div><img alt="Comparison diagram showing loading all 105 million rows into R memory versus filtering at the source to pull only 6 rows and 2 columns" class="lesson-diagram lrp-zoomable" src="www/lesson-diagrams/Databases-and-Big-Files/filter-before-import.svg"/></figure>
+<div class="lrp-takeaway"><p>Most large datasets arrive in one of two places on disk: a <strong>SQL database</strong> (which can answer filter questions before sending any data) or an <strong>oversized flat file</strong> such as a multi-gigabyte CSV (where you tell R to read fewer rows or skip unused columns).</p></div>
 </section>
-
-<section class="lesson-step" data-step="3" data-step-type="concept">
-<div class="lesson-step-eyebrow">Asking a question</div>
-<h2>Ask in SQL, get back only the answer</h2>
-
-<p>The language databases speak is <strong>SQL</strong> (Structured Query Language). A <strong>query</strong> is one SQL sentence describing the answer you want; <code>dbGetQuery()</code> sends it down the connection and hands back the result as an ordinary data frame.</p>
-
-<p>Read this query like a sentence: <code>SELECT</code> the columns I want, <code>FROM</code> the table, <code>GROUP BY</code> item so each item is summed on its own, <code>ORDER BY</code> revenue from high to low. <code>SUM(qty)</code> adds the quantities and <code>AS units</code> names that new column.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">dbGetQuery(con, &quot;
-  SELECT item, SUM(qty) AS units, ROUND(SUM(qty * price), 2) AS revenue
-  FROM sales
-  GROUP BY item
-  ORDER BY revenue DESC
-&quot;)
-#&gt;        item units revenue
-#&gt; 1    muffin    24    78.0
-#&gt; 2 croissant    23    57.5
-#&gt; 3  baguette    14    56.0</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The sales table had six rows; the answer has three. That gap is the entire lesson in miniature.</p>
-
-<div class="callout callout-insight"><div class="callout-label">Key Insight</div><div class="callout-body">The database did the adding-up, and only the small summary crossed back into R. Had the table held ten million rows, the totalling would still happen inside the database and you would still receive just these three rows. You bring the question to the data, not the data to the question.</div></div>
-</section>
-
-<section class="lesson-step" data-step="4" data-step-type="quiz" data-gate="1">
-<div class="lesson-step-eyebrow">Check yourself</div>
-<h2>Where does the work happen?</h2>
-
-<p>Maria's real <code>sales</code> table has two million rows. She runs <code>dbGetQuery(con, &quot;SELECT item, SUM(qty) AS units FROM sales GROUP BY item&quot;)</code>. Where does the adding-up happen, and what comes back to R?</p>
-<section class="exercise" data-exercise-id="Databases-and-Big-Files-step4" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The database computes the totals and sends back only the small per-item result, a handful of rows</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">R first downloads all two million rows, then sums them itself</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Nothing comes back; dbGetQuery only writes to the database's log</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. The GROUP BY runs inside the database, where the data lives, and only the summary crosses into R. That is why this scales to millions of rows.</div><div class="lesson-qfb lesson-qfb-no">dbGetQuery returns the result as a data frame you can assign and use, just like read_csv hands you a tibble.</div></div>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="3" data-step-type="quiz">
+<h2>Why Filter at the Source?</h2>
+<p class="lrp-lead">You need Tuesday morning readings for one substation out of a 105-million-row archive. Why filter before loading into R?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Databases-and-Big-Files-step3" data-grade-mode="self-check">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Think about what happens to R memory when unused rows are loaded first.</div></div></div><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Because R cannot filter any data frame with more than 1,000 rows.</span></button>
+<button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Because loading every row and column wastes memory and time before filtering even starts.</span></button>
+<button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Because SQL databases hide your rows until you copy the entire table into R.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Exactly right. Asking the source to trim rows and columns avoids stuffing unwanted data into R memory first.</div><div class="lesson-qfb lesson-qfb-no">R can filter large data frames once loaded, and SQL databases let you query subsets directly. The real cost is hauling every unused row and column into memory before filtering starts.</div></div>
 </section>
 </section>
-
-<section class="lesson-step" data-step="5" data-step-type="concept">
-<div class="lesson-step-eyebrow">The verbs you already know</div>
-<h2>Query with dplyr, not just SQL</h2>
-
-<p>You do not have to write SQL by hand. The <strong>dbplyr</strong> package lets you query a database using the <strong>dplyr</strong> verbs from earlier in your R journey: <code>filter()</code>, <code>group_by()</code>, <code>summarise()</code>, <code>arrange()</code>. You point <code>tbl()</code> at a table to get a <strong>lazy</strong> reference (a stand-in that has run nothing yet), pipe your verbs onto it, and dbplyr quietly translates the whole chain into SQL.</p>
-
-<p><code>show_query()</code> lets you see that translation:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">library(dplyr)
-library(dbplyr)
-
-q &lt;- tbl(con, &quot;sales&quot;) |&gt;          # a lazy reference to the table, no data pulled yet
-  group_by(item) |&gt;
-  summarise(units = sum(qty), revenue = sum(qty * price)) |&gt;
-  arrange(desc(revenue))
-
-show_query(q)                      # the SQL dbplyr wrote for you
-#&gt; &lt;SQL&gt;
-#&gt; SELECT item, SUM(qty) AS units, SUM(qty * price) AS revenue
-#&gt; FROM sales
-#&gt; GROUP BY item
-#&gt; ORDER BY revenue DESC</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>That is the very query you wrote by hand a moment ago, generated from dplyr. Nothing has actually run yet, though: <code>q</code> is still just a plan. To execute it in the database and pull the result into R as a real tibble, you call <code>collect()</code>.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">collect(q)
-#&gt; # A tibble: 3 x 3
-#&gt;   item      units revenue
-#&gt;   &lt;chr&gt;     &lt;dbl&gt;   &lt;dbl&gt;
-#&gt; 1 muffin       24      78
-#&gt; 2 croissant    23    57.5
-#&gt; 3 baguette     14      56</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<div class="callout callout-insight"><div class="callout-label">Key Insight</div><div class="callout-body">The chain stays <strong>lazy</strong> until <code>collect()</code>. You can stack as many verbs as you like, see the SQL, and refine it, all without moving a single row. <code>collect()</code> is the moment the question finally goes to the data and the answer comes back.</div></div>
-</section>
-
-<section class="lesson-step" data-step="6" data-step-type="tryit" data-gate="1">
-<div class="lesson-step-eyebrow">Your turn</div>
-<h2>Pull the answer into R</h2>
-
-<p>The connection <code>con</code> and its <code>sales</code> table are still open from the steps above. This pipeline counts croissants sold across all shops, but it stops at a lazy plan: it never runs. Add the one verb that executes it in the database and pulls the result back, then check it.</p>
-<section class="exercise" data-exercise-id="Databases-and-Big-Files-step6" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="collect\s*[(]"><textarea class="lesson-tryit-input" spellcheck="false">library(dplyr)
-library(dbplyr)
-
-croissants &lt;- tbl(con, &quot;sales&quot;) |&gt;
-  filter(item == &quot;croissant&quot;) |&gt;
-  summarise(units = sum(qty)) |&gt;
-  ____
-croissants</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Exactly. collect() runs the query inside the database and returns the small result as a tibble: 23 croissants.</span><span class="lesson-tryit-fb lesson-tryit-no">The pipeline is still a lazy plan. Finish it with collect() to run it and fetch the answer.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r">library(dplyr)
-library(dbplyr)
-
-croissants &lt;- tbl(con, &quot;sales&quot;) |&gt;
-  filter(item == &quot;croissant&quot;) |&gt;
-  summarise(units = sum(qty)) |&gt;
-  collect()
-croissants
-#&gt; # A tibble: 1 x 1
-#&gt;   units
-#&gt;   &lt;dbl&gt;
-#&gt; 1    23</code></pre></details></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="7" data-step-type="concept">
-<div class="lesson-step-eyebrow">Files too big to open</div>
-<h2>Read only what you need</h2>
-
-<p>Not all big data lives in a database. Sometimes it is just an enormous flat file, more rows or columns than you want to pull into memory. The same principle rescues you: read only the part you need.</p>
-
-<p><code>read_csv()</code> takes a <code>col_select</code> argument that reads a chosen set of columns and skips the rest entirely. Maria's export has seven columns, but to total sales she needs only two. The widget shows the move: a wide table narrowed to just <code>item</code> and <code>qty</code>.</p>
-<div class="lesson-widget" data-widget-type="table-transform" data-widget-config='{"code":"read_csv(\"big_sales.csv\", col_select = c(item, qty))","caption":"A wide export has many columns. Name just the two you need and readr reads only those, skipping the rest of the file.","before":{"cols":["date","shop","item","qty","price","cashier","note"],"rows":[["2026-03-09","Old Town","croissant",14,2.5,"A",""],["2026-03-09","Old Town","muffin",11,3.25,"B",""],["2026-03-10","Riverside","baguette",6,4.0,"A","promo"]]},"after":{"cols":["item","qty"],"rows":[["croissant",14],["muffin",11],["baguette",6]]}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Here it is for real. We write a small file, then read back only the two columns that matter:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">library(readr)
-
-rows &lt;- c(
-  &quot;date,shop,item,qty,price,cashier,note&quot;,
-  &quot;2026-03-09,Old Town,croissant,14,2.50,A,&quot;,
-  &quot;2026-03-09,Old Town,muffin,11,3.25,B,&quot;,
-  &quot;2026-03-10,Riverside,baguette,6,4.00,A,promo&quot;
-)
-writeLines(rows, &quot;big_sales.csv&quot;)
-
-read_csv(&quot;big_sales.csv&quot;, col_select = c(item, qty))
-#&gt; # A tibble: 3 x 2
-#&gt;   item        qty
-#&gt;   &lt;chr&gt;     &lt;dbl&gt;
-#&gt; 1 croissant    14
-#&gt; 2 muffin       11
-#&gt; 3 baguette      6</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>When you just want to see a file's shape before committing to it, <code>n_max</code> reads only the first few rows:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">read_csv(&quot;big_sales.csv&quot;, n_max = 1)   # peek at the first row to learn the columns
-#&gt; # A tibble: 1 x 7
-#&gt;   date       shop     item        qty price cashier note
-#&gt;   &lt;date&gt;     &lt;chr&gt;    &lt;chr&gt;     &lt;dbl&gt; &lt;dbl&gt; &lt;chr&gt;   &lt;lgl&gt;
-#&gt; 1 2026-03-09 Old Town croissant    14   2.5 A       NA</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>For data that is genuinely huge, there is a file format built for exactly this: <strong>Parquet</strong>. A CSV stores data row by row, so reading two columns still means scanning every row. Parquet is <strong>columnar</strong>: each column is stored separately and compressed, so reading 2 columns out of 40 touches only those 2. The <strong>arrow</strong> package reads it, and can even query a folder of Parquet files on disk without loading it whole. (Parquet needs the arrow library, which runs on your own machine rather than here, so this block is for reference.)</p>
-
-<pre><code class="language-r">library(arrow)
-library(dplyr)
-
-# Read only the columns you need from a columnar Parquet file:
-trimmed &lt;- read_parquet(&quot;sales.parquet&quot;, col_select = c(&quot;item&quot;, &quot;qty&quot;))
-
-# Bigger than memory? Point at a folder of Parquet files and query it on disk,
-# pulling only the small summary back into R:
-open_dataset(&quot;sales/&quot;) |&gt;
-  group_by(shop) |&gt;
-  summarise(revenue = sum(qty * price)) |&gt;
-  collect()</code></pre>
-</section>
-
-<section class="lesson-step" data-step="8" data-step-type="concept">
-<div class="lesson-step-eyebrow">When the text looks wrong</div>
-<h2>Fix a garbled encoding</h2>
-
-<p>One last way a file fights back: the text comes out scrambled. A computer stores text as <strong>bytes</strong>, and an <strong>encoding</strong> is the codebook that says which byte means which character. Modern files use <strong>UTF-8</strong>; older systems often used <strong>Latin-1</strong>, where each accented character is a single byte. Read a Latin-1 file as if it were UTF-8 and the accented bytes turn to nonsense.</p>
-
-<p>Maria's old supplier is named "Müller". Watch what happens when its Latin-1 bytes are read with the wrong codebook, then the right one:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">library(readr)
-
-# The name &quot;Müller&quot; saved as Latin-1 bytes (one byte per character), not UTF-8:
-writeBin(as.raw(c(0x4d, 0xfc, 0x6c, 0x6c, 0x65, 0x72)), &quot;supplier.txt&quot;)
-
-read_file(&quot;supplier.txt&quot;)                # read as UTF-8 (the default): garbled
-#&gt; [1] &quot;M\xfcller&quot;</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The <code>\xfc</code> is R showing you a raw byte it could not make sense of: <code>0xfc</code> is "u with an umlaut" in Latin-1, but it is not valid UTF-8, so the character is lost. Tell readr the file's real encoding with <code>locale()</code> and it decodes correctly:</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r">read_file(&quot;supplier.txt&quot;, locale = locale(encoding = &quot;latin1&quot;))
-#&gt; [1] &quot;Müller&quot;</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<div class="callout callout-warning"><div class="callout-label">Warning</div><div class="callout-body">A wrong encoding rarely throws an error, it just quietly corrupts your text, and you may not notice until a name or a currency symbol looks strange in a report. When characters come back wrong, suspect the encoding and set <code>locale(encoding = ...)</code> to match the file.</div></div>
-</section>
-
-<section class="lesson-step" data-step="9" data-step-type="concept">
-<div class="lesson-step-eyebrow">Putting it together</div>
-<h2>Bring your question to the data</h2>
-
-<p>Every part of this lesson is the same instinct: do not haul everything into R, send your question to where the data already is and take back only the answer. Which tool you reach for depends on where the data lives and what is in your way.</p>
-
-<table class="table table-striped">
+<section class="lesson-step lrp-step-data" data-step="4" data-step-type="concept">
+<h2>Two Packages Behind Every SQL Connection</h2>
+<p class="lrp-lead">Start with the SQL database case: suppose the utility stores its smart-meter history in a single DuckDB database file named <code class="lrp-r">"meters.duckdb"</code>. To read from any SQL database in R, you pair two packages.</p>
+<p><strong>DBI</strong> provides one consistent set of R commands that work across different SQL database systems. <strong>duckdb</strong> provides the <strong>driver</strong> (a translator that speaks DuckDB's file format) for self-contained database files that need no separate server.</p><p data-lrp-split="1">Because <code class="lrp-r">DBI</code> keeps the same commands everywhere, switching to SQLite (<code class="lrp-r">RSQLite::SQLite()</code>) or PostgreSQL later only swaps the driver.</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
 <thead>
 <tr>
-<th>Your situation</th>
-<th>The move</th>
-<th>Why it works</th>
+<th>Package</th>
+<th>Role</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Data already lives in a database</td>
-<td>Query it with DBI or dbplyr, <code>collect()</code> only the result</td>
-<td>The engine does the heavy work; little crosses into R</td>
+<td class="lrp-key-col"><code class="lrp-r">DBI</code></td>
+<td>Shared R interface for connecting to, inspecting, and querying SQL databases</td>
 </tr>
 <tr>
-<td>One huge flat file, you need a few columns</td>
-<td><code>read_csv(col_select = ...)</code>, or a columnar Parquet file</td>
-<td>You read only the bytes you actually need</td>
-</tr>
-<tr>
-<td>File is bigger than memory</td>
-<td>Load it into duckdb, or <code>open_dataset()</code> the Parquet, and query on disk</td>
-<td>The whole thing is never held in R at once</td>
-</tr>
-<tr>
-<td>Text comes back garbled</td>
-<td>Set <code>locale(encoding = ...)</code> to the file's real encoding</td>
-<td>The bytes decode into the right characters</td>
+<td class="lrp-key-col"><code class="lrp-r">duckdb</code></td>
+<td>Database driver that translates <code class="lrp-r">DBI</code> commands into fast single-file DuckDB storage</td>
 </tr>
 </tbody>
-</table>
-
-<p>The dataset changed from a friendly CSV to a database, a Parquet file, and a stubborn encoding, but the skill did not: read what you need, where it lives, in the right shape.</p>
+</table></div>
 </section>
+<section class="lesson-step lrp-step-code" data-step="5" data-step-type="concept">
+<h2>Open a Connection With dbConnect()</h2>
+<p class="lrp-lead">To open a lightweight <strong>connection handle</strong> (<code class="lrp-r">con</code>) without copying any rows into R, call <code class="lrp-r">dbConnect()</code> with a database driver and location. Here <code class="lrp-r">duckdb::duckdb()</code> uses <code class="lrp-r">package::function()</code> syntax to grab the <code class="lrp-r">duckdb()</code> driver function explicitly from <code class="lrp-r">duckdb</code>.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Open a lightweight in-memory DuckDB connection handle
+suppressPackageStartupMessages(library(DBI))
+suppressPackageStartupMessages(library(duckdb))
 
-<section class="lesson-step" data-step="10" data-step-type="quiz" data-gate="1">
-<div class="lesson-step-eyebrow">Check yourself</div>
-<h2>Pick the right plan</h2>
-
-<p>A colleague sends a 50-million-row sales file. You need total revenue per shop. The file also has 40 columns you do not need, and the shop names contain accented characters that arrived garbled. What is the soundest plan?</p>
-<section class="exercise" data-exercise-id="Databases-and-Big-Files-step10" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="1"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Load it into a database (or read only the columns you need), let the engine total revenue per shop, and set the encoding so the names decode correctly</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Read all 50 million rows and all 40 columns into R with read_csv, summarise in R, and fix the names by hand afterwards</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Open the file in a spreadsheet, delete the columns and rows you do not want, then read what is left</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. You push the work to where the data is, read only what matters, and fix the encoding once with locale(). That scales to any size.</div><div class="lesson-qfb lesson-qfb-no">A 50-million-row file will not open in a spreadsheet, and the whole point is to never load the entire thing. Query it in place instead.</div></div>
-</section>
-</section>
-
-<section class="lesson-step" data-step="11" data-step-type="concept">
-<div class="lesson-step-eyebrow">Go deeper</div>
-<h2>References</h2>
-
-<p>A few authoritative places to take this further:</p>
-
-<ul>
-
-<li><a href="https://r4ds.hadley.nz/databases">R for Data Science (2e), Databases</a> - the canonical free walkthrough of <code>DBI</code> and <code>dbplyr</code>, with <code>tbl()</code>, <code>collect()</code> and SQL translation.</li>
-
-<li><a href="https://dbi.r-dbi.org/">DBI package home (r-dbi)</a> - the universal database interface used here: <code>dbConnect</code>, <code>dbGetQuery</code>, <code>dbWriteTable</code> and friends.</li>
-
-<li><a href="https://dbplyr.tidyverse.org/">dbplyr (tidyverse)</a> - how dplyr verbs become SQL, what is lazy, and when to <code>collect()</code>.</li>
-
-<li><a href="https://arrow.apache.org/docs/r/">Arrow for R</a> - reading Parquet and querying bigger-than-memory datasets on disk with <code>read_parquet</code> and <code>open_dataset</code>.</li>
-
-<li><a href="https://readr.tidyverse.org/articles/locales.html">readr: locales and encodings</a> - how to set a file's encoding (and date, time and number formats) when the defaults are wrong.</li>
-
+con &lt;- dbConnect(duckdb::duckdb(), ":memory:")
+print(class(con)[[1]])
+#&gt; [1] "duckdb_connection"
+dbDisconnect(con)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<p>The printed <code class="lrp-r">"duckdb_connection"</code> class confirms that <code class="lrp-r">con</code> is just a lightweight handle to the database, not a table of rows. (The final <code class="lrp-r">dbDisconnect(con)</code> line closes the handle when you finish; you will see why that matters right after querying.)</p>
+<p><strong>Two in-page demo details:</strong></p>
+<ul class="lrp-list">
+<li><code class="lrp-r">":memory:"</code> creates a tiny temporary DuckDB database in RAM so this demo runs in the page. With a real file on disk, pass <code class="lrp-r">"meters.duckdb"</code> instead.</li>
+<li><code class="lrp-r">suppressPackageStartupMessages()</code> only hides package startup banners here. In your own scripts, plain <code class="lrp-r">library(DBI)</code> and <code class="lrp-r">library(duckdb)</code> work identically.</li>
 </ul>
 </section>
+<section class="lesson-step lrp-step-code" data-step="6" data-step-type="concept">
+<h2>List the Tables Before Loading Rows</h2>
+<p class="lrp-lead">Once you hold a connection handle <code class="lrp-r">con</code>, ask what tables live inside the database with <code class="lrp-r">dbListTables(con)</code> before loading any rows.</p>
+<p>The <code class="lrp-r">dbWriteTable()</code> lines below only build a tiny in-memory DuckDB database so this code runs right inside the page. With a real file on disk, you skip straight to <code class="lrp-r">dbConnect(duckdb::duckdb(), "meters.duckdb")</code> and call <code class="lrp-r">dbListTables(con)</code>.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Build a tiny in-memory DuckDB database and list its tables
+suppressPackageStartupMessages(library(DBI))
+suppressPackageStartupMessages(library(duckdb))
 
-<section class="lesson-step" data-step="12" data-step-type="complete">
-<h2>Lesson 4 complete</h2>
-
-<p>You can now reach data that will not fit in a single <code>read_csv()</code>. You connected to a database with <code>DBI</code> and duckdb, asked questions in SQL with <code>dbGetQuery()</code>, and queried it with the same dplyr verbs you already knew, pulling results back with <code>collect()</code>. You read only the columns you needed from a wide file, met Parquet as the columnar format built for big data, and fixed a garbled name by setting its encoding.</p>
-
-<p>The thread through all of it: bring your question to the data, and take back only the answer.</p>
-
-<p>Next, Lesson 5: Saving and Exporting Data. Once you have the result you wanted, you need to write it back out, as a CSV, an R data file, or an Excel workbook, and choose the right format for who reads it next. That closes the loop on getting data in and out of R.</p>
+con &lt;- dbConnect(duckdb::duckdb(), ":memory:")
+readings &lt;- data.frame(
+  meter_id = c("M101", "M102", "M103", "M104", "M105", "M106", "M201", "M202"),
+  substation = c(rep("Westside", 6), "Northside", "Northside"),
+  hour = c("06:00", "08:00", "10:00", "12:00", "14:00", "16:00", "06:00", "08:00"),
+  kwh = c(11.4, 15.8, 19.2, 21.5, 20.1, 17.6, 22.1, 19.4)
+)
+substations &lt;- data.frame(
+  substation = c("Westside", "Northside", "Eastside"),
+  district = c("River", "Oak", "Harbor")
+)
+dbWriteTable(con, "readings", readings)
+dbWriteTable(con, "substations", substations)
+print(dbListTables(con))
+#&gt; [1] "readings"    "substations"
+dbDisconnect(con)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>The output lists <code class="lrp-r">"readings"</code> and <code class="lrp-r">"substations"</code> as the two tables stored inside the database, returned without pulling a single row into R.</p></div>
 </section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="7" data-step-type="quiz">
+<h2>Predict What dbListTables() Returns</h2>
+<p class="lrp-lead">Suppose <code class="lrp-r">meters.duckdb</code> sits on disk with two tables (<code class="lrp-r">readings</code> and <code class="lrp-r">substations</code>) holding millions of rows. What does this code return?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Databases-and-Big-Files-step7" data-grade-mode="self-check">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Remember: dbConnect() gives you a connection handle, not the data itself.</div></div></div><pre class="lesson-predict-code"><code>con &lt;- dbConnect(duckdb::duckdb(), "meters.duckdb")
+dbListTables(con)</code></pre><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Every row from both tables combined into one large data frame.</span></button>
+<button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">A character vector naming the tables inside the database.</span></button>
+<button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Only the column names of the first table.</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Correct. con is just a lightweight handle, and dbListTables(con) returns a short character vector of table names without loading any rows.</div><div class="lesson-qfb lesson-qfb-no">Opening a connection and listing tables never reads table rows or column names into R memory. It only asks the database for the table names.</div></div>
+</section>
+</section>
+<section class="lesson-step" data-step="8" data-step-type="concept">
+<h2>Write a Focused SQL Question</h2>
+<p class="lrp-lead">Once you know the table name (<code class="lrp-r">readings</code>), write a short SQL string asking for just the rows and columns you need:</p>
+<pre><code class="language-r"># SQL query asking DuckDB for Westside's hour and kwh columns
+"SELECT hour, kwh FROM readings WHERE substation = 'Westside'"</code></pre>
+<p>Read the three SQL keywords left to right:</p>
+<ul class="lrp-list">
+<li><code class="lrp-r">SELECT</code> picks the columns to keep (<code class="lrp-r">hour, kwh</code>).</li>
+<li><code class="lrp-r">FROM</code> names the table (<code class="lrp-r">readings</code>).</li>
+<li><code class="lrp-r">WHERE</code> keeps only the matching rows (<code class="lrp-math">substation = 'Westside'</code>). Unlike R's <code class="lrp-math">==</code>, SQL uses a single <code class="lrp-math">=</code> to test equality.</li>
+</ul>
+<p>Watch the nested quotes: outer double quotes wrap the whole SQL string for R, while inner single quotes wrap the text value <code class="lrp-r">'Westside'</code> for SQL.</p>
+</section>
+<section class="lesson-step lrp-step-code" data-step="9" data-step-type="concept">
+<h2>Run the Query With dbGetQuery()</h2>
+<p class="lrp-lead">Pass your connection handle <code class="lrp-r">con</code> and that SQL string to <code class="lrp-r">dbGetQuery()</code>. DuckDB filters inside the database and sends back only a compact R data frame with Westside's matching rows.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Query only hour and kwh for Westside substation
+suppressPackageStartupMessages(library(DBI))
+suppressPackageStartupMessages(library(duckdb))
 
+con &lt;- dbConnect(duckdb::duckdb(), ":memory:")
+readings &lt;- data.frame(
+  meter_id = c("M101", "M102", "M103", "M104", "M105", "M106", "M201", "M202"),
+  substation = c(rep("Westside", 6), "Northside", "Northside"),
+  hour = c("06:00", "08:00", "10:00", "12:00", "14:00", "16:00", "06:00", "08:00"),
+  kwh = c(11.4, 15.8, 19.2, 21.5, 20.1, 17.6, 22.1, 19.4)
+)
+dbWriteTable(con, "readings", readings)
+west &lt;- dbGetQuery(
+  con,
+  "SELECT hour, kwh FROM readings WHERE substation = 'Westside'"
+)
+print(west)
+#&gt;    hour  kwh
+#&gt; 1 06:00 11.4
+#&gt; 2 08:00 15.8
+#&gt; 3 10:00 19.2
+#&gt; 4 12:00 21.5
+#&gt; 5 14:00 20.1
+#&gt; 6 16:00 17.6
+dbDisconnect(con)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>The query returned just 6 Westside rows from 06:00 to 16:00 (ranging from 11.4 to 21.5 kWh, peaking at 12:00); <code class="lrp-r">meter_id</code>, <code class="lrp-r">substation</code>, and both <code class="lrp-r">Northside</code> rows never entered <code class="lrp-r">west</code>.</p></div>
+</section>
+<section class="lesson-step lrp-step-widget" data-step="10" data-step-type="concept">
+<h2>Inspect the Pulled Subset Visually</h2>
+<p class="lrp-lead">The query just returned six compact rows for Westside substation from <code class="lrp-r">06:00</code> to <code class="lrp-r">16:00</code>. Because the heavy filtering already happened inside DuckDB, plotting the result is instant.</p>
+<p>Switch between <code class="lrp-r">bar</code>, <code class="lrp-r">line</code>, and <code class="lrp-r">point</code> below to see how Westside climbs from 11.4 kWh at 06:00 to a 21.5 kWh peak at 12:00 before dipping to 17.6 kWh at 16:00.</p><p data-lrp-split="1">Notice how <code class="lrp-r">line</code> makes the curve easier to read than <code class="lrp-r">bar</code>. Press Run to draw the same chart with <code class="lrp-r">ggplot2</code>, R's plotting package.</p>
+<div class="lesson-widget" data-widget-config='{"data":[{"x":"06:00","y":11.4},{"x":"08:00","y":15.8},{"x":"10:00","y":19.2},{"x":"12:00","y":21.5},{"x":"14:00","y":20.1},{"x":"16:00","y":17.6}],"geoms":["bar","line","point"],"x":"hour","y":"kwh","code":{"bar":"ggplot(df, aes(factor(hour), kwh)) + geom_col()","line":"ggplot(df, aes(hour, kwh, group = 1)) + geom_line() + geom_point()","point":"ggplot(df, aes(hour, kwh)) + geom_point()"}}' data-widget-type="chart-plotter"><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="11" data-step-type="quiz">
+<h2>Order the Database Workflow</h2>
+<p class="lrp-lead">Drag or move the four actions into the order you run them when pulling data from a SQL database.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Databases-and-Big-Files-step11" data-grade-mode="self-check">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Put these four database tasks in order from first to last:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> You always close the database handle as your final cleanup call.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Load DBI and duckdb</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Open a connection with dbConnect()</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">List tables with dbListTables() and query with dbGetQuery()</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Close the connection with dbDisconnect()</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on. Load the packages, connect, inspect and query, then disconnect cleanly when finished.</div><div class="lesson-qfb lesson-qfb-no">Think about what has to exist first: you cannot connect before loading the packages, you cannot query before opening con, and closing con always comes last.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="12" data-step-type="concept">
+<h2>Always Disconnect Cleanly</h2>
+<p class="lrp-lead">You placed <code class="lrp-r">dbDisconnect(con)</code> last in that workflow for a concrete reason: leaving database connections open ties up file locks and, on shared servers, burns through limited connection slots. Calling <code class="lrp-r">dbDisconnect(con)</code> as soon as you finish pulling data frees those resources immediately.</p>
+<p>You can confirm a handle is closed with <code class="lrp-r">dbIsValid(con)</code>, which checks whether the connection is still open.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Check that dbIsValid() flips to FALSE after disconnecting
+suppressPackageStartupMessages(library(DBI))
+suppressPackageStartupMessages(library(duckdb))
+
+con &lt;- dbConnect(duckdb::duckdb(), ":memory:")
+print(dbIsValid(con))
+#&gt; [1] TRUE
+dbDisconnect(con)
+print(dbIsValid(con))</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="[1] FALSE"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (1 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1] FALSE</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Here <code class="lrp-r">TRUE</code> shows the connection is open right after <code class="lrp-r">dbConnect()</code>, and <code class="lrp-r">FALSE</code> confirms <code class="lrp-r">dbDisconnect(con)</code> closed the handle and released any file lock.</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="13" data-step-type="tryit">
+<h2>Try It: Query One Substation From DuckDB</h2>
+<p class="lrp-lead">Write a query that pulls only <code class="lrp-r">meter_id</code> and <code class="lrp-r">kwh</code> for rows where <code class="lrp-r">substation</code> equals <code class="lrp-r">'Northside'</code>, then close the connection cleanly.</p>
+<p>Replace the first <code class="lrp-r">____</code> with a SQL string (using <code class="lrp-r">SELECT</code>, <code class="lrp-r">FROM</code>, and <code class="lrp-r">WHERE</code>), and replace the second <code class="lrp-r">____</code> with the function that closes <code class="lrp-r">con</code>.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Databases-and-Big-Files-step13" data-grade-mode="self-check">
+<div class="lesson-tryit" data-check-regex='^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*north[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*north[ \t]*(?:&lt;-|=)(?![=]))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*north[ \t]*(?:&lt;-|=)[ \t]*(?:(?:DBI::)?dbGetQuery\s*[(]\s*(?:conn\s*=\s*)?con\s*,\s*(?:statement\s*=\s*)?(?:"\s*[Ss][Ee][Ll][Ee][Cc][Tt]\s+(?:meter_id\s*,\s*kwh|kwh\s*,\s*meter_id)\s+[Ff][Rr][Oo][Mm]\s+readings\s+[Ww][Hh][Ee][Rr][Ee]\s+substation\s*=\s*\x27Northside\x27\s*;?\s*"|\x27\s*[Ss][Ee][Ll][Ee][Cc][Tt]\s+(?:meter_id\s*,\s*kwh|kwh\s*,\s*meter_id)\s+[Ff][Rr][Oo][Mm]\s+readings\s+[Ww][Hh][Ee][Rr][Ee]\s+substation\s*=\s*"Northside"\s*;?\s*\x27)\s*[)]|con\s*\|&gt;\s*(?:DBI::)?dbGetQuery\s*[(]\s*(?:statement\s*=\s*)?(?:"\s*[Ss][Ee][Ll][Ee][Cc][Tt]\s+(?:meter_id\s*,\s*kwh|kwh\s*,\s*meter_id)\s+[Ff][Rr][Oo][Mm]\s+readings\s+[Ww][Hh][Ee][Rr][Ee]\s+substation\s*=\s*\x27Northside\x27\s*;?\s*"|\x27\s*[Ss][Ee][Ll][Ee][Cc][Tt]\s+(?:meter_id\s*,\s*kwh|kwh\s*,\s*meter_id)\s+[Ff][Rr][Oo][Mm]\s+readings\s+[Ww][Hh][Ee][Rr][Ee]\s+substation\s*=\s*"Northside"\s*;?\s*\x27)\s*[)])[ \t]*(?:;(?:[^#\n]*;)?|(?:;[^\n]*|(?:#[^\n]*)?)\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*(?:(?:base::)?print[ \t]*[(][ \t]*(?:(?:DBI::)?dbDisconnect[ \t]*[(][ \t]*(?:conn[ \t]*=[ \t]*)?con[ \t]*[)]|con\s*\|&gt;\s*(?:DBI::)?dbDisconnect\s*[(]\s*[)])[ \t]*[)]|(?:[A-Za-z.][\w.]*[ \t]*(?:&lt;-|=)[ \t]*)?(?:(?:DBI::)?dbDisconnect[ \t]*[(][ \t]*(?:conn[ \t]*=[ \t]*)?con[ \t]*[)]|con\s*\|&gt;\s*(?:DBI::)?dbDisconnect\s*[(]\s*[)]))[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))[\s\S]*$'><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Wrap the SQL query in double quotes and put single quotes around 'Northside'.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Call dbDisconnect(con) on the final line to close the open handle.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Pull only meter_id and kwh for Northside, then close con
+suppressPackageStartupMessages(library(DBI))
+suppressPackageStartupMessages(library(duckdb))
+
+con &lt;- dbConnect(duckdb::duckdb(), ":memory:")
+sample_df &lt;- data.frame(
+  meter_id = c("M101", "M102", "M201", "M202"),
+  substation = c("Westside", "Westside", "Northside", "Northside"),
+  kwh = c(14.2, 18.6, 22.1, 19.4),
+  voltage = c(120, 119, 121, 120)
+)
+dbWriteTable(con, "readings", sample_df)
+
+north &lt;- dbGetQuery(con, ____)
+print(north)
+____(con)</textarea><div class="lesson-tryit-actions"><button class="lesson-tryit-check" type="button">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work! You pulled just the two Northside columns you asked for and closed the connection cleanly.</span><span class="lesson-tryit-fb lesson-tryit-no">Check both blanks: keep only meter_id and kwh from readings where substation = 'Northside', and close con with dbDisconnect(con).</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Pull only meter_id and kwh for Northside, then close con
+suppressPackageStartupMessages(library(DBI))
+suppressPackageStartupMessages(library(duckdb))
+
+con &lt;- dbConnect(duckdb::duckdb(), ":memory:")
+sample_df &lt;- data.frame(
+  meter_id = c("M101", "M102", "M201", "M202"),
+  substation = c("Westside", "Westside", "Northside", "Northside"),
+  kwh = c(14.2, 18.6, 22.1, 19.4),
+  voltage = c(120, 119, 121, 120)
+)
+dbWriteTable(con, "readings", sample_df)
+
+north &lt;- dbGetQuery(con, "SELECT meter_id, kwh FROM readings WHERE substation = 'Northside'")
+print(north)
+#&gt;   meter_id  kwh
+#&gt; 1     M201 22.1
+#&gt; 2     M202 19.4
+dbDisconnect(con)</code></pre></details></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="14" data-step-type="concept">
+<h2>Peek at Large CSVs With n_max</h2>
+<p class="lrp-lead">Often data arrives not in a database, but as a huge CSV file on disk. Before committing time and memory to reading the whole file, peek at its first few rows with <code class="lrp-r">n_max</code> in <code class="lrp-r">readr::read_csv()</code>.</p>
+<p>Passing <code class="lrp-num">n_max = 3</code> stops parsing right after three data rows (not counting the header), so you can check column names, formats, and sample values in a fraction of a second.</p>
+<p>Here <code class="lrp-r">I(raw_csv)</code> passes inline CSV text directly to <code class="lrp-r">read_csv()</code> so it runs right in the page (and <code class="lrp-r">show_col_types = FALSE</code> hides column-type startup messages). On your computer, pass a file path string such as <code class="lrp-r">"meters_2026.csv"</code> instead.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Read only the first 3 data rows to preview a CSV
+suppressPackageStartupMessages(library(readr))
+
+raw_csv &lt;- "meter_id,substation,hour,kwh
+M101,Westside,06:00,11.4
+M102,Westside,08:00,15.8
+M103,Westside,10:00,19.2
+M104,Westside,12:00,21.5
+M201,Northside,06:00,22.1
+M202,Northside,08:00,19.4"
+
+preview &lt;- read_csv(I(raw_csv), n_max = 3, show_col_types = FALSE)
+print(preview)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="# A tibble: 3 × 4
+  meter_id substation hour     kwh
+  &lt;chr&gt;    &lt;chr&gt;      &lt;time&gt; &lt;dbl&gt;
+1 M101     Westside   06:00   11.4
+2 M102     Westside   08:00   15.8
+3 M103     Westside   10:00   19.2"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (6 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw"># A tibble: 3 × 4
+  meter_id substation hour     kwh
+  &lt;chr&gt;    &lt;chr&gt;      &lt;time&gt; &lt;dbl&gt;
+1 M101     Westside   06:00   11.4
+2 M102     Westside   08:00   15.8
+3 M103     Westside   10:00   19.2</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>The output <code class="lrp-r"># A tibble: 3 × 4</code> shows 3 rows by 4 columns containing only <code class="lrp-r">M101</code> through <code class="lrp-r">M103</code>, with <code class="lrp-r">hour</code> parsed as <code class="lrp-r">&lt;time&gt;</code> and <code class="lrp-r">kwh</code> as numeric <code class="lrp-r">&lt;dbl&gt;</code>; rows <code class="lrp-r">M104</code> through <code class="lrp-r">M202</code> were never read.</p></div>
+</section>
+<section class="lesson-step lrp-step-code" data-step="15" data-step-type="concept">
+<h2>Skip Unused Columns With col_select</h2>
+<p class="lrp-lead">When you are ready to read all rows, you still rarely need every column. Wide utility exports often bundle voltage logs, status codes, and long maintenance notes beside the two fields you actually want.</p>
+<p>Passing <code class="lrp-r">col_select = c(meter_id, kwh)</code> to <code class="lrp-r">read_csv()</code> drops every other column <em>while reading</em>, so skipped columns never enter memory in your R session. Notice <code class="lrp-r">col_select</code> accepts unquoted column names inside <code class="lrp-r">c()</code>, unlike base R subsetting (quoted strings like <code class="lrp-r">c("meter_id", "kwh")</code> work too).</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Keep only 2 of 6 columns while reading a CSV
+suppressPackageStartupMessages(library(readr))
+
+wide_csv &lt;- "meter_id,substation,hour,voltage,status,kwh
+M101,Westside,06:00,120,OK,11.4
+M102,Westside,08:00,119,OK,15.8
+M103,Westside,10:00,121,OK,19.2
+M104,Westside,12:00,120,OK,21.5"
+
+slim &lt;- read_csv(I(wide_csv), col_select = c(meter_id, kwh), show_col_types = FALSE)
+print(slim)
+#&gt; # A tibble: 4 × 2
+#&gt;   meter_id   kwh
+#&gt;   &lt;chr&gt;    &lt;dbl&gt;
+#&gt; 1 M101      11.4
+#&gt; 2 M102      15.8
+#&gt; 3 M103      19.2
+#&gt; 4 M104      21.5
+cat("Columns kept:", ncol(slim), "of 6\n")</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="Columns kept: 2 of 6"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (1 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">Columns kept: 2 of 6</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>The printed <code class="lrp-r"># A tibble: 4 × 2</code> table and <code class="lrp-r">Columns kept: 2 of 6</code> line confirm that only <code class="lrp-r">meter_id</code> and <code class="lrp-r">kwh</code> entered R, while the other 4 columns were skipped during reading.</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="16" data-step-type="quiz">
+<h2>Complete the Trimmed read_csv() Call</h2>
+<p class="lrp-lead">Fill in the two <code class="lrp-r">read_csv()</code> arguments that limit both rows and columns at read time.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Databases-and-Big-Files-step16" data-grade-mode="self-check">
+<div class="lesson-fill"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> One argument names the maximum number of rows; the other selects columns.</div></div></div><div class="lesson-fill-sent">To preview the first 10 rows and keep only meter_id and kwh when reading a large CSV, pass <button class="lesson-blank-slot" data-answer="n_max" data-slot="0" type="button">___</button> = 10 and <button class="lesson-blank-slot" data-answer="col_select" data-slot="1" type="button">___</button> = c(meter_id, kwh) to read_csv().</div><div class="lesson-chip-bank"><button class="lesson-chip" data-chip="0" data-val="n_max" type="button">n_max</button><button class="lesson-chip" data-chip="1" data-val="col_select" type="button">col_select</button><button class="lesson-chip" data-chip="2" data-val="na" type="button">na</button><button class="lesson-chip" data-chip="3" data-val="skip" type="button">skip</button></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check answer</button><button class="lesson-reset-btn" type="button">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right. n_max caps how many data rows are read, and col_select chooses which columns to keep.</div><div class="lesson-qfb lesson-qfb-no">n_max controls the maximum number of data rows to read, while col_select names the columns to keep.</div></div>
+</section>
+</section>
+<section class="lesson-step" data-step="17" data-step-type="concept">
+<h2>Fix Broken Accents With locale(encoding = ...)</h2>
+<p class="lrp-lead">Row and column limits handle file size, yet older billing CSVs bring another snag. District names that should read <code class="lrp-r">"Cañón"</code> and <code class="lrp-r">"Café"</code> print garbled text like <code class="lrp-r">"Ca\xf1\xf3n"</code> and <code class="lrp-r">"Caf\xe9"</code>.</p>
+<p>A text <strong>encoding</strong> is the byte-to-character table that turns raw bytes on disk into letters and accents. <code class="lrp-r">readr</code> expects <strong>UTF-8</strong> by default, while older Western European billing exports often use <strong>Latin-1</strong>.</p>
+<p>Instead of editing a multi-gigabyte file by hand, pass <code class="lrp-math">locale = locale(encoding = "latin1")</code> to <code class="lrp-r">read_csv()</code>. The <code class="lrp-r">locale()</code> helper bundles regional read settings, such as text encoding, into the <code class="lrp-math">locale =</code> argument.</p>
+<pre><code class="language-r"># Read a legacy Latin-1 CSV directly from disk
+billing &lt;- read_csv("billing_legacy.csv", locale = locale(encoding = "latin1"))</code></pre>
+<p>Here <code class="lrp-r">read_csv()</code> decodes those legacy bytes straight into clean accented text without changing the source file on disk.</p>
+</section>
+<section class="lesson-step lrp-step-code" data-step="18" data-step-type="concept">
+<h2>Compare UTF-8 vs Latin-1 Live</h2>
+<p class="lrp-lead">Focus on the two <code class="lrp-r">read_csv()</code> calls below: the same Latin-1 file is read once with default UTF-8 into <code class="lrp-r">bad</code>, and once with <code class="lrp-math">locale = locale(encoding = "latin1")</code> into <code class="lrp-r">good</code>.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compare default UTF-8 reading against explicit latin1 encoding
+suppressPackageStartupMessages(library(readr))
+
+tf &lt;- tempfile(fileext = ".csv")
+latin_bytes &lt;- iconv(
+  "meter_id,district,kwh\nM101,Ca\u00f1\u00f3n,14.2\nM102,Caf\u00e9,19.8\n",
+  from = "UTF-8", to = "latin1", toRaw = TRUE
+)[[1]]
+writeBin(latin_bytes, tf)
+
+bad &lt;- read_csv(tf, show_col_types = FALSE)
+good &lt;- read_csv(tf, locale = locale(encoding = "latin1"), show_col_types = FALSE)
+print(bad$district)
+#&gt; [1] "Ca\xf1\xf3n" "Caf\xe9"    
+print(good$district)
+#&gt; [1] "Cañón" "Café" 
+unlink(tf)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<p>In <code class="lrp-r">bad$district</code>, <code class="lrp-r">"Ca\xf1\xf3n"</code> and <code class="lrp-r">"Caf\xe9"</code> show raw byte escapes because UTF-8 failed to decode Latin-1 bytes; in <code class="lrp-r">good$district</code>, adding <code class="lrp-r">locale(encoding = "latin1")</code> decodes them cleanly as <code class="lrp-r">"Cañón"</code> and <code class="lrp-r">"Café"</code>.</p>
+<p><strong>How the in-page demo file is staged:</strong></p>
+<ul class="lrp-list">
+<li><code class="lrp-r">tempfile()</code> picks a throwaway path on disk.</li>
+<li><code class="lrp-r">\u00f1</code>, <code class="lrp-r">\u00f3</code>, and <code class="lrp-r">\u00e9</code> are safe code escapes for <code class="lrp-r">ñ</code>, <code class="lrp-r">ó</code>, and <code class="lrp-r">é</code>.</li>
+<li><code class="lrp-r">iconv(..., toRaw = TRUE)[[1]]</code> converts the text to Latin-1 raw bytes, and <code class="lrp-r">[[1]]</code> unwraps the one-element list <code class="lrp-r">iconv()</code> returns.</li>
+<li><code class="lrp-r">writeBin()</code> writes those raw bytes to disk, and <code class="lrp-r">unlink()</code> deletes the temp file afterward.</li>
+</ul>
+</section>
+<section class="lesson-step lrp-step-code" data-step="19" data-step-type="concept">
+<h2>Confirm Clean Text With validUTF8()</h2>
+<p class="lrp-lead">When a big table holds thousands of rows, printing the whole column is not practical. Instead, pass the character column to base R's <code class="lrp-r">validUTF8()</code>, which checks every value and returns <code class="lrp-r">TRUE</code> for valid UTF-8 text or <code class="lrp-r">FALSE</code> for broken bytes.</p>
+<p>On a 2-row sample you can read every <code class="lrp-r">TRUE</code> or <code class="lrp-r">FALSE</code> directly. On a real file with thousands of rows, summarize the logical result with one of two base R checks:</p>
+<ul class="lrp-list">
+<li><code class="lrp-r">all(validUTF8(col))</code> returns a single <code class="lrp-r">TRUE</code> only when every entry is clean.</li>
+<li><code class="lrp-r">sum(!validUTF8(col))</code> counts broken entries (<code class="lrp-r">!</code> flips each <code class="lrp-r">FALSE</code> to <code class="lrp-r">TRUE</code>, and <code class="lrp-r">sum()</code> counts <code class="lrp-r">TRUE</code> as <code class="lrp-num">1</code> and <code class="lrp-r">FALSE</code> as <code class="lrp-num">0</code>).</li>
+</ul>
+<p>The top lines below reuse the same in-page Latin-1 staging helper from the previous slide so this check runs on its own.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Verify text encoding programmatically with validUTF8()
+suppressPackageStartupMessages(library(readr))
+
+tf &lt;- tempfile(fileext = ".csv")
+latin_bytes &lt;- iconv(
+  "meter_id,district,kwh\nM101,Ca\u00f1\u00f3n,14.2\nM102,Caf\u00e9,19.8\n",
+  from = "UTF-8", to = "latin1", toRaw = TRUE
+)[[1]]
+writeBin(latin_bytes, tf)
+
+bad &lt;- read_csv(tf, show_col_types = FALSE)
+good &lt;- read_csv(tf, locale = locale(encoding = "latin1"), show_col_types = FALSE)
+print(validUTF8(bad$district))
+#&gt; [1] FALSE FALSE
+print(validUTF8(good$district))
+#&gt; [1] TRUE TRUE
+unlink(tf)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Here <code class="lrp-r">FALSE FALSE</code> flags both entries in <code class="lrp-r">bad$district</code> as invalid UTF-8 bytes, while <code class="lrp-r">TRUE TRUE</code> confirms both entries in <code class="lrp-r">good$district</code> decoded cleanly.</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="20" data-step-type="quiz">
+<h2>Pick the True Statements About read_csv()</h2>
+<p class="lrp-lead">You receive a 2 GB meter export from an older billing server and want to check five sample rows, keep only <code class="lrp-r">meter_id</code> and <code class="lrp-r">kwh</code>, and fix broken accents in district names. Which statements are true?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Databases-and-Big-Files-step20" data-grade-mode="self-check">
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Remember that read_csv() never edits the source file, and column selection only chooses variables.</div></div></div><button aria-pressed="false" class="lesson-mopt" data-i="1" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Passing n_max = 5 stops reading after the first five data rows.</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="2" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Passing col_select = c(meter_id, kwh) filters out rows where kwh is missing.</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="3" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Passing locale = locale(encoding = "latin1") tells read_csv() how to decode legacy Latin-1 bytes.</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="4" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Passing n_max = 5 deletes the remaining rows from the file on disk.</span></button><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Correct. n_max caps how many rows are read, and locale(encoding = "latin1") decodes legacy Latin-1 text cleanly without touching the original file.</div><div class="lesson-qfb lesson-qfb-no">Look closely at what each argument actually does: col_select chooses columns (it never filters missing rows), and read_csv() is strictly read-only on disk.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="21" data-step-type="tryit">
+<h2>Try It: Trim a Meter CSV at Read Time</h2>
+<p class="lrp-lead">Fill in the two <code class="lrp-r">____</code> blanks so <code class="lrp-r">preview</code> reads only <code class="lrp-r">meter_id</code> and <code class="lrp-r">kwh</code> and stops after the first <code class="lrp-num">2</code> data rows.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Databases-and-Big-Files-step21" data-grade-mode="self-check">
+<div class="lesson-tryit" data-check-regex='^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*preview[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*preview[ \t]*(?:&lt;-|=)(?![=]))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*preview[ \t]*(?:&lt;-|=)[ \t]*(?:(?:(?:readr::)?read_csv\s*[(]\s*(?:file\s*=\s*)?I\s*[(]\s*raw_csv\s*[)]\s*,\s*(?:show_col_types\s*=\s*(?:FALSE|F)\b\s*,\s*)?(?:col_select\s*=\s*c\s*[(]\s*(?:(?:meter_id|"meter_id"|\x27meter_id\x27)\s*,\s*(?:kwh|"kwh"|\x27kwh\x27)|(?:kwh|"kwh"|\x27kwh\x27)\s*,\s*(?:meter_id|"meter_id"|\x27meter_id\x27))\s*[)](?:\s*,\s*show_col_types\s*=\s*(?:FALSE|F)\b)?\s*,\s*n_max\s*=\s*2L?\b|n_max\s*=\s*2L?\b(?:\s*,\s*show_col_types\s*=\s*(?:FALSE|F)\b)?\s*,\s*col_select\s*=\s*c\s*[(]\s*(?:(?:meter_id|"meter_id"|\x27meter_id\x27)\s*,\s*(?:kwh|"kwh"|\x27kwh\x27)|(?:kwh|"kwh"|\x27kwh\x27)\s*,\s*(?:meter_id|"meter_id"|\x27meter_id\x27))\s*[)])(?:\s*,\s*show_col_types\s*=\s*(?:FALSE|F)\b)?\s*[)]|I\s*[(]\s*raw_csv\s*[)]\s*\|&gt;\s*(?:readr::)?read_csv\s*[(]\s*(?:show_col_types\s*=\s*(?:FALSE|F)\b\s*,\s*)?(?:col_select\s*=\s*c\s*[(]\s*(?:(?:meter_id|"meter_id"|\x27meter_id\x27)\s*,\s*(?:kwh|"kwh"|\x27kwh\x27)|(?:kwh|"kwh"|\x27kwh\x27)\s*,\s*(?:meter_id|"meter_id"|\x27meter_id\x27))\s*[)](?:\s*,\s*show_col_types\s*=\s*(?:FALSE|F)\b)?\s*,\s*n_max\s*=\s*2L?\b|n_max\s*=\s*2L?\b(?:\s*,\s*show_col_types\s*=\s*(?:FALSE|F)\b)?\s*,\s*col_select\s*=\s*c\s*[(]\s*(?:(?:meter_id|"meter_id"|\x27meter_id\x27)\s*,\s*(?:kwh|"kwh"|\x27kwh\x27)|(?:kwh|"kwh"|\x27kwh\x27)\s*,\s*(?:meter_id|"meter_id"|\x27meter_id\x27))\s*[)])(?:\s*,\s*show_col_types\s*=\s*(?:FALSE|F)\b)?\s*[)]))[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))[\s\S]*$'><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Combine the two column names with c(meter_id, kwh).</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Pass the integer 2 to n_max so read_csv() stops after two data rows.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Preview just 2 rows and keep only meter_id and kwh
+suppressPackageStartupMessages(library(readr))
+
+raw_csv &lt;- "meter_id,district,voltage,kwh
+M101,Westside,120,14.2
+M102,Westside,119,18.6
+M201,Northside,121,22.1
+M202,Northside,120,19.4
+M301,Eastside,118,16.0"
+
+preview &lt;- read_csv(
+  I(raw_csv),
+  col_select = ____,
+  n_max = ____,
+  show_col_types = FALSE
+)
+preview</textarea><div class="lesson-tryit-actions"><button class="lesson-tryit-check" type="button">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Great job! preview holds just the first 2 rows and the 2 columns you needed.</span><span class="lesson-tryit-fb lesson-tryit-no">Set col_select = c(meter_id, kwh) and n_max = 2 inside read_csv().</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Preview just 2 rows and keep only meter_id and kwh
+suppressPackageStartupMessages(library(readr))
+
+raw_csv &lt;- "meter_id,district,voltage,kwh
+M101,Westside,120,14.2
+M102,Westside,119,18.6
+M201,Northside,121,22.1
+M202,Northside,120,19.4
+M301,Eastside,118,16.0"
+
+preview &lt;- read_csv(
+  I(raw_csv),
+  col_select = c(meter_id, kwh),
+  n_max = 2,
+  show_col_types = FALSE
+)
+preview
+#&gt; # A tibble: 2 × 2
+#&gt;   meter_id   kwh
+#&gt;   &lt;chr&gt;    &lt;dbl&gt;
+#&gt; 1 M101      14.2
+#&gt; 2 M102      18.6</code></pre></details></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-diagram" data-step="22" data-step-type="concept">
+<h2>Why Columnar Parquet Beats CSV for Big Files</h2>
+<p class="lrp-lead">CSV files are great for sharing small tables anyone can read in a text editor, yet they store data <strong>row by row</strong>.</p><p data-lrp-split="1">Even when you ask <code class="lrp-r">read_csv()</code> for <code class="lrp-r">col_select = c(hour, kwh)</code>, R still has to scan past every <code class="lrp-r">meter_id</code>, <code class="lrp-r">substation</code>, comma, and quote on every single line.</p>
+<p><strong>Parquet</strong> files solve that bottleneck by storing data <strong>column by column</strong> in a compact binary layout (non-text bytes).</p><p data-lrp-split="1">Unused columns are skipped completely on disk, repeated values compress tightly, and exact column types are saved alongside the data so R never has to guess them.</p>
+<figure class="lrp-diagram-frame"><div class="lrp-diagram-bar"><button aria-label="Expand diagram" class="lrp-zoom-btn" title="Expand diagram" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" x2="14" y1="3" y2="10"></line><line x1="3" x2="10" y1="21" y2="14"></line></svg><span>Expand</span></button></div><img alt="Side-by-side diagram showing CSV scanning across all 4 fields per row while Parquet jumps straight to reading only the hour and kwh column chunks" class="lesson-diagram lrp-zoomable" src="www/lesson-diagrams/Databases-and-Big-Files/row-vs-column-storage.svg"/></figure>
+</section>
+<section class="lesson-step" data-step="23" data-step-type="concept">
+<h2>Read Parquet Columns With arrow::read_parquet()</h2>
+<p class="lrp-lead">Once a dataset is saved as Parquet, pulling only the columns you need looks almost identical to <code class="lrp-r">read_csv()</code>. On your own machine, read Parquet files with <code class="lrp-r">arrow::read_parquet()</code>.</p>
+<p>This example is read-only because the <code class="lrp-r">arrow</code> package is not bundled inside interactive R in the browser:</p>
+<pre><code class="language-r"># Run locally with the arrow package installed (not available in the browser)
+library(arrow)
+
+# Read only two columns directly from disk without scanning unused fields
+hourly_kwh &lt;- read_parquet(
+  "meters_2026.parquet",
+  col_select = c(hour, kwh)
+)</code></pre>
+<p>Because Parquet stores each column separately, only <code class="lrp-r">hour</code> and <code class="lrp-r">kwh</code> are read from disk into <code class="lrp-r">hourly_kwh</code>.</p>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="24" data-step-type="quiz">
+<h2>Match Each Storage Format to Its Strength</h2>
+<p class="lrp-lead">Match each storage format on the left to what it handles best on the right.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Databases-and-Big-Files-step24" data-grade-mode="self-check">
+<div class="lesson-match"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Connect each format to its primary strength:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Match the plain-text format to CSV, the query engine to DuckDB, and the columnar binary file to Parquet.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button class="lesson-match-item lesson-match-l" data-pair="1" type="button"><span class="lesson-match-tag"></span><span>SQL database (DuckDB)</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="2" type="button"><span class="lesson-match-tag"></span><span>Large CSV file</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="3" type="button"><span class="lesson-match-tag"></span><span>Parquet file</span></button></div><div class="lesson-match-col lesson-match-right"><button class="lesson-match-item lesson-match-r" data-pair="1" type="button"><span class="lesson-match-tag"></span><span>Filter rows and columns inside the database before pulling them into R</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="2" type="button"><span class="lesson-match-tag"></span><span>Plain text anyone can inspect, trimmed with n_max and col_select</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="3" type="button"><span class="lesson-match-tag"></span><span>Binary columnar layout that skips unused columns and keeps types</span></button></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check matches</button><button class="lesson-reset-btn" type="button">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">All three matched. Knowing where data lives tells you which tool trims it cleanly.</div><div class="lesson-qfb lesson-qfb-no">Think about layout: DuckDB runs SQL queries on disk, CSV is plain row-by-row text, and Parquet stores compressed binary columns with saved types.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="25" data-step-type="quiz">
+<h2>Estimate the Cells You Skip</h2>
+<p class="lrp-lead">A year of hourly meter data has 100 million rows and 10 columns (1,000 million cells total). If you select only 2 columns for your analysis, what percent of all cells do you skip?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="Databases-and-Big-Files-step25" data-grade-mode="self-check">
+<div class="lesson-slider" data-answer="80" data-max="100" data-min="0" data-step="5" data-tol="5" data-unit="%"><div class="lesson-hints" data-total="1"><div class="lesson-check-top"><div class="lesson-check-prompt">Percent of cells skipped when keeping 2 of 10 columns</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">50%</strong><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Keeping 2 out of 10 columns leaves 8 out of 10 columns behind.</div></div></div><div class="lesson-slider-wrap"><input class="lesson-slider-input" max="100" min="0" step="5" type="range" value="50"/><div class="lesson-slider-ticks"><span>0%</span><span>100%</span></div><div class="lesson-slider-reveal" hidden=""></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Right on target! Keeping 2 of 10 columns uses 20% of the table and skips 80% of all cells in a columnar format like Parquet.</div><div class="lesson-qfb lesson-qfb-no">Work out the fraction kept first: 2 out of 10 columns is 20%. Subtract that from 100% to get the skipped share.</div></div>
+</section>
+</section>
+<section class="lesson-step" data-step="26" data-step-type="concept">
+<h2>References</h2>
+<ul class="lrp-refs">
+<li class="lrp-ref-item"><a href="https://dbi.r-dbi.org/">DBI: R Database Interface</a> - official reference for <code class="lrp-r">dbConnect()</code>, <code class="lrp-r">dbListTables()</code>, <code class="lrp-r">dbGetQuery()</code>, <code class="lrp-r">dbIsValid()</code>, and <code class="lrp-r">dbDisconnect()</code>.</li>
+<li class="lrp-ref-item"><a href="https://duckdb.org/docs/stable/clients/r">DuckDB R API Documentation</a> - official guide for connecting to file-based and in-memory DuckDB databases with <code class="lrp-r">DBI</code>.</li>
+<li class="lrp-ref-item"><a href="https://readr.tidyverse.org/reference/read_delim.html">readr: read_delim() and read_csv() Reference</a> - official options for <code class="lrp-r">n_max</code>, <code class="lrp-r">col_select</code>, and <code class="lrp-r">locale()</code>.</li>
+<li class="lrp-ref-item"><a href="https://arrow.apache.org/docs/r/">Apache Arrow for R</a> - documentation for reading columnar Parquet files with <code class="lrp-r">read_parquet()</code>.</li>
+</ul>
+</section>
+<section class="lesson-step" data-step="27" data-step-type="complete">
+<h2>You Can Pull Just What You Need</h2>
+<p class="lrp-lead">You can now connect to a SQL database with <code class="lrp-r">DBI</code> and <code class="lrp-r">duckdb</code>, list its tables, pull filtered rows and columns with <code class="lrp-r">dbGetQuery()</code>, and close the handle cleanly with <code class="lrp-r">dbDisconnect()</code>.</p>
+<p>When data lives in oversized CSV files instead, you can preview safely with <code class="lrp-r">n_max</code>, drop unwanted fields during parsing with <code class="lrp-r">col_select</code>, fix broken accents with <code class="lrp-r">locale(encoding = "latin1")</code>, and recognize when columnar Parquet files via <code class="lrp-r">arrow::read_parquet()</code> are the better fit.</p>
+</section>
+<script data-lrp="1">
+(function () {
+  'use strict';
+
+  function ready(fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
+    else setTimeout(fn, 0);
+  }
+
+  /* ---- Deterministic parser for R console output (KPI strip + styled table) ---- */
+  function isNumToken(s) { return /^[+-]?\d+(?:\.\d+)?%?$/.test(s); }
+  function isIdentToken(s) { return /^[A-Za-z0-9_.%]+$/.test(s) && !isNumToken(s); }
+
+  function parseROutputToHTML(rawText, titleLabel) {
+    var lines = (rawText || '').replace(/\r/g, '').split('\n').filter(function (l) { return l.trim().length > 0; });
+    if (!lines.length) return null;
+
+    var blocks = [];
+    var i = 0;
+    while (i < lines.length) {
+      var ln = lines[i].trim();
+
+      /* Pattern 1: "Grand mean: 60 minutes | kappa: 9" */
+      if (/^[A-Za-z][^:]{1,28}:\s+\S+/.test(ln) && (ln.indexOf('|') !== -1 || ln.length < 50)) {
+        var pairs = ln.split('|').map(function (seg) {
+          var idx = seg.indexOf(':');
+          if (idx === -1) return null;
+          return { k: seg.slice(0, idx).trim(), v: seg.slice(idx + 1).trim() };
+        }).filter(Boolean);
+        if (pairs.length) {
+          blocks.push({ kind: 'kpi', items: pairs });
+          i++;
+          continue;
+        }
+      }
+
+      /* Pattern 2: Header row + 1..N aligned rows (either 1-row named vector or multi-row data.frame) */
+      var hCols = ln.split(/\s+/);
+      if (i + 1 < lines.length && hCols.length >= 2 && hCols.every(isIdentToken)) {
+        var nextCols = lines[i + 1].trim().split(/\s+/);
+        if (nextCols.length === hCols.length) {
+          var rows = [];
+          var j = i + 1;
+          while (j < lines.length) {
+            var rc = lines[j].trim().split(/\s+/);
+            if (rc.length === hCols.length) { rows.push(rc); j++; }
+            else break;
+          }
+          if (rows.length === 1 && rows[0].every(isNumToken) && hCols.length <= 5) {
+            var kpis = hCols.map(function (k, ci) { return { k: k, v: rows[0][ci] }; });
+            /* Highlight minimum when comparing pooling MSEs (no_pool / complete / partial) */
+            var joined = hCols.join(' ').toLowerCase();
+            if (joined.indexOf('partial') !== -1 && (joined.indexOf('no_pool') !== -1 || joined.indexOf('complete') !== -1)) {
+              var minIdx = 0;
+              for (var m = 1; m < kpis.length; m++) {
+                if (parseFloat(kpis[m].v) < parseFloat(kpis[minIdx].v)) minIdx = m;
+              }
+              kpis[minIdx].best = true;
+            }
+            blocks.push({ kind: 'kpi', items: kpis });
+            i = j;
+            continue;
+          }
+          if (rows.length >= 2) {
+            blocks.push({ kind: 'table', headers: hCols, rows: rows });
+            i = j;
+            continue;
+          }
+        }
+      }
+      i++;
+    }
+
+    if (!blocks.length) return null;
+
+    function esc(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    var out = '<div class="lrp-parsed-head">' +
+      '<span class="lrp-parsed-title">' + esc(titleLabel) + '</span>' +
+      '<button type="button" class="lrp-raw-btn" data-mode="fmt">Raw console</button>' +
+      '</div><div class="lrp-parsed-vis">';
+
+    blocks.forEach(function (b) {
+      if (b.kind === 'kpi') {
+        out += '<div class="lrp-kpi-strip">';
+        b.items.forEach(function (it) {
+          out += '<div class="lrp-kpi-cell' + (it.best ? ' is-best' : '') + '">' +
+            '<span class="lrp-kpi-k">' + esc(it.k) + '</span>' +
+            '<span class="lrp-kpi-v">' + esc(it.v) + '</span></div>';
+        });
+        out += '</div>';
+      } else if (b.kind === 'table') {
+        var nc = b.headers.length;
+        var colNum = [];
+        var colUnit = [];
+        for (var c = 0; c < nc; c++) {
+          var allN = b.rows.every(function (r) { return isNumToken(r[c]); });
+          colNum.push(allN);
+          var allU = allN && /^(?:B|B_\w+|weight|share|prob\w*)$/.test(b.headers[c]) &&
+            b.rows.every(function (r) { var v = parseFloat(r[c]); return v >= 0 && v <= 1; });
+          colUnit.push(allU);
+        }
+        out += '<div class="lrp-out-tbl-wrap"><table class="lrp-out-tbl"><thead><tr>';
+        b.headers.forEach(function (h, c) {
+          out += '<th' + (colNum[c] ? ' class="is-num"' : '') + '>' + esc(h) + '</th>';
+        });
+        out += '</tr></thead><tbody>';
+        b.rows.forEach(function (r) {
+          out += '<tr>';
+          r.forEach(function (val, c) {
+            var cls = [];
+            if (c === 0 && !colNum[0]) cls.push('is-key');
+            if (colNum[c]) cls.push('is-num');
+            if (b.headers[c].toLowerCase() === 'shift' && colNum[c]) {
+              var nv = parseFloat(val);
+              if (nv > 0) cls.push('is-pos');
+              else if (nv < 0) cls.push('is-neg');
+            }
+            var cellHtml = esc(val);
+            if (colUnit[c]) {
+              var pct = Math.max(2, Math.min(100, parseFloat(val) * 100)).toFixed(1);
+              cellHtml += '<div class="lrp-out-bar"><span style="width:' + pct + '%"></span></div>';
+            }
+            out += '<td' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + '>' + cellHtml + '</td>';
+          });
+          out += '</tr>';
+        });
+        out += '</tbody></table></div>';
+      }
+    });
+
+    out += '</div><pre class="lrp-exp-raw" hidden>' + esc(rawText) + '</pre>';
+    return out;
+  }
+
+  function wireRawToggle(root) {
+    var btn = root.querySelector('.lrp-raw-btn');
+    var vis = root.querySelector('.lrp-parsed-vis');
+    var raw = root.querySelector('.lrp-exp-raw');
+    if (!btn || !vis || !raw) return;
+    btn.addEventListener('click', function () {
+      var showRaw = btn.getAttribute('data-mode') === 'fmt';
+      btn.setAttribute('data-mode', showRaw ? 'raw' : 'fmt');
+      btn.textContent = showRaw ? 'Formatted view' : 'Raw console';
+      vis.hidden = showRaw;
+      raw.hidden = !showRaw;
+    });
+  }
+
+  function bootWhenMounted() {
+    var app = document.querySelector('.lm-app');
+    var stage = app && app.querySelector('.lm-stage');
+    if (app && stage) { initLRP(app, stage); return; }
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      var a = document.querySelector('.lm-app');
+      var s = a && a.querySelector('.lm-stage');
+      if (a && s) {
+        clearInterval(timer);
+        initLRP(a, s);
+      } else if (tries > 120) {
+        clearInterval(timer);
+      }
+    }, 30);
+  }
+
+  ready(bootWhenMounted);
+
+  function initLRP(app, stage) {
+    if (app.dataset.lrpInit === '1') return;
+    app.dataset.lrpInit = '1';
+
+    /* ---- 0. Architectural Top Chrome (Deduplicated Breadcrumb + Completion % + Daily Label + Utility Tray) ---- */
+    var compPctEl = null;
+    var stepnEl = null;
+    (function upgradeTopChrome() {
+      var topBar = app.querySelector('.lm-top');
+      if (!topBar) return;
+
+      /* A. Deduplicate breadcrumb text cleanly whenever lesson-mode.js renders or updates .lm-title */
+      var titleEl = topBar.querySelector('.lm-title');
+      function polishCrumbs() {
+        if (!titleEl) return;
+        var rawSig = titleEl.textContent || '';
+        if (titleEl.dataset.lrpCrumbSig === rawSig) return;
+
+        if (titleEl.classList.contains('lm-crumbs')) {
+          var links = Array.prototype.slice.call(titleEl.querySelectorAll('a'));
+          /* Rename "Roadmap" root crumb to "All Tracks" while keeping its /roadmap/ link */
+          if (links.length >= 1 && /^roadmap$/i.test((links[0].textContent || '').trim())) {
+            links[0].textContent = 'All Tracks';
+            links[0].setAttribute('title', 'All Tracks');
+            links[0].classList.add('lrp-crumb-root');
+            if (links.length >= 3) links[1].classList.add('lrp-crumb-track');
+          } else if (links.length >= 2) {
+            links[0].classList.add('lrp-crumb-track');
+          }
+          links.forEach(function (a) {
+            if (!a.getAttribute('title')) a.setAttribute('title', (a.textContent || '').trim());
+          });
+
+          /* Replace noisy chevron separators with crisp architectural slashes */
+          Array.prototype.forEach.call(titleEl.querySelectorAll('.lm-sep'), function (s) {
+            s.textContent = '/';
+          });
+
+          /* Strip duplicated "<Course Title> Lesson N: " prefix from current lesson crumb */
+          var cur = titleEl.querySelector('.lm-crumb-cur');
+          if (cur) {
+            var fullT = (cur.getAttribute('data-full-title') || cur.textContent || '').trim();
+            cur.setAttribute('data-full-title', fullT);
+            cur.setAttribute('title', fullT);
+            var cleanT = fullT.replace(/^.+?\bLesson\s+\d+\s*:\s*/i, '').trim();
+            if (!cleanT || cleanT === fullT) {
+              var courseLink = links.length ? links[links.length - 1] : null;
+              var cName = courseLink ? (courseLink.textContent || '').trim() : '';
+              if (cName && fullT.toLowerCase().indexOf(cName.toLowerCase()) === 0) {
+                var rest = fullT.slice(cName.length).replace(/^\s*[:\-]\s*/, '').trim();
+                if (rest) cleanT = rest;
+              }
+            }
+            if (cleanT) cur.textContent = cleanT;
+          }
+
+          /* Convert "· Lesson 2 of 7" into compact tabular index frame "2/7" */
+          var les = titleEl.querySelector('.lm-crumb-les');
+          if (les) {
+            var lTxt = (les.textContent || '').trim();
+            var m = lTxt.match(/Lesson\s+(\d+)\s+of\s+(\d+)/i);
+            if (m) {
+              les.textContent = m[1] + '/' + m[2];
+              les.setAttribute('title', 'Lesson ' + m[1] + ' of ' + m[2]);
+              les.classList.add('lrp-les-idx');
+            }
+          }
+        } else {
+          /* Fallback before/without courses.json roadmap: strip duplicated "<Course> Lesson N: " prefix */
+          var firstNode = titleEl.firstChild;
+          if (firstNode && firstNode.nodeType === 3) {
+            var txt = firstNode.nodeValue || '';
+            var cleaned = txt.replace(/^.+?\bLesson\s+\d+\s*:\s*/i, '');
+            if (cleaned !== txt) {
+              titleEl.setAttribute('title', txt.trim());
+              firstNode.nodeValue = cleaned;
+            }
+          }
+        }
+        titleEl.dataset.lrpCrumbSig = titleEl.textContent || '';
+      }
+
+      polishCrumbs();
+      if (titleEl) {
+        var cObs = new MutationObserver(polishCrumbs);
+        cObs.observe(titleEl, { childList: true, attributes: true, attributeFilter: ['class'] });
+      }
+
+      /* B. Add live Lesson Completion % prefix inside .lm-stepn */
+      stepnEl = topBar.querySelector('.lm-stepn');
+      if (stepnEl && !stepnEl.querySelector('.lrp-comp-pct')) {
+        compPctEl = document.createElement('span');
+        compPctEl.className = 'lrp-comp-pct';
+        compPctEl.textContent = '0%';
+        var dot = document.createElement('span');
+        dot.className = 'lrp-comp-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        dot.textContent = '\u00b7';
+        stepnEl.insertBefore(dot, stepnEl.firstChild);
+        stepnEl.insertBefore(compPctEl, dot);
+        Array.prototype.forEach.call(stepnEl.childNodes, function (nd) {
+          if (nd.nodeType === 3 && /\s*\/\s*/.test(nd.nodeValue || '')) {
+            nd.nodeValue = (nd.nodeValue || '').replace(/\s*\/\s*/g, '/');
+          }
+        });
+        stepnEl.setAttribute('title', 'Lesson completion and current step');
+      }
+
+      /* C. Clarify Daily XP Goal ring so it is never confused with lesson completion % */
+      var ringBtn = topBar.querySelector('.lm-ring-btn');
+      var ringTxt = ringBtn && ringBtn.querySelector('.lm-ring-txt');
+      if (ringTxt && !ringTxt.querySelector('.lrp-ring-lbl')) {
+        var rLbl = document.createElement('span');
+        rLbl.className = 'lrp-ring-lbl';
+        rLbl.textContent = 'Daily';
+        ringTxt.insertBefore(rLbl, ringTxt.firstChild);
+        ringBtn.setAttribute('title', 'Daily XP goal (click for streak details)');
+      }
+
+      /* D. Add estimated target duration tooltip on timer */
+      var timerEl = topBar.querySelector('.lm-timer');
+      var metaEl = document.querySelector('.lm-meta[data-target-minutes]');
+      if (timerEl) {
+        var tMin = metaEl && metaEl.getAttribute('data-target-minutes');
+        timerEl.setAttribute('title', tMin ? ('Elapsed time (~' + tMin + ' min lesson)') : 'Elapsed lesson time');
+      }
+
+      /* E. Join Sound + Fullscreen into a crisp 2-keycap mechanical switch tray */
+      var soundBtn = topBar.querySelector('.lm-sound');
+      var fsBtn = topBar.querySelector('.lm-fs');
+      if (soundBtn && fsBtn && !soundBtn.closest('.lrp-util-grp')) {
+        var tray = document.createElement('span');
+        tray.className = 'lrp-util-grp';
+        tray.setAttribute('role', 'group');
+        tray.setAttribute('aria-label', 'Audio and display controls');
+        soundBtn.parentNode.insertBefore(tray, soundBtn);
+        tray.appendChild(soundBtn);
+        tray.appendChild(fsBtn);
+        document.addEventListener('fullscreenchange', function () {
+          fsBtn.classList.toggle('is-fs', !!document.fullscreenElement);
+        });
+      }
+
+      /* F. Upgrade left-rail Course Certificate icon to clean 24px monochrome stroke certificate (SF Symbols / Phosphor style) */
+      var railEl = app.querySelector('.lm-rail');
+      var LRP_CERT_SEAL =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+          '<path d="M12.5 18H4.5A2 2 0 0 1 2.5 16V6A2 2 0 0 1 4.5 4H19.5A2 2 0 0 1 21.5 6V10.5"/>' +
+          '<line x1="6.5" y1="8.5" x2="14.5" y2="8.5"/>' +
+          '<line x1="6.5" y1="12.5" x2="11.5" y2="12.5"/>' +
+          '<circle cx="17.5" cy="15" r="3"/>' +
+          '<path d="M16 17.6V21.5L17.5 20.5L19 21.5V17.6"/>' +
+        '</svg>';
+      function upgradeRailCertSeal() {
+        if (!railEl) return;
+        var seals = railEl.querySelectorAll('.lm-rc-seal');
+        Array.prototype.forEach.call(seals, function (el) {
+          if (el.dataset.lrpSeal === '1') return;
+          el.dataset.lrpSeal = '1';
+          el.innerHTML = LRP_CERT_SEAL;
+        });
+      }
+      upgradeRailCertSeal();
+      if (railEl) {
+        var rObs = new MutationObserver(upgradeRailCertSeal);
+        rObs.observe(railEl, { childList: true, subtree: true });
+      }
+    })();
+
+    /* ---- 1. Light-backdrop SVG Lightbox ---- */
+    var lb = document.createElement('div');
+    lb.className = 'lrp-lightbox';
+    lb.innerHTML = '<div class="lrp-lightbox-inner"><img alt=""></div>';
+    document.body.appendChild(lb);
+    var lbImg = lb.querySelector('img');
+    function openLb(img) {
+      if (!img) return;
+      lbImg.src = img.src;
+      lbImg.alt = img.alt || '';
+      lb.classList.add('open');
+    }
+    lb.addEventListener('click', function (e) {
+      if (e.target === lb) lb.classList.remove('open');
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && lb.classList.contains('open')) lb.classList.remove('open');
+    });
+    stage.addEventListener('click', function (e) {
+      var btn = e.target.closest('.lrp-zoom-btn');
+      if (btn) {
+        var frame = btn.closest('.lrp-diagram-frame');
+        openLb(frame && frame.querySelector('img.lesson-diagram'));
+        return;
+      }
+      var img = e.target.closest('img.lrp-zoomable');
+      if (img) openLb(img);
+    });
+
+    /* ---- 1b. Pre-Click Syntax Highlighting + Line Numbers on ALL R Code Surfaces ---- */
+    (function enhanceAllCodeSurfaces() {
+      function highlightRToLines(raw, markBlanks) {
+        var code = (raw || '').replace(/\r\n/g, '\n').replace(/\n+$/, '');
+        var hl;
+        if (window.Prism && window.Prism.languages && window.Prism.languages.r) {
+          hl = window.Prism.highlight(code, window.Prism.languages.r, 'r');
+        } else {
+          hl = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+        if (markBlanks) {
+          hl = hl.replace(/____/g, '<span class="lrp-blank-tok">____</span>');
+        }
+        return hl.split('\n').map(function (ln) {
+          return '<span class="cl">' + ln + '</span>';
+        }).join('\n');
+      }
+
+      /* A. Any un-pygmentized .webr-editor gets instant Prism colors + line numbers before click */
+      Array.prototype.forEach.call(stage.querySelectorAll('.webr-editor'), function (ed) {
+        if (ed.dataset.webrHydrated || ed.querySelector('.cl')) return;
+        ed.innerHTML = highlightRToLines(ed.textContent || '', false);
+      });
+
+      /* B. ::predict code snippets and ::solution blocks get instant syntax coloring + line numbers */
+      Array.prototype.forEach.call(stage.querySelectorAll('.lesson-predict-code, .lesson-tryit-sol pre'), function (pre) {
+        if (pre.dataset.lrpHl === '1') return;
+        var codeEl = pre.querySelector('code') || pre;
+        codeEl.innerHTML = highlightRToLines(codeEl.textContent || '', false);
+        pre.classList.add('lrp-code-ln');
+        pre.dataset.lrpHl = '1';
+      });
+
+      /* C. Hands-on try-it <textarea> upgraded to live Prism + CodeJar editor with line numbers
+            while keeping the native <textarea> synced for lesson-mode.js grading & resume */
+      if (window.CodeJar && window.Prism && window.Prism.languages && window.Prism.languages.r) {
+        Array.prototype.forEach.call(stage.querySelectorAll('.lesson-tryit'), function (ti) {
+          var ta = ti.querySelector('textarea.lesson-tryit-input');
+          if (!ta || ta.dataset.lrpUpgraded === '1') return;
+          ta.dataset.lrpUpgraded = '1';
+
+          var shell = document.createElement('div');
+          shell.className = 'lrp-tryit-shell';
+          shell.innerHTML =
+            '<div class="lrp-tryit-head">' +
+              '<span class="lrp-tryit-head-l"><span class="lrp-r-mark">R</span><span class="lrp-tryit-lbl">Complete the R code</span></span>' +
+              '<span class="lrp-tryit-kbd">Ctrl+Enter to check</span>' +
+            '</div>';
+          var ed = document.createElement('div');
+          ed.className = 'lrp-tryit-code lrp-code-ln';
+          ed.setAttribute('role', 'textbox');
+          ed.setAttribute('aria-multiline', 'true');
+          ed.setAttribute('aria-label', 'Editable R exercise code');
+          ed.setAttribute('spellcheck', 'false');
+          shell.appendChild(ed);
+
+          ta.insertAdjacentElement('beforebegin', shell);
+          ta.classList.add('lrp-ta-hidden');
+
+          var jar = window.CodeJar(ed, function (el) {
+            el.innerHTML = highlightRToLines(el.textContent || '', true);
+          }, { tab: '  ', indentOn: /[({\[]$/, catchTab: true, preserveIdent: true, addClosing: false, history: true });
+
+          jar.updateCode(ta.value || '');
+          jar.onUpdate(function (val) { ta.value = val; });
+
+          /* Keep CodeJar in sync if lesson-mode.js Reset starter / Retry writes ta.value */
+          ti.addEventListener('click', function (e) {
+            if (e.target && e.target.closest('button') && !e.target.closest('.lrp-tryit-shell')) {
+              setTimeout(function () {
+                if (jar.toString() !== ta.value) jar.updateCode(ta.value || '');
+              }, 25);
+            }
+          });
+
+          ed.addEventListener('keydown', function (e) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+              e.preventDefault();
+              ta.value = jar.toString();
+              var chk = ti.querySelector('.lesson-tryit-check');
+              if (chk) chk.click();
+            }
+          });
+        });
+      }
+    })();
+
+    /* ---- 2. Expected Output Shelf + Live WebR Output Formatter ---- */
+    Array.prototype.forEach.call(stage.querySelectorAll('.webr-code-block'), function (block) {
+      var expWrap = block.querySelector('.lrp-exp-wrap');
+      if (expWrap) {
+        var toggle = expWrap.querySelector('.lrp-exp-toggle');
+        var body = expWrap.querySelector('.lrp-exp-body');
+        var cta = expWrap.querySelector('.lrp-exp-cta');
+        var rawText = expWrap.getAttribute('data-exp-raw') || '';
+        var parsedHtml = parseROutputToHTML(rawText, 'Expected output');
+        if (parsedHtml && body) {
+          body.innerHTML = parsedHtml;
+          wireRawToggle(body);
+        }
+        if (toggle && body) {
+          toggle.addEventListener('click', function () {
+            var open = body.hasAttribute('hidden');
+            if (open) body.removeAttribute('hidden');
+            else body.setAttribute('hidden', '');
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (cta) cta.textContent = open ? 'Hide' : 'Preview';
+          });
+        }
+      }
+
+      var outPre = block.querySelector('pre.webr-output');
+      if (!outPre) return;
+      var obs = new MutationObserver(function () {
+        if (outPre.classList.contains('has-content') && !outPre.classList.contains('has-error')) {
+          if (expWrap) expWrap.classList.add('is-superseded');
+          var liveTxt = outPre.textContent || '';
+          var fmt = parseROutputToHTML(liveTxt, 'Live R output');
+          var existing = block.querySelector('.lrp-parsed-out');
+          if (existing) existing.remove();
+          if (fmt) {
+            var holder = document.createElement('div');
+            holder.className = 'lrp-parsed-out';
+            holder.innerHTML = fmt;
+            wireRawToggle(holder);
+            outPre.insertAdjacentElement('afterend', holder);
+            block.classList.add('lrp-fmt-active');
+          } else {
+            block.classList.remove('lrp-fmt-active');
+          }
+          /* In Focus Pace mode, clicking Run smoothly reveals the post-code takeaway! */
+          var step = block.closest('.lesson-step');
+          if (step && focusOn) revealNextBeat(step, true);
+        } else if (!outPre.classList.contains('has-content')) {
+          var ex2 = block.querySelector('.lrp-parsed-out');
+          if (ex2) ex2.remove();
+          block.classList.remove('lrp-fmt-active');
+        }
+      });
+      obs.observe(outPre, { attributes: true, attributeFilter: ['class'], childList: true });
+    });
+
+    /* ---- 3. Focus Pace (Progressive Beat Reveal) ---- */
+    var FOCUS_KEY = 'rsc-lrp-focus';
+    var SIZE_KEY = 'rsc-lrp-size';
+    var WIDE_KEY = 'rsc-lrp-wide';
+    var qs = new URLSearchParams(location.search);
+    var focusOn = qs.get('focus') === '1' || localStorage.getItem(FOCUS_KEY) === '1';
+    var curSize = localStorage.getItem(SIZE_KEY) || 'md';
+    var wideOn = localStorage.getItem(WIDE_KEY) === '1';
+    app.setAttribute('data-lrp-size', curSize);
+    if (wideOn) app.classList.add('lrp-wide-code');
+
+    function getStepBeats(step) {
+      if (step.getAttribute('data-step-type') !== 'concept') return [];
+      var h2 = step.querySelector(':scope > h2');
+      if (h2 && h2.textContent.trim().toLowerCase() === 'references') return [];
+      var kids = Array.prototype.slice.call(step.children).filter(function (el) {
+        return el.tagName !== 'H2' && !el.classList.contains('lrp-next-beat-wrap');
+      });
+      if (kids.length < 3) return [];
+      /* Group lead + cue with their attached visual into natural pedagogical beats */
+      var beats = [];
+      var cur = [];
+      kids.forEach(function (el) {
+        cur.push(el);
+        var isVisual = el.classList.contains('webr-container') ||
+          el.classList.contains('lrp-table-wrap') ||
+          el.classList.contains('lrp-diagram-frame') ||
+          el.classList.contains('lrp-eq-plate') ||
+          el.classList.contains('lrp-compare-grid') ||
+          el.classList.contains('lrp-spec-grid') ||
+          el.classList.contains('lrp-takeaway');
+        if (isVisual || cur.length >= 2) {
+          beats.push(cur);
+          cur = [];
+        }
+      });
+      if (cur.length) beats.push(cur);
+      return beats.length >= 2 ? beats : [];
+    }
+
+    function applyFocusToStep(step) {
+      var oldBtn = step.querySelector('.lrp-next-beat-wrap');
+      if (oldBtn) oldBtn.remove();
+      Array.prototype.forEach.call(step.children, function (el) {
+        el.classList.remove('lrp-beat-hidden', 'lrp-beat-reveal');
+      });
+      if (!focusOn) return;
+      var beats = getStepBeats(step);
+      if (!beats.length) return;
+      step._lrpBeats = beats;
+      step._lrpShown = 1;
+      for (var b = 1; b < beats.length; b++) {
+        beats[b].forEach(function (el) { el.classList.add('lrp-beat-hidden'); });
+      }
+      var wrap = document.createElement('div');
+      wrap.className = 'lrp-next-beat-wrap';
+      wrap.innerHTML =
+        '<button type="button" class="lrp-next-beat-btn">Continue reading &darr;</button>' +
+        '<span class="lrp-next-beat-hint">1 of ' + beats.length + ' parts</span>';
+      wrap.querySelector('.lrp-next-beat-btn').addEventListener('click', function () {
+        revealNextBeat(step, false);
+      });
+      step.appendChild(wrap);
+    }
+
+    function revealNextBeat(step, onlyTakeaway) {
+      if (!step || !step._lrpBeats) return;
+      var beats = step._lrpBeats;
+      if (step._lrpShown >= beats.length) return;
+      if (onlyTakeaway) {
+        var nextEls = beats[step._lrpShown];
+        if (!nextEls.some(function (el) { return el.classList.contains('lrp-takeaway'); })) return;
+      }
+      beats[step._lrpShown].forEach(function (el) {
+        el.classList.remove('lrp-beat-hidden');
+        el.classList.add('lrp-beat-reveal');
+      });
+      step._lrpShown++;
+      var wrap = step.querySelector('.lrp-next-beat-wrap');
+      if (wrap) {
+        if (step._lrpShown >= beats.length) wrap.remove();
+        else {
+          var hint = wrap.querySelector('.lrp-next-beat-hint');
+          if (hint) hint.textContent = step._lrpShown + ' of ' + beats.length + ' parts';
+        }
+      }
+    }
+
+    function applyFocusAll() {
+      Array.prototype.forEach.call(stage.querySelectorAll('.lesson-step'), applyFocusToStep);
+    }
+
+    /* ---- 4. Quiet Fixed-Position Reading Comfort Bar ---- */
+    var bar = document.createElement('div');
+    bar.className = 'lrp-comfort-bar';
+    bar.setAttribute('aria-label', 'Reading view controls');
+    bar.innerHTML =
+      '<span class="lrp-cb-left"></span>' +
+      '<div class="lrp-cb-right">' +
+        '<span class="lrp-cb-tray" role="group" aria-label="Reading mode">' +
+          '<button type="button" class="lrp-cb-btn lrp-cb-focus' + (focusOn ? ' is-on' : '') + '" aria-pressed="' + (focusOn ? 'true' : 'false') + '" title="Reveal multi-part concept slides step by step">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg>' +
+            '<span>Focus pace</span></button>' +
+          '<button type="button" class="lrp-cb-btn lrp-cb-wide' + (wideOn ? ' is-on' : '') + '" aria-pressed="' + (wideOn ? 'true' : 'false') + '" title="Show R code and output side by side on wide screens">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>' +
+            '<span>Split code</span></button>' +
+        '</span>' +
+        '<span class="lrp-cb-grp" role="group" aria-label="Text size">' +
+          '<button type="button" data-sz="sm"' + (curSize === 'sm' ? ' class="is-on"' : '') + '>A-</button>' +
+          '<button type="button" data-sz="md"' + (curSize === 'md' ? ' class="is-on"' : '') + '>A</button>' +
+          '<button type="button" data-sz="lg"' + (curSize === 'lg' ? ' class="is-on"' : '') + '>A+</button>' +
+        '</span>' +
+      '</div>';
+    stage.insertBefore(bar, stage.firstChild);
+    var partLabelEl = bar.querySelector('.lrp-cb-left');
+
+    /* ---- 5. Grouped Chapter + Check Milestone Progress Bar ---- */
+    (function buildGroupedJourney() {
+      var main = app.querySelector('.lm-main');
+      var nativeSegsWrap = main && main.querySelector('.lm-segs');
+      if (!main || !nativeSegsWrap) return;
+      var nativeSegs = Array.prototype.slice.call(nativeSegsWrap.querySelectorAll('i'));
+      if (nativeSegs.length < 4) return;
+
+      /* Partition contiguous non-practice steps into blocks, interspaced by check milestones */
+      var groups = [];
+      var curBlock = null;
+      var partCount = 0;
+      var checkCount = 0;
+      nativeSegs.forEach(function (el, idx) {
+        var isCheck = el.hasAttribute('data-practice');
+        if (isCheck) {
+          curBlock = null;
+          checkCount++;
+          groups.push({ kind: 'check', idx: idx, checkNum: checkCount });
+        } else {
+          if (!curBlock) {
+            partCount++;
+            curBlock = { kind: 'block', partNum: partCount, indices: [] };
+            groups.push(curBlock);
+          }
+          curBlock.indices.push(idx);
+        }
+      });
+
+      var journey = document.createElement('div');
+      journey.className = 'lrp-journey';
+      journey.setAttribute('aria-label', 'Lesson section progress');
+      var inner = document.createElement('div');
+      inner.className = 'lrp-journey-inner';
+      journey.appendChild(inner);
+
+      var tip = document.createElement('div');
+      tip.className = 'lrp-j-tip';
+      document.body.appendChild(tip);
+
+      function showTip(anchor, text) {
+        if (!text) return;
+        tip.textContent = text;
+        tip.style.display = 'block';
+        var r = anchor.getBoundingClientRect();
+        var x = r.left + r.width / 2 - tip.offsetWidth / 2;
+        tip.style.left = Math.max(10, Math.min(x, window.innerWidth - tip.offsetWidth - 10)) + 'px';
+        tip.style.top = (r.bottom + 8) + 'px';
+      }
+      function hideTip() { tip.style.display = 'none'; }
+
+      var checkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+
+      var renderedGroups = [];
+      groups.forEach(function (g) {
+        if (g.kind === 'block') {
+          var track = document.createElement('div');
+          track.className = 'lrp-j-track';
+          /* Gentle proportional width: scales smoothly with step count without letting 1 block dominate */
+          track.style.flex = String(Math.min(4.2, 0.7 + g.indices.length * 0.65)) + ' 1 0';
+          var fill = document.createElement('span');
+          fill.className = 'lrp-j-fill';
+          track.appendChild(fill);
+          var segBtns = g.indices.map(function (idx, localPos) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'lrp-j-seg';
+            b.setAttribute('data-step-idx', String(idx));
+            var rawTip = nativeSegs[idx].getAttribute('data-tip') || ('Step ' + (idx + 1));
+            var lbl = 'Part ' + g.partNum + ' (' + (localPos + 1) + '/' + g.indices.length + '): ' + rawTip;
+            b.setAttribute('aria-label', lbl);
+            b.addEventListener('mouseenter', function () { showTip(b, lbl); });
+            b.addEventListener('mouseleave', hideTip);
+            b.addEventListener('click', function () { nativeSegs[idx].click(); });
+            track.appendChild(b);
+            return { idx: idx, el: b };
+          });
+          inner.appendChild(track);
+          renderedGroups.push({ kind: 'block', partNum: g.partNum, indices: g.indices, track: track, fill: fill, segBtns: segBtns });
+        } else {
+          var cb = document.createElement('button');
+          cb.type = 'button';
+          cb.className = 'lrp-j-check';
+          cb.innerHTML = checkSvg;
+          var rawTip2 = nativeSegs[g.idx].getAttribute('data-tip') || ('Check ' + g.checkNum);
+          var lbl2 = 'Check ' + g.checkNum + ': ' + rawTip2;
+          cb.setAttribute('aria-label', lbl2);
+          cb.addEventListener('mouseenter', function () { showTip(cb, lbl2); });
+          cb.addEventListener('mouseleave', hideTip);
+          cb.addEventListener('click', function () { nativeSegs[g.idx].click(); });
+          inner.appendChild(cb);
+          renderedGroups.push({ kind: 'check', checkNum: g.checkNum, idx: g.idx, el: cb });
+        }
+      });
+
+      nativeSegsWrap.insertAdjacentElement('afterend', journey);
+      main.classList.add('lrp-has-journey');
+
+      function syncJourney() {
+        journey.classList.toggle('lm-gated', nativeSegsWrap.classList.contains('lm-gated'));
+        var curIdx = -1;
+        nativeSegs.forEach(function (el, idx) {
+          if (el.classList.contains('cur')) curIdx = idx;
+        });
+        /* Fallback when preview script sets .lm-on directly */
+        if (curIdx === -1) {
+          var activeStep = stage.querySelector('.lesson-step.lm-on, .lesson-step.on');
+          if (activeStep) {
+            var n = parseInt(activeStep.getAttribute('data-step') || '1', 10) - 1;
+            if (n >= 0 && n < nativeSegs.length) curIdx = n;
+          }
+        }
+
+        var statusText = '';
+        renderedGroups.forEach(function (rg) {
+          if (rg.kind === 'block') {
+            var doneCount = 0;
+            var hasCur = false;
+            rg.segBtns.forEach(function (sb) {
+              var nEl = nativeSegs[sb.idx];
+              var isDone = nEl.classList.contains('done') || (curIdx >= 0 && sb.idx < curIdx);
+              var isCur = nEl.classList.contains('cur') || sb.idx === curIdx;
+              var isVis = isDone || isCur || nEl.classList.contains('visited');
+              sb.el.classList.toggle('is-jumpable', isVis && !isCur);
+              if (isDone) doneCount += 1;
+              else if (isCur) { doneCount += 0.6; hasCur = true; }
+            });
+            var pct = Math.max(0, Math.min(100, (doneCount / rg.indices.length) * 100));
+            rg.fill.style.width = pct.toFixed(1) + '%';
+            rg.track.classList.toggle('is-active', hasCur);
+            if (hasCur) {
+              var posInBlock = rg.indices.indexOf(curIdx) + 1;
+              statusText = 'Part ' + rg.partNum + ' of ' + partCount +
+                (rg.indices.length > 1 ? '  \u00b7  ' + posInBlock + ' of ' + rg.indices.length : '');
+            }
+          } else {
+            var nEl2 = nativeSegs[rg.idx];
+            var isCur2 = nEl2.classList.contains('cur') || rg.idx === curIdx;
+            var isDone2 = nEl2.classList.contains('done') || (curIdx >= 0 && rg.idx < curIdx);
+            var isSolved2 = nEl2.classList.contains('solved');
+            var isVis2 = isDone2 || isCur2 || nEl2.classList.contains('visited');
+            rg.el.classList.toggle('is-cur', isCur2);
+            rg.el.classList.toggle('is-done', isDone2);
+            rg.el.classList.toggle('is-solved', isSolved2);
+            rg.el.classList.toggle('is-jumpable', isVis2 && !isCur2);
+            if (isCur2) {
+              statusText = 'Check ' + rg.checkNum + ' of ' + checkCount;
+            }
+          }
+        });
+        if (partLabelEl && statusText) partLabelEl.textContent = statusText;
+        /* Sync live lesson completion percentage in top telemetry bar */
+        if (compPctEl && stepnEl && curIdx >= 0 && nativeSegs.length > 0) {
+          var compPct = nativeSegs.length > 1
+            ? Math.round((curIdx / (nativeSegs.length - 1)) * 100)
+            : 100;
+          compPct = Math.max(0, Math.min(100, compPct));
+          compPctEl.textContent = compPct + '%';
+          stepnEl.style.setProperty('--lrp-comp-w', compPct + '%');
+        }
+        /* Hide Comfort Bar on completion celebration screen so the card centers cleanly */
+        var curStepEl = (curIdx >= 0 && stage.querySelectorAll('.lesson-step')[curIdx]) ||
+          stage.querySelector('.lesson-step.on, .lesson-step.lm-on');
+        var isComplete = !!(curStepEl && curStepEl.getAttribute('data-step-type') === 'complete');
+        bar.hidden = isComplete;
+      }
+
+      syncJourney();
+      var jObs = new MutationObserver(syncJourney);
+      jObs.observe(nativeSegsWrap, { attributes: true, subtree: true, attributeFilter: ['class'] });
+      var sObs = new MutationObserver(syncJourney);
+      sObs.observe(stage, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
+    })();
+
+    var focusBtn = bar.querySelector('.lrp-cb-focus');
+    focusBtn.addEventListener('click', function () {
+      focusOn = !focusOn;
+      focusBtn.classList.toggle('is-on', focusOn);
+      focusBtn.setAttribute('aria-pressed', focusOn ? 'true' : 'false');
+      try { localStorage.setItem(FOCUS_KEY, focusOn ? '1' : '0'); } catch (e) {}
+      applyFocusAll();
+    });
+
+    var wideBtn = bar.querySelector('.lrp-cb-wide');
+    wideBtn.addEventListener('click', function () {
+      wideOn = !wideOn;
+      wideBtn.classList.toggle('is-on', wideOn);
+      wideBtn.setAttribute('aria-pressed', wideOn ? 'true' : 'false');
+      app.classList.toggle('lrp-wide-code', wideOn);
+      try { localStorage.setItem(WIDE_KEY, wideOn ? '1' : '0'); } catch (e) {}
+    });
+
+    Array.prototype.forEach.call(bar.querySelectorAll('[data-sz]'), function (b) {
+      b.addEventListener('click', function () {
+        curSize = b.getAttribute('data-sz');
+        app.setAttribute('data-lrp-size', curSize);
+        Array.prototype.forEach.call(bar.querySelectorAll('[data-sz]'), function (x) {
+          x.classList.toggle('is-on', x === b);
+        });
+        try { localStorage.setItem(SIZE_KEY, curSize); } catch (e) {}
+      });
+    });
+
+    if (focusOn) applyFocusAll();
+  }
+})();
+</script>
 {% endraw %}

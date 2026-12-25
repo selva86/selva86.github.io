@@ -1,311 +1,562 @@
 ---
 title: "Importing Data Lesson 4: Databases and Big Files"
-catalog_blurb: "Query data in a database, and read files too big to load."
-description: "Work with data beyond a single CSV: query a database from R with DBI and dbplyr, read only the columns you need from huge files, and fix Parquet and text encodings."
-keywords: "R database, DBI, duckdb, dbplyr, SQL in R, dbGetQuery, collect, read Parquet in R, arrow, big data in R, col_select, file encoding in R, locale, readr"
+description: "Query only the rows and columns you need from SQL databases with DBI and duckdb, trim big CSVs with readr, and know when columnar Parquet wins."
+keywords: "duckdb, DBI, RSQLite, dbGetQuery, dbListTables, dbDisconnect, readr, col_select, n_max, encoding, Parquet, arrow, importing big data R"
+catalog_blurb: "Query SQL databases and trim oversized files before loading"
 post_type: "LESSON"
 curriculum_id: "1.4.4"
 webr: true
+mathjax: false
 lesson_access: "free"
+track: "foundations"
 course_id: "nr-import"
 course_title: "Importing Data into R"
 course_lesson: "4"
 course_total: "5"
 course_landing: "R-Foundations-Import-Course.html"
-course_next: "Saving-and-Exporting-Data.html"
 course_prev: "JSON-and-Web-Data.html"
+course_next: "Saving-and-Exporting-Data.html"
+target_minutes: "12"
 ---
 
 === step === cover
-::eyebrow Lesson 4 of 5
 ## Databases and Big Files
 
-In lessons 1 to 3 you opened files: a `.csv`, an Excel workbook, an SPSS file, even JSON straight off a web API. Every one of them shared a quiet assumption: the whole thing fits in R's memory, so you read it all in and work on it.
+<img src="www/lesson-scenes/Databases-and-Big-Files.webp" alt="A massive overflowing archive drawer funneling down to just two sleek selected green row cards" class="lesson-scene-img">
 
-Maria's corner bakery has grown into a small chain of shops. Two years of every till receipt no longer fit in one emailed spreadsheet: they live in a **database**. Her analytics provider drops a monthly **Parquet** file. And an old flour supplier still sends a giant text export whose accented names arrive scrambled. None of these wants to be read whole.
+A city electric utility logs hourly readings from 12,000 smart meters: meter ID, substation, hour, kilowatt-hours, voltage, and status code. Over a single year, that grows to roughly 105 million rows.
 
-This lesson teaches the one idea that handles all of them: **bring your question to the data, instead of dragging all the data into R.** By the end you will be able to:
+Yet today's question is small: how much energy did Westside substation draw on Tuesday? Loading all 105 million rows into laptop memory just to keep one substation wastes time and can stall or crash R.
 
-- Connect to a **database** from R and load a table into it
-- Send a question in **SQL** and get back only the small answer
-- Query a database with the **dplyr** verbs you already know, and pull the result with `collect()`
-- Read only the columns you need from a file too big to open, and fix a garbled **encoding**
-
-**Prerequisites:** lessons 1 to 3 (you know a **tibble**, that columns have a **type**, `read_csv()`, and `library()`). No SQL is assumed; every term is defined as it appears. The map below is the whole lesson in one picture.
-
-::widget process-flow {"steps":[{"title":"Point at the source","sub":"a database, or a file too big to load"},{"title":"Ask only what you need","sub":"a query, or just the columns that matter"},{"title":"The engine does the work","sub":"it filters and totals where the data lives"},{"title":"Pull only the answer","sub":"a small tibble comes back into R"}]}
+How do you pull only the rows and columns you need when the full dataset lives in a SQL database or an oversized file?
 
 === step === concept
-::eyebrow Where big data lives
-## A database holds the data; you send it questions
+## Pull Only What You Need
 
-A **database** is a program built to store tables and answer questions about them, even when those tables hold millions of rows. Think of it as the bakery's stockroom: you do not carry the whole stockroom to the front counter, you send back a note asking for "two trays of croissants" and only those come out.
+The habit behind big-data imports is simple: **filter before you load**. Instead of dragging an entire archive into R and dropping unwanted pieces afterward, tell the storage layer which rows and columns you want first.
 
-To talk to one from R you open a **connection**: a live link to the database that you send questions down and get answers back through. R uses one consistent toolkit for this called **DBI** (the DataBase Interface), so the same handful of functions work whether the database is SQLite, Postgres, or, here, **duckdb**, a fast database that needs no separate server and runs right inside your R session. That makes it perfect for learning, and genuinely useful for big local files.
+<img src="www/lesson-diagrams/Databases-and-Big-Files/filter-before-import.svg" alt="Comparison diagram showing loading all 105 million rows into R memory versus filtering at the source to pull only 6 rows and 2 columns" class="lesson-diagram">
 
-We will stand up a tiny sales table so every step is real. In a true project this table would already hold years of data; the few rows here behave exactly the same way.
-
-```r
-library(DBI)
-library(duckdb)
-
-sales <- data.frame(
-  shop  = c("Old Town","Old Town","Old Town","Riverside","Riverside","Riverside"),
-  item  = c("croissant","muffin","baguette","croissant","muffin","baguette"),
-  qty   = c(14, 11, 6, 9, 13, 8),
-  price = c(2.50, 3.25, 4.00, 2.50, 3.25, 4.00),
-  stringsAsFactors = FALSE
-)
-
-con <- dbConnect(duckdb())        # open a connection to an in-memory database
-dbWriteTable(con, "sales", sales) # store the data frame as a table called "sales"
-dbListTables(con)                 # what tables does the database now hold?
-#> [1] "sales"
-```
-
-[NOTE]
-`dbConnect()` opens the link and `dbDisconnect(con, shutdown = TRUE)` closes it when you are done. Everything between is the same no matter which database sits on the other end: that is the whole point of DBI.
-
-=== step === concept
-::eyebrow Asking a question
-## Ask in SQL, get back only the answer
-
-The language databases speak is **SQL** (Structured Query Language). A **query** is one SQL sentence describing the answer you want; `dbGetQuery()` sends it down the connection and hands back the result as an ordinary data frame.
-
-Read this query like a sentence: `SELECT` the columns I want, `FROM` the table, `GROUP BY` item so each item is summed on its own, `ORDER BY` revenue from high to low. `SUM(qty)` adds the quantities and `AS units` names that new column.
-
-```r
-dbGetQuery(con, "
-  SELECT item, SUM(qty) AS units, ROUND(SUM(qty * price), 2) AS revenue
-  FROM sales
-  GROUP BY item
-  ORDER BY revenue DESC
-")
-#>        item units revenue
-#> 1    muffin    24    78.0
-#> 2 croissant    23    57.5
-#> 3  baguette    14    56.0
-```
-
-The sales table had six rows; the answer has three. That gap is the entire lesson in miniature.
-
-[KEY INSIGHT]
-The database did the adding-up, and only the small summary crossed back into R. Had the table held ten million rows, the totalling would still happen inside the database and you would still receive just these three rows. You bring the question to the data, not the data to the question.
+Most large datasets arrive in one of two places on disk: a **SQL database** (which can answer filter questions before sending any data) or an **oversized flat file** such as a multi-gigabyte CSV (where you tell R to read fewer rows or skip unused columns).
 
 === step === quiz
-::eyebrow Check yourself
-## Where does the work happen?
+## Why Filter at the Source?
 
-Maria's real `sales` table has two million rows. She runs `dbGetQuery(con, "SELECT item, SUM(qty) AS units FROM sales GROUP BY item")`. Where does the adding-up happen, and what comes back to R?
+You need Tuesday morning readings for one substation out of a 105-million-row archive. Why filter before loading into R?
 
-::quiz {"correct":1,"gate":true,"difficulty":"beginner"}
-- The database computes the totals and sends back only the small per-item result, a handful of rows ::ok Right. The GROUP BY runs inside the database, where the data lives, and only the summary crosses into R. That is why this scales to millions of rows.
-- R first downloads all two million rows, then sums them itself ::no That is exactly what querying avoids. The database does the SUM and GROUP BY; pulling every row into R would defeat the purpose and may not even fit in memory.
-- Nothing comes back; dbGetQuery only writes to the database's log ::no dbGetQuery returns the result as a data frame you can assign and use, just like read_csv hands you a tibble.
-
-=== step === concept
-::eyebrow The verbs you already know
-## Query with dplyr, not just SQL
-
-You do not have to write SQL by hand. The **dbplyr** package lets you query a database using the **dplyr** verbs from earlier in your R journey: `filter()`, `group_by()`, `summarise()`, `arrange()`. You point `tbl()` at a table to get a **lazy** reference (a stand-in that has run nothing yet), pipe your verbs onto it, and dbplyr quietly translates the whole chain into SQL.
-
-`show_query()` lets you see that translation:
-
-```r
-library(dplyr)
-library(dbplyr)
-
-q <- tbl(con, "sales") |>          # a lazy reference to the table, no data pulled yet
-  group_by(item) |>
-  summarise(units = sum(qty), revenue = sum(qty * price)) |>
-  arrange(desc(revenue))
-
-show_query(q)                      # the SQL dbplyr wrote for you
-#> <SQL>
-#> SELECT item, SUM(qty) AS units, SUM(qty * price) AS revenue
-#> FROM sales
-#> GROUP BY item
-#> ORDER BY revenue DESC
-```
-
-That is the very query you wrote by hand a moment ago, generated from dplyr. Nothing has actually run yet, though: `q` is still just a plan. To execute it in the database and pull the result into R as a real tibble, you call `collect()`.
-
-```r
-collect(q)
-#> # A tibble: 3 x 3
-#>   item      units revenue
-#>   <chr>     <dbl>   <dbl>
-#> 1 muffin       24      78
-#> 2 croissant    23    57.5
-#> 3 baguette     14      56
-```
-
-[KEY INSIGHT]
-The chain stays **lazy** until `collect()`. You can stack as many verbs as you like, see the SQL, and refine it, all without moving a single row. `collect()` is the moment the question finally goes to the data and the answer comes back.
-
-=== step === tryit
-::eyebrow Your turn
-## Pull the answer into R
-
-The connection `con` and its `sales` table are still open from the steps above. This pipeline counts croissants sold across all shops, but it stops at a lazy plan: it never runs. Add the one verb that executes it in the database and pulls the result back, then check it.
-
-```r
-library(dplyr)
-library(dbplyr)
-
-croissants <- tbl(con, "sales") |>
-  filter(item == "croissant") |>
-  summarise(units = sum(qty)) |>
-  ____
-croissants
-```
-::check {"regex":"collect\\s*[(]","gate":true,"difficulty":"intermediate","ok":"Exactly. collect() runs the query inside the database and returns the small result as a tibble: 23 croissants.","no":"The pipeline is still a lazy plan. Finish it with collect() to run it and fetch the answer."}
-::solution
-```r
-library(dplyr)
-library(dbplyr)
-
-croissants <- tbl(con, "sales") |>
-  filter(item == "croissant") |>
-  summarise(units = sum(qty)) |>
-  collect()
-croissants
-#> # A tibble: 1 x 1
-#>   units
-#>   <dbl>
-#> 1    23
-```
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right. Asking the source to trim rows and columns avoids stuffing unwanted data into R memory first.", "no":"R can filter large data frames once loaded, and SQL databases let you query subsets directly. The real cost is hauling every unused row and column into memory before filtering starts."}
+- Because R cannot filter any data frame with more than 1,000 rows.
+- Because loading every row and column wastes memory and time before filtering even starts.
+- Because SQL databases hide your rows until you copy the entire table into R.
+::hint Think about what happens to R memory when unused rows are loaded first.
 
 === step === concept
-::eyebrow Files too big to open
-## Read only what you need
+## Two Packages Behind Every SQL Connection
 
-Not all big data lives in a database. Sometimes it is just an enormous flat file, more rows or columns than you want to pull into memory. The same principle rescues you: read only the part you need.
+Start with the SQL database case: suppose the utility stores its smart-meter history in a single DuckDB database file named `"meters.duckdb"`. To read from any SQL database in R, you pair two packages.
 
-`read_csv()` takes a `col_select` argument that reads a chosen set of columns and skips the rest entirely. Maria's export has seven columns, but to total sales she needs only two. The widget shows the move: a wide table narrowed to just `item` and `qty`.
+**DBI** provides one consistent set of R commands that work across different SQL database systems. **duckdb** provides the **driver** (a translator that speaks DuckDB's file format) for self-contained database files that need no separate server. Because `DBI` keeps the same commands everywhere, switching to SQLite (`RSQLite::SQLite()`) or PostgreSQL later only swaps the driver.
 
-::widget table-transform {"code":"read_csv(\"big_sales.csv\", col_select = c(item, qty))","caption":"A wide export has many columns. Name just the two you need and readr reads only those, skipping the rest of the file.","before":{"cols":["date","shop","item","qty","price","cashier","note"],"rows":[["2026-03-09","Old Town","croissant",14,2.50,"A",""],["2026-03-09","Old Town","muffin",11,3.25,"B",""],["2026-03-10","Riverside","baguette",6,4.00,"A","promo"]]},"after":{"cols":["item","qty"],"rows":[["croissant",14],["muffin",11],["baguette",6]]}}
+| Package | Role |
+|---|---|
+| `DBI` | Shared R interface for connecting to, inspecting, and querying SQL databases |
+| `duckdb` | Database driver that translates `DBI` commands into fast single-file DuckDB storage |
 
-Here it is for real. We write a small file, then read back only the two columns that matter:
+=== step === concept
+## Open a Connection With dbConnect()
+
+To open a lightweight **connection handle** (`con`) without copying any rows into R, call `dbConnect()` with a database driver and location. Here `duckdb::duckdb()` uses `package::function()` syntax to grab the `duckdb()` driver function explicitly from `duckdb`.
 
 ```r
-library(readr)
+# Open a lightweight in-memory DuckDB connection handle
+suppressPackageStartupMessages(library(DBI))
+suppressPackageStartupMessages(library(duckdb))
 
-rows <- c(
-  "date,shop,item,qty,price,cashier,note",
-  "2026-03-09,Old Town,croissant,14,2.50,A,",
-  "2026-03-09,Old Town,muffin,11,3.25,B,",
-  "2026-03-10,Riverside,baguette,6,4.00,A,promo"
+con <- dbConnect(duckdb::duckdb(), ":memory:")
+print(class(con)[[1]])
+#> [1] "duckdb_connection"
+dbDisconnect(con)
+```
+
+The printed `"duckdb_connection"` class confirms that `con` is just a lightweight handle to the database, not a table of rows. (The final `dbDisconnect(con)` line closes the handle when you finish; you will see why that matters right after querying.)
+
+**Two in-page demo details:**
+
+- `":memory:"` creates a tiny temporary DuckDB database in RAM so this demo runs in the page. With a real file on disk, pass `"meters.duckdb"` instead.
+- `suppressPackageStartupMessages()` only hides package startup banners here. In your own scripts, plain `library(DBI)` and `library(duckdb)` work identically.
+
+=== step === concept
+## List the Tables Before Loading Rows
+
+Once you hold a connection handle `con`, ask what tables live inside the database with `dbListTables(con)` before loading any rows.
+
+The `dbWriteTable()` lines below only build a tiny in-memory DuckDB database so this code runs right inside the page. With a real file on disk, you skip straight to `dbConnect(duckdb::duckdb(), "meters.duckdb")` and call `dbListTables(con)`.
+
+```r
+# Build a tiny in-memory DuckDB database and list its tables
+suppressPackageStartupMessages(library(DBI))
+suppressPackageStartupMessages(library(duckdb))
+
+con <- dbConnect(duckdb::duckdb(), ":memory:")
+readings <- data.frame(
+  meter_id = c("M101", "M102", "M103", "M104", "M105", "M106", "M201", "M202"),
+  substation = c(rep("Westside", 6), "Northside", "Northside"),
+  hour = c("06:00", "08:00", "10:00", "12:00", "14:00", "16:00", "06:00", "08:00"),
+  kwh = c(11.4, 15.8, 19.2, 21.5, 20.1, 17.6, 22.1, 19.4)
 )
-writeLines(rows, "big_sales.csv")
-
-read_csv("big_sales.csv", col_select = c(item, qty))
-#> # A tibble: 3 x 2
-#>   item        qty
-#>   <chr>     <dbl>
-#> 1 croissant    14
-#> 2 muffin       11
-#> 3 baguette      6
+substations <- data.frame(
+  substation = c("Westside", "Northside", "Eastside"),
+  district = c("River", "Oak", "Harbor")
+)
+dbWriteTable(con, "readings", readings)
+dbWriteTable(con, "substations", substations)
+print(dbListTables(con))
+#> [1] "readings"    "substations"
+dbDisconnect(con)
 ```
 
-When you just want to see a file's shape before committing to it, `n_max` reads only the first few rows:
+The output lists `"readings"` and `"substations"` as the two tables stored inside the database, returned without pulling a single row into R.
 
-```r
-read_csv("big_sales.csv", n_max = 1)   # peek at the first row to learn the columns
-#> # A tibble: 1 x 7
-#>   date       shop     item        qty price cashier note
-#>   <date>     <chr>    <chr>     <dbl> <dbl> <chr>   <lgl>
-#> 1 2026-03-09 Old Town croissant    14   2.5 A       NA
-```
+=== step === quiz
+## Predict What dbListTables() Returns
 
-For data that is genuinely huge, there is a file format built for exactly this: **Parquet**. A CSV stores data row by row, so reading two columns still means scanning every row. Parquet is **columnar**: each column is stored separately and compressed, so reading 2 columns out of 40 touches only those 2. The **arrow** package reads it, and can even query a folder of Parquet files on disk without loading it whole. (Parquet needs the arrow library, which runs on your own machine rather than here, so this block is for reference.)
+Suppose `meters.duckdb` sits on disk with two tables (`readings` and `substations`) holding millions of rows. What does this code return?
+
+::predict {"correct":2, "gate":true, "code":"con <- dbConnect(duckdb::duckdb(), \"meters.duckdb\")\ndbListTables(con)", "ok":"Correct. con is just a lightweight handle, and dbListTables(con) returns a short character vector of table names without loading any rows.", "no":"Opening a connection and listing tables never reads table rows or column names into R memory. It only asks the database for the table names."}
+- Every row from both tables combined into one large data frame.
+- A character vector naming the tables inside the database.
+- Only the column names of the first table.
+::hint Remember: dbConnect() gives you a connection handle, not the data itself.
+
+=== step === concept
+## Write a Focused SQL Question
+
+Once you know the table name (`readings`), write a short SQL string asking for just the rows and columns you need:
 
 ```r-static
-library(arrow)
-library(dplyr)
-
-# Read only the columns you need from a columnar Parquet file:
-trimmed <- read_parquet("sales.parquet", col_select = c("item", "qty"))
-
-# Bigger than memory? Point at a folder of Parquet files and query it on disk,
-# pulling only the small summary back into R:
-open_dataset("sales/") |>
-  group_by(shop) |>
-  summarise(revenue = sum(qty * price)) |>
-  collect()
+# SQL query asking DuckDB for Westside's hour and kwh columns
+"SELECT hour, kwh FROM readings WHERE substation = 'Westside'"
 ```
+
+Read the three SQL keywords left to right:
+
+- `SELECT` picks the columns to keep (`hour, kwh`).
+- `FROM` names the table (`readings`).
+- `WHERE` keeps only the matching rows (`substation = 'Westside'`). Unlike R's `==`, SQL uses a single `=` to test equality.
+
+Watch the nested quotes: outer double quotes wrap the whole SQL string for R, while inner single quotes wrap the text value `'Westside'` for SQL.
 
 === step === concept
-::eyebrow When the text looks wrong
-## Fix a garbled encoding
+## Run the Query With dbGetQuery()
 
-One last way a file fights back: the text comes out scrambled. A computer stores text as **bytes**, and an **encoding** is the codebook that says which byte means which character. Modern files use **UTF-8**; older systems often used **Latin-1**, where each accented character is a single byte. Read a Latin-1 file as if it were UTF-8 and the accented bytes turn to nonsense.
-
-Maria's old supplier is named "Müller". Watch what happens when its Latin-1 bytes are read with the wrong codebook, then the right one:
+Pass your connection handle `con` and that SQL string to `dbGetQuery()`. DuckDB filters inside the database and sends back only a compact R data frame with Westside's matching rows.
 
 ```r
-library(readr)
+# Query only hour and kwh for Westside substation
+suppressPackageStartupMessages(library(DBI))
+suppressPackageStartupMessages(library(duckdb))
 
-# The name "Müller" saved as Latin-1 bytes (one byte per character), not UTF-8:
-writeBin(as.raw(c(0x4d, 0xfc, 0x6c, 0x6c, 0x65, 0x72)), "supplier.txt")
-
-read_file("supplier.txt")                # read as UTF-8 (the default): garbled
-#> [1] "M\xfcller"
+con <- dbConnect(duckdb::duckdb(), ":memory:")
+readings <- data.frame(
+  meter_id = c("M101", "M102", "M103", "M104", "M105", "M106", "M201", "M202"),
+  substation = c(rep("Westside", 6), "Northside", "Northside"),
+  hour = c("06:00", "08:00", "10:00", "12:00", "14:00", "16:00", "06:00", "08:00"),
+  kwh = c(11.4, 15.8, 19.2, 21.5, 20.1, 17.6, 22.1, 19.4)
+)
+dbWriteTable(con, "readings", readings)
+west <- dbGetQuery(
+  con,
+  "SELECT hour, kwh FROM readings WHERE substation = 'Westside'"
+)
+print(west)
+#>    hour  kwh
+#> 1 06:00 11.4
+#> 2 08:00 15.8
+#> 3 10:00 19.2
+#> 4 12:00 21.5
+#> 5 14:00 20.1
+#> 6 16:00 17.6
+dbDisconnect(con)
 ```
 
-The `\xfc` is R showing you a raw byte it could not make sense of: `0xfc` is "u with an umlaut" in Latin-1, but it is not valid UTF-8, so the character is lost. Tell readr the file's real encoding with `locale()` and it decodes correctly:
-
-```r
-read_file("supplier.txt", locale = locale(encoding = "latin1"))
-#> [1] "Müller"
-```
-
-[WARNING]
-A wrong encoding rarely throws an error, it just quietly corrupts your text, and you may not notice until a name or a currency symbol looks strange in a report. When characters come back wrong, suspect the encoding and set `locale(encoding = ...)` to match the file.
+The query returned just 6 Westside rows from 06:00 to 16:00 (ranging from 11.4 to 21.5 kWh, peaking at 12:00); `meter_id`, `substation`, and both `Northside` rows never entered `west`.
 
 === step === concept
-::eyebrow Putting it together
-## Bring your question to the data
+## Inspect the Pulled Subset Visually
 
-Every part of this lesson is the same instinct: do not haul everything into R, send your question to where the data already is and take back only the answer. Which tool you reach for depends on where the data lives and what is in your way.
+The query just returned six compact rows for Westside substation from `06:00` to `16:00`. Because the heavy filtering already happened inside DuckDB, plotting the result is instant.
 
-| Your situation | The move | Why it works |
-|---|---|---|
-| Data already lives in a database | Query it with DBI or dbplyr, `collect()` only the result | The engine does the heavy work; little crosses into R |
-| One huge flat file, you need a few columns | `read_csv(col_select = ...)`, or a columnar Parquet file | You read only the bytes you actually need |
-| File is bigger than memory | Load it into duckdb, or `open_dataset()` the Parquet, and query on disk | The whole thing is never held in R at once |
-| Text comes back garbled | Set `locale(encoding = ...)` to the file's real encoding | The bytes decode into the right characters |
+Switch between `bar`, `line`, and `point` below to see how Westside climbs from 11.4 kWh at 06:00 to a 21.5 kWh peak at 12:00 before dipping to 17.6 kWh at 16:00. Notice how `line` makes the curve easier to read than `bar`. Press Run to draw the same chart with `ggplot2`, R's plotting package.
 
-The dataset changed from a friendly CSV to a database, a Parquet file, and a stubborn encoding, but the skill did not: read what you need, where it lives, in the right shape.
+::widget chart-plotter {"data":[{"x":"06:00","y":11.4},{"x":"08:00","y":15.8},{"x":"10:00","y":19.2},{"x":"12:00","y":21.5},{"x":"14:00","y":20.1},{"x":"16:00","y":17.6}],"geoms":["bar","line","point"],"x":"hour","y":"kwh","code":{"bar":"ggplot(df, aes(factor(hour), kwh)) + geom_col()","line":"ggplot(df, aes(hour, kwh, group = 1)) + geom_line() + geom_point()","point":"ggplot(df, aes(hour, kwh)) + geom_point()"}}
 
 === step === quiz
-::eyebrow Check yourself
-## Pick the right plan
+## Order the Database Workflow
 
-A colleague sends a 50-million-row sales file. You need total revenue per shop. The file also has 40 columns you do not need, and the shop names contain accented characters that arrived garbled. What is the soundest plan?
+Drag or move the four actions into the order you run them when pulling data from a SQL database.
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- Load it into a database (or read only the columns you need), let the engine total revenue per shop, and set the encoding so the names decode correctly ::ok Right. You push the work to where the data is, read only what matters, and fix the encoding once with locale(). That scales to any size.
-- Read all 50 million rows and all 40 columns into R with read_csv, summarise in R, and fix the names by hand afterwards ::no Pulling everything into memory is the one thing to avoid here, and it may not even fit. Hand-fixing accents does not scale; set locale(encoding = ...) once.
-- Open the file in a spreadsheet, delete the columns and rows you do not want, then read what is left ::no A 50-million-row file will not open in a spreadsheet, and the whole point is to never load the entire thing. Query it in place instead.
+::reorder {"gate":true, "prompt":"Put these four database tasks in order from first to last:", "ok":"Spot on. Load the packages, connect, inspect and query, then disconnect cleanly when finished.", "no":"Think about what has to exist first: you cannot connect before loading the packages, you cannot query before opening con, and closing con always comes last."}
+- Load DBI and duckdb
+- Open a connection with dbConnect()
+- List tables with dbListTables() and query with dbGetQuery()
+- Close the connection with dbDisconnect()
+::hint You always close the database handle as your final cleanup call.
 
 === step === concept
-::eyebrow Go deeper
+## Always Disconnect Cleanly
+
+You placed `dbDisconnect(con)` last in that workflow for a concrete reason: leaving database connections open ties up file locks and, on shared servers, burns through limited connection slots. Calling `dbDisconnect(con)` as soon as you finish pulling data frees those resources immediately.
+
+You can confirm a handle is closed with `dbIsValid(con)`, which checks whether the connection is still open.
+
+```r
+# Check that dbIsValid() flips to FALSE after disconnecting
+suppressPackageStartupMessages(library(DBI))
+suppressPackageStartupMessages(library(duckdb))
+
+con <- dbConnect(duckdb::duckdb(), ":memory:")
+print(dbIsValid(con))
+#> [1] TRUE
+dbDisconnect(con)
+print(dbIsValid(con))
+#> [1] FALSE
+```
+
+Here `TRUE` shows the connection is open right after `dbConnect()`, and `FALSE` confirms `dbDisconnect(con)` closed the handle and released any file lock.
+
+=== step === tryit
+## Try It: Query One Substation From DuckDB
+
+Write a query that pulls only `meter_id` and `kwh` for rows where `substation` equals `'Northside'`, then close the connection cleanly.
+
+Replace the first `____` with a SQL string (using `SELECT`, `FROM`, and `WHERE`), and replace the second `____` with the function that closes `con`.
+
+```r
+# Pull only meter_id and kwh for Northside, then close con
+suppressPackageStartupMessages(library(DBI))
+suppressPackageStartupMessages(library(duckdb))
+
+con <- dbConnect(duckdb::duckdb(), ":memory:")
+sample_df <- data.frame(
+  meter_id = c("M101", "M102", "M201", "M202"),
+  substation = c("Westside", "Westside", "Northside", "Northside"),
+  kwh = c(14.2, 18.6, 22.1, 19.4),
+  voltage = c(120, 119, 121, 120)
+)
+dbWriteTable(con, "readings", sample_df)
+
+north <- dbGetQuery(con, ____)
+print(north)
+____(con)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*north[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*north[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*north[ \\t]*(?:<-|=)[ \\t]*(?:(?:DBI::)?dbGetQuery\\s*[(]\\s*(?:conn\\s*=\\s*)?con\\s*,\\s*(?:statement\\s*=\\s*)?(?:\"\\s*[Ss][Ee][Ll][Ee][Cc][Tt]\\s+(?:meter_id\\s*,\\s*kwh|kwh\\s*,\\s*meter_id)\\s+[Ff][Rr][Oo][Mm]\\s+readings\\s+[Ww][Hh][Ee][Rr][Ee]\\s+substation\\s*=\\s*\\x27Northside\\x27\\s*;?\\s*\"|\\x27\\s*[Ss][Ee][Ll][Ee][Cc][Tt]\\s+(?:meter_id\\s*,\\s*kwh|kwh\\s*,\\s*meter_id)\\s+[Ff][Rr][Oo][Mm]\\s+readings\\s+[Ww][Hh][Ee][Rr][Ee]\\s+substation\\s*=\\s*\"Northside\"\\s*;?\\s*\\x27)\\s*[)]|con\\s*\\|>\\s*(?:DBI::)?dbGetQuery\\s*[(]\\s*(?:statement\\s*=\\s*)?(?:\"\\s*[Ss][Ee][Ll][Ee][Cc][Tt]\\s+(?:meter_id\\s*,\\s*kwh|kwh\\s*,\\s*meter_id)\\s+[Ff][Rr][Oo][Mm]\\s+readings\\s+[Ww][Hh][Ee][Rr][Ee]\\s+substation\\s*=\\s*\\x27Northside\\x27\\s*;?\\s*\"|\\x27\\s*[Ss][Ee][Ll][Ee][Cc][Tt]\\s+(?:meter_id\\s*,\\s*kwh|kwh\\s*,\\s*meter_id)\\s+[Ff][Rr][Oo][Mm]\\s+readings\\s+[Ww][Hh][Ee][Rr][Ee]\\s+substation\\s*=\\s*\"Northside\"\\s*;?\\s*\\x27)\\s*[)])[ \\t]*(?:;(?:[^#\\n]*;)?|(?:;[^\\n]*|(?:#[^\\n]*)?)\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*(?:(?:DBI::)?dbDisconnect[ \\t]*[(][ \\t]*(?:conn[ \\t]*=[ \\t]*)?con[ \\t]*[)]|con\\s*\\|>\\s*(?:DBI::)?dbDisconnect\\s*[(]\\s*[)])[ \\t]*[)]|(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:(?:DBI::)?dbDisconnect[ \\t]*[(][ \\t]*(?:conn[ \\t]*=[ \\t]*)?con[ \\t]*[)]|con\\s*\\|>\\s*(?:DBI::)?dbDisconnect\\s*[(]\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work! You pulled just the two Northside columns you asked for and closed the connection cleanly.", "no":"Check both blanks: keep only meter_id and kwh from readings where substation = 'Northside', and close con with dbDisconnect(con)."}
+::hint Wrap the SQL query in double quotes and put single quotes around 'Northside'.
+::hint Call dbDisconnect(con) on the final line to close the open handle.
+::solution
+```r
+# Pull only meter_id and kwh for Northside, then close con
+suppressPackageStartupMessages(library(DBI))
+suppressPackageStartupMessages(library(duckdb))
+
+con <- dbConnect(duckdb::duckdb(), ":memory:")
+sample_df <- data.frame(
+  meter_id = c("M101", "M102", "M201", "M202"),
+  substation = c("Westside", "Westside", "Northside", "Northside"),
+  kwh = c(14.2, 18.6, 22.1, 19.4),
+  voltage = c(120, 119, 121, 120)
+)
+dbWriteTable(con, "readings", sample_df)
+
+north <- dbGetQuery(con, "SELECT meter_id, kwh FROM readings WHERE substation = 'Northside'")
+print(north)
+#>   meter_id  kwh
+#> 1     M201 22.1
+#> 2     M202 19.4
+dbDisconnect(con)
+```
+
+=== step === concept
+## Peek at Large CSVs With n_max
+
+Often data arrives not in a database, but as a huge CSV file on disk. Before committing time and memory to reading the whole file, peek at its first few rows with `n_max` in `readr::read_csv()`.
+
+Passing `n_max = 3` stops parsing right after three data rows (not counting the header), so you can check column names, formats, and sample values in a fraction of a second.
+
+Here `I(raw_csv)` passes inline CSV text directly to `read_csv()` so it runs right in the page (and `show_col_types = FALSE` hides column-type startup messages). On your computer, pass a file path string such as `"meters_2026.csv"` instead.
+
+```r
+# Read only the first 3 data rows to preview a CSV
+suppressPackageStartupMessages(library(readr))
+
+raw_csv <- "meter_id,substation,hour,kwh
+M101,Westside,06:00,11.4
+M102,Westside,08:00,15.8
+M103,Westside,10:00,19.2
+M104,Westside,12:00,21.5
+M201,Northside,06:00,22.1
+M202,Northside,08:00,19.4"
+
+preview <- read_csv(I(raw_csv), n_max = 3, show_col_types = FALSE)
+print(preview)
+#> # A tibble: 3 × 4
+#>   meter_id substation hour     kwh
+#>   <chr>    <chr>      <time> <dbl>
+#> 1 M101     Westside   06:00   11.4
+#> 2 M102     Westside   08:00   15.8
+#> 3 M103     Westside   10:00   19.2
+```
+
+The output `# A tibble: 3 × 4` shows 3 rows by 4 columns containing only `M101` through `M103`, with `hour` parsed as `<time>` and `kwh` as numeric `<dbl>`; rows `M104` through `M202` were never read.
+
+=== step === concept
+## Skip Unused Columns With col_select
+
+When you are ready to read all rows, you still rarely need every column. Wide utility exports often bundle voltage logs, status codes, and long maintenance notes beside the two fields you actually want.
+
+Passing `col_select = c(meter_id, kwh)` to `read_csv()` drops every other column *while reading*, so skipped columns never enter memory in your R session. Notice `col_select` accepts unquoted column names inside `c()`, unlike base R subsetting (quoted strings like `c("meter_id", "kwh")` work too).
+
+```r
+# Keep only 2 of 6 columns while reading a CSV
+suppressPackageStartupMessages(library(readr))
+
+wide_csv <- "meter_id,substation,hour,voltage,status,kwh
+M101,Westside,06:00,120,OK,11.4
+M102,Westside,08:00,119,OK,15.8
+M103,Westside,10:00,121,OK,19.2
+M104,Westside,12:00,120,OK,21.5"
+
+slim <- read_csv(I(wide_csv), col_select = c(meter_id, kwh), show_col_types = FALSE)
+print(slim)
+#> # A tibble: 4 × 2
+#>   meter_id   kwh
+#>   <chr>    <dbl>
+#> 1 M101      11.4
+#> 2 M102      15.8
+#> 3 M103      19.2
+#> 4 M104      21.5
+cat("Columns kept:", ncol(slim), "of 6\n")
+#> Columns kept: 2 of 6
+```
+
+The printed `# A tibble: 4 × 2` table and `Columns kept: 2 of 6` line confirm that only `meter_id` and `kwh` entered R, while the other 4 columns were skipped during reading.
+
+=== step === quiz
+## Complete the Trimmed read_csv() Call
+
+Fill in the two `read_csv()` arguments that limit both rows and columns at read time.
+
+::fill-blank {"gate":true, "prompt":"To preview the first 10 rows and keep only meter_id and kwh when reading a large CSV, pass ___ = 10 and ___ = c(meter_id, kwh) to read_csv().", "blanks":["n_max","col_select"], "bank":["n_max","col_select","na","skip"], "ok":"Exactly right. n_max caps how many data rows are read, and col_select chooses which columns to keep.", "no":"n_max controls the maximum number of data rows to read, while col_select names the columns to keep."}
+::hint One argument names the maximum number of rows; the other selects columns.
+
+=== step === concept
+## Fix Broken Accents With locale(encoding = ...)
+
+Row and column limits handle file size, yet older billing CSVs bring another snag. District names that should read `"Cañón"` and `"Café"` print garbled text like `"Ca\xf1\xf3n"` and `"Caf\xe9"`.
+
+A text **encoding** is the byte-to-character table that turns raw bytes on disk into letters and accents. `readr` expects **UTF-8** by default, while older Western European billing exports often use **Latin-1**.
+
+Instead of editing a multi-gigabyte file by hand, pass `locale = locale(encoding = "latin1")` to `read_csv()`. The `locale()` helper bundles regional read settings, such as text encoding, into the `locale =` argument.
+
+```r-static
+# Read a legacy Latin-1 CSV directly from disk
+billing <- read_csv("billing_legacy.csv", locale = locale(encoding = "latin1"))
+```
+
+Here `read_csv()` decodes those legacy bytes straight into clean accented text without changing the source file on disk.
+
+=== step === concept
+## Compare UTF-8 vs Latin-1 Live
+
+Focus on the two `read_csv()` calls below: the same Latin-1 file is read once with default UTF-8 into `bad`, and once with `locale = locale(encoding = "latin1")` into `good`.
+
+```r
+# Compare default UTF-8 reading against explicit latin1 encoding
+suppressPackageStartupMessages(library(readr))
+
+tf <- tempfile(fileext = ".csv")
+latin_bytes <- iconv(
+  "meter_id,district,kwh\nM101,Ca\u00f1\u00f3n,14.2\nM102,Caf\u00e9,19.8\n",
+  from = "UTF-8", to = "latin1", toRaw = TRUE
+)[[1]]
+writeBin(latin_bytes, tf)
+
+bad <- read_csv(tf, show_col_types = FALSE)
+good <- read_csv(tf, locale = locale(encoding = "latin1"), show_col_types = FALSE)
+print(bad$district)
+#> [1] "Ca\xf1\xf3n" "Caf\xe9"    
+print(good$district)
+#> [1] "Cañón" "Café" 
+unlink(tf)
+```
+
+In `bad$district`, `"Ca\xf1\xf3n"` and `"Caf\xe9"` show raw byte escapes because UTF-8 failed to decode Latin-1 bytes; in `good$district`, adding `locale(encoding = "latin1")` decodes them cleanly as `"Cañón"` and `"Café"`.
+
+**How the in-page demo file is staged:**
+
+- `tempfile()` picks a throwaway path on disk.
+- `\u00f1`, `\u00f3`, and `\u00e9` are safe code escapes for `ñ`, `ó`, and `é`.
+- `iconv(..., toRaw = TRUE)[[1]]` converts the text to Latin-1 raw bytes, and `[[1]]` unwraps the one-element list `iconv()` returns.
+- `writeBin()` writes those raw bytes to disk, and `unlink()` deletes the temp file afterward.
+
+=== step === concept
+## Confirm Clean Text With validUTF8()
+
+When a big table holds thousands of rows, printing the whole column is not practical. Instead, pass the character column to base R's `validUTF8()`, which checks every value and returns `TRUE` for valid UTF-8 text or `FALSE` for broken bytes.
+
+On a 2-row sample you can read every `TRUE` or `FALSE` directly. On a real file with thousands of rows, summarize the logical result with one of two base R checks:
+
+- `all(validUTF8(col))` returns a single `TRUE` only when every entry is clean.
+- `sum(!validUTF8(col))` counts broken entries (`!` flips each `FALSE` to `TRUE`, and `sum()` counts `TRUE` as `1` and `FALSE` as `0`).
+
+The top lines below reuse the same in-page Latin-1 staging helper from the previous slide so this check runs on its own.
+
+```r
+# Verify text encoding programmatically with validUTF8()
+suppressPackageStartupMessages(library(readr))
+
+tf <- tempfile(fileext = ".csv")
+latin_bytes <- iconv(
+  "meter_id,district,kwh\nM101,Ca\u00f1\u00f3n,14.2\nM102,Caf\u00e9,19.8\n",
+  from = "UTF-8", to = "latin1", toRaw = TRUE
+)[[1]]
+writeBin(latin_bytes, tf)
+
+bad <- read_csv(tf, show_col_types = FALSE)
+good <- read_csv(tf, locale = locale(encoding = "latin1"), show_col_types = FALSE)
+print(validUTF8(bad$district))
+#> [1] FALSE FALSE
+print(validUTF8(good$district))
+#> [1] TRUE TRUE
+unlink(tf)
+```
+
+Here `FALSE FALSE` flags both entries in `bad$district` as invalid UTF-8 bytes, while `TRUE TRUE` confirms both entries in `good$district` decoded cleanly.
+
+=== step === quiz
+## Pick the True Statements About read_csv()
+
+You receive a 2 GB meter export from an older billing server and want to check five sample rows, keep only `meter_id` and `kwh`, and fix broken accents in district names. Which statements are true?
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. n_max caps how many rows are read, and locale(encoding = \"latin1\") decodes legacy Latin-1 text cleanly without touching the original file.", "no":"Look closely at what each argument actually does: col_select chooses columns (it never filters missing rows), and read_csv() is strictly read-only on disk."}
+- Passing n_max = 5 stops reading after the first five data rows.
+- Passing col_select = c(meter_id, kwh) filters out rows where kwh is missing.
+- Passing locale = locale(encoding = "latin1") tells read_csv() how to decode legacy Latin-1 bytes.
+- Passing n_max = 5 deletes the remaining rows from the file on disk.
+::hint Remember that read_csv() never edits the source file, and column selection only chooses variables.
+
+=== step === tryit
+## Try It: Trim a Meter CSV at Read Time
+
+Fill in the two `____` blanks so `preview` reads only `meter_id` and `kwh` and stops after the first `2` data rows.
+
+```r
+# Preview just 2 rows and keep only meter_id and kwh
+suppressPackageStartupMessages(library(readr))
+
+raw_csv <- "meter_id,district,voltage,kwh
+M101,Westside,120,14.2
+M102,Westside,119,18.6
+M201,Northside,121,22.1
+M202,Northside,120,19.4
+M301,Eastside,118,16.0"
+
+preview <- read_csv(
+  I(raw_csv),
+  col_select = ____,
+  n_max = ____,
+  show_col_types = FALSE
+)
+preview
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*preview[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*preview[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*preview[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:readr::)?read_csv\\s*[(]\\s*(?:file\\s*=\\s*)?I\\s*[(]\\s*raw_csv\\s*[)]\\s*,\\s*(?:show_col_types\\s*=\\s*(?:FALSE|F)\\b\\s*,\\s*)?(?:col_select\\s*=\\s*c\\s*[(]\\s*(?:(?:meter_id|\"meter_id\"|\\x27meter_id\\x27)\\s*,\\s*(?:kwh|\"kwh\"|\\x27kwh\\x27)|(?:kwh|\"kwh\"|\\x27kwh\\x27)\\s*,\\s*(?:meter_id|\"meter_id\"|\\x27meter_id\\x27))\\s*[)](?:\\s*,\\s*show_col_types\\s*=\\s*(?:FALSE|F)\\b)?\\s*,\\s*n_max\\s*=\\s*2L?\\b|n_max\\s*=\\s*2L?\\b(?:\\s*,\\s*show_col_types\\s*=\\s*(?:FALSE|F)\\b)?\\s*,\\s*col_select\\s*=\\s*c\\s*[(]\\s*(?:(?:meter_id|\"meter_id\"|\\x27meter_id\\x27)\\s*,\\s*(?:kwh|\"kwh\"|\\x27kwh\\x27)|(?:kwh|\"kwh\"|\\x27kwh\\x27)\\s*,\\s*(?:meter_id|\"meter_id\"|\\x27meter_id\\x27))\\s*[)])(?:\\s*,\\s*show_col_types\\s*=\\s*(?:FALSE|F)\\b)?\\s*[)]|I\\s*[(]\\s*raw_csv\\s*[)]\\s*\\|>\\s*(?:readr::)?read_csv\\s*[(]\\s*(?:show_col_types\\s*=\\s*(?:FALSE|F)\\b\\s*,\\s*)?(?:col_select\\s*=\\s*c\\s*[(]\\s*(?:(?:meter_id|\"meter_id\"|\\x27meter_id\\x27)\\s*,\\s*(?:kwh|\"kwh\"|\\x27kwh\\x27)|(?:kwh|\"kwh\"|\\x27kwh\\x27)\\s*,\\s*(?:meter_id|\"meter_id\"|\\x27meter_id\\x27))\\s*[)](?:\\s*,\\s*show_col_types\\s*=\\s*(?:FALSE|F)\\b)?\\s*,\\s*n_max\\s*=\\s*2L?\\b|n_max\\s*=\\s*2L?\\b(?:\\s*,\\s*show_col_types\\s*=\\s*(?:FALSE|F)\\b)?\\s*,\\s*col_select\\s*=\\s*c\\s*[(]\\s*(?:(?:meter_id|\"meter_id\"|\\x27meter_id\\x27)\\s*,\\s*(?:kwh|\"kwh\"|\\x27kwh\\x27)|(?:kwh|\"kwh\"|\\x27kwh\\x27)\\s*,\\s*(?:meter_id|\"meter_id\"|\\x27meter_id\\x27))\\s*[)])(?:\\s*,\\s*show_col_types\\s*=\\s*(?:FALSE|F)\\b)?\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Great job! preview holds just the first 2 rows and the 2 columns you needed.", "no":"Set col_select = c(meter_id, kwh) and n_max = 2 inside read_csv()."}
+::hint Combine the two column names with c(meter_id, kwh).
+::hint Pass the integer 2 to n_max so read_csv() stops after two data rows.
+::solution
+```r
+# Preview just 2 rows and keep only meter_id and kwh
+suppressPackageStartupMessages(library(readr))
+
+raw_csv <- "meter_id,district,voltage,kwh
+M101,Westside,120,14.2
+M102,Westside,119,18.6
+M201,Northside,121,22.1
+M202,Northside,120,19.4
+M301,Eastside,118,16.0"
+
+preview <- read_csv(
+  I(raw_csv),
+  col_select = c(meter_id, kwh),
+  n_max = 2,
+  show_col_types = FALSE
+)
+preview
+#> # A tibble: 2 × 2
+#>   meter_id   kwh
+#>   <chr>    <dbl>
+#> 1 M101      14.2
+#> 2 M102      18.6
+```
+
+=== step === concept
+## Why Columnar Parquet Beats CSV for Big Files
+
+CSV files are great for sharing small tables anyone can read in a text editor, yet they store data **row by row**. Even when you ask `read_csv()` for `col_select = c(hour, kwh)`, R still has to scan past every `meter_id`, `substation`, comma, and quote on every single line.
+
+**Parquet** files solve that bottleneck by storing data **column by column** in a compact binary layout (non-text bytes). Unused columns are skipped completely on disk, repeated values compress tightly, and exact column types are saved alongside the data so R never has to guess them.
+
+<img src="www/lesson-diagrams/Databases-and-Big-Files/row-vs-column-storage.svg" alt="Side-by-side diagram showing CSV scanning across all 4 fields per row while Parquet jumps straight to reading only the hour and kwh column chunks" class="lesson-diagram">
+
+=== step === concept
+## Read Parquet Columns With arrow::read_parquet()
+
+Once a dataset is saved as Parquet, pulling only the columns you need looks almost identical to `read_csv()`. On your own machine, read Parquet files with `arrow::read_parquet()`.
+
+This example is read-only because the `arrow` package is not bundled inside interactive R in the browser:
+
+```r-static
+# Run locally with the arrow package installed (not available in the browser)
+library(arrow)
+
+# Read only two columns directly from disk without scanning unused fields
+hourly_kwh <- read_parquet(
+  "meters_2026.parquet",
+  col_select = c(hour, kwh)
+)
+```
+
+Because Parquet stores each column separately, only `hour` and `kwh` are read from disk into `hourly_kwh`.
+
+=== step === quiz
+## Match Each Storage Format to Its Strength
+
+Match each storage format on the left to what it handles best on the right.
+
+::match {"gate":true, "prompt":"Connect each format to its primary strength:", "pairs":[["SQL database (DuckDB)","Filter rows and columns inside the database before pulling them into R"],["Large CSV file","Plain text anyone can inspect, trimmed with n_max and col_select"],["Parquet file","Binary columnar layout that skips unused columns and keeps types"]], "ok":"All three matched. Knowing where data lives tells you which tool trims it cleanly.", "no":"Think about layout: DuckDB runs SQL queries on disk, CSV is plain row-by-row text, and Parquet stores compressed binary columns with saved types."}
+::hint Match the plain-text format to CSV, the query engine to DuckDB, and the columnar binary file to Parquet.
+
+=== step === quiz
+## Estimate the Cells You Skip
+
+A year of hourly meter data has 100 million rows and 10 columns (1,000 million cells total). If you select only 2 columns for your analysis, what percent of all cells do you skip?
+
+::slider-guess {"gate":true, "min":0, "max":100, "step":5, "start":50, "answer":80, "tol":5, "label":"Percent of cells skipped when keeping 2 of 10 columns", "unit":"%", "ok":"Right on target! Keeping 2 of 10 columns uses 20% of the table and skips 80% of all cells in a columnar format like Parquet.", "no":"Work out the fraction kept first: 2 out of 10 columns is 20%. Subtract that from 100% to get the skipped share."}
+::hint Keeping 2 out of 10 columns leaves 8 out of 10 columns behind.
+
+=== step === concept
 ## References
 
-A few authoritative places to take this further:
+::prose-only the sources are text, not a visual
 
-- [R for Data Science (2e), Databases](https://r4ds.hadley.nz/databases) - the canonical free walkthrough of `DBI` and `dbplyr`, with `tbl()`, `collect()` and SQL translation.
-- [DBI package home (r-dbi)](https://dbi.r-dbi.org/) - the universal database interface used here: `dbConnect`, `dbGetQuery`, `dbWriteTable` and friends.
-- [dbplyr (tidyverse)](https://dbplyr.tidyverse.org/) - how dplyr verbs become SQL, what is lazy, and when to `collect()`.
-- [Arrow for R](https://arrow.apache.org/docs/r/) - reading Parquet and querying bigger-than-memory datasets on disk with `read_parquet` and `open_dataset`.
-- [readr: locales and encodings](https://readr.tidyverse.org/articles/locales.html) - how to set a file's encoding (and date, time and number formats) when the defaults are wrong.
+- [DBI: R Database Interface](https://dbi.r-dbi.org/) - official reference for `dbConnect()`, `dbListTables()`, `dbGetQuery()`, `dbIsValid()`, and `dbDisconnect()`.
+- [DuckDB R API Documentation](https://duckdb.org/docs/stable/clients/r) - official guide for connecting to file-based and in-memory DuckDB databases with `DBI`.
+- [readr: read_delim() and read_csv() Reference](https://readr.tidyverse.org/reference/read_delim.html) - official options for `n_max`, `col_select`, and `locale()`.
+- [Apache Arrow for R](https://arrow.apache.org/docs/r/) - documentation for reading columnar Parquet files with `read_parquet()`.
 
 === step === complete
-## Lesson 4 complete
+## You Can Pull Just What You Need
 
-You can now reach data that will not fit in a single `read_csv()`. You connected to a database with `DBI` and duckdb, asked questions in SQL with `dbGetQuery()`, and queried it with the same dplyr verbs you already knew, pulling results back with `collect()`. You read only the columns you needed from a wide file, met Parquet as the columnar format built for big data, and fixed a garbled name by setting its encoding.
+You can now connect to a SQL database with `DBI` and `duckdb`, list its tables, pull filtered rows and columns with `dbGetQuery()`, and close the handle cleanly with `dbDisconnect()`.
 
-The thread through all of it: bring your question to the data, and take back only the answer.
-
-Next, Lesson 5: Saving and Exporting Data. Once you have the result you wanted, you need to write it back out, as a CSV, an R data file, or an Excel workbook, and choose the right format for who reads it next. That closes the loop on getting data in and out of R.
+When data lives in oversized CSV files instead, you can preview safely with `n_max`, drop unwanted fields during parsing with `col_select`, fix broken accents with `locale(encoding = "latin1")`, and recognize when columnar Parquet files via `arrow::read_parquet()` are the better fit.

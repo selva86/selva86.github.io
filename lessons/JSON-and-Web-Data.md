@@ -1,304 +1,513 @@
 ---
 title: "Importing Data Lesson 3: JSON and Web Data"
-catalog_blurb: "How to bring data into R from a web API and a web page."
-description: "Pull data straight off the web into R: parse a JSON API response with jsonlite, scrape an HTML table with rvest, and learn the fetch-versus-parse split."
-keywords: "JSON in R, jsonlite, fromJSON, parse JSON in R, web API in R, web scraping in R, rvest, read_html, html_table, html_elements, CSS selector, import data in R"
+description: "Parse nested JSON API payloads with jsonlite and extract clean text and tables from HTML pages with rvest using the fetch-versus-parse workflow."
+keywords: "r jsonlite fromJSON flatten rvest read_html html_elements html_text2 html_table web data scraping"
 post_type: "LESSON"
 curriculum_id: "1.4.3"
 webr: true
+mathjax: false
 lesson_access: "free"
+track: "foundations"
 course_id: "nr-import"
 course_title: "Importing Data into R"
 course_lesson: "3"
 course_total: "5"
 course_landing: "R-Foundations-Import-Course.html"
-course_next: "Databases-and-Big-Files.html"
 course_prev: "Reading-Excel-and-Other-Formats.html"
+course_next: "Databases-and-Big-Files.html"
+catalog_blurb: "Parse nested JSON feeds and extract clean tables from HTML pages."
+target_minutes: "12"
 ---
 
 === step === cover
-::eyebrow Lesson 3 of 5
+
 ## JSON and Web Data
 
-In lessons 1 and 2 you read data out of files: a `.csv`, an Excel workbook, an SPSS file. But a growing amount of data never arrives as a file at all. Maria's bakery just joined a food-delivery app. The app does not email her a spreadsheet; it exposes her orders through a **web API** that answers in a text format called **JSON**. And to keep an eye on the competition, Maria wants the price list from a rival bakery's website, but the rival has no API, so its numbers sit in a **table on a web page**.
+<img src="www/lesson-scenes/JSON-and-Web-Data.webp" alt="A rigid flat 3x3 kraft-tan grid tray in angled three-quarter view with a nested trio of emerald, amber, and tan square boxes rising out of one cell" class="lesson-scene-img">
 
-This lesson brings both into R as the same tidy tibble you already know, with nothing to download. By the end you will be able to:
+You are tracking evening delays at Pine Street Station on the Harborline Transit line. Live arrivals come from a JSON feed with nested braces and a `vehicle` record tucked inside each arrival, while weekend detours sit on an HTML web page.
 
-- Read JSON's shape, **objects** and **arrays**, and say what each becomes in R
-- Parse a JSON response into a data frame with **jsonlite**, and flatten it when it nests
-- Scrape a **table** off a web page into a tibble with **rvest**, and pick out single values with a CSS selector
-- Explain the one idea that ties it together: **fetch** the data, then **parse** it
+Opening either one in a spreadsheet or passing it to `read_csv()` scatters braces, quotes, and angle brackets across junk columns, hiding the route names and delay numbers you need.
 
-**Prerequisites:** lessons 1 and 2 (you know what a **tibble** is, that columns have a **type**, and how to load a package with `library()`). Every new term is defined as it appears. The map below is the whole lesson in one picture: which tool meets which web source.
-
-::widget tree-diagram {"root":"a web API?","l":"returns JSON?","r":"data in a page table?","leaves":["fromJSON","read_csv","html_table","html_elements"]}
+How do you separate grabbing raw web text from parsing it so both nested JSON and HTML pages turn into clean R tables?
 
 === step === concept
-::eyebrow The format APIs speak
-## What JSON looks like
 
-**JSON** (JavaScript Object Notation) is just text, the format almost every web API answers in. It is built from two pieces:
+## Three Stages: Fetch, Parse, Extract
 
-- An **object**, written in curly braces `{ }`, is a set of `"key": value` pairs, exactly like an R **named list**.
-- An **array**, written in square brackets `[ ]`, is an ordered list of values, like an R **vector** or unnamed list.
+<img src="www/lesson-diagrams/JSON-and-Web-Data/fetch-vs-parse.svg" alt="Three-stage pipeline separating fetching raw text from parsing JSON or HTML into R structures and extracting a tidy data frame" class="lesson-diagram">
 
-A value can be text, a number, `true`/`false`, or another object or array, so JSON **nests**. Here is what Maria's delivery app sends back when she asks for today's orders:
+Turning web data into an R table works best when you split the job into three clean stages. **Fetching** grabs the raw text from a web address in local R (or reads a saved string when you are offline or debugging).
 
-```json
-{
-  "shop": "Maria Bakery",
-  "open": true,
-  "orders": [
-    { "item": "croissant", "qty": 14 },
-    { "item": "muffin",    "qty": 11 }
-  ]
-}
-```
+**Parsing** converts that raw text into a structured R object, such as a list for JSON or a searchable nested tag structure for HTML. **Extracting** then pulls the exact fields or table you need into a tidy data frame.
 
-You can read its structure straight off the indentation: one object at the top, with an `orders` key whose value is an array of two more objects. The whole point of a JSON reader is to turn that text into R objects you can compute on, following a simple mapping:
-
-| JSON piece | Example | Becomes in R |
-|---|---|---|
-| object `{ }` | `{"item":"muffin","qty":11}` | a named list (one record) |
-| array of objects | `[ {...}, {...} ]` | a **data frame**: one row per object |
-| array of values | `[14, 11, 6]` | a vector |
-| nested object | `"totals": { ... }` | a list sitting inside the list |
-
-[KEY INSIGHT]
-The shape of the JSON decides the shape of your R object. The happy case, an **array of flat objects**, becomes a tidy data frame all by itself. You will see exactly that on the next step.
-
-=== step === concept
-::eyebrow Into R
-## Parse JSON in one call
-
-The **jsonlite** package turns JSON text into R objects. Its reader is `fromJSON()`. We will hand it the exact text the API returns, so you can see the parsing happen. (In a moment we will cover where that text comes from in a real project.)
-
-Watch what happens when the JSON is an array of flat objects, the happy case from the table above:
-
-```r
-library(jsonlite)
-
-# Exactly the text Maria's delivery app returns for today's orders:
-orders_json <- '[
-  {"id": 1, "item": "croissant", "qty": 14},
-  {"id": 2, "item": "muffin",    "qty": 11},
-  {"id": 3, "item": "baguette",  "qty": 6}
-]'
-
-orders <- fromJSON(orders_json)   # parse the text into R
-orders
-#>   id      item qty
-#> 1  1 croissant  14
-#> 2  2    muffin  11
-#> 3  3  baguette   6
-
-class(orders)
-#> [1] "data.frame"
-```
-
-No loops, no manual splitting. `fromJSON()` saw an array of objects that all share the same keys and did the obvious thing: one **row** per object, one **column** per key. You are back in tibble-and-columns territory, the same place every reader in this course lands.
-
-Where does `orders_json` come from in real life? You usually do not paste it; you point `fromJSON()` at the API's web address and it fetches the text for you:
-
-```r-static
-# In production, the app lives at a URL and fromJSON downloads it for you:
-orders <- fromJSON("https://api.mariasbakery.example/orders/today")
-```
-
-We are using a string here so the parsing runs live in your browser. Hold on to that fetch-versus-parse split; it is the idea that ties this whole lesson together.
+Keeping fetching separate from parsing lets you download a response once and debug your R parser safely without repeatedly requesting the same page. Because interactive R in this page runs offline, every live block below passes raw inline text directly into the parser.
 
 === step === quiz
-::eyebrow Check yourself
-## What comes back?
 
-Maria's app returns an **array of flat objects**: each order is `{"id": ..., "item": ..., "qty": ...}` with no nesting. She runs `fromJSON(orders_json)`. What does she get back?
+## Put the Import Pipeline in Order
 
-::quiz {"correct":2,"gate":true,"difficulty":"beginner"}
-- One long character string she still has to split apart herself ::no `fromJSON()` does not hand back text; it parses the text into real R objects. Splitting strings by hand is exactly the work it saves you.
-- A data frame: one row per object, one column per key ::ok Right. An array of flat objects that share the same keys simplifies straight to a tidy data frame, ready to use like any tibble.
-- A deeply nested list she must loop over to build a table ::no That is the OTHER case. Flat objects auto-simplify to a data frame; you only get nested lists when the JSON itself nests, which is the next step.
+Drag these three stages into the order that separates grabbing raw web text from shaping it into a table.
+
+::reorder {"gate":true, "prompt":"Order the workflow from raw web source to tidy R data frame.", "ok":"Right! Fetch the raw text once, parse it into an R object, and only then extract the fields or table you need.", "no":"Start with getting the raw text, then turn that text into an R structure, and finish by pulling out the tidy table."}
+- Fetch the raw JSON or HTML text (or load a saved string)
+- Parse the raw text into an R list or HTML document tree
+- Extract the exact fields or rows into a clean data frame
+::hint Fetching happens before parsing so you can test your parser on saved text without hitting the server again.
 
 === step === concept
-::eyebrow When it nests
-## Flatten a nested response
 
-Real APIs rarely stay flat. Maria's app can return a richer order where each order carries a nested `totals` object. Plain `fromJSON()` is faithful to that shape: it makes `totals` a **column that is itself a table** (a data frame tucked inside the data frame), which is awkward to work with.
+## Reading a Tiny JSON Object
 
-```r
-library(jsonlite)
-
-rich_json <- '[
-  {"id": 1, "item": "croissant", "totals": {"qty": 14, "eur": 35.00}},
-  {"id": 2, "item": "muffin",    "totals": {"qty": 11, "eur": 35.75}}
-]'
-
-rich <- fromJSON(rich_json)
-str(rich)
-#> 'data.frame': 2 obs. of  3 variables:
-#>  $ id    : int  1 2
-#>  $ item  : chr  "croissant" "muffin"
-#>  $ totals:'data.frame':  2 obs. of  2 variables:
-#>   ..$ qty: int  14 11
-#>   ..$ eur: num  35 35.8
-```
-
-See the `totals` line: a data frame inside a data frame. To pull those buried numbers up into ordinary, flat columns, set `flatten = TRUE`. jsonlite then renames each one `parent.child`, so `totals` becomes `totals.qty` and `totals.eur`:
+Start with the first format: JSON. Web APIs (web addresses that return raw data for programs) rarely return flat CSV rows because a single response often mixes labels, timestamps, and short lists. Run `jsonlite::fromJSON()` on this tiny Pine Street Station header first to see what R builds, using `suppressPackageStartupMessages()` to keep package startup notes out of the output.
 
 ```r
-flat <- fromJSON(rich_json, flatten = TRUE)
-flat
-#>   id      item totals.qty totals.eur
-#> 1  1 croissant         14      35.00
-#> 2  2    muffin         11      35.75
+# Parse a tiny JSON station record into a named R list
+suppressPackageStartupMessages(library(jsonlite))
+
+tiny_json <- '{
+  "station": "Pine Street",
+  "updated": "18:05",
+  "lines": ["R12", "R19", "R24"]
+}'
+
+info <- fromJSON(tiny_json)
+str(info)
+#> List of 3
+#>  $ station: chr "Pine Street"
+#>  $ updated: chr "18:05"
+#>  $ lines  : chr [1:3] "R12" "R19" "R24"
 ```
 
-The widget below shows that exact move: the single nested `totals` column is spread into two flat columns you can sum, filter and plot.
+That text format is **JSON** (JavaScript Object Notation): curly braces `{}` hold named `"key": value` pairs, and square brackets `[]` hold ordered lists called arrays.
 
-::widget table-transform {"code":"flat <- fromJSON(rich_json, flatten = TRUE)","caption":"flatten = TRUE lifts the nested totals object into flat parent.child columns.","before":{"cols":["id","item","totals"],"rows":[[1,"croissant","{qty:14, eur:35.00}"],[2,"muffin","{qty:11, eur:35.75}"]]},"after":{"cols":["id","item","totals.qty","totals.eur"],"rows":[[1,"croissant",14,35.00],[2,"muffin",11,35.75]]}}
+With `fromJSON()`, a `{}` object becomes a named R `list` (`"station"` and `"updated"` become single character values), and a simple `[]` array like `"lines"` turns straight into a length-3 character vector you can access with `info$lines`.
+
+=== step === concept
+
+## When JSON Has Nested Objects
+
+Real transit feeds go one level deeper. Below, `arrivals` holds four arrival records, and each record tucks `route`, `dest`, and `delay_min` inside a nested `vehicle` object.
+
+Run `fromJSON()` with default settings and inspect what lands inside `parsed$arrivals`.
+
+```r
+# Default parse: nested vehicle stays a data-frame column
+suppressPackageStartupMessages(library(jsonlite))
+
+arrivals_json <- '{
+  "station": "Pine Street",
+  "updated": "18:05",
+  "arrivals": [
+    {"platform": "A", "eta_min": 4,  "vehicle": {"route": "R12", "dest": "Harbor Pier", "delay_min": 2}},
+    {"platform": "B", "eta_min": 7,  "vehicle": {"route": "R19", "dest": "North Gate",  "delay_min": 9}},
+    {"platform": "A", "eta_min": 11, "vehicle": {"route": "R24", "dest": "Civic Hall",  "delay_min": 0}},
+    {"platform": "C", "eta_min": 15, "vehicle": {"route": "R40", "dest": "West End",    "delay_min": 13}}
+  ]
+}'
+
+parsed <- fromJSON(arrivals_json)
+names(parsed)
+ncol(parsed$arrivals)
+str(parsed$arrivals)
+#> [1] "station"  "updated"  "arrivals"
+#> [1] 3
+#> 'data.frame':	4 obs. of  3 variables:
+#>  $ platform: chr  "A" "B" "A" "C"
+#>  $ eta_min : int  4 7 11 15
+#>  $ vehicle :'data.frame':	4 obs. of  3 variables:
+#>   ..$ route    : chr  "R12" "R19" "R24" "R40"
+#>   ..$ dest     : chr  "Harbor Pier" "North Gate" "Civic Hall" "West End"
+#>   ..$ delay_min: int  2 9 0 13
+```
+
+Because `arrivals` is an array (`[]`) of `{}` objects that all share the same keys, `fromJSON()` stacks them into a data frame (one row per arrival) instead of a simple vector. Look closely at that third column: `vehicle` is a **nested data frame column** sitting inside `parsed$arrivals`, which is why `ncol(parsed$arrivals)` reports `3` instead of `5`.
+
+=== step === quiz
+
+## Predict What fromJSON() Returns
+
+By default (before unpacking nested objects), how many top-level columns does `x$stops` have when a nested `info` object sits inside each stop?
+
+::predict {"correct":2, "gate":true, "code":"x <- fromJSON('{\"line\":\"Blue\",\"stops\":[{\"id\":1,\"info\":{\"name\":\"Dock\"}}]}')\nncol(x$stops)", "ok":"Exact match! By default, fromJSON() keeps id as one column and packs the nested info object into a second data-frame column.", "no":"Remember what happened to vehicle inside arrivals: top-level keys stay outside x$stops, and each nested object occupies one data-frame column."}
+- 1
+- 2
+- 3
+::hint Count only the direct keys inside each stops record: id and info. The line key stays at the top level of x.
+
+=== step === concept
+
+## Flattening Nested JSON Into a Clean Table
+
+Passing `flatten = TRUE` to `fromJSON()` unpacks nested objects inside a data frame into ordinary columns joined by a dot. That turns `vehicle` into `vehicle.route`, `vehicle.dest`, and `vehicle.delay_min`, so plotting and summaries work like any normal data frame.
+
+<img src="www/lesson-diagrams/JSON-and-Web-Data/json-flatten-tree.svg" alt="Pine Street Station nested JSON list on the left compared with the flat 4-row R data frame created by flatten = TRUE on the right" class="lesson-diagram">
+
+Run the same Pine Street Station feed with `flatten = TRUE` and average the delays.
+
+```r
+# Flatten nested vehicle fields into ordinary data frame columns
+suppressPackageStartupMessages(library(jsonlite))
+
+arrivals_json <- '{
+  "station": "Pine Street",
+  "updated": "18:05",
+  "arrivals": [
+    {"platform": "A", "eta_min": 4,  "vehicle": {"route": "R12", "dest": "Harbor Pier", "delay_min": 2}},
+    {"platform": "B", "eta_min": 7,  "vehicle": {"route": "R19", "dest": "North Gate",  "delay_min": 9}},
+    {"platform": "A", "eta_min": 11, "vehicle": {"route": "R24", "dest": "Civic Hall",  "delay_min": 0}},
+    {"platform": "C", "eta_min": 15, "vehicle": {"route": "R40", "dest": "West End",    "delay_min": 13}}
+  ]
+}'
+
+parsed <- fromJSON(arrivals_json, flatten = TRUE)
+arrivals <- parsed$arrivals
+arrivals
+mean(arrivals$vehicle.delay_min)
+#>   platform eta_min vehicle.route vehicle.dest vehicle.delay_min
+#> 1        A       4           R12  Harbor Pier                 2
+#> 2        B       7           R19   North Gate                 9
+#> 3        A      11           R24   Civic Hall                 0
+#> 4        C      15           R40     West End                13
+#> [1] 6
+```
+
+Now `arrivals` has 5 ordinary dot-joined columns (`platform`, `eta_min`, `vehicle.route`, `vehicle.dest`, and `vehicle.delay_min`), with no nested data frame left inside it. The `6` printed at the bottom is Pine Street Station's 6-minute average delay across those four arrivals.
+
+=== step === concept
+
+## Fetching a Live JSON Feed in Local R
+
+In this page, `arrivals_json` was an inline string because interactive R runs offline. On your own machine with internet access, `fromJSON()` can fetch a live JSON address directly instead.
+
+```r-static
+# Local R only: fetch and parse a live JSON feed in one call
+parsed <- jsonlite::fromJSON("https://example.org/pine-street-arrivals.json", flatten = TRUE)
+arrivals <- parsed$arrivals
+```
+
+For a quick read, `fromJSON()` combines fetching and parsing into one call: assign the result once so you do not re-fetch while inspecting or extracting, or save the raw text to disk first whenever you are debugging a tricky parser.
 
 === step === tryit
-::eyebrow Your turn
-## Flatten the order
 
-Here is the nested response again. Plain `fromJSON()` would leave `totals` as a column that is itself a table. Add the one argument that spreads it into flat `totals.qty` and `totals.eur` columns, then check it.
+## Try It: Parse and Average the Delays
+
+A second stop, Oak Plaza, sends three bus arrivals in `bus_json` with the same nested `vehicle` shape. Replace the three `____` blanks so `parsed` flattens the JSON, `bus_df` pulls out `parsed$arrivals`, and `avg_delay` computes the mean of `vehicle.delay_min`.
 
 ```r
-library(jsonlite)
-rich_json <- '[{"id":1,"totals":{"qty":14,"eur":35.0}},{"id":2,"totals":{"qty":11,"eur":35.75}}]'
-fromJSON(rich_json, ____)
+# Flatten the Oak Plaza JSON feed and average the bus delays
+suppressPackageStartupMessages(library(jsonlite))
+
+bus_json <- '{
+  "station": "Oak Plaza",
+  "arrivals": [
+    {"platform": "1", "eta_min": 3,  "vehicle": {"route": "B10", "delay_min": 2}},
+    {"platform": "2", "eta_min": 8,  "vehicle": {"route": "B14", "delay_min": 6}},
+    {"platform": "1", "eta_min": 14, "vehicle": {"route": "B21", "delay_min": 10}}
+  ]
+}'
+
+parsed <- ____
+bus_df <- ____
+avg_delay <- ____
+avg_delay
 ```
-::check {"regex":"flatten\\s*=\\s*TRUE","gate":true,"difficulty":"beginner","ok":"Exactly. flatten = TRUE turns the nested totals object into ordinary totals.qty and totals.eur columns.","no":"Spread the nested object with the flatten argument: flatten = TRUE."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*parsed[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*parsed[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*bus_df[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*bus_df[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*avg_delay[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*avg_delay[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*bus_df[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bparsed\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*parsed[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*avg_delay[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bbus_df\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*bus_df[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*parsed[ \\t]*(?:<-|=)[ \\t]*(?:(?:jsonlite::)?fromJSON[ \\t]*[(][ \\t]*(?:(?:txt[ \\t]*=[ \\t]*)?bus_json[ \\t]*,[ \\t]*flatten[ \\t]*=[ \\t]*(?:TRUE|T)|flatten[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*,[ \\t]*(?:txt[ \\t]*=[ \\t]*)?bus_json)[ \\t]*[)]|bus_json[ \\t]*(?:\\|>|%>%)[ \\t]*(?:jsonlite::)?fromJSON[ \\t]*[(][ \\t]*flatten[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*bus_df[ \\t]*(?:<-|=)[ \\t]*(?:(?:parsed\\$arrivals|parsed\\x5B\\x5B[ \\t]*[\"']arrivals[\"'][ \\t]*\\x5D\\x5D))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*avg_delay[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?(?:bus_df\\$vehicle\\.delay_min|bus_df\\x5B\\x5B[ \\t]*[\"']vehicle\\.delay_min[\"'][ \\t]*\\x5D\\x5D|bus_df\\x5B[ \\t]*,[ \\t]*[\"']vehicle\\.delay_min[\"'][ \\t]*\\x5D)(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)]|(?:bus_df\\$vehicle\\.delay_min|bus_df\\x5B\\x5B[ \\t]*[\"']vehicle\\.delay_min[\"'][ \\t]*\\x5D\\x5D|bus_df\\x5B[ \\t]*,[ \\t]*[\"']vehicle\\.delay_min[\"'][ \\t]*\\x5D)[ \\t]*(?:\\|>|%>%)[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F)[ \\t]*)?[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Cleanly parsed! Flattening turns vehicle.delay_min into a flat numeric vector whose average at Oak Plaza is 6 minutes.", "no":"Check all three assignments: pass flatten = TRUE to fromJSON(bus_json, ...), extract parsed$arrivals into bus_df, and take mean(bus_df$vehicle.delay_min)."}
+::hint Use fromJSON(bus_json, flatten = TRUE) for parsed, then pull out parsed$arrivals.
+::hint Once flattened, the delay column is named vehicle.delay_min inside bus_df.
 ::solution
 ```r
-library(jsonlite)
-rich_json <- '[{"id":1,"totals":{"qty":14,"eur":35.0}},{"id":2,"totals":{"qty":11,"eur":35.75}}]'
-fromJSON(rich_json, flatten = TRUE)
+# Flatten the Oak Plaza JSON feed and average the bus delays
+suppressPackageStartupMessages(library(jsonlite))
+
+bus_json <- '{
+  "station": "Oak Plaza",
+  "arrivals": [
+    {"platform": "1", "eta_min": 3,  "vehicle": {"route": "B10", "delay_min": 2}},
+    {"platform": "2", "eta_min": 8,  "vehicle": {"route": "B14", "delay_min": 6}},
+    {"platform": "1", "eta_min": 14, "vehicle": {"route": "B21", "delay_min": 10}}
+  ]
+}'
+
+parsed <- fromJSON(bus_json, flatten = TRUE)
+bus_df <- parsed$arrivals
+avg_delay <- mean(bus_df$vehicle.delay_min)
+avg_delay
+#> [1] 6
 ```
 
+=== step === widget
+
+## Inspecting the Parsed Delays Visually
+
+Back to Pine Street Station's four arrivals: once `flatten = TRUE` turns `vehicle.route` and `vehicle.delay_min` into ordinary flat columns, you can plot them immediately. Switch between `bar` and `point` below to compare route delays side by side (notice how `R40` peaks at `13` min while `R24` sits at `0` min), or press Run to render the chart directly in R.
+
+::widget chart-plotter {"data":[{"x":"R12","y":2},{"x":"R19","y":9},{"x":"R24","y":0},{"x":"R40","y":13}],"geoms":["bar","point"],"x":"vehicle.route","y":"vehicle.delay_min"}
+
+=== step === quiz
+
+## Spot the Delay Gap
+
+Using Pine Street Station's four delays (`R12`: 2 min, `R19`: 9 min, `R24`: 0 min, `R40`: 13 min), slide to the delay gap (in minutes) between the slowest route (`R40`) and the on-time route (`R24`).
+
+::slider-guess {"gate":true, "min":0, "max":15, "step":1, "start":5, "answer":13, "tol":0.5, "label":"Delay gap between R40 and R24", "unit":" min", "ok":"Spot on! R40 sits at 13 minutes and R24 sits at 0 minutes, so the delay gap is 13 - 0 = 13 minutes.", "no":"Find the largest delay listed above (R40) and subtract the smallest delay (R24)."}
+::hint Subtract the smallest delay (R24) from the largest delay (R40).
+
 === step === concept
-::eyebrow No API? Read the page
-## Scrape a table off a web page
 
-The rival bakery has no API. Its prices simply live in a `<table>` on its web page. **Scraping** means reading that page's HTML and lifting the data out. The tool is the **rvest** package: `read_html()` parses the page into a document you can navigate, and `html_table()` finds every table and hands each one back as a tibble.
+## Reading a Tiny HTML Page With rvest
 
-We will parse the page's HTML from a string, the exact text `read_html()` would download, so it runs live here:
+Now switch to the second format: a web page. Pine Street Station's weekend detour notices live in a small HTML snippet rather than a JSON feed. Run `rvest::read_html()` on this tiny notice page first to see what R builds, then print `as.character(page)` to view the parsed HTML source.
 
 ```r
-library(rvest)
+# Parse a tiny inline HTML notice page into a searchable document tree
+suppressPackageStartupMessages(library(rvest))
 
-# The rival's price page. This is the HTML read_html() would fetch from the URL:
-page_html <- "<html><body>
-  <h1>Old Town Bakery</h1>
+detour_html <- "<html><body>
+  <h2>Weekend Service Detours</h2>
+  <p class='alert-note'>Buses skip Harbor Pier after 20:00.</p>
+  <p class='alert-note'>Allow extra transfer time at Oak Bridge.</p>
+</body></html>"
+
+page <- read_html(detour_html)
+page
+as.character(page)
+#> {html_document}
+#> <html>
+#> [1] <body>\n  <h2>Weekend Service Detours</h2>\n  <p class="alert-note">Buses ...
+#> [1] "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\" \"http://www.w3.org/TR/REC-html40/loose.dtd\">\n<html><body>\n  <h2>Weekend Service Detours</h2>\n  <p class=\"alert-note\">Buses skip Harbor Pier after 20:00.</p>\n  <p class=\"alert-note\">Allow extra transfer time at Oak Bridge.</p>\n</body></html>\n"
+```
+
+That text format is **HTML**, built from nested angle-bracket tags: `<h2>` marks a section heading, `<p>` marks a paragraph, and `class='alert-note'` labels those paragraphs so you can select them together later.
+
+The `{html_document}` header confirms that `read_html()` turned the raw string into a searchable tag structure rather than plain text. Inside both outputs, `\n` marks line breaks from the HTML source, and `as.character(page)` shows the standard `<!DOCTYPE ...>` header that `read_html()` adds automatically.
+
+=== step === concept
+
+## Grabbing Specific Text With CSS Selectors
+
+Once `page` holds the parsed HTML tree, `html_elements()` selects every tag matching a short pattern called a **CSS selector**:
+
+- A bare tag name like `"h2"` matches every `<h2>` heading.
+- A leading dot like `".alert-note"` matches every tag sharing `class="alert-note"` (a shared group).
+- A leading hash like `"#banner"` matches the one unique tag with `id="banner"`.
+
+Pipe those matched HTML tags (nodes) into `html_text2()` to pull out clean visible text with tidy spacing.
+
+```r
+# Select a heading and all alert paragraphs, then clean their text
+suppressPackageStartupMessages(library(rvest))
+
+detour_html <- "<html><body>
+  <h2 id='banner'>Weekend Service Detours</h2>
+  <p class='alert-note'>Buses skip Harbor Pier after 20:00.</p>
+  <p class='alert-note'>Allow extra transfer time at Oak Bridge.</p>
+</body></html>"
+
+page <- read_html(detour_html)
+page |> html_elements("h2") |> html_text2()
+page |> html_elements(".alert-note") |> html_text2()
+page |> html_elements("#banner") |> html_text2()
+#> [1] "Weekend Service Detours"
+#> [1] "Buses skip Harbor Pier after 20:00."
+#> [2] "Allow extra transfer time at Oak Bridge."
+#> [1] "Weekend Service Detours"
+```
+
+Here both `"h2"` and `"#banner"` matched the single heading "Weekend Service Detours", while `".alert-note"` returned both detour notices as a length-2 character vector.
+
+Each matching element becomes one entry in a regular character vector. Using `html_text2()` avoids messy extra spaces and blank lines that raw HTML formatting leaves behind.
+
+=== step === quiz
+
+## Match Each Selector to What It Grabs
+
+Pair each `rvest` selector or helper with the exact piece of a web page it returns.
+
+::match {"gate":true, "prompt":"Match each tool on the left to what it extracts on the right.", "pairs":[["Selector: h2","All second-level heading tags"],["Selector: .alert-note","All tags with class alert-note"],["Selector: #status","The tag with id status"],["html_text2()","Clean visible text with tidy spacing"]], "ok":"Every match is right! Dots select classes, hashes select ids, bare names select tags, and html_text2() extracts clean text.", "no":"Look at the prefix character: bare words match tags, a dot matches a class attribute, and a hash (#) matches an id attribute."}
+::hint A dot (.) always stands for class, and a hash (#) always stands for id.
+
+=== step === concept
+
+## Pulling an HTML Table Straight Into R
+
+When data already sits inside an HTML `<table>`, you do not need to loop over rows yourself. Select `"table"` with `html_elements()` and pipe it into `html_table()`, then check `length(tables)` and unwrap `tables[[1]]`.
+
+```r
+# Convert the HTML detour table into a tibble and extract it from the list
+suppressPackageStartupMessages(library(rvest))
+
+detour_html <- "<html><body>
   <table>
-    <tr><th>item</th><th>price</th></tr>
-    <tr><td>croissant</td><td>2.40</td></tr>
-    <tr><td>muffin</td><td>3.10</td></tr>
-    <tr><td>baguette</td><td>3.80</td></tr>
+    <tr><th>Route</th><th>Stop</th><th>Extra_Min</th></tr>
+    <tr><td>R12</td><td>Pier Loop</td><td>8</td></tr>
+    <tr><td>R19</td><td>Oak Bridge</td><td>12</td></tr>
+    <tr><td>R40</td><td>Canal St</td><td>5</td></tr>
   </table>
 </body></html>"
 
-page   <- read_html(page_html)   # parse the HTML into a navigable document
-tables <- html_table(page)       # finds EVERY <table> on the page -> a list
-prices <- tables[[1]]            # grab the first (and only) one
-prices
-#> # A tibble: 3 x 2
-#>   item      price
-#>   <chr>     <dbl>
-#> 1 croissant   2.4
-#> 2 muffin      3.1
-#> 3 baguette    3.8
+page <- read_html(detour_html)
+tables <- page |> html_elements("table") |> html_table()
+length(tables)
+detours <- tables[[1]]
+detours
+#> [1] 1
+#> # A tibble: 3 × 3
+#>   Route Stop       Extra_Min
+#>   <chr> <chr>          <int>
+#> 1 R12   Pier Loop          8
+#> 2 R19   Oak Bridge        12
+#> 3 R40   Canal St           5
 ```
 
-Two things to notice. `html_table()` returns a **list**, because a page can hold several tables, so you index the one you want with `[[1]]`. And it was smart about types: it read the `<th>` cells as column names and converted `price` to a number (`<dbl>`) for you.
+In the HTML snippet above, `<table>` wraps the whole table, each `<tr>` defines one row, `<th>` marks header cells, and `<td>` holds data cells. Look at `[1] 1` first: `html_elements("table") |> html_table()` always returns a **list** of tibbles, even when the page contains only one table, so you unwrap it with `[[1]]`.
 
-When the data is **not** in a neat table, you reach for a **CSS selector**, a short pattern that names which HTML elements you want. `html_elements()` finds every match; `html_text2()` pulls the text out of each. The `|>` below is R's **pipe**: it feeds the result on its left into the next function, so you read the steps top to bottom in the order they run:
-
-```r
-library(rvest)
-
-# Sometimes each price sits in its own tagged element, not a table:
-snippet <- "<ul>
-  <li class='product'>croissant <span class='price'>2.40</span></li>
-  <li class='product'>muffin <span class='price'>3.10</span></li>
-</ul>"
-
-doc <- read_html(snippet)
-doc |>
-  html_elements("span.price") |>   # CSS selector: every <span> with class price
-  html_text2()                     # the text inside each match
-#> [1] "2.40" "3.10"
-```
-
-`span.price` reads as "a `span` element whose class is `price`". Unlike `html_table()`, a selector gives you the raw **text**, so `"2.40"` is a character string; you would wrap it in `as.numeric()` when you need a number.
-
-=== step === tryit
-::eyebrow Your turn
-## Pick the element with a selector
-
-The rival's page puts its name in an `<h1>` element. The page is already parsed into `doc`. Fill in the **CSS selector** that targets the heading, then check it. (Both `"h1"` and the class selector `".shop-name"` work.)
-
-```r
-library(rvest)
-snippet <- "<html><body>
-  <h1 class='shop-name'>Old Town Bakery</h1>
-  <p>Open daily from 7am</p>
-</body></html>"
-doc <- read_html(snippet)
-
-# Pull the shop name out of its heading:
-doc |> html_elements(____) |> html_text2()
-```
-::check {"regex":"h1|shop-name","gate":true,"difficulty":"intermediate","ok":"That is the one. The selector names the element you want, and html_text2() returns its text: Old Town Bakery.","no":"Target the heading by its tag name h1 (or by its class, .shop-name) as a quoted string, e.g. html_elements(\"h1\")."}
-::solution
-```r
-library(rvest)
-snippet <- "<html><body>
-  <h1 class='shop-name'>Old Town Bakery</h1>
-  <p>Open daily from 7am</p>
-</body></html>"
-doc <- read_html(snippet)
-doc |> html_elements("h1") |> html_text2()
-```
+If you only want the first match, singular `html_element("table") |> html_table()` returns a single tibble directly with no `[[1]]` needed. Notice also that `Extra_Min` was automatically converted to integers (`<int>`), ready for sorting or averaging immediately.
 
 === step === concept
-::eyebrow The whole journey
-## Fetch, then parse
 
-Step back and the two halves of this lesson are the same shape. Whether the source is a JSON API or an HTML page, you do four things: point at the source, read it, get a tibble, tidy the types.
+## Fetching a Live HTML Page in Local R
 
-::widget process-flow {"steps":[{"title":"Point at the source","sub":"a URL: an API endpoint, or a web page"},{"title":"Read it","sub":"fromJSON for JSON, read_html for a page"},{"title":"Get a tibble","sub":"the array or the table becomes rows and columns"},{"title":"Tidy the types","sub":"coerce text that should be numbers or dates"}]}
+In this page, `detour_html` was an inline string because interactive R runs offline. On your own computer with internet access, `read_html()` can fetch a live web page directly from its URL instead.
 
-The split that matters is **fetch versus parse**. Everything you ran above was the *parsing* half, working on text we already had, which is why it runs in your browser. The *fetch* half, downloading that text, is what needs a live internet connection. The good news: the same readers do both. Hand `fromJSON()` or `read_html()` a URL instead of a string and they fetch the page first, then parse it exactly as you saw.
+```r-static
+# Local R only: fetch and parse a live HTML page in one call
+page <- rvest::read_html("https://example.org/pine-street-detours.html")
+```
 
-[NOTE]
-Scrape considerately. If a site offers an API, prefer it: it is faster and meant to be read by programs. Check a site's terms of use and its `robots.txt` before scraping, take only what you need, and do not hammer a server with rapid repeated requests.
+For a quick read, `read_html()` combines fetching and parsing into one call: assign `page` once so you do not re-fetch while inspecting or extracting, or save the raw text to disk first whenever you are debugging a tricky parser.
 
 === step === quiz
-::eyebrow Check yourself
-## From string to live URL
 
-Every example here parsed text held in a **string**, so it ran in your browser. In a real project the data lives at a web address instead. How do you fetch it?
+## Complete the HTML Table Extraction
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- Pass the URL straight to the reader: fromJSON(url) or read_html(url) downloads it and parses it in one call ::ok Right. The same functions accept a URL or a string. Given a URL they fetch the page first, then parse it exactly as you saw with the string.
-- Download the file by hand in a browser, save it to disk, then read the saved file ::no No manual step needed. The readers fetch for you; handing them the URL does the download and the parse together.
-- Parsing only works on strings, so a live URL needs a completely different package ::no Same package, same function. fromJSON() and read_html() each take a URL or a string; the parsing afterward is identical.
+Fill the four blanks to turn a raw HTML page into a ready-to-use tibble.
+
+::fill-blank {"gate":true, "prompt":"To parse an HTML page into R, call ___. To pull every matching tag, call ___. To convert an HTML table node into a tibble, call ___, and use ___ to unwrap the first table from the returned list.", "blanks":["read_html()","html_elements()","html_table()","[[1]]"], "bank":["read_html()","html_elements()","html_table()","[[1]]","fromJSON()","flatten = TRUE"], "ok":"All four pieces fit! Parse the HTML tree, select table nodes, convert them to a list of tibbles, and unwrap element [[1]].", "no":"Keep JSON tools out of HTML parsing: rvest starts with read_html(), selects tags, converts tables, and unwraps the list with double brackets."}
+::hint The plural html_elements() returns a collection, so html_table() wraps its result in a list you unwrap with [[1]].
+
+=== step === tryit
+
+## Try It: Extract the Wait-Time Table and Notices
+
+A nearby hub, Riverbend Terminal, posts its evening notices and wait times in `station_html`. Replace the two `____` blanks so `notices` holds the clean text of every tag with `class='notice'`, and `tables` converts the HTML table into a list of tibbles so `wait_tbl` unwraps it.
+
+```r
+# Extract notice text and the first route table from Riverbend Terminal HTML
+suppressPackageStartupMessages(library(rvest))
+
+station_html <- "<html><body>
+  <h2>Riverbend Terminal</h2>
+  <p class='notice'>Track B closes at 21:00.</p>
+  <p class='notice'>Express shuttles run every 10 min.</p>
+  <table>
+    <tr><th>Route</th><th>Platform</th><th>Wait_Min</th></tr>
+    <tr><td>R05</td><td>A</td><td>4</td></tr>
+    <tr><td>R14</td><td>B</td><td>11</td></tr>
+    <tr><td>R22</td><td>C</td><td>6</td></tr>
+  </table>
+</body></html>"
+
+doc <- read_html(station_html)
+notices <- doc |> html_elements(____) |> html_text2()
+tables <- doc |> html_elements("table") |> ____()
+wait_tbl <- tables[[1]]
+notices
+wait_tbl
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*notices[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*notices[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*tables[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*tables[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*notices[ \\t]*(?:<-|=)[ \\t]*(?:(?:doc[ \\t]*(?:\\|>|%>%)[ \\t]*(?:rvest::)?html_elements[ \\t]*[(][ \\t]*(?:css[ \\t]*=[ \\t]*)?[\"'](?:p)?\\.notice[\"'][ \\t]*[)][ \\t]*(?:\\|>|%>%)[ \\t]*(?:rvest::)?html_text2[ \\t]*[(][ \\t]*[)]|(?:rvest::)?html_text2[ \\t]*[(][ \\t]*(?:rvest::)?html_elements[ \\t]*[(][ \\t]*doc[ \\t]*,[ \\t]*(?:css[ \\t]*=[ \\t]*)?[\"'](?:p)?\\.notice[\"'][ \\t]*[)][ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*tables[ \\t]*(?:<-|=)[ \\t]*(?:(?:doc[ \\t]*(?:\\|>|%>%)[ \\t]*(?:rvest::)?html_elements[ \\t]*[(][ \\t]*(?:css[ \\t]*=[ \\t]*)?[\"']table[\"'][ \\t]*[)][ \\t]*(?:\\|>|%>%)[ \\t]*(?:rvest::)?html_table[ \\t]*[(][ \\t]*[)]|(?:rvest::)?html_table[ \\t]*[(][ \\t]*(?:rvest::)?html_elements[ \\t]*[(][ \\t]*doc[ \\t]*,[ \\t]*(?:css[ \\t]*=[ \\t]*)?[\"']table[\"'][ \\t]*[)][ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done! You grabbed both notice alerts as clean text and turned the Riverbend Terminal table into a 3-row tibble.", "no":"Include the leading dot in \".notice\" to match the class attribute, and call html_table() on the selected table element."}
+::hint A CSS class selector starts with a dot, so class='notice' is written ".notice".
+::hint The second blank needs the rvest function name (without extra parentheses, since the starter already has ()).
+::solution
+```r
+# Extract notice text and the first route table from Riverbend Terminal HTML
+suppressPackageStartupMessages(library(rvest))
+
+station_html <- "<html><body>
+  <h2>Riverbend Terminal</h2>
+  <p class='notice'>Track B closes at 21:00.</p>
+  <p class='notice'>Express shuttles run every 10 min.</p>
+  <table>
+    <tr><th>Route</th><th>Platform</th><th>Wait_Min</th></tr>
+    <tr><td>R05</td><td>A</td><td>4</td></tr>
+    <tr><td>R14</td><td>B</td><td>11</td></tr>
+    <tr><td>R22</td><td>C</td><td>6</td></tr>
+  </table>
+</body></html>"
+
+doc <- read_html(station_html)
+notices <- doc |> html_elements(".notice") |> html_text2()
+tables <- doc |> html_elements("table") |> html_table()
+wait_tbl <- tables[[1]]
+notices
+wait_tbl
+#> [1] "Track B closes at 21:00."           "Express shuttles run every 10 min."
+#> # A tibble: 3 × 3
+#>   Route Platform Wait_Min
+#>   <chr> <chr>       <int>
+#> 1 R05   A               4
+#> 2 R14   B              11
+#> 3 R22   C               6
+```
 
 === step === concept
-::eyebrow Go deeper
+
+## Before You Fetch From a Live Website
+
+Before pointing `fromJSON()` or `read_html()` at a real website from your local R session, run through four quick checks so you stay polite and avoid breaking someone else's server.
+
+| Check | What to do |
+| --- | --- |
+| Look for an API or download first | Prefer a published JSON feed or CSV download over scraping HTML meant for browsers. |
+| Read `robots.txt` | Visit `https://site.org/robots.txt` to see which paths automated scripts are asked to skip. |
+| Check Terms of Service | Public pages can still restrict automated collection or republishing. |
+| Save once and pace requests | Cache the fetched text locally while coding, and pause for 2 seconds (`Sys.sleep(2)`) between repeated requests. |
+
+Note what sits outside `jsonlite` and `rvest`: sites requiring logins, form submissions, or live JavaScript rendering (pages whose content only loads after JavaScript runs in the browser) need dedicated tools beyond simple text parsing.
+
+=== step === quiz
+
+## Pick Every Good Web-Data Habit
+
+Select all three habits that make web data collection reliable and polite.
+
+::multi-select {"correct":[1,2,4], "gate":true, "ok":"Those three habits protect the server and keep your parser fast and easy to debug.", "no":"Re-fetching inside a tight loop with no pause puts needless load on the site and slows down your own debugging."}
+- Use the site's JSON API or CSV download when one is available
+- Save the fetched text once and test your parser offline
+- Re-fetch the same URL on every loop pass with no delay
+- Check robots.txt and Terms of Service before scraping live pages
+::hint Think about which habits respect the site owner and follow the fetch-then-parse split.
+
+=== step === quiz
+
+## Quick Wrap-Up: JSON vs HTML
+
+A local park publishes live trail openings as a nested JSON response (with a `trail` object inside each record), and its parking-lot counts only inside a public HTML table. Which pair of tools fits each source?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Nailed it! Use jsonlite::fromJSON(..., flatten = TRUE) to flatten nested JSON, and rvest::read_html() with html_table() to extract the HTML table.", "no":"Match each parser to its text format: jsonlite handles JSON with braces and nested objects, while rvest handles HTML tags and tables."}
+- rvest::read_html() for both sources
+- jsonlite::fromJSON(..., flatten = TRUE) for the trail feed, and rvest::read_html() with html_table() for the parking table
+- read_csv() for the JSON feed, and jsonlite::fromJSON() for the HTML page
+- Copy both into a spreadsheet because R cannot read nested text formats
+::hint JSON uses nested key-value objects, while HTML tables use table tags.
+
+=== step === concept
+
 ## References
 
-A few authoritative places to take this further:
+::prose-only the sources are text, not a visual
 
-- [jsonlite: getting started (CRAN vignette)](https://cran.r-project.org/web/packages/jsonlite/vignettes/json-aaquickstart.html) - how `fromJSON` maps JSON objects and arrays onto R lists and data frames.
-- [Ooms (2014), The jsonlite Package (arXiv)](https://arxiv.org/abs/1403.2805) - the precise, consistent rules behind that mapping, including flattening.
-- [rvest package home (tidyverse)](https://rvest.tidyverse.org/) - the full reference for `read_html`, `html_table`, `html_elements` and friends.
-- [R for Data Science (2e): Web scraping](https://r4ds.hadley.nz/webscraping.html) - the canonical free walkthrough, including scraping etiquette and the law.
-- [rvest: SelectorGadget vignette](https://rvest.tidyverse.org/articles/selectorgadget.html) - how to find the CSS selector for the element you actually want.
+- [jsonlite package documentation (CRAN)](https://cran.r-project.org/web/packages/jsonlite/index.html)
+- [Getting started with JSON and jsonlite (vignette)](https://cran.r-project.org/web/packages/jsonlite/vignettes/json-aaquickstart.html)
+- [rvest official documentation](https://rvest.tidyverse.org/)
+- [R for Data Science (2e), Web scraping](https://r4ds.hadley.nz/webscraping.html)
 
 === step === complete
-## Lesson 3 complete
 
-You can now bring data into R when there is no file to open. You read JSON's shape (objects and arrays), parsed it with `fromJSON()` into a tidy data frame, and flattened a nested response with `flatten = TRUE`. You scraped a price table off a web page with `read_html()` and `html_table()`, and picked single values out with a CSS selector. And you have the idea that unifies it all: **fetch** the text from a URL, then **parse** it into a tibble, with the same readers doing both.
+## You Can Turn Web Data Into Tidy R Tables
 
-Next, Lesson 4: Databases and big files. When the data is too large to fit in memory, or already lives in a database, you query it instead of reading it whole, and that is the last source this course teaches you to open.
+You can now split web imports into fetch, parse, and extract: call `fromJSON()` or `read_html()` once and reuse the parsed object for quick reads, or save raw text to disk first when debugging a tricky parser.
+
+You flattened nested JSON responses into clean columns with `jsonlite::fromJSON(..., flatten = TRUE)` and extracted targeted text and tables from HTML with `rvest::read_html()`, `html_elements()`, `html_text2()`, and `html_table()`. Before fetching from any live site in local R, check for an API first, read `robots.txt` and Terms of Service, and pace your requests.

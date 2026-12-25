@@ -1,303 +1,674 @@
 ---
 title: "Importing Data Lesson 2: Reading Excel and Other Formats"
-catalog_blurb: "How to read Excel workbooks and SPSS, Stata and SAS files into R."
-description: "Read Excel workbooks into R with readxl, pick the sheet and cell range you need, then load SPSS, Stata and SAS files with haven, labelled columns and all."
-keywords: "read excel in R, readxl, read_excel, excel_sheets, sheet and range, haven, read_sav, read_dta, SPSS Stata SAS in R, labelled data, as_factor, import data in R"
+description: "Read multi-sheet Excel workbooks with readxl and import labelled SPSS, Stata, and SAS files safely with haven."
+keywords: "read excel in R, readxl, read_excel, excel_sheets, haven, read_sav, read_dta, read_sas, as_factor, labelled columns"
 post_type: "LESSON"
 curriculum_id: "1.4.2"
 webr: true
+mathjax: false
 lesson_access: "free"
+track: "foundations"
 course_id: "nr-import"
 course_title: "Importing Data into R"
 course_lesson: "2"
 course_total: "5"
 course_landing: "R-Foundations-Import-Course.html"
-course_next: "JSON-and-Web-Data.html"
 course_prev: "Reading-CSV-and-Delimited-Files.html"
+course_next: "JSON-and-Web-Data.html"
+target_minutes: "13"
+catalog_blurb: "Import messy Excel sheets and labelled survey files cleanly into R."
 ---
 
 === step === cover
-::eyebrow Lesson 2 of 5
+
 ## Reading Excel and Other Formats
 
-In lesson 1 you read Maria's bakery sales out of a plain-text `.csv` file. But not everything arrives as text. Her accountant now emails the week's books as an **Excel workbook**, `accounts.xlsx`, and a market-research firm sends a customer survey as an **SPSS** file, `survey.sav`. Open either one in a text editor and you get gibberish: these are not text files, so `read_csv()` cannot help.
+<img src="www/lesson-scenes/Reading-Excel-and-Other-Formats.webp" alt="Offset layered spreadsheet tabs with a messy top tan sheet over a clean emerald grid, beside a dark tile revealing a hidden amber label tag" class="lesson-scene-img">
 
-The good news is that each format has its own one-line reader, and they all hand you back the same tidy tibble you already know how to work with. By the end of this lesson you will be able to:
+You work in a regional university grant office reviewing annual research awards across departments. Finance emails a single Excel workbook where the first tab is a cover memo, the real awards table sits on the second tab beneath report banners, and a pending award reads `"TBD"` instead of staying blank.
 
-- Read an `.xlsx` workbook into R in a single line, and say why a spreadsheet needs a special reader
-- Pull out exactly the **sheet** and the **cell range** you want from a multi-sheet workbook
-- Read **SPSS, Stata and SAS** files, and turn their coded columns into readable labels
-- Pick the right reader for any file you are handed
+Then a partner foundation sends a short SPSS survey where department satisfaction is stored as bare numbers (`1`, `2`, `3`, and `99`) with hidden text labels attached behind each code.
 
-**Prerequisites:** lesson 1 (you know what a tibble is and that columns have a **type**), and you can load a package with `library()`. Every new term is defined as it appears. The map below is the whole lesson in one picture: which reader goes with which file.
-
-::widget tree-diagram {"root":"a spreadsheet file?","l":"an .xlsx file?","r":"SPSS or Stata?","leaves":["read_excel","read_csv","read_sav","read_dta"]}
+If you blindly import the first sheet or average those bare numbers, what silently goes wrong?
 
 === step === concept
-::eyebrow Why a special reader
-## A spreadsheet is not a text file
 
-A `.csv` is plain text: every value, comma and line is a character you could read by eye. An Excel `.xlsx` is a different animal. Behind the friendly grid, the file is actually a small **zip archive of XML documents** describing cells, formats, formulas and multiple sheets. None of that is plain text, so handing it to `read_csv()` produces nonsense.
+## One file, multiple sheets
 
-So Excel gets its own reader, the **readxl** package:
+A CSV file holds a single flat grid, so `read_csv()` always knows which table to read. An Excel workbook bundles several named sheets inside one `.xlsx` file, and `read_excel()` grabs **sheet 1 by default**.
 
-- `readxl` is part of the tidyverse and reads both modern `.xlsx` and the older `.xls`.
-- Its main function, `read_excel()`, takes a file path and returns a **tibble**, exactly like `read_csv()`.
-- It needs no Excel installation and no extra software. It reads the file directly.
-
-[NOTE]
-This same idea, "a binary format needs its own reader," is the whole lesson. Excel uses `readxl`; the statistics packages SPSS, Stata and SAS use a package called `haven`. Once you know which reader matches which file, the rest is the tibble skills you already have.
-
-=== step === concept
-::eyebrow The one-liner
-## Read a workbook in one line
-
-Let us make a real workbook to open. Each lesson runs in a fresh R session, so we will **write** an `.xlsx` file in-session with `write_xlsx()`, then read it straight back. That gives us a genuine spreadsheet to practise on, the kind Maria's accountant would send. Run this once.
+Before reading anything, list the tab names with `excel_sheets()`, then pass the tab you actually want to `sheet`. Both `excel_sheets()` and `read_excel()` come from `readxl`. In the runnable block below, `writexl` and `tempfile()` build a temporary demo file inside this session so you can list its tabs and read the `"Awards"` tab directly.
 
 ```r
-library(writexl)
-library(readxl)
+# Build a two-sheet grant workbook and inspect its tab names
+suppressPackageStartupMessages({
+  library(readxl)
+  library(writexl)
+  library(tibble)
+})
 
-# Build Maria's weekly sales, then save it AS an Excel file
-sales <- data.frame(
-  date  = c("2026-03-09", "2026-03-10", "2026-03-11"),
-  item  = c("croissant", "muffin", "baguette"),
-  qty   = c(14, 11, 6),
-  price = c(2.50, 3.25, 4.00)
+notes <- tibble(info = c("Annual grant export", "Contact: Grant Office"))
+awards <- tibble(
+  dept = c("Biology", "History", "Physics"),
+  grant_usd = c(18500, 9200, 24000)
 )
-path <- tempfile(fileext = ".xlsx")   # a temporary .xlsx path
-write_xlsx(sales, path)               # now an actual workbook lives there
+xl_path <- tempfile(fileext = ".xlsx")
+write_xlsx(list(Notes = notes, Awards = awards), xl_path)
 
-accounts <- read_excel(path)          # read it back: one line, just like read_csv
-accounts
-#> # A tibble: 3 x 4
-#>   date       item        qty price
-#>   <chr>      <chr>     <dbl> <dbl>
-#> 1 2026-03-09 croissant    14  2.5
-#> 2 2026-03-10 muffin       11  3.25
-#> 3 2026-03-11 baguette      6  4
+excel_sheets(xl_path)
+#> [1] "Notes"  "Awards"
+read_excel(xl_path, sheet = "Awards")
+#> # A tibble: 3 × 2
+#>   dept    grant_usd
+#>   <chr>       <dbl>
+#> 1 Biology     18500
+#> 2 History      9200
+#> 3 Physics     24000
 ```
 
-Look at the grey type row under the names: `<chr>`, `<chr>`, `<dbl>`, `<dbl>`. Just like `read_csv()`, `read_excel()` **inspected the values and guessed a type** for every column. `qty` and `price` came in as numbers (`<dbl>`, a double, a number that allows decimals), so `sum(accounts$price)` works right away. The `date` column was stored as text here, so it arrives as `<chr>`; you would fix that with the same column-type tools from lesson 1.
+Calling `excel_sheets()` first guarantees you never spend ten minutes cleaning a cover memo by accident. Here, `"Notes"` is the default first tab, so passing `sheet = "Awards"` jumps straight to the three grant rows.
 
-[KEY INSIGHT]
-You did not configure anything. `read_excel(path)` opened a binary spreadsheet and handed back a tidy, typed tibble in one line. Everything you already know about tibbles and column types carries straight over.
+=== step === concept
+
+## Picking a sheet by name or position
+
+You can tell `read_excel()` which sheet to import either by its **name** (`"Awards"`) or by its **tab position** (`2`). Both return the exact same tibble, as `identical()` confirms below.
+
+```r
+# Compare selecting the Awards sheet by name versus by tab position
+suppressPackageStartupMessages({
+  library(readxl)
+  library(writexl)
+  library(tibble)
+})
+
+notes <- tibble(info = c("Annual grant export", "Contact: Grant Office"))
+awards <- tibble(
+  dept = c("Biology", "History", "Physics"),
+  grant_usd = c(18500, 9200, 24000)
+)
+xl_path <- tempfile(fileext = ".xlsx")
+write_xlsx(list(Notes = notes, Awards = awards), xl_path)
+
+by_name <- read_excel(xl_path, sheet = "Awards")
+by_pos  <- read_excel(xl_path, sheet = 2)
+identical(by_name, by_pos)
+#> [1] TRUE
+```
+
+`identical()` prints `[1] TRUE`, confirming both calls return the exact same table. Prefer **sheet names** in scripts you reuse. If finance inserts a new `"Executive Summary"` tab at the front next quarter, `sheet = 2` silently grabs the wrong table, while `sheet = "Awards"` still lands on the right one.
 
 === step === quiz
-::eyebrow Check yourself
-## Why one line, and where did the types come from?
 
-Maria forwards you `accounts.xlsx` and you run `read_csv("accounts.xlsx")` out of habit. It fails or returns garbage. What is going on, and what should you do?
+## Check: Find the right sheet
 
-::quiz {"correct":2,"gate":true,"difficulty":"beginner"}
-- The file is corrupted; ask Maria to export it again ::no Nothing is wrong with the file. `read_csv` is a text reader, and an `.xlsx` is a binary workbook, so the right move is a different reader, not a re-export.
-- An .xlsx is a binary workbook, not text, so you need read_excel() from readxl ::ok Right. `read_csv` only understands plain text. `read_excel()` knows the Excel format and returns the same kind of tibble, with column types guessed for you.
-- read_excel cannot guess types, so you must declare every column before reading ::no The opposite. `read_excel()` inspects the values and guesses each column type automatically, just like `read_csv()`. You only step in to override a wrong guess.
+A workbook has three tabs in this order: `"Notes"`, `"Awards"`, and `"Summary"`. Predict which tab `read_excel()` imports when you leave out the `sheet` argument.
 
-=== step === concept
-::eyebrow Sheets and ranges
-## Target one sheet, or one range
-
-A real `accounts.xlsx` is rarely a single table. A workbook is a **book of sheets** (the tabs along the bottom of Excel), and the numbers you want may sit in the middle of one of them, under a title banner. `readxl` gives you two controls for this: pick the **sheet**, and pick the **range** of cells.
-
-First, build a two-sheet workbook (a `Sales` sheet and a `Costs` sheet) and ask what sheets are inside it:
-
-```r
-library(writexl)
-library(readxl)
-
-book <- list(
-  Sales = data.frame(item = c("croissant", "muffin", "baguette"), qty = c(14, 11, 6)),
-  Costs = data.frame(supply = c("flour", "butter"), spent = c(1.20, 3.50))
-)
-book_path <- tempfile(fileext = ".xlsx")
-write_xlsx(book, book_path)     # a list of data frames becomes one workbook, one sheet each
-
-excel_sheets(book_path)         # what tabs are in here?
-#> [1] "Sales" "Costs"
-```
-
-By default `read_excel()` opens the **first** sheet. Name the one you want with `sheet =`:
-
-```r
-read_excel(book_path, sheet = "Costs")   # open the Costs tab by name
-#> # A tibble: 2 x 2
-#>   supply spent
-#>   <chr>  <dbl>
-#> 1 flour    1.2
-#> 2 butter   3.5
-```
-
-And when the data does not fill the whole sheet, hand `read_excel()` a spreadsheet-style **range** of cells (the same `A1:B3` notation you type in Excel) to grab exactly that rectangle, header included:
-
-```r
-read_excel(book_path, sheet = "Sales", range = "A1:B3")   # just the top-left block
-#> # A tibble: 2 x 2
-#>   item        qty
-#>   <chr>     <dbl>
-#> 1 croissant    14
-#> 2 muffin       11
-```
-
-[NOTE]
-A close cousin of `range` is `skip = n`, which ignores the first `n` rows. Use it when a sheet opens with a title banner or a blank row or two above the real header, a very common Excel habit.
-
-=== step === tryit
-::eyebrow Your turn
-## Pull the Costs sheet
-
-The two-sheet `book_path` workbook from the last step is still loaded. Maria only wants this week's **costs**, which live on the `Costs` sheet. Fill in the argument that selects it by name, then check it.
-
-```r
-library(readxl)
-read_excel(book_path, ____)
-```
-::check {"regex":"sheet\\s*=\\s*[\"']Costs[\"']","gate":true,"difficulty":"beginner","ok":"Exactly. sheet = \"Costs\" jumps straight to that tab and returns its two rows as a tibble.","no":"Name the tab you want with the sheet argument: sheet = \"Costs\" (the name must match what excel_sheets() reported)."}
-::solution
-```r
-read_excel(book_path, sheet = "Costs")
-```
+::predict {"correct":1, "gate":true, "code":"read_excel(xl_path) # tabs: Notes, Awards, Summary", "ok":"Right: read_excel() always defaults to sheet 1, which is Notes here.", "no":"Remember the default rule: without a sheet argument, read_excel() always reads the very first tab in the workbook."}
+- Notes, because `read_excel()` reads sheet 1 by default
+- Awards, because it contains numeric data
+- Summary, because it is the last tab
+::hint Check the order of the tabs listed in the comment: position 1 is always the default.
 
 === step === concept
-::eyebrow Statistics software files
-## Beyond spreadsheets: SPSS, Stata and SAS
 
-Survey and research data often arrives not as a spreadsheet but as a file from a **statistics package**: SPSS (`.sav`), Stata (`.dta`) or SAS (`.sas7bdat` / the `.xpt` transport format). These are binary too, and they share one reader, the **haven** package (also tidyverse). The pattern is identical to `readxl`, just a different function per format.
+## Skipping messy header rows
 
-Here is Maria's customer survey, written as an SPSS file and read straight back:
+Even after picking the right tab, real spreadsheets are built for human eyes, not code. People often type a report title on row 1 and a date stamp on row 2, pushing the real column names down to row 3.
+
+Run the block below to compare the raw import with **skip = 2**, which drops the top two rows before reading headers. The first call pulls row 1 into the headers as `Annual Grant Ledger`, `...2`, and `...3` (in the console, `readxl` also prints a `New names` note for the blank headers).
 
 ```r
-library(haven)
+# Compare reading a sheet with title rows at skip = 0 versus skip = 2
+suppressPackageStartupMessages({
+  library(readxl)
+  library(writexl)
+  library(tibble)
+})
 
-survey <- data.frame(
-  respondent = c(1, 2, 3, 4),
-  spend      = c(12.5, 7.0, 22.0, 4.5),
-  region     = c(1, 2, 1, 3)
+awards_raw <- tibble(
+  c1 = c("Annual Grant Ledger", "Updated June 2026", "dept", "Biology", "History", "Physics", "Nursing", "Music"),
+  c2 = c(NA, NA, "grant_usd", "18500", "9200", "TBD", "14800", "6500"),
+  c3 = c(NA, NA, "status", "Funded", "Funded", "Pending", "Funded", "Funded")
 )
-write_sav(survey, "survey.sav")   # save AS an SPSS file
-read_sav("survey.sav")            # ...and read it back into a tibble
-#> # A tibble: 4 x 3
-#>   respondent spend region
-#>        <dbl> <dbl>  <dbl>
-#> 1          1  12.5      1
-#> 2          2   7        2
-#> 3          3  22        1
-#> 4          4   4.5      3
+xl_path <- tempfile(fileext = ".xlsx")
+write_xlsx(list(Awards = awards_raw), xl_path, col_names = FALSE)
+
+read_excel(xl_path, sheet = "Awards")
+#> # A tibble: 7 × 3
+#>   `Annual Grant Ledger` ...2      ...3   
+#>   <chr>                 <chr>     <chr>  
+#> 1 Updated June 2026     <NA>      <NA>   
+#> 2 dept                  grant_usd status 
+#> 3 Biology               18500     Funded 
+#> 4 History               9200      Funded 
+#> 5 Physics               TBD       Pending
+#> 6 Nursing               14800     Funded 
+#> 7 Music                 6500      Funded 
+read_excel(xl_path, sheet = "Awards", skip = 2)
+#> # A tibble: 5 × 3
+#>   dept    grant_usd status 
+#>   <chr>   <chr>     <chr>  
+#> 1 Biology 18500     Funded 
+#> 2 History 9200      Funded 
+#> 3 Physics TBD       Pending
+#> 4 Nursing 14800     Funded 
+#> 5 Music   6500      Funded 
 ```
 
-Stata and SAS work the same way, with their own functions:
-
-```r
-write_dta(survey, "survey.dta")   # Stata
-read_dta("survey.dta")
-#> # A tibble: 4 x 3
-#>   respondent spend region
-#>        <dbl> <dbl>  <dbl>
-#> 1          1  12.5      1
-#> 2          2   7        2
-#> 3          3  22        1
-#> 4          4   4.5      3
-
-write_xpt(survey, "survey.xpt")   # SAS transport format
-read_xpt("survey.xpt")            # returns the same four rows
-```
-
-So `read_sav()`, `read_dta()` and `read_xpt()` are to statistics files what `read_excel()` is to spreadsheets: pick the function that matches the extension, get back a tibble.
+With `skip = 2`, row 3 becomes the header (`dept`, `grant_usd`, `status`) and rows 4 through 8 become the five clean records. Notice `"TBD"` sitting in Physics: we will fix that placeholder shortly.
 
 === step === concept
-::eyebrow Codes that carry meaning
-## Labelled columns: codes that stand for words
 
-Statistics files add one twist worth knowing. In SPSS, a categorical answer like **region** is usually stored as a number, `1`, `2`, `3`, with a stored dictionary saying `1 = North`, `2 = South`, `3 = East`. `haven` keeps both: it reads such a column as a special **labelled** type that shows the code and its label together. Watch.
+## Locking in a cell range
+
+Banner rows at the top are only half the problem. Many grant sheets also add a footer total below the table or a side note to the right, and `skip` alone cannot trim the bottom or right edge.
+
+<img src="www/lesson-diagrams/Reading-Excel-and-Other-Formats/excel-workbook-map.svg" alt="Diagram of the two-sheet workbook grants_2026.xlsx highlighting the Awards tab, two skipped banner rows, the selected rectangle A3:C8, and an excluded footer note on row 9" class="lesson-diagram">
+
+The **range** argument names the exact sheet and cell rectangle in Excel notation (`"Awards!A3:C8"`, where `!` separates the sheet name from the top-left:bottom-right cells). Watch it grab rows 3 to 8 while leaving out both the two title rows above and the footer note on row 9.
 
 ```r
-library(haven)
+# Extract only rows 3 to 8 so title and footer rows stay out
+suppressPackageStartupMessages({
+  library(readxl)
+  library(writexl)
+  library(tibble)
+})
 
-# labelled() pairs each code with the word it stands for, the way SPSS stores it
-survey2 <- data.frame(
-  respondent = c(1, 2, 3, 4),
-  region = labelled(c(1, 2, 1, 3), c(North = 1, South = 2, East = 3))
+awards_raw <- tibble(
+  c1 = c("Annual Grant Ledger", "Updated June 2026", "dept", "Biology", "History", "Physics", "Nursing", "Music", "Total confirmed: 49000"),
+  c2 = c(NA, NA, "grant_usd", "18500", "9200", "TBD", "14800", "6500", NA),
+  c3 = c(NA, NA, "status", "Funded", "Funded", "Pending", "Funded", "Funded", NA)
 )
-write_sav(survey2, "survey2.sav")
-s <- read_sav("survey2.sav")
-s
-#> # A tibble: 4 x 2
-#>   respondent region
-#>        <dbl> <dbl+lbl>
-#> 1          1 1 [North]
-#> 2          2 2 [South]
-#> 3          3 1 [North]
-#> 4          4 3 [East]
+xl_path <- tempfile(fileext = ".xlsx")
+write_xlsx(list(Awards = awards_raw), xl_path, col_names = FALSE)
+
+read_excel(xl_path, range = "Awards!A3:C8")
+#> # A tibble: 5 × 3
+#>   dept    grant_usd status 
+#>   <chr>   <chr>     <chr>  
+#> 1 Biology 18500     Funded 
+#> 2 History 9200      Funded 
+#> 3 Physics TBD       Pending
+#> 4 Nursing 14800     Funded 
+#> 5 Music   6500      Funded 
 ```
 
-That `<dbl+lbl>` type is a number with labels attached. For plotting, grouping or a clean table you usually want the plain words, so `haven` gives you `as_factor()` to swap the codes for their labels:
-
-```r
-as_factor(s)   # codes become the readable labels
-#> # A tibble: 4 x 2
-#>   respondent region
-#>        <dbl> <fct>
-#> 1          1 North
-#> 2          2 South
-#> 3          3 North
-#> 4          4 East
-```
-
-The widget below shows that same move on Maria's survey: the `region` code column becomes a readable label column. That is exactly what `as_factor()` does for you, reading the labels straight from the file.
-
-::widget table-transform {"code":"df %>%\n  mutate(region_name = factor(region,\n    levels = c(1, 2, 3),\n    labels = c(\"North\", \"South\", \"East\")))","caption":"SPSS stores region as the codes 1, 2 and 3, each carrying a label. Turning the codes into readable words is what as_factor does for you.","before":{"cols":["respondent","region"],"rows":[[1,1],[2,2],[3,1],[4,3]]},"after":{"cols":["respondent","region","region_name"],"rows":[[1,1,"North"],[2,2,"South"],[3,1,"North"],[4,3,"East"]]}}
+The returned tibble is `5 x 3` (Biology through Music), with both top banner rows and footer row 9 (`"Total confirmed: 49000"`) excluded. Passing `"Awards!A3:C8"` selects both the sheet and the exact corners in one string, so you do not need a separate `sheet` or `skip` argument.
 
 === step === quiz
-::eyebrow Check yourself
-## What is a labelled column?
 
-You read an SPSS file with `read_sav()` and one column prints as `1 [North]`, `2 [South]`, with type `<dbl+lbl>`. What is this, and how do you get the plain words?
+## Check: Trim the mess
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- It is a number column carrying a stored set of labels; as_factor() turns the codes into the readable labels ::ok Right. A labelled column keeps both the code and the word SPSS stored for it. `as_factor()` converts each code to its label, giving an ordinary factor of words.
-- It is broken text that read_sav failed to parse; you should read the file again ::no Nothing failed. `<dbl+lbl>` is haven working as designed, preserving both the numeric code and its meaning. `as_factor()` reveals the words.
-- The labels are only for display and are thrown away as soon as you compute on the column ::no The labels are real, stored data, not just decoration. They survive until you choose to convert them, which is exactly what `as_factor()` is for.
+Fill in the three slots to summarize how `readxl` inspects and trims a messy workbook.
+
+::fill-blank {"gate":true, "prompt":"First list tab names with ___, drop title rows above the header with ___, and lock the exact cell rectangle with ___.", "blanks":["excel_sheets","skip","range"], "bank":["excel_sheets","skip","range","sheet","read_csv","col_names"], "ok":"Spot on: excel_sheets reveals every tab name, skip drops banner rows at the top, and range locks both corners of the table.", "no":"Match each job to its tool: listing tabs comes from excel_sheets, dropping top rows uses skip, and bounding the cells uses range."}
+::hint One blank is a function name; the other two are arguments to read_excel().
+
+=== step === concept
+
+## Turn Custom Placeholders Into NA
+
+With the banners and footer trimmed, one cell problem remains inside the table: row 3 reads `Physics`, `"TBD"`, and `Pending`, so `grant_usd` is stored as `<chr>` character text instead of `<dbl>` numeric values. One text placeholder inside a column of numbers stops `mean()` and `sum()` from working.
+
+The **na** argument marks strings that represent missing values (`na = c("", "TBD")`). Keeping `""` preserves Excel's blank-as-`NA` rule instead of overwriting it. On a real mixed Excel sheet, `read_excel()` turns `"TBD"` into `NA` and reads the column directly as `<dbl>`.
+
+```r
+# Turn TBD placeholders into real NA values during import
+suppressPackageStartupMessages({
+  library(readxl)
+  library(writexl)
+  library(tibble)
+})
+
+awards_raw <- tibble(
+  c1 = c("Annual Grant Ledger", "Updated June 2026", "dept", "Biology", "History", "Physics", "Nursing", "Music"),
+  c2 = c(NA, NA, "grant_usd", "18500", "9200", "TBD", "14800", "6500"),
+  c3 = c(NA, NA, "status", "Funded", "Funded", "Pending", "Funded", "Funded")
+)
+xl_path <- tempfile(fileext = ".xlsx")
+write_xlsx(list(Awards = awards_raw), xl_path, col_names = FALSE)
+
+read_excel(xl_path, sheet = "Awards", skip = 2, na = c("", "TBD"))
+#> # A tibble: 5 × 3
+#>   dept    grant_usd status 
+#>   <chr>   <chr>     <chr>  
+#> 1 Biology 18500     Funded 
+#> 2 History 9200      Funded 
+#> 3 Physics <NA>      Pending
+#> 4 Nursing 14800     Funded 
+#> 5 Music   6500      Funded 
+```
+
+Physics is now `NA` (printed as `<NA>`). It still shows `<chr>` here because our temp demo placed the header text "grant_usd" and the amounts together inside one R vector (`c2`), which we will convert to numeric next.
+
+=== step === concept
+
+## Convert Text Digits to Numbers
+
+Because an R vector `c()` holds only one type, combining the header text "grant_usd" with numbers turned `c2` into text in our temp file, and real Excel exports sometimes store numbers as text too.
+
+Pipe the imported table into `mutate()` (from `dplyr`, returning a tibble with that column replaced) and `as.numeric()` to turn the digit strings into `<dbl>`.
+
+```r
+# Convert the demo text digits in grant_usd to numeric <dbl> values
+suppressPackageStartupMessages({
+  library(readxl)
+  library(writexl)
+  library(tibble)
+  library(dplyr)
+})
+
+awards_raw <- tibble(
+  c1 = c("Annual Grant Ledger", "Updated June 2026", "dept", "Biology", "History", "Physics", "Nursing", "Music"),
+  c2 = c(NA, NA, "grant_usd", "18500", "9200", "TBD", "14800", "6500"),
+  c3 = c(NA, NA, "status", "Funded", "Funded", "Pending", "Funded", "Funded")
+)
+xl_path <- tempfile(fileext = ".xlsx")
+write_xlsx(list(Awards = awards_raw), xl_path, col_names = FALSE)
+
+clean_awards <- read_excel(xl_path, sheet = "Awards", skip = 2, na = c("", "TBD")) |>
+  mutate(grant_usd = as.numeric(grant_usd))
+clean_awards
+#> # A tibble: 5 × 3
+#>   dept    grant_usd status 
+#>   <chr>       <dbl> <chr>  
+#> 1 Biology     18500 Funded 
+#> 2 History      9200 Funded 
+#> 3 Physics        NA Pending
+#> 4 Nursing     14800 Funded 
+#> 5 Music        6500 Funded 
+```
+
+Now `grant_usd` is `<dbl>` with `NA` in row 3, and because `na` already turned `"TBD"` into `NA`, `as.numeric()` parses the remaining digits cleanly, whereas leaving `"TBD"` in would trigger R's `"NAs introduced by coercion"` warning when unrecognized text turns into missing values.
+
+=== step === concept
+
+## Verify Numeric Summaries After Cleaning
+
+With `"TBD"` replaced by `NA` and `grant_usd` converted to `<dbl>`, confirm that math runs cleanly across the funded rows.
+
+```r
+# Compute the mean award across the four funded departments
+suppressPackageStartupMessages({
+  library(readxl)
+  library(writexl)
+  library(tibble)
+  library(dplyr)
+})
+
+awards_raw <- tibble(
+  c1 = c("Annual Grant Ledger", "Updated June 2026", "dept", "Biology", "History", "Physics", "Nursing", "Music"),
+  c2 = c(NA, NA, "grant_usd", "18500", "9200", "TBD", "14800", "6500"),
+  c3 = c(NA, NA, "status", "Funded", "Funded", "Pending", "Funded", "Funded")
+)
+xl_path <- tempfile(fileext = ".xlsx")
+write_xlsx(list(Awards = awards_raw), xl_path, col_names = FALSE)
+
+clean_awards <- read_excel(xl_path, sheet = "Awards", skip = 2, na = c("", "TBD")) |>
+  mutate(grant_usd = as.numeric(grant_usd))
+mean(clean_awards$grant_usd, na.rm = TRUE)
+#> [1] 12250
+```
+
+All four funded awards (Biology, History, Nursing, and Music) average `$12,250` (`(18500 + 9200 + 14800 + 6500) / 4`), confirming that `na.rm = TRUE` skips Physics (`NA`) instead of letting it block `mean()`.
+
+=== step === quiz
+
+## Check: Spot the column type
+
+Suppose finance sends an Excel sheet where four rows of `grant_usd` are numbers (`18500`, `9200`, `14800`, `6500`) and one row is `"TBD"`. If you forget the `na` argument, what column type does `read_excel()` return for `grant_usd`?
+
+::predict {"correct":2, "gate":true, "code":"read_excel(xl_path, sheet = \"Awards\", skip = 2) # grant_usd has \"TBD\"", "ok":"Yes: a single text entry like TBD forces the whole column to character text.", "no":"Every cell in an R vector must share one type. Text like TBD cannot be stored as a number, so R falls back to character."}
+- `<dbl>` (numeric, with `"TBD"` turned into `NA`)
+- `<chr>` (character text, blocking math)
+- `<lgl>` (logical true or false)
+- `<fct>` (categorical factor)
+::hint R does not automatically guess that "TBD" means missing unless you tell it via na.
 
 === step === widget
 
-::eyebrow Put it together
-## Choose the reader
+## Compare the four funded awards
 
-You have now met three readers for three kinds of file. The flow below is the decision in four steps: spot the format, pick the package, call the reader, check the types.
+Once the workbook is cleaned, you can plot the amounts immediately. Below are the four funded departments from our grant ledger (Physics is left out because its amount is still `NA`). Switch between `bar` and `point` to compare the same four awards, then press Run to render the plot in R.
 
-::widget process-flow {"steps":[{"title":"Spot the format","sub":"look at the extension: .xlsx, .csv, .sav, .dta, .xpt"},{"title":"Pick the package","sub":"readr for text, readxl for Excel, haven for stats files"},{"title":"Call the reader","sub":"read_csv, read_excel, read_sav, read_dta, read_xpt"},{"title":"Check the types","sub":"glance at the tibble type row, fix any labelled columns"}]}
+::widget chart-plotter {"data":[{"x":"Biology","y":18500},{"x":"History","y":9200},{"x":"Nursing","y":14800},{"x":"Music","y":6500}], "geoms":["bar","point"], "x":"dept", "y":"grant_usd"}
+
+Bars show each award's height from zero, while points highlight the gaps between amounts (`6500` up to `18500`). Both plot cleanly only because `"TBD"` became `NA` and the banner rows were dropped first.
 
 === step === tryit
 
-## Open the survey file
+## Try it: Extract a clean Excel table
 
-Maria forwards the research firm's customer survey, a file named `survey.sav`. Fill in the one reader that opens it, then check.
+A colleague saved a new workbook at `grants_path` with two tabs: `"Summary"` (draft notes) and `"Grants"` (two banner rows, then `dept`, `amount_usd`, and `status`, with `"TBD"` in Art). Replace the three `____` blanks so `read_excel()` selects the `"Grants"` tab by name, skips the two banner rows, and treats `"TBD"` as `NA`.
 
 ```r
-library(haven)
-____("survey.sav")
+# Build a two-sheet Excel file, then extract the Grants table cleanly
+suppressPackageStartupMessages(library(readxl))
+suppressPackageStartupMessages(library(writexl))
+suppressPackageStartupMessages(library(tibble))
+suppressPackageStartupMessages(library(dplyr))
+
+summary_tab <- tibble(note = c("Internal Draft", "Do not analyze"))
+grants_raw <- tibble(
+  c1 = c("Department Grants", "Spring Cycle", "dept", "Chemistry", "Art", "Geology", "Math"),
+  c2 = c(NA, NA, "amount_usd", "12000", "TBD", "8500", "9500"),
+  c3 = c(NA, NA, "status", "Funded", "Pending", "Funded", "Funded")
+)
+grants_path <- tempfile(fileext = ".xlsx")
+write_xlsx(list(Summary = summary_tab, Grants = grants_raw), grants_path, col_names = FALSE)
+
+grants <- read_excel(grants_path, sheet = ____, skip = ____, na = c("", ____)) |>
+  mutate(amount_usd = as.numeric(amount_usd))
+grants
 ```
-::check {"regex":"read_sav","gate":true,"difficulty":"intermediate","ok":"That is the one. A .sav file is SPSS, so read_sav() opens it into a tibble, labelled columns and all.","no":"A .sav extension means SPSS, and the haven reader for SPSS is read_sav()."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*grants[ \\t]*(?:<-|=)[ \\t]*(?:readxl::)?read_excel[ \\t]*[(](?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:path[ \\t]*=[ \\t]*)?grants_path(?=[ \\t,)\\n#])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?(?:path[ \\t]*=[ \\t]*)?grants_path(?=[ \\t,)\\n#]))(?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*sheet[ \\t]*=[ \\t]*(?:\"Grants\"|'Grants')(?=[ \\t,)\\n#])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?sheet[ \\t]*=[ \\t]*(?:\"Grants\"|'Grants')(?=[ \\t,)\\n#]))(?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*skip[ \\t]*=[ \\t]*2L?(?![0-9.a-zA-Z_])(?=[ \\t,)\\n#])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?skip[ \\t]*=[ \\t]*2L?(?![0-9.a-zA-Z_])(?=[ \\t,)\\n#]))(?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*na[ \\t]*=[ \\t]*(?:c[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|[A-Za-z0-9_.]+)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*)*(?:\"TBD\"|'TBD')(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:\"[^\"\\n]*\"|'[^'\\n]*'|[A-Za-z0-9_.]+))*[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|(?:\"TBD\"|'TBD'))(?=[ \\t,)\\n#])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?na[ \\t]*=[ \\t]*(?:c[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|[A-Za-z0-9_.]+)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*)*(?:\"TBD\"|'TBD')(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:\"[^\"\\n]*\"|'[^'\\n]*'|[A-Za-z0-9_.]+))*[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|(?:\"TBD\"|'TBD'))(?=[ \\t,)\\n#]))[^()#'\"]*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\"]*)*[)])[\\s\\S]*$", "gate":true, "ok":"Clean import! You picked Grants by name, skipped both title rows, and converted TBD into NA.", "no":"Check all three blanks inside read_excel(): quote the sheet name Grants, pass skip = 2, and include \"TBD\" inside na."}
+::hint Sheet names and placeholder strings must be wrapped in quotes, while skip takes a plain integer.
+::hint Use sheet = "Grants", skip = 2, and na = c("", "TBD").
 ::solution
 ```r
-read_sav("survey.sav")
+# Build a two-sheet Excel file, then extract the Grants table cleanly
+suppressPackageStartupMessages(library(readxl))
+suppressPackageStartupMessages(library(writexl))
+suppressPackageStartupMessages(library(tibble))
+suppressPackageStartupMessages(library(dplyr))
+
+summary_tab <- tibble(note = c("Internal Draft", "Do not analyze"))
+grants_raw <- tibble(
+  c1 = c("Department Grants", "Spring Cycle", "dept", "Chemistry", "Art", "Geology", "Math"),
+  c2 = c(NA, NA, "amount_usd", "12000", "TBD", "8500", "9500"),
+  c3 = c(NA, NA, "status", "Funded", "Pending", "Funded", "Funded")
+)
+grants_path <- tempfile(fileext = ".xlsx")
+write_xlsx(list(Summary = summary_tab, Grants = grants_raw), grants_path, col_names = FALSE)
+
+grants <- read_excel(grants_path, sheet = "Grants", skip = 2, na = c("", "TBD")) |>
+  mutate(amount_usd = as.numeric(amount_usd))
+grants
+#> # A tibble: 4 × 3
+#>   dept      amount_usd status 
+#>   <chr>          <dbl> <chr>  
+#> 1 Chemistry      12000 Funded 
+#> 2 Art               NA Pending
+#> 3 Geology         8500 Funded 
+#> 4 Math            9500 Funded 
 ```
 
 === step === concept
-::eyebrow Go deeper
+
+## Beyond Excel: SPSS, Stata, and SAS
+
+Now suppose a partner foundation sends you the department satisfaction survey saved from SPSS, Stata, or SAS. Unlike CSV or Excel, those formats store numeric codes (like `1`, `2`, `3`) **alongside attached text labels** (like `"Low"`, `"Medium"`, `"High"`).
+
+Compare Excel against the three statistical formats that `haven` reads:
+
+| Software | File extension | Reader function | Package |
+|---|---|---|---|
+| Excel | `.xlsx` (or `.xls`) | `read_excel()` | `readxl` |
+| SPSS | `.sav` | `read_sav()` | `haven` |
+| Stata | `.dta` | `read_dta()` | `haven` |
+| SAS | `.sas7bdat` | `read_sas()` | `haven` |
+
+To import an existing SAS file, pass its path to `read_sas("survey.sas7bdat")`; SPSS, Stata, and SAS files all import coded columns in the same labelled shape you will inspect next.
+
+=== step === quiz
+
+## Check: Match format to function
+
+Pair each file extension with the exact R function designed to read it.
+
+::match {"gate":true, "prompt":"Match each file extension to the R function that imports it.", "pairs":[[".xlsx","read_excel()"],[".sav","read_sav()"],[".dta","read_dta()"],[".sas7bdat","read_sas()"]], "ok":"Every format matches its exact reader: readxl handles .xlsx, while haven handles .sav, .dta, and .sas7bdat.", "no":"Check the extension clue: .xlsx uses readxl, and the three statistical software formats all match their short names in haven."}
+::hint Match the letters inside each extension (.sav, .dta, .sas) directly to the function suffix.
+
+=== step === concept
+
+## What haven_labelled columns look like
+
+When `read_sav()` imports a coded survey column, it keeps both the numbers and the text inside one column, printed in a tibble as `<dbl+lbl>`.
+
+<img src="www/lesson-diagrams/Reading-Excel-and-Other-Formats/haven-labelled-column.svg" alt="Anatomy of a single haven_labelled column storing numeric codes 1, 2, 3, 2, 99 alongside an attached label dictionary mapping 1 to Low, 2 to Medium, 3 to High, and 99 to No response" class="lesson-diagram">
+
+Run the code below to create a tiny five-row SPSS file inside this session (using `labelled()` and `write_sav()`), read it back with `read_sav()`, and inspect the column class.
+
+```r
+# Build a temporary SPSS survey file and read back its labelled column
+suppressPackageStartupMessages({
+  library(haven)
+  library(tibble)
+})
+
+survey_raw <- tibble(
+  dept = c("Biology", "History", "Physics", "Nursing", "Music"),
+  rating = labelled(
+    c(1, 2, 3, 2, 99),
+    labels = c(Low = 1, Medium = 2, High = 3, "No response" = 99)
+  )
+)
+sav_path <- tempfile(fileext = ".sav")
+write_sav(survey_raw, sav_path)
+
+survey <- read_sav(sav_path)
+survey
+#> # A tibble: 5 × 2
+#>   dept    rating          
+#>   <chr>   <dbl+lbl>       
+#> 1 Biology  1 [Low]        
+#> 2 History  2 [Medium]     
+#> 3 Physics  3 [High]       
+#> 4 Nursing  2 [Medium]     
+#> 5 Music   99 [No response]
+class(survey$rating)
+#> [1] "haven_labelled" "vctrs_vctr"     "double"        
+```
+
+That special column class is called **haven_labelled**. Even though R prints `[Low]` and `[No response]` as helpful hints in the console, the last entry of `class(survey$rating)` is `"double"`, so the column underneath is still numeric.
+
+=== step === concept
+
+## Why averaging codes fools you
+
+That hidden `"double"` type causes one of the easiest survey mistakes in R. In `survey$rating`, `99` does not mean "ninety-nine times satisfied": it is a placeholder code for `"No response"`.
+
+Inspect the exact code dictionary with `attr(survey$rating, "labels")` (`attr()` reads hidden metadata attached to an R column), then compare the blind `mean()` against excluding `99` first.
+
+```r
+# Compare the misleading raw mean against the label map and valid mean
+suppressPackageStartupMessages({
+  library(haven)
+  library(tibble)
+})
+
+survey_raw <- tibble(
+  dept = c("Biology", "History", "Physics", "Nursing", "Music"),
+  rating = labelled(
+    c(1, 2, 3, 2, 99),
+    labels = c(Low = 1, Medium = 2, High = 3, "No response" = 99)
+  )
+)
+sav_path <- tempfile(fileext = ".sav")
+write_sav(survey_raw, sav_path)
+survey <- read_sav(sav_path)
+
+attr(survey$rating, "labels")
+#>         Low      Medium        High No response 
+#>           1           2           3          99 
+mean(survey$rating)
+#> [1] 21.4
+mean(survey$rating[survey$rating != 99])
+#> [1] 2
+```
+
+Blindly calling `mean()` averages `1, 2, 3, 2, 99` and prints `21.4` on a 1-to-3 scale! Once you check the label map and drop code `99`, the true mean of the four valid responses is `2` (`Medium`).
+
+=== step === quiz
+
+## Check: Spot the hidden trap
+
+Select every statement that is true about a `haven_labelled` column loaded with `read_sav()`.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Yes: haven keeps raw numeric codes alongside a label dictionary, so a code like 99 for No response quietly skews mean().", "no":"Remember that class(survey$rating) ends in \"double\" and mean(survey$rating) returned 21.4 because 99 stayed numeric: special codes still count as numbers until you inspect and replace them."}
+- A `haven_labelled` column still behaves like a numeric vector in functions like `mean()`.
+- `read_sav()` automatically turns codes like `99` (`No response`) into `NA`.
+- Calling `attr(x, "labels")` reveals which numeric codes stand for special text labels.
+- Calling `mean()` on a 1-to-3 rating scale ignores codes above 10 automatically.
+::hint Remember that class(survey$rating) ends in "double" and mean(survey$rating) returned 21.4 because 99 stayed numeric.
+
+=== step === concept
+
+## Convert Labels With as_factor()
+
+When you want to group, count, or plot a coded column, convert it into a readable R factor (a categorical column with a fixed set of named levels) with **as_factor()** (from `haven`). Unlike base R `as.factor()`, which turns codes into `"1"`, `"2"`, `"3"`, and `"99"`, `haven::as_factor()` swaps in the real text labels (`"Low"`, `"Medium"`, `"High"`, `"No response"`).
+
+Watch `as_factor()` decode the SPSS `.sav` file below, using `count()` (tallies rows per label) to check every category.
+
+```r
+# Convert SPSS labels with as_factor() and tally each readable category
+suppressPackageStartupMessages({
+  library(haven)
+  library(dplyr)
+  library(tibble)
+})
+
+survey_raw <- tibble(
+  dept = c("Biology", "History", "Physics", "Nursing", "Music"),
+  rating = labelled(
+    c(1, 2, 3, 2, 99),
+    labels = c(Low = 1, Medium = 2, High = 3, "No response" = 99)
+  )
+)
+sav_path <- tempfile(fileext = ".sav")
+write_sav(survey_raw, sav_path)
+
+read_sav(sav_path) |> mutate(rating = as_factor(rating)) |> count(rating)
+#> # A tibble: 4 × 2
+#>   rating          n
+#>   <fct>       <int>
+#> 1 Low             1
+#> 2 Medium          2
+#> 3 High            1
+#> 4 No response     1
+```
+
+The printed counts show `Low = 1`, `Medium = 2`, `High = 1`, and `No response = 1`. Every label reads clearly right away, with `"No response"` kept visible as its own factor level instead of hiding code `99`.
+
+=== step === concept
+
+## Same Workflow for Stata .dta Files
+
+Stata `.dta` files store the exact same attached label dictionary, so `write_dta()`, `read_dta()`, and `as_factor()` follow the identical workflow.
+
+```r
+# Confirm Stata .dta files decode to the exact same readable factor labels
+suppressPackageStartupMessages({
+  library(haven)
+  library(dplyr)
+  library(tibble)
+})
+
+survey_raw <- tibble(
+  dept = c("Biology", "History", "Physics", "Nursing", "Music"),
+  rating = labelled(
+    c(1, 2, 3, 2, 99),
+    labels = c(Low = 1, Medium = 2, High = 3, "No response" = 99)
+  )
+)
+dta_path <- tempfile(fileext = ".dta")
+write_dta(survey_raw, dta_path)
+
+read_dta(dta_path) |> mutate(rating = as_factor(rating))
+#> # A tibble: 5 × 2
+#>   dept    rating     
+#>   <chr>   <fct>      
+#> 1 Biology Low        
+#> 2 History Medium     
+#> 3 Physics High       
+#> 4 Nursing Medium     
+#> 5 Music   No response
+```
+
+All five `<fct>` labels match the SPSS file (`Biology = Low`, `History = Medium`, `Physics = High`, `Nursing = Medium`, and `Music = No response`). Keep `"No response"` as a visible factor level with `as_factor()` for categorical tables and plots, or replace `99` with `NA` before computing numeric summaries like `mean()`.
+
+=== step === quiz
+
+## Check: Order the safe import workflow
+
+Put these steps for importing an unfamiliar SPSS survey file in the safest order.
+
+::reorder {"gate":true, "prompt":"Arrange these steps from first to last when importing a new SPSS survey.", "ok":"That sequence keeps every trap visible: load the file first, inspect its code dictionary, recode special missing values, then convert categorical labels for reporting.", "no":"Start by reading the file into R, inspect what the codes mean before touching values, handle sentinel missing codes next, and finish by converting to readable factors."}
+- Load the `.sav` file with `read_sav()`
+- Inspect label mappings with `attr(col, "labels")`
+- Decide how to handle special missing codes like `99` (replace with `NA` for math, or keep as a label for tables)
+- Convert labelled categorical columns to readable factors with `as_factor()`
+::hint You cannot check a column dictionary before loading the file, and you should spot codes like 99 before summarizing or converting.
+
+=== step === tryit
+
+## Try it: Read and decode an SPSS survey
+
+A partner foundation sent a four-row SPSS file saved at `sav_path`, where `rating` maps `1` to `"Low"`, `2` to `"Medium"`, and `3` to `"High"`. Fill in the two `____` blanks to read the `.sav` file with `haven` and turn `rating` into a readable factor using the attached labels.
+
+```r
+# Build a temporary SPSS file, read it back, and decode the rating labels
+suppressPackageStartupMessages(library(haven))
+suppressPackageStartupMessages(library(dplyr))
+suppressPackageStartupMessages(library(tibble))
+
+raw_survey <- tibble(
+  dept = c("Chemistry", "Art", "Geology", "Math"),
+  rating = labelled(c(3, 2, 1, 3), labels = c(Low = 1, Medium = 2, High = 3))
+)
+sav_path <- tempfile(fileext = ".sav")
+write_sav(raw_survey, sav_path)
+
+clean_survey <- ____(sav_path) |>
+  mutate(rating = ____(rating))
+clean_survey
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*clean_survey[ \\t]*(?:<-|=)[ \\t]*(?:haven::)?read_sav[ \\t]*[(](?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:file[ \\t]*=[ \\t]*)?sav_path(?=[ \\t,)\\n#])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?(?:file[ \\t]*=[ \\t]*)?sav_path(?=[ \\t,)\\n#]))[^()#'\"]*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\"]*)*[)][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:\\|>|%>%)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:dplyr::)?mutate[ \\t]*[(](?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)]))[^()#'\"]*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\"]*)*[)])|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*clean_survey[ \\t]*(?:<-|=)[ \\t]*(?:haven::)?read_sav[ \\t]*[(](?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:file[ \\t]*=[ \\t]*)?sav_path(?=[ \\t,)\\n#])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?(?:file[ \\t]*=[ \\t]*)?sav_path(?=[ \\t,)\\n#]))[^()#'\"]*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\"]*)*[)])(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:clean_survey\\$rating[ \\t]*(?:<-|=)[ \\t]*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?clean_survey\\$rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])|clean_survey[ \\t]*(?:<-|=)[ \\t]*(?:clean_survey[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:\\|>|%>%)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:dplyr::)?mutate[ \\t]*[(](?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)]))[^()#'\"]*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\"]*)*[)]|(?:dplyr::)?mutate[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:\\.data[ \\t]*=[ \\t]*)?clean_survey[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)]))[^()#'\"]*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\"]*)*[)])))(?!(?:(?!(?:^|\\n|;)[ \\t]*clean_survey[ \\t]*(?:<-|=)[ \\t]*(?:haven::)?read_sav[ \\t]*[(](?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:file[ \\t]*=[ \\t]*)?sav_path(?=[ \\t,)\\n#])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?(?:file[ \\t]*=[ \\t]*)?sav_path(?=[ \\t,)\\n#]))[^()#'\"]*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\"]*)*[)])(?:#[^\\n]*(?=\\n)|[\\s\\S]))*(?!(?:^|\\n|;)[ \\t]*clean_survey[ \\t]*(?:<-|=)[ \\t]*(?:haven::)?read_sav[ \\t]*[(](?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:file[ \\t]*=[ \\t]*)?sav_path(?=[ \\t,)\\n#])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?(?:file[ \\t]*=[ \\t]*)?sav_path(?=[ \\t,)\\n#]))[^()#'\"]*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\"]*)*[)])(?:^|\\n|;)[ \\t]*(?:clean_survey\\$rating[ \\t]*(?:<-|=)[ \\t]*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?clean_survey\\$rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])|clean_survey[ \\t]*(?:<-|=)[ \\t]*(?:clean_survey[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:\\|>|%>%)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:dplyr::)?mutate[ \\t]*[(](?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)]))[^()#'\"]*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\"]*)*[)]|(?:dplyr::)?mutate[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:\\.data[ \\t]*=[ \\t]*)?clean_survey[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)]))[^()#'\"]*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\"]*)*[)]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:clean_survey\\$rating[ \\t]*(?:<-|=)[ \\t]*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?clean_survey\\$rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])|clean_survey[ \\t]*(?:<-|=)[ \\t]*(?:clean_survey[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:\\|>|%>%)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:dplyr::)?mutate[ \\t]*[(](?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)]))[^()#'\"]*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\"]*)*[)]|(?:dplyr::)?mutate[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:\\.data[ \\t]*=[ \\t]*)?clean_survey[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?=[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])|(?:[^()#'\", \\t\\n]*(?:[, \\t\\n]|(?:\"[^\"\\n]*\"|'[^'\\n]*'|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\", \\t\\n]*[, \\t\\n])|#[^\\n]*\\n)*?rating[ \\t]*=(?!=)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:haven::|forcats::)?as_factor[ \\t]*[(][ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:x[ \\t]*=[ \\t]*)?rating(?:[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)]|[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,(?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)]))[^()#'\"]*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n|[(](?:[^()#'\"]|\"[^\"\\n]*\"|'[^'\\n]*'|#[^\\n]*\\n)*[)])[^()#'\"]*)*[)])))))[\\s\\S]*$", "gate":true, "ok":"Decoded cleanly! read_sav() imported the labelled column and as_factor() replaced the codes with Low, Medium, and High.", "no":"Use haven::read_sav() (underscore) for .sav files and as_factor() (underscore, not a dot) so R keeps the text labels."}
+::hint Notice the underscore in both function names: as.factor() keeps raw digits, while as_factor() pulls in the text labels.
+::hint Replace the first blank with read_sav and the second blank with as_factor.
+::solution
+```r
+# Build a temporary SPSS file, read it back, and decode the rating labels
+suppressPackageStartupMessages(library(haven))
+suppressPackageStartupMessages(library(dplyr))
+suppressPackageStartupMessages(library(tibble))
+
+raw_survey <- tibble(
+  dept = c("Chemistry", "Art", "Geology", "Math"),
+  rating = labelled(c(3, 2, 1, 3), labels = c(Low = 1, Medium = 2, High = 3))
+)
+sav_path <- tempfile(fileext = ".sav")
+write_sav(raw_survey, sav_path)
+
+clean_survey <- read_sav(sav_path) |>
+  mutate(rating = as_factor(rating))
+clean_survey
+#> # A tibble: 4 × 2
+#>   dept      rating
+#>   <chr>     <fct> 
+#> 1 Chemistry High  
+#> 2 Art       Medium
+#> 3 Geology   Low   
+#> 4 Math      High  
+```
+
+=== step === concept
+
 ## References
 
-A few authoritative places to take this further:
+::prose-only the sources are text, not a visual
 
-- [readxl package home (tidyverse)](https://readxl.tidyverse.org/) - the full reference for `read_excel`, sheets, ranges and column types.
-- [haven package home (tidyverse)](https://haven.tidyverse.org/) - reading and writing SPSS, Stata and SAS, with the function for each.
-- [R for Data Science (2e): Spreadsheets](https://r4ds.hadley.nz/spreadsheets) - the canonical, free walkthrough of reading Excel and Google Sheets.
-- [haven vignette: conversion semantics](https://haven.tidyverse.org/articles/semantics.html) - what labelled columns are and how `as_factor()` converts them.
-- [writexl on CRAN](https://cran.r-project.org/package=writexl) - the lightweight writer used here to create the example workbooks.
+- [readxl package documentation](https://readxl.tidyverse.org/): official reference for `excel_sheets()`, `read_excel()`, `range`, `skip`, and `na`.
+- [haven package documentation](https://haven.tidyverse.org/): guide to importing `.sav`, `.dta`, and `.sas7bdat` files and working with `haven_labelled` vectors.
+- [R for Data Science (2e): Spreadsheets](https://r4ds.hadley.nz/spreadsheets.html): practical workflows for reading messy Excel sheets cleanly.
+- [writexl package documentation](https://docs.ropensci.org/writexl/): lightweight helper for writing `.xlsx` files with zero Java dependencies.
 
 === step === complete
-## Lesson 2 complete
 
-You can now open the formats that do not arrive as text: read an Excel workbook with `read_excel()`, target the exact `sheet` and `range` you need, and read SPSS, Stata and SAS files with `haven`, converting labelled columns to readable factors with `as_factor()`. The trick that ties it together is simple: match the reader to the format, and you always get back the same tidy tibble.
+## You can now import Excel and survey files safely
 
-Next, Lesson 3: JSON and web data. You will pull data straight from a web API as JSON and turn a page's HTML table into a tibble, no file to download at all.
+You can inspect multi-sheet Excel workbooks with `excel_sheets()`, extract clean tables using `sheet`, `skip`, `range`, and `na`, and inspect the cleaned awards in a quick plot. You can also import SPSS, Stata, and SAS files with `haven`, catch hidden numeric codes like `99` before summarizing, and convert labelled columns into readable factors with `as_factor()`.
