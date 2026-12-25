@@ -1,256 +1,533 @@
 ---
 title: "Data Wrangling Lesson 1: Import & Tidy Data"
-catalog_blurb: "Every analysis starts here: read data in and make it tidy."
-description: "Read a real CSV into R with readr, fix the column-type snag that bites beginners, and learn the three rules of tidy data that make every later step easy."
-keywords: "read_csv, readr, import CSV in R, tidy data, tidyverse, pivot_longer, column types, data wrangling"
+description: "Import CSV text cleanly with readr, fix column types and missing markers, and reshape wide tables into tidy data with pivot_longer()."
 post_type: "LESSON"
-curriculum_id: "2.1.1"
-webr: true
-lesson_access: "free"
 course_id: "da-dplyr"
 course_title: "Data Wrangling with dplyr"
 course_lesson: "1"
 course_total: "4"
 course_landing: "Data-Wrangling-dplyr-Course.html"
-course_next: "The-dplyr-Verbs.html"
 course_prev: ""
+course_next: "The-dplyr-Verbs.html"
+curriculum_id: "2.1.1"
+lesson_access: "free"
+track: "da"
+webr: true
+mathjax: false
+target_minutes: "12"
+catalog_blurb: "Import messy CSV files cleanly and reshape wide tables into tidy rows."
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 3
 ## Import & Tidy Data
-Maya runs a small neighbourhood bakery. Every analysis she will ever do, counting her best-selling loaf, charting sales by week, forecasting next month, starts with two unglamorous steps: getting the numbers off her till and into R, and arranging them into a shape R can actually work with.
 
-Those two steps are this lesson. Skip them and everything downstream fights you; get them right and the rest of the course flows.
+<img src="www/lesson-scenes/Importing-and-Tidy-Data-in-R.webp" alt="Three wide hardcover books wedged across the top of a sorting funnel dropping neatly into one aligned vertical stack below" class="lesson-scene-img">
 
-By the end you will be able to:
+Every quarter, three neighborhood library branches (Central, Oakridge, and Harbor) send you a spreadsheet of book checkouts and late fees saved as CSV text. You open it in R expecting to compute monthly averages and compare the branches.
 
-- Read a real CSV into R with `read_csv()` and check the column types it picked
-- Spot and fix the single most common import snag: a number column read as text
-- State the three rules of tidy data and reshape a messy table to obey them
+Two import snags block you right away. Missing scanner counts were typed as `"--"` or `"N/A"`, and fee totals arrived as `"$1,240"` instead of `1240`, turning numeric columns into plain text. Worse, the months `jan`, `feb`, and `mar` sit side by side as separate columns, leaving no single column for month.
 
-**Prerequisites:** you can run R and load a package with `library()`. We define every other term as it appears.
-
-::widget process-flow {"steps":[{"title":"Import","sub":"read the raw file into a data frame"},{"title":"Tidy","sub":"one variable per column, one observation per row"},{"title":"Analyze","sub":"filter, summarise, plot and model with ease"}]}
+How do you read messy CSV text cleanly into R and reshape those wide columns into a table R can analyze directly?
 
 === step === concept
-::eyebrow The idea
-## A CSV is just text, read_csv brings it in
+## Reading CSV Text with read_csv()
 
-Maya exports her sales as `sales.csv`. Open it in any text editor and it is plain text: the first line names the columns, every line after is one sale, with commas between the values. Your R session starts empty, so we write Maya's exact export to a file here, then read it back the way you would read one of your own:
+Start with the quarterly export from those three library branches. Instead of base R's `read.csv()`, load `readr` and call `read_csv()`, which imports data into a tibble (a table that prints column types right beneath each header).
 
-```r
-library(readr)                 # read_csv()
-library(dplyr)                 # tibble(), the pipe, group_by(), summarise()
-library(tidyr)                 # pivot_longer()
-
-# the raw lines Maya's till produced, one sale per line:
-csv_text <- c(
-  "date,item,units,revenue",
-  "2024-03-01,Sourdough,18,81.0",
-  "2024-03-01,Bagel,40,60.0",
-  "2024-03-02,Sourdough,22,99.0",
-  "2024-03-02,Croissant,n/a,57.0"
-)
-writeLines(csv_text, "sales.csv")   # save it as a real file to read back
-```
-
-The `read_csv()` function from the **readr** package turns that file into a **tibble**: a tidy table of data, the modern data frame. Each named column becomes a column, each line becomes a row.
+Run the block below to load the inline CSV text into a tibble.
 
 ```r
-sales <- read_csv("sales.csv")
-sales
-#> # A tibble: 4 x 4
-#>   date       item      units revenue
-#>   <date>     <chr>     <chr>   <dbl>
-#> 1 2024-03-01 Sourdough 18       81
-#> 2 2024-03-01 Bagel     40       60
-#> 3 2024-03-02 Sourdough 22       99
-#> 4 2024-03-02 Croissant n/a      57
+# Read the raw quarterly library CSV text into a tibble
+suppressPackageStartupMessages(library(readr))
+raw_csv <- "branch_id,branch,jan,feb,mar,late_fees
+104,Central,4120,3980,4350,\"$1,240\"
+218,Oakridge,2640,--,2810,$850
+305,Harbor,1950,2105,N/A,\"$1,050\""
+
+raw <- read_csv(I(raw_csv), show_col_types = FALSE)
+raw
+#> # A tibble: 3 × 6
+#>   branch_id branch     jan feb   mar   late_fees
+#>       <dbl> <chr>    <dbl> <chr> <chr> <chr>    
+#> 1       104 Central   4120 3980  4350  $1,240   
+#> 2       218 Oakridge  2640 --    2810  $850     
+#> 3       305 Harbor    1950 2105  N/A   $1,050   
 ```
 
-Look under each column name: `<date>`, `<chr>`, `<dbl>`. Those are the column **types** R inferred. They matter, and one of them is already wrong.
+The line `# A tibble: 3 × 6` means 3 branch rows and 6 columns. Each column shows a short angle-bracket type label directly under its header, which we unpack on the next slide.
+
+A few helper details keep this snippet compact and quiet:
+
+- **Inline CSV text:** `I()` wraps literal text (`raw_csv`) so `read_csv()` parses it directly instead of searching for a file on disk (with a real file, pass its path such as `"checkouts.csv"`).
+- **Quiet package loading:** `suppressPackageStartupMessages()` hides package-loading messages.
+- **No type-summary message:** `show_col_types = FALSE` hides the column-type summary message `read_csv()` prints after reading.
+- **Escaped quotes:** inside `raw_csv`, backslashes escape the quotes in `\"$1,240\"` so the comma inside the dollar amount does not split the column.
 
 === step === concept
-::eyebrow How it works
-## readr guesses each column's type
+## Reading Column Types in a Tibble
 
-`read_csv()` reads a sample of values from each column and guesses one type for the whole column: `<dbl>` for numbers (a "double", any number with or without decimals), `<chr>` for text ("character"), `<date>` for ISO dates like `2024-03-01`. You can ask it exactly what it decided with `spec()`:
+Look closely at the angle-bracket type labels printed under the headers in `raw`: `<dbl>` means numeric (double-precision numbers) and `<chr>` means character text. Four columns came in wrong on the very first read: `branch_id` became `<dbl>` even though it is an identifier, and `feb`, `mar`, and `late_fees` all became `<chr>` text.
+
+| Column | Imported type | Values seen | Status |
+| --- | --- | --- | --- |
+| `branch_id` | `<dbl>` | `104`, `218`, `305` | Wrong: ID code, not a number to average |
+| `branch` | `<chr>` | `Central`, `Oakridge`, `Harbor` | OK: branch names |
+| `jan` | `<dbl>` | `4120`, `2640`, `1950` | OK: numeric counts |
+| `feb` | `<chr>` | `3980`, `--`, `2105` | Wrong: `"--"` forced text |
+| `mar` | `<chr>` | `4350`, `2810`, `N/A` | Wrong: `"N/A"` forced text |
+| `late_fees` | `<chr>` | `$1,240`, `$850`, `$1,050` | Wrong: `$` and `,` forced text |
+
+=== step === concept
+## Inspecting Guessed Column Types
+
+`read_csv()` guesses each column's type independently by scanning its values. That guess is fast, yet a single stray text token (`"--"` or `"N/A"`) flips an entire numeric column into `<chr>`, blocking averages and sums.
+
+Call `spec()` from `readr` to print the exact `cols(...)` blueprint that `read_csv()` guessed, then check `is.numeric()` on `jan`, `feb`, and `mar`.
 
 ```r
-spec(sales)            # the column types read_csv inferred
+# Print the guessed column types and test which months are numeric
+suppressPackageStartupMessages(library(readr))
+raw_csv <- "branch_id,branch,jan,feb,mar,late_fees
+104,Central,4120,3980,4350,\"$1,240\"
+218,Oakridge,2640,--,2810,$850
+305,Harbor,1950,2105,N/A,\"$1,050\""
+
+raw <- read_csv(I(raw_csv), show_col_types = FALSE)
+spec(raw)
 #> cols(
-#>   date = col_date(format = ""),
-#>   item = col_character(),
-#>   units = col_character(),
-#>   revenue = col_double()
+#>   branch_id = col_double(),
+#>   branch = col_character(),
+#>   jan = col_double(),
+#>   feb = col_character(),
+#>   mar = col_character(),
+#>   late_fees = col_character()
 #> )
+cat("jan numeric:", is.numeric(raw$jan), "\n")
+#> jan numeric: TRUE 
+cat("feb numeric:", is.numeric(raw$feb), "\n")
+#> feb numeric: FALSE 
+cat("mar numeric:", is.numeric(raw$mar), "\n")
+#> mar numeric: FALSE 
 ```
 
-See the problem? `units` is a count of loaves, it should be a number (`<dbl>`), but readr filed it under `col_character()`, text. The culprit is row 4: Maya typed `n/a` the day she forgot to count the croissants. Because `n/a` is not a number, readr decided the safest type for the whole column was text.
-
-[KEY INSIGHT]
-A column's type is inferred from its values, and it is all-or-nothing: a single non-numeric token like `n/a` drops the entire column to text. You cannot do arithmetic on text, so `sum(units)` would fail until you fix this.
-
-This is the most common import snag there is. The good news: it is a one-line fix.
+Only `jan` passed `is.numeric()`, because every row in `jan` held plain digits. Notice `spec()` also gives you the exact `col_*()` function names you will need when you override a guess yourself.
 
 === step === quiz
-::eyebrow Check yourself
-## Why did units come in as text?
+## Predict the Guessed Type
 
-`read_csv()` read Maya's `units` column as `<chr>` (text) instead of `<dbl>` (a number). What caused that?
+Suppose another branch file contains only the month `mar`, with `"N/A"` in the Harbor row. With default settings, what column type will `read_csv()` assign to `mar`?
 
-::quiz {"correct":2,"gate":true,"difficulty":"beginner"}
-- Loaf counts are whole numbers, and readr stores whole numbers as text ::no No, whole numbers are still numbers (`<dbl>`); `revenue` has decimals and `units` does not, yet that is not why either was typed the way it was. The cause is a specific value in the column.
-- One cell held "n/a", which is not a number, so readr typed the whole column as text ::ok Exactly. Type is inferred per column from its values, and it is all-or-nothing: one non-numeric token forces the entire column to `<chr>`.
-- read_csv always reads the third column as text ::no Position has nothing to do with it. readr guesses each column independently from the values it contains, not from where the column sits.
+::predict {"correct":2, "gate":true, "code":"read_csv(I(\"branch,mar\\nCentral,4350\\nHarbor,N/A\"), show_col_types = FALSE)", "ok":"Right. By default, read_csv() recognizes only empty cells and uppercase \"NA\" as missing, so \"N/A\" turns the whole mar column into character text.", "no":"Check what read_csv() recognizes as missing by default: \"N/A\" contains a slash, so it is not treated as a missing marker."}
+- `<dbl>` (numeric)
+- `<chr>` (character)
+- `<lgl>` (logical)
+::hint Default missing markers in `read_csv()` are `""` and `"NA"`, not `"N/A"`.
+
+=== step === concept
+## Fixing Missing-Value Markers with na
+
+In our library file, `"--"` and `"N/A"` mean a branch's scanner was offline, not literal words. You fix that at import time with the `na` argument, which lists every string `read_csv()` should convert into a true R `NA`.
+
+Keep `""` and `"NA"` inside `c("", "NA", "--", "N/A")` so blank cells and standard `NA` values still convert properly, then verify `feb` is now numeric by taking its mean with `na.rm = TRUE`.
+
+```r
+# Convert "--" and "N/A" to true NA values while reading
+suppressPackageStartupMessages(library(readr))
+raw_csv <- "branch_id,branch,jan,feb,mar,late_fees
+104,Central,4120,3980,4350,\"$1,240\"
+218,Oakridge,2640,--,2810,$850
+305,Harbor,1950,2105,N/A,\"$1,050\""
+
+clean_na <- read_csv(
+  I(raw_csv),
+  na = c("", "NA", "--", "N/A"),
+  show_col_types = FALSE
+)
+clean_na
+#> # A tibble: 3 × 6
+#>   branch_id branch     jan   feb   mar late_fees
+#>       <dbl> <chr>    <dbl> <dbl> <dbl> <chr>    
+#> 1       104 Central   4120  3980  4350 $1,240   
+#> 2       218 Oakridge  2640    NA  2810 $850     
+#> 3       305 Harbor    1950  2105    NA $1,050   
+cat("Mean feb checkouts:", mean(clean_na$feb, na.rm = TRUE), "\n")
+#> Mean feb checkouts: 3042.5 
+```
+
+Both `feb` and `mar` flipped back to `<dbl>`, and `mean()` returned `3042.5` (the average of `3980` and `2105`) without any errors.
+
+=== step === concept
+## Locking Column Types with col_types
+
+Two snags remain in `clean_na`. First, `branch_id` holds identifier codes (`104`, `218`, `305`), not measurements you would ever average or subtract. Even though `readr` automatically keeps codes with leading zeros like `"0104"` as text, digits-only IDs like `104` still get guessed as `<dbl>`.
+
+Lock specific columns explicitly with `col_types = cols(...)`. Here `cols()` accepts one or more `column_name = col_*()` overrides, and `col_character()` forces `branch_id` to stay `<chr>` while letting `read_csv()` guess the other columns as usual.
+
+```r
+# Pin branch_id as character text instead of numeric double
+suppressPackageStartupMessages(library(readr))
+raw_csv <- "branch_id,branch,jan,feb,mar,late_fees
+104,Central,4120,3980,4350,\"$1,240\"
+218,Oakridge,2640,--,2810,$850
+305,Harbor,1950,2105,N/A,\"$1,050\""
+
+clean_types <- read_csv(
+  I(raw_csv),
+  na = c("", "NA", "--", "N/A"),
+  col_types = cols(branch_id = col_character()),
+  show_col_types = FALSE
+)
+clean_types
+#> # A tibble: 3 × 6
+#>   branch_id branch     jan   feb   mar late_fees
+#>   <chr>     <chr>    <dbl> <dbl> <dbl> <chr>    
+#> 1 104       Central   4120  3980  4350 $1,240   
+#> 2 218       Oakridge  2640    NA  2810 $850     
+#> 3 305       Harbor    1950  2105    NA $1,050   
+clean_types$branch_id
+#> [1] "104" "218" "305"
+```
+
+Now `branch_id` prints as `"104"`, `"218"`, and `"305"` with `<chr>` above the column, protecting it from accidental arithmetic.
+
+=== step === concept
+## Pulling Numbers Out of Formatted Text
+
+Last snag: `late_fees` still sits as `<chr>` because `"$1,240"`, `"$850"`, and `"$1,050"` include dollar signs and commas. Forcing `col_double()` on currency strings fails because `$` and `,` are not plain digits.
+
+Call `parse_number()` from `readr` on that column instead. It drops currency symbols, commas, and trailing words (such as `"15 books"`), keeping the first clean number in each string. Assign the result back with base R's `$` operator, then sum the fees.
+
+```r
+# Strip dollar signs and commas from late_fees using parse_number()
+suppressPackageStartupMessages(library(readr))
+raw_csv <- "branch_id,branch,jan,feb,mar,late_fees
+104,Central,4120,3980,4350,\"$1,240\"
+218,Oakridge,2640,--,2810,$850
+305,Harbor,1950,2105,N/A,\"$1,050\""
+
+clean_fees <- read_csv(
+  I(raw_csv),
+  na = c("", "NA", "--", "N/A"),
+  col_types = cols(branch_id = col_character()),
+  show_col_types = FALSE
+)
+clean_fees$late_fees <- parse_number(clean_fees$late_fees)
+clean_fees
+#> # A tibble: 3 × 6
+#>   branch_id branch     jan   feb   mar late_fees
+#>   <chr>     <chr>    <dbl> <dbl> <dbl>     <dbl>
+#> 1 104       Central   4120  3980  4350      1240
+#> 2 218       Oakridge  2640    NA  2810       850
+#> 3 305       Harbor    1950  2105    NA      1050
+cat("Total late fees:", sum(clean_fees$late_fees), "\n")
+#> Total late fees: 3140 
+```
+
+In the output, `late_fees` is now numeric `<dbl>` (`1240`, `850`, and `1050`), with dollar signs and commas removed. Calling `sum()` returns `3140` in total quarterly late fees across the three branches.
+
+The diagram below puts all three import snags and their `readr` fixes side by side for quick recall.
+
+<img src="www/lesson-diagrams/Importing-and-Tidy-Data-in-R/import-fixes.svg" alt="Diagram mapping raw CSV missing markers, numeric branch ID codes, and dollar-formatted fees to na, cols with col_character, and parse_number fixes" class="lesson-diagram">
+
+=== step === quiz
+## Match Each Snag to Its Fix
+
+Pair each raw CSV snag from the library export with the `readr` fix that resolves it cleanly.
+
+::match {"gate":true, "prompt":"Match each import snag on the left to the right fix on the right.", "pairs":[["\"--\" and \"N/A\" missing markers","na = c(\"\", \"NA\", \"--\", \"N/A\")"],["Digits-only branch_id code \"104\"","col_types = cols(branch_id = col_character())"],["Currency text \"$1,240\"","parse_number(df$late_fees)"]], "ok":"Spot on. na converts custom missing strings, cols() with col_character() keeps IDs as text, and parse_number() strips currency symbols and commas.", "no":"Think about what broke each column: missing markers belong in na, identifier types belong in col_types = cols(...), and $ or commas come off with parse_number()."}
+::hint Ask which snag happens during type guessing versus which one needs symbols stripped from text.
 
 === step === tryit
-::eyebrow Your turn
-## Fix it in one argument
+## Try It: Clean a Messy Branch CSV
 
-Tell `read_csv()` that `n/a` means "missing". The `na` argument lists every token that should be read as a missing value (`NA`). Add `n/a` to the usual set so the `units` column parses as a number. Fill in the blank.
+A second group of branches (Westside, Northview, and Lakeside) sent a CSV with `"none"` for a missing February count, a numeric `branch_id`, and formatted `late_fees`. Replace the three `____` blanks so `"none"` becomes `NA`, `branch_id` stays `<chr>`, and `late_fees` becomes `<dbl>`.
 
 ```r
-sales <- read_csv("sales.csv",
-                  na = c("", "NA", ____))
-sales$units            # now a number, with NA where "n/a" was
-#> [1] 18 40 22 NA
+# Clean missing markers, lock branch_id as text, and parse late_fees
+suppressPackageStartupMessages(library(readr))
+books_csv <- "branch_id,branch,feb,late_fees
+412,Westside,3100,$640
+509,Northview,none,\"$1,120\"
+620,Lakeside,1840,$390"
+
+books <- read_csv(
+  I(books_csv),
+  na = c("", "NA", ____),
+  col_types = cols(branch_id = ____),
+  show_col_types = FALSE
+)
+books$late_fees <- ____(books$late_fees)
+books
 ```
-::check {"regex":"na\\s*=\\s*c[^)]*n/a","gate":true,"difficulty":"beginner","ok":"That is the fix: n/a is now treated as missing, so units parses as <dbl> with a clean NA in row 4. For trickier files you can also set types directly with col_types.","no":"List n/a among the missing-value tokens: na = c(\"\", \"NA\", \"n/a\")."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*(?:^|\\n|,|[(])[ \\t]*na[ \\t]*=[ \\t]*c[ \\t]*[(][^)#\\n]*[\"']none[\"'][^)#\\n]*[)])(?=[\\s\\S]*(?:^|\\n|,|[(])[ \\t]*col_types[ \\t]*=[ \\t]*(?:readr::)?cols[ \\t]*[(][^)#\\n]*branch_id[ \\t]*=[ \\t]*(?:readr::)?col_character[ \\t]*[(][ \\t]*[)][^)#\\n]*[)])(?=[\\s\\S]*(?:^|\\n)[ \\t]*books\\$late_fees[ \\t]*(?:<-|=)[ \\t]*(?:readr::)?parse_number[ \\t]*[(][ \\t]*books\\$late_fees[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*books[ \\t]*[)]|books)[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Clean import. \"none\" is now NA, branch_id stays character text, and late_fees converted cleanly to numeric 640, 1120, and 390.", "no":"Fill all three blanks: pass \"none\" inside na = c(...), set branch_id = col_character(), and wrap books$late_fees inside parse_number()."}
+::hint Remember to put quotes around `"none"` and include parentheses on `col_character()`.
+::hint The third blank needs only the function name `parse_number`.
 ::solution
 ```r
-sales <- read_csv("sales.csv",
-                  na = c("", "NA", "n/a"))
+# Clean missing markers, lock branch_id as text, and parse late_fees
+suppressPackageStartupMessages(library(readr))
+books_csv <- "branch_id,branch,feb,late_fees
+412,Westside,3100,$640
+509,Northview,none,\"$1,120\"
+620,Lakeside,1840,$390"
+
+books <- read_csv(
+  I(books_csv),
+  na = c("", "NA", "none"),
+  col_types = cols(branch_id = col_character()),
+  show_col_types = FALSE
+)
+books$late_fees <- parse_number(books$late_fees)
+books
+#> # A tibble: 3 × 4
+#>   branch_id branch      feb late_fees
+#>   <chr>     <chr>     <dbl>     <dbl>
+#> 1 412       Westside   3100       640
+#> 2 509       Northview    NA      1120
+#> 3 620       Lakeside   1840       390
 ```
 
 === step === concept
-::eyebrow A new problem
-## The data is in. Is it in the right shape?
+## Why Wide Tables Fight Analysis
 
-Maya keeps a second little sheet: loaves sold per item, per week. She built it the natural human way, one column per week:
-
-| item | week1 | week2 | week3 |
-|------|-------|-------|-------|
-| Sourdough | 18 | 22 | 25 |
-| Bagel | 40 | 38 | 44 |
-| Croissant | 15 | 19 | 12 |
-
-In R that sheet is just a tibble we can build directly:
+Once Oakridge and Harbor email back those two missing scanner counts (`2510` and `2040`), your quarterly checkout table is clean and completely numeric. Setting `branch_id` and `late_fees` aside for now to focus on monthly checkouts gives you this table:
 
 ```r
-weekly <- tibble(
-  item  = c("Sourdough", "Bagel", "Croissant"),
-  week1 = c(18, 40, 15),
-  week2 = c(22, 38, 19),
-  week3 = c(25, 44, 12)
-)
-weekly
-#> # A tibble: 3 x 4
-#>   item      week1 week2 week3
-#>   <chr>     <dbl> <dbl> <dbl>
-#> 1 Sourdough    18    22    25
-#> 2 Bagel        40    38    44
-#> 3 Croissant    15    19    12
+# Load the complete quarterly checkout table in wide layout
+suppressPackageStartupMessages(library(readr))
+wide_csv <- "branch,jan,feb,mar
+Central,4120,3980,4350
+Oakridge,2640,2510,2810
+Harbor,1950,2105,2040"
+
+checkouts_wide <- read_csv(I(wide_csv), show_col_types = FALSE)
+checkouts_wide
+#> # A tibble: 3 × 4
+#>   branch     jan   feb   mar
+#>   <chr>    <dbl> <dbl> <dbl>
+#> 1 Central   4120  3980  4350
+#> 2 Oakridge  2640  2510  2810
+#> 3 Harbor    1950  2105  2040
 ```
 
-Easy to read, but awkward for analysis: the variable *week* is hidden in the column **headers**, and the variable *units sold* is smeared across three columns. To plot units over time, or average them, you would be wrestling the table first.
+This layout is easy for a human to scan on a printed memo, yet ask one simple question: where is the `month` variable? It is trapped across three column headers (`jan`, `feb`, `mar`) rather than living inside its own column.
 
-In 2014 Hadley Wickham named the shape that avoids this. A table is **tidy** when it follows three rules:
+When April arrives, you have to add another column, and you cannot pass one `month` column and one `checkouts` column to summary or plotting functions.
 
-1. **One variable per column** (here: `item`, `week`, and `units` should each be their own column)
-2. **One observation per row** (one item-week sale per row)
-3. **One value per cell** (never `12 loaves` or `2024-03-01/02` crammed into a single cell)
+=== step === concept
+## The Three Rules of Tidy Data
 
-Maya's sheet breaks rule 1: `week1`, `week2`, `week3` are not three variables, they are three *values* of the one variable `week`.
+A table arranged so R tools can group, summarize, and plot it without column juggling is called **tidy data**. Every tidy table obeys three rules:
+
+1. **Each variable forms a column** (`branch`, `month`, and `checkouts`).
+2. **Each observation forms a row** (one branch in one month gets its own row).
+3. **Each value sits in its own cell** (one checkout count per cell).
+
+The diagram below shows how our 3-row by 4-column wide table maps into a 9-row by 3-column tidy table, keeping every branch paired with its exact monthly count.
+
+<img src="www/lesson-diagrams/Importing-and-Tidy-Data-in-R/wide-to-tidy.svg" alt="Wide 3 by 4 library checkouts table reshaping via pivot_longer into a tidy 9 by 3 table with branch, month, and checkouts columns" class="lesson-diagram">
+
+=== step === quiz
+## Spot the Untidy Tables
+
+Select every table below that breaks at least one rule of tidy data.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. Putting years across column headers hides the year variable, and cramming two numbers into one cell breaks the one-value-per-cell rule.", "no":"Re-check each table against the three rules: one variable per column, one observation per row, and one value per cell."}
+- Columns `branch`, `2024`, `2025`, `2026` holding checkout counts
+- Columns `branch`, `month`, `checkouts`, with one branch-month per row
+- Columns `branch`, `month`, `checkouts_and_returns` holding `"4120 / 3890"`
+- Columns `branch`, `month`, `late_fees`, with one branch-month per row
+::hint Look for values hidden in column headers and cells that pack two measurements together.
+
+=== step === concept
+## Reshaping Wide to Long with pivot_longer()
+
+To turn `checkouts_wide` into a table that obeys those three tidy-data rules, reshape it in R with `pivot_longer()` from `tidyr`.
+
+Load `tidyr` and call `pivot_longer()` to fold wide columns into two taller columns. Pass three arguments:
+
+- `cols`: which wide columns to gather (`c(jan, feb, mar)`).
+- `names_to`: the quoted name for the new column holding old headers (`"month"`).
+- `values_to`: the quoted name for the new column holding cell values (`"checkouts"`).
+
+Existing columns in `cols` can be named without quotes, whereas `names_to` and `values_to` take quotes because those new columns do not exist yet. Run the block below to pipe `checkouts_wide` into `pivot_longer()` and then compute the overall monthly average with `mean()`.
+
+```r
+# Reshape checkouts_wide into a 9-row tidy table with pivot_longer()
+suppressPackageStartupMessages(library(readr))
+suppressPackageStartupMessages(library(tidyr))
+wide_csv <- "branch,jan,feb,mar
+Central,4120,3980,4350
+Oakridge,2640,2510,2810
+Harbor,1950,2105,2040"
+
+checkouts_wide <- read_csv(I(wide_csv), show_col_types = FALSE)
+checkouts_long <- checkouts_wide |>
+  pivot_longer(
+    cols = c(jan, feb, mar),
+    names_to = "month",
+    values_to = "checkouts"
+  )
+checkouts_long
+#> # A tibble: 9 × 3
+#>   branch   month checkouts
+#>   <chr>    <chr>     <dbl>
+#> 1 Central  jan        4120
+#> 2 Central  feb        3980
+#> 3 Central  mar        4350
+#> 4 Oakridge jan        2640
+#> 5 Oakridge feb        2510
+#> 6 Oakridge mar        2810
+#> 7 Harbor   jan        1950
+#> 8 Harbor   feb        2105
+#> 9 Harbor   mar        2040
+cat("Mean monthly checkouts:", mean(checkouts_long$checkouts), "\n")
+#> Mean monthly checkouts: 2945 
+```
+
+All 9 checkout counts now sit in one numeric `checkouts` column, so `mean()` computes `2945` cleanly in a single line.
 
 === step === widget
-::eyebrow See it move
-## Watch a messy table become tidy
+## Explore the Wide-to-Long Reshape
 
-Here is Maya's weekly sheet. Toggle between **Wide** (her layout) and **Long (tidy)** and watch what happens: the three week columns collapse into two tidy columns, a `week` column holding the old headers and a `units` column holding the values. The tinted cells show exactly where each number lands.
+Click **Wide** and **Long (tidy)** below to watch the three month columns fold down into `month` and `checkouts`, keeping each branch linked to its own counts. Notice the interactive R snippet updates to show the matching `tidyr` call (`pivot_longer()` when viewing Long, and its reverse `pivot_wider()` when viewing Wide).
 
-::widget reshape-grid {"wide":{"cols":["item","week1","week2","week3"],"rows":[["Sourdough",18,22,25],["Bagel",40,38,44],["Croissant",15,19,12]]},"idCols":["item"],"namesTo":"week","valuesTo":"units"}
-
-Same numbers, new shape. The tidy table is taller (one row per item-week) and, as you will see, far easier to work with. The reshape itself is one `tidyr` function, `pivot_longer()`, which you will run in a moment.
+::widget reshape-grid {"wide":{"cols":["branch","jan","feb","mar"],"rows":[["Central",4120,3980,4350],["Oakridge",2640,2510,2810],["Harbor",1950,2105,2040]]},"idCols":["branch"],"namesTo":"month","valuesTo":"checkouts"}
 
 === step === quiz
-::eyebrow Check yourself
-## Which table is tidy?
+## Predict the Row Count After Pivoting
 
-Maya's weekly sheet has `item`, `week1`, `week2`, `week3`. The reshaped version has `item`, `week`, `units`. Which one is tidy, and why?
+Suppose a larger city library has 4 branches and 6 monthly columns (`jan` through `jun`), plus 1 `branch` ID column. How many rows will the table have after pivoting the 6 month columns longer?
 
-::quiz {"correct":3,"gate":true,"difficulty":"beginner"}
-- The wide one, because it is more compact and easier for a person to read ::no Compactness is about display, not tidiness. Wide is fine for a human to glance at, but it hides a variable (`week`) in the column headers, which breaks rule 1.
-- Neither, because tidy data also has to be sorted and free of typos ::no Tidy is purely about shape, one variable per column, one observation per row, one value per cell. Sorting and spelling are separate cleaning steps.
-- The long one (item, week, units), because each variable has its own column ::ok Right. `week` and `units` are now proper columns, one observation (an item in a week) per row. That is the tidy shape every dplyr verb and ggplot expects.
+::slider-guess {"gate":true, "min":4, "max":36, "step":1, "start":10, "answer":24, "tol":0, "label":"Rows in the tidy table", "unit":" rows", "ok":"Exact. Each of the 4 branches gets 6 rows (one per month), giving 4 x 6 = 24 rows.", "no":"Multiply the number of branches by the number of month columns being stacked into rows."}
+::hint Remember our 3 branches and 3 months produced 9 rows.
 
 === step === concept
-::eyebrow Why bother
-## Tidy shape makes everything downstream easy
+## Shorthand Selection with -branch
 
-Tidiness is not tidiness for its own sake. The whole tidyverse, every dplyr verb, every ggplot, most models, is built to expect one-variable-per-column, one-observation-per-row. Once Maya's sheet is tidy (you reshape it on the very next screen), the analysis becomes one readable line each. (The `%>%` below is the **pipe**; read it as "and then": it hands the table on its left to the next function. Lesson 2 covers it properly.)
+Listing every month inside `cols = c(jan, feb, mar)` gets tedious when a spreadsheet has twelve or thirty-six months. A cleaner shorthand is `cols = -branch`, where the minus sign means "gather every column except `branch`."
 
-```r-static
-# average loaves per item: trivial when week and units are columns
-tidy_weekly %>%
-  group_by(item) %>%
-  summarise(avg_units = mean(units))
-#> # A tibble: 3 x 2
-#>   item      avg_units
-#>   <chr>         <dbl>
-#> 1 Bagel          40.7
-#> 2 Croissant      15.3
-#> 3 Sourdough      21.7
+Always verify the output size with `dim()` or `nrow()` so it matches `branches x months`.
 
-# units over time, one line per item, because week is now a column:
-library(ggplot2)
-ggplot(tidy_weekly, aes(week, units, colour = item)) +
-  geom_line()
+```r
+# Pivot with the -branch shortcut and verify dimensions
+suppressPackageStartupMessages(library(readr))
+suppressPackageStartupMessages(library(tidyr))
+wide_csv <- "branch,jan,feb,mar
+Central,4120,3980,4350
+Oakridge,2640,2510,2810
+Harbor,1950,2105,2040"
+
+checkouts_wide <- read_csv(I(wide_csv), show_col_types = FALSE)
+tidy_check <- checkouts_wide |>
+  pivot_longer(
+    cols = -branch,
+    names_to = "month",
+    values_to = "checkouts"
+  )
+dim(tidy_check)
+#> [1] 9 3
+nrow(tidy_check)
+#> [1] 9
 ```
 
-Try either of those on the wide sheet and you cannot: there is no single `week` column to group by or put on the x-axis. You would have to reshape first anyway.
+`dim()` confirms `9` rows by `3` columns (`3` branches times `3` months), and `nrow()` reports `9`.
 
-[NOTE]
-Wide is not "wrong". For a human-readable report or a printed summary, a wide table is often clearer. The rule of thumb: store and analyse in tidy (long) shape, then reshape to wide only at the very end for display. Lesson 2 onward assumes your data arrives tidy.
+=== step === concept
+## Two Classic pivot_longer() Mistakes
+
+Compare the working `pivot_longer()` arguments against the two broken lines that most often trigger errors:
+
+```text
+Working:   cols = -branch, names_to = "month", values_to = "checkouts"
+Mistake 1: cols = c(branch, jan, feb, mar)
+Mistake 2: names_to = month
+```
+
+- **Including the ID column:** passing `cols = c(branch, jan, feb, mar)` mixes text `branch` names with numeric month counts, triggering a type-mismatch error because `pivot_longer()` cannot stack both types into one column.
+- **Omitting the quotes:** writing `names_to = month` fails with an object-not-found error because R looks for an existing object named `month` instead of creating a new column name (the same happens if you leave quotes off `"checkouts"` in `values_to`).
+
+=== step === quiz
+## Complete the pivot_longer() Call
+
+Fill in the three slots to reshape `checkouts_wide` (columns `branch`, `jan`, `feb`, and `mar`) into tidy columns named `month` and `checkouts` using the minus-sign exclusion shortcut.
+
+::fill-blank {"gate":true, "prompt":"pivot_longer(checkouts_wide, cols = ___, names_to = \"___\", values_to = \"___\")", "blanks":["-branch","month","checkouts"], "bank":["-branch","month","checkouts","branch","jan","wide"], "ok":"Nice work. -branch excludes the ID column, \"month\" catches the old column headers, and \"checkouts\" holds the numeric counts.", "no":"Exclude the ID column with a leading minus sign, then name the header column first (names_to) and the numeric count column second (values_to)."}
+::hint The minus sign keeps `branch` fixed as the ID column while gathering all remaining columns.
 
 === step === tryit
-::eyebrow Your turn
-## Reshape Maya's sheet to tidy
+## Try It: Reshape Quarterly Returns to Tidy Data
 
-Use `pivot_longer()` to fold the three week columns into a tidy pair. `cols` says which columns to fold, `names_to` names the column that will hold the old headers (`week`), and `values_to` names the column that will hold the numbers. Fill in the last blank.
+Here are second-quarter book returns (`apr`, `may`, `jun`) for the same three branches. Pipe `returns_wide` into `pivot_longer()` to create `returns_long` with columns `branch`, `month`, and `returns`, then print `returns_long`.
 
 ```r
-tidy_weekly <- weekly %>%
-  pivot_longer(cols = week1:week3,
-               names_to  = "week",
-               values_to = ____)
-tidy_weekly
-#> # A tibble: 9 x 3  (item, week, units)
+# Reshape returns_wide into a 9-row tidy table named returns_long
+suppressPackageStartupMessages(library(readr))
+suppressPackageStartupMessages(library(tidyr))
+returns_csv <- "branch,apr,may,jun
+Central,3890,4020,4150
+Oakridge,2480,2590,2630
+Harbor,1910,1980,2025"
+
+returns_wide <- read_csv(I(returns_csv), show_col_types = FALSE)
+returns_long <- returns_wide |>
+  pivot_longer(
+    cols = ____,
+    names_to = ____,
+    values_to = ____
+  )
+returns_long
 ```
-::check {"regex":"values_to\\s*=\\s*\\S*units","gate":true,"difficulty":"beginner","ok":"That is it: the values land in a column named units, giving the tidy item/week/units table, nine rows, ready for dplyr and ggplot.","no":"The numbers should land in a column called units: values_to = \"units\"."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*(?:^|\\n)[ \\t]*returns_long[ \\t]*(?:<-|=)[ \\t]*(?:returns_wide[ \\t]*(?:[|]>|%>%)\\s*(?:tidyr::)?pivot_longer[ \\t]*[(]|(?:tidyr::)?pivot_longer[ \\t]*[(][ \\t]*(?:data[ \\t]*=[ \\t]*)?returns_wide[ \\t]*,))(?=[\\s\\S]*(?:^|\\n|,|[(])[ \\t]*cols[ \\t]*=[ \\t]*(?:[-!](?:c[ \\t]*[(][ \\t]*[\"']?branch[\"']?[ \\t]*[)]|branch(?![A-Za-z0-9_.]))|c[ \\t]*[(][ \\t]*[\"']?apr[\"']?[ \\t]*,[ \\t]*[\"']?may[\"']?[ \\t]*,[ \\t]*[\"']?jun[\"']?[ \\t]*[)]|apr[ \\t]*:[ \\t]*jun(?![A-Za-z0-9_.]))[ \\t]*(?:[,)]|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n|,|[(])[ \\t]*names_to[ \\t]*=[ \\t]*(?:\"month\"|'month')[ \\t]*(?:[,)]|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n|,|[(])[ \\t]*values_to[ \\t]*=[ \\t]*(?:\"returns\"|'returns')[ \\t]*(?:[,)]|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*returns_long[ \\t]*[)]|returns_long)[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Tidy and verified. returns_long holds 9 rows with one branch-month observation per row across branch, month, and returns.", "no":"Check all three arguments: use -branch (or c(apr, may, jun)) for cols, quoted \"month\" for names_to, and quoted \"returns\" for values_to."}
+::hint Remember to quote both new column names: `"month"` and `"returns"`.
+::hint You can pass `-branch` for `cols` so all three month columns are gathered automatically.
 ::solution
 ```r
-tidy_weekly <- weekly %>%
-  pivot_longer(cols = week1:week3,
-               names_to  = "week",
-               values_to = "units")
+# Reshape returns_wide into a 9-row tidy table named returns_long
+suppressPackageStartupMessages(library(readr))
+suppressPackageStartupMessages(library(tidyr))
+returns_csv <- "branch,apr,may,jun
+Central,3890,4020,4150
+Oakridge,2480,2590,2630
+Harbor,1910,1980,2025"
+
+returns_wide <- read_csv(I(returns_csv), show_col_types = FALSE)
+returns_long <- returns_wide |>
+  pivot_longer(
+    cols = -branch,
+    names_to = "month",
+    values_to = "returns"
+  )
+returns_long
+#> # A tibble: 9 × 3
+#>   branch   month returns
+#>   <chr>    <chr>   <dbl>
+#> 1 Central  apr      3890
+#> 2 Central  may      4020
+#> 3 Central  jun      4150
+#> 4 Oakridge apr      2480
+#> 5 Oakridge may      2590
+#> 6 Oakridge jun      2630
+#> 7 Harbor   apr      1910
+#> 8 Harbor   may      1980
+#> 9 Harbor   jun      2025
 ```
 
 === step === concept
-::eyebrow Go deeper
 ## References
 
-A few authoritative places to take this further:
+::prose-only the sources are text, not a visual
 
-- [R for Data Science (2e), Data import](https://r4ds.hadley.nz/data-import) - readr, `read_csv()`, column types, and reading real files, free and canonical.
-- [R for Data Science (2e), Data tidying](https://r4ds.hadley.nz/data-tidy) - the three rules of tidy data with worked `pivot_longer()` examples.
-- [Wickham (2014), Tidy Data, Journal of Statistical Software 59(10)](https://doi.org/10.18637/jss.v059.i10) - the original paper that defined the tidy-data principles you just used.
-- [readr documentation](https://readr.tidyverse.org/) - every argument of `read_csv()`, including `na` and `col_types` for taking control of the import.
+- [R for Data Science (2e), Chapter 5: Data tidying](https://r4ds.hadley.nz/data-tidy.html)
+- [R for Data Science (2e), Chapter 7: Data import](https://r4ds.hadley.nz/data-import.html)
+- [readr package documentation](https://readr.tidyverse.org/)
+- [tidyr pivot_longer() reference](https://tidyr.tidyverse.org/reference/pivot_longer.html)
 
 === step === complete
-## Lesson 1 complete
+## Clean In, Tidy Out
 
-You can now get data off the disk and into the right shape, the foundation everything else stands on. You read a CSV with `read_csv()`, diagnosed and fixed a column read as the wrong type, and reshaped a messy wide table into tidy form with `pivot_longer()`.
+You can now inspect CSV imports with `read_csv()` and `spec()`, convert custom missing markers with `na`, lock identifier columns with `col_types = cols(...)`, and strip currency formatting with `parse_number()`.
 
-Next, Lesson 2: The dplyr Verbs. With Maya's data now tidy, you will meet the handful of verbs, `filter`, `select`, `mutate`, `arrange`, that do the actual analysis, and the pipe that chains them into a sentence you can read aloud.
+You can also spot untidy wide tables using the three tidy-data rules and reshape them cleanly into one observation per row with `pivot_longer()`. With tidy rows in place, the next lesson puts `dplyr` verbs to work filtering, sorting, and summarizing them.
