@@ -1,14 +1,11 @@
 ---
 title: "R Foundations Lesson 1: Why Vectorization Beats Loops"
-catalog_blurb: "Why operating on a whole vector at once beats looping element by element."
-description: "Stop looping over elements one at a time. See why a single operation on a whole vector in R is shorter, clearer and far faster, and when a loop still wins."
-keywords: "vectorization in R, vectorized operations, R for loop vs vectorized, recycling rule R, why R loops are slow, R performance, base R, ifelse vectorized"
-post_type: "LESSON"
-curriculum_id: "1.6.1"
+description: "Learn why whole-vector R operations beat element-by-element for loops, how to avoid the grow-with-c() trap with pre-allocation, and when a stateful for loop still wins."
+keywords: "R vectorization, R for loop vs vectorized, pre-allocation numeric(n), ifelse, rowSums, colMeans, cumsum, grow vector c()"
+mathjax: false
 webr: true
-mathjax: true
-lesson_access: "free"
-track: "foundations"
+curriculum_id: "1.6.1"
+post_type: "LESSON"
 course_id: "nr-iteration"
 course_title: "R Foundations: Iteration"
 course_lesson: "1"
@@ -16,284 +13,413 @@ course_total: "4"
 course_landing: "R-Foundations-Iteration-Course.html"
 course_next: "The-apply-Family.html"
 course_prev: ""
+lesson_access: "free"
+track: "foundations"
+catalog_blurb: "Replace slow R loops with fast whole-vector code and pre-allocate safely."
+target_minutes: "13"
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 4
 ## Why Vectorization Beats Loops
 
-You run Rosewood Bakery. This morning six items sit on the shelf: a croissant at $3.20, a muffin at $2.50, a bagel at $2.00, a scone at $2.80, a donut at $1.90 and a loaf at $4.50. Costs went up, so every price needs to rise 8%.
+<img src="www/lesson-scenes/Why-Vectorization-Beats-Loops.webp" alt="One lone solar panel wrapped in an amber looping arrow contrasted with four solar panels on a rail crossed simultaneously by a single emerald arrow" class="lesson-scene-img">
 
-You already know how to do this with a `for` loop: visit price one, raise it, store it; visit price two, raise it, store it; and so on. The widget below steps a `for` loop one pass at a time, so you can watch what one trip per element really looks like. Step through it and watch it crawl.
+Picture running the monitoring desk for a city solar microgrid with 4,000 rooftop panels reporting hourly kilowatt-hour readings.
 
-This lesson is about a faster, clearer idea: tell R to raise **the whole price list at once**, in a single expression, with no loop and no counter. That move is called *vectorization*, and once you see it you will reach for it constantly.
+Your script loops over each panel one by one to multiply output by the $0.20 credit rate, and it appends every answer onto a growing vector with `c()`. On four panels it finishes instantly. At full neighborhood scale it stalls because R repeats checks and recopies the whole result over and over.
 
-By the end of this lesson you will be able to:
-
-- Rewrite an element-by-element loop as a single vectorized expression
-- Explain *recycling*: how one number, or a matching list of numbers, is applied across a whole vector
-- Reach for a vectorized conditional or summary instead of a hand-written loop
-- Explain *why* vectorized code runs far faster than the equivalent R loop
-
-**Prerequisites:** you can build and name a [vector](Atomic-Vectors-and-Data-Types.html), you can write a `for` loop and use [`ifelse()`](Control-Flow-in-R.html), and you know R's [comparison operators](Operators-Recycling-and-Coercion.html) like `>=` return TRUE/FALSE.
-
-::widget control-flow {}
+How do you push that repetitive work down into R's fast built-in engine, and when is a `for` loop still the right tool?
 
 === step === concept
-::eyebrow The core idea
-## One operation, the whole vector at once
+## One Calculation on Every Panel
 
-Here are the bakery's six prices. Each lesson runs in a fresh R session, so build them once now (run this):
+Start with just four rooftop panels producing `10`, `15`, `25`, and `5` kilowatt-hours (kWh) at a credit rate of `$0.20` per kWh.
 
-```r
-# Rosewood Bakery: today's six shelf prices, in dollars
-prices <- c(croissant = 3.20, muffin = 2.50, bagel = 2.00,
-            scone = 2.80, donut = 1.90, loaf = 4.50)
-prices
-#> croissant    muffin     bagel     scone     donut      loaf
-#>      3.20      2.50      2.00      2.80      1.90      4.50
-```
-
-To raise every price by 8% the loop way, you create a place to store the answers, then walk the prices one index at a time:
+Compare a familiar `for` loop against multiplying the entire vector directly (we will unpack the `c()` appending trap shortly). Here `numeric(length(kwh))` creates four `0` slots to hold the loop's results, and `seq_along(kwh)` generates the positions `1, 2, 3, 4`.
 
 ```r
-# the loop way: a counter, a place to store results, one element per pass
-raised_loop <- numeric(length(prices))          # six empty slots
-for (i in seq_along(prices)) {
-  raised_loop[i] <- round(prices[i] * 1.08, 2)
+# Multiply four panel readings by $0.20 using a loop vs whole-vector math
+kwh <- c(10, 15, 25, 5)
+rate <- 0.20
+
+credits_loop <- numeric(length(kwh))
+for (i in seq_along(kwh)) {
+  credits_loop[i] <- kwh[i] * rate
 }
-raised_loop
+
+credits_vec <- kwh * rate
+credits_loop
+#> [1] 2 3 5 1
+credits_vec
+#> [1] 2 3 5 1
 ```
 
-That works, but look at all the machinery: an empty vector, an index `i`, a `seq_along()`, and a manual write into slot `i`. Now the **vectorized** way, the same job in one line:
-
-```r
-raised <- round(prices * 1.08, 2)
-raised
-#> croissant    muffin     bagel     scone     donut      loaf
-#>      3.46      2.70      2.16      3.02      2.05      4.86
-```
-
-`prices * 1.08` multiplies **every** element at once and hands back a whole new vector, names and all. No counter, no storage to set up, no index to get wrong.
-
-This is what *vectorized* means precisely. If \(x = (x_1, x_2, \dots, x_n)\) is a vector of length \(n\) (here \(n = 6\)), a vectorized function \(f\) applied to \(x\) returns the length-\(n\) vector formed by applying \(f\) to each element:
-
-\[ f(x) = \big(f(x_1),\, f(x_2),\, \dots,\, f(x_n)\big) \]
-
-The loop is still happening, you just are not writing it. R runs it for you, in one step, over the whole vector.
-
-[KEY INSIGHT]
-A vectorized expression describes *what* you want for the whole vector (raise every price 8%) instead of spelling out *how* to walk it element by element. Shorter to write, harder to get wrong, and, as you will see, far faster.
+Both produce the exact same `$2`, `$3`, `$5`, and `$1` in solar credits (`2 3 5 1`). Applying one operation across an entire vector at once instead of stepping through elements in an R loop is called **vectorization**.
 
 === step === concept
-::eyebrow How lengths line up
-## Recycling: how one number meets many
+## Why Whole Vectors Are Faster
 
-In `prices * 1.08`, one value (`1.08`) met six values. How? Through R's **recycling rule**: when you combine vectors of different lengths, the shorter one is repeated as needed to match the longer one. A single number is length 1, so it gets reused for every element.
+R is an interpreted language (it reads and checks each R instruction one step at a time), so every pass inside an R `for` loop pays a small bookkeeping tax. R checks the type of `kwh[i]`, looks up the `*` operator, updates `i`, and stores the single result, repeating that routine 4,000 separate times (once per panel).
 
-```r
-prices * 2          # the length-1 value 2 is recycled across all six prices
-#> croissant    muffin     bagel     scone     donut      loaf
-#>      6.40      5.00      4.00      5.60      3.80      9.00
-```
+<img src="www/lesson-diagrams/Why-Vectorization-Beats-Loops/r-loop-vs-c-sweep.svg" alt="Diagram comparing an R-level for loop repeating type checks and operator lookups 4,000 times against vectorized kwh * 0.20 checking types once in R and running a single compiled C loop" class="lesson-diagram">
 
-When **two equal-length** vectors meet, they line up position by position, element 1 with element 1, element 2 with element 2, and so on. Say each item has its own promo discount in dollars:
-
-```r
-discount <- c(0.00, 0.20, 0.00, 0.50, 0.30, 0.00)   # dollars off each item
-prices - discount                                   # element by element
-#> croissant    muffin     bagel     scone     donut      loaf
-#>      3.20      2.30      2.00      2.30      1.60      4.50
-```
-
-Formally, when two vectors \(x\) and \(y\) of the same length combine with an operator \(\star\), the result \(z\) has \(z_i = x_i \star y_i\) for each position \(i\). If \(y\) has length 1, that single \(y_1\) is recycled, so \(z_i = x_i \star y_1\) for every \(i\).
-
-Recycling even works when the longer length is an exact multiple of the shorter. But if it is **not** a clean multiple, R still recycles and warns you, a sign your lengths probably do not mean what you think:
-
-```r
-prices + c(0.10, 0.20, 0.40, 0.05)   # length 6 and length 4 do not divide evenly
-#> Warning message:
-#> longer object length is not a multiple of shorter object length
-```
-
-[WARNING]
-A "longer object length is not a multiple of shorter object length" warning almost always means you combined two vectors that were supposed to be the same length but were not. Treat it as a bug to fix, not noise to ignore.
+When you write `kwh * rate`, the loop does not vanish. R checks the types of `kwh` and `rate` **once**, then hands the whole block of numbers to a tight loop written in compiled C code (pre-translated machine code built into R) with no per-element R bookkeeping.
 
 === step === quiz
-::eyebrow Check yourself
-## Raise every price, one line
+## Check: Spot the Faster Path
 
-You have `prices`, a length-6 numeric vector of shelf prices, and you want **every** price raised by 8% in a single expression. Which one does that correctly?
+Why does `kwh * 0.20` run faster than an element-by-element `for` loop across 4,000 solar panels?
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- `prices * 1.08` ::ok Right. The length-1 value `1.08` is recycled across all six elements, so you get a length-6 vector of raised prices back, no loop, counter or storage needed.
-- `prices[i] * 1.08`, run once for each `i` ::no That is the loop mindset: it needs an index `i`, a counter and somewhere to store each result. Vectorization exists precisely so you do not have to set any of that up.
-- `sum(prices) * 1.08` ::no That raises the *total* by 8% and collapses six prices into one number. You want each of the six prices raised, which keeps all six. `sum()` is a reduction, not an element-wise operation.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. R still loops over all 4,000 values, but type checks happen once and the tight loop runs inside compiled C code.", "no":"Think about what R stops repeating on every iteration when you pass the whole vector instead of indexing one element at a time."}
+- It skips multiplying elements that are close to zero.
+- It checks types once and runs the loop inside compiled C code.
+- It splits the vector across four CPU cores automatically.
+- It rounds every reading to a whole integer before multiplying.
+::hint Vectorized arithmetic still visits every element; the speedup comes from where that loop runs.
 
 === step === concept
-::eyebrow Why it reads better
-## Clearer code: say what, not how
+## Pair Two Equal-Length Vectors
 
-Speed gets the headlines, but clarity is the daily win. A vectorized line reads like the sentence you would say out loud. Compare labelling each item "premium" or "everyday". The loop spells out the bookkeeping:
+Vectorization is not limited to multiplying a vector by one single number. The same C-level sweep works when pairing two equal-length vectors slot by slot.
 
-```r
-# the loop way
-tier_loop <- character(length(prices))
-for (i in seq_along(prices)) {
-  if (prices[i] >= 3) {
-    tier_loop[i] <- "premium"
-  } else {
-    tier_loop[i] <- "everyday"
-  }
-}
-tier_loop
-```
-
-`ifelse()` is the vectorized conditional, it makes the same decision for every element at once and returns a vector of labels:
+Suppose those same four panels (`10`, `15`, `25`, `5` kWh) each have a baseline building draw (`4`, `5`, `10`, `2` kWh). Subtracting the two vectors computes every panel's surplus energy in one call.
 
 ```r
-tier <- ifelse(prices >= 3, "premium", "everyday")
-tier
-#> croissant    muffin     bagel     scone     donut      loaf
-#>  "premium" "everyday" "everyday" "everyday" "everyday"  "premium"
+# Subtract baseline building draw from each panel's output element by element
+kwh <- c(10, 15, 25, 5)
+base_kwh <- c(4, 5, 10, 2)
+kwh - base_kwh
+#> [1]  6 10 15  3
 ```
 
-The other everyday move is a **reduction**: collapsing a whole vector into a single summary number. R ships these vectorized and ready, no loop required:
+R pairs slot 1 with slot 1 (`10 - 4 = 6`), slot 2 with slot 2 (`15 - 5 = 10`), slot 3 with slot 3 (`25 - 10 = 15`), and slot 4 with slot 4 (`5 - 2 = 3`), returning `6`, `10`, `15`, and `3` surplus kWh.
+
+=== step === concept
+## Flag Every Panel with ifelse()
+
+Next, the desk needs to flag any panel producing below `12` kWh as `"check"` and everything else as `"ok"`.
+
+A comparison like `kwh < 12` is already vectorized: it tests every reading in one sweep and returns a logical vector of `TRUE` and `FALSE` values. Standard `if (kwh < 12)` only accepts a single `TRUE` or `FALSE` condition and errors on a length-4 vector, so use `ifelse(test, yes, no)` for two-branch choices across an entire vector.
 
 ```r
-sum(prices)    # total shelf value
-#> [1] 16.9
-mean(prices)   # average price
-#> [1] 2.816667
-max(prices)    # the priciest item
-#> [1] 4.5
+# Flag low-output solar panels without an if/else loop
+kwh <- c(10, 15, 25, 5)
+kwh < 12
+#> [1]  TRUE FALSE FALSE  TRUE
+status <- ifelse(kwh < 12, "check", "ok")
+status
+#> [1] "check" "ok"    "ok"    "check"
 ```
 
-[KEY INSIGHT]
-Most loops you are tempted to write fall into two buckets: transform every element (use a vectorized operator or `ifelse()`) or boil the vector down to a summary (use a reduction like `sum()`, `mean()` or `max()`). In both cases the vectorized form is shorter and says exactly what it does.
+Every `TRUE` slot pulls `"check"` and every `FALSE` slot pulls `"ok"`, so panels 1 and 4 (`10` and `5` kWh) are flagged `"check"` while panels 2 and 3 (`15` and `25` kWh) are `"ok"`.
+
+=== step === quiz
+## Predict: Vectorized Threshold Check
+
+Read the code carefully, paying attention to the strict less-than comparison on `12`. What does it print?
+
+::predict {"correct":3, "gate":true, "code":"ifelse(c(8, 12, 20, 6) < 12, \"low\", \"ok\")", "ok":"Correct. Only 8 and 6 are strictly below 12, so position 2 evaluates to FALSE and returns \"ok\".", "no":"Check each value against strictly below 12: is 12 less than 12, or equal to 12?"}
+- "low"
+- "low" "low" "ok" "low"
+- "low" "ok" "ok" "low"
+- TRUE FALSE FALSE TRUE
+::hint Evaluate c(8, 12, 20, 6) below 12 element by element first, then substitute "low" for TRUE and "ok" for FALSE.
+
+=== step === concept
+## Summarize Grids with rowSums() and colMeans()
+
+So far every example used a single one-dimensional vector; now move to a two-dimensional table (a matrix). Across four midday hours, the monitoring desk arranges **3 rooftop panels** (rows) across **4 hours** (columns) in a matrix named `grid`.
+
+Instead of writing nested `for` loops to walk every row and column, base R gives you compiled C summary helpers: `rowSums()`, `colSums()`, `rowMeans()`, and `colMeans()`.
+
+```r
+# Total kWh per panel (rows) and average panel output per hour (columns)
+grid <- matrix(
+  c(4, 6, 8, 5,
+    3, 5, 7, 4,
+    2, 4, 6, 3),
+  nrow = 3,
+  byrow = TRUE
+)
+rownames(grid) <- c("panel_1", "panel_2", "panel_3")
+colnames(grid) <- c("h1", "h2", "h3", "h4")
+rowSums(grid)
+#> panel_1 panel_2 panel_3
+#>      23      19      15
+colMeans(grid)
+#> h1 h2 h3 h4
+#>  3  5  7  4
+```
+
+`rowSums(grid)` adds across columns to give each panel's four-hour total (`panel_1` = `23` kWh, `panel_2` = `19`, `panel_3` = `15`), while `colMeans(grid)` averages down rows to give each hour's average panel output (peaking at `7` kWh in `h3` and dipping to `3` kWh in `h1`).
+
+=== step === concept
+## Track Running Totals with cumsum()
+
+Sometimes the hourly dashboard needs the running total generated so far from hour 1 through the current hour.
+
+Summing the three panels in each hour of `grid` with `colSums(grid)` gives `9, 15, 21, 12` kWh (`4 + 3 + 2 = 9`, `6 + 5 + 4 = 15`, `8 + 7 + 6 = 21`, and `5 + 4 + 3 = 12`).
+
+Rather than maintaining a running-total variable inside a `for` loop, `cumsum()` computes the entire running total in one compiled C call.
+
+```r
+# Running total of microgrid output across four hours
+hourly <- c(9, 15, 21, 12)
+cumsum(hourly)
+#> [1]  9 24 45 57
+```
+
+Element 1 is `9`, element 2 is `9 + 15 = 24`, element 3 is `24 + 21 = 45`, and element 4 is `45 + 12 = 57`, matching the combined four-hour total across all three panels (`57` kWh).
+
+=== step === quiz
+## Match: Pick the Right Vectorized Tool
+
+::match {"gate":true, "prompt":"Match each microgrid reporting task (panels as rows, hours as columns) to the base R tool that replaces its loop.", "pairs":[["Multiply every panel kWh by 0.20","Whole-vector multiplication"],["Label panels below 12 kWh as check","ifelse()"],["Average across panels for each hour","colMeans()"],["Running total generated hour by hour","cumsum()"]], "ok":"Every match hits the right vectorized tool for its exact shape: whole-vector multiplication, conditional labels, column averages, and cumulative sums.", "no":"Look at the shape of each output: a transformed number, a two-branch label, one average per column, or a growing sum across one vector."}
+::hint Remember that columns represent hours in our panel-by-hour grid, so averaging down each column uses colMeans().
 
 === step === tryit
-::eyebrow Your turn
-## Vectorize a points calculation
+## Try It: Vectorize the Panel Report
 
-Rosewood gives 10 loyalty points per dollar. Compute `points` for **every** item at once, no loop, by multiplying the whole `prices` vector. Fill in the blank, then check. (You should get one points value per item.)
+Complete the two blanks using vectorized R expressions (no `for` loop):
+
+- Assign `payout` to `panel_kwh` multiplied by `rate`.
+- Assign `alert` using `ifelse()` so panels below `10` kWh get `"check"` and all other panels get `"ok"`.
 
 ```r
-prices <- c(croissant = 3.20, muffin = 2.50, bagel = 2.00,
-            scone = 2.80, donut = 1.90, loaf = 4.50)
-# 10 loyalty points per dollar, for EVERY item at once
-points <- ____
-points
+# Compute panel payouts and flag panels under 10 kWh
+panel_kwh <- c(14, 9, 18, 6, 12)
+rate <- 0.20
+payout <- ____
+alert <- ____
+payout
+alert
 ```
-::check {"regex":"prices\\s*\\*\\s*10","gate":true,"difficulty":"beginner","ok":"Exactly. prices * 10 multiplies all six elements at once and returns a vector of points, wrapping it in round() just tidies the decimals.","no":"Multiply the whole vector by 10 in one expression: prices * 10 (you can wrap it in round() to drop the decimals)."}
+
+::check {"regex":"^(?![\\s\\S]*(?:^|\\r?\\n)[^#\\r\\n]*\\bfor[ \\t]*[(])(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\r?\\n)[ \\t]*> )(?![\\s\\S]*(?:^|\\r?\\n)[^#\\r\\n]*____)(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*(panel_kwh|rate|payout|alert)[ \\t]*(?:<-|=)(?![=])(?:[^#\\r\\n]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*?\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*panel_kwh[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:base::)?c\\s*[(]\\s*14(?:\\.0+|L)?\\s*,\\s*9(?:\\.0+|L)?\\s*,\\s*18(?:\\.0+|L)?\\s*,\\s*6(?:\\.0+|L)?\\s*,\\s*12(?:\\.0+|L)?\\s*[)][ \\t]*(?=(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n))))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*rate[ \\t]*(?:<-|=)(?![=])[ \\t]*0?\\.20*[ \\t]*(?=(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n))))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*payout[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:(?:panel_kwh[ \\t]*\\*[ \\t]*(?:rate|0?\\.20*)|(?:rate|0?\\.20*)[ \\t]*\\*[ \\t]*panel_kwh)|[(][ \\t]*(?:panel_kwh[ \\t]*\\*[ \\t]*(?:rate|0?\\.20*)|(?:rate|0?\\.20*)[ \\t]*\\*[ \\t]*panel_kwh)[ \\t]*[)])[ \\t]*(?=(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n))))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*alert[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:(?:base::)?ifelse\\s*[(]\\s*(?:test\\s*=\\s*)?(?:(?:(?:panel_kwh\\s*<\\s*10(?:\\.0+|L)?|10(?:\\.0+|L)?\\s*>\\s*panel_kwh)|[(]\\s*(?:panel_kwh\\s*<\\s*10(?:\\.0+|L)?|10(?:\\.0+|L)?\\s*>\\s*panel_kwh)\\s*[)])\\s*,\\s*(?:yes\\s*=\\s*)?(?:\"check\"|\\x27check\\x27)\\s*,\\s*(?:no\\s*=\\s*)?(?:\"ok\"|\\x27ok\\x27)|(?:(?:panel_kwh\\s*>=\\s*10(?:\\.0+|L)?|10(?:\\.0+|L)?\\s*<=\\s*panel_kwh)|[(]\\s*(?:panel_kwh\\s*>=\\s*10(?:\\.0+|L)?|10(?:\\.0+|L)?\\s*<=\\s*panel_kwh)\\s*[)])\\s*,\\s*(?:yes\\s*=\\s*)?(?:\"ok\"|\\x27ok\\x27)\\s*,\\s*(?:no\\s*=\\s*)?(?:\"check\"|\\x27check\\x27))\\s*[)]|[(]\\s*(?:base::)?ifelse\\s*[(]\\s*(?:test\\s*=\\s*)?(?:(?:(?:panel_kwh\\s*<\\s*10(?:\\.0+|L)?|10(?:\\.0+|L)?\\s*>\\s*panel_kwh)|[(]\\s*(?:panel_kwh\\s*<\\s*10(?:\\.0+|L)?|10(?:\\.0+|L)?\\s*>\\s*panel_kwh)\\s*[)])\\s*,\\s*(?:yes\\s*=\\s*)?(?:\"check\"|\\x27check\\x27)\\s*,\\s*(?:no\\s*=\\s*)?(?:\"ok\"|\\x27ok\\x27)|(?:(?:panel_kwh\\s*>=\\s*10(?:\\.0+|L)?|10(?:\\.0+|L)?\\s*<=\\s*panel_kwh)|[(]\\s*(?:panel_kwh\\s*>=\\s*10(?:\\.0+|L)?|10(?:\\.0+|L)?\\s*<=\\s*panel_kwh)\\s*[)])\\s*,\\s*(?:yes\\s*=\\s*)?(?:\"ok\"|\\x27ok\\x27)\\s*,\\s*(?:no\\s*=\\s*)?(?:\"check\"|\\x27check\\x27))\\s*[)]\\s*[)])[ \\t]*(?=(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n))))[\\s\\S]*$", "gate":true, "ok":"Clean and loop-free: payout scales all five readings at once, and ifelse() flags positions 2 and 4 as \"check\".", "no":"Keep both lines vectorized without a for loop. Multiply panel_kwh by rate for payout, and pass panel_kwh below 10, \"check\", and \"ok\" to ifelse() for alert."}
+::hint First blank (payout): multiply the whole vector panel_kwh by rate directly.
+::hint Second blank (alert): call ifelse() with test panel_kwh < 10, yes "check", and no "ok".
 ::solution
 ```r
-prices <- c(croissant = 3.20, muffin = 2.50, bagel = 2.00,
-            scone = 2.80, donut = 1.90, loaf = 4.50)
-points <- round(prices * 10)
-points
-#> croissant    muffin     bagel     scone     donut      loaf
-#>        32        25        20        28        19        45
+# Compute panel payouts and flag panels under 10 kWh
+panel_kwh <- c(14, 9, 18, 6, 12)
+rate <- 0.20
+payout <- panel_kwh * rate
+alert <- ifelse(panel_kwh < 10, "check", "ok")
+payout
+#> [1] 2.8 1.8 3.6 1.2 2.4
+alert
+#> [1] "ok"    "check" "ok"    "check" "ok"
 ```
 
 === step === concept
-::eyebrow The real reason it is fast
-## Why it runs faster
+## The Grow-with-c() Trap
 
-Six prices finish instantly either way. The difference shows up at scale, so step the loop widget below once more and count: every pass is a separate trip through R's interpreter, R reads the next element, works out what to do with it, computes it, then stores the result. Five passes here. Now picture the bakery's full sales log: not six numbers but 100,000 line items this year.
+Vectorization removes simple loops, but some tasks still need a `for` loop. When you write one, starting with an empty `out <- c()` and appending with `out <- c(out, val)` triggers a hidden slowdown.
 
-::widget control-flow {}
+<img src="www/lesson-diagrams/Why-Vectorization-Beats-Loops/grow-vs-preallocate.svg" alt="Memory diagram for four elements comparing c(out, val) copying old elements repeatedly for 10 total writes against numeric(4) allocating once for 4 total writes and zero copies" class="lesson-diagram">
 
-A vectorized call does **not** make 100,000 separate trips. R recognises `x * 10` as one operation on the whole vector and hands the actual element-by-element loop to fast compiled code (written in C) underneath. One trip through the interpreter, then a tight machine-level loop. The R loop pays the interpreter's overhead 100,000 times; the vectorized call pays it once. Time both on the bakery's sales log and see:
+Each `c(out, val)` call allocates a brand-new vector one slot longer and copies every older value over again.
+
+On just 4 panels, growing performs `1 + 2 + 3 + 4 = 10` total element writes (1 on pass 1, 2 on pass 2, 3 on pass 3, and 4 on pass 4), compared with `4` writes when you **pre-allocate** all 4 slots up front with `numeric(4)` (reserving the vector's size once before looping, just like `numeric(length(kwh))` earlier).
+
+That snowball effect is **quadratic copying**: doubling the input roughly quadruples the total element writes (`4` panels take `10` writes, while doubling to `8` panels takes `1 + 2 + ... + 8 = 36` writes, nearly 4 times as many).
+
+=== step === concept
+## Watch Element Writes Explode With n
+
+For `n` panels, the triangle sum `1 + 2 + ... + n` equals `n * (n + 1) / 2` total element writes (for `n = 4`, that is `4 * 5 / 2 = 10`), whereas pre-allocating performs exactly `n` writes.
+
+The code below compares exact element writes instead of wall-clock time, which varies across machines, so every number stays identical everywhere.
 
 ```r
-set.seed(1)
-n <- 100000
-x <- runif(n, 1, 100)        # 100,000 sale amounts, in dollars
-
-# vectorized: one compiled loop does the whole vector
-t_vec <- system.time(points_vec <- round(x * 10))
-
-# the FAIR loop: preallocated, one interpreted R pass per element
-points_loop <- numeric(n)
-t_loop <- system.time(
-  for (i in seq_along(x)) points_loop[i] <- round(x[i] * 10)
+# Exact element writes: growing with c() vs pre-allocating numeric(n)
+n <- c(4, 100, 4000)
+grow_writes <- n * (n + 1) / 2
+prealloc_writes <- n
+data.frame(
+  panels = n,
+  grow_c = grow_writes,
+  preallocated = prealloc_writes,
+  ratio = grow_writes / prealloc_writes
 )
-
-t_vec["elapsed"]                      # near zero
-t_loop["elapsed"]                     # many times larger
-identical(points_vec, points_loop)    # same answer, very different effort
-#> [1] TRUE
+#>   panels  grow_c preallocated  ratio
+#> 1      4      10            4    2.5
+#> 2    100    5050          100   50.5
+#> 3   4000 8002000         4000 2000.5
 ```
 
-Your exact elapsed times will vary by machine, but the vectorized line is typically dozens to hundreds of times faster, while `identical()` confirms both produce the very same result.
+Growing with `c()` costs `2.5x` the writes at `4` panels, `50.5x` at `100` panels, and `8,002,000` writes (`2,000.5x` the work) at `4,000` panels.
 
-[WARNING]
-There is a worse loop habit that makes things slower still: **growing** a result with `c()` on every pass. Each `c()` copies the whole vector to a bigger spot, so the cost balloons as the vector grows. If you must loop, *preallocate* and fill by index.
+=== step === widget
+## Explore: How Fast Element Writes Pile Up
 
-```r
-# the trap: regrows (and recopies) the vector every single pass
-bad <- c()
-for (i in 1:5) bad <- c(bad, i^2)
+Switch between `bar` and `line` below to see how exact `c(out, val)` element writes accelerate from 20 panels to 100 panels. Notice that doubling panels from `40` to `80` jumps from `820` to `3,240` writes, roughly four times the work.
 
-# the fix: make the space once, then fill slot by slot
-good <- numeric(5)
-for (i in 1:5) good[i] <- i^2
-good
-#> [1]  1  4  9 16 25
-```
+By comparison, pre-allocating with `numeric(n)` would climb only from `20` to `100` writes, barely above zero on this 0-to-5,050 scale (not plotted here).
+
+The interactive chart below uses `ggplot2` syntax (not required for this lesson): `ggplot(df, aes(...))` maps the five panel counts to the horizontal axis and element writes to the vertical axis, and `+` adds `geom_col()` for bars or `geom_line()` for a connected line.
+
+::widget chart-plotter {"data":[{"x":20,"y":210},{"x":40,"y":820},{"x":60,"y":1830},{"x":80,"y":3240},{"x":100,"y":5050}],"geoms":["bar","line"],"x":"panels","y":"writes"}
 
 === step === quiz
-::eyebrow Check yourself
-## Where does the speed come from?
+## Estimate: Element Writes at 10 Panels
 
-Your vectorized `x * 10` finishes almost instantly, while the equivalent *preallocated* `for` loop over the same 100,000 numbers takes far longer. Both do exactly the same multiplications. Why is the loop so much slower?
+If a `for` loop starts empty and grows a vector using `out <- c(out, val)` for `n = 10` panels, how many total element writes does it perform?
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- Each loop pass is a separate trip through R's interpreter, while the vectorized call hands the whole job to one fast compiled loop underneath ::ok Right. The arithmetic is identical; the loop's cost is paying the interpreter's per-pass overhead 100,000 times instead of once.
-- The loop does more arithmetic than the vectorized version ::no Both do exactly `n` multiplications, the math count is identical. The extra cost is interpreter overhead per pass, not extra arithmetic.
-- Vectorized code automatically uses the GPU or multiple CPU cores ::no Plain vectorized arithmetic is single-threaded too. Its speed comes from running one compiled C loop instead of 100,000 interpreted R steps, not from parallel hardware.
+::slider-guess {"gate":true, "min":10, "max":100, "step":1, "start":30, "answer":55, "tol":2, "label":"Total writes for n = 10 panels", "unit":" writes", "ok":"Spot on: 10 times 11 divided by 2 equals 55 total element writes just to fill 10 slots.", "no":"Use the triangle sum formula n times (n + 1) divided by 2 with n = 10."}
+::hint For n = 4, 1 + 2 + 3 + 4 = 10. Now add 1 through 10 (or compute 10 times 11 divided by 2).
 
 === step === concept
-::eyebrow Know the limits
-## When a loop is still the right tool
+## Pre-Allocate with numeric(n)
 
-Vectorization is the default, not a law. The one case it cannot replace is a **genuine sequential dependence**: when each value needs the value the loop just computed. There is no "whole vector at once" because element `m` does not exist until element `m - 1` is done.
+To stop R from recopying old results on every pass, reserve the full output vector **once** before the loop starts, then write each answer into its slot `out[i]`.
 
-Suppose Rosewood saves up: each month the balance earns 1% interest *on last month's balance*, then a $200 deposit lands. Month 2 depends on month 1, month 3 on month 2, and so on, a chain. A loop expresses that chain directly:
+Use `numeric(n)` for numbers, `character(n)` for text strings, and `logical(n)` for `TRUE`/`FALSE` flags so the container matches the output type. Reuse the simple `* 0.20` calculation below just to isolate the pre-allocation pattern before tackling a loop you cannot vectorize.
 
 ```r
-balance <- numeric(12)
-balance[1] <- 200                       # first deposit
-for (m in 2:12) {
-  balance[m] <- balance[m - 1] * 1.01 + 200   # needs LAST month's balance
+# Pre-allocate output once, then fill each slot by index
+kwh <- c(10, 15, 25, 5)
+out <- numeric(length(kwh))
+for (i in seq_along(kwh)) {
+  out[i] <- kwh[i] * 0.20
 }
-round(balance, 2)
-#> [1]  200.00  402.00  606.02  812.08 1020.20 1230.40 1442.71 1657.13
-#> [9] 1873.71 2092.44 2313.37 2536.50
+out
+#> [1] 2 3 5 1
 ```
 
-The widget shows why no single vectorized expression does this: each box reads the box before it.
+The loop writes `2, 3, 5, 1` into the pre-allocated slots in just 4 writes.
 
-::widget process-flow {"steps":[{"title":"Month 1","sub":"start with the $200 deposit"},{"title":"Month 2","sub":"grow month 1 by 1%, add $200"},{"title":"Month 3","sub":"grow month 2 by 1%, add $200"},{"title":"...and on","sub":"each month needs the prior month balance"}]}
+Prefer `seq_along(kwh)` over `1:length(kwh)`. If `kwh` ever arrives empty (length 0), `seq_along(kwh)` cleanly runs zero times, whereas `1:0` counts backwards through two bogus iterations (for `i = 1`, then `i = 0`).
 
-[NOTE]
-Loops are also the natural fit for *side effects*, doing something each pass rather than computing a value: printing progress, writing files, or calling a service once per row. The rule of thumb: if each result is independent, vectorize; if each result feeds the next, loop.
+=== step === quiz
+## Reorder: Build a Safe Pre-Allocated Loop
+
+::reorder {"gate":true, "prompt":"Put these steps in the right order to build a safe, pre-allocated loop.", "ok":"That sequence reserves memory once, loops safely even on empty input, fills each slot without copying, and finishes with the complete vector.", "no":"Start by reserving the full container before the loop begins, and inspect the result only after the loop finishes."}
+- Allocate the full output vector with numeric(length(x))
+- Loop over indices with for (i in seq_along(x))
+- Compute the new value and write it into out[i]
+- Return or inspect the completed out vector
+::hint Which line has to exist before out[i] can be written inside the loop?
 
 === step === concept
-::eyebrow Go deeper
+## When a for Loop Still Wins
+
+Not every calculation can run all elements independently at once. Imagine the microgrid **battery bank**, which holds between `0` and `100` kWh and starts at `50` kWh.
+
+Each hour brings a net change (`+` surplus charging, `-` evening drain). Any overflow above `100` kWh spills away and is lost forever, and charge cannot drop below `0`.
+
+```r
+# Compare plain cumsum() against a clamped stateful battery loop
+start_kwh <- 50
+net_kwh <- c(35, 30, -40, -70, 20)
+
+naive_level <- start_kwh + cumsum(net_kwh)
+
+battery <- numeric(length(net_kwh))
+level <- start_kwh
+for (i in seq_along(net_kwh)) {
+  level <- min(100, max(0, level + net_kwh[i])) # floor at 0, cap at 100
+  battery[i] <- level
+}
+
+data.frame(
+  hour = seq_along(net_kwh),
+  net = net_kwh,
+  naive_cumsum = naive_level,
+  clamped_loop = battery
+)
+#>   hour net naive_cumsum clamped_loop
+#> 1    1  35           85           85
+#> 2    2  30          115          100
+#> 3    3 -40           75           60
+#> 4    4 -70            5            0
+#> 5    5  20           25           20
+```
+
+Inside the loop, `max(0, ...)` prevents the battery from dropping below `0`, and `min(100, ...)` caps overflow at `100`.
+
+At hour 2, `cumsum()` reports an impossible `115` kWh instead of `100`, carrying that phantom 15 kWh into hour 3 (`75` instead of `60`). It then hides the hour 4 empty floor (`60 - 70 = -10` clamped to `0`, versus `5` from `cumsum()`).
+
+When hour `i` depends on the adjusted state of hour `i - 1`, a pre-allocated **stateful loop** is the clearest tool.
+
+=== step === quiz
+## Check: Pick Every Vectorizable Task
+
+Which of these solar-desk tasks can be vectorized directly without a stateful `for` loop? Select all that apply.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. Flat conversions and independent threshold flags process every element at once, whereas capped batteries and generator triggers carry adjusted state from hour to hour.", "no":"Ask whether hour i depends on the adjusted outcome of hour i - 1. Independent per-panel work vectorizes; feedback rules need a loop."}
+- Convert every panel reading from kWh to dollars using a flat credit rate.
+- Track battery charge capped at 100 kWh where overflow is discarded before the next hour.
+- Flag every panel below 10 kWh as "check" and the rest as "ok".
+- Trigger a backup generator whenever the prior hour ends below 20 kWh, refilling the battery for the next hour.
+::hint Two of these four tasks compute each entry using only its own row or element, with no carry-over rule from the prior hour.
+
+=== step === concept
+## The Three-Case Decision Rule
+
+Before writing a loop on a new dataset, match the task to the simplest row below.
+
+| Situation | Best Tool | Example |
+|---|---|---|
+| Every element transforms or compares independently | Whole-vector math or `ifelse()` | `kwh * 0.20`, `ifelse(kwh < 12, "check", "ok")` |
+| You need row/column totals, averages, or running sums | Compiled C summary helper | `rowSums(grid)`, `colMeans(grid)`, `cumsum(hourly)` |
+| Element `i` depends on the adjusted result of `i - 1` | Pre-allocated `for` loop | `out <- numeric(n)`, then assign `out[i]` |
+
+Reach for compiled helpers first, and whenever a stateful rule requires a `for` loop, reserve the output vector up front.
+
+=== step === quiz
+## Complete the Rule
+
+::fill-blank {"gate":true, "prompt":"To avoid recopying old elements inside a loop, ___ the output with ___ instead of growing it with c().", "blanks":["pre-allocate","numeric(n)"], "bank":["pre-allocate","numeric(n)","cumsum(n)","vectorize"], "ok":"Exactly right. Pre-allocating with numeric(n) reserves every slot once so the loop performs n writes instead of quadratic copying.", "no":"Pick the habit that reserves fixed storage before a loop starts and the base R function that creates n zero slots."}
+::hint The first blank names what you do before the loop starts; the second blank is the function that creates n numeric zeros.
+
+=== step === tryit
+## Try It: Pre-Allocate the Battery Loop
+
+A smaller backup battery holds `0` to `60` kWh and starts at `20` kWh. Complete the two blanks to reserve the full output vector before the loop and store each hour's clamped level by index (do not grow with `c()`).
+
+```r
+# Pre-allocate the log and track a 0 to 60 kWh battery
+changes <- c(25, 25, -30, -40, 15)
+level_log <- ____
+cur <- 20
+for (i in seq_along(changes)) {
+  cur <- min(60, max(0, cur + changes[i]))
+  ____ <- cur
+}
+level_log
+```
+
+::check {"regex":"^(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*level_log[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:base::)?c[ \\t]*[(])(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\r?\\n)[ \\t]*> )(?![\\s\\S]*(?:^|\\r?\\n)[^#\\r\\n]*____)(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*(changes|level_log)[ \\t]*(?:<-|=)(?![=])(?:[^#\\r\\n]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*?\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*cur[ \\t]*(?:<-|=)(?![=])(?![ \\t]*(?:(?:20(?:\\.0+|L)?|[(][ \\t]*20(?:\\.0+|L)?[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\r\\n]*)?(?=$|\\r?\\n|\\}))|(?:(?:min[ \\t]*[(][ \\t]*60(?:\\.0+|L)?[ \\t]*,[ \\t]*max[ \\t]*[(][ \\t]*0(?:\\.0+|L)?[ \\t]*,[ \\t]*(?:cur[ \\t]*\\+[ \\t]*changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D|changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*\\+[ \\t]*cur)[ \\t]*[)][ \\t]*[)]|max[ \\t]*[(][ \\t]*0(?:\\.0+|L)?[ \\t]*,[ \\t]*min[ \\t]*[(][ \\t]*60(?:\\.0+|L)?[ \\t]*,[ \\t]*(?:cur[ \\t]*\\+[ \\t]*changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D|changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*\\+[ \\t]*cur)[ \\t]*[)][ \\t]*[)])|[(][ \\t]*(?:min[ \\t]*[(][ \\t]*60(?:\\.0+|L)?[ \\t]*,[ \\t]*max[ \\t]*[(][ \\t]*0(?:\\.0+|L)?[ \\t]*,[ \\t]*(?:cur[ \\t]*\\+[ \\t]*changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D|changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*\\+[ \\t]*cur)[ \\t]*[)][ \\t]*[)]|max[ \\t]*[(][ \\t]*0(?:\\.0+|L)?[ \\t]*,[ \\t]*min[ \\t]*[(][ \\t]*60(?:\\.0+|L)?[ \\t]*,[ \\t]*(?:cur[ \\t]*\\+[ \\t]*changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D|changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*\\+[ \\t]*cur)[ \\t]*[)][ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\r\\n]*)?(?=$|\\r?\\n|\\})))))(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*level_log[ \\t]*\\x5B(?![ \\t]*i[ \\t]*\\x5D[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:cur|[(][ \\t]*cur[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\r\\n]*)?(?=$|\\r?\\n|\\})))[^\\r\\n\\x5D]*\\x5D[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*changes[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:base::)?c\\s*[(]\\s*25(?:\\.0+|L)?\\s*,\\s*25(?:\\.0+|L)?\\s*,\\s*-30(?:\\.0+|L)?\\s*,\\s*-40(?:\\.0+|L)?\\s*,\\s*15(?:\\.0+|L)?\\s*[)][ \\t]*(?=(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n))))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*level_log[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:(?:base::)?numeric[ \\t]*[(][ \\t]*(?:(?:length[ \\t]*=[ \\t]*)?length[ \\t]*[(][ \\t]*changes[ \\t]*[)]|5(?:\\.0+|L)?)[ \\t]*[)]|[(][ \\t]*(?:base::)?numeric[ \\t]*[(][ \\t]*(?:(?:length[ \\t]*=[ \\t]*)?length[ \\t]*[(][ \\t]*changes[ \\t]*[)]|5(?:\\.0+|L)?)[ \\t]*[)][ \\t]*[)])[ \\t]*(?=(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n)))(?:[^#\\r\\n]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*?\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*for[ \\t]*[(])(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*cur[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:20(?:\\.0+|L)?|[(][ \\t]*20(?:\\.0+|L)?[ \\t]*[)])[ \\t]*(?=(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n)))(?:[^#\\r\\n]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*?\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*for[ \\t]*[(])(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*for[ \\t]*[(][ \\t]*i[ \\t]*in[ \\t]*seq_along[ \\t]*[(][ \\t]*changes[ \\t]*[)][ \\t]*[)](?:[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n)*[ \\t]*\\{(?:[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n)*[ \\t]*cur[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:(?:min[ \\t]*[(][ \\t]*60(?:\\.0+|L)?[ \\t]*,[ \\t]*max[ \\t]*[(][ \\t]*0(?:\\.0+|L)?[ \\t]*,[ \\t]*(?:cur[ \\t]*\\+[ \\t]*changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D|changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*\\+[ \\t]*cur)[ \\t]*[)][ \\t]*[)]|max[ \\t]*[(][ \\t]*0(?:\\.0+|L)?[ \\t]*,[ \\t]*min[ \\t]*[(][ \\t]*60(?:\\.0+|L)?[ \\t]*,[ \\t]*(?:cur[ \\t]*\\+[ \\t]*changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D|changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*\\+[ \\t]*cur)[ \\t]*[)][ \\t]*[)])|[(][ \\t]*(?:min[ \\t]*[(][ \\t]*60(?:\\.0+|L)?[ \\t]*,[ \\t]*max[ \\t]*[(][ \\t]*0(?:\\.0+|L)?[ \\t]*,[ \\t]*(?:cur[ \\t]*\\+[ \\t]*changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D|changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*\\+[ \\t]*cur)[ \\t]*[)][ \\t]*[)]|max[ \\t]*[(][ \\t]*0(?:\\.0+|L)?[ \\t]*,[ \\t]*min[ \\t]*[(][ \\t]*60(?:\\.0+|L)?[ \\t]*,[ \\t]*(?:cur[ \\t]*\\+[ \\t]*changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D|changes[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*\\+[ \\t]*cur)[ \\t]*[)][ \\t]*[)])[ \\t]*[)])(?:;[ \\t]*|[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n(?:[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n)*[ \\t]*)level_log[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:cur|[(][ \\t]*cur[ \\t]*[)])(?:[ \\t]*;)?[ \\t]*(?:(?:#[^\\r\\n]*)?\\r?\\n(?:[ \\t]*(?:#[^\\r\\n]*)?\\r?\\n)*)?[ \\t]*\\})[\\s\\S]*$", "gate":true, "ok":"Well done. You reserved five numeric slots up front and wrote each clamped battery reading (45, 60, 30, 0, 15) straight into its index with zero recopying.", "no":"Reserve space using numeric(length(changes)) for level_log before the loop, then assign cur into level_log[i] inside the loop body."}
+::hint First blank (level_log): call numeric(length(changes)) to reserve five zero slots up front.
+::hint Second blank (level_log[i]): write cur straight into slot i of level_log.
+::solution
+```r
+# Pre-allocate the log and track a 0 to 60 kWh battery
+changes <- c(25, 25, -30, -40, 15)
+level_log <- numeric(length(changes))
+cur <- 20
+for (i in seq_along(changes)) {
+  cur <- min(60, max(0, cur + changes[i]))
+  level_log[i] <- cur
+}
+level_log
+#> [1] 45 60 30  0 15
+```
+
+=== step === concept
 ## References
 
-A few authoritative, free places to take vectorization further:
+::prose-only the sources are text, not a visual
 
-- [Advanced R (2e): Improving performance, "Vectorise"](https://adv-r.hadley.nz/perf-improve.html) - Hadley Wickham on why vectorized code is fast and how to spot loops worth replacing.
-- [The R Inferno (Patrick Burns)](https://www.burns-stat.com/pages/Tutor/R_inferno.pdf) - Circle 2 ("Growing objects") and Circle 3 ("Failing to vectorize") are the classic, vivid treatment of the exact traps in this lesson.
-- [Hands-On Programming with R: Speed](https://rstudio-education.github.io/hopr/speed.html) - a beginner-first chapter that builds up vectorized code and benchmarks it against loops.
-- [An Introduction to R: Simple manipulations](https://cran.r-project.org/doc/manuals/r-release/R-intro.html) - the official manual on vector arithmetic and the recycling rule.
+- [An Introduction to R (R Core Team)](https://cran.r-project.org/doc/manuals/r-release/R-intro.html)
+- [Advanced R, Chapter 24: Improving Performance (Hadley Wickham)](https://adv-r.hadley.nz/perf-improve.html)
+- [R Manual: Form Row and Column Sums and Means](https://stat.ethz.ch/R-manual/R-devel/library/base/html/colSums.html)
+- [R Manual: Conditional Element Selection (ifelse)](https://stat.ethz.ch/R-manual/R-devel/library/base/html/ifelse.html)
 
 === step === complete
-## Lesson 1 complete
+## Vectorization Over Loops Complete
 
-You can now turn an element-by-element loop into a single vectorized expression, you understand recycling (a length-1 value reused for every element, equal-length vectors lined up position by position, and the warning when lengths do not divide evenly), you reach for `ifelse()` and reductions like `sum()` instead of writing the loop yourself, and you can say *why* the vectorized form is so much faster: one trip through the interpreter and a compiled inner loop, not 100,000 interpreted passes. You also know the honest exception, a genuine sequential dependence still wants a loop.
+You can now replace element-by-element loops with whole-vector math, `ifelse()`, and compiled summary helpers (`rowSums()`, `colMeans()`, `cumsum()`). You also saw why growing a vector with `c()` performs quadratic copying, how `numeric(n)` eliminates that waste, and when a stateful `for` loop remains the clearest tool.
 
-Next, Lesson 2: The apply Family. Not every "do this to each element" job is plain arithmetic, sometimes you need to run your *own* function over each piece of a list or each row of a matrix. `apply()`, `lapply()`, `sapply()` and the type-safe `vapply()` give you vectorization's clarity for those jobs too.
+Up next: iterating cleanly across lists and matrix margins with the apply family.
