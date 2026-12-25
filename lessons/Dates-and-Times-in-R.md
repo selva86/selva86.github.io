@@ -1,267 +1,440 @@
 ---
 title: "Strings & Dates Lesson 3: Dates and Times in R"
-catalog_blurb: "Turn date text into real dates, calculate with them, and handle time zones."
-description: "Parse messy date text into real dates with lubridate, do date arithmetic, extract the weekday and month, and convert times correctly across time zones."
-keywords: "dates in R, lubridate, parse dates in R, ymd dmy mdy, date arithmetic in R, POSIXct, time zones in R, with_tz, wday, date components"
-post_type: "LESSON"
+description: "Parse regional date strings into Date and POSIXct objects with lubridate, compute elapsed days, extract calendar parts, and convert time zones safely."
+post_type: LESSON
 curriculum_id: "1.5.3"
-webr: true
-lesson_access: "free"
-track: "foundations"
 course_id: "nr-strings"
 course_title: "Strings, Dates and Factors in R"
 course_lesson: "3"
 course_total: "4"
 course_landing: "R-Foundations-Strings-Course.html"
-course_next: "Factors-with-forcats.html"
 course_prev: "Regular-Expressions-in-R.html"
+course_next: "Factors-with-forcats.html"
+lesson_access: "free"
+track: "foundations"
+target_minutes: "13"
+webr: true
+mathjax: false
+catalog_blurb: "Parse messy date strings, compute elapsed days, and convert time zones."
 ---
 
 === step === cover
-::eyebrow Lesson 3 of 4
 ## Dates and Times in R
-You run a small online plant shop, **Fern & Co.** Six orders came in during March 2026, and your order log wrote each order's date the way logs do: as plain text, like `"2026-03-02"`. You want simple answers. How many days from the first order to the last? Which weekday do people actually shop on? When a customer in New York orders at 9:30 in the morning, what time is that on your clock in Bengaluru?
+<img src="www/lesson-scenes/Dates-and-Times-in-R.webp" alt="Minimalist pocket clock with plain tick marks and offset hands connected by a curved arrow to a tilted blank calendar grid with two highlighted day tiles" class="lesson-scene-img">
 
-You cannot answer any of those while the date is just text. The fix is to turn that text into a **real date**, and then R can count, compare and convert for you. That is what the **lubridate** package is for. By the end of this lesson you will be able to:
+HarborLine manages container arrivals across three partner ports, and each port sends dates in its own text format. On March 14, 2026, Rotterdam logs `"14/03/2026"`, Boston logs `"03-14-2026"`, and Tokyo logs `"2026-03-14"`.
 
-- Turn date text in any layout into a real date you can compute with
-- Add, subtract and compare dates, and pull out the year, month or weekday
-- Read a time correctly across time zones
+Left as plain text, R treats those three strings as unrelated words. Sorting puts April ahead of March, subtracting two dates fails, and a Tokyo handover stamped `15:00` looks seven hours later than a Rotterdam departure at `08:00`, even though Tokyo actually happened one hour earlier on the global clock.
 
-**Prerequisites:** you can run a line of R and store a result with `<-` ([Your First R Session](R-Syntax-and-First-Objects.html)), and you know what a vector and the **character** type are ([Atomic Vectors and Data Types](Atomic-Vectors-and-Data-Types.html)). You just finished matching text with regular expressions; a date is text too, so this is the natural next step. Press Run to see the whole payoff at once; the rest of the lesson builds it up one piece at a time.
-
-::widget table-transform {"caption":"Once the text is a real date, R can read its weekday and measure the days since the sale opened on 1 March.","code":"library(lubridate)\norder_date <- ymd(order_text)\nwday(order_date, label = TRUE)\norder_date - ymd(\"2026-03-01\")","before":{"cols":["order date (text)"],"rows":[["2026-03-02"],["2026-03-07"],["2026-03-08"],["2026-03-14"],["2026-03-15"],["2026-03-21"]]},"after":{"cols":["order date","weekday","days into sale"],"rows":[["2026-03-02","Mon","1"],["2026-03-07","Sat","6"],["2026-03-08","Sun","7"],["2026-03-14","Sat","13"],["2026-03-15","Sun","14"],["2026-03-21","Sat","20"]]}}
+How do you turn messy regional strings into real calendar and clock objects that R can sort, subtract, summarize, and align across time zones?
 
 === step === concept
-::eyebrow The core idea
-## A date is a number, not text
+## Why Plain Text Breaks Date Logic
 
-Here is the thing that trips everyone up at the start. To you, `"2026-03-02"` clearly means the 2nd of March. To R, it is just six characters between quotes, the same **character** type you used for names and cities. You cannot do arithmetic on it any more than you can on `"hello"`.
+When a date sits inside quotes, R stores it as a **character string**, not a calendar day. It compares strings letter by letter from left to right, just like words in a dictionary.
+
+Run the block below with three versions of March 14 plus an April 2 Rotterdam arrival (`"02/04/2026"`).
 
 ```r
-library(lubridate)
-
-# "2026-03-02" looks like a date, but to R it is plain text
-order_chr <- "2026-03-02"
-class(order_chr)
-#> [1] "character"
+# Compare how R sorts and tests dates when they stay plain text
+raw_dates <- c("14/03/2026", "03-14-2026", "2026-03-14", "02/04/2026")
+sort(raw_dates)
+"14/03/2026" == "2026-03-14"
+#> [1] "02/04/2026" "03-14-2026" "14/03/2026" "2026-03-14"
+#> [1] FALSE
 ```
 
-A **real date** is different. When you parse that text into a `Date`, R stores it as a single number: **the count of days since 1 January 1970** (a fixed reference point called the epoch). That is the whole trick. Because a date is really a number underneath, R can subtract two of them, add seven to one, or sort them, just like ordinary numbers.
+April 2 jumps to the front because `"02"` comes before `"03"`, `"14"`, and `"20"`. And R says `"14/03/2026"` and `"2026-03-14"` are unequal. To fix both bugs, you need a true `Date` object.
+
+=== step === concept
+## Parse Letter Order with dmy(), mdy(), and ymd()
+
+The `lubridate` package reads dates by matching the **order of day, month, and year** in your input text. Pick `dmy()`, `mdy()`, or `ymd()` to match the string you were handed.
+
+<img src="www/lesson-diagrams/Dates-and-Times-in-R/parse-to-date.svg" alt="Diagram showing Rotterdam 14/03/2026 passing through dmy(), Boston 03-14-2026 passing through mdy(), and Tokyo 2026-03-14 passing through ymd(), all converging to one ISO 8601 Date object 2026-03-14" class="lesson-diagram">
+
+Notice `suppressPackageStartupMessages()` around `library(lubridate)` below: it quiets routine package startup notes so only the R results print.
 
 ```r
-order_day <- ymd("2026-03-02")   # parse the text into a real Date
-class(order_day)
+# Parse three regional strings into the same ISO 8601 Date object
+suppressPackageStartupMessages(library(lubridate))
+rotterdam <- dmy("14/03/2026")
+boston <- mdy("03-14-2026")
+tokyo <- ymd("2026-03-14")
+c(rotterdam = rotterdam, boston = boston, tokyo = tokyo)
+rotterdam == tokyo
+class(tokyo)
+mdy("Mar 14, 2026")
+#>    rotterdam       boston        tokyo
+#> "2026-03-14" "2026-03-14" "2026-03-14"
+#> [1] TRUE
 #> [1] "Date"
-as.numeric(order_day)            # the number underneath: days since 1970-01-01
-#> [1] 20514
+#> [1] "2026-03-14"
 ```
 
-So `2026-03-02` is day number 20514. You will almost never look at that number, but knowing it is there explains everything that follows. Once a date is a real `Date`, there are four jobs you will do with it, and this lesson walks through them in order:
-
-::widget process-flow {"steps":[{"title":"Parse","sub":"turn date text into a real Date"},{"title":"Calculate","sub":"add, subtract and compare dates"},{"title":"Extract","sub":"pull out the year, month or weekday"},{"title":"Zones","sub":"read a time on the right clock"}]}
-
-=== step === concept
-::eyebrow Job 1
-## Parse: turn text into a real date
-
-Parsing is where lubridate shines. Base R makes you spell out a format with cryptic codes like `%Y-%m-%d`. lubridate asks one easy question instead: **what order are the parts in?** You pick the function whose name is that order, `y`ear, `m`onth, `d`ay, and it figures out the separators (dashes, slashes, spaces, even month names) for you.
-
-```r
-ymd("2026-03-02")     # year, month, day
-#> [1] "2026-03-02"
-dmy("02/03/2026")     # day, month, year
-#> [1] "2026-03-02"
-mdy("March 2, 2026")  # month, day, year
-#> [1] "2026-03-02"
-```
-
-Three different-looking strings, one real date. Notice every result prints back in the same tidy `YYYY-MM-DD` form: that is just how a `Date` displays, regardless of how it came in. Now let's parse the real Fern & Co. log. The website recorded all six orders the same way, so one call to `ymd()` handles the whole vector at once:
-
-```r
-# the March order log, six dates as text
-order_text <- c("2026-03-02", "2026-03-07", "2026-03-08",
-                "2026-03-14", "2026-03-15", "2026-03-21")
-order_date <- ymd(order_text)
-order_date
-#> [1] "2026-03-02" "2026-03-07" "2026-03-08" "2026-03-14" "2026-03-15" "2026-03-21"
-```
-
-[KEY INSIGHT]
-Choose the parser by the order the parts appear in the text, not by the separators. `dmy()` reads `"02/03/2026"`, `"02-03-2026"` and `"2 March 2026"` all the same way, because all three are day, then month, then year.
+All four inputs turn into `"2026-03-14"`, which is **ISO 8601** (`YYYY-MM-DD`), the standard layout R uses to display every `Date`. That gives `TRUE` for `rotterdam == tokyo` and `"Date"` from `class(tokyo)`. Separators like `/`, `-`, commas, and spelled month names all parse automatically (base R's `strptime()` uses `%Y`/`%m`/`%d` format codes for rigid custom layouts).
 
 === step === quiz
-::eyebrow Check yourself
-## Read the order right
+## Check: Match Format to Parser
 
-A European supplier emails you an order dated `04/03/2026`. You know from the email that it was placed on **the 4th of March, 2026**. Which call returns that exact date?
+Each partner port wrote March 14, 2026 in a different order. Pair each raw string with the `lubridate` helper that parses it cleanly.
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- `dmy("04/03/2026")` ::ok Right. `dmy()` reads the parts as day, month, year, so `04/03/2026` becomes 4 March 2026. The order of the parts is what you declare, and it matches what the supplier meant.
-- `mdy("04/03/2026")` ::no `mdy()` reads month, then day, so it returns 3 April 2026, a month too late. The digits are identical; only the order you declare changes the meaning, which is exactly why a numeric date like this is ambiguous until you say how to read it.
-- `ymd("04/03/2026")` ::no `ymd()` expects the year first, but this text starts with the day. It cannot line the parts up, so it returns `NA` with a warning rather than the date you want.
+::match {"gate":true, "prompt":"Match each port date string to the parser that reads its field order.", "pairs":[["14/03/2026 (Rotterdam)","dmy()"],["03-14-2026 (Boston)","mdy()"],["2026-03-14 (Tokyo)","ymd()"]], "ok":"Exact match. Match the letters d, m, and y to the order the day, month, and year appear in the text.", "no":"Look at where 2026, 03, and 14 sit in each string. Pick y first if year comes first, d first if day comes first, or m first if month comes first."}
+::hint Find which slot holds 14 (the day, since there is no month 14) and which slot holds 2026 (the year).
 
 === step === concept
-::eyebrow Job 2
-## Calculate: add, subtract and compare
+## Parse Timestamps into POSIXct with ymd_hms()
 
-This is the payoff for parsing. Because a `Date` is a number of days, arithmetic just works, and the answers come back in friendly date units. Adding a plain number adds that many **days**:
+When a berth schedule adds a clock time like `"2026-03-14 08:30:00"`, append `_hms` to the same letter-order helpers (`ymd_hms()` or `dmy_hms()`).
 
 ```r
-# a delivery promised 5 days after each order
-order_date + 5
-#> [1] "2026-03-07" "2026-03-12" "2026-03-13" "2026-03-19" "2026-03-20" "2026-03-26"
+# Parse year-first and day-first timestamps into POSIXct objects
+suppressPackageStartupMessages(library(lubridate))
+depart_utc <- ymd_hms("2026-03-14 08:30:00")
+depart_utc
+class(depart_utc)
+dmy_hms("14/03/2026 08:30:00")
+#> [1] "2026-03-14 08:30:00 UTC"
+#> [1] "POSIXct" "POSIXt"
+#> [1] "2026-03-14 08:30:00 UTC"
 ```
 
-Subtracting one date from another tells you the gap between them. R returns a **difftime**, a labelled difference that says what the units are:
+Without a time zone argument, `lubridate` attaches **UTC** (Coordinated Universal Time, the shared global reference clock) by default. R stores a `POSIXct` date-time internally as seconds since `1970-01-01 00:00:00 UTC`, which makes comparing and subtracting timestamps fast. `"POSIXt"` is simply R's paired general date-time label that travels alongside `"POSIXct"`, which is why `class()` prints two names.
+
+=== step === quiz
+## Check: Predict the Parsed Output
+
+Before moving on to date math, check one common parsing mistake: suppose someone accidentally passes a Rotterdam day-first date to the month-first helper `mdy()`.
+
+::predict {"correct":2, "gate":true, "code":"mdy(\"14-03-2026\")", "ok":"Right. There is no 14th month, so mdy() refuses to guess, warns that the format failed to parse, and returns NA.", "no":"Remember what the m in mdy() promises: it expects the first number (14) to be a month between 1 and 12."}
+- "2026-03-14"
+- NA with a warning that the format failed to parse
+- "2026-14-03"
+::hint Look at the first letter of mdy(): it reads 14 as the month.
+
+=== step === concept
+## Compute Elapsed Days Between Dates
+
+Once departure and arrival values are true `Date` objects, subtracting them gives the exact calendar gap.
 
 ```r
-# how long from the first order to the last?
-order_date[6] - order_date[1]
-#> Time difference of 19 days
-```
-
-The same subtraction works against any reference date. Say the spring sale opened on 1 March; how many days into the sale was each order placed? Just subtract the start date:
-
-```r
-# days between each order and the sale opening on 1 March
-order_date - ymd("2026-03-01")
+# Subtract arrival and departure dates, then convert to plain numbers
+suppressPackageStartupMessages(library(lubridate))
+depart <- dmy(c("14/03/2026", "18/03/2026"))
+arrive <- mdy(c("03-25-2026", "04-01-2026"))
+gap <- arrive - depart
+gap
+transit_days <- as.numeric(gap, units = "days")
+transit_days
+mean(transit_days)
 #> Time differences in days
-#> [1]  1  6  7 13 14 20
+#> [1] 11 14
+#> [1] 11 14
+#> [1] 12.5
 ```
 
-And when you need *now* rather than a fixed date, lubridate reads the computer clock for you:
+Subtraction returns a `difftime` object labeled with the `"Time differences in days"` header. Wrapping it in `as.numeric(..., units = "days")` converts it into plain numbers you can average or plot: the two voyages took 11 and 14 days, and `mean(transit_days)` gives an average of 12.5 days.
 
-```r
-# these change every time you run them, so no fixed output is shown
-today()   # the current date, as a Date
-now()     # the current date-time, in your own time zone
-```
-
-`today()` is perfect for "how many days until this subscription renews?", measured from whatever day the code actually runs.
-
-=== step === tryit
-::eyebrow Your turn
-## When does the refund window close?
-
-Fern & Co. gives every order a **30-day** refund window: it closes 30 days after the order date. The `order_date` vector is ready below. Replace the blank with a single expression that returns the closing date of each window. (Adding a plain number to a date adds that many days.)
-
-```r
-order_date <- ymd(c("2026-03-02","2026-03-07","2026-03-08","2026-03-14","2026-03-15","2026-03-21"))
-____   # the date 30 days after each order
-```
-::check {"regex":"order_date\\s*[+]\\s*30","gate":true,"difficulty":"beginner","ok":"Exactly. order_date + 30 adds 30 days to every date at once, and the month rollovers (March into April) are handled for you.","no":"Add the number of days straight to the date vector: order_date + 30."}
-::solution
-```r
-order_date <- ymd(c("2026-03-02","2026-03-07","2026-03-08","2026-03-14","2026-03-15","2026-03-21"))
-order_date + 30
-#> [1] "2026-04-01" "2026-04-06" "2026-04-07" "2026-04-13" "2026-04-14" "2026-04-20"
-```
+Pinning `units = "days"` also guarantees the unit stays days even if another pair of timestamps is hours or weeks apart. For `POSIXct` timestamps, you can swap in `units = "hours"` or `units = "mins"`.
 
 === step === concept
-::eyebrow Job 3
-## Extract: pull out the parts
+## Shift Dates Forward and Back with days() and weeks()
 
-Often you do not want the whole date, just one piece of it: the year for a report, the month for a chart, the weekday to spot a pattern. lubridate has a small, predictable verb for each part. Give it a date vector and it pulls that part out of every entry:
-
-::widget table-transform {"caption":"Each verb reads one calendar part out of every real date.","code":"library(lubridate)\nyear(order_date)\nmonth(order_date, label = TRUE)\nwday(order_date, label = TRUE)","before":{"cols":["order_date"],"rows":[["2026-03-02"],["2026-03-07"],["2026-03-08"],["2026-03-14"],["2026-03-15"],["2026-03-21"]]},"after":{"cols":["order_date","year","month","weekday"],"rows":[["2026-03-02","2026","Mar","Mon"],["2026-03-07","2026","Mar","Sat"],["2026-03-08","2026","Mar","Sun"],["2026-03-14","2026","Mar","Sat"],["2026-03-15","2026","Mar","Sun"],["2026-03-21","2026","Mar","Sat"]]}}
-
-By default `month()` and `wday()` return a number (March is `3`, Sunday is `1`). Add `label = TRUE` and you get readable names instead, which is almost always what you want when reading or plotting:
+HarborLine adds a 3-day customs hold after every arrival and closes cargo bookings two weeks before departure. With `lubridate`, you can add or subtract human calendar units directly using `days()` and `weeks()`.
 
 ```r
-year(order_date)                      # the year of each order
-#> [1] 2026 2026 2026 2026 2026 2026
-wday(order_date, label = TRUE)        # the weekday, as a name
-#> [1] Mon Sat Sun Sat Sun Sat
-#> Levels: Sun < Mon < Tue < Wed < Thu < Fri < Sat
+# Add a 3-day customs hold and subtract a 2-week booking cutoff
+suppressPackageStartupMessages(library(lubridate))
+depart <- dmy(c("14/03/2026", "18/03/2026"))
+arrive <- mdy(c("03-25-2026", "04-01-2026"))
+arrive + days(3)
+depart - weeks(2)
+#> [1] "2026-03-28" "2026-04-04"
+#> [1] "2026-02-28" "2026-03-04"
 ```
 
-Now answer the question we opened with: which weekday do people buy plants on? Count the weekdays with `table()`:
-
-```r
-# how many orders land on each weekday?
-table(wday(order_date, label = TRUE))
-#>
-#> Sun Mon Tue Wed Thu Fri Sat
-#>   2   1   0   0   0   0   3
-```
-
-Five of the six orders landed on a Saturday or Sunday. The weekend is when Fern & Co. should run its ads, and you could not see that until the dates were real and the weekday was pulled out.
-
-=== step === tryit
-::eyebrow Your turn
-## Name each order's weekday
-
-Using the same `order_date` vector, return the **weekday name** of each order, so the result reads `Mon Sat Sun Sat Sun Sat` rather than a column of numbers. Reach for `wday()`, and remember the argument that switches numbers to names.
-
-```r
-order_date <- ymd(c("2026-03-02","2026-03-07","2026-03-08","2026-03-14","2026-03-15","2026-03-21"))
-____   # the weekday of each order, as a name like Mon or Sat
-```
-::check {"regex":"wday\\s*[(]\\s*order_date[^)]*label\\s*=\\s*TRUE","gate":true,"difficulty":"intermediate","ok":"That is it. wday(order_date, label = TRUE) returns the weekday as a readable name instead of a number from 1 to 7.","no":"Call wday on the vector and switch on the names with label = TRUE: wday(order_date, label = TRUE)."}
-::solution
-```r
-order_date <- ymd(c("2026-03-02","2026-03-07","2026-03-08","2026-03-14","2026-03-15","2026-03-21"))
-wday(order_date, label = TRUE)
-#> [1] Mon Sat Sun Sat Sun Sat
-#> Levels: Sun < Mon < Tue < Wed < Thu < Fri < Sat
-```
-
-=== step === concept
-::eyebrow Job 4
-## Time zones: the same instant, different clocks
-
-So far every order has been a plain date. But a real timestamp carries a **time of day** and a **time zone**, and time zones are where dates quietly go wrong. A date-time is built with `ymd_hms()` (year-month-day, then hour-minute-second), and you tell it which zone the clock reading belongs to:
-
-```r
-# Maria, a customer in New York, ordered at 9:30 in the morning her time
-maria <- ymd_hms("2026-03-15 09:30:00", tz = "America/New_York")
-maria
-#> [1] "2026-03-15 09:30:00 EDT"
-```
-
-That single instant exists everywhere at once; different places just read a different clock for it. `with_tz()` re-displays the **same moment** on another zone's clock. Maria's 9:30am in New York is the same instant as 7:00pm on your Bengaluru clock:
-
-::widget table-transform {"caption":"One instant, three clocks. with_tz keeps the moment fixed and only changes the clock it is shown on.","code":"library(lubridate)\nmaria <- ymd_hms(\"2026-03-15 09:30:00\", tz = \"America/New_York\")\nwith_tz(maria, \"Asia/Kolkata\")","before":{"cols":["the order from New York"],"rows":[["2026-03-15 09:30 EDT"]]},"after":{"cols":["New York","UTC","Bengaluru"],"rows":[["09:30 EDT","13:30 UTC","19:00 IST"]]}}
-
-There is a second, very different operation, and mixing them up is the classic time-zone bug. `force_tz()` does **not** convert the moment; it keeps the clock reading `09:30` exactly and just slaps a new zone label on it, which points at a completely different instant:
-
-```r
-maria <- ymd_hms("2026-03-15 09:30:00", tz = "America/New_York")
-with_tz(maria,  "Asia/Kolkata")   # SAME instant, Bengaluru clock
-#> [1] "2026-03-15 19:00:00 IST"
-force_tz(maria, "Asia/Kolkata")   # SAME clock reading 09:30, now a DIFFERENT instant
-#> [1] "2026-03-15 09:30:00 IST"
-```
-
-[NOTE]
-A simple rule of thumb: use `with_tz()` when you want to know what time it *was somewhere else* for a moment that already happened (almost always). Reach for `force_tz()` only to fix a timestamp that was recorded with the wrong zone label in the first place.
+Adding `days(3)` puts the two customs-clearance dates at `"2026-03-28"` and `"2026-04-04"`. Subtracting `weeks(2)` keeps `2026-03-18` inside March (`"2026-03-04"`), whereas `2026-03-14` minus two weeks rolls cleanly across the month boundary into February (`"2026-02-28"`, since 2026 is not a leap year).
 
 === step === quiz
-::eyebrow Check yourself
-## with_tz or force_tz?
+## Check: Estimate the Total Turnaround
 
-Maria's order is stored as `2026-03-15 09:30:00 EDT` (New York time). You run `with_tz(maria, "Asia/Kolkata")` to see it on your Bengaluru clock. What comes back?
+A vessel leaves Boston on `2026-03-14`, sails for 11 days (arriving `2026-03-25`), and sits in a 3-day customs hold (clearing `2026-03-28`).
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- `2026-03-15 19:00:00 IST`, the same instant shown on the Bengaluru clock ::ok Right. `with_tz()` holds the exact moment fixed and only changes the clock it is displayed on. 9:30am in New York is 7:00pm the same day in Bengaluru, so the reading moves but the instant does not.
-- `2026-03-15 09:30:00 IST`, the clock still reads 9:30, now labelled IST ::no That is what `force_tz()` would do: keep the reading 9:30 and relabel the zone, which points at a different instant entirely. `with_tz()` converts the displayed time instead of relabelling it.
-- An error, because a time zone cannot be changed after a time is recorded ::no It can. `with_tz()` re-displays an existing instant in any zone you ask for; it is one of lubridate's most-used functions.
+::slider-guess {"gate":true, "min":5, "max":25, "step":1, "start":10, "answer":14, "tol":0, "label":"Total days from March 14 departure until customs clears", "unit":" days", "ok":"Spot on: 11 days at sea plus 3 days in customs equals 14 days (March 14 to March 28).", "no":"Add the 11-day sailing gap and the 3-day customs hold together."}
+::hint Count the gap from 2026-03-14 to 2026-03-25, then add days(3).
+
+=== step === tryit
+## Your Turn: Parse and Measure a Voyage
+
+Complete the two blanks so R parses Rotterdam's departure date `"14/03/2026"` into a `Date` and computes `transit_days` as a plain positive number of days between `arrive` and `depart`.
+
+```r
+# Parse Rotterdam and Boston dates, then compute elapsed transit days
+suppressPackageStartupMessages(library(lubridate))
+depart <- ____("14/03/2026")
+arrive <- mdy("03-26-2026")
+transit_days <- as.numeric(____, units = "days")
+transit_days
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\r?\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*depart[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*depart[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*arrive[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*arrive[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*transit_days[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*transit_days[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*depart[ \\t]*(?:<-|=)[ \\t]*(?:lubridate::)?dmy[ \\t]*[(][ \\t]*(?:\"14/03/2026\"|'14/03/2026')[ \\t]*[)][ \\t]*(?:;(?![ \\t]*(?:#|\\r?(?:\\n|$)))|(?:;[ \\t]*)?(?:#[^\\r\\n]*)?\\r?\\n(?:[\\s\\S]*?\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*arrive[ \\t]*(?:<-|=)[ \\t]*(?:lubridate::)?mdy[ \\t]*[(][ \\t]*(?:\"03-26-2026\"|'03-26-2026')[ \\t]*[)][ \\t]*(?:;(?![ \\t]*(?:#|\\r?(?:\\n|$)))|(?:;[ \\t]*)?(?:#[^\\r\\n]*)?\\r?\\n(?:[\\s\\S]*?\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*transit_days[ \\t]*(?:<-|=)[ \\t]*(?:base::)?as\\.numeric[ \\t]*[(][ \\t]*(?:arrive[ \\t]*-[ \\t]*depart[ \\t]*,[ \\t]*(?:units[ \\t]*=[ \\t]*)?(?:\"days\"|'days')|(?:base::)?difftime[ \\t]*[(][ \\t]*arrive[ \\t]*,[ \\t]*depart(?:[ \\t]*,[ \\t]*units[ \\t]*=[ \\t]*(?:\"days\"|'days')[ \\t]*[)](?:[ \\t]*,[ \\t]*units[ \\t]*=[ \\t]*(?:\"days\"|'days'))?|[ \\t]*[)][ \\t]*,[ \\t]*units[ \\t]*=[ \\t]*(?:\"days\"|'days')))[ \\t]*[)](?=[ \\t]*(?:;|#[^\\r\\n]*|$|\\r?\\n)))[\\s\\S]*$", "gate":true, "ok":"Clean parse and subtraction. dmy() turns 14/03/2026 into 2026-03-14, and arrive - depart gives 12 days.", "no":"Check both blanks: match day-first order on depart, and subtract depart from arrive inside as.numeric(..., units = \"days\")."}
+::hint First blank (depart): 14 is the day, 03 is the month, and 2026 is the year, so use dmy().
+::hint Second blank (transit_days): write arrive - depart so the elapsed gap is positive (12), not negative (-12).
+::solution
+```r
+# Parse Rotterdam and Boston dates, then compute elapsed transit days
+suppressPackageStartupMessages(library(lubridate))
+depart <- dmy("14/03/2026")
+arrive <- mdy("03-26-2026")
+transit_days <- as.numeric(arrive - depart, units = "days")
+transit_days
+#> [1] 12
+```
 
 === step === concept
-::eyebrow Go deeper
+## Extract Calendar Parts with year(), month(), and wday()
+
+Port supervisors often need to group arrivals by year, month, or weekday rather than exact calendar date. `year()`, `month()`, and `wday()` pull those parts straight out of a `Date` or `POSIXct` vector.
+
+```r
+# Pull year, month labels, and weekday labels from five arrival dates
+suppressPackageStartupMessages(library(lubridate))
+arrivals <- ymd(c("2026-03-14", "2026-03-18", "2026-03-20", "2026-03-25", "2026-04-02"))
+year(arrivals)
+month(arrivals, label = TRUE)
+wday(arrivals, label = TRUE)
+#> [1] 2026 2026 2026 2026 2026
+#> [1] Mar Mar Mar Mar Apr
+#> 12 Levels: Jan < Feb < Mar < Apr < May < Jun < Jul < Aug < Sep < ... < Dec
+#> [1] Sat Wed Fri Wed Thu
+#> Levels: Sun < Mon < Tue < Wed < Thu < Fri < Sat
+```
+
+`year(arrivals)` returns five `2026`s (one per ship). Passing `label = TRUE` to `month()` or `wday()` returns ordered text labels (`Mar`, `Sat`) instead of raw numbers, and the `Levels:` line shows true calendar order rather than alphabetical order.
+
+=== step === concept
+## Full Names and Monday-First Weeks
+
+By default, `label = TRUE` abbreviates names to three letters, and numeric `wday()` uses the US convention where Sunday is `1`. Pass `abbr = FALSE` for full month or weekday names, and pass `week_start = 1` when you want Monday to be `1` (so Saturday becomes `6` instead of `7`).
+
+```r
+# Show full weekday names and Monday-first weekday numbers
+suppressPackageStartupMessages(library(lubridate))
+arrivals <- ymd(c("2026-03-14", "2026-03-18", "2026-03-20", "2026-03-25", "2026-04-02"))
+wday(arrivals, label = TRUE, abbr = FALSE)
+wday(arrivals, week_start = 1)
+#> [1] Saturday  Wednesday Friday    Wednesday Thursday
+#> 7 Levels: Sunday < Monday < Tuesday < Wednesday < Thursday < ... < Saturday
+#> [1] 6 3 5 3 4
+```
+
+Both options work cleanly in reports: spelled-out names like `Saturday` read well in tables, and `week_start = 1` aligns weekday numbers with ISO Monday-through-Sunday shipping schedules.
+
+=== step === widget
+## Explore HarborLine Arrivals by Weekday
+
+HarborLine logged 21 vessel arrivals in March 2026 and counted them with `table(wday(march_ships, label = TRUE, week_start = 1))`. Switch between `bar` and `line` below to inspect which days need full crane crews, then press Run to draw the same chart with `ggplot2`.
+
+::widget chart-plotter {"data":[{"x":"Mon","y":4},{"x":"Tue","y":1},{"x":"Wed","y":6},{"x":"Thu","y":2},{"x":"Fri","y":5},{"x":"Sat","y":2},{"x":"Sun","y":1}],"geoms":["bar","line"],"x":"weekday","y":"arrivals","code":{"bar":"ggplot(df, aes(factor(weekday, levels = c(\"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\", \"Sun\")), arrivals)) +\n  geom_col() +\n  labs(x = \"weekday\", y = \"arrivals\")","line":"ggplot(df, aes(factor(weekday, levels = c(\"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\", \"Sun\")), arrivals, group = 1)) +\n  geom_line() +\n  geom_point() +\n  labs(x = \"weekday\", y = \"arrivals\")"}}
+
+The bar view makes peak demand obvious: Wednesday (6 ships) and Friday (5 ships) account for more than half of the 21 arrivals. Switching to `line` highlights those mid-week peaks on Wed (6) and Fri (5) against the quietest days on Tue (1) and Sun (1).
+
+=== step === quiz
+## Check: Fill in the Weekday Extraction
+
+Fill both blank argument names to print full weekday names like `Saturday` instead of numbers or three-letter abbreviations.
+
+::fill-blank {"gate":true, "prompt":"To print full weekday names like Saturday, call wday(arrivals, ___ = TRUE, ___ = FALSE).", "blanks":["label","abbr"], "bank":["label","abbr","units","week_start"], "ok":"Exactly right. label = TRUE asks for weekday names, and abbr = FALSE turns off abbreviations.", "no":"Look for the two arguments that turn numbers into text names and disable short abbreviations."}
+::hint The first argument switches numeric output to ordered names (TRUE).
+::hint The second argument turns off three-letter abbreviations (FALSE).
+
+=== step === concept
+## Map Ports to IANA Time Zones
+
+So far every date sat on a single port's calendar; now let's line up HarborLine's ports on their real local clocks:
+
+| Port | IANA Time Zone |
+| --- | --- |
+| Rotterdam | `"Europe/Amsterdam"` |
+| Boston | `"America/New_York"` |
+| Tokyo | `"Asia/Tokyo"` |
+| Shared clock | `"UTC"` |
+
+Each entry is an **IANA time zone** (from the global Internet Assigned Numbers Authority registry) in `"Region/City"` format. R avoids abbreviations like `"EST"` or `"CST"` for input because they collide across countries and ignore seasonal clock shifts. IANA assigns one anchor city per zone, so Rotterdam uses `"Europe/Amsterdam"` rather than `"Europe/Rotterdam"`, and Boston uses `"America/New_York"`.
+
+=== step === concept
+## Convert Clocks Safely with with_tz()
+
+To view a valid `07:00 UTC` departure across Rotterdam, Boston, and Tokyo clocks, pass it to `with_tz()` with `tzone =` (positional order works too). Note that `ymd_hms()` names its zone argument `tz =`, while `with_tz()` names it `tzone =`.
+
+```r
+# Display 07:00 UTC on Rotterdam, Boston, and Tokyo clocks
+suppressPackageStartupMessages(library(lubridate))
+dep_utc <- ymd_hms("2026-03-14 07:00:00", tz = "UTC")
+dep_rtm <- with_tz(dep_utc, tzone = "Europe/Amsterdam")
+dep_bos <- with_tz(dep_utc, tzone = "America/New_York")
+dep_tyo <- with_tz(dep_utc, tzone = "Asia/Tokyo")
+dep_rtm
+dep_bos
+dep_tyo
+dep_utc == dep_tyo
+#> [1] "2026-03-14 08:00:00 CET"
+#> [1] "2026-03-14 03:00:00 EDT"
+#> [1] "2026-03-14 16:00:00 JST"
+#> [1] TRUE
+```
+
+R accepts full IANA names as *input* and prints local abbreviations for *display* (`CET` in Rotterdam, `EDT` for daylight time in Boston on March 14, and `JST` in Tokyo), and `dep_utc == dep_tyo` returns `TRUE` because all three mark the exact same instant.
+
+=== step === quiz
+## Quick Check: Does with_tz() Change the Instant?
+
+You call `dep_tyo <- with_tz(dep_utc, tzone = "Asia/Tokyo")` on a valid `07:00 UTC` departure. What changes?
+
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Right. with_tz() keeps the exact same physical instant (so dep_utc == dep_tyo is TRUE) and only updates the displayed clock.", "no":"Look back at the equality test after converting 07:00 UTC to Tokyo time: dep_utc == dep_tyo returned TRUE."}
+- Both the displayed clock and the underlying physical instant shift forward by 9 hours.
+- The displayed clock stays at 07:00 while only the zone label changes to JST.
+- The displayed clock changes to 16:00 JST, while the physical instant stays identical.
+::hint Remember what dep_utc == dep_tyo printed right below the three port clocks.
+
+=== step === concept
+## Solve the Tokyo vs Rotterdam Handover
+
+Now revisit the puzzle from the opening dispatch sheet: a Tokyo confirmation stamped `15:00` versus a Rotterdam departure at `08:00`. Parse Tokyo in `"Asia/Tokyo"`, convert Rotterdam's `07:00 UTC` departure to `"Europe/Amsterdam"` (which displays as `08:00 CET`), and subtract them.
+
+```r
+# Subtract Tokyo's 15:00 JST handover from Rotterdam's 08:00 CET departure
+suppressPackageStartupMessages(library(lubridate))
+tyo_confirm <- ymd_hms("2026-03-14 15:00:00", tz = "Asia/Tokyo")
+dep_rtm <- with_tz(ymd_hms("2026-03-14 07:00:00", tz = "UTC"), tzone = "Europe/Amsterdam")
+as.numeric(dep_rtm - tyo_confirm, units = "hours")
+#> [1] 1
+```
+
+The result is `1` hour, confirming Tokyo happened **before** Rotterdam departed. R compares the underlying physical instants (`07:00 UTC` vs `06:00 UTC`, since Tokyo is 9 hours ahead of UTC) rather than the printed local clock hours (`08:00` vs `15:00`).
+
+=== step === concept
+## Fix a Wrong Zone Label with force_tz()
+
+What if an import script forgot to set `tz`, so a Rotterdam dock clock reading `08:00` got stamped as `08:00 UTC` by mistake? Calling `with_tz()` would turn it into `09:00 CET`, locking in a one-hour error.
+
+Use `force_tz()` (which also takes `tzone =`, just like `with_tz()`) to repair a wrong zone label. It keeps the written clock digits (`08:00:00`) and swaps the zone tag, which **shifts the underlying physical instant**.
+
+<img src="www/lesson-diagrams/Dates-and-Times-in-R/with-vs-force-tz.svg" alt="Two horizontal UTC timelines comparing with_tz(), which keeps the marker pinned at 08:00 UTC while displaying 09:00 CET, against force_tz(), which keeps the clock digits 08:00 and shifts the physical marker one hour earlier to 07:00 UTC" class="lesson-diagram">
+
+```r
+# Compare with_tz() vs force_tz() on a Rotterdam timestamp mislabeled as UTC
+suppressPackageStartupMessages(library(lubridate))
+wrong_utc <- ymd_hms("2026-03-14 08:00:00", tz = "UTC")
+with_tz(wrong_utc, "Europe/Amsterdam")
+fixed_rtm <- force_tz(wrong_utc, "Europe/Amsterdam")
+fixed_rtm
+with_tz(fixed_rtm, "UTC")
+as.numeric(with_tz(wrong_utc, "Europe/Amsterdam") - fixed_rtm, units = "hours")
+#> [1] "2026-03-14 09:00:00 CET"
+#> [1] "2026-03-14 08:00:00 CET"
+#> [1] "2026-03-14 07:00:00 UTC"
+#> [1] 1
+```
+
+Checking `with_tz(fixed_rtm, "UTC")` confirms the shift: the repaired Rotterdam departure really happened at `07:00:00 UTC`, one hour earlier than the mistaken `08:00:00 UTC` stamp.
+
+=== step === quiz
+## Check: Choose with_tz() or force_tz()
+
+Select the **two** statements that accurately describe `with_tz()` and `force_tz()`.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. with_tz() preserves the physical instant and changes the displayed clock; force_tz() preserves the written clock digits and replaces a wrong zone tag.", "no":"Think about what stays pinned in each function: with_tz() pins the instant on the timeline, while force_tz() pins the digits on the wall clock."}
+- with_tz() keeps the same physical instant and only changes the displayed clock.
+- with_tz() shifts the physical instant whenever you pass a different city name.
+- force_tz() keeps the written clock digits and attaches the true time zone label.
+- force_tz() is the right tool for showing a valid UTC meeting time in Boston time.
+::hint One function is for displaying a correct timestamp in a new zone; the other is for repairing a mislabeled timestamp.
+
+=== step === concept
+## Putting It Together: One Clean Dispatch Log
+
+Here is HarborLine's four-vessel schedule built with four core steps from this lesson: region-specific parsing, UTC alignment with `with_tz()`, elapsed days with `as.numeric(..., units = "days")`, and weekday labels with `wday(..., label = TRUE)`. Notice `as_date()` converts each UTC `POSIXct` timestamp to its plain `Date` so subtracting it from `arrive` gives clean whole days.
+
+```r
+# Combine parsing, UTC alignment, elapsed days, and weekday labels in one table
+suppressPackageStartupMessages(library(lubridate))
+dispatch <- data.frame(
+  vessel = c("North", "Baltic", "Pacific", "Harbor"),
+  depart_utc = c(
+    with_tz(ymd_hms("2026-03-14 08:00:00", tz = "Europe/Amsterdam"), "UTC"),
+    with_tz(ymd_hms("2026-03-15 09:00:00", tz = "America/New_York"), "UTC"),
+    with_tz(ymd_hms("2026-03-14 15:00:00", tz = "Asia/Tokyo"), "UTC"),
+    with_tz(ymd_hms("2026-03-18 07:30:00", tz = "Europe/Amsterdam"), "UTC")
+  ),
+  arrive = c(mdy("03-25-2026"), mdy("03-26-2026"), ymd("2026-03-28"), mdy("04-01-2026"))
+)
+dispatch$transit_days <- as.numeric(dispatch$arrive - as_date(dispatch$depart_utc), units = "days")
+dispatch$day <- wday(dispatch$arrive, label = TRUE)
+dispatch[order(dispatch$depart_utc), ]
+#>    vessel          depart_utc     arrive transit_days day
+#> 3 Pacific 2026-03-14 06:00:00 2026-03-28           14 Sat
+#> 1   North 2026-03-14 07:00:00 2026-03-25           11 Wed
+#> 2  Baltic 2026-03-15 13:00:00 2026-03-26           11 Thu
+#> 4  Harbor 2026-03-18 06:30:00 2026-04-01           14 Wed
+```
+
+Sorting by `depart_utc` puts `Pacific` first (`06:00 UTC`), ahead of `North` (`07:00 UTC`), even though `Pacific` started out as row 3 with the larger local hour (`15:00`).
+
+=== step === quiz
+## Check: Order the Dispatch Comparison
+
+Put these four steps in order to compute how many hours earlier a Tokyo confirmation happened than a Rotterdam departure.
+
+::reorder {"gate":true, "prompt":"Drag the steps into the order you should run them in R.", "ok":"Right order. Start with the raw text from both ports, parse each string with its true IANA zone, subtract the POSIXct instants, and convert the gap to numeric hours.", "no":"Begin with the raw strings from both ports, turn them into POSIXct timestamps with their true IANA zones, subtract, then convert to a plain number."}
+- Start with the raw character timestamps from both ports.
+- Parse each string with ymd_hms() using its true IANA zone ("Europe/Amsterdam" and "Asia/Tokyo").
+- Subtract the two POSIXct timestamps to get their elapsed gap.
+- Wrap the difference in as.numeric(..., units = "hours") to get a plain number.
+::hint Raw character timestamps come first, then parsing into POSIXct in real zones, then subtraction, and finally converting the gap to hours.
+
+=== step === tryit
+## Your Turn: Fix a Missing Zone and Convert to Boston
+
+A Rotterdam departure (`08:00` local time) was accidentally parsed as `UTC`. Fill both blanks: first repair the wrong label to `"Europe/Amsterdam"`, then display that repaired instant in Boston (`"America/New_York"`).
+
+```r
+# Fix the wrong UTC zone label, then display the instant in Boston time
+suppressPackageStartupMessages(library(lubridate))
+wrong_utc <- ymd_hms("2026-03-14 08:00:00", tz = "UTC")
+true_rotterdam <- ____(wrong_utc, tzone = "Europe/Amsterdam")
+boston_time <- ____(true_rotterdam, tzone = "America/New_York")
+boston_time
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\r?\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*wrong_utc[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*wrong_utc[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*true_rotterdam[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*true_rotterdam[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*boston_time[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*boston_time[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*wrong_utc[ \\t]*(?:<-|=)[ \\t]*(?:lubridate::)?ymd_hms[ \\t]*[(][ \\t]*(?:\"2026-03-14 08:00:00\"|'2026-03-14 08:00:00')(?:[ \\t]*,[ \\t]*tz[ \\t]*=[ \\t]*(?:\"UTC\"|'UTC'))?[ \\t]*[)][ \\t]*(?:;(?![ \\t]*(?:#|\\r?(?:\\n|$)))|(?:;[ \\t]*)?(?:#[^\\r\\n]*)?\\r?\\n(?:[\\s\\S]*?\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*true_rotterdam[ \\t]*(?:<-|=)[ \\t]*(?:lubridate::)?force_tz[ \\t]*[(][ \\t]*wrong_utc[ \\t]*,[ \\t]*(?:tzone[ \\t]*=[ \\t]*)?(?:\"Europe/Amsterdam\"|'Europe/Amsterdam')[ \\t]*[)][ \\t]*(?:;(?![ \\t]*(?:#|\\r?(?:\\n|$)))|(?:;[ \\t]*)?(?:#[^\\r\\n]*)?\\r?\\n(?:[\\s\\S]*?\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*boston_time[ \\t]*(?:<-|=)[ \\t]*(?:lubridate::)?with_tz[ \\t]*[(][ \\t]*true_rotterdam[ \\t]*,[ \\t]*(?:tzone[ \\t]*=[ \\t]*)?(?:\"America/New_York\"|'America/New_York')[ \\t]*[)](?=[ \\t]*(?:;|#[^\\r\\n]*|$|\\r?\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. force_tz() repairs the missing Rotterdam label without changing 08:00, and with_tz() converts that true instant to 03:00 EDT in Boston.", "no":"First fix the mislabeled digits with force_tz(), then convert the repaired instant to Boston time with with_tz()."}
+::hint First blank (true_rotterdam): the clock digits 08:00 are right but the UTC label is wrong, so use force_tz().
+::hint Second blank (boston_time): true_rotterdam now carries the right instant, so display it in Boston with with_tz().
+::solution
+```r
+# Fix the wrong UTC zone label, then display the instant in Boston time
+suppressPackageStartupMessages(library(lubridate))
+wrong_utc <- ymd_hms("2026-03-14 08:00:00", tz = "UTC")
+true_rotterdam <- force_tz(wrong_utc, tzone = "Europe/Amsterdam")
+boston_time <- with_tz(true_rotterdam, tzone = "America/New_York")
+boston_time
+#> [1] "2026-03-14 03:00:00 EDT"
+```
+
+=== step === concept
 ## References
 
-Four trustworthy, free places to take dates and times further:
+::prose-only the sources are text, not a visual
 
-- [lubridate (tidyverse) - official site](https://lubridate.tidyverse.org/) - the home page and full reference for every parser and accessor you used here.
-- [R for Data Science (2e): Dates and times](https://r4ds.hadley.nz/datetimes) - the canonical, example-led chapter, including spans and periods we only touched on.
-- [Posit lubridate cheatsheet](https://rstudio.github.io/cheatsheets/html/lubridate.html) - a one-page visual map of parsing, components and time-zone tools, worth keeping open.
-- [Do more with dates and times (vignette)](https://lubridate.tidyverse.org/articles/lubridate.html) - the package authors' own tour, with the difference between durations, periods and intervals.
+- [R for Data Science (2e), Chapter 17: Dates and times](https://r4ds.hadley.nz/datetimes.html) - comprehensive walkthrough of parsing, components, and time zones with `lubridate`.
+- [lubridate package documentation](https://lubridate.tidyverse.org/) - official overview and function index for `Date` and `POSIXct` workflows.
+- [with_tz() reference](https://lubridate.tidyverse.org/reference/with_tz.html) - display an existing instant in a different IANA time zone.
+- [force_tz() reference](https://lubridate.tidyverse.org/reference/force_tz.html) - replace a wrong time zone label while keeping the clock reading fixed.
+- [IANA Time Zone Database](https://www.iana.org/time-zones) - canonical registry of city-based `"Region/City"` time-zone identifiers used by R.
 
 === step === complete
-## Lesson 3 complete
+## You Can Now Work Safely with Dates and Times
 
-You took a log of plain-text order dates and made them genuinely useful. The key was the first move: a `Date` is a **number of days since 1970**, so once you **parse** text into one, everything else is ordinary arithmetic and lookup. You ran the four jobs: **parse** with `ymd()`, `dmy()` and `mdy()` (choose the function by the order of the parts), **calculate** by adding days and subtracting dates, **extract** the year, month and weekday with `year()`, `month()` and `wday()`, and handled **time zones** with `with_tz()` (same instant, new clock) versus `force_tz()` (same clock, new instant).
+You turned messy Rotterdam, Boston, and Tokyo text strings into true `Date` and `POSIXct` objects with `dmy()`, `mdy()`, `ymd()`, and `ymd_hms()`, computed elapsed gaps with `as.numeric(..., units = "days")`, shifted deadlines with `days()` and `weeks()`, and extracted readable labels with `year()`, `month()`, and `wday()`.
 
-That weekend finding, five of six orders on a Saturday or Sunday, came from turning a date into a weekday. It is a hint of what is next: the weekday is a **category**, one of a fixed set of values with a natural order. In Lesson 4: Factors with forcats, you will learn to store and reorder categories like these so your counts and charts come out in the order you want, not alphabetical.
+You also solved the cross-port clock problem: `with_tz()` keeps the physical instant pinned when converting to another city's clock, while `force_tz()` keeps the clock digits pinned when fixing a mislabeled time zone.
