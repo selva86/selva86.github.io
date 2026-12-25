@@ -978,38 +978,104 @@ body.state-pro .hp [data-skip]{display:none}
 
   function renderRealLesson(){
     var dest = TRACKS[activeKey()] || TRACKS.analyst;
-    var embedCss =
-      '.sitenav,.rs-announce,.rsfb,.lm-rail,.lm-rail-toggle,.lm-exit,.lm-cert,.lm-fs{display:none!important}' +
-      '.lm-top a{pointer-events:none!important;cursor:default!important}' +
-      '.lm-app{top:0!important;height:100vh!important;height:100dvh!important}';
     body.innerHTML = '<div class="embed-wrap">' +
-      '<div class="embed-bar"><span id="embed-msg">Try a couple of slides of <b>' + dest.firstTitle + '</b>, then continue when ready.</span>' +
-      '<button type="button" class="btn p" id="embed-next">Continue demo &rarr;</button></div>' +
+      '<div class="embed-bar"><span id="embed-msg">Previewing <b>' + dest.firstTitle + '</b> up to the first exercise.</span>' +
+      '<button type="button" class="btn" id="embed-next">Skip preview &rarr;</button></div>' +
       '<div class="embed-stage"><div class="embed-load" id="embed-load">Loading interactive lesson...</div>' +
       '<iframe class="embed-frame" id="embed-frame" title="' + dest.firstTitle + '" src="' + dest.firstUrl + '"></iframe></div></div>';
     var frame = $('#embed-frame'), loader = $('#embed-load'), msg = $('#embed-msg'), nextBtn = $('#embed-next');
-    function credit(){
+    var handedOff = false;
+    function finishLesson(){
+      if (handedOff) return;
+      handedOff = true;
       if (!S.done[S.step]) { S.done[S.step] = true; S.xp += 70; armNext(); }
+      go(S.step + 1);
     }
-    nextBtn.addEventListener('click', function(){ credit(); go(S.step + 1); });
+    nextBtn.addEventListener('click', finishLesson);
     frame.addEventListener('load', function(){
       try {
         var doc = frame.contentDocument;
         if (doc && doc.head) {
+          var rawSteps = Array.prototype.slice.call(doc.querySelectorAll('.lm-stage > .lesson-step')).filter(function(el){
+            return el.getAttribute('data-step-type') !== 'complete';
+          });
+          var limitIdx = 0;
+          for (var k = 0; k < rawSteps.length; k++) {
+            var stype = rawSteps[k].getAttribute('data-step-type') || '';
+            if ((stype === 'quiz' || stype === 'tryit') && k < 7) { limitIdx = k + 1; break; }
+          }
+          if (!limitIdx) {
+            for (var k2 = 0; k2 < rawSteps.length; k2++) {
+              var st2 = rawSteps[k2].getAttribute('data-step-type') || '';
+              if (st2 === 'widget' || rawSteps[k2].hasAttribute('data-gate')) { limitIdx = k2 + 1; break; }
+            }
+          }
+          if (!limitIdx) limitIdx = Math.min(4, rawSteps.length || 4);
+
           var st = doc.createElement('style');
           st.id = 'demo-embed-style';
-          st.textContent = embedCss;
+          st.textContent =
+            '.sitenav,.rs-announce,.rsfb,.lm-rail,.lm-rail-toggle,.lm-exit,.lm-cert,.lm-fs,.lrp-journey,.lrp-part-tag{display:none!important}' +
+            '.lm-main.lrp-has-journey>.lm-segs{display:flex!important}' +
+            '.lm-segs>i:nth-child(n+' + (limitIdx + 1) + '){display:none!important}' +
+            '.lm-top a{pointer-events:none!important;cursor:default!important}' +
+            '.lm-app{top:0!important;height:100vh!important;height:100dvh!important}';
           doc.head.appendChild(st);
-          var checkSlide = function(){
+
+          var segs = doc.querySelector('.lm-segs');
+          var firstSeg = segs && segs.querySelector('i');
+          var curIdx = function(){
             var cur = doc.querySelector('.lm-cur');
-            var n = cur ? parseInt(cur.textContent, 10) : 1;
-            if (n >= 3) {
-              credit();
-              msg.innerHTML = '<b>Nice work!</b> Ready to pick your target for today?';
+            if (cur) { var v = parseInt(cur.textContent, 10); if (v > 0) return v; }
+            for (var idx = 0; idx < rawSteps.length; idx++) {
+              if (rawSteps[idx].classList.contains('is-active') || rawSteps[idx].style.display === 'block') return idx + 1;
+            }
+            return 1;
+          };
+          // Always start the demo preview at slide 1 even if localStorage has prior progress
+          if (curIdx() > 1 && firstSeg) { firstSeg.click(); }
+
+          if (segs) {
+            segs.addEventListener('click', function(e){
+              var list = Array.prototype.slice.call(segs.querySelectorAll('i'));
+              var idx = list.indexOf(e.target);
+              if (idx >= limitIdx) { e.preventDefault(); e.stopImmediatePropagation(); }
+            }, true);
+          }
+
+          var contBtn = doc.querySelector('.lm-cont');
+          if (contBtn) {
+            contBtn.addEventListener('click', function(e){
+              if (curIdx() >= limitIdx && !contBtn.disabled) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                confetti();
+                finishLesson();
+              }
+            }, true);
+          }
+
+          var syncUi = function(){
+            var c = Math.min(curIdx(), limitIdx);
+            var mid = doc.querySelector('.lm-mid');
+            if (mid) {
+              var wantMid = 'Step ' + c + ' of ' + limitIdx;
+              if (mid.textContent !== wantMid) mid.textContent = wantMid;
+            }
+            var cur = doc.querySelector('.lm-cur');
+            if (cur && cur.nextSibling && cur.nextSibling.nodeType === 3) {
+              var wantTail = ' / ' + limitIdx;
+              if (cur.nextSibling.nodeValue !== wantTail) cur.nextSibling.nodeValue = wantTail;
+            }
+            if (c >= limitIdx) {
+              msg.innerHTML = 'Complete this exercise, then click <b>Continue</b> to move to the next step.';
+            } else {
+              msg.innerHTML = 'Previewing <b>' + dest.firstTitle + '</b> (' + c + ' of ' + limitIdx + ').';
             }
           };
-          embedObs = new MutationObserver(checkSlide);
-          embedObs.observe(doc.body, { subtree: true, childList: true, characterData: true });
+          syncUi();
+          embedObs = new MutationObserver(syncUi);
+          embedObs.observe(doc.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'disabled'] });
         }
       } catch (_) {}
       frame.classList.add('ready');
