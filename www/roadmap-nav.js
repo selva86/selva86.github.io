@@ -1,6 +1,6 @@
 /* roadmap-nav.js - sitewide navbar Courses menu (desktop panel + mobile sheet).
    Upgrades the masthead Courses link (href /roadmap/):
-   - Desktop (>1023px): centered 2-zone panel on hover / click / keyboard.
+   - Desktop (>1023px): centered two-column panel on hover / click / keyboard.
    - Mobile / tablet (<=1023px): full-screen sheet from the Courses row of the drawer.
    Progressive enhancement: with no JS the link still goes to /roadmap/.
    Styles live in /www/courses-nav.css (CSS_V below). Pages pin this script at
@@ -9,55 +9,49 @@
   'use strict';
   if (window.__roadmapNav) return; window.__roadmapNav = 1;
 
-  var CSS_V = 6;
+  var CSS_V = 7;
   var R = '/roadmap/';
   var V2 = R + 'v2/';
   var ARR = ' &rarr;';
   var AWARD_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8.5" r="5.5"/><path d="M8.5 13.5L7 22l5-2.8L17 22l-1.5-8.5"/></svg>';
 
-  /* Six live interactive career tracks (symmetrical 2x3 grid).
+  /* Six live career tracks, in roadmap order: the first two start here, the rest specialize.
      Each links to its v2 overview storefront; Resume links straight to the next lesson. */
   var LIVE = [
     { id: 'newr', track: 'foundations', slug: 'new-to-r', name: 'New to R', href: V2 + 'new-to-r-overview.html',
-      cert: 'Certified R Fundamentals', desc: 'First lines of R, vectors, data frames, and functions.',
-      free: 1, sf: 1, icon: 'M5 8l4 4-4 4M12 16h7' },
+      cert: 'Certified R Fundamentals', desc: 'Learn R from zero',
+      sf: 1 },
     { id: 'da', track: 'analyst', slug: 'data-analyst', name: 'Data Analyst', href: V2 + 'data-analyst-overview.html',
-      cert: 'Certified R Data Analyst', desc: 'Wrangle with dplyr, visualize with ggplot2, and report.',
-      sf: 1, icon: 'M4 20h16M6 20v-6M10 20V9M14 20v-8M18 20V5' },
+      cert: 'Certified R Data Analyst', desc: 'Turn data into decisions',
+      sf: 1 },
     { id: 'ds', track: 'ds', slug: 'data-scientist', name: 'Data Scientist', href: V2 + 'data-scientist-overview.html',
-      cert: 'Certified R Data Scientist', desc: 'Machine learning, tidymodels, and deployment.',
-      sf: 1, icon: 'M8 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0M20 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0M14 17a2 2 0 1 1-4 0a2 2 0 1 1 4 0M8 7h8M7 9l4 6M17 9l-4 6' },
-    { id: 'rs', track: 'researcher', slug: 'researcher', name: 'Applied Statistician', href: V2 + 'researcher-overview.html',
-      cert: 'Certified R Statistician', desc: 'Inference, mixed models, Bayesian, and survival.',
-      sf: 1, icon: 'M3 19h18M4 18c3 0 4-11 8-11s5 11 8 11' },
+      cert: 'Certified R Data Scientist', desc: 'Build predictive models',
+      sf: 1 },
     { id: 'fc', track: 'ts', slug: 'forecaster', name: 'Forecaster', href: V2 + 'forecaster-overview.html',
-      cert: 'Certified R Forecaster', desc: 'ETS, ARIMA, state space, and deep forecasting.',
-      sf: 1, icon: 'M3 17l5-5 4 3 6-7M14 8h4v4' },
+      cert: 'Certified R Forecaster', desc: 'Forecast what happens next',
+      sf: 1 },
+    { id: 'rs', track: 'researcher', slug: 'researcher', name: 'Applied Statistician', href: V2 + 'researcher-overview.html',
+      cert: 'Certified R Statistician', desc: 'Analyze and model data with statistical rigor',
+      sf: 1 },
     { id: 'pd', track: 'product-ds', slug: 'product-data-scientist', name: 'Product Data Scientist', href: V2 + 'product-data-scientist-overview.html',
-      cert: 'Certified R Product Data Scientist', desc: 'Metrics, A/B testing, and causal decisions.',
-      sf: 1, icon: 'M4 19V9m5 10V5m5 14v-7m5 7V8' }
+      cert: 'Certified R Product Data Scientist', desc: 'Measure what works and guide product decisions',
+      sf: 1 }
   ];
 
-  /* Planned tracks (0 built lessons yet): tucked cleanly in the footer, never crowding live tracks. */
+  /* Planned tracks (0 built lessons yet): not shown in the menu. Kept so progress lookups resolve. */
   var UPCOMING = [
     { id: 'rd', track: 'developer', slug: 'r-developer', name: 'R Developer', href: V2 + 'r-developer-overview.html',
       desc: 'Packages, performance, and production Shiny.',
-      soon: 1, icon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9' },
+      soon: 1 },
     { id: 'ml', track: 'mleng', slug: 'ml-engineer', name: 'ML Engineer', href: V2 + 'ml-engineer-overview.html',
       desc: 'Pipelines, API serving, and MLOps.',
-      soon: 1, icon: 'M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01' }
+      soon: 1 }
   ];
 
   var ALL = LIVE.concat(UPCOMING);
   var BY = {}; ALL.forEach(function (t) { if (t.track) BY[t.track] = t; });
 
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
-  function ico(d, s) {
-    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="' + d + '"/></svg>';
-  }
-  function tile(t, s) {
-    return '<span class="cm-tile' + (t.soon ? ' is-soon' : '') + '">' + ico(t.icon, s) + '</span>';
-  }
   function currentSlug() {
     var m = /\/roadmap\/(?:v2\/)?([a-z0-9-]+?)(?:-overview)?\.html$/i.exec(location.pathname || '');
     return m ? m[1].toLowerCase() : '';
@@ -75,68 +69,32 @@
 
   /* ---------- desktop panel ---------- */
   function trackRow(t) {
-    var cur = isCurrent(t) ? ' is-current' : '';
-    var tagHtml = t.free ? '<span class="cm-tag cm-tag-free">Free</span>' : '';
-    return '<a class="cm-a cm-row' + cur + '"' + rowAttrs(t) + '>' +
-      tile(t, 18) +
-      '<span class="cm-body">' +
-        '<span class="cm-nm">' +
-          '<span class="cm-name">' + t.name + '</span>' +
-          tagHtml +
-        '</span>' +
-        '<span class="cm-desc">' + t.desc + '</span>' +
-      '</span>' +
-      '<span class="cm-go" aria-hidden="true">&rarr;</span>' +
+    return '<a class="cm-a cm-row' + (isCurrent(t) ? ' is-current' : '') + '"' + rowAttrs(t) + '>' +
+      '<span class="cm-name">' + t.name + '</span>' +
+      '<span class="cm-desc">' + t.desc + '</span>' +
     '</a>';
   }
 
-  function featDefault() {
-    return '<div class="cm-fhead">' +
-        '<span class="cm-ft1">Interactive R Tracks</span>' +
-        '<p class="cm-fd">Run live R in your browser with graded code checks. Every track starts with free interactive lessons.</p>' +
-      '</div>' +
-      '<div class="cm-fcert">' +
-        AWARD_SVG +
-        '<span>Course &amp; track <b>certificates</b> verifiable on LinkedIn</span>' +
-      '</div>' +
-      '<a class="cm-a cm-fbtn cm-bottom" href="' + LIVE[0].href + '" data-cm-track="foundations" data-cm-sf="1">New to R? Start free' + ARR + '</a>';
-  }
-
+  /* One quiet line for a learner with a track in progress; nothing otherwise. */
   function featCont(p) {
     var t = BY[p.tk];
-    return '<div class="cm-fh">' +
-        '<span class="cm-ftile">' + ico(t.icon, 20) + '</span>' +
-        '<span class="cm-ftwrap">' +
-          '<span class="cm-ft1">' + t.name + '</span>' +
-          '<span class="cm-ftsub">Continue learning</span>' +
-        '</span>' +
-      '</div>' +
-      '<div class="cm-prog">' +
-        '<div class="cm-pl"><span>Course ' + p.sec + ' of ' + p.secs + '</span><b>' + p.pct + '%</b></div>' +
-        '<div class="cm-bar" role="progressbar" aria-label="' + esc(t.name) + ' progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + p.pct + '"><i style="width:' + p.pct + '%"></i></div>' +
-      '</div>' +
-      '<a class="cm-a cm-fbtn" href="' + esc(p.resume) + '">Resume lesson' + ARR + '</a>' +
-      '<div class="cm-done" data-cm-done hidden></div>';
+    return '<span class="cm-cname">' + t.name + '</span>' +
+      '<span class="cm-cmeta">Course ' + p.sec + ' of ' + p.secs + '</span>' +
+      '<span class="cm-bar" role="progressbar" aria-label="' + esc(t.name) + ' progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + p.pct + '"><i style="width:' + p.pct + '%"></i></span>' +
+      '<a class="cm-a cm-res" href="' + esc(p.resume) + '">Resume lesson</a>';
+  }
+
+  function group(label, list) {
+    return '<div class="cm-col"><span class="cm-lab">' + label + '</span>' + list.map(trackRow).join('') + '</div>';
   }
 
   function panelHTML() {
-    var upLinks = UPCOMING.map(function (u) {
-      return '<a class="cm-a cm-uplink' + (isCurrent(u) ? ' is-current' : '') + '" href="' + u.href + '">' + u.name + '</a>';
-    }).join('<span class="cm-updot" aria-hidden="true">&middot;</span>');
-
-    return '<div class="cm-feat" data-cm-feat>' + featDefault() + '</div>' +
-      '<div class="cm-main">' +
-        '<div class="cm-hd">' +
-          '<span class="cm-h2">Career tracks</span>' +
-          '<a class="cm-a cm-cmp" href="' + R + '">Compare all tracks' + ARR + '</a>' +
-        '</div>' +
-        '<div class="cm-list">' +
-          '<div class="cm-grid">' + LIVE.map(trackRow).join('') + '</div>' +
-        '</div>' +
-        '<div class="cm-foot">' +
-          '<span class="cm-up"><span class="cm-uplab">Upcoming:</span> ' + upLinks + '</span>' +
-          '<a class="cm-a cm-vfy" href="/verify/">Verify a certificate' + ARR + '</a>' +
-        '</div>' +
+    return '<div class="cm-feat" data-cm-feat hidden></div>' +
+      '<div class="cm-cols">' + group('Start here', LIVE.slice(0, 2)) + group('Specialize', LIVE.slice(2)) + '</div>' +
+      '<div class="cm-foot">' +
+        '<a class="cm-a cm-cmp" href="' + R + '">See the roadmap</a>' +
+        '<a class="cm-a cm-vfy" href="/verify/">Verify a certificate</a>' +
+        '<span class="cm-done" data-cm-done hidden></span>' +
       '</div>';
   }
 
@@ -222,24 +180,16 @@
 
   var feat = null, sheet = null;
   function applyState() {
-    if (feat) feat.innerHTML = (signedIn && state) ? featCont(state) : featDefault();
+    if (feat) { var on = signedIn && state; feat.innerHTML = on ? featCont(state) : ''; feat.hidden = !on; }
     if (sheet) sheetState();
     paintDone();
   }
 
   /* ---------- mobile / tablet sheet (<=1023px) ---------- */
   function sheetRow(t) {
-    var cur = isCurrent(t) ? ' is-current' : '';
-    var tagHtml = t.free
-      ? '<span class="cm-tag cm-tag-free">Free</span>'
-      : (t.soon ? '<span class="cm-tag cm-tag-soon">Coming soon</span>' : '');
-    return '<a class="cm-srow' + cur + '"' + rowAttrs(t) + '>' +
-      tile(t, 18) +
-      '<span class="cm-st">' +
-        '<span class="cm-sn">' + t.name + '</span>' +
-        '<span class="cm-sc">' + t.desc + '</span>' +
-      '</span>' +
-      tagHtml +
+    return '<a class="cm-srow' + (isCurrent(t) ? ' is-current' : '') + '"' + rowAttrs(t) + '>' +
+      '<span class="cm-sn">' + t.name + '</span>' +
+      '<span class="cm-sc">' + t.desc + '</span>' +
     '</a>';
   }
 
@@ -263,11 +213,11 @@
       '<div class="cm-scroll">' +
         '<a class="cm-cont" data-cm-cont hidden></a>' +
         '<div class="cm-card">' +
-          '<button class="cm-chd" type="button" aria-expanded="true" aria-controls="cm-cbody"><span class="cm-ct">Career tracks</span>' + CHEV + '</button>' +
+          '<button class="cm-chd" type="button" aria-expanded="true" aria-controls="cm-cbody"><span class="cm-ct">Courses</span>' + CHEV + '</button>' +
           '<div class="cm-cbody" id="cm-cbody">' +
-            LIVE.map(sheetRow).join('') +
-            '<div class="cm-sup">' + UPCOMING.map(sheetRow).join('') + '</div>' +
-            '<a class="cm-sall" href="' + R + '">Compare all tracks' + ARR + '</a>' +
+            '<span class="cm-lab">Start here</span>' + LIVE.slice(0, 2).map(sheetRow).join('') +
+            '<span class="cm-lab">Specialize</span>' + LIVE.slice(2).map(sheetRow).join('') +
+            '<a class="cm-sall" href="' + R + '">See the roadmap</a>' +
           '</div>' +
         '</div>' +
         '<div class="cm-nav">' +
@@ -398,7 +348,7 @@
     function place() {
       var cw = document.documentElement.clientWidth || window.innerWidth;
       var pad = cw < 1160 ? 32 : 48;
-      var w = Math.min(940, cw - pad);
+      var w = Math.min(720, cw - pad);
       var header = link.closest('.sitenav') || link.closest('nav') || wrap.parentNode;
       var hb = header.getBoundingClientRect(), wb = wrap.getBoundingClientRect(), lb = link.getBoundingClientRect();
       var top = Math.round(hb.bottom - wb.top + 8);
