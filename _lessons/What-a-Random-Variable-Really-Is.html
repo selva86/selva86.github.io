@@ -1,11 +1,11 @@
 ---
 title: "Probability and Estimation Lesson 1: Random Variables, Expectation, and Variance"
-description: "A random variable is a rule, not a wiggling number. Learn to tell discrete from continuous, and why its expectation never depends on your sample size."
-keywords: "random variable, discrete random variable, continuous random variable, expectation, variance, binomial distribution, sampling distribution, R"
+description: "Learn what a random variable is, tell discrete from continuous, compute exact expectation and variance in R, and watch sample averages settle with sample()."
+keywords: "random variable, expectation, expected value, variance, standard deviation, discrete random variable, probability distribution, R"
 mathjax: false
 webr: true
 curriculum_id: "4.10.1"
-post_type: "LESSON"
+post_type: "lesson"
 course_id: "res-probability"
 course_title: "Probability and Estimation, from the ground up"
 course_lesson: "1"
@@ -14,273 +14,3109 @@ course_landing: "Probability-and-Estimation-Course.html"
 course_next: "The-Four-Distributions-Inference-Runs-On.html"
 course_prev: ""
 lesson_access: "free"
-catalog_blurb: "What a random variable is, and why its expectation never depends on your sample."
+catalog_blurb: "Map outcomes to numbers, compute expectation and variance, and simulate."
+target_minutes: "11"
 ---
 {% raw %}
+<!-- lrp:polished:v1 -->
+<style data-lrp="1">
+/* =========================================================================
+   Lesson Reading Pass v1 (deterministic editorial typography & layout layer)
+   No em-dashes, no eyebrows, no 999px pills, no thick AI left stripes.
+   ========================================================================= */
+:root {
+  --lrp-ink: #0f172a;
+  --lrp-body: #273244;
+  --lrp-mut: #556377;
+  --lrp-faint: #7b889c;
+  --lrp-line: #dce4ee;
+  --lrp-line-soft: #e8eef5;
+  --lrp-surface: #ffffff;
+  --lrp-tint: #f5f9f7;
+  --lrp-tint-line: #d4e4dc;
+  --lrp-accent: #166b48;
+  --lrp-accent-soft: #e6f3ec;
+  --lrp-bad: #b43c2f;
+  --lrp-code-bg: #f1f5f9;
+  --lrp-code-line: #d8e2ec;
+  --lrp-prose-size: 16.5px;
+  /* Mechanical keycap tokens (pressed-out vs pressed-in) */
+  --lrp-key-top: #ffffff;
+  --lrp-key-bot: #f3f6fa;
+  --lrp-key-hover-bot: #eaeff5;
+  --lrp-key-border: #c9d4e2;
+  --lrp-key-lip: #b4c1d2;
+  --lrp-key-bezel: #e6ecf3;
+  --lrp-key-on-top: #deefe7;
+  --lrp-key-on-bot: #eaf7f0;
+  --lrp-key-on-border: #1b7350;
+  --lrp-key-on-ink: #0d281f;
+  --lrp-rail-bg: #f6f8fb;
+}
+html.dark {
+  --lrp-ink: #f1f5f9;
+  --lrp-body: #cfd8e3;
+  --lrp-mut: #94a3b8;
+  --lrp-faint: #74849a;
+  --lrp-line: #283344;
+  --lrp-line-soft: #1f2937;
+  --lrp-surface: #141b26;
+  --lrp-tint: #13221c;
+  --lrp-tint-line: #214335;
+  --lrp-accent: #4ade80;
+  --lrp-accent-soft: rgba(52, 211, 153, .14);
+  --lrp-bad: #f87171;
+  --lrp-code-bg: #1c2635;
+  --lrp-code-line: #2e3b4e;
+  --lrp-key-top: #1d2636;
+  --lrp-key-bot: #161e2b;
+  --lrp-key-hover-bot: #1b2535;
+  --lrp-key-border: #334155;
+  --lrp-key-lip: #0b1018;
+  --lrp-key-bezel: #0f1622;
+  --lrp-key-on-top: #102a20;
+  --lrp-key-on-bot: #153529;
+  --lrp-key-on-border: #34d399;
+  --lrp-key-on-ink: #bbf7d0;
+  --lrp-rail-bg: #0f1520;
+}
+
+/* Text size scale driven by Comfort Bar */
+.lm-app[data-lrp-size="sm"] { --lrp-prose-size: 15.5px; }
+.lm-app[data-lrp-size="md"] { --lrp-prose-size: 16.5px; }
+.lm-app[data-lrp-size="lg"] { --lrp-prose-size: 18px; }
+
+/* ---- 0. Architectural Top Chrome (Deduplicated Breadcrumb + Unified Telemetry Rail + Mechanical Keys) ---- */
+.lm-app .lm-top {
+  height: 50px;
+  padding: 0 20px;
+  gap: 10px;
+  background: var(--lrp-surface);
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lm-app .lm-popover { top: 48px; }
+
+/* Back key: matte slate mechanical keycap so it anchors left edge cleanly */
+.lm-app .lm-exit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 29px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f4f7fa 0%, #e7edf4 100%);
+  border: 1px solid #c5d1df;
+  border-bottom-color: #aebcce;
+  color: #334155;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2px 0 #aebcce, 0 3px 5px -2px rgba(15, 23, 42, .12);
+  transform: translateY(-1px);
+  transition: transform 70ms cubic-bezier(.2, .8, .2, 1), box-shadow 70ms cubic-bezier(.2, .8, .2, 1), border-color .12s, color .12s;
+}
+html.dark .lm-app .lm-exit {
+  background: linear-gradient(180deg, #1f2a3c 0%, #17202e 100%);
+  border-color: #334155;
+  border-bottom-color: #0b1018;
+  color: #cbd5e1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 2px 0 #0b1018;
+}
+.lm-app .lm-exit svg { width: 15px; height: 15px; flex: none; }
+.lm-app .lm-exit:hover {
+  color: #0d281f;
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, #f8fafc 0%, #dfe7f0 100%);
+}
+html.dark .lm-app .lm-exit:hover { color: #f8fafc; }
+.lm-app .lm-exit:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 3px rgba(15, 23, 42, .16), 0 0 0 #aebcce;
+}
+
+/* Breadcrumb: priority-truncating flex trail so current lesson title stays visible */
+.lm-app .lm-title {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lrp-ink);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lm-app .lm-title.lm-crumbs a {
+  flex: 0 2 auto;
+  min-width: 0;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lrp-mut);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color .12s, border-color .12s;
+}
+.lm-app .lm-title.lm-crumbs a:hover,
+.lm-app .lm-title.lm-crumbs a:focus {
+  color: var(--lrp-ink);
+  border-bottom-color: var(--lrp-mut);
+}
+.lm-app .lm-title.lm-crumbs a.lrp-crumb-root {
+  flex: none;
+  max-width: none;
+}
+.lm-app .lm-title.lm-crumbs a.lrp-crumb-track {
+  max-width: 150px;
+  flex: 0 3 auto;
+}
+.lm-app .lm-title .lm-sep {
+  flex: none;
+  color: #cbd5e1;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 400;
+  user-select: none;
+}
+html.dark .lm-app .lm-title .lm-sep { color: #3d4d63; }
+.lm-app .lm-title .lm-crumb-cur {
+  flex: 0 1 auto;
+  min-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lrp-ink);
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+.lm-app .lm-title .lm-crumb-les.lrp-les-idx {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--lrp-line);
+  background: var(--lrp-rail-bg);
+  color: var(--lrp-mut);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  margin-left: 2px;
+}
+
+/* Right cluster: single unified Swiss-instrument telemetry bar + unboxed quiet utility icons */
+.lm-app .lm-top-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.lm-app .lm-meta-bar {
+  display: inline-flex;
+  align-items: stretch;
+  height: 32px;
+  gap: 0;
+  padding: 0;
+  background: var(--lrp-surface);
+  border: 1px solid #cdd7e3;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  overflow: hidden;
+}
+html.dark .lm-app .lm-meta-bar {
+  border-color: #2f3d52;
+  box-shadow: none;
+}
+.lm-app .lm-meta-bar > .lm-meta-sep { display: none; }
+
+/* Order: Timer (single Deep Forest anchor) -> Progress -> XP -> Daily Goal (one uniform crisp white surface) */
+.lm-app .lm-meta-bar > .lm-timer {
+  order: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  background: #0d281f;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+  color: #ffffff;
+  border-right: 1px solid #163d2f;
+}
+html.dark .lm-app .lm-meta-bar > .lm-timer {
+  background: #0b231b;
+  border-right-color: #1f4c3c;
+}
+.lm-app .lm-timer svg {
+  width: 14.5px;
+  height: 14.5px;
+  color: #6ee7b7;
+  stroke-width: 2.1;
+  flex: none;
+}
+
+.lm-app .lm-meta-bar > .lm-stepn {
+  order: 2;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 0 11px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  color: var(--lrp-mut);
+  border-right: 1px solid var(--lrp-line-soft);
+}
+.lm-app .lm-meta-bar > .lm-stepn::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2.5px;
+  width: var(--lrp-comp-w, 0%);
+  background: var(--lrp-accent);
+  transition: width .28s cubic-bezier(.22, 1, .36, 1);
+}
+.lm-app .lm-stepn .lm-stepw { display: none; }
+.lm-app .lm-stepn .lrp-comp-pct {
+  color: var(--lrp-accent);
+  font-weight: 700;
+}
+.lm-app .lm-stepn .lrp-comp-dot {
+  color: #cbd5e1;
+  font-weight: 400;
+  margin: 0 5px;
+}
+html.dark .lm-app .lm-stepn .lrp-comp-dot { color: #475569; }
+.lm-app .lm-stepn b.lm-cur { color: var(--lrp-ink); font-weight: 650; margin-right: 1px; }
+
+/* Cell 3: Clean neutral XP readout (same surface, no pastel shading, no AI tell) */
+.lm-app .lm-meta-bar > .lm-xp-cluster {
+  order: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 11px;
+  background: transparent;
+  border-right: 1px solid var(--lrp-line-soft);
+}
+.lm-app .lm-xp-chip {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-mut);
+}
+.lm-app .lm-xp-chip b { color: var(--lrp-ink); font-weight: 650; }
+.lm-app .lm-xp-chip .lm-xp-unit { font-size: 11px; font-weight: 500; color: var(--lrp-faint); letter-spacing: .02em; margin-left: 3px; }
+.lm-app .lm-xp-chip.has-xp,
+.lm-app .lm-xp-chip.has-xp b { color: var(--lrp-accent); }
+.lm-app .lm-xp-chip.has-xp .lm-xp-unit { color: color-mix(in srgb, var(--lrp-accent) 76%, var(--lrp-mut)); }
+.lm-app .lm-xp-cluster .lm-combo-badge,
+.lm-app .lm-xp-cluster .lm-shield-badge {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  padding: 0 0 0 8px;
+  margin-left: 4px;
+  border: 0;
+  border-left: 1px solid var(--lrp-line-soft);
+  border-radius: 0;
+  background: transparent;
+  color: var(--lrp-ink);
+}
+.lm-app .lm-xp-cluster .lm-combo-badge.hot {
+  background: transparent;
+  border-color: var(--lrp-line-soft);
+  color: var(--lrp-accent);
+  font-weight: 650;
+}
+.lm-app .lm-xp-cluster .lm-shield-badge {
+  color: var(--lrp-mut);
+  font-weight: 500;
+}
+html.dark .lm-app .lm-xp-cluster .lm-combo-badge { color: #e2e8f0; border-left-color: rgba(255, 255, 255, .12); }
+html.dark .lm-app .lm-xp-cluster .lm-combo-badge.hot { color: #5eead4; }
+html.dark .lm-app .lm-xp-cluster .lm-shield-badge { color: #94a3b8; border-left-color: rgba(255, 255, 255, .12); }
+
+/* Cell 4: Clean unified Daily XP goal ring */
+.lm-app .lm-meta-bar > .lm-ring-btn {
+  order: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px 0 10px;
+  border: 0;
+  border-radius: 0 5px 5px 0;
+  background: transparent;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  color: var(--lrp-mut);
+  transition: background-color .12s, color .12s;
+}
+.lm-app .lm-meta-bar > .lm-ring-btn:hover,
+.lm-app .lm-meta-bar > .lm-ring-btn.active {
+  background: #f3f6fa;
+  border-color: transparent;
+  color: var(--lrp-ink);
+}
+html.dark .lm-app .lm-meta-bar > .lm-ring-btn:hover,
+html.dark .lm-app .lm-meta-bar > .lm-ring-btn.active {
+  background: rgba(255, 255, 255, .07);
+  color: #f8fafc;
+}
+.lm-app .lm-ring-svg { width: 17px; height: 17px; }
+.lm-app .lm-ring-svg circle:first-child { stroke: #d3dce6; }
+html.dark .lm-app .lm-ring-svg circle:first-child { stroke: #334155; }
+.lm-app .lm-ring-txt { display: inline-flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
+.lm-app .lrp-ring-lbl { font-size: 11.5px; color: var(--lrp-faint); font-weight: 500; }
+.lm-app .lm-ring-txt b { font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: 12.5px; font-weight: 650; color: var(--lrp-ink); }
+
+/* Remove Today's 3 Mini-Quests button & popover (not needed in lesson top bar) */
+.lm-app .lm-quest-btn,
+.lm-app .lm-quest-pop { display: none !important; }
+
+/* Unboxed quiet utility toggles (Sound + Fullscreen): zero white-box clutter at rest, Deep Forest press when active */
+.lm-app .lrp-util-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.lm-app .lrp-util-grp > .lm-sound,
+.lm-app .lrp-util-grp > .lm-fs {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #475569;
+  box-shadow: none;
+  transform: none;
+  transition: background-color .12s, color .12s, border-color .12s, transform 70ms ease;
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound,
+html.dark .lm-app .lrp-util-grp > .lm-fs { color: #94a3b8; }
+.lm-app .lrp-util-grp > .lm-sound:hover,
+.lm-app .lrp-util-grp > .lm-fs:hover {
+  background: #eef2f6;
+  border-color: #d5dee8;
+  color: #0d281f;
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound:hover,
+html.dark .lm-app .lrp-util-grp > .lm-fs:hover {
+  background: #1d2738;
+  border-color: #334155;
+  color: #f8fafc;
+}
+.lm-app .lrp-util-grp > .lm-sound:active,
+.lm-app .lrp-util-grp > .lm-fs:active,
+.lm-app .lrp-util-grp > .lm-sound.is-muted,
+.lm-app .lrp-util-grp > .lm-fs.is-fs {
+  transform: translateY(1px);
+  background: #0d281f;
+  border-color: #0d281f;
+  color: #ffffff;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .28);
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound.is-muted,
+html.dark .lm-app .lrp-util-grp > .lm-fs.is-fs {
+  background: #166b48;
+  border-color: #34d399;
+  color: #ffffff;
+}
+.lm-app .lrp-util-grp svg { width: 15px; height: 15px; }
+
+/* Remove redundant Get certified CTA in lesson top bar (Upgrade lives directly above in site navbar & rail) */
+.lm-app .lm-top .lm-cert { display: none !important; }
+
+/* Left-rail Course Certificate crisp monochrome stroke icon (matches rail line-icon system) */
+.lm-app .lm-rail-cert {
+  gap: 10px;
+  padding: 13px 2px 6px;
+}
+.lm-app .lm-rc-seal {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  color: #d9bc72;
+}
+.lm-app .lm-rc-seal svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+.lm-app .lm-rail-cert:hover .lm-rc-seal {
+  color: #f0d794;
+}
+.lm-app .lm-rc-body b { font-size: 13px; letter-spacing: -.005em; }
+.lm-app .lm-rc-body span { font-size: 11.5px; color: #9ec0b2; }
+
+/* Responsive top-chrome shedding (never clips telemetry or overflows right edge) */
+@media (max-width: 1260px) {
+  .lm-app .lrp-ring-lbl { display: none; }
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-root,
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-root + .lm-sep { display: none; }
+}
+@media (max-width: 1080px) {
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-track,
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-track + .lm-sep { display: none; }
+}
+@media (max-width: 940px) {
+  .lm-app .lm-top { padding: 0 14px; gap: 8px; }
+  .lm-app .lm-ring-txt { display: none; }
+}
+@media (max-width: 860px) {
+  .lm-app .lm-title.lm-crumbs a,
+  .lm-app .lm-title.lm-crumbs .lm-sep { display: none; }
+}
+@media (max-width: 680px) {
+  .lm-app .lm-meta-bar > .lm-timer { display: none; }
+  .lm-app .lm-meta-bar > .lm-stepn,
+  .lm-app .lm-meta-bar > .lm-xp-cluster { padding: 0 8px; }
+  .lm-app .lm-quest-btn .lm-q-count { display: none; }
+  .lm-app .lm-fs { display: none; }
+}
+@media (max-width: 480px) {
+  .lm-app .lm-top { padding: 0 10px; gap: 6px; }
+  .lm-app .lm-title { display: none; }
+  .lm-app .lm-meta-bar > .lm-ring-btn { padding: 0 6px; }
+}
+
+/* ---- 1. Unified Reading Column: prose, code, tables, and cards share one crisp 780px rail ---- */
+.lm-stage .lesson-step {
+  max-width: 780px;
+  padding: 16px 32px 72px;
+}
+.lm-stage .lesson-step > h2 {
+  max-width: none;
+  font-size: clamp(24px, 3vw, 31px);
+  line-height: 1.18;
+  letter-spacing: -.018em;
+  margin: 0 0 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lm-stage .lesson-step[data-step-type="complete"] > h2 {
+  max-width: none;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.lm-stage .lesson-step > p,
+.lm-stage .lesson-step > ul.lrp-list,
+.lm-stage .lesson-step > ol.lrp-ol {
+  max-width: none;
+  font-size: var(--lrp-prose-size);
+  line-height: 1.68;
+  color: var(--lrp-body);
+}
+.lm-stage .lesson-step > p { margin: 13px 0 0; }
+.lm-stage .lesson-step > p.lrp-lead {
+  font-size: calc(var(--lrp-prose-size) + 0.6px);
+  color: var(--lrp-ink);
+  margin-top: 2px;
+}
+
+/* Action cue paired directly above code/widget/diagram (block flow so inline <code> never splits into flex columns) */
+.lm-stage .lesson-step > p.lrp-cue {
+  position: relative;
+  max-width: none;
+  margin: 18px 0 -8px;
+  padding: 6px 0 6px 20px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--lrp-mut);
+}
+.lm-stage .lesson-step > p.lrp-cue::before {
+  content: "\2192";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  color: var(--lrp-accent);
+  font-weight: 700;
+}
+
+/* Editorial takeaway band right after visual/code/table (aligned to exact same full column width) */
+.lrp-takeaway {
+  max-width: none;
+  margin: 20px 0 0;
+  padding: 15px 18px;
+  background: var(--lrp-tint);
+  border-top: 1px solid var(--lrp-tint-line);
+  border-bottom: 1px solid var(--lrp-tint-line);
+  border-radius: 4px;
+}
+.lrp-takeaway p {
+  margin: 0;
+  font-size: calc(var(--lrp-prose-size) - 0.5px);
+  line-height: 1.62;
+  color: var(--lrp-ink);
+}
+.lrp-takeaway p + p { margin-top: 10px; }
+.lrp-takeaway strong { color: var(--lrp-accent); font-weight: 650; }
+
+/* Quiet editorial footnote / side-note */
+.lm-stage .lesson-step > p.lrp-note {
+  max-width: none;
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--lrp-line);
+  font-size: 13.8px;
+  line-height: 1.58;
+  color: var(--lrp-mut);
+}
+
+/* ---- 2. Grouped Chapter + Check Milestone Progress Bar (replaces 27-40 dash clutter) ---- */
+.lm-main.lrp-has-journey > .lm-segs { display: none !important; }
+.lrp-journey {
+  flex: none;
+  background: var(--lrp-surface);
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lrp-journey.lm-gated { visibility: hidden; }
+.lrp-journey-inner {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 11px 32px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lrp-j-track {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: 6px;
+  border-radius: 3px;
+  background: #e2e8f0;
+  overflow: hidden;
+  min-width: 24px;
+}
+html.dark .lrp-j-track { background: #263244; }
+.lrp-j-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: var(--lrp-accent);
+  border-radius: 3px;
+  transition: width .28s cubic-bezier(.22, 1, .36, 1);
+  pointer-events: none;
+}
+.lrp-j-seg {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: default;
+}
+.lrp-j-seg + .lrp-j-seg::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, .55);
+  pointer-events: none;
+}
+html.dark .lrp-j-seg + .lrp-j-seg::before { background: rgba(15, 23, 42, .5); }
+.lrp-j-seg.is-jumpable { cursor: pointer; }
+.lrp-j-seg.is-jumpable:hover { background: rgba(15, 23, 42, .08); }
+.lrp-j-track.is-active {
+  box-shadow: 0 0 0 2px var(--lrp-accent-soft);
+}
+
+.lrp-j-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid #cbd5e1;
+  background: var(--lrp-surface);
+  color: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  transition: border-color .16s, background-color .16s, box-shadow .16s, color .16s;
+}
+html.dark .lrp-j-check { border-color: #3b4b63; }
+.lrp-j-check svg { width: 10px; height: 10px; display: block; }
+.lrp-j-check.is-jumpable { cursor: pointer; }
+.lrp-j-check.is-cur {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent-soft);
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-check.is-solved,
+.lrp-j-check.is-done {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent);
+  color: #ffffff;
+}
+.lrp-j-check.is-cur.is-solved {
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-tip {
+  position: fixed;
+  z-index: 120;
+  display: none;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px -8px rgba(15, 23, 42, .45);
+}
+
+/* Hide legacy v1 eyebrows (replaced by clean grouped progress indicator) */
+.lm-stage .lesson-step > .lesson-step-eyebrow { display: none; }
+
+/* Hide Comfort Bar on paywall/account gates and completion celebration screen */
+.lm-stage.lm-gatelock > .lrp-comfort-bar,
+.lm-stage.lm-gate-checking > .lrp-comfort-bar,
+.lrp-comfort-bar[hidden] { display: none !important; }
+
+/* ---- 2b. Fixed-Position Reading Comfort Bar (3D Mechanical Keycap Controls, exact 780px alignment) ---- */
+.lrp-comfort-bar {
+  max-width: 780px;
+  margin: 14px auto 0;
+  padding: 0 32px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  overflow: visible;
+}
+.lrp-cb-left {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lrp-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lrp-cb-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Recessed matte switch tray housing Focus pace & Split code (matches A-/A/A+ & utility bezel) */
+.lrp-cb-tray {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid var(--lrp-key-border);
+  border-radius: 7px;
+  background: var(--lrp-key-bezel);
+  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, .11);
+}
+html.dark .lrp-cb-tray { box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, .45); }
+
+/* Tactile mechanical keycap: proud & raised when off, sunk flush into the bezel when latched on */
+.lrp-cb-btn {
+  position: relative;
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  color: #334155;
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  border-radius: 5px;
+  padding: 4px 10px 4px 8px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 2px 0 var(--lrp-key-lip),
+    0 3px 5px -2px rgba(15, 23, 42, .14);
+  transform: translateY(-0.5px);
+  transition:
+    transform 70ms cubic-bezier(.2, .8, .2, 1),
+    box-shadow 70ms cubic-bezier(.2, .8, .2, 1),
+    background-color 110ms ease,
+    border-color 110ms ease,
+    color 110ms ease;
+}
+html.dark .lrp-cb-btn {
+  color: var(--lrp-body);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .07),
+    0 2px 0 var(--lrp-key-lip),
+    0 3px 6px -2px rgba(0, 0, 0, .45);
+}
+.lrp-cb-btn svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: #64748b;
+  transition: color 110ms ease;
+}
+html.dark .lrp-cb-btn svg { color: var(--lrp-faint); }
+
+.lrp-cb-btn:hover {
+  border-color: #94a3b8;
+  border-bottom-color: #7c8b9e;
+  color: var(--lrp-ink);
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lrp-cb-btn:hover svg { color: var(--lrp-ink); }
+.lrp-cb-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px rgba(15, 23, 42, .18),
+    0 0 0 var(--lrp-key-lip);
+}
+.lrp-cb-btn:focus:not(:focus-visible),
+.lrp-cb-grp button:focus:not(:focus-visible) { outline: none; }
+
+/* Latched pressed-in mechanical state: deep physical recess, zero colored LED dots */
+.lrp-cb-btn.is-on {
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  border-top-color: color-mix(in srgb, var(--lrp-key-on-border) 82%, #000);
+  color: var(--lrp-key-on-ink);
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px rgba(13, 40, 31, .24),
+    inset 0 1px 1.5px rgba(13, 40, 31, .16),
+    0 0 0 var(--lrp-key-lip);
+}
+html.dark .lrp-cb-btn.is-on {
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, .58),
+    0 0 0 var(--lrp-key-lip);
+}
+.lrp-cb-btn.is-on svg { color: var(--lrp-key-on-border); }
+
+/* Segmented 3-key tactile rocker inside recessed aluminum bezel (A- | A | A+) */
+.lrp-cb-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--lrp-key-border);
+  border-radius: 7px;
+  background: var(--lrp-key-bezel);
+  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, .11);
+}
+html.dark .lrp-cb-grp { box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, .45); }
+.lrp-cb-grp button {
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  border-radius: 5px;
+  color: var(--lrp-mut);
+  padding: 3.5px 8px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  min-width: 29px;
+  text-align: center;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .9),
+    0 1.5px 0 var(--lrp-key-lip),
+    0 2px 3px rgba(15, 23, 42, .09);
+  transform: translateY(-0.5px);
+  transition:
+    transform 70ms cubic-bezier(.2, .8, .2, 1),
+    box-shadow 70ms cubic-bezier(.2, .8, .2, 1),
+    color 100ms ease,
+    border-color 100ms ease;
+}
+html.dark .lrp-cb-grp button {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 1.5px 0 var(--lrp-key-lip);
+}
+.lrp-cb-grp button:hover {
+  color: var(--lrp-ink);
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lrp-cb-grp button:active,
+.lrp-cb-grp button.is-on {
+  transform: translateY(1px);
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  color: var(--lrp-key-on-ink);
+  box-shadow:
+    inset 0 2px 4px rgba(13, 40, 31, .22),
+    inset 0 1px 1px rgba(13, 40, 31, .14),
+    0 0 0 var(--lrp-key-lip);
+}
+html.dark .lrp-cb-grp button.is-on {
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .55);
+}
+.lrp-cb-wide { display: none; }
+@media (min-width: 1180px) { .lrp-cb-wide { display: inline-flex; } }
+@media (max-width: 680px) {
+  .lrp-journey-inner { padding: 9px 18px; gap: 4px; }
+  .lrp-j-track { min-width: 10px; height: 5px; }
+  .lrp-j-check { width: 11px; height: 11px; border-radius: 3px; border-width: 1.3px; }
+  .lrp-j-check svg { width: 7px; height: 7px; }
+  .lrp-comfort-bar { padding: 0 18px 4px; justify-content: flex-end; }
+  .lrp-cb-left { display: none; }
+}
+
+/* ---- 3. Smart 3-Way Inline Code Tokens (zero grey ransom note) ---- */
+.lm-stage .lesson-step code.lrp-num {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: .96em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--lrp-ink);
+  padding: 0 1px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-sym {
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-style: italic;
+  font-size: 1.03em;
+  font-weight: 600;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--lrp-ink);
+  padding: 0 2px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-math {
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: .98em;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  color: var(--lrp-ink);
+  border: 0 !important;
+  padding: 0 2px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-math sup { font-size: .72em; line-height: 0; vertical-align: super; }
+.lm-stage .lesson-step code.lrp-r {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: .83em;
+  background: var(--lrp-code-bg) !important;
+  color: var(--lrp-ink);
+  border: 1px solid var(--lrp-code-line);
+  padding: 1px 5px !important;
+  border-radius: 4px;
+}
+
+/* ---- 4. Cover Slide Unified Editorial Sheet (seamless text wrap around illustration) ---- */
+.lm-stage .lesson-step.lrp-step-cover > h2 {
+  max-width: none;
+  font-size: clamp(28px, 3.6vw, 37px);
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-bottom: 16px;
+}
+.lrp-cover-sheet {
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 10px;
+  padding: 26px 30px 28px;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .18);
+}
+@media (min-width: 1120px) {
+  .lrp-cover-sheet {
+    margin-left: -31px;
+    margin-right: -31px;
+  }
+}
+.lrp-cover-body {
+  display: flow-root;
+}
+.lrp-cover-art {
+  float: right;
+  width: 224px;
+  margin: 0 0 14px 28px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.lrp-cover-art img.lesson-scene-img {
+  float: none !important;
+  margin: 0 auto !important;
+  width: auto !important;
+  max-width: 100% !important;
+  max-height: 224px !important;
+  height: auto !important;
+  object-fit: contain;
+  mix-blend-mode: normal !important;
+  display: block;
+}
+.lrp-cover-body p {
+  margin: 12px 0 0;
+  font-size: var(--lrp-prose-size);
+  line-height: 1.66;
+  color: var(--lrp-body);
+}
+.lrp-cover-body p.lrp-cover-lead {
+  margin-top: 0;
+  margin-bottom: 16px;
+  font-size: calc(var(--lrp-prose-size) + 2px);
+  line-height: 1.56;
+  color: var(--lrp-ink);
+  font-weight: 500;
+}
+.lrp-cover-body .lrp-cover-num {
+  font-weight: 600;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+/* Quiet inline typographic closing question directly on the white sheet (zero colored box) */
+.lrp-cover-body p.lrp-drive-q {
+  clear: both;
+  position: relative;
+  margin: 22px 0 0;
+  padding-top: 18px;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 18.5px;
+  line-height: 1.48;
+  font-weight: 600;
+  color: var(--lrp-ink);
+  max-width: 58ch;
+}
+.lrp-cover-body p.lrp-drive-q::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 1.5px;
+  background: var(--lrp-accent);
+  opacity: .55;
+}
+@media (max-width: 640px) {
+  .lrp-cover-sheet { padding: 20px 20px 22px; }
+  .lrp-cover-art {
+    float: none;
+    width: 156px;
+    margin: 0 auto 16px;
+  }
+  .lrp-cover-body p.lrp-drive-q { font-size: 16.5px; margin-top: 18px; padding-top: 14px; }
+}
+
+/* ---- 5. Mathematical Equation & Derivation Plates ---- */
+.lrp-eq-plate {
+  margin: 18px 0;
+  padding: 20px 24px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.lrp-eq-center {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 18px;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lrp-eq-line { display: inline; white-space: nowrap; }
+.lrp-eq-fracline { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+.lrp-eq-lhs { font-style: italic; font-weight: 600; }
+.lrp-eq-op, .lrp-eq-cont-op { color: var(--lrp-mut); font-style: normal; padding: 0 2px; }
+.lrp-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  line-height: 1.3;
+}
+.lrp-frac-num {
+  padding: 0 8px 4px;
+  border-bottom: 1.5px solid var(--lrp-ink);
+}
+.lrp-frac-den { padding: 4px 8px 0; }
+.lrp-eq-plate sup { font-size: .72em; line-height: 0; vertical-align: super; }
+
+.lrp-eq-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 16.5px;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lrp-eq-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+.lrp-eq-idx {
+  flex: none;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lrp-faint);
+  width: 20px;
+}
+.lrp-eq-expr { display: inline-flex; align-items: center; gap: 6px; }
+.lrp-eq-row.lrp-eq-result {
+  background: var(--lrp-tint);
+  border: 1px solid var(--lrp-tint-line);
+  padding: 8px 12px;
+  margin-top: 2px;
+  font-weight: 600;
+}
+.lrp-eq-row.lrp-eq-result .lrp-eq-idx { color: var(--lrp-accent); }
+.lrp-eq-gap { height: 1px; background: var(--lrp-line-soft); margin: 4px 0; }
+.lrp-eq-note {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--lrp-mut);
+  padding: 2px 8px;
+}
+.lrp-eq-arrow-row {
+  display: grid;
+  grid-template-columns: 78px 20px 1fr;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px 2px 24px;
+  font-size: 15px;
+}
+.lrp-eq-ar-l { font-family: "IBM Plex Sans", sans-serif; font-size: 13px; font-weight: 600; color: var(--lrp-mut); text-align: right; }
+.lrp-eq-ar-sym { color: var(--lrp-accent); text-align: center; }
+
+/* ---- 6. Editorial Data Tables + Spark-Bars ---- */
+.lrp-table-wrap {
+  margin: 18px 0;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.lrp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.48;
+  color: var(--lrp-body);
+}
+.lrp-table thead th {
+  text-align: left;
+  padding: 11px 14px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--lrp-mut);
+  border-bottom: 1.5px solid var(--lrp-line);
+  background: #f8fafc;
+  white-space: nowrap;
+}
+html.dark .lrp-table thead th { background: #101722; }
+.lrp-table tbody td {
+  padding: 11px 14px;
+  border-top: 1px solid var(--lrp-line-soft);
+  vertical-align: top;
+}
+.lrp-table tbody tr:first-child td { border-top: 0; }
+.lrp-table tbody tr:hover td { background: rgba(22, 107, 72, .03); }
+.lrp-table .lrp-num-col {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lrp-table .lrp-key-col { font-weight: 600; color: var(--lrp-ink); white-space: nowrap; }
+.lrp-table .lrp-stage-col {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--lrp-accent);
+  width: 44px;
+}
+.lrp-table tr.lrp-row-summary td {
+  border-top: 1.5px solid var(--lrp-tint-line);
+  background: var(--lrp-tint);
+  font-weight: 600;
+  color: var(--lrp-ink);
+}
+.lrp-table .lrp-status-ok { color: var(--lrp-accent); font-weight: 600; }
+.lrp-table .lrp-status-bad { color: var(--lrp-bad); font-weight: 600; }
+
+.lrp-bar-cell { min-width: 118px; }
+.lrp-cell-bar {
+  margin-top: 5px;
+  height: 4px;
+  width: 100%;
+  background: var(--lrp-line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.lrp-num-col .lrp-cell-bar {
+  max-width: 132px;
+  margin-left: auto;
+}
+.lrp-cell-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--lrp-accent);
+  border-radius: 2px;
+}
+.lrp-cell-bar-fill.is-before { background: #94a3b8; }
+.lrp-cell-bar-fill.is-after { background: var(--lrp-accent); }
+
+/* ---- 7. Structured Lists -> Comparison Cards / Spec Strip / Refs ---- */
+.lrp-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.lrp-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+@media (max-width: 680px) {
+  .lrp-compare-grid, .lrp-spec-grid { grid-template-columns: 1fr; }
+}
+.lrp-card {
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lrp-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--lrp-line-soft);
+}
+.lrp-card-num {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--lrp-accent);
+}
+.lrp-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lrp-ink);
+  letter-spacing: -.01em;
+}
+.lrp-card-body {
+  font-size: 14.8px;
+  line-height: 1.58;
+  color: var(--lrp-body);
+}
+.lrp-card-body::first-letter { text-transform: uppercase; }
+
+/* Numbered editorial rail (plain 1. 2. 3., zero 01/02 AI tells) */
+.lesson-step ol.lrp-ol {
+  list-style: none;
+  padding-left: 0;
+  counter-reset: lrp-ol-c;
+  margin: 16px 0;
+}
+.lesson-step ol.lrp-ol > li {
+  counter-increment: lrp-ol-c;
+  position: relative;
+  padding: 10px 0 10px 28px;
+  border-top: 1px solid var(--lrp-line-soft);
+  margin: 0;
+}
+.lesson-step ol.lrp-ol > li:first-child { border-top: 0; }
+.lesson-step ol.lrp-ol > li::before {
+  content: counter(lrp-ol-c) ".";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-accent);
+}
+
+/* Bibliography references */
+.lesson-step ul.lrp-refs {
+  list-style: none;
+  padding-left: 0;
+  margin: 18px 0 0;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow: hidden;
+  max-width: 78ch;
+}
+.lesson-step ul.lrp-refs > li {
+  margin: 0;
+  padding: 13px 18px;
+  border-top: 1px solid var(--lrp-line-soft);
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--lrp-body);
+}
+.lesson-step ul.lrp-refs > li:first-child { border-top: 0; }
+.lesson-step ul.lrp-refs a {
+  color: var(--lrp-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.lesson-step ul.lrp-refs a:hover { text-decoration: underline; }
+
+/* ---- 8. Framed Diagram Gallery + Lightbox ---- */
+.lrp-diagram-frame {
+  position: relative;
+  margin: 20px 0;
+  padding: 10px 18px 18px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .22);
+}
+.lrp-diagram-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+.lrp-diagram-frame img.lesson-diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  cursor: zoom-in;
+}
+.lrp-zoom-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  background: var(--lrp-surface);
+  color: var(--lrp-mut);
+  border: 1px solid var(--lrp-line);
+  border-radius: 5px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .13s, color .13s, background-color .13s;
+}
+.lrp-zoom-btn svg { width: 13px; height: 13px; display: block; }
+.lrp-zoom-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+
+.lrp-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(15, 23, 42, .78);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  cursor: zoom-out;
+}
+.lrp-lightbox.open { display: flex; }
+.lrp-lightbox-inner {
+  max-width: 94vw;
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .42);
+  overflow: auto;
+  cursor: default;
+}
+.lrp-lightbox-inner img { display: block; max-width: 100%; max-height: 82vh; width: auto; height: auto; }
+
+/* ---- 9. Deep Forest Code Boxes (harmonized with #0d281f rail, zero AI tells) ---- */
+.lm-stage .lesson-step .webr-container {
+  margin: 18px 0;
+  border-radius: 9px;
+  border: 1px solid #17382d;
+  background: #0a1d17;
+  box-shadow: 0 10px 26px -22px rgba(7, 25, 19, .55);
+  animation: none !important;
+}
+.lm-stage .lesson-step .webr-container:hover,
+.lm-stage .lesson-step .webr-container:focus-within {
+  border-color: #214e3f;
+  box-shadow: 0 12px 28px -20px rgba(7, 25, 19, .62);
+}
+.lm-stage .lesson-step .webr-header,
+.lrp-tryit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  min-height: 38px;
+  background: #0f2820;
+  border-bottom: 1px solid rgba(167, 243, 208, .12);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+.lm-stage .lesson-step .webr-header-badge,
+.lrp-r-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(52, 211, 153, .12);
+  border: 1px solid rgba(110, 231, 183, .28);
+  color: #6ee7b7;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  line-height: 1;
+}
+.lm-stage .lesson-step .webr-header-label,
+.lrp-tryit-lbl {
+  font-size: 12px;
+  font-weight: 500;
+  color: #cce3d8;
+  letter-spacing: .01em;
+}
+.lm-stage .lesson-step .webr-copy-btn {
+  color: #8ab0a0;
+  border-radius: 5px;
+}
+.lm-stage .lesson-step .webr-copy-btn:hover {
+  background: rgba(167, 243, 208, .10);
+  color: #ffffff;
+}
+.lm-stage .lesson-step .webr-copy-btn.copied { color: #6ee7b7; }
+.lm-stage .lesson-step .webr-run-btn {
+  background: #166b48 !important;
+  border-color: #1c7c54 !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 4px 11px;
+  transition: background-color .13s, border-color .13s;
+}
+.lm-stage .lesson-step .webr-run-btn:hover:not(:disabled) {
+  background: #1d8057 !important;
+  border-color: #259668 !important;
+}
+.lm-stage .lesson-step .webr-run-shortcut {
+  color: #b7ebd3;
+  opacity: .78;
+}
+
+/* The Deep Forest code surface, its gutter, both syntax palettes and the
+   try-it shells USED TO BE HERE, inline, in every lesson this script
+   touched. Moved out on 2026-12-23 and deliberately not replaced:
+
+     www/webr.css         the .webr-editor surface, the line-number gutter
+                          and the Pygments AND Prism palettes. Sitewide, on
+                          all 2,096 pages that load it, so a tutorial now
+                          gets the same code box a lesson does.
+     www/lesson-mode.css  --lm-code, the .lrp-* shells, .lrp-blank-tok and
+                          the .lrp-code-ln gutter and tokens. 620 lesson
+                          pages.
+
+   Both are content-hashed, so they are fetched once and reused. This block
+   was roughly 5.4 KB of UNCACHEABLE CSS re-sent with every lesson, and it
+   was the larger half of a 36.5 KB inline-style penalty measured on
+   What-a-P-Value-Is-and-Is-Not.html (83,206 bytes of inline <style> against
+   46,719 on an untouched lesson).
+
+   DO NOT PUT COLOURS BACK HERE. An inline block wins over both files on
+   specificity, so a value restored here would silently pin every processed
+   lesson to it and the two CSS files would drift without anything failing.
+   The chrome above (.webr-container, .webr-header, the buttons) stays
+   inline for now: it is lesson-scoped and has no sitewide equivalent yet. */
+/* Bottom Expected Output Shelf (matching Deep Forest header) */
+.lrp-exp-wrap {
+  border-top: 1px solid rgba(167, 243, 208, .12);
+  background: #0f2820;
+}
+.lrp-exp-wrap.is-superseded { display: none; }
+.lrp-exp-toggle {
+  width: 100%;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #c2dbd0;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color .13s, color .13s;
+}
+.lrp-exp-toggle:hover { background: rgba(167, 243, 208, .06); color: #ffffff; }
+.lrp-exp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: #34d399;
+  flex: none;
+}
+.lrp-exp-lbl { flex: 1; min-width: 0; }
+.lrp-exp-cta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #86efac;
+  padding: 2px 8px;
+  border: 1px solid rgba(134, 239, 172, .28);
+  border-radius: 4px;
+}
+.lrp-exp-body {
+  padding: 12px 14px 14px;
+  background: var(--lrp-surface);
+  border-top: 1px solid var(--lrp-line);
+  color: var(--lrp-body);
+}
+.lrp-exp-raw {
+  margin: 0;
+  padding: 10px 12px;
+  background: #0a1d17;
+  color: #d7e7e0;
+  border-radius: 6px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+/* Parsed KPI readout strip & formatted mini-table (for BOTH expected & live R output) */
+.lrp-parsed-out {
+  background: var(--lrp-surface);
+  color: var(--lrp-body);
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--lrp-line);
+}
+.lrp-parsed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lrp-parsed-title {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--lrp-accent);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+.lrp-raw-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--lrp-line);
+  color: var(--lrp-mut);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lrp-raw-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+.lrp-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lrp-kpi-strip:last-child { margin-bottom: 0; }
+.lrp-kpi-cell {
+  background: #f8fafc;
+  border: 1px solid var(--lrp-line);
+  border-radius: 6px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+html.dark .lrp-kpi-cell { background: #101722; }
+.lrp-kpi-cell.is-best {
+  background: var(--lrp-tint);
+  border-color: var(--lrp-tint-line);
+}
+.lrp-kpi-k {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  color: var(--lrp-mut);
+}
+.lrp-kpi-v {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-ink);
+  line-height: 1.2;
+}
+.lrp-kpi-cell.is-best .lrp-kpi-v { color: var(--lrp-accent); }
+
+.lrp-out-tbl-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--lrp-line);
+  border-radius: 6px;
+  margin-bottom: 10px;
+}
+.lrp-out-tbl-wrap:last-child { margin-bottom: 0; }
+.lrp-out-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lrp-out-tbl th {
+  text-align: left;
+  padding: 7px 10px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lrp-mut);
+  background: #f8fafc;
+  border-bottom: 1px solid var(--lrp-line);
+}
+html.dark .lrp-out-tbl th { background: #101722; }
+.lrp-out-tbl td {
+  padding: 6px 10px;
+  border-top: 1px solid var(--lrp-line-soft);
+  color: var(--lrp-body);
+}
+.lrp-out-tbl tr:first-child td { border-top: 0; }
+.lrp-out-tbl .is-num { text-align: right; }
+.lrp-out-tbl .is-key { font-weight: 600; color: var(--lrp-ink); }
+.lrp-out-tbl .is-pos { color: var(--lrp-accent); font-weight: 600; }
+.lrp-out-tbl .is-neg { color: var(--lrp-bad); font-weight: 600; }
+.lrp-out-bar {
+  margin-top: 3px;
+  height: 3px;
+  background: var(--lrp-line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+  min-width: 52px;
+}
+.lrp-out-bar span { display: block; height: 100%; background: var(--lrp-accent); }
+
+/* Hide raw .webr-output when formatted view is active */
+.webr-code-block.lrp-fmt-active > pre.webr-output.has-content { display: none; }
+
+/* ---- 10. Wide Desktop Split Code Workbench (breaks out ONLY code container so top buttons never move) ---- */
+@media (min-width: 1180px) {
+  .lm-app.lrp-wide-code .lesson-step.lrp-step-code .webr-container {
+    width: min(1040px, calc(100vw - 340px));
+    margin-left: 50%;
+    transform: translateX(-50%);
+  }
+  .lm-app.lrp-wide-code .webr-code-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1.28fr) minmax(320px, 0.88fr);
+    align-items: start;
+  }
+  .lm-app.lrp-wide-code .webr-header { grid-column: 1 / -1; }
+  .lm-app.lrp-wide-code .webr-editor {
+    grid-column: 1;
+    overflow-x: auto;
+    border-right: 1px solid rgba(148, 163, 184, .18);
+  }
+  .lm-app.lrp-wide-code .webr-buttons { grid-column: 1; }
+  .lm-app.lrp-wide-code .lrp-exp-wrap,
+  .lm-app.lrp-wide-code .lrp-parsed-out,
+  .lm-app.lrp-wide-code > .webr-output {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+    border-top: 0;
+  }
+}
+
+/* ---- 11. Active Checkpoint Card + 2x2 Short Option Grid ---- */
+.lesson-step.lrp-step-check > section.exercise {
+  margin-top: 18px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 10px 26px -22px rgba(15, 23, 42, .22);
+}
+.lesson-step.lrp-step-check > section.exercise > .lesson-quiz,
+.lesson-step.lrp-step-check > section.exercise > .lesson-predict,
+.lesson-step.lrp-step-check > section.exercise > .lesson-multi,
+.lesson-step.lrp-step-check > section.exercise > .lesson-match,
+.lesson-step.lrp-step-check > section.exercise > .lesson-fill,
+.lesson-step.lrp-step-check > section.exercise > .lesson-reorder,
+.lesson-step.lrp-step-check > section.exercise > .lesson-slider,
+.lesson-step.lrp-step-check > section.exercise > .lesson-tryit {
+  margin-top: 0;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
+}
+.lrp-opt-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.lrp-opt-grid2 .lesson-opt { margin-top: 0; }
+@media (max-width: 520px) { .lrp-opt-grid2 { grid-template-columns: 1fr; } }
+
+/* Match check: force equal row heights across left and right columns so pairs align cleanly */
+.lesson-match-grid {
+  align-items: stretch !important;
+}
+.lesson-match-col {
+  grid-auto-rows: 1fr !important;
+  align-content: stretch !important;
+}
+.lesson-match-item {
+  height: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 560px) {
+  .lesson-match-col { grid-auto-rows: auto !important; }
+  .lesson-match-item { height: auto; }
+}
+
+/* ---- 12. Focus Pace (Beat-by-Beat Progressive Reveal) ---- */
+.lrp-beat-hidden { display: none !important; }
+.lrp-beat-reveal {
+  animation: lrp-fade-up .22s ease both;
+}
+@keyframes lrp-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.lrp-next-beat-wrap {
+  margin: 18px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lrp-next-beat-btn {
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  color: var(--lrp-accent);
+  border: 1px solid var(--lrp-accent);
+  border-bottom-color: color-mix(in srgb, var(--lrp-accent) 80%, #000);
+  border-radius: 7px;
+  padding: 8px 16px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2.5px 0 rgba(22, 107, 72, .28), 0 4px 8px -3px rgba(15, 23, 42, .14);
+  transform: translateY(-1px);
+  transition: transform 75ms cubic-bezier(.2, .8, .2, 1), box-shadow 75ms cubic-bezier(.2, .8, .2, 1), background-color .13s, color .13s;
+}
+.lrp-next-beat-btn:hover { background: var(--lrp-accent); color: #ffffff; }
+.lrp-next-beat-btn:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 2px 4px rgba(13, 40, 31, .28), 0 0 0 transparent;
+}
+.lrp-next-beat-hint {
+  font-size: 12px;
+  color: var(--lrp-faint);
+}
+
+@media (max-width: 680px) {
+  .lm-stage .lesson-step { padding: 18px 18px 64px; }
+  .lrp-comfort-bar { padding: 0 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lrp-beat-reveal { animation: none; }
+}
+</style>
 <!-- md2lesson:generated -->
+<div class="lm-meta" data-target-minutes="11" hidden=""></div>
+<section class="lesson-step lrp-step-cover" data-step="1" data-step-type="cover">
+<h2>Random Variables, Expectation, and Variance</h2><div class="lrp-cover-sheet"><div class="lrp-cover-body"><figure class="lrp-cover-art"><img alt="Minimalist balance beam tilted sharply between one coiled bike inner tube labeled 0.4 avg for a quiet week and five stacked inner tubes labeled 2.0 avg for a busy week, with a question mark at the center pivot" class="lesson-scene-img" src="www/lesson-scenes/What-a-Random-Variable-Really-Is.svg"/></figure><p class="lrp-cover-lead">Sam runs a small neighborhood bike-repair counter and orders inner tubes in weekly batches. One quiet week, morning walk-ins used <code class="lrp-num">0, 0, 1, 0, 1</code> tubes across five days, averaging <code class="lrp-num">0.4</code> tubes a morning.</p><p data-lrp-split="1">The very next week, the counter burned through <code class="lrp-num">0, 2, 5, 1, 2</code> tubes, averaging <code class="lrp-num">2.0</code> tubes a morning.</p><p>Both weeks came from the exact same shop, yet the quiet week's average is five times smaller than the busy week's.</p><p class="lrp-drive-q">When single-week averages jump around like this, what fixed number actually describes morning tube demand itself?</p></div></div>
 
-<section class="lesson-step" data-step="1" data-step-type="cover">
-<h2>Random Variables, Expectation, and Variance</h2>
 
-<p>Kavya runs a small sourdough stall. Every morning she bakes 20 loaves, and by closing time some number of them have sold. Across the last 20 mornings in her logbook, the count moves around: 16 one morning, 12 another, 18 on a busy day.</p>
 
-<p>Here are all 20 of those mornings, one bar per day.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":1,"y":16},{"x":2,"y":16},{"x":3,"y":15},{"x":4,"y":12},{"x":5,"y":17},{"x":6,"y":12},{"x":7,"y":12},{"x":8,"y":14},{"x":9,"y":14},{"x":10,"y":18},{"x":11,"y":17},{"x":12,"y":17},{"x":13,"y":14},{"x":14,"y":16},{"x":15,"y":14},{"x":16,"y":15},{"x":17,"y":14},{"x":18,"y":10},{"x":19,"y":16},{"x":20,"y":14}],"geoms":["bar"],"x":"day","y":"sold","code":{"bar":"ggplot(kavya_days, aes(factor(day), sold)) +\n  geom_col()"}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Twenty mornings, and the tally keeps landing in a different place. Before doing any math with counts like these, you need a clean answer to one question: what kind of thing is "loaves sold"?</p>
+
 </section>
-
-<section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>A random variable is a rule, not a number</h2>
-
-<p>Each bar in that chart is a single day's count: 16, 12, or 18. What you actually want to study is the process that produces a count like that, morning after morning.</p>
-
-<p>Call it X, the number of loaves Kavya sells on a given day. X is not 16, and it is not 12. X is the rule itself: take the 20 loaves baked that morning and count how many find a buyer by closing time. The rule stays fixed from day to day. What changes is the outcome of the day, so applying the same rule on different mornings hands you different numbers.</p>
-
-<div class="callout callout-insight"><div class="callout-label">Key Insight</div><div class="callout-body">A random variable is a rule that turns an uncertain outcome into a number, not a number that wiggles on its own. The randomness lives in what happens on a given morning, not in the counting rule. Because the rule stays fixed, you can study how X behaves before tomorrow's stall even opens.</div></div>
+<section class="lesson-step lrp-step-diagram" data-step="2" data-step-type="concept">
+<h2>Turning Outcomes Into Numbers</h2>
+<p class="lrp-lead">To find that fixed number, start one step earlier: each real morning starts as an event, not a digit.</p><p data-lrp-split="1">R cannot take the average of a morning log written in words like "Quiet morning" or "Group blowout," so we first need a clear rule that turns each random outcome into a number.</p>
+<figure class="lrp-diagram-frame"><div class="lrp-diagram-bar"><button aria-label="Expand diagram" class="lrp-zoom-btn" title="Expand diagram" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" x2="14" y1="3" y2="10"></line><line x1="3" x2="10" y1="21" y2="14"></line></svg><span>Expand</span></button></div><img alt="Diagram mapping four random bike-shop morning outcomes through rule X to numbers 0, 1, 2, and 5 with probabilities 0.40, 0.30, 0.20, and 0.10" class="lesson-diagram lrp-zoomable" src="www/lesson-diagrams/What-a-Random-Variable-Really-Is/outcome-to-number.svg"/></figure>
+<div class="lrp-takeaway"><p>That rule is called a <strong>random variable</strong>, usually written with a capital letter like <code class="lrp-sym">X</code>.</p><p data-lrp-split="1">Here <code class="lrp-sym">X</code> counts how many inner tubes a morning uses, while lowercase <code class="lrp-r">x</code> stands for one specific result (<code class="lrp-num">0</code>, <code class="lrp-num">1</code>, <code class="lrp-num">2</code>, or <code class="lrp-num">5</code> in this simplified shop model).</p><p data-lrp-split="1">The bars on the right preview each outcome's long-run chance, which we unpack next.</p></div>
 </section>
-
-<section class="lesson-step" data-step="3" data-step-type="concept">
-<h2>Discrete random variables: counting the loaves sold</h2>
-
-<p>However busy or quiet the morning, X can only land on one of 21 possible values: 0, 1, 2, 3, and so on, up to 20. It cannot be 14.5, because Kavya sells whole loaves, not halves, and it cannot be 23, because she only baked 20.</p>
-
-<p>Write down every value X could take and you get a countable list: 0, 1, 2, 3, up to 20. Nothing sits between 14 and 15; the count jumps straight from 14 to 15.</p>
-
-<p>When a random variable's possible values can be listed one by one, even if the list is long, it is a discrete random variable. Loaves sold is discrete, which means every possible outcome on that list has its own distinct step rather than blending into its neighbours.</p>
+<section class="lesson-step lrp-step-data" data-step="3" data-step-type="concept">
+<h2>Building the Probability Distribution</h2>
+<p class="lrp-lead">Once <code class="lrp-sym">X</code> turns every morning into a number, the next step is attaching each value's long-run chance. Suppose in this simplified shop model, mornings follow these true chances:</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Morning tubes <code class="lrp-r">x</code></th>
+<th class="lrp-num-col"><code class="lrp-num">0</code></th>
+<th class="lrp-num-col"><code class="lrp-num">1</code></th>
+<th class="lrp-num-col"><code class="lrp-num">2</code></th>
+<th class="lrp-num-col"><code class="lrp-num">5</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col">Chance <code class="lrp-r">P(X = x)</code></td>
+<td class="lrp-num-col"><code class="lrp-num">0.40</code></td>
+<td class="lrp-num-col"><code class="lrp-num">0.30</code></td>
+<td class="lrp-num-col"><code class="lrp-num">0.20</code></td>
+<td class="lrp-num-col"><code class="lrp-num">0.10</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>Pairing every possible value <code class="lrp-r">x</code> with its chance <code class="lrp-r">P(X = x)</code> (read as "the probability that <code class="lrp-sym">X</code> equals <code class="lrp-r">x</code>") gives the <strong>probability distribution</strong> of <code class="lrp-sym">X</code>.</p><p data-lrp-split="1">All probabilities are zero or larger, and together they add up to exactly <code class="lrp-num">1</code> (<code class="lrp-math">0.40 + 0.30 + 0.20 + 0.10 = 1.00</code>).</p></div>
 </section>
-
-<section class="lesson-step" data-step="4" data-step-type="concept">
-<h2>Continuous random variables: the weight of a loaf</h2>
-
-<p>Now look at a different measurement from the same stall: the weight of one loaf. Kavya's loaves weigh close to 900 grams each, and three weighings from her kitchen scale came back 897.4 grams, 900.1 grams and 902.6 grams.</p>
-
-<p>Unlike loaves sold, loaf weight does not live on a countable list. Between 900.1 grams and 902.6 grams sits 901 grams. Slice closer and 900.5 sits between 900.1 and 901, then 900.3 sits between 900.1 and 900.5, and you can keep subdividing without end. No matter how close two weights are, another valid weight always fits between them.</p>
-
-<p>A random variable like this, whose possible values fill an unbroken range instead of a countable list, is a continuous random variable. Loaf weight is continuous; loaves sold is discrete. In practice, that changes how you ask probability questions: for loaves sold you can ask about an exact count, while for loaf weight you ask about a range.</p>
-
-<div class="callout callout-note"><div class="callout-label">Note</div><div class="callout-body">Two things do not decide whether a variable is discrete or continuous: how many decimal places a scale prints, and whether the variable has a minimum or maximum. Loaves sold stops at 20 and is discrete; loaf weight also has an upper limit set by the size of the oven, yet it is still continuous, because between any two possible weights another weight always fits.</div></div>
-</section>
-
-<section class="lesson-step" data-step="5" data-step-type="quiz" data-gate="1">
-<h2>Quick check: discrete or continuous</h2>
-
-<p>Kavya starts logging one more thing: how many minutes her oven stays on each morning. Three mornings read 42.0, 42.3 and 42.31.</p>
-
-<p>Is "minutes the oven stays on" discrete or continuous?</p>
-<section class="exercise" data-exercise-id="What-a-Random-Variable-Really-Is-step5" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Discrete, because the oven's timer only displays a couple of decimal places</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Continuous, because between any two readings, like 42.3 and 42.31, infinitely many more readings could in principle sit in between</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Discrete, because the oven cannot stay on forever, so there has to be some maximum number of minutes it runs</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. What the timer happens to display is a limit of the timer, not of the minutes themselves. Between any two real readings there is always a finer one, which is exactly the test for continuous.</div><div class="lesson-qfb lesson-qfb-no">Neither of those is the real test. A display that rounds, or a value that has to stop somewhere, does not make a number discrete. Loaves sold is discrete because its values form a countable list with nothing in between; oven minutes fail that test, because between any two readings there is always another one squeezed in.</div></div>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="4" data-step-type="quiz">
+<h2>Check: Spot a Valid Probability Distribution</h2>
+<p class="lrp-lead">Suppose a repair counter tracks a random variable with three possible counts (<code class="lrp-num">0</code>, <code class="lrp-num">1</code>, <code class="lrp-num">2</code>). Which set of chances forms a valid <strong>probability distribution</strong>?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="What-a-Random-Variable-Really-Is-step4" data-grade-mode="self-check">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Add the three numbers in each option to check whether they total 1.00.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Also check that none of the probabilities is negative.</div></div></div><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">0.50, 0.30, and 0.10</span></button>
+<button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">0.50, 0.35, and 0.15</span></button>
+<button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">0.60, 0.50, and -0.10</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Correct. Every probability is zero or larger, and 0.50 + 0.35 + 0.15 adds up to exactly 1.00.</div><div class="lesson-qfb lesson-qfb-no">A valid probability distribution needs every chance to be at least 0 and all chances to add up to exactly 1.</div></div>
 </section>
 </section>
+<section class="lesson-step lrp-step-data" data-step="5" data-step-type="concept">
+<h2>Discrete vs. Continuous Random Variables</h2>
+<p class="lrp-lead">Listing every value and summing <code class="lrp-r">P(X = x)</code> works cleanly for Sam's tube counts because there are gaps between them: a morning can use <code class="lrp-num">1</code> tube or <code class="lrp-num">2</code> tubes, never <code class="lrp-num">1.4</code> tubes.</p><p data-lrp-split="1">Other random quantities, like exact repair time, flow smoothly with no gaps at all.</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Type</th>
+<th>How you get the value</th>
+<th>Bike-shop example</th>
+<th>Values between two neighboring steps?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col"><strong>Discrete</strong></td>
+<td>You count distinct steps</td>
+<td>Inner tubes used (<code class="lrp-num">0, 1, 2, 5</code>)</td>
+<td class="lrp-status-bad">No</td>
+</tr>
+<tr class="lrp-row-summary">
+<td class="lrp-key-col"><strong>Continuous</strong></td>
+<td>You measure on a scale</td>
+<td>Exact repair time (<code class="lrp-num">12.4</code> min, <code class="lrp-num">12.43</code> min)</td>
+<td class="lrp-status-ok">Yes, infinitely many</td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>A <strong>discrete random variable</strong> takes separate, countable values, so every value has its own probability <code class="lrp-r">P(X = x)</code> that you can sum.</p><p>A <strong>continuous random variable</strong> can land anywhere along an interval, with infinitely many decimal values between any two numbers.</p></div>
 
+</section>
 <section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>A population figure versus a sample statistic</h2>
-
-<p>Kavya has run this stall for about three years, around 900 mornings, and over the long run 75% of the loaves she bakes sell by closing time. Treat that 75% as the stall's underlying sell-through rate: a fixed property of the process itself, not a quirk of last Tuesday or any single week. Numbers that describe the underlying process are called population figures. Here, a 75% sell-through rate on a batch of 20 loaves fixes the population average at 20 times 0.75, which is 15 loaves a morning.</p>
-
-<p>Her logbook of 20 real mornings is a sample, a small slice drawn from that process. The sample average across those 20 days comes out to 14.65 loaves, close to 15 without matching it. Nothing is broken: a sample of 20 mornings drawn from a 75% process naturally wanders around 15. The population average is fixed at 15, while the sample average, 14.65, is simply what those particular 20 mornings produced.</p>
-
-<p>Keeping the fixed properties of the process separate from the noisy numbers of one sample is the whole reason statistics defines expectation and variance.</p>
+<h2>Why Continuous Values Focus on Ranges</h2>
+<p class="lrp-lead">If you gave every exact decimal the same tiny positive slice of probability (say <code class="lrp-num">0.0001</code>), infinitely many decimals would add up past <code class="lrp-num">1</code>. In fact, on a continuous scale, any single exact value like <code class="lrp-r">12.4000...</code> minutes has probability <code class="lrp-num">0</code>.</p>
+<p>So instead of asking for one exact number, we ask for the chance of a range like <code class="lrp-num">12</code> to <code class="lrp-num">13</code> minutes (later lessons show the curves used to compute those ranges).</p>
 </section>
-
-<section class="lesson-step" data-step="7" data-step-type="widget">
-<h2>Expectation as a long-run average</h2>
-
-<p>Given a fixed 75% sell-through rate, what should you expect for X, the count of loaves sold on a typical morning?</p>
-
-<p>You can check by simulating. <code>rbinom()</code> draws from a binomial distribution: give it a count of independent chances (here 20 loaves, each either selling or not) and a probability for each one (here 0.75), and it returns how many sold. One call to <code>rbinom(1, 20, 0.75)</code> simulates a single morning. Repeat that 2,000 times with <code>replicate()</code>, and you get 2,000 simulated mornings of loaves sold.</p>
-
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="7" data-step-type="quiz">
+<h2>Check: Spot the Discrete Quantities</h2>
+<p class="lrp-lead">Which of the following are <strong>discrete</strong> random variables? Select all that apply.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="What-a-Random-Variable-Really-Is-step7" data-grade-mode="self-check">
+<div class="lesson-multi" data-correct="1,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Discrete quantities come from counting separate steps with gaps in between.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Pressure gauges and stopwatches can report decimals between any two numbers.</div></div></div><button aria-pressed="false" class="lesson-mopt" data-i="1" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Number of flat tires fixed before noon</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="2" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Exact air pressure in a tire, measured in pounds per square inch (PSI)</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="3" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Number of spare helmets rented on Saturday</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="4" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Exact time spent straightening a bent wheel, measured in seconds</span></button><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Correct. You count flat tires and rented helmets in whole steps, whereas PSI pressure and elapsed seconds sit on a continuous scale.</div><div class="lesson-qfb lesson-qfb-no">Ask whether you count distinct whole steps (discrete) or measure on a smooth scale that allows decimals in between (continuous).</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="8" data-step-type="concept">
+<h2>Why a Plain Average Misses the Mark</h2>
+<p class="lrp-lead">Now that Sam's morning tube count is defined as a discrete random variable, how do we summarize it with one fixed number?</p>
+<p>It is tempting to feed the four possible tube counts <code class="lrp-r">c(0, 1, 2, 5)</code> straight into <code class="lrp-r">mean()</code>.</p><p data-lrp-split="1">That gives <code class="lrp-num">2.0</code>, because <code class="lrp-r">mean()</code> treats every value as equally likely, yet a <code class="lrp-num">0</code>-tube morning happens <code class="lrp-num">40%</code> of the time while a <code class="lrp-num">5</code>-tube blowout happens only <code class="lrp-num">10%</code> of the time.</p>
+<p>Below, <code class="lrp-r">sum(tube_p) = 1</code> confirms the probabilities add to 1. In R, <code class="lrp-math">tubes · tube_p</code> multiplies matching positions element by element, so <code class="lrp-r">sum()</code> adds <code class="lrp-math">0*0.4 + 1*0.3 + 2*0.2 + 5*0.1 = 1.2</code>.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Simulate 2,000 bakery mornings at a 75% sell-through rate and average them
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compare unweighted mean() with the probability-weighted expectation
+tubes &lt;- c(0, 1, 2, 5)
+tube_p &lt;- c(0.4, 0.3, 0.2, 0.1)
+
+sum(tube_p)
+#&gt; [1] 1
+mean(tubes)
+#&gt; [1] 2
+sum(tubes * tube_p)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="[1] 1.2"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (1 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1] 1.2</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Multiplying each value by its probability and adding them up gives the <strong>expectation</strong> (or <strong>expected value</strong>), written <code class="lrp-r">E[X]</code> (or Greek letter <code class="lrp-sym">mu</code>): <code class="lrp-r">E[X] = sum(x * P(X = x))</code>.</p><p>Notice that <code class="lrp-num">1.2</code> tubes sits well below the unweighted <code class="lrp-r">mean()</code> of <code class="lrp-num">2</code>, and is never observed on any single morning; it is the long-run balance point of the distribution itself.</p></div>
+
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="9" data-step-type="quiz">
+<h2>Check: Predict the Weighted Mean</h2>
+<p class="lrp-lead">Suppose a small repair add-on pays <code class="lrp-r">$0</code> half the time (<code class="lrp-num">0.5</code>), <code class="lrp-r">$10</code> thirty percent of the time (<code class="lrp-num">0.3</code>), and <code class="lrp-r">$20</code> twenty percent of the time (<code class="lrp-num">0.2</code>). Predict what R prints.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="What-a-Random-Variable-Really-Is-step9" data-grade-mode="self-check">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Compute each pair separately: 0 with 0.5, 10 with 0.3, and 20 with 0.2.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Add the three weighted pieces together rather than dividing by 3.</div></div></div><pre class="lesson-predict-code"><code>v &lt;- c(0, 10, 20); w &lt;- c(0.5, 0.3, 0.2); sum(v * w)</code></pre><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">10</span></button>
+<button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">7</span></button>
+<button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">5</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Right. Multiplying each payout by its chance gives 0 plus 3 plus 4, which totals 7.</div><div class="lesson-qfb lesson-qfb-no">Multiply each value by its matching probability first, then sum the three results. An unweighted average of 0, 10, and 20 would give 10.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-data" data-step="10" data-step-type="concept">
+<h2>Distribution vs. Sample: Two Different Averages</h2>
+<p class="lrp-lead">Now Sam's puzzle from the opening slide clicks into place. We are dealing with two completely different kinds of averages.</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Formula / R call</th>
+<th>Shop value</th>
+<th>Moves when you collect a new week?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col"><strong>Expectation</strong> <code class="lrp-r">E[X]</code></td>
+<td><code class="lrp-r">sum(tubes * tube_p)</code></td>
+<td><code class="lrp-num">1.2</code> tubes</td>
+<td class="lrp-status-bad">No, fixed property of the distribution</td>
+</tr>
+<tr>
+<td class="lrp-key-col"><strong>Quiet week mean</strong></td>
+<td><code class="lrp-r">mean(c(0, 0, 1, 0, 1))</code></td>
+<td><code class="lrp-num">0.4</code> tubes</td>
+<td class="lrp-status-ok">Yes, one random snapshot</td>
+</tr>
+<tr class="lrp-row-summary">
+<td class="lrp-key-col"><strong>Busy week mean</strong></td>
+<td><code class="lrp-r">mean(c(0, 2, 5, 1, 2))</code></td>
+<td><code class="lrp-num">2.0</code> tubes</td>
+<td class="lrp-status-ok">Yes, another random snapshot</td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p><code class="lrp-r">E[X]</code> belongs to the <strong>distribution itself</strong>, not to any five-day log. A <strong>sample mean</strong> changes every time a new week rolls in, even when the underlying probabilities stay completely unchanged.</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="11" data-step-type="quiz">
+<h2>Check: Fixed Expectation vs. Sample Mean</h2>
+<p class="lrp-lead">If Sam logs 100 fresh mornings instead of 5, which number changes from sample to sample?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="What-a-Random-Variable-Really-Is-step11" data-grade-mode="self-check">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Ask which number comes from the true probabilities and which one comes from a newly collected log.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Even a larger batch of 100 mornings produces a fresh sample mean each time you repeat it.</div></div></div><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">The expectation E[X] = 1.2 of the distribution</span></button>
+<button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">The sample average from those 100 mornings</span></button>
+<button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Neither one changes</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Correct. The sample average depends on the 100 mornings that happened to arrive, while E[X] stays fixed at 1.2.</div><div class="lesson-qfb lesson-qfb-no">Remember that E[X] belongs to the underlying distribution, not to any single batch of mornings.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-data" data-step="12" data-step-type="concept">
+<h2>Same Average, Very Different Risk</h2>
+<p class="lrp-lead">Knowing <code class="lrp-r">E[X] = 1.2</code> is helpful, yet it hides how wildly daily demand swings. Compare Sam's shop (<strong>Shop A</strong>) with a commuter shop down the road (<strong>Shop B</strong>).</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Shop</th>
+<th>Morning tube counts and probabilities</th>
+<th class="lrp-num-col">Expectation <code class="lrp-r">E[X]</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col"><strong>Shop B</strong></td>
+<td><code class="lrp-num">1</code> at <code class="lrp-num">80%</code>, <code class="lrp-num">2</code> at <code class="lrp-num">20%</code> (<code class="lrp-math">1 · 0.8 + 2 · 0.2</code>)</td>
+<td class="lrp-num-col"><code class="lrp-num">1.2</code></td>
+</tr>
+<tr class="lrp-row-summary">
+<td class="lrp-key-col"><strong>Shop A</strong></td>
+<td><code class="lrp-num">0</code> at <code class="lrp-num">40%</code>, <code class="lrp-num">1</code> at <code class="lrp-num">30%</code>, <code class="lrp-num">2</code> at <code class="lrp-num">20%</code>, <code class="lrp-num">5</code> at <code class="lrp-num">10%</code></td>
+<td class="lrp-num-col"><code class="lrp-num">1.2</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>Both shops share the exact same expectation <code class="lrp-r">E[X] = 1.2</code>, yet Shop B almost never surprises its mechanic while Shop A spikes all the way to <code class="lrp-num">5</code>.</p><p>What if we try scoring spread with the weighted plain gaps <code class="lrp-math">x − mu</code> (where <code class="lrp-r">mu = E[X]</code>)?</p><p data-lrp-split="1">For Shop A, they cancel straight back to zero: <code class="lrp-math">0.4 · (-1.2) + 0.3 · (-0.2) + 0.2 · 0.8 + 0.1 · 3.8 = 0</code>.</p><p>Squaring each distance from <code class="lrp-r">mu = E[X]</code> stops positive and negative gaps from cancelling out while giving big swings extra weight.</p></div>
+
+
+</section>
+<section class="lesson-step lrp-step-data" data-step="13" data-step-type="concept">
+<h2>Breaking Down Variance Term by Term</h2>
+<p class="lrp-lead">Here is every term that builds Shop A's spread score around <code class="lrp-num">mu = 1.2</code>, with the totals along the bottom row.</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th><code class="lrp-r">x</code></th>
+<th class="lrp-num-col"><code class="lrp-r">P(X = x)</code></th>
+<th><code class="lrp-math">x − 1.2</code></th>
+<th><code class="lrp-math">(x − 1.2)<sup>2</sup></code></th>
+<th class="lrp-num-col"><code class="lrp-math">P(X = x) · (x − 1.2)<sup>2</sup></code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col">0</td>
+<td class="lrp-bar-cell lrp-num-col">0.4<div aria-hidden="true" class="lrp-cell-bar"><span class="lrp-cell-bar-fill" style="width:40.0%"></span></div></td>
+<td>-1.2</td>
+<td>1.44</td>
+<td class="lrp-num-col">0.576</td>
+</tr>
+<tr>
+<td class="lrp-key-col">1</td>
+<td class="lrp-bar-cell lrp-num-col">0.3<div aria-hidden="true" class="lrp-cell-bar"><span class="lrp-cell-bar-fill" style="width:30.0%"></span></div></td>
+<td>-0.2</td>
+<td>0.04</td>
+<td class="lrp-num-col">0.012</td>
+</tr>
+<tr>
+<td class="lrp-key-col">2</td>
+<td class="lrp-bar-cell lrp-num-col">0.2<div aria-hidden="true" class="lrp-cell-bar"><span class="lrp-cell-bar-fill" style="width:20.0%"></span></div></td>
+<td>0.8</td>
+<td>0.64</td>
+<td class="lrp-num-col">0.128</td>
+</tr>
+<tr>
+<td class="lrp-key-col">5</td>
+<td class="lrp-bar-cell lrp-num-col">0.1<div aria-hidden="true" class="lrp-cell-bar"><span class="lrp-cell-bar-fill" style="width:10.0%"></span></div></td>
+<td>3.8</td>
+<td>14.44</td>
+<td class="lrp-num-col">1.444</td>
+</tr>
+<tr class="lrp-row-summary">
+<td class="lrp-key-col"><strong>Total</strong></td>
+<td class="lrp-bar-cell lrp-num-col"><strong>1.0</strong><div aria-hidden="true" class="lrp-cell-bar"><span class="lrp-cell-bar-fill" style="width:100.0%"></span></div></td>
+<td></td>
+<td></td>
+<td class="lrp-num-col"><strong>2.16</strong></td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>Adding that last column gives the <strong>variance</strong>, <code class="lrp-r">Var(X) = sum((x - mu)^2 * P(X = x))</code>, a fixed score of the distribution just like <code class="lrp-r">E[X]</code>.</p><p>Notice that the rare <code class="lrp-num">5</code>-tube blowout (<code class="lrp-num">10%</code> chance) contributes <code class="lrp-num">1.444</code> out of <code class="lrp-num">2.16</code>, roughly two-thirds of the entire variance, because squaring heavily amplifies big swings.</p></div>
+
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="14" data-step-type="quiz">
+<h2>Check: What Drives Shop A's Variance?</h2>
+<p class="lrp-lead">In Shop A's variance breakdown around <code class="lrp-num">mu = 1.2</code> (total <code class="lrp-math">Var(X) = 2.16</code>), which outcome contributes the largest share of the variance?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="What-a-Random-Variable-Really-Is-step14" data-grade-mode="self-check">
+<div class="lesson-quiz" data-correct="3" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Compare the squared gaps first: (-1.2)^2 = 1.44, 0.8^2 = 0.64, and 3.8^2 = 14.44.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Multiply each squared gap by its probability (0.4, 0.2, and 0.1).</div></div></div><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">0 tubes (probability 0.4, gap -1.2)</span></button>
+<button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">2 tubes (probability 0.2, gap +0.8)</span></button>
+<button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">5 tubes (probability 0.1, gap +3.8)</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Correct. Even with only a 10% chance, a 5-tube morning sits 3.8 tubes above 1.2, so squaring gives 0.1 times 14.44 = 1.444 out of 2.16.</div><div class="lesson-qfb lesson-qfb-no">Look at how squaring scales a big gap: multiply each probability by (x - 1.2)^2 to compare the contributions.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="15" data-step-type="concept">
+<h2>Computing Variance in R</h2>
+<p class="lrp-cue">Now compute Shop A's exact expectation and variance directly in R. Below, <code class="lrp-math">tubes − mu</code> subtracts <code class="lrp-num">1.2</code> from every entry in <code class="lrp-r">tubes</code> element by element before squaring and weighting by <code class="lrp-r">tube_p</code>.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compute exact expectation and variance for Shop A
+tubes &lt;- c(0, 1, 2, 5)
+tube_p &lt;- c(0.4, 0.3, 0.2, 0.1)
+
+mu &lt;- sum(tubes * tube_p)
+var_x &lt;- sum((tubes - mu)^2 * tube_p)
+c(mean = mu, var = var_x)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="mean  var 
+1.20 2.16 "><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (2 summary values)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">mean  var 
+1.20 2.16 </pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>The output confirms <code class="lrp-r">mean = 1.20</code> tubes and <code class="lrp-num">var = 2.16</code> squared tubes.</p></div>
+</section>
+<section class="lesson-step lrp-step-code" data-step="16" data-step-type="concept">
+<h2>Standard Deviation: Back to Plain Tubes</h2>
+<p class="lrp-lead">Because variance squares every gap from <code class="lrp-sym">mu</code>, Shop A's <code class="lrp-num">2.16</code> is measured in <strong>squared tubes</strong>, which is awkward to picture when ordering stock. Taking the square root returns the spread to plain inner tubes.</p>
+<p>That square root is the <strong>standard deviation</strong>, <code class="lrp-r">SD(X) = sqrt(Var(X))</code>, also a fixed property of the distribution alongside <code class="lrp-r">E[X]</code> and <code class="lrp-r">Var(X)</code>.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Recompute Shop A variance and take its square root for standard deviation
+tubes &lt;- c(0, 1, 2, 5)
+tube_p &lt;- c(0.4, 0.3, 0.2, 0.1)
+
+mu &lt;- sum(tubes * tube_p)
+var_x &lt;- sum((tubes - mu)^2 * tube_p)
+sd_x &lt;- sqrt(var_x)
+sd_x</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="[1] 1.469694"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (1 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">[1] 1.469694</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>So Shop A's standard deviation is about <code class="lrp-num">1.47</code> plain tubes. Next, estimate Shop B's variance so we can compare both shops side by side.</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="17" data-step-type="quiz">
+<h2>Check: Estimate Shop B's Variance</h2>
+<p class="lrp-lead">Shop B uses <code class="lrp-num">1</code> tube with probability <code class="lrp-num">0.8</code> and <code class="lrp-num">2</code> tubes with probability <code class="lrp-num">0.2</code>, so its expectation is <code class="lrp-r">E[X] = 1.2</code>. Slide to estimate its variance <code class="lrp-r">Var(X)</code>.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="What-a-Random-Variable-Really-Is-step17" data-grade-mode="self-check">
+<div class="lesson-slider" data-answer="0.16" data-max="1" data-min="0" data-step="0.02" data-tol="0.06" data-unit=""><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Variance Var(X) for Shop B</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">0.5</strong><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Distance from 1.2 is -0.2 for x = 1 and +0.8 for x = 2. Square both before multiplying by 0.8 and 0.2.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> 0.8 times 0.04 is 0.032, and 0.2 times 0.64 is 0.128. Add them together.</div></div></div><div class="lesson-slider-wrap"><input class="lesson-slider-input" max="1" min="0" step="0.02" type="range" value="0.5"/><div class="lesson-slider-ticks"><span>0</span><span>1</span></div><div class="lesson-slider-reveal" hidden=""></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Spot on. The weighted squared gaps are 0.032 and 0.128, which sum to 0.16 squared tubes.</div><div class="lesson-qfb lesson-qfb-no">Square each distance from 1.2 first (0.04 and 0.64), then weight by 0.8 and 0.2. Note that 0.40 is the standard deviation, not the variance.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-diagram" data-step="18" data-step-type="concept">
+<h2>Comparing Shop A and Shop B Side by Side</h2>
+<p class="lrp-cue">For Shop B, <code class="lrp-math">Var(X) = 0.16</code> and <code class="lrp-math">SD(X) = √(0.16) = 0.40</code> plain tubes. Compare that directly with Shop A's <code class="lrp-math">Var(X) = 2.16</code> and <code class="lrp-math">SD(X) = 1.47</code> plain tubes:</p>
+<figure class="lrp-diagram-frame"><div class="lrp-diagram-bar"><button aria-label="Expand diagram" class="lrp-zoom-btn" title="Expand diagram" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" x2="14" y1="3" y2="10"></line><line x1="3" x2="10" y1="21" y2="14"></line></svg><span>Expand</span></button></div><img alt="Side-by-side probability bar charts on identical axes comparing Shop B with values 1 and 2 (SD 0.40) and Shop A with values 0, 1, 2, and 5 (SD 1.47), both centered at expected value 1.2" class="lesson-diagram lrp-zoomable" src="www/lesson-diagrams/What-a-Random-Variable-Really-Is/same-mean-diff-spread.svg"/></figure>
+<div class="lrp-takeaway"><p>Both shops center on the dashed line at <code class="lrp-num">1.2</code>, yet Shop B's spread (<code class="lrp-r">SD 0.40</code>) is nearly four times tighter than Shop A's (<code class="lrp-r">SD 1.47</code>).</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="19" data-step-type="tryit">
+<h2>Practice: Compute E[X], Var(X), and SD(X)</h2>
+<p class="lrp-lead">At the end of each day, Sam also tracks brake-pad sets used: <code class="lrp-num">0</code> sets (<code class="lrp-num">0.5</code>), <code class="lrp-num">1</code> set (<code class="lrp-num">0.3</code>), or <code class="lrp-num">3</code> sets (<code class="lrp-num">0.2</code>). Fill in the three blanks using <code class="lrp-r">sum()</code> and <code class="lrp-math">√()</code> so <code class="lrp-r">pad_mu</code>, <code class="lrp-r">pad_var</code>, and <code class="lrp-r">pad_sd</code> hold the exact expectation, variance, and standard deviation of <code class="lrp-r">pads</code>.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="What-a-Random-Variable-Really-Is-step19" data-grade-mode="self-check">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n)(?:[^;#\n]*;)?[ \t]*pad_mu[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^;#\n]*;)?)[ \t]*pad_mu[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^;#\n]*;)?[ \t]*pad_var[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^;#\n]*;)?)[ \t]*pad_var[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^;#\n]*;)?[ \t]*pad_sd[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^;#\n]*;)?)[ \t]*pad_sd[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^;#\n]*;)?[ \t]*pad_var[ \t]*(?:&lt;-|=)(?![=])[^\n#;]*\bpad_mu\b(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^;#\n]*;)?)[ \t]*pad_mu[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^;#\n]*;)?[ \t]*pad_sd[ \t]*(?:&lt;-|=)(?![=])[^\n#;]*\bpad_var\b(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^;#\n]*;)?)[ \t]*pad_var[ \t]*(?:&lt;-|=)(?![=]))(?=[\s\S]*(?:^|\n)(?:[^;#\n]*;)?[ \t]*pad_mu[ \t]*(?:&lt;-|=)[ \t]*(?:(?:base::)?sum[ \t]*[(][ \t]*(?:(?:pads[ \t]*[*][ \t]*pad_p|pad_p[ \t]*[*][ \t]*pads)|[(][ \t]*(?:pads[ \t]*[*][ \t]*pad_p|pad_p[ \t]*[*][ \t]*pads)[ \t]*[)])[ \t]*[)]|[(][ \t]*(?:(?:base::)?sum[ \t]*[(][ \t]*(?:(?:pads[ \t]*[*][ \t]*pad_p|pad_p[ \t]*[*][ \t]*pads)|[(][ \t]*(?:pads[ \t]*[*][ \t]*pad_p|pad_p[ \t]*[*][ \t]*pads)[ \t]*[)])[ \t]*[)])[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))(?=[\s\S]*(?:^|\n)(?:[^;#\n]*;)?[ \t]*pad_var[ \t]*(?:&lt;-|=)[ \t]*(?:(?:base::)?sum[ \t]*[(][ \t]*(?:(?:(?:[(][ \t]*(?:pads[ \t]*-[ \t]*pad_mu|pad_mu[ \t]*-[ \t]*pads)[ \t]*[)][ \t]*(?:\^|\*\*)[ \t]*2|[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)]|[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)])|[(][ \t]*(?:[(][ \t]*(?:pads[ \t]*-[ \t]*pad_mu|pad_mu[ \t]*-[ \t]*pads)[ \t]*[)][ \t]*(?:\^|\*\*)[ \t]*2|[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)]|[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)])[ \t]*[)])[ \t]*[*][ \t]*pad_p|pad_p[ \t]*[*][ \t]*(?:(?:[(][ \t]*(?:pads[ \t]*-[ \t]*pad_mu|pad_mu[ \t]*-[ \t]*pads)[ \t]*[)][ \t]*(?:\^|\*\*)[ \t]*2|[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)]|[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)])|[(][ \t]*(?:[(][ \t]*(?:pads[ \t]*-[ \t]*pad_mu|pad_mu[ \t]*-[ \t]*pads)[ \t]*[)][ \t]*(?:\^|\*\*)[ \t]*2|[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)]|[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)])[ \t]*[)])|(?:[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)][ \t]*[*][ \t]*pad_p[ \t]*[*][ \t]*[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)]|[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)][ \t]*[*][ \t]*pad_p[ \t]*[*][ \t]*[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)]))[ \t]*[)]|[(][ \t]*(?:(?:base::)?sum[ \t]*[(][ \t]*(?:(?:(?:[(][ \t]*(?:pads[ \t]*-[ \t]*pad_mu|pad_mu[ \t]*-[ \t]*pads)[ \t]*[)][ \t]*(?:\^|\*\*)[ \t]*2|[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)]|[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)])|[(][ \t]*(?:[(][ \t]*(?:pads[ \t]*-[ \t]*pad_mu|pad_mu[ \t]*-[ \t]*pads)[ \t]*[)][ \t]*(?:\^|\*\*)[ \t]*2|[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)]|[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)])[ \t]*[)])[ \t]*[*][ \t]*pad_p|pad_p[ \t]*[*][ \t]*(?:(?:[(][ \t]*(?:pads[ \t]*-[ \t]*pad_mu|pad_mu[ \t]*-[ \t]*pads)[ \t]*[)][ \t]*(?:\^|\*\*)[ \t]*2|[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)]|[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)])|[(][ \t]*(?:[(][ \t]*(?:pads[ \t]*-[ \t]*pad_mu|pad_mu[ \t]*-[ \t]*pads)[ \t]*[)][ \t]*(?:\^|\*\*)[ \t]*2|[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)]|[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)][ \t]*[*][ \t]*[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)])[ \t]*[)])|(?:[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)][ \t]*[*][ \t]*pad_p[ \t]*[*][ \t]*[(][ \t]*pads[ \t]*-[ \t]*pad_mu[ \t]*[)]|[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)][ \t]*[*][ \t]*pad_p[ \t]*[*][ \t]*[(][ \t]*pad_mu[ \t]*-[ \t]*pads[ \t]*[)]))[ \t]*[)])[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))(?=[\s\S]*(?:^|\n)(?:[^;#\n]*;)?[ \t]*pad_sd[ \t]*(?:&lt;-|=)[ \t]*(?:(?:(?:base::)?sqrt[ \t]*[(][ \t]*pad_var[ \t]*[)]|pad_var[ \t]*(?:\^|\*\*)[ \t]*(?:0?\.5|[(][ \t]*1[ \t]*/[ \t]*2[ \t]*[)]))|[(][ \t]*(?:(?:(?:base::)?sqrt[ \t]*[(][ \t]*pad_var[ \t]*[)]|pad_var[ \t]*(?:\^|\*\*)[ \t]*(?:0?\.5|[(][ \t]*1[ \t]*/[ \t]*2[ \t]*[)])))[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Multiply pads by pad_p inside sum() for pad_mu, then square the gap from pad_mu times pad_p inside sum() for pad_var.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Wrap pad_var inside sqrt() to get pad_sd.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute exact expectation, variance, and standard deviation
+pads &lt;- c(0, 1, 3)
+pad_p &lt;- c(0.5, 0.3, 0.2)
+
+pad_mu &lt;- ____
+pad_var &lt;- ____
+pad_sd &lt;- ____
+c(mean = pad_mu, var = pad_var, sd = pad_sd)</textarea><div class="lesson-tryit-actions"><button class="lesson-tryit-check" type="button">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work. You computed E[X] = 0.9, Var(X) = 1.29, and SD(X) around 1.14 brake-pad sets using the exact distribution formulas.</span><span class="lesson-tryit-fb lesson-tryit-no">Compute each value from pads, pad_p, and the previous variable using sum() and sqrt(), keeping the assignments in order.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute exact expectation, variance, and standard deviation
+pads &lt;- c(0, 1, 3)
+pad_p &lt;- c(0.5, 0.3, 0.2)
+
+pad_mu &lt;- sum(pads * pad_p)
+pad_var &lt;- sum((pads - pad_mu)^2 * pad_p)
+pad_sd &lt;- sqrt(pad_var)
+c(mean = pad_mu, var = pad_var, sd = pad_sd)
+#&gt;     mean      var       sd 
+#&gt; 0.900000 1.290000 1.135782 </code></pre></details></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="20" data-step-type="concept">
+<h2>Simulating Mornings with sample()</h2>
+<p class="lrp-lead">We can check our exact expectation <code class="lrp-r">E[X] = 1.2</code> by simulating Shop A's mornings in R using two new helpers:</p>
+<ul class="lrp-list">
+<li><code class="lrp-r">sample(x, size = n, replace = TRUE, prob = probs)</code> draws <code class="lrp-sym">n</code> random mornings from the vector of possible counts <code class="lrp-r">x</code> according to the weights in <code class="lrp-r">probs</code>. Setting <code class="lrp-r">replace = TRUE</code> lets the same count (<code class="lrp-r">0, 1, 2, or 5</code>) happen again on later mornings.</li>
+<li><code class="lrp-r">set.seed(42)</code> locks R's random number generator so every run produces the exact same draws (any whole number like <code class="lrp-num">42</code> works).</li>
+</ul>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compare one 5-morning week with 1,000 simulated mornings
+tubes &lt;- c(0, 1, 2, 5)
+tube_p &lt;- c(0.4, 0.3, 0.2, 0.1)
+
 set.seed(42)
-sim_days &lt;- replicate(2000, rbinom(1, 20, 0.75))
-mean(sim_days)
-#&gt; [1] 15.058</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+week1 &lt;- sample(tubes, size = 5, replace = TRUE, prob = tube_p)
+long_run &lt;- sample(tubes, size = 1000, replace = TRUE, prob = tube_p)
+
+week1
+#&gt; [1] 5 5 0 2 1
+c(week1_mean = mean(week1), long_run_mean = mean(long_run))</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
-
-<p>Across those 2,000 simulated mornings, the average comes out to 15.058, much closer to 15 than the 14.65 from Kavya's 20 real mornings. Simulate even more mornings and that average settles closer still to one fixed limit.</p>
-
-<p>That limit is the expectation of X, written E[X]: the average X would converge to if the rule ran forever, rather than the average of any single batch of days. When a count comes from n independent chances each succeeding with probability p, like 20 loaves each selling with probability 0.75, you do not need a simulation to find E[X].</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># The shortcut for a count built from n independent chances at probability p
-20 * 0.75
-#&gt; [1] 15</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="lrp-exp-wrap" data-exp-raw="   week1_mean long_run_mean 
+        2.600         1.198 "><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (2 summary values)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">   week1_mean long_run_mean 
+        2.600         1.198 </pre></div></div><pre class="webr-output"></pre>
 </div>
-
-<p>Multiplying n by p, 20 times 0.75, gives 15 exactly. The formula computes the long-run target directly; the 2,000-morning simulation approximates that same number by averaging many draws.</p>
-
-<p>Press the buttons below to watch simulated mornings pile up at Kavya's usual 75% rate.</p>
-<div class="lesson-widget" data-widget-type="luck-simulator" data-widget-config='{"trials":20,"p":0.75,"observed":18,"unit":"loaves sold out of 20"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Each bar shows how many simulated mornings landed on that count of loaves sold out of 20. Click "Run 100" or "Run 1,000" a few times and watch the centre of the bars settle around 15, matching the formula. The orange bars mark mornings with 18 or more loaves sold, a strong day for Kavya's stall. Keep running more mornings and you will see how much less often those days appear compared with the main cluster around 15.</p>
-
-<div class="callout callout-insight"><div class="callout-label">Key Insight</div><div class="callout-body">E[X] = 15 belongs to the rule itself: 20 loaves and a 75% sell-through rate. It does not depend on which 20 mornings sit in Kavya's logbook or how many mornings you simulate. Her 20 real days averaged 14.65, and the 2,000 simulated days averaged 15.058, but neither sample average is E[X]. E[X] stays 15 every time because it is a property of the rule, not of any sample drawn from it.</div></div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>That single five-day week happened to draw two <code class="lrp-num">5</code>-tube blowouts and averaged <code class="lrp-num">2.600</code>. Across <code class="lrp-num">1,000</code> simulated mornings, the sample average landed at <code class="lrp-num">1.198</code>, right next to the fixed theoretical <code class="lrp-num">1.200</code>.</p></div>
 </section>
-
-<section class="lesson-step" data-step="8" data-step-type="widget">
-<h2>Seeing the spread: variance in the simulated days</h2>
-
-<p>E[X] = 15 tells you where loaves sold is centred, not how far a typical morning strays from that centre. Variance measures that spread.</p>
-
-<p><code>sim_days</code> still holds the 2,000 mornings you just simulated. Tabulate them to see where all 2,000 days landed.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Tabulate how many of the 2,000 simulated mornings landed on each count
-table(sim_days)
-#&gt; sim_days
-#&gt;   8   9  10  11  12  13  14  15  16  17  18  19  20 
-#&gt;   4   6  16  43 147 211 325 385 376 286 143  47  11 </div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Here is that same tally, bar by bar.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":8,"y":4},{"x":9,"y":6},{"x":10,"y":16},{"x":11,"y":43},{"x":12,"y":147},{"x":13,"y":211},{"x":14,"y":325},{"x":15,"y":385},{"x":16,"y":376},{"x":17,"y":286},{"x":18,"y":143},{"x":19,"y":47},{"x":20,"y":11}],"geoms":["bar"],"x":"sold","y":"count","code":{"bar":"ggplot(sim_tally, aes(factor(sold), count)) +\n  geom_col()"}}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Most of the 2,000 mornings cluster around 14, 15 and 16, with far fewer out at 9 or 20. Tall in the middle and thin at the edges, that is what 2,000 mornings at a 75% rate look like. Kavya's 20 real mornings, averaging 14.65, are a small, noisier slice from the same distribution.</p>
-
-<p>Variance measures the spread of that pile as the average squared distance of every value from the centre, 15. Squaring keeps misses on both sides from cancelling out: a morning 3 loaves below 15 and a morning 3 loaves above 15 both turn into the same positive number, so they count equally as spread.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Measure how far each simulated morning landed from 15, squared, then average
-sq_dist_from_15 &lt;- (sim_days - 15)^2
-mean(sq_dist_from_15)
-#&gt; [1] 3.913</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>Across the 2,000 simulated mornings, that average squared distance from 15 comes out to 3.913. Just as with expectation, a formula gives the exact variance with no simulation needed: for a count built from n independent chances at probability p each, multiply n by p by (1 minus p).</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># The shortcut for variance: n times p times (1 minus p)
-20 * 0.75 * (1 - 0.75)
-#&gt; [1] 3.75</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>The exact value is 3.75, close to the simulated 3.913. The small gap comes from stopping at 2,000 mornings instead of running forever. Because variance is in squared loaves, taking the square root of 3.75 puts the spread back into ordinary loaves: a typical swing of about 1.94 loaves around 15, which is much easier to picture.</p>
-
-<div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># The typical swing, in loaves, instead of loaves squared
-sqrt(20 * 0.75 * (1 - 0.75))
-#&gt; [1] 1.936492</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
-</div>
-
-<p>A morning anywhere from 13 to 17 loaves is therefore ordinary, sitting right around one typical swing from 15. Written Var(X), this spread is the second fixed number the rule carries: Var(X) = 3.75 alongside E[X] = 15.</p>
+<section class="lesson-step lrp-step-widget" data-step="21" data-step-type="widget">
+<h2>Watch Sample Averages Settle Toward E[X]</h2>
+<p class="lrp-lead">Below are five separate samples of size <code class="lrp-num">10</code>, <code class="lrp-num">50</code>, <code class="lrp-num">200</code>, <code class="lrp-num">1,000</code>, and <code class="lrp-num">5,000</code> drawn one after another from Shop A using <code class="lrp-r">sample(tubes, size = n, replace = TRUE, prob = tube_p)</code> after calling <code class="lrp-r">set.seed(88)</code> once.</p>
+<p>Switch between <code class="lrp-r">bar</code> and <code class="lrp-r">line</code> to watch the early jump at <code class="lrp-num">2.20</code> bounce and settle near <code class="lrp-num">1.20</code>, then click <strong>Run</strong> to render the R chart with a dashed reference line at <code class="lrp-r">E[X] = 1.2</code>.</p>
+<div class="lesson-widget" data-widget-config='{"data":[{"x":"n = 10","y":2.2},{"x":"n = 50","y":1.26},{"x":"n = 200","y":1.125},{"x":"n = 1000","y":1.161},{"x":"n = 5000","y":1.2076}],"geoms":["bar","line"],"x":"draws","y":"sample_mean","code":{"bar":"ggplot(conv_df, aes(factor(draws, levels = draws), sample_mean)) +\n  geom_col(fill = \"#1f7a55\") +\n  geom_hline(yintercept = 1.2, linetype = \"dashed\") +\n  labs(x = \"Sample size\", y = \"Sample average\")","line":"ggplot(conv_df, aes(factor(draws, levels = draws), sample_mean, group = 1)) +\n  geom_line(color = \"#1f7a55\", linewidth = 1) +\n  geom_point(color = \"#1f7a55\", size = 2.5) +\n  geom_hline(yintercept = 1.2, linetype = \"dashed\") +\n  labs(x = \"Sample size\", y = \"Sample average\")"}}' data-widget-type="chart-plotter"><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<div class="lrp-takeaway"><p>Notice the average does not march toward <code class="lrp-num">1.2</code> in a straight line: it dipped slightly below (<code class="lrp-num">1.125</code> at <code class="lrp-num">n = 200</code>) before landing at <code class="lrp-num">1.2076</code> at <code class="lrp-num">n = 5000</code>. Larger samples shrink the wobble around the fixed expectation.</p></div>
 </section>
-
-<section class="lesson-step" data-step="9" data-step-type="quiz" data-gate="1">
-<h2>Closing quiz: the rule's number versus one sample's number</h2>
-
-<p>Three numbers have shown up for how many loaves Kavya sells: 14.65, the average of her own 20 real mornings; 15.058, the average of the 2,000 simulated mornings; and 15, which is 20 times 0.75. Which one is E[X], fixed by the rule itself, no matter which days or how many mornings get sampled?</p>
-<section class="exercise" data-exercise-id="What-a-Random-Variable-Really-Is-step9" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">14.65, because it came from Kavya's own real logbook, not a simulation</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">15, because it comes from the rule itself, 20 loaves at a 75% sell-through rate, and does not depend on which days or how many mornings get sampled</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">15.058, because running more simulated mornings makes it the more accurate answer</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. 15 comes straight from n times p, 20 times 0.75, and that never changes no matter which 20 real days Kavya happens to log or how many mornings get simulated.</div><div class="lesson-qfb lesson-qfb-no">Both of the other numbers are real, but neither is E[X]. 14.65 is just what Kavya's own 20 real mornings happened to show, and 15.058 is just what one particular run of 2,000 simulated mornings happened to show. Rerun the simulation with a different seed and you would get a slightly different average, maybe 14.97 or 15.11. E[X] itself never moves, because it belongs to the rule, n = 20 and p = 0.75, not to any sample drawn from it.</div></div>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="22" data-step-type="quiz">
+<h2>Check: Order the Simulation Steps</h2>
+<p class="lrp-lead">Drag the steps into the right order to verify <code class="lrp-r">E[X]</code> by simulation.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="What-a-Random-Variable-Really-Is-step22" data-grade-mode="self-check">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Order these four steps from setup to comparison:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Before simulating anything, you need the numbers, their probabilities, and the exact target mean.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Comparing comes last, once you have both the exact E[X] and the simulated draws.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Define every possible value x and its probabilities (summing to 1)</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Compute the exact theoretical mean E[X] by summing each x times its probability</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Draw a large simulated sample with replacement using those probabilities</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Compare the average of the simulated draws against E[X]</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right. Define the distribution, compute the exact expectation, simulate with replacement, and compare the sample average.</div><div class="lesson-qfb lesson-qfb-no">Start by defining the possible values and probabilities, then compute the exact target before running any simulation.</div></div>
 </section>
 </section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="23" data-step-type="tryit">
+<h2>Practice: Simulate 2,000 Mornings</h2>
+<p class="lrp-lead">Draw <code class="lrp-num">2000</code> simulated mornings into <code class="lrp-r">draws</code> using <code class="lrp-r">sample()</code> (with replacement and probabilities <code class="lrp-r">tube_p</code>), then compute the average of <code class="lrp-r">draws</code> with <code class="lrp-r">mean()</code> and store it in <code class="lrp-r">sim_mean</code>.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="What-a-Random-Variable-Really-Is-step23" data-grade-mode="self-check">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n)(?:[^;#\n]*;)?[ \t]*draws[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^;#\n]*;)?)[ \t]*draws[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^;#\n]*;)?[ \t]*sim_mean[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^;#\n]*;)?)[ \t]*sim_mean[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^;#\n]*;)?[ \t]*sim_mean[ \t]*(?:&lt;-|=)(?![=])[^\n#;]*\bdraws\b(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^;#\n]*;)?)[ \t]*draws[ \t]*(?:&lt;-|=)(?![=]))(?=[\s\S]*(?:^|\n)(?:[^;#\n]*;)?[ \t]*draws[ \t]*(?:&lt;-|=)[ \t]*(?:(?:base::)?sample[ \t]*[(](?:[ \t]*(?:x[ \t]*=[ \t]*)?tubes[ \t]*,[ \t]*(?:size[ \t]*=[ \t]*)?2000[ \t]*,[ \t]*(?:replace[ \t]*=[ \t]*)?(?:TRUE|T)[ \t]*,[ \t]*(?:prob[ \t]*=[ \t]*)?tube_p[ \t]*|[ \t]*(?:x[ \t]*=[ \t]*)?tubes[ \t]*,[ \t]*(?:size[ \t]*=[ \t]*)?2000[ \t]*,[ \t]*(?:replace[ \t]*=[ \t]*(?:TRUE|T)[ \t]*,[ \t]*prob[ \t]*=[ \t]*tube_p|prob[ \t]*=[ \t]*tube_p[ \t]*,[ \t]*replace[ \t]*=[ \t]*(?:TRUE|T))[ \t]*|[ \t]*tubes[ \t]*,(?=(?:[^(),\n]+,){0,2}[ \t]*size[ \t]*=[ \t]*2000[ \t]*[,)])(?=(?:[^(),\n]+,){0,2}[ \t]*replace[ \t]*=[ \t]*(?:TRUE|T)[ \t]*[,)])(?=(?:[^(),\n]+,){0,2}[ \t]*prob[ \t]*=[ \t]*tube_p[ \t]*[,)])[^(),\n]+,[^(),\n]+,[^(),\n]+|(?=(?:[^(),\n]+,){0,3}[ \t]*x[ \t]*=[ \t]*tubes[ \t]*[,)])(?=(?:[^(),\n]+,){0,3}[ \t]*size[ \t]*=[ \t]*2000[ \t]*[,)])(?=(?:[^(),\n]+,){0,3}[ \t]*replace[ \t]*=[ \t]*(?:TRUE|T)[ \t]*[,)])(?=(?:[^(),\n]+,){0,3}[ \t]*prob[ \t]*=[ \t]*tube_p[ \t]*[,)])[^(),\n]+,[^(),\n]+,[^(),\n]+,[^(),\n]+)[)]|[(][ \t]*(?:(?:base::)?sample[ \t]*[(](?:[ \t]*(?:x[ \t]*=[ \t]*)?tubes[ \t]*,[ \t]*(?:size[ \t]*=[ \t]*)?2000[ \t]*,[ \t]*(?:replace[ \t]*=[ \t]*)?(?:TRUE|T)[ \t]*,[ \t]*(?:prob[ \t]*=[ \t]*)?tube_p[ \t]*|[ \t]*(?:x[ \t]*=[ \t]*)?tubes[ \t]*,[ \t]*(?:size[ \t]*=[ \t]*)?2000[ \t]*,[ \t]*(?:replace[ \t]*=[ \t]*(?:TRUE|T)[ \t]*,[ \t]*prob[ \t]*=[ \t]*tube_p|prob[ \t]*=[ \t]*tube_p[ \t]*,[ \t]*replace[ \t]*=[ \t]*(?:TRUE|T))[ \t]*|[ \t]*tubes[ \t]*,(?=(?:[^(),\n]+,){0,2}[ \t]*size[ \t]*=[ \t]*2000[ \t]*[,)])(?=(?:[^(),\n]+,){0,2}[ \t]*replace[ \t]*=[ \t]*(?:TRUE|T)[ \t]*[,)])(?=(?:[^(),\n]+,){0,2}[ \t]*prob[ \t]*=[ \t]*tube_p[ \t]*[,)])[^(),\n]+,[^(),\n]+,[^(),\n]+|(?=(?:[^(),\n]+,){0,3}[ \t]*x[ \t]*=[ \t]*tubes[ \t]*[,)])(?=(?:[^(),\n]+,){0,3}[ \t]*size[ \t]*=[ \t]*2000[ \t]*[,)])(?=(?:[^(),\n]+,){0,3}[ \t]*replace[ \t]*=[ \t]*(?:TRUE|T)[ \t]*[,)])(?=(?:[^(),\n]+,){0,3}[ \t]*prob[ \t]*=[ \t]*tube_p[ \t]*[,)])[^(),\n]+,[^(),\n]+,[^(),\n]+,[^(),\n]+)[)])[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))(?=[\s\S]*(?:^|\n)(?:[^;#\n]*;)?[ \t]*sim_mean[ \t]*(?:&lt;-|=)[ \t]*(?:(?:base::)?mean[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?draws[ \t]*[)]|[(][ \t]*(?:(?:base::)?mean[ \t]*[(][ \t]*(?:x[ \t]*=[ \t]*)?draws[ \t]*[)])[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> You need four arguments inside sample(): the values vector, size = 2000, replace = TRUE, and prob = tube_p.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Store mean() of draws inside sim_mean on the next line.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Simulate 2,000 mornings and compare the average to E[X] = 1.2
+set.seed(101)
+tubes &lt;- c(0, 1, 2, 5)
+tube_p &lt;- c(0.4, 0.3, 0.2, 0.1)
 
-<section class="lesson-step" data-step="10" data-step-type="tryit" data-gate="1">
-<h2>Your turn: expectation and variance for a new rate</h2>
+draws &lt;- ____
+sim_mean &lt;- ____
+c(simulated = sim_mean, theoretical = 1.2)</textarea><div class="lesson-tryit-actions"><button class="lesson-tryit-check" type="button">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Well done. Across 2,000 simulated mornings the sample average landed at 1.215, right beside the fixed expectation 1.200.</span><span class="lesson-tryit-fb lesson-tryit-no">Call sample() with tubes, size = 2000, replace = TRUE, and prob = tube_p, then take mean() of draws.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Simulate 2,000 mornings and compare the average to E[X] = 1.2
+set.seed(101)
+tubes &lt;- c(0, 1, 2, 5)
+tube_p &lt;- c(0.4, 0.3, 0.2, 0.1)
 
-<p>Kavya is testing a slower weekend recipe. On weekends, only 60% of the 20 loaves she bakes sell by closing time, down from her usual 75%.</p>
-
-<p>Check this weekend rate the same way: simulate 2,000 weekend mornings, then compute their mean and their average squared distance from the centre the rule predicts.</p>
-<section class="exercise" data-exercise-id="What-a-Random-Variable-Really-Is-step10" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-tryit" data-check-regex="^(?=[\s\S]*(replicate\s*[(][^)]*2000|rbinom\s*[(][^)]*2000))(?=[\s\S]*0?\.6)(?=[\s\S]*mean\s*[(][\s\S]*mean\s*[(])(?=[\s\S]*(\^|\*\*)\s*2)"><textarea class="lesson-tryit-input" spellcheck="false"># sim_days above was simulated at Kavya's usual 75% sell-through rate.
-# Do the same for the weekend: 2,000 mornings where only 60% of the 20
-# loaves sell. Store the simulated counts, print their mean, then print
-# the average squared distance of each count from the centre the rule
-# predicts, 20 times 0.6.
-# Four lines. Press Check when you have them.</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: a mean near 12 (20 times 0.6) and an average squared distance near 4.8 (20 times 0.6 times 0.4). Same rule, same two moves, just a different rate.</span><span class="lesson-tryit-fb lesson-tryit-no">Three moves. Simulate 2,000 weekend mornings at the 60% rate the same way the 75% ones were simulated, take mean() of the counts, then take mean() of the squared distance of each count from 20 times 0.6. Reveal the solution if you want to compare.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Simulate 2,000 weekend mornings at a 60% sell-through rate
-set.seed(7)
-weekend_days &lt;- replicate(2000, rbinom(1, 20, 0.6))
-mean(weekend_days)
-#&gt; [1] 11.9845
-mean((weekend_days - 12)^2)
-#&gt; [1] 4.7125</code></pre></details></div>
+draws &lt;- sample(tubes, size = 2000, replace = TRUE, prob = tube_p)
+sim_mean &lt;- mean(draws)
+c(simulated = sim_mean, theoretical = 1.2)
+#&gt;   simulated theoretical 
+#&gt;       1.215       1.200 </code></pre></details></div>
 </section>
-<p>The simulated mean, 11.9845, lands close to 12 (20 times 0.6), and the average squared distance, 4.7125, lands close to 4.8 (20 times 0.6 times 0.4). Change the rate and the simulation still lines up with both shortcuts.</p>
 </section>
-
-<section class="lesson-step" data-step="11" data-step-type="concept">
+<section class="lesson-step lrp-step-data" data-step="24" data-step-type="concept">
+<h2>One Rule, Three Lenses</h2>
+<p class="lrp-lead">All three averages you just met connect back to Sam's counter in a single view.</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Lens</th>
+<th>What it uses</th>
+<th>Shop A average</th>
+<th>Changes on a new draw?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col"><strong>Exact distribution</strong></td>
+<td>True values and <code class="lrp-r">P(X = x)</code></td>
+<td><code class="lrp-num">1.200</code> (SD <code class="lrp-num">1.47</code>)</td>
+<td class="lrp-status-bad">No, fixed</td>
+</tr>
+<tr>
+<td class="lrp-key-col"><strong>One week</strong> (<code class="lrp-num">n = 5</code>)</td>
+<td>5 real or simulated mornings</td>
+<td><code class="lrp-num">2.600</code> (simulated, seed 42)</td>
+<td class="lrp-status-ok">Yes, swings widely</td>
+</tr>
+<tr class="lrp-row-summary">
+<td class="lrp-key-col"><strong>Large simulation</strong> (<code class="lrp-num">n = 5000</code>)</td>
+<td>5,000 draws via <code class="lrp-r">sample()</code></td>
+<td><code class="lrp-num">1.2076</code> (5th sample after <code class="lrp-num">n = 10, 50, 200, 1,000</code>; seed 88)</td>
+<td>Barely, hugs <code class="lrp-num">1.200</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>That gap between a fixed distribution property (<code class="lrp-r">E[X]</code>, <code class="lrp-r">Var(X)</code>, <code class="lrp-r">SD(X)</code>) and a moving sample estimate is the foundation behind every statistical inference method ahead.</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="25" data-step-type="quiz">
+<h2>Check: Match Each Term to Its Meaning</h2>
+<p class="lrp-lead">Match each core term with the plain-English description that defines it.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="What-a-Random-Variable-Really-Is-step25" data-grade-mode="self-check">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Pair each concept with its exact role:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Only one description mentions turning an outcome into a number.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Standard deviation fixes the squared units created by variance.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button class="lesson-match-item lesson-match-l" data-pair="1" type="button"><span class="lesson-match-tag"></span><span>Random variable X</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="2" type="button"><span class="lesson-match-tag"></span><span>Expectation E[X]</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="3" type="button"><span class="lesson-match-tag"></span><span>Variance Var(X)</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="4" type="button"><span class="lesson-match-tag"></span><span>Standard deviation SD(X)</span></button></div><div class="lesson-match-col lesson-match-right"><button class="lesson-match-item lesson-match-r" data-pair="1" type="button"><span class="lesson-match-tag"></span><span>Rule mapping each outcome to a number</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="2" type="button"><span class="lesson-match-tag"></span><span>Probability-weighted mean of the distribution</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="3" type="button"><span class="lesson-match-tag"></span><span>Probability-weighted average squared gap from E[X]</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="4" type="button"><span class="lesson-match-tag"></span><span>Square root of variance, in original units</span></button></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check matches</button><button class="lesson-reset-btn" type="button">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">All four matched cleanly. You have the complete core vocabulary for discrete random variables.</div><div class="lesson-qfb lesson-qfb-no">Focus on the difference between the mapping rule (X), its center (E[X]), its squared spread (Var), and its original-unit spread (SD).</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="26" data-step-type="quiz">
+<h2>Check: Complete the Core Takeaway</h2>
+<p class="lrp-lead">Fill in the three blanks to lock in the relationship between the distribution and a sample.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="What-a-Random-Variable-Really-Is-step26" data-grade-mode="self-check">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> What object holds the true probabilities P(X = x)?</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Think about whether the wobble gets smaller when sample size grows or shrinks.</div></div></div><div class="lesson-fill-sent">The exact expectation and variance belong to the <button class="lesson-blank-slot" data-answer="distribution" data-slot="0" type="button">___</button>, while a sample average (like a single five-day mean) is a random <button class="lesson-blank-slot" data-answer="estimate" data-slot="1" type="button">___</button> that settles toward E[X] as sample size <button class="lesson-blank-slot" data-answer="grows" data-slot="2" type="button">___</button>.</div><div class="lesson-chip-bank"><button class="lesson-chip" data-chip="0" data-val="distribution" type="button">distribution</button><button class="lesson-chip" data-chip="1" data-val="estimate" type="button">estimate</button><button class="lesson-chip" data-chip="2" data-val="grows" type="button">grows</button><button class="lesson-chip" data-chip="3" data-val="spreadsheet" type="button">spreadsheet</button><button class="lesson-chip" data-chip="4" data-val="constant" type="button">constant</button><button class="lesson-chip" data-chip="5" data-val="shrinks" type="button">shrinks</button></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check answer</button><button class="lesson-reset-btn" type="button">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exactly right. Theoretical properties stay pinned to the distribution while larger samples bring estimates closer to E[X].</div><div class="lesson-qfb lesson-qfb-no">Keep fixed properties tied to the distribution, a sample average as a moving estimate, and convergence happening when sample size gets larger.</div></div>
+</section>
+</section>
+<section class="lesson-step" data-step="27" data-step-type="concept">
 <h2>References</h2>
-
-<p>Where to read further:</p>
-
-<ul>
-
-<li><a href="https://doi.org/10.1007/978-0-387-21736-9">Wasserman, L., <em>All of Statistics</em> (Springer), Chapter 2, Random Variables</a> - a compact, rigorous first pass at these definitions.</li>
-
-<li><a href="https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036">Casella, G. and Berger, R., <em>Statistical Inference</em> (2nd ed., Chapman and Hall/CRC), Chapter 2, Transformations and Expectations</a> - the fuller treatment of expectation and variance, including why the shortcuts work.</li>
-
-<li><a href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda361.htm">NIST/SEMATECH e-Handbook of Statistical Methods, section 1.3.6.1, What is a Probability Distribution</a> - a free reference page on discrete and continuous probability functions.</li>
-
-<li>Khan Academy, Random Variables (Statistics and Probability library) - short videos and practice problems on the same discrete versus continuous split.</li>
-
+<ul class="lrp-refs">
+<li class="lrp-ref-item"><a href="https://openstax.org/books/introductory-statistics-2e/pages/4-2-mean-or-expected-value-and-standard-deviation">OpenStax Introductory Statistics 2e, Section 4.2: Mean or Expected Value and Standard Deviation</a></li>
+<li class="lrp-ref-item"><a href="https://projects.iq.harvard.edu/stat110/home">Harvard Stat 110 (Blitzstein and Hwang, Introduction to Probability)</a></li>
+<li class="lrp-ref-item"><a href="https://chance.dartmouth.edu/teaching_aids/books_articles/probability_book/book.html">Grinstead and Snell, Introduction to Probability (Dartmouth CHANCE Project)</a></li>
+<li class="lrp-ref-item"><a href="https://stat.ethz.ch/R-manual/R-devel/library/base/html/sample.html">R Base Documentation: sample() - Random Samples and Permutations</a></li>
 </ul>
 </section>
-
-<section class="lesson-step" data-step="12" data-step-type="complete">
-<h2>Why E[X] describes the rule, not the dataset</h2>
-
-<p>For Kavya's weekday stall, two numbers stayed fixed: the batch size of 20 loaves, and the 75% sell-through rate. Because neither moved, E[X] = 15 and Var(X) = 3.75 never moved either. What changed every time was the sample in front of you: 14.65 across Kavya's 20 real mornings, 15.058 across the 2,000 simulated mornings, and another close number if you rerun the simulation with a new seed.</p>
-
-<p>Neither 14.65 nor 15.058 is wrong. Both are samples drawn from a rule whose true centre and spread stay put, which is why E[X] and Var(X) belong to the rule itself rather than to any single dataset, including Kavya's logbook.</p>
-
-<p>Next, you will meet four distributions, the normal, the t, the chi-squared and the F, each built on a rule with a fixed centre and spread, and see what quantity each one models.</p>
+<section class="lesson-step" data-step="28" data-step-type="complete">
+<h2>Lesson Complete</h2>
+<p class="lrp-lead">You mapped random outcomes to a discrete random variable, computed exact <code class="lrp-r">E[X]</code>, <code class="lrp-r">Var(X)</code>, and <code class="lrp-r">SD(X)</code> in R, and confirmed with <code class="lrp-r">sample()</code> that larger samples settle toward the fixed expectation of the distribution.</p>
+<p>Next up, you will meet four named probability distributions built on this exact foundation.</p>
 </section>
+<script data-lrp="1">
+(function () {
+  'use strict';
 
+  function ready(fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
+    else setTimeout(fn, 0);
+  }
+
+  /* ---- Deterministic parser for R console output (KPI strip + styled table) ---- */
+  function isNumToken(s) { return /^[+-]?\d+(?:\.\d+)?%?$/.test(s); }
+  function isIdentToken(s) { return /^[A-Za-z0-9_.%]+$/.test(s) && !isNumToken(s); }
+
+  function parseROutputToHTML(rawText, titleLabel) {
+    var lines = (rawText || '').replace(/\r/g, '').split('\n').filter(function (l) { return l.trim().length > 0; });
+    if (!lines.length) return null;
+
+    var blocks = [];
+    var i = 0;
+    while (i < lines.length) {
+      var ln = lines[i].trim();
+
+      /* Pattern 1: "Grand mean: 60 minutes | kappa: 9" */
+      if (/^[A-Za-z][^:]{1,28}:\s+\S+/.test(ln) && (ln.indexOf('|') !== -1 || ln.length < 50)) {
+        var pairs = ln.split('|').map(function (seg) {
+          var idx = seg.indexOf(':');
+          if (idx === -1) return null;
+          return { k: seg.slice(0, idx).trim(), v: seg.slice(idx + 1).trim() };
+        }).filter(Boolean);
+        if (pairs.length) {
+          blocks.push({ kind: 'kpi', items: pairs });
+          i++;
+          continue;
+        }
+      }
+
+      /* Pattern 2: Header row + 1..N aligned rows (either 1-row named vector or multi-row data.frame) */
+      var hCols = ln.split(/\s+/);
+      if (i + 1 < lines.length && hCols.length >= 2 && hCols.every(isIdentToken)) {
+        var nextCols = lines[i + 1].trim().split(/\s+/);
+        if (nextCols.length === hCols.length) {
+          var rows = [];
+          var j = i + 1;
+          while (j < lines.length) {
+            var rc = lines[j].trim().split(/\s+/);
+            if (rc.length === hCols.length) { rows.push(rc); j++; }
+            else break;
+          }
+          if (rows.length === 1 && rows[0].every(isNumToken) && hCols.length <= 5) {
+            var kpis = hCols.map(function (k, ci) { return { k: k, v: rows[0][ci] }; });
+            /* Highlight minimum when comparing pooling MSEs (no_pool / complete / partial) */
+            var joined = hCols.join(' ').toLowerCase();
+            if (joined.indexOf('partial') !== -1 && (joined.indexOf('no_pool') !== -1 || joined.indexOf('complete') !== -1)) {
+              var minIdx = 0;
+              for (var m = 1; m < kpis.length; m++) {
+                if (parseFloat(kpis[m].v) < parseFloat(kpis[minIdx].v)) minIdx = m;
+              }
+              kpis[minIdx].best = true;
+            }
+            blocks.push({ kind: 'kpi', items: kpis });
+            i = j;
+            continue;
+          }
+          if (rows.length >= 2) {
+            blocks.push({ kind: 'table', headers: hCols, rows: rows });
+            i = j;
+            continue;
+          }
+        }
+      }
+      i++;
+    }
+
+    if (!blocks.length) return null;
+
+    function esc(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    var out = '<div class="lrp-parsed-head">' +
+      '<span class="lrp-parsed-title">' + esc(titleLabel) + '</span>' +
+      '<button type="button" class="lrp-raw-btn" data-mode="fmt">Raw console</button>' +
+      '</div><div class="lrp-parsed-vis">';
+
+    blocks.forEach(function (b) {
+      if (b.kind === 'kpi') {
+        out += '<div class="lrp-kpi-strip">';
+        b.items.forEach(function (it) {
+          out += '<div class="lrp-kpi-cell' + (it.best ? ' is-best' : '') + '">' +
+            '<span class="lrp-kpi-k">' + esc(it.k) + '</span>' +
+            '<span class="lrp-kpi-v">' + esc(it.v) + '</span></div>';
+        });
+        out += '</div>';
+      } else if (b.kind === 'table') {
+        var nc = b.headers.length;
+        var colNum = [];
+        var colUnit = [];
+        for (var c = 0; c < nc; c++) {
+          var allN = b.rows.every(function (r) { return isNumToken(r[c]); });
+          colNum.push(allN);
+          var allU = allN && /^(?:B|B_\w+|weight|share|prob\w*)$/.test(b.headers[c]) &&
+            b.rows.every(function (r) { var v = parseFloat(r[c]); return v >= 0 && v <= 1; });
+          colUnit.push(allU);
+        }
+        out += '<div class="lrp-out-tbl-wrap"><table class="lrp-out-tbl"><thead><tr>';
+        b.headers.forEach(function (h, c) {
+          out += '<th' + (colNum[c] ? ' class="is-num"' : '') + '>' + esc(h) + '</th>';
+        });
+        out += '</tr></thead><tbody>';
+        b.rows.forEach(function (r) {
+          out += '<tr>';
+          r.forEach(function (val, c) {
+            var cls = [];
+            if (c === 0 && !colNum[0]) cls.push('is-key');
+            if (colNum[c]) cls.push('is-num');
+            if (b.headers[c].toLowerCase() === 'shift' && colNum[c]) {
+              var nv = parseFloat(val);
+              if (nv > 0) cls.push('is-pos');
+              else if (nv < 0) cls.push('is-neg');
+            }
+            var cellHtml = esc(val);
+            if (colUnit[c]) {
+              var pct = Math.max(2, Math.min(100, parseFloat(val) * 100)).toFixed(1);
+              cellHtml += '<div class="lrp-out-bar"><span style="width:' + pct + '%"></span></div>';
+            }
+            out += '<td' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + '>' + cellHtml + '</td>';
+          });
+          out += '</tr>';
+        });
+        out += '</tbody></table></div>';
+      }
+    });
+
+    out += '</div><pre class="lrp-exp-raw" hidden>' + esc(rawText) + '</pre>';
+    return out;
+  }
+
+  function wireRawToggle(root) {
+    var btn = root.querySelector('.lrp-raw-btn');
+    var vis = root.querySelector('.lrp-parsed-vis');
+    var raw = root.querySelector('.lrp-exp-raw');
+    if (!btn || !vis || !raw) return;
+    btn.addEventListener('click', function () {
+      var showRaw = btn.getAttribute('data-mode') === 'fmt';
+      btn.setAttribute('data-mode', showRaw ? 'raw' : 'fmt');
+      btn.textContent = showRaw ? 'Formatted view' : 'Raw console';
+      vis.hidden = showRaw;
+      raw.hidden = !showRaw;
+    });
+  }
+
+  function bootWhenMounted() {
+    var app = document.querySelector('.lm-app');
+    var stage = app && app.querySelector('.lm-stage');
+    if (app && stage) { initLRP(app, stage); return; }
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      var a = document.querySelector('.lm-app');
+      var s = a && a.querySelector('.lm-stage');
+      if (a && s) {
+        clearInterval(timer);
+        initLRP(a, s);
+      } else if (tries > 120) {
+        clearInterval(timer);
+      }
+    }, 30);
+  }
+
+  ready(bootWhenMounted);
+
+  function initLRP(app, stage) {
+    if (app.dataset.lrpInit === '1') return;
+    app.dataset.lrpInit = '1';
+
+    /* ---- 0. Architectural Top Chrome (Deduplicated Breadcrumb + Completion % + Daily Label + Utility Tray) ---- */
+    var compPctEl = null;
+    var stepnEl = null;
+    (function upgradeTopChrome() {
+      var topBar = app.querySelector('.lm-top');
+      if (!topBar) return;
+
+      /* A. Deduplicate breadcrumb text cleanly whenever lesson-mode.js renders or updates .lm-title */
+      var titleEl = topBar.querySelector('.lm-title');
+      function polishCrumbs() {
+        if (!titleEl) return;
+        var rawSig = titleEl.textContent || '';
+        if (titleEl.dataset.lrpCrumbSig === rawSig) return;
+
+        if (titleEl.classList.contains('lm-crumbs')) {
+          var links = Array.prototype.slice.call(titleEl.querySelectorAll('a'));
+          /* Rename "Roadmap" root crumb to "All Tracks" while keeping its /roadmap/ link */
+          if (links.length >= 1 && /^roadmap$/i.test((links[0].textContent || '').trim())) {
+            links[0].textContent = 'All Tracks';
+            links[0].setAttribute('title', 'All Tracks');
+            links[0].classList.add('lrp-crumb-root');
+            if (links.length >= 3) links[1].classList.add('lrp-crumb-track');
+          } else if (links.length >= 2) {
+            links[0].classList.add('lrp-crumb-track');
+          }
+          links.forEach(function (a) {
+            if (!a.getAttribute('title')) a.setAttribute('title', (a.textContent || '').trim());
+          });
+
+          /* Replace noisy chevron separators with crisp architectural slashes */
+          Array.prototype.forEach.call(titleEl.querySelectorAll('.lm-sep'), function (s) {
+            s.textContent = '/';
+          });
+
+          /* Strip duplicated "<Course Title> Lesson N: " prefix from current lesson crumb */
+          var cur = titleEl.querySelector('.lm-crumb-cur');
+          if (cur) {
+            var fullT = (cur.getAttribute('data-full-title') || cur.textContent || '').trim();
+            cur.setAttribute('data-full-title', fullT);
+            cur.setAttribute('title', fullT);
+            var cleanT = fullT.replace(/^.+?\bLesson\s+\d+\s*:\s*/i, '').trim();
+            if (!cleanT || cleanT === fullT) {
+              var courseLink = links.length ? links[links.length - 1] : null;
+              var cName = courseLink ? (courseLink.textContent || '').trim() : '';
+              if (cName && fullT.toLowerCase().indexOf(cName.toLowerCase()) === 0) {
+                var rest = fullT.slice(cName.length).replace(/^\s*[:\-]\s*/, '').trim();
+                if (rest) cleanT = rest;
+              }
+            }
+            if (cleanT) cur.textContent = cleanT;
+          }
+
+          /* Convert "· Lesson 2 of 7" into compact tabular index frame "2/7" */
+          var les = titleEl.querySelector('.lm-crumb-les');
+          if (les) {
+            var lTxt = (les.textContent || '').trim();
+            var m = lTxt.match(/Lesson\s+(\d+)\s+of\s+(\d+)/i);
+            if (m) {
+              les.textContent = m[1] + '/' + m[2];
+              les.setAttribute('title', 'Lesson ' + m[1] + ' of ' + m[2]);
+              les.classList.add('lrp-les-idx');
+            }
+          }
+        } else {
+          /* Fallback before/without courses.json roadmap: strip duplicated "<Course> Lesson N: " prefix */
+          var firstNode = titleEl.firstChild;
+          if (firstNode && firstNode.nodeType === 3) {
+            var txt = firstNode.nodeValue || '';
+            var cleaned = txt.replace(/^.+?\bLesson\s+\d+\s*:\s*/i, '');
+            if (cleaned !== txt) {
+              titleEl.setAttribute('title', txt.trim());
+              firstNode.nodeValue = cleaned;
+            }
+          }
+        }
+        titleEl.dataset.lrpCrumbSig = titleEl.textContent || '';
+      }
+
+      polishCrumbs();
+      if (titleEl) {
+        var cObs = new MutationObserver(polishCrumbs);
+        cObs.observe(titleEl, { childList: true, attributes: true, attributeFilter: ['class'] });
+      }
+
+      /* B. Add live Lesson Completion % prefix inside .lm-stepn */
+      stepnEl = topBar.querySelector('.lm-stepn');
+      if (stepnEl && !stepnEl.querySelector('.lrp-comp-pct')) {
+        compPctEl = document.createElement('span');
+        compPctEl.className = 'lrp-comp-pct';
+        compPctEl.textContent = '0%';
+        var dot = document.createElement('span');
+        dot.className = 'lrp-comp-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        dot.textContent = '\u00b7';
+        stepnEl.insertBefore(dot, stepnEl.firstChild);
+        stepnEl.insertBefore(compPctEl, dot);
+        Array.prototype.forEach.call(stepnEl.childNodes, function (nd) {
+          if (nd.nodeType === 3 && /\s*\/\s*/.test(nd.nodeValue || '')) {
+            nd.nodeValue = (nd.nodeValue || '').replace(/\s*\/\s*/g, '/');
+          }
+        });
+        stepnEl.setAttribute('title', 'Lesson completion and current step');
+      }
+
+      /* C. Clarify Daily XP Goal ring so it is never confused with lesson completion % */
+      var ringBtn = topBar.querySelector('.lm-ring-btn');
+      var ringTxt = ringBtn && ringBtn.querySelector('.lm-ring-txt');
+      if (ringTxt && !ringTxt.querySelector('.lrp-ring-lbl')) {
+        var rLbl = document.createElement('span');
+        rLbl.className = 'lrp-ring-lbl';
+        rLbl.textContent = 'Daily';
+        ringTxt.insertBefore(rLbl, ringTxt.firstChild);
+        ringBtn.setAttribute('title', 'Daily XP goal (click for streak details)');
+      }
+
+      /* D. Add estimated target duration tooltip on timer */
+      var timerEl = topBar.querySelector('.lm-timer');
+      var metaEl = document.querySelector('.lm-meta[data-target-minutes]');
+      if (timerEl) {
+        var tMin = metaEl && metaEl.getAttribute('data-target-minutes');
+        timerEl.setAttribute('title', tMin ? ('Elapsed time (~' + tMin + ' min lesson)') : 'Elapsed lesson time');
+      }
+
+      /* E. Join Sound + Fullscreen into a crisp 2-keycap mechanical switch tray */
+      var soundBtn = topBar.querySelector('.lm-sound');
+      var fsBtn = topBar.querySelector('.lm-fs');
+      if (soundBtn && fsBtn && !soundBtn.closest('.lrp-util-grp')) {
+        var tray = document.createElement('span');
+        tray.className = 'lrp-util-grp';
+        tray.setAttribute('role', 'group');
+        tray.setAttribute('aria-label', 'Audio and display controls');
+        soundBtn.parentNode.insertBefore(tray, soundBtn);
+        tray.appendChild(soundBtn);
+        tray.appendChild(fsBtn);
+        document.addEventListener('fullscreenchange', function () {
+          fsBtn.classList.toggle('is-fs', !!document.fullscreenElement);
+        });
+      }
+
+      /* F. Upgrade left-rail Course Certificate icon to clean 24px monochrome stroke certificate (SF Symbols / Phosphor style) */
+      var railEl = app.querySelector('.lm-rail');
+      var LRP_CERT_SEAL =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+          '<path d="M12.5 18H4.5A2 2 0 0 1 2.5 16V6A2 2 0 0 1 4.5 4H19.5A2 2 0 0 1 21.5 6V10.5"/>' +
+          '<line x1="6.5" y1="8.5" x2="14.5" y2="8.5"/>' +
+          '<line x1="6.5" y1="12.5" x2="11.5" y2="12.5"/>' +
+          '<circle cx="17.5" cy="15" r="3"/>' +
+          '<path d="M16 17.6V21.5L17.5 20.5L19 21.5V17.6"/>' +
+        '</svg>';
+      function upgradeRailCertSeal() {
+        if (!railEl) return;
+        var seals = railEl.querySelectorAll('.lm-rc-seal');
+        Array.prototype.forEach.call(seals, function (el) {
+          if (el.dataset.lrpSeal === '1') return;
+          el.dataset.lrpSeal = '1';
+          el.innerHTML = LRP_CERT_SEAL;
+        });
+      }
+      upgradeRailCertSeal();
+      if (railEl) {
+        var rObs = new MutationObserver(upgradeRailCertSeal);
+        rObs.observe(railEl, { childList: true, subtree: true });
+      }
+    })();
+
+    /* ---- 1. Light-backdrop SVG Lightbox ---- */
+    var lb = document.createElement('div');
+    lb.className = 'lrp-lightbox';
+    lb.innerHTML = '<div class="lrp-lightbox-inner"><img alt=""></div>';
+    document.body.appendChild(lb);
+    var lbImg = lb.querySelector('img');
+    function openLb(img) {
+      if (!img) return;
+      lbImg.src = img.src;
+      lbImg.alt = img.alt || '';
+      lb.classList.add('open');
+    }
+    lb.addEventListener('click', function (e) {
+      if (e.target === lb) lb.classList.remove('open');
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && lb.classList.contains('open')) lb.classList.remove('open');
+    });
+    stage.addEventListener('click', function (e) {
+      var btn = e.target.closest('.lrp-zoom-btn');
+      if (btn) {
+        var frame = btn.closest('.lrp-diagram-frame');
+        openLb(frame && frame.querySelector('img.lesson-diagram'));
+        return;
+      }
+      var img = e.target.closest('img.lrp-zoomable');
+      if (img) openLb(img);
+    });
+
+    /* ---- 1b. Pre-Click Syntax Highlighting + Line Numbers on ALL R Code Surfaces ---- */
+    (function enhanceAllCodeSurfaces() {
+      function highlightRToLines(raw, markBlanks) {
+        var code = (raw || '').replace(/\r\n/g, '\n').replace(/\n+$/, '');
+        var hl;
+        if (window.Prism && window.Prism.languages && window.Prism.languages.r) {
+          hl = window.Prism.highlight(code, window.Prism.languages.r, 'r');
+        } else {
+          hl = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+        if (markBlanks) {
+          hl = hl.replace(/____/g, '<span class="lrp-blank-tok">____</span>');
+        }
+        return hl.split('\n').map(function (ln) {
+          return '<span class="cl">' + ln + '</span>';
+        }).join('\n');
+      }
+
+      /* A. Any un-pygmentized .webr-editor gets instant Prism colors + line numbers before click */
+      Array.prototype.forEach.call(stage.querySelectorAll('.webr-editor'), function (ed) {
+        if (ed.dataset.webrHydrated || ed.querySelector('.cl')) return;
+        ed.innerHTML = highlightRToLines(ed.textContent || '', false);
+      });
+
+      /* B. ::predict code snippets and ::solution blocks get instant syntax coloring + line numbers */
+      Array.prototype.forEach.call(stage.querySelectorAll('.lesson-predict-code, .lesson-tryit-sol pre'), function (pre) {
+        if (pre.dataset.lrpHl === '1') return;
+        var codeEl = pre.querySelector('code') || pre;
+        codeEl.innerHTML = highlightRToLines(codeEl.textContent || '', false);
+        pre.classList.add('lrp-code-ln');
+        pre.dataset.lrpHl = '1';
+      });
+
+      /* C. Hands-on try-it <textarea> upgraded to live Prism + CodeJar editor with line numbers
+            while keeping the native <textarea> synced for lesson-mode.js grading & resume */
+      if (window.CodeJar && window.Prism && window.Prism.languages && window.Prism.languages.r) {
+        Array.prototype.forEach.call(stage.querySelectorAll('.lesson-tryit'), function (ti) {
+          var ta = ti.querySelector('textarea.lesson-tryit-input');
+          if (!ta || ta.dataset.lrpUpgraded === '1') return;
+          ta.dataset.lrpUpgraded = '1';
+
+          var shell = document.createElement('div');
+          shell.className = 'lrp-tryit-shell';
+          shell.innerHTML =
+            '<div class="lrp-tryit-head">' +
+              '<span class="lrp-tryit-head-l"><span class="lrp-r-mark">R</span><span class="lrp-tryit-lbl">Complete the R code</span></span>' +
+              '<span class="lrp-tryit-kbd">Ctrl+Enter to check</span>' +
+            '</div>';
+          var ed = document.createElement('div');
+          ed.className = 'lrp-tryit-code lrp-code-ln';
+          ed.setAttribute('role', 'textbox');
+          ed.setAttribute('aria-multiline', 'true');
+          ed.setAttribute('aria-label', 'Editable R exercise code');
+          ed.setAttribute('spellcheck', 'false');
+          shell.appendChild(ed);
+
+          ta.insertAdjacentElement('beforebegin', shell);
+          ta.classList.add('lrp-ta-hidden');
+
+          var jar = window.CodeJar(ed, function (el) {
+            el.innerHTML = highlightRToLines(el.textContent || '', true);
+          }, { tab: '  ', indentOn: /[({\[]$/, catchTab: true, preserveIdent: true, addClosing: false, history: true });
+
+          jar.updateCode(ta.value || '');
+          jar.onUpdate(function (val) { ta.value = val; });
+
+          /* Keep CodeJar in sync if lesson-mode.js Reset starter / Retry writes ta.value */
+          ti.addEventListener('click', function (e) {
+            if (e.target && e.target.closest('button') && !e.target.closest('.lrp-tryit-shell')) {
+              setTimeout(function () {
+                if (jar.toString() !== ta.value) jar.updateCode(ta.value || '');
+              }, 25);
+            }
+          });
+
+          ed.addEventListener('keydown', function (e) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+              e.preventDefault();
+              ta.value = jar.toString();
+              var chk = ti.querySelector('.lesson-tryit-check');
+              if (chk) chk.click();
+            }
+          });
+        });
+      }
+    })();
+
+    /* ---- 2. Expected Output Shelf + Live WebR Output Formatter ---- */
+    Array.prototype.forEach.call(stage.querySelectorAll('.webr-code-block'), function (block) {
+      var expWrap = block.querySelector('.lrp-exp-wrap');
+      if (expWrap) {
+        var toggle = expWrap.querySelector('.lrp-exp-toggle');
+        var body = expWrap.querySelector('.lrp-exp-body');
+        var cta = expWrap.querySelector('.lrp-exp-cta');
+        var rawText = expWrap.getAttribute('data-exp-raw') || '';
+        var parsedHtml = parseROutputToHTML(rawText, 'Expected output');
+        if (parsedHtml && body) {
+          body.innerHTML = parsedHtml;
+          wireRawToggle(body);
+        }
+        if (toggle && body) {
+          toggle.addEventListener('click', function () {
+            var open = body.hasAttribute('hidden');
+            if (open) body.removeAttribute('hidden');
+            else body.setAttribute('hidden', '');
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (cta) cta.textContent = open ? 'Hide' : 'Preview';
+          });
+        }
+      }
+
+      var outPre = block.querySelector('pre.webr-output');
+      if (!outPre) return;
+      var obs = new MutationObserver(function () {
+        if (outPre.classList.contains('has-content') && !outPre.classList.contains('has-error')) {
+          if (expWrap) expWrap.classList.add('is-superseded');
+          var liveTxt = outPre.textContent || '';
+          var fmt = parseROutputToHTML(liveTxt, 'Live R output');
+          var existing = block.querySelector('.lrp-parsed-out');
+          if (existing) existing.remove();
+          if (fmt) {
+            var holder = document.createElement('div');
+            holder.className = 'lrp-parsed-out';
+            holder.innerHTML = fmt;
+            wireRawToggle(holder);
+            outPre.insertAdjacentElement('afterend', holder);
+            block.classList.add('lrp-fmt-active');
+          } else {
+            block.classList.remove('lrp-fmt-active');
+          }
+          /* In Focus Pace mode, clicking Run smoothly reveals the post-code takeaway! */
+          var step = block.closest('.lesson-step');
+          if (step && focusOn) revealNextBeat(step, true);
+        } else if (!outPre.classList.contains('has-content')) {
+          var ex2 = block.querySelector('.lrp-parsed-out');
+          if (ex2) ex2.remove();
+          block.classList.remove('lrp-fmt-active');
+        }
+      });
+      obs.observe(outPre, { attributes: true, attributeFilter: ['class'], childList: true });
+    });
+
+    /* ---- 3. Focus Pace (Progressive Beat Reveal) ---- */
+    var FOCUS_KEY = 'rsc-lrp-focus';
+    var SIZE_KEY = 'rsc-lrp-size';
+    var WIDE_KEY = 'rsc-lrp-wide';
+    var qs = new URLSearchParams(location.search);
+    var focusOn = qs.get('focus') === '1' || localStorage.getItem(FOCUS_KEY) === '1';
+    var curSize = localStorage.getItem(SIZE_KEY) || 'md';
+    var wideOn = localStorage.getItem(WIDE_KEY) === '1';
+    app.setAttribute('data-lrp-size', curSize);
+    if (wideOn) app.classList.add('lrp-wide-code');
+
+    function getStepBeats(step) {
+      if (step.getAttribute('data-step-type') !== 'concept') return [];
+      var h2 = step.querySelector(':scope > h2');
+      if (h2 && h2.textContent.trim().toLowerCase() === 'references') return [];
+      var kids = Array.prototype.slice.call(step.children).filter(function (el) {
+        return el.tagName !== 'H2' && !el.classList.contains('lrp-next-beat-wrap');
+      });
+      if (kids.length < 3) return [];
+      /* Group lead + cue with their attached visual into natural pedagogical beats */
+      var beats = [];
+      var cur = [];
+      kids.forEach(function (el) {
+        cur.push(el);
+        var isVisual = el.classList.contains('webr-container') ||
+          el.classList.contains('lrp-table-wrap') ||
+          el.classList.contains('lrp-diagram-frame') ||
+          el.classList.contains('lrp-eq-plate') ||
+          el.classList.contains('lrp-compare-grid') ||
+          el.classList.contains('lrp-spec-grid') ||
+          el.classList.contains('lrp-takeaway');
+        if (isVisual || cur.length >= 2) {
+          beats.push(cur);
+          cur = [];
+        }
+      });
+      if (cur.length) beats.push(cur);
+      return beats.length >= 2 ? beats : [];
+    }
+
+    function applyFocusToStep(step) {
+      var oldBtn = step.querySelector('.lrp-next-beat-wrap');
+      if (oldBtn) oldBtn.remove();
+      Array.prototype.forEach.call(step.children, function (el) {
+        el.classList.remove('lrp-beat-hidden', 'lrp-beat-reveal');
+      });
+      if (!focusOn) return;
+      var beats = getStepBeats(step);
+      if (!beats.length) return;
+      step._lrpBeats = beats;
+      step._lrpShown = 1;
+      for (var b = 1; b < beats.length; b++) {
+        beats[b].forEach(function (el) { el.classList.add('lrp-beat-hidden'); });
+      }
+      var wrap = document.createElement('div');
+      wrap.className = 'lrp-next-beat-wrap';
+      wrap.innerHTML =
+        '<button type="button" class="lrp-next-beat-btn">Continue reading &darr;</button>' +
+        '<span class="lrp-next-beat-hint">1 of ' + beats.length + ' parts</span>';
+      wrap.querySelector('.lrp-next-beat-btn').addEventListener('click', function () {
+        revealNextBeat(step, false);
+      });
+      step.appendChild(wrap);
+    }
+
+    function revealNextBeat(step, onlyTakeaway) {
+      if (!step || !step._lrpBeats) return;
+      var beats = step._lrpBeats;
+      if (step._lrpShown >= beats.length) return;
+      if (onlyTakeaway) {
+        var nextEls = beats[step._lrpShown];
+        if (!nextEls.some(function (el) { return el.classList.contains('lrp-takeaway'); })) return;
+      }
+      beats[step._lrpShown].forEach(function (el) {
+        el.classList.remove('lrp-beat-hidden');
+        el.classList.add('lrp-beat-reveal');
+      });
+      step._lrpShown++;
+      var wrap = step.querySelector('.lrp-next-beat-wrap');
+      if (wrap) {
+        if (step._lrpShown >= beats.length) wrap.remove();
+        else {
+          var hint = wrap.querySelector('.lrp-next-beat-hint');
+          if (hint) hint.textContent = step._lrpShown + ' of ' + beats.length + ' parts';
+        }
+      }
+    }
+
+    function applyFocusAll() {
+      Array.prototype.forEach.call(stage.querySelectorAll('.lesson-step'), applyFocusToStep);
+    }
+
+    /* ---- 4. Quiet Fixed-Position Reading Comfort Bar ---- */
+    var bar = document.createElement('div');
+    bar.className = 'lrp-comfort-bar';
+    bar.setAttribute('aria-label', 'Reading view controls');
+    bar.innerHTML =
+      '<span class="lrp-cb-left"></span>' +
+      '<div class="lrp-cb-right">' +
+        '<span class="lrp-cb-tray" role="group" aria-label="Reading mode">' +
+          '<button type="button" class="lrp-cb-btn lrp-cb-focus' + (focusOn ? ' is-on' : '') + '" aria-pressed="' + (focusOn ? 'true' : 'false') + '" title="Reveal multi-part concept slides step by step">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg>' +
+            '<span>Focus pace</span></button>' +
+          '<button type="button" class="lrp-cb-btn lrp-cb-wide' + (wideOn ? ' is-on' : '') + '" aria-pressed="' + (wideOn ? 'true' : 'false') + '" title="Show R code and output side by side on wide screens">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>' +
+            '<span>Split code</span></button>' +
+        '</span>' +
+        '<span class="lrp-cb-grp" role="group" aria-label="Text size">' +
+          '<button type="button" data-sz="sm"' + (curSize === 'sm' ? ' class="is-on"' : '') + '>A-</button>' +
+          '<button type="button" data-sz="md"' + (curSize === 'md' ? ' class="is-on"' : '') + '>A</button>' +
+          '<button type="button" data-sz="lg"' + (curSize === 'lg' ? ' class="is-on"' : '') + '>A+</button>' +
+        '</span>' +
+      '</div>';
+    stage.insertBefore(bar, stage.firstChild);
+    var partLabelEl = bar.querySelector('.lrp-cb-left');
+
+    /* ---- 5. Grouped Chapter + Check Milestone Progress Bar ---- */
+    (function buildGroupedJourney() {
+      var main = app.querySelector('.lm-main');
+      var nativeSegsWrap = main && main.querySelector('.lm-segs');
+      if (!main || !nativeSegsWrap) return;
+      var nativeSegs = Array.prototype.slice.call(nativeSegsWrap.querySelectorAll('i'));
+      if (nativeSegs.length < 4) return;
+
+      /* Partition contiguous non-practice steps into blocks, interspaced by check milestones */
+      var groups = [];
+      var curBlock = null;
+      var partCount = 0;
+      var checkCount = 0;
+      nativeSegs.forEach(function (el, idx) {
+        var isCheck = el.hasAttribute('data-practice');
+        if (isCheck) {
+          curBlock = null;
+          checkCount++;
+          groups.push({ kind: 'check', idx: idx, checkNum: checkCount });
+        } else {
+          if (!curBlock) {
+            partCount++;
+            curBlock = { kind: 'block', partNum: partCount, indices: [] };
+            groups.push(curBlock);
+          }
+          curBlock.indices.push(idx);
+        }
+      });
+
+      var journey = document.createElement('div');
+      journey.className = 'lrp-journey';
+      journey.setAttribute('aria-label', 'Lesson section progress');
+      var inner = document.createElement('div');
+      inner.className = 'lrp-journey-inner';
+      journey.appendChild(inner);
+
+      var tip = document.createElement('div');
+      tip.className = 'lrp-j-tip';
+      document.body.appendChild(tip);
+
+      function showTip(anchor, text) {
+        if (!text) return;
+        tip.textContent = text;
+        tip.style.display = 'block';
+        var r = anchor.getBoundingClientRect();
+        var x = r.left + r.width / 2 - tip.offsetWidth / 2;
+        tip.style.left = Math.max(10, Math.min(x, window.innerWidth - tip.offsetWidth - 10)) + 'px';
+        tip.style.top = (r.bottom + 8) + 'px';
+      }
+      function hideTip() { tip.style.display = 'none'; }
+
+      var checkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+
+      var renderedGroups = [];
+      groups.forEach(function (g) {
+        if (g.kind === 'block') {
+          var track = document.createElement('div');
+          track.className = 'lrp-j-track';
+          /* Gentle proportional width: scales smoothly with step count without letting 1 block dominate */
+          track.style.flex = String(Math.min(4.2, 0.7 + g.indices.length * 0.65)) + ' 1 0';
+          var fill = document.createElement('span');
+          fill.className = 'lrp-j-fill';
+          track.appendChild(fill);
+          var segBtns = g.indices.map(function (idx, localPos) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'lrp-j-seg';
+            b.setAttribute('data-step-idx', String(idx));
+            var rawTip = nativeSegs[idx].getAttribute('data-tip') || ('Step ' + (idx + 1));
+            var lbl = 'Part ' + g.partNum + ' (' + (localPos + 1) + '/' + g.indices.length + '): ' + rawTip;
+            b.setAttribute('aria-label', lbl);
+            b.addEventListener('mouseenter', function () { showTip(b, lbl); });
+            b.addEventListener('mouseleave', hideTip);
+            b.addEventListener('click', function () { nativeSegs[idx].click(); });
+            track.appendChild(b);
+            return { idx: idx, el: b };
+          });
+          inner.appendChild(track);
+          renderedGroups.push({ kind: 'block', partNum: g.partNum, indices: g.indices, track: track, fill: fill, segBtns: segBtns });
+        } else {
+          var cb = document.createElement('button');
+          cb.type = 'button';
+          cb.className = 'lrp-j-check';
+          cb.innerHTML = checkSvg;
+          var rawTip2 = nativeSegs[g.idx].getAttribute('data-tip') || ('Check ' + g.checkNum);
+          var lbl2 = 'Check ' + g.checkNum + ': ' + rawTip2;
+          cb.setAttribute('aria-label', lbl2);
+          cb.addEventListener('mouseenter', function () { showTip(cb, lbl2); });
+          cb.addEventListener('mouseleave', hideTip);
+          cb.addEventListener('click', function () { nativeSegs[g.idx].click(); });
+          inner.appendChild(cb);
+          renderedGroups.push({ kind: 'check', checkNum: g.checkNum, idx: g.idx, el: cb });
+        }
+      });
+
+      nativeSegsWrap.insertAdjacentElement('afterend', journey);
+      main.classList.add('lrp-has-journey');
+
+      function syncJourney() {
+        journey.classList.toggle('lm-gated', nativeSegsWrap.classList.contains('lm-gated'));
+        var curIdx = -1;
+        nativeSegs.forEach(function (el, idx) {
+          if (el.classList.contains('cur')) curIdx = idx;
+        });
+        /* Fallback when preview script sets .lm-on directly */
+        if (curIdx === -1) {
+          var activeStep = stage.querySelector('.lesson-step.lm-on, .lesson-step.on');
+          if (activeStep) {
+            var n = parseInt(activeStep.getAttribute('data-step') || '1', 10) - 1;
+            if (n >= 0 && n < nativeSegs.length) curIdx = n;
+          }
+        }
+
+        var statusText = '';
+        renderedGroups.forEach(function (rg) {
+          if (rg.kind === 'block') {
+            var doneCount = 0;
+            var hasCur = false;
+            rg.segBtns.forEach(function (sb) {
+              var nEl = nativeSegs[sb.idx];
+              var isDone = nEl.classList.contains('done') || (curIdx >= 0 && sb.idx < curIdx);
+              var isCur = nEl.classList.contains('cur') || sb.idx === curIdx;
+              var isVis = isDone || isCur || nEl.classList.contains('visited');
+              sb.el.classList.toggle('is-jumpable', isVis && !isCur);
+              if (isDone) doneCount += 1;
+              else if (isCur) { doneCount += 0.6; hasCur = true; }
+            });
+            var pct = Math.max(0, Math.min(100, (doneCount / rg.indices.length) * 100));
+            rg.fill.style.width = pct.toFixed(1) + '%';
+            rg.track.classList.toggle('is-active', hasCur);
+            if (hasCur) {
+              var posInBlock = rg.indices.indexOf(curIdx) + 1;
+              statusText = 'Part ' + rg.partNum + ' of ' + partCount +
+                (rg.indices.length > 1 ? '  \u00b7  ' + posInBlock + ' of ' + rg.indices.length : '');
+            }
+          } else {
+            var nEl2 = nativeSegs[rg.idx];
+            var isCur2 = nEl2.classList.contains('cur') || rg.idx === curIdx;
+            var isDone2 = nEl2.classList.contains('done') || (curIdx >= 0 && rg.idx < curIdx);
+            var isSolved2 = nEl2.classList.contains('solved');
+            var isVis2 = isDone2 || isCur2 || nEl2.classList.contains('visited');
+            rg.el.classList.toggle('is-cur', isCur2);
+            rg.el.classList.toggle('is-done', isDone2);
+            rg.el.classList.toggle('is-solved', isSolved2);
+            rg.el.classList.toggle('is-jumpable', isVis2 && !isCur2);
+            if (isCur2) {
+              statusText = 'Check ' + rg.checkNum + ' of ' + checkCount;
+            }
+          }
+        });
+        if (partLabelEl && statusText) partLabelEl.textContent = statusText;
+        /* Sync live lesson completion percentage in top telemetry bar */
+        if (compPctEl && stepnEl && curIdx >= 0 && nativeSegs.length > 0) {
+          var compPct = nativeSegs.length > 1
+            ? Math.round((curIdx / (nativeSegs.length - 1)) * 100)
+            : 100;
+          compPct = Math.max(0, Math.min(100, compPct));
+          compPctEl.textContent = compPct + '%';
+          stepnEl.style.setProperty('--lrp-comp-w', compPct + '%');
+        }
+        /* Hide Comfort Bar on completion celebration screen so the card centers cleanly */
+        var curStepEl = (curIdx >= 0 && stage.querySelectorAll('.lesson-step')[curIdx]) ||
+          stage.querySelector('.lesson-step.on, .lesson-step.lm-on');
+        var isComplete = !!(curStepEl && curStepEl.getAttribute('data-step-type') === 'complete');
+        bar.hidden = isComplete;
+      }
+
+      syncJourney();
+      var jObs = new MutationObserver(syncJourney);
+      jObs.observe(nativeSegsWrap, { attributes: true, subtree: true, attributeFilter: ['class'] });
+      var sObs = new MutationObserver(syncJourney);
+      sObs.observe(stage, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
+    })();
+
+    var focusBtn = bar.querySelector('.lrp-cb-focus');
+    focusBtn.addEventListener('click', function () {
+      focusOn = !focusOn;
+      focusBtn.classList.toggle('is-on', focusOn);
+      focusBtn.setAttribute('aria-pressed', focusOn ? 'true' : 'false');
+      try { localStorage.setItem(FOCUS_KEY, focusOn ? '1' : '0'); } catch (e) {}
+      applyFocusAll();
+    });
+
+    var wideBtn = bar.querySelector('.lrp-cb-wide');
+    wideBtn.addEventListener('click', function () {
+      wideOn = !wideOn;
+      wideBtn.classList.toggle('is-on', wideOn);
+      wideBtn.setAttribute('aria-pressed', wideOn ? 'true' : 'false');
+      app.classList.toggle('lrp-wide-code', wideOn);
+      try { localStorage.setItem(WIDE_KEY, wideOn ? '1' : '0'); } catch (e) {}
+    });
+
+    Array.prototype.forEach.call(bar.querySelectorAll('[data-sz]'), function (b) {
+      b.addEventListener('click', function () {
+        curSize = b.getAttribute('data-sz');
+        app.setAttribute('data-lrp-size', curSize);
+        Array.prototype.forEach.call(bar.querySelectorAll('[data-sz]'), function (x) {
+          x.classList.toggle('is-on', x === b);
+        });
+        try { localStorage.setItem(SIZE_KEY, curSize); } catch (e) {}
+      });
+    });
+
+    if (focusOn) applyFocusAll();
+  }
+})();
+</script>
 {% endraw %}

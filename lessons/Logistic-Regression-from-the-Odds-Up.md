@@ -1,8 +1,7 @@
 ---
 title: "Generalized Linear Models Lesson 1: Logistic Regression: Odds and Probabilities"
-catalog_blurb: "Why a straight line can't model a yes-or-no outcome, and what actually does."
-description: "See why a straight line fails a yes/no outcome, then build logistic regression from odds to log odds to a fitted odds ratio you can read in plain words."
-keywords: "logistic regression, odds, log odds, odds ratio, glm, binomial regression, logit, probability, coefficient, R"
+description: "See why linear regression breaks on binary 0/1 outcomes, convert probabilities to odds and log-odds, fit glm(..., family = binomial), and read odds ratios and predicted probabilities."
+catalog_blurb: "Convert probabilities to odds, fit logistic models, and interpret odds ratios"
 post_type: "LESSON"
 curriculum_id: "4.80.1"
 webr: true
@@ -13,329 +12,479 @@ course_title: "Generalized Linear Models"
 course_lesson: "1"
 course_total: "8"
 course_landing: "Generalized-Linear-Models-Course.html"
-course_next: ""
 course_prev: ""
+course_next: "Three-Link-Functions-and-Why-the-Choice-Rarely-Matters.html"
+target_minutes: "12"
 ---
 
 === step === cover
 ## Logistic Regression: Odds and Probabilities
 
-Today let's understand logistic regression very clearly, built up one step at a time starting from a plain pass-or-fail outcome.
+<img src="www/lesson-scenes/Logistic-Regression-from-the-Odds-Up.svg" alt="A straight amber line breaking below 0 (-7%) and above 1 (104%) on binary water-pipe leak data, next to an emerald S-curve staying cleanly inside 0 and 1" class="lesson-scene-img">
 
-A coding bootcamp runs a certification test at the end of its course. 40 students took it: 10 of them after just 1 hour of exam prep, another 10 after 2 hours, another 10 after 3 hours, and the last 10 after 4 hours. Out of each group of 10, 2, 5, 8 and 9 students passed.
+A city water department inspects 20 buried pipe segments ranging from 8 to 84 years old. Engineers mark each pipe `1` if it leaked during winter testing and `0` if it stayed intact.
 
-Turn those counts into a pass rate for each group and you get 0.2, 0.5, 0.8 and 0.9. One in five passed after 1 hour of prep. Nine in ten passed after 4.
+A junior analyst fits an ordinary straight line with `lm()` to estimate leak probability from pipe age. For a 10-year-old pipe, the line predicts **-6.8%**. For an 80-year-old pipe, it predicts **103.7%**.
 
-Here is that climb.
+Neither number can be a probability. How can we keep the simplicity of a straight line while guaranteeing leak predictions stay strictly between 0 and 1?
 
-::widget chart-plotter {"data":[{"x":1,"y":0.2},{"x":2,"y":0.5},{"x":3,"y":0.8},{"x":4,"y":0.9}],"geoms":["bar"],"x":"hours","y":"pass_rate"}
+=== step === concept
+## Why a Straight Line Breaks on 0/1 Data
 
-The bars climb steadily as prep hours go up. The whole question ahead is what rule turns an hours number like these into a passing chance like these.
+A probability lives from `0` (impossible) to `1` (certain). Ordinary linear regression draws an endless straight line, so it has no floor at `0` and no ceiling at `1`.
 
-=== step === widget
-## From pass rate to odds to log odds
-
-Go back to the bootcamp's four pass rates: 0.2, 0.5, 0.8 and 0.9, one for each hours-of-prep group. Rebuild the full table behind those four numbers and let R count the passes itself.
+Let us fit `lm()` directly to the 20 inspected water pipes in R and check its predictions at ages 10, 45, and 80.
 
 ```r
-# Rebuild the bootcamp table from counts, then confirm the pass counts per group
-hours <- rep(1:4, each = 10)
-pass <- c(1,1,0,0,0,0,0,0,0,0,
-          1,1,1,1,1,0,0,0,0,0,
-          1,1,1,1,1,1,1,1,0,0,
-          1,1,1,1,1,1,1,1,1,0)
-bootcamp <- data.frame(hours = hours, pass = pass)
-
-table(hours = bootcamp$hours, pass = bootcamp$pass)
-#>      pass
-#> hours 0 1
-#>     1 8 2
-#>     2 5 5
-#>     3 2 8
-#>     4 1 9
+# Fit a straight line to 0/1 leak data and inspect out-of-bounds predictions
+pipes <- data.frame(
+  age = c(8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84),
+  leaked = c(0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1)
+)
+lm_fit <- lm(leaked ~ age, data = pipes)
+round(coef(lm_fit), 4)
+#> (Intercept)         age 
+#>     -0.2263      0.0158
+round(predict(lm_fit, newdata = data.frame(age = c(10, 45, 80))), 3)
+#>      1      2      3 
+#> -0.068  0.484  1.037
 ```
 
-That is the same 2, 5, 8 and 9 passes out of 10 at each hours value, now counted straight from the 40 rows of data.
+The fitted slope `0.0158` adds about 1.6 percentage points per year with no way to stop. That gives a sensible `0.484` at age 45, yet shoots to `-0.068` (`-6.8%`) at age 10 and `1.037` (`103.7%`) at age 80.
 
-A pass rate is easy to read, but it is not the scale the model to come is actually built on. The first step toward that scale is odds. Odds compare the chance something happens to the chance it does not: for a pass rate `p`, the odds are `p / (1 - p)`.
+=== step === concept
+## Seeing Why We Need an S-Curve
 
-Compute the odds for each group, then take the next step and compute the log of each: the log odds.
+Here are those 20 pipes plotted alongside the straight `lm()` fit to see where it breaks, and what shape replaces it.
+
+<img src="www/lesson-diagrams/Logistic-Regression-from-the-Odds-Up/linear-vs-logistic.svg" alt="Scatterplot of 20 water-main segments marked 0 or 1 across pipe age 8 to 84, comparing the dashed orange straight line crossing into impossible regions (-0.068 at age 10 and 1.037 at age 80) against an emerald logistic S-curve staying inside 0 and 1" class="lesson-diagram">
+
+Even inside the age range of the actual pipes, the orange straight line crosses straight into the red impossible zones below `0` and above `1`.
+
+We need a curve like the green S-shape above: steep in the middle where intact and leaking pipes overlap, then gently flattening as it nears `0` and `1`.
+
+=== step === quiz
+## Spot the Impossible Prediction
+
+Using the intercept (`-0.2263`) and slope (`0.0158`) from `lm(leaked ~ age, data = pipes)`, what happens when you ask that straight line to predict a 90-year-old pipe?
+
+::predict {"correct":2, "gate":true, "code":"age <- 90\n-0.2263 + 0.0158 * age", "ok":"Right. Multiplying 0.0158 by 90 adds 1.422, leaving 1.196 (about 1.195 using unrounded coefficients), which is an impossible 119.6% chance of leaking.", "no":"Plug age = 90 into the line formula: 0.0158 times 90 is about 1.42, then subtract 0.226."}
+- About 0.95, flattening safely under 1
+- About 1.20, an impossible probability above 1
+- About 0.48, right in the middle
+::hint Multiply 0.0158 by 90 (close to 0.016 times 90 = 1.44), then subtract 0.226.
+::hint A straight line cannot bend to stop at 1.0; it already passed 1.037 back at age 80.
+
+=== step === concept
+## From Probability to Odds
+
+Before we bend the curve, we transform the probability `p` into a scale that has room to grow without hitting a wall at `1`.
+
+Start with three concrete water-pipe leak probabilities:
+
+- `p = 0.20`: 1 leaking pipe for every 4 intact pipes, so the ratio is `0.20 / 0.80 = 0.25`.
+- `p = 0.50`: 1 leaking pipe for every 1 intact pipe, so the ratio is `0.50 / 0.50 = 1`.
+- `p = 0.80`: 4 leaking pipes for every 1 intact pipe, so the ratio is `0.80 / 0.20 = 4`.
+
+That ratio, `p / (1 - p)`, is called the **odds**: the probability an event happens divided by the probability it does not. In R, `p / (1 - p)` runs across all five probabilities below at once.
 
 ```r
-# Compute each group's pass rate, its odds, and the log of the odds
-p <- tapply(bootcamp$pass, bootcamp$hours, mean)
+# Convert five leak probabilities into odds using p / (1 - p)
+p <- c(0.05, 0.20, 0.50, 0.80, 0.95)
 odds <- p / (1 - p)
-logodds <- log(odds)
-round(rbind(p = p, odds = odds, logodds = logodds), 4)
-#>               1   2      3      4
-#> p        0.2000 0.5 0.8000 0.9000
-#> odds     0.2500 1.0 4.0000 9.0000
-#> logodds -1.3863 0.0 1.3863 2.1972
+data.frame(p = p, odds = round(odds, 3))
+#>      p   odds
+#> 1 0.05  0.053
+#> 2 0.20  0.250
+#> 3 0.50  1.000
+#> 4 0.80  4.000
+#> 5 0.95 19.000
 ```
 
-Read the odds row first.
+Odds remove the upper wall at `1`: as `p` inches from `0.80` to `0.95`, the odds leap from `4` to `19` and can climb forever.
 
-- At 1 hour, the odds are 0.25: 1-to-4 against passing.
-- At 2 hours, the odds are 1: even odds.
-- At 3 hours, the odds are 4: 4-to-1 in favor.
-- At 4 hours, the odds are 9: 9-to-1 in favor.
+=== step === concept
+## Unfolding Odds into Log-Odds
 
-Odds and pass rate carry exactly the same information. They are just stated as a ratio instead of a fraction.
+Odds solve the ceiling problem, yet they still have two flaws for a straight line. First, odds can never go below `0` (for example, `p = 0.05` squeezes odds down to `0.053`, jammed close against the zero floor).
 
-Now look at the logodds row, and specifically at how much it moves from one column to the next.
+Second, they are lopsided around `p = 0.50`: moving down `0.30` to `p = 0.20` drops odds from `1` to `0.25` (a gap of `0.75`), while moving up `0.30` to `p = 0.80` jumps odds from `1` to `4` (a gap of `3`).
 
-```r
-# The size of the step in log odds from one hours group to the next
-round(diff(logodds), 4)
-#>      2      3      4 
-#> 1.3863 1.3863 0.8109 
-```
+Taking the natural logarithm `log(odds)` fixes both issues at once:
 
-The pass rate's own steps are 0.3, then 0.3, then 0.1: not constant. The odds' steps jump from 0.25 to 1, then 1 to 4, then 4 to 9: nowhere close to constant either. But the log odds step by 1.3863, then 1.3863, then 0.8109: close to the same amount each time one more hour of prep is added.
+- `p = 0.50` (`odds = 1`): `log(1) = 0`.
+- `p = 0.20` vs `0.80` (`odds = 0.25` vs `4`): `log(0.25) = -1.39` mirrors `log(4) = +1.39`.
+- `p = 0.05` vs `0.95` (`odds = 0.053` vs `19`): `log(0.053) = -2.94` mirrors `log(19) = +2.94`.
 
-[KEY INSIGHT]
-On the log odds scale, one more hour of prep adds close to a fixed amount to the chance of passing. That near-constant, additive behavior is exactly what a straight line produces, which is why the model this lesson builds is written on the log odds scale rather than directly on the probability or the odds.
+Now the scale is completely symmetric and stretches from minus infinity to plus infinity, `(-inf, +inf)`. That transformed number, `log(p / (1 - p))`, is called the **log-odds** (or **logit**).
 
-Here are those same four log odds, plotted against hours of prep.
+=== step === concept
+## Seeing All Three Scales Side by Side
 
-::widget chart-plotter {"data":[{"x":1,"y":-1.3863},{"x":2,"y":0},{"x":3,"y":1.3863},{"x":4,"y":2.1972}],"geoms":["point","line"],"x":"hours","y":"log_odds"}
+Here is that same probability-to-odds-to-log-odds mapping across three aligned tracks for five probabilities (`0.10`, `0.25`, `0.50`, `0.75`, and `0.90`). Watch `0.10` and `0.25` crowd together on the odds track (`0.11` and `0.33`), then land symmetrically at `-2.20` and `-1.10` on log-odds, mirroring `+1.10` and `+2.20`.
 
-Switch to the line view and the four points sit almost exactly on a straight line. That straight line is the next thing to actually fit.
-
-=== step === widget
-## Why an ordinary straight line can't model a yes/no outcome
-
-The four log odds almost lined up. Try fitting a line to the four pass rates themselves instead, the numbers a non-specialist would actually want reported, and see what happens.
-
-Drag the slope and intercept below until the line fits the four points as closely as you can, then press Snap to least squares to see the best line R would find.
-
-::widget ols-fit {"points":[{"x":1,"y":0.2},{"x":2,"y":0.5},{"x":3,"y":0.8},{"x":4,"y":0.9}]}
-
-Snap to least squares lands on an intercept of 0 and a slope of 0.24. Fit that same line in R, then predict at two hours values nobody in the data has: -1 hour, and 6 hours.
-
-```r
-# Fit a straight line to the four pass rates, then predict at two hours values outside the data
-rates <- aggregate(pass ~ hours, data = bootcamp, FUN = mean)
-rates
-#>   hours pass
-#> 1     1  0.2
-#> 2     2  0.5
-#> 3     3  0.8
-#> 4     4  0.9
-
-line_fit <- lm(pass ~ hours, data = rates)
-round(coef(line_fit), 4)
-#> (Intercept)       hours 
-#>        0.00        0.24 
-
-preds <- predict(line_fit, newdata = data.frame(hours = c(-1, 6)))
-names(preds) <- c(-1, 6)
-round(preds, 4)
-#>    -1     6 
-#> -0.24  1.44 
-```
-
-At -1 hour the line predicts a pass rate of -0.24. At 6 hours it predicts 1.44. Neither one is a valid probability: a fraction of students passing cannot be negative, and it cannot be bigger than 1.
-
-The problem is not the data or the sample size. An ordinary straight line is built to run from negative infinity to positive infinity in both directions, and nothing in its equation stops it at 0 or at 1. Ask it for a prediction far enough from the data it was fit on, and it will hand back a number outside the range a probability is allowed to take.
-
-=== step === widget
-## The logistic curve: bounded between 0 and 1 by construction
-
-A straight line fails because nothing in its equation stops it at 0 or at 1. The fix is a curve whose equation cannot do that by its own construction, no matter how far out you push it.
-
-Here is that curve's formula, written the way you would type it in R:
-
-`p = 1 / (1 + exp(-(b0 + b1 * x)))`
-
-`b0 + b1 * x` is the exact same straight-line expression as before, an intercept plus a slope times x. The difference is that this straight line is never reported directly. It is first passed through `1 / (1 + exp(-...))`.
-
-- When `b0 + b1 * x` runs very negative, `exp(-(b0 + b1 * x))` becomes a huge number, so 1 divided by a huge number lands close to 0.
-- When `b0 + b1 * x` runs very positive, `exp(-(b0 + b1 * x))` shrinks toward 0, so 1 divided by something close to 1 lands close to 1.
-
-For any finite value of `x`, the result sits strictly between 0 and 1. That S-shaped curve is what people call the logistic curve.
-
-The widget below uses its own 12 illustrative points, not the bootcamp table, so you can see the curve and the threshold clearly. The same shape is what gets fitted to the bootcamp data in the next step.
-
-Drag the decision threshold and watch how the points above and below it get called positive or negative.
-
-::widget logistic-curve {}
-
-Lower the threshold and the curve calls more points positive. That catches more of the real 1s, but it also mislabels more of the real 0s as positive: a false positive.
-
-Raise the threshold and it goes the other way: fewer false positives, more false negatives, points that were really 1 but got called 0. The S-curve itself never changes shape, only where you choose to cut it.
+<img src="www/lesson-diagrams/Logistic-Regression-from-the-Odds-Up/scale-transform.svg" alt="Three aligned horizontal number lines mapping five probabilities (0.10, 0.25, 0.50, 0.75, 0.90) from a bounded (0, 1) track, to lopsided odds (0.11, 0.33, 1, 3, 9) on (0, +inf), to symmetric log-odds (-2.20, -1.10, 0, +1.10, +2.20) on (-inf, +inf)" class="lesson-diagram">
 
 === step === quiz
-## Quick check: why a curve instead of a line
+## Check the Log-Odds Anchor
 
-A straight line fitted to pass-or-fail data predicts a probability of 1.44 for a student who studies 6 hours. Which statement reads that correctly?
+When a water pipe has a leak probability of `p = 0.50`, what does `log(odds)` equal?
 
-::quiz {"correct": 3, "gate": true, "difficulty": "beginner"}
-- Collecting more students for the experiment would have kept that 1.44 inside the valid 0-to-1 range. ::no
-- A predicted value of 1.44 is not a real problem, because probability is only one of several numbers a fitted model can report. ::no
-- An ordinary straight line has no mechanism that keeps its output between 0 and 1, so it can report numbers that are not valid probabilities at all. ::ok Right. A straight line's equation runs from negative infinity to positive infinity by construction. Nothing in it stops at 0 or 1, so 1.44 is exactly the kind of number you should expect once x moves far enough from the data.
-- Six hours is too large a value to plug into a fitted line in the first place. ::no A line accepts any x you give it; the trouble is never the input, only the output. More students would not fix this either, since the issue is the shape of the model, not the size of the sample, and a probability above 1 is never valid no matter what else the model happens to compute.
-
-=== step === concept
-## Fitting the logistic model to the bootcamp data
-
-The logistic curve from a moment ago had two made-up numbers, b0 and b1, just to show the shape. Fit the real model and R works out the best values of those two numbers for the bootcamp data itself.
-
-Fit the logistic model on the full 40-student table with `glm()`, told `family = binomial` because the outcome being modeled is a plain 0 or 1, and look at its summary.
-
-```r
-# Fit the logistic model: pass as a function of hours, on the full 40-student table
-m <- glm(pass ~ hours, data = bootcamp, family = binomial)
-summary(m)
-#>
-#> Call:
-#> glm(formula = pass ~ hours, family = binomial, data = bootcamp)
-#>
-#> Coefficients:
-#>             Estimate Std. Error z value Pr(>|z|)   
-#> (Intercept)  -2.5451     0.9887  -2.574  0.01005 * 
-#> hours         1.2540     0.4087   3.068  0.00215 **
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#>
-#> (Dispersion parameter for binomial family taken to be 1)
-#>
-#>     Null deviance: 53.841  on 39  degrees of freedom
-#> Residual deviance: 40.509  on 38  degrees of freedom
-#> AIC: 44.509
-#>
-#> Number of Fisher Scoring iterations: 4
-
-round(coef(m), 4)
-#> (Intercept)       hours 
-#>     -2.5451      1.2540 
-```
-
-The `Estimate` column holds the two numbers this lesson needs: -2.5451 for the intercept, 1.2540 for hours. The other columns, the standard error and the significance test for each one, say how precisely each was estimated, but they are not this lesson's subject.
-
-Both of those two numbers live on the log odds scale from a few steps back. In R's own notation: `log odds = -2.5451 + 1.2540 * hours`. That is a straight line, the same ordinary kind that broke down a moment ago, except it lives on the log odds scale instead of the probability scale. Pass it through `1 / (1 + exp(-...))` and you get back the S-curve: bounded, and never outside 0 and 1.
+::quiz {"correct":3, "gate":true, "ok":"Right. At p = 0.50, the odds are 1.0, and log(1) equals 0.0, placing a 50-50 chance right at the center of the log-odds scale.", "no":"Convert p = 0.50 to odds first: 0.50 / (1 - 0.50) = 1.0. Then take the natural logarithm of 1.0."}
+- 1.0
+- 0.50
+- 0.0
+- -1.0
+::hint First compute the odds: p / (1 - p) at p = 0.50.
+::hint Remember that log(1) equals 0 in any base, including R's natural log().
 
 === step === concept
-## Reading the coefficient as a log odds ratio
+## Computing Log-Odds in R
 
-Look again at the hours coefficient, 1.2540. It lives on the log odds scale, the same scale where adding one hour of prep added a close-to-constant amount a few steps back. That is exactly what this coefficient is: 1.2540 is the amount one more hour of prep adds to the log odds of passing, whatever the log odds happened to be before.
-
-Nobody reports a log odds number out loud, though. Undo the logarithm and you get something that can actually be said in plain words.
-
-Exponentiate the hours coefficient to undo the log and get that number back.
+Now let us compute `odds` and `log_odds` in R for the five probabilities shown on the diagram (`0.10`, `0.25`, `0.50`, `0.75`, and `0.90`).
 
 ```r
-# Exponentiate the hours coefficient: that turns a log odds ratio into an odds ratio
-round(exp(coef(m)), 4)
-#> (Intercept)       hours 
-#>      0.0785      3.5043 
+# Map five probabilities to odds and log-odds
+p <- c(0.10, 0.25, 0.50, 0.75, 0.90)
+odds <- p / (1 - p)
+log_odds <- log(odds)
+data.frame(p = p, odds = round(odds, 2), log_odds = round(log_odds, 2))
+#>      p odds log_odds
+#> 1 0.10 0.11     -2.2
+#> 2 0.25 0.33     -1.1
+#> 3 0.50 1.00      0.0
+#> 4 0.75 3.00      1.1
+#> 5 0.90 9.00      2.2
 ```
 
-3.5043 is the odds ratio for hours. It says: for one more hour of prep, the odds of passing get multiplied by about 3.5043, whatever those odds were before. Multiplied, not added.
-
-Check that multiplying claim directly against the model's own fitted odds: compute the fitted probability at 2 hours and at 3 hours, turn each into odds, then divide one by the other.
-
-```r
-# Get the model's own fitted odds at 2 and 3 hours, then divide one by the other
-p2 <- unname(predict(m, newdata = data.frame(hours = 2), type = "response"))
-p3 <- unname(predict(m, newdata = data.frame(hours = 3), type = "response"))
-odds2 <- p2 / (1 - p2)
-odds3 <- p3 / (1 - p3)
-round(c(odds2 = odds2, odds3 = odds3, ratio = odds3 / odds2), 4)
-#>  odds2  odds3  ratio 
-#> 0.9636 3.3767 3.5043 
-```
-
-At 2 hours the fitted odds are 0.9636. At 3 hours they are 3.3767. Divide the second by the first and you get 3.5043, the exact same number `exp()` handed back from the coefficient alone.
-
-That match is not a coincidence. It is what "the hours coefficient is a log odds ratio" means, worked out two different ways on the same model.
+Look at the `log_odds` column: `-2.2`, `-1.1`, `0.0`, `1.1`, `2.2`. Probabilities of `0.25` and `0.75` now sit the exact same distance from zero, just on opposite sides.
 
 === step === concept
-## From an odds ratio to a probability you can actually use
+## Walking Back from Log-Odds to Probability
 
-3.5043 is a clean number on the odds scale, but say it out loud to someone outside statistics and it does not land. What a non-specialist actually wants to know is simpler: how many more students pass?
+To turn log-odds back into a probability, undo `log()` first with `exp()` to recover positive odds. Suppose you recover `odds = 4`: that means 4 leaking pipes for every 1 intact pipe, so `4 + 1 = 5` pipes in total and `p = 4 / (1 + 4) = 0.80`.
 
-Get the model's fitted passing probability at each of 1 through 5 hours of prep.
+In general, `p = odds / (1 + odds)`. Writing `odds` directly as `exp(log_odds)` gives `p = exp(log_odds) / (1 + exp(log_odds))`.
 
-```r
-# Get the fitted probability of passing at each of 1 through 5 hours
-fitted_p <- predict(m, newdata = data.frame(hours = 1:5), type = "response")
-names(fitted_p) <- 1:5
-round(fitted_p, 4)
-#>      1      2      3      4      5 
-#> 0.2157 0.4907 0.7715 0.9221 0.9765 
-```
-
-The fitted probability climbs from 0.2157 at 1 hour to 0.9765 at 5 hours. Take the difference between each pair of neighbouring hours to see exactly how much each extra hour buys.
+Let us verify the round trip in R for the same five probabilities and confirm `back_p` recovers every value in `p`.
 
 ```r
-# The rise in probability from one hour of prep to the next
-round(diff(fitted_p), 4)
-#>      2      3      4      5 
-#> 0.2751 0.2808 0.1506 0.0544 
+# Convert log-odds back to probability with exp(log_odds) / (1 + exp(log_odds))
+p <- c(0.10, 0.25, 0.50, 0.75, 0.90)
+odds <- p / (1 - p)
+log_odds <- log(odds)
+back_p <- exp(log_odds) / (1 + exp(log_odds))
+data.frame(p = p, odds = round(odds, 2), log_odds = round(log_odds, 2), back_p = round(back_p, 2))
+#>      p odds log_odds back_p
+#> 1 0.10 0.11     -2.2   0.10
+#> 2 0.25 0.33     -1.1   0.25
+#> 3 0.50 1.00      0.0   0.50
+#> 4 0.75 3.00      1.1   0.75
+#> 5 0.90 9.00      2.2   0.90
 ```
 
-Going from 2 to 3 hours of prep raises the passing probability by 0.2808, 28 percentage points. Going from 4 to 5 hours, under the exact same odds ratio of 3.5043, it raises the probability by only 0.0544, barely 5.4 points.
+Every number in `back_p` matches its starting `p`, so we can model freely on log-odds and always walk safely back to a probability strictly between 0 and 1.
 
-The odds ratio itself never changes: it is fixed at 3.5043 no matter which hour you start from. But the S-curve from a few steps back is steepest in the middle and flattest near 0 and near 1. A fixed multiplicative push on the odds turns into a big jump in probability where the curve is steep, and a tiny jump where the curve is flat.
+=== step === concept
+## Why Log-Odds Always Maps Between 0 and 1
 
-That is why the honest way to report a fitted coefficient to someone outside statistics names a probability change at a stated hours value, like "28 points more likely to pass going from 2 to 3 hours," rather than the odds ratio alone. The odds ratio stays fixed. What it buys you in probability does not.
+::prose-only concise algebraic guarantee and extreme-value check showing why exp(log_odds) / (1 + exp(log_odds)) never reaches 0 or 1
+
+Why can `exp(log_odds) / (1 + exp(log_odds))` never breach `0` or `1`?
+
+Because `exp(log_odds)` is always a positive number for any finite `log_odds`, dividing a positive number by `1` plus itself is always greater than `0` and less than `1`.
+
+Even extreme inputs stay cleanly bounded: `log_odds = 10` maps to `0.99995`, and `log_odds = -10` maps to `0.00005`.
 
 === step === quiz
-## Quiz: reading a fitted logistic model
+## Match Each Scale to Its Rule
 
-A fitted logistic model reports an hours coefficient of 1.2540, and `exp(1.2540)` works out to 3.5043. Which statement correctly describes what that 3.5043 measures?
+Match each quantity or R expression to what it produces.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- The probability of passing rises by 3.5043 for every additional hour of prep. ::no
-- It is the odds ratio for one more hour of prep: the odds of passing get multiplied by about 3.5043 for each extra hour. ::ok Right. Exponentiating a log odds coefficient turns an added amount on the log odds scale into a multiplier on the odds scale, for one more unit of the predictor.
-- 3.5043 is the number of extra students expected to pass for each additional hour of prep. ::no
-- 1.2540 itself, not its exponent, is the odds ratio. ::no 1.2540 is the log odds ratio, the amount added to the log odds for one more hour. Exponentiating it is what turns that addition into a multiplication on the odds scale, which is what 3.5043 actually is. Probability does not rise by a fixed amount per hour either, as the fitted values a few steps back showed, and an odds ratio says nothing about a count of students, only how the odds themselves scale.
+::match {"gate":true, "prompt":"Pair each scale or conversion with its exact range and meaning.", "pairs":[["Probability p","Strictly between 0 and 1 for finite log-odds"],["Odds p / (1 - p)","Runs from 0 to infinity; equals 1 at p = 0.50"],["Log-odds log(p / (1 - p))","Runs across the whole real line; equals 0 at p = 0.50"],["exp(log_odds)","Reverses the log to recover positive odds"]], "ok":"All four matched. Probability stays strictly between 0 and 1 for finite log-odds, odds remove the ceiling, log-odds unfolds both ends symmetrically, and exp() takes you back to odds.", "no":"Check the anchor at p = 0.50: odds equal 1 there, and log(1) equals 0. Remember exp() is the exact inverse of log()."}
+::hint Start with the anchor p = 0.50: half leaking and half intact gives odds = 1 and log-odds = 0.
+::hint Remember exp() undoes log(), returning positive odds before you divide by (1 + odds) to get probability.
 
 === step === tryit
-## Your turn: predict, then convert to odds
+## Try It: Convert Probability to Odds and Log-Odds
 
-The model `m` is still fitted from a few steps back. Use it to answer a question nobody asked it directly yet: what is the passing probability at 2.5 hours of prep, halfway between two of the original groups, and what odds go with that probability?
+Suppose a pipe inspector estimates a leak probability of `0.80`. Fill in the two blanks to compute its `odds` and its natural `log_odds`, then run the block to check both numbers.
 
 ```r
-# Predict the passing probability at 2.5 hours of prep, then convert it to odds
-p_hat <- unname(predict(m, newdata = data.frame(hours = ____), type = "response"))
-odds_hat <- ____
-round(c(p_hat = p_hat, odds_hat = odds_hat), 4)
+# Convert a 0.80 leak probability to odds and log-odds
+p <- 0.80
+odds <- ____
+log_odds <- ____
+c(odds = odds, log_odds = round(log_odds, 3))
 ```
-::check {"regex": "(?=[\\s\\S]*hours\\s*=\\s*2\\.5)(?=[\\s\\S]*type\\s*=\\s*\"response\")(?=[\\s\\S]*p_hat\\s*/\\s*[(]\\s*1\\s*-\\s*p_hat\\s*[)])", "gate": true, "difficulty": "intermediate", "ok": "Right: p_hat comes out at 0.6433 and odds_hat at 1.8038. Odds above 1 means passing is now more likely than not at 2.5 hours, which fits right between the 0.5 pass rate at 2 hours and the 0.8 at 3.", "no": "Two things are needed: predict() with hours = 2.5 and type = \"response\" inside newdata, and odds_hat computed as p_hat divided by (1 - p_hat), the same odds formula from a few steps back."}
+
+::check {"regex":"^(?![\\s\\S]*?#>)(?![\\s\\S]*?(?:^|\\n)[ \\t]*> )(?![\\s\\S]*?____)(?=[\\s\\S]*?(?:^|\\n)(?:[^#;\\n]*;)*[ \\t]*p[ \\t]*(?:<-|=)[ \\t]*(?:0?\\.80*|[(][ \\t]*0?\\.80*[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*?(?:^|\\n)(?:[^#;\\n]*;)*[ \\t]*odds[ \\t]*(?:<-|=)[ \\t]*(?:(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])[ \\t]*/[ \\t]*(?:0?\\.20*|[(][ \\t]*(?:1(?:\\.0+)?[ \\t]*-[ \\t]*(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])|0?\\.20*)[ \\t]*[)])|[(][ \\t]*(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])[ \\t]*/[ \\t]*(?:0?\\.20*|[(][ \\t]*(?:1(?:\\.0+)?[ \\t]*-[ \\t]*(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])|0?\\.20*)[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*?(?:^|\\n)(?:[^#;\\n]*;)*[ \\t]*log_odds[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?log[ \\t]*[(][ \\t]*(?:odds|[(][ \\t]*odds[ \\t]*[)]|(?:(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])[ \\t]*/[ \\t]*(?:0?\\.20*|[(][ \\t]*(?:1(?:\\.0+)?[ \\t]*-[ \\t]*(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])|0?\\.20*)[ \\t]*[)])|[(][ \\t]*(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])[ \\t]*/[ \\t]*(?:0?\\.20*|[(][ \\t]*(?:1(?:\\.0+)?[ \\t]*-[ \\t]*(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])|0?\\.20*)[ \\t]*[)])[ \\t]*[)]))(?:[ \\t]*,[ \\t]*(?:base[ \\t]*=[ \\t]*)?(?:base::)?exp[ \\t]*[(][ \\t]*1(?:\\.0+)?[ \\t]*[)])?[ \\t]*[)]|(?:stats::)?qlogis[ \\t]*[(][ \\t]*(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])[ \\t]*[)])|[(][ \\t]*(?:(?:base::)?log[ \\t]*[(][ \\t]*(?:odds|[(][ \\t]*odds[ \\t]*[)]|(?:(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])[ \\t]*/[ \\t]*(?:0?\\.20*|[(][ \\t]*(?:1(?:\\.0+)?[ \\t]*-[ \\t]*(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])|0?\\.20*)[ \\t]*[)])|[(][ \\t]*(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])[ \\t]*/[ \\t]*(?:0?\\.20*|[(][ \\t]*(?:1(?:\\.0+)?[ \\t]*-[ \\t]*(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])|0?\\.20*)[ \\t]*[)])[ \\t]*[)]))(?:[ \\t]*,[ \\t]*(?:base[ \\t]*=[ \\t]*)?(?:base::)?exp[ \\t]*[(][ \\t]*1(?:\\.0+)?[ \\t]*[)])?[ \\t]*[)]|(?:stats::)?qlogis[ \\t]*[(][ \\t]*(?:0?\\.80*|p|[(][ \\t]*(?:0?\\.80*|p)[ \\t]*[)])[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*?(?:^|\\n)(?:[^#;\\n]*;)*[ \\t]*(p|odds|log_odds)[ \\t]*(?:<-|=)(?![=])[^#\\n]*(?:;|(?:#[^\\n]*)?\\n(?:[\\s\\S]*\\n)?(?:[^#;\\n]*;)*)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*?(?:^|\\n)(?:[^#;\\n]*;)*[ \\t]*(?:odds[ \\t]*(?:<-|=)(?![=])[^#\\n;]*\\bp\\b[^#\\n]*(?:;|(?:#[^\\n]*)?\\n(?:[\\s\\S]*\\n)?(?:[^#;\\n]*;)*)[ \\t]*p|log_odds[ \\t]*(?:<-|=)(?![=])[^#\\n;]*\\bodds\\b[^#\\n]*(?:;|(?:#[^\\n]*)?\\n(?:[\\s\\S]*\\n)?(?:[^#;\\n]*;)*)[ \\t]*odds)[ \\t]*(?:<-|=)(?![=]))[\\s\\S]*$", "gate":true, "ok":"Spot on. A leak probability of 0.80 means 4-to-1 odds and a natural log-odds of 1.386.", "no":"Compute odds as p divided by (1 - p), then take the natural log with log(odds). Avoid overwriting p or changing its value."}
+::hint Odds compare happening to not happening: divide p by (1 - p).
+::hint Log-odds uses R's natural logarithm function log() applied to odds.
 ::solution
 ```r
-# Predict the passing probability at 2.5 hours of prep, then convert it to odds
-p_hat <- unname(predict(m, newdata = data.frame(hours = 2.5), type = "response"))
-odds_hat <- p_hat / (1 - p_hat)
-round(c(p_hat = p_hat, odds_hat = odds_hat), 4)
-#>    p_hat odds_hat 
-#>   0.6433   1.8038 
+# Convert a 0.80 leak probability to odds and log-odds
+p <- 0.80
+odds <- p / (1 - p)
+log_odds <- log(odds)
+c(odds = odds, log_odds = round(log_odds, 3))
+#>     odds log_odds 
+#>    4.000    1.386
+```
+
+=== step === concept
+## Fitting a Line on Log-Odds
+
+::prose-only explains why logistic regression models estimated log-odds rather than plugging raw 0/1 outcomes into log(p / (1 - p))
+
+Now that log-odds runs freely from minus infinity to plus infinity, a straight line fits it without ever hitting a wall. That is the core idea of **logistic regression**.
+
+We do not plug each pipe's raw `0` or `1` directly into `log(p / (1 - p))`, because `log(0)` drops to minus infinity (`-Inf`) and `1 / (1 - 1)` divides by zero.
+
+Instead, logistic regression finds the straight line of estimated log-odds across age that best matches the observed pattern of `0`s and `1`s.
+
+=== step === concept
+## Fitting the Model with glm()
+
+In R, swap `lm()` for `glm()` (generalized linear model) and pass `family = binomial`. That argument tells R your outcome is binary (`0` or `1`) and defaults to fitting a straight line on the log-odds scale.
+
+```r
+# Fit a logistic regression predicting pipe leaks from pipe age
+pipes <- data.frame(
+  age = c(8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84),
+  leaked = c(0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1)
+)
+pipe_glm <- glm(leaked ~ age, data = pipes, family = binomial)
+round(coef(pipe_glm), 4)
+#> (Intercept)         age 
+#>     -5.0072      0.1089
+```
+
+Read both numbers directly on the log-odds scale:
+
+- `(Intercept) = -5.0072`: estimated log-odds of a leak at age `0` (very low, under 1%).
+- `age = 0.1089`: each extra year of pipe age **adds 0.1089** to the log-odds of a leak.
+
+When we convert that unbounded straight line back into probabilities later, it bends automatically into an S-curve strictly between `0` and `1`.
+
+=== step === quiz
+## Reading the Slope Scale
+
+Fill in both blanks to confirm what the raw coefficients from `glm()` measure.
+
+::fill-blank {"gate":true, "prompt":"In glm(leaked ~ age, data = pipes, family = binomial), the slope 0.1089 is the change in ___ for each extra year of pipe age. When log-odds equal 0, the leak probability is ___.", "blanks":["log-odds","0.50"], "bank":["log-odds","0.50","probability","odds","1.00"], "ok":"Exactly right. The raw glm() slope sits on the log-odds scale, and log-odds = 0 always maps to a 50-50 probability (0.50).", "no":"Remember glm() with family = binomial fits a straight line on log-odds, not on raw probability or odds. At p = 0.50, odds are 1 and log(1) is 0."}
+::hint Ask yourself which scale covers minus infinity to plus infinity so a straight line can fit it.
+::hint What probability gives odds of 1, where log(1) = 0?
+
+=== step === concept
+## Why Adding Log-Odds Multiplies Odds
+
+Telling a city water director that "each year adds `0.1089` to the log-odds" gets blank stares. Nobody thinks in log-odds. See what adding `+0.1089` to log-odds does to two concrete pipes:
+
+- **Pipe A** starts at `odds = 1` (`log_odds = 0`). Add one year's slope (`+0.1089`) to reach `0.1089`, then undo `log()` with `exp(0.1089) = 1.115` (`1 * 1.115`).
+- **Pipe B** starts at `odds = 2` (`log_odds = 0.6931`). Add `+0.1089` to reach `0.8020`, then undo `log()` with `exp(0.8020) = 2.230` (`2 * 1.115`).
+
+Both pipes multiplied their starting odds by the exact same factor (`1.115`) because `exp(a + b)` equals `exp(a) * exp(b)`: where `a` is the starting log-odds (so `exp(a)` is the starting odds), adding `b = 0.1089` always multiplies it by `exp(0.1089) = 1.115`.
+
+That constant factor you **multiply** the odds by for each one-unit step in `age` is the **odds ratio**.
+
+=== step === concept
+## Computing the 1-Year Odds Ratio in R
+
+Let us compute that 1-year odds ratio directly from `pipe_glm` in R. Here `coef(pipe_glm)["age"]` pulls just the age slope, and `unname()` strips the inherited `"age"` label so the printed vector name stays clean.
+
+```r
+# Exponentiate the slope to get the 1-year odds ratio
+pipes <- data.frame(
+  age = c(8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84),
+  leaked = c(0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1)
+)
+pipe_glm <- glm(leaked ~ age, data = pipes, family = binomial)
+or_1yr <- exp(coef(pipe_glm)["age"])
+round(c(per_1_year = unname(or_1yr)), 3)
+#> per_1_year 
+#>      1.115
+```
+
+Every extra year of age multiplies a pipe's leak odds by **1.115**, an 11.5% rise in odds. Notice the neutral benchmark: if age had zero effect, the slope would be `0`, so the odds ratio would be `exp(0) = 1.0`.
+
+=== step === concept
+## Scaling an Odds Ratio to 10 Years
+
+A single year changes pipe odds gently, so engineers often compare pipes that are 10 years apart. Because each extra year adds `0.1089` to log-odds, 10 extra years add `10 * 0.1089` to log-odds.
+
+Undoing `log()` turns repeated addition into repeated multiplication: the odds get multiplied by `1.115` ten times in a row (`1.115^10`), not `10 * 1.115`. Let us compute the exact 10-year odds ratio in R.
+
+```r
+# Put 10 * inside exp() to compute the 10-year odds ratio
+pipes <- data.frame(
+  age = c(8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84),
+  leaked = c(0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1)
+)
+pipe_glm <- glm(leaked ~ age, data = pipes, family = binomial)
+b1 <- unname(coef(pipe_glm)["age"])
+or_10yr <- exp(10 * b1)
+round(b1, 6)
+#> [1] 0.108852
+round(c(per_10_years = or_10yr), 3)
+#> per_10_years 
+#>         2.97
+```
+
+Using the unrounded slope (`0.108852` to 6 decimals), the 10-year odds ratio is **2.97** (rounded to 3 decimals, `2.970` prints without the trailing zero). That matches `1.115^10` rather than `10 * 1.115` (`11.15`).
+
+=== step === quiz
+## Estimate the Next Decade's Odds
+
+A 40-year-old pipe has leak odds of `0.520`. Each 10 extra years multiplies the leak odds by `2.97`. Slide to estimate the leak odds for a 50-year-old pipe.
+
+::slider-guess {"gate":true, "min":0, "max":4, "step":0.05, "start":0.8, "answer":1.55, "tol":0.15, "label":"Leak odds at age 50", "unit":"", "ok":"Nice estimate. 0.520 times 2.97 is about 1.544 (1.546 using unrounded model values), since 10 extra years multiply the odds by 2.97.", "no":"Remember the odds ratio multiplies rather than adds: compute roughly 0.52 times 3."}
+::hint Round 2.97 up to 3 for a quick mental check, and multiply 0.52 by 3.
+::hint Notice 0.52 times 3 is just slightly above 1.5.
+
+=== step === concept
+## Predicting Probabilities with predict()
+
+Field crews still need a plain leak **probability** for a specific pipe age, not log-odds and not raw odds.
+
+Watch out for the `type` argument in `predict()` when working with a logistic `glm()`. By default, R uses `type = "link"` (the **log-odds** scale that links the straight line to probability). Set `type = "response"` to run `exp(log_odds) / (1 + exp(log_odds))` automatically and get a bounded **probability**.
+
+```r
+# Compare default type = "link" (log-odds) vs type = "response" (probability)
+pipes <- data.frame(
+  age = c(8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84),
+  leaked = c(0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1)
+)
+pipe_glm <- glm(leaked ~ age, data = pipes, family = binomial)
+new_pipes <- data.frame(age = c(30, 50, 70))
+log_odds <- predict(pipe_glm, newdata = new_pipes, type = "link")
+prob <- predict(pipe_glm, newdata = new_pipes, type = "response")
+manual <- exp(log_odds) / (1 + exp(log_odds))
+data.frame(age = new_pipes$age, log_odds = round(log_odds, 3), prob = round(prob, 3), manual = round(manual, 3))
+#>   age log_odds  prob manual
+#> 1  30   -1.742 0.149  0.149
+#> 2  50    0.435 0.607  0.607
+#> 3  70    2.612 0.932  0.932
+```
+
+Every `prob` matches `manual` to the last decimal: `-1.742` turns into `0.149`, `0.435` turns into `0.607`, and `2.612` turns into `0.932` safely below `1`.
+
+=== step === concept
+## Why Odds Ratio Is Not a Probability Multiplier
+
+Now that `predict(..., type = "response")` gives bounded probabilities, check the most common mistake with logistic regression: reading the 10-year odds ratio (`2.97`) as "a 10-year-older pipe is 2.97 times as probable to leak." Let us compare **odds** and **probability** across ages 40, 50, 60, and 70.
+
+```r
+# Compare decade-by-decade odds ratios against actual probability gains
+pipes <- data.frame(
+  age = c(8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84),
+  leaked = c(0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1)
+)
+pipe_glm <- glm(leaked ~ age, data = pipes, family = binomial)
+check_ages <- c(40, 50, 60, 70)
+p <- predict(pipe_glm, newdata = data.frame(age = check_ages), type = "response")
+odds <- p / (1 - p)
+data.frame(
+  age = check_ages,
+  prob = round(p, 3),
+  odds = round(odds, 3),
+  odds_ratio = c(NA, round(odds[-1] / odds[-4], 2)),
+  prob_gain = c(NA, round(diff(p), 3))
+)
+#>   age  prob   odds odds_ratio prob_gain
+#> 1  40 0.342  0.520         NA        NA
+#> 2  50 0.607  1.546       2.97     0.265
+#> 3  60 0.821  4.590       2.97     0.214
+#> 4  70 0.932 13.632       2.97     0.111
+```
+
+In the code above, `odds[-1]` drops the 1st entry (leaving ages `50, 60, 70`) and `odds[-4]` drops the 4th (leaving ages `40, 50, 60`), dividing each decade's odds by the previous decade's. `diff(p)` computes each decade's probability jump from the row before, with `NA` in row 1 because age 40 has no earlier decade.
+
+Look at age 50: a pipe's leak probability is `0.607`. Multiply `0.607` by `2.97` and you get `1.80`, an impossible 180% probability! The odds ratio stays rock-steady at **2.97** every decade, while the probability jump shrinks (`+0.265`, `+0.214`, `+0.111`) toward its ceiling at `1`.
+
+=== step === quiz
+## Check That Odds Ratio Claim
+
+Your model reports an odds ratio of `1.115` per year and `2.97` per decade. Select **all** statements that are true.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. An odds ratio multiplies the odds (and equals 1.0 when there is no effect). It never multiplies raw probability directly or adds fixed percentage points.", "no":"Look closely at which quantity is being multiplied: exp(coef()) applies strictly to odds, not to probability."}
+- A 1-year-older pipe has 1.115 times the odds of leaking.
+- A 10-year-older pipe is 2.97 times as probable to leak, starting from any age.
+- An odds ratio of 1.0 means pipe age has no effect on leak odds.
+- Each extra year adds 11.5 percentage points to the leak probability.
+::hint Remember our age-50 example: multiplying p = 0.607 by 2.97 gives 1.80, which proves probabilities do not multiply by 2.97.
+::hint Check exp(0) to verify what odds ratio corresponds to a slope of zero.
+
+=== step === widget
+## Explore the Fitted Water-Main S-Curve
+
+Now step back and view the fitted curve across ages 10 to 90. The bars show the fitted leak probability from `pipe_glm` at each 10-year age step. Toggle to `line` to see how the predicted probabilities rise steeply through mid-life and flatten gently near `0` and `1`, then press Run to render the chart in R.
+
+::widget chart-plotter {"data":[{"x":10,"y":0.019},{"x":20,"y":0.056},{"x":30,"y":0.149},{"x":40,"y":0.342},{"x":50,"y":0.607},{"x":60,"y":0.821},{"x":70,"y":0.932},{"x":80,"y":0.976},{"x":90,"y":0.992}],"geoms":["bar","line"],"x":"age","y":"prob","code":{"bar":"ggplot(curve_df, aes(factor(age), prob)) + geom_col() + labs(x = \"Pipe age (years)\", y = \"Predicted leak probability\") + ylim(0, 1)","line":"ggplot(curve_df, aes(age, prob)) + geom_line() + geom_point() + labs(x = \"Pipe age (years)\", y = \"Predicted leak probability\") + ylim(0, 1)"}}
+
+Notice how even at age 90, where the straight line predicted `1.195` (119.5%), the logistic curve settles safely at **0.992**, and at age 10 it sits cleanly at **0.019** instead of `-0.068`.
+
+=== step === quiz
+## Put the Logistic Workflow in Order
+
+Arrange the four steps of fitting and reading a logistic regression in order from start to finish.
+
+::reorder {"gate":true, "prompt":"Drag each step into the natural order you run and read it in R.", "ok":"Clean workflow. Fit the binomial GLM first, read the log-odds slope, exponentiate it for the odds ratio, and predict with type = \"response\" for probabilities.", "no":"Think about dependencies: you must fit the model before reading coef(), take exp(coef()) after reading the log-odds slope, and convert predictions to probabilities at the end."}
+- Fit glm(leaked ~ age, data = pipes, family = binomial) on the 0/1 outcome
+- Read the raw slope on the log-odds scale with coef()
+- Exponentiate the slope with exp(coef()) to get the multiplicative odds ratio
+- Call predict(..., type = "response") to get bounded leak probabilities
+::hint You cannot call coef() or predict() until the model object exists.
+::hint Raw coef() gives log-odds first; exp(coef()) turns that into the odds ratio.
+
+=== step === tryit
+## Try It: Fit the Model and Predict Age 60
+
+Complete the two blanks below: tell `glm()` to use the binomial family for our `0/1` leak outcome, and tell `predict()` to return a probability rather than log-odds. Leave `odds_ratio` intact and run the block to inspect both results.
+
+```r
+# Fit the logistic model, extract the odds ratio, and predict at age 60
+pipes <- data.frame(
+  age = c(8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84),
+  leaked = c(0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1)
+)
+pipe_fit <- glm(leaked ~ age, data = pipes, family = ____)
+odds_ratio <- exp(coef(pipe_fit)["age"])
+p_60 <- predict(pipe_fit, newdata = data.frame(age = 60), type = ____)
+c(odds_ratio = round(unname(odds_ratio), 3), prob_60 = round(unname(p_60), 3))
+```
+
+::check {"regex":"^(?![\\s\\S]*?#>)(?![\\s\\S]*?(?:^|\\n)[ \\t]*> )(?![\\s\\S]*?____)(?=[\\s\\S]*?(?:^|\\n)(?:[^#;\\n]*;)*[ \\t]*pipes[ \\t]*(?:<-|=)[ \\t]*(?:base::)?data\\.frame\\s*[(]\\s*(?:age[ \\t]*=[ \\t]*c\\s*[(]\\s*8\\s*,\\s*12\\s*,\\s*16\\s*,\\s*20\\s*,\\s*24\\s*,\\s*28\\s*,\\s*32\\s*,\\s*36\\s*,\\s*40\\s*,\\s*44\\s*,\\s*48\\s*,\\s*52\\s*,\\s*56\\s*,\\s*60\\s*,\\s*64\\s*,\\s*68\\s*,\\s*72\\s*,\\s*76\\s*,\\s*80\\s*,\\s*84\\s*[)]\\s*,\\s*leaked[ \\t]*=[ \\t]*c\\s*[(]\\s*0\\s*,\\s*0\\s*,\\s*0\\s*,\\s*0\\s*,\\s*0\\s*,\\s*0\\s*,\\s*1\\s*,\\s*0\\s*,\\s*0\\s*,\\s*1\\s*,\\s*0\\s*,\\s*1\\s*,\\s*1\\s*,\\s*0\\s*,\\s*1\\s*,\\s*1\\s*,\\s*1\\s*,\\s*1\\s*,\\s*1\\s*,\\s*1\\s*[)]|leaked[ \\t]*=[ \\t]*c\\s*[(]\\s*0\\s*,\\s*0\\s*,\\s*0\\s*,\\s*0\\s*,\\s*0\\s*,\\s*0\\s*,\\s*1\\s*,\\s*0\\s*,\\s*0\\s*,\\s*1\\s*,\\s*0\\s*,\\s*1\\s*,\\s*1\\s*,\\s*0\\s*,\\s*1\\s*,\\s*1\\s*,\\s*1\\s*,\\s*1\\s*,\\s*1\\s*,\\s*1\\s*[)]\\s*,\\s*age[ \\t]*=[ \\t]*c\\s*[(]\\s*8\\s*,\\s*12\\s*,\\s*16\\s*,\\s*20\\s*,\\s*24\\s*,\\s*28\\s*,\\s*32\\s*,\\s*36\\s*,\\s*40\\s*,\\s*44\\s*,\\s*48\\s*,\\s*52\\s*,\\s*56\\s*,\\s*60\\s*,\\s*64\\s*,\\s*68\\s*,\\s*72\\s*,\\s*76\\s*,\\s*80\\s*,\\s*84\\s*[)])\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*?(?:^|\\n)(?:[^#;\\n]*;)*[ \\t]*pipe_fit[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?glm\\s*[(]\\s*(?:(?:formula[ \\t]*=[ \\t]*)?leaked[ \\t]*~[ \\t]*age\\s*,\\s*data[ \\t]*=[ \\t]*pipes\\s*,\\s*(?:family[ \\t]*=[ \\t]*)?(?:(?:stats::)?binomial(?:[ \\t]*[(][ \\t]*(?:(?:link[ \\t]*=[ \\t]*)?(?:\"logit\"|'logit'))?[ \\t]*[)])?|(?:\"binomial\"|'binomial'))|(?:formula[ \\t]*=[ \\t]*)?leaked[ \\t]*~[ \\t]*age\\s*,\\s*(?:family[ \\t]*=[ \\t]*)?(?:(?:stats::)?binomial(?:[ \\t]*[(][ \\t]*(?:(?:link[ \\t]*=[ \\t]*)?(?:\"logit\"|'logit'))?[ \\t]*[)])?|(?:\"binomial\"|'binomial'))\\s*,\\s*data[ \\t]*=[ \\t]*pipes|data[ \\t]*=[ \\t]*pipes\\s*,\\s*(?:formula[ \\t]*=[ \\t]*)?leaked[ \\t]*~[ \\t]*age\\s*,\\s*(?:family[ \\t]*=[ \\t]*)?(?:(?:stats::)?binomial(?:[ \\t]*[(][ \\t]*(?:(?:link[ \\t]*=[ \\t]*)?(?:\"logit\"|'logit'))?[ \\t]*[)])?|(?:\"binomial\"|'binomial'))|data[ \\t]*=[ \\t]*pipes\\s*,\\s*(?:family[ \\t]*=[ \\t]*)?(?:(?:stats::)?binomial(?:[ \\t]*[(][ \\t]*(?:(?:link[ \\t]*=[ \\t]*)?(?:\"logit\"|'logit'))?[ \\t]*[)])?|(?:\"binomial\"|'binomial'))\\s*,\\s*(?:formula[ \\t]*=[ \\t]*)?leaked[ \\t]*~[ \\t]*age|(?:family[ \\t]*=[ \\t]*)?(?:(?:stats::)?binomial(?:[ \\t]*[(][ \\t]*(?:(?:link[ \\t]*=[ \\t]*)?(?:\"logit\"|'logit'))?[ \\t]*[)])?|(?:\"binomial\"|'binomial'))\\s*,\\s*(?:formula[ \\t]*=[ \\t]*)?leaked[ \\t]*~[ \\t]*age\\s*,\\s*data[ \\t]*=[ \\t]*pipes|(?:family[ \\t]*=[ \\t]*)?(?:(?:stats::)?binomial(?:[ \\t]*[(][ \\t]*(?:(?:link[ \\t]*=[ \\t]*)?(?:\"logit\"|'logit'))?[ \\t]*[)])?|(?:\"binomial\"|'binomial'))\\s*,\\s*data[ \\t]*=[ \\t]*pipes\\s*,\\s*(?:formula[ \\t]*=[ \\t]*)?leaked[ \\t]*~[ \\t]*age)\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*?(?:^|\\n)(?:[^#;\\n]*;)*[ \\t]*odds_ratio[ \\t]*(?:<-|=)[ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*pipe_fit[ \\t]*[)]|pipe_fit\\$coefficients)[ \\t]*(?:\\x5B[ \\t]*(?:(?:\"age\"|'age')|2L?)[ \\t]*\\x5D|\\x5B\\x5B[ \\t]*(?:(?:\"age\"|'age')|2L?)[ \\t]*\\x5D\\x5D)[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*?(?:^|\\n)(?:[^#;\\n]*;)*[ \\t]*p_60[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?predict(?:\\.glm)?\\s*[(]\\s*(?:object[ \\t]*=[ \\t]*)?pipe_fit\\s*,\\s*(?:(?:newdata[ \\t]*=[ \\t]*)?data\\.frame[ \\t]*[(][ \\t]*age[ \\t]*=[ \\t]*60(?:\\.0+|L)?[ \\t]*[)]\\s*,\\s*type[ \\t]*=[ \\t]*(?:\"response\"|'response')|type[ \\t]*=[ \\t]*(?:\"response\"|'response')\\s*,\\s*(?:newdata[ \\t]*=[ \\t]*)?data\\.frame[ \\t]*[(][ \\t]*age[ \\t]*=[ \\t]*60(?:\\.0+|L)?[ \\t]*[)])\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*?(?:^|\\n)(?:[^#;\\n]*;)*[ \\t]*(pipes|pipe_fit|odds_ratio|p_60)[ \\t]*(?:<-|=)(?![=])[^#\\n]*(?:;|(?:#[^\\n]*)?\\n(?:[\\s\\S]*\\n)?(?:[^#;\\n]*;)*)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*?(?:^|\\n)(?:[^#;\\n]*;)*[ \\t]*(?:pipe_fit[ \\t]*(?:<-|=)(?![=])[^#\\n;]*\\bpipes\\b[^#\\n]*(?:;|(?:#[^\\n]*)?\\n(?:[\\s\\S]*\\n)?(?:[^#;\\n]*;)*)[ \\t]*pipes|(?:odds_ratio|p_60)[ \\t]*(?:<-|=)(?![=])[^#\\n;]*\\bpipe_fit\\b[^#\\n]*(?:;|(?:#[^\\n]*)?\\n(?:[\\s\\S]*\\n)?(?:[^#;\\n]*;)*)[ \\t]*pipe_fit)[ \\t]*(?:<-|=)(?![=]))[\\s\\S]*$", "gate":true, "ok":"Well done. Using family = binomial gives a 1-year odds ratio of 1.115, and type = \"response\" predicts an 82.1% leak probability at age 60.", "no":"Check both arguments: glm() needs family = binomial (unquoted or quoted) for binary 0/1 outcomes, and predict() needs type = \"response\" to return a probability instead of log-odds."}
+::hint Pass binomial to the family argument of glm().
+::hint Pass the quoted string "response" to the type argument of predict().
+::solution
+```r
+# Fit the logistic model, extract the odds ratio, and predict at age 60
+pipes <- data.frame(
+  age = c(8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84),
+  leaked = c(0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1)
+)
+pipe_fit <- glm(leaked ~ age, data = pipes, family = binomial)
+odds_ratio <- exp(coef(pipe_fit)["age"])
+p_60 <- predict(pipe_fit, newdata = data.frame(age = 60), type = "response")
+c(odds_ratio = round(unname(odds_ratio), 3), prob_60 = round(unname(p_60), 3))
+#> odds_ratio    prob_60 
+#>      1.115      0.821
 ```
 
 === step === concept
 ## References
-::prose-only a list of citations carries no visualizable concept
 
-- Cox, D.R. (1958). [The Regression Analysis of Binary Sequences](https://doi.org/10.1111/j.2517-6161.1958.tb00292.x). Journal of the Royal Statistical Society, Series B. The paper that first worked out logistic regression for binary outcomes.
-- Hosmer, D.W., Lemeshow, S. & Sturdivant, R.X. (2013). [Applied Logistic Regression, 3rd edition](https://doi.org/10.1002/9781118548387). Wiley.
-- Agresti, A. (2013). Categorical Data Analysis, 3rd edition. Wiley, ISBN 978-0-470-46363-5. Chapter 5 covers logistic regression in depth.
-- Harrell, F.E. (2015). [Regression Modeling Strategies, 2nd edition](https://doi.org/10.1007/978-3-319-19425-7). Springer. Chapter 10 covers binary logistic models and their extensions.
+::prose-only the sources are text, not a visual
+
+- [R Documentation: glm()](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html) for fitting generalized linear models with `family = binomial`.
+- [R Documentation: predict.glm()](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.glm.html) for comparing `type = "link"` and `type = "response"`.
+- [UCLA OARC: Logit Regression in R](https://stats.oarc.ucla.edu/r/dae/logit-regression/) for worked examples of odds ratios and predicted probabilities.
+- [An Introduction to Statistical Learning](https://www.statlearning.com/) for the logistic regression chapter and its odds-scale interpretation.
 
 === step === complete
-## The whole chain: probability to odds to a usable number
-::prose-only closing recap of numbers already computed earlier in the lesson
+## You Can Model Binary Outcomes Safely
 
-Walk the whole chain back from the start, this time with every number already on the page.
+You saw why ordinary linear regression breaks on `0/1` outcomes, and how turning probability into odds (`p / (1 - p)`) and log-odds (`log(p / (1 - p))`) maps `(0, 1)` smoothly onto the whole real line.
 
-- The bootcamp's four pass rates ran from 0.2 to 0.9 across the four hours groups.
-- Turned into odds, those same four rates ran from 0.25 to 9.
-- Turned into log odds, they ran from -1.3863 to 2.1972, rising by a near-constant 1.3863 and then 0.8109 per extra hour.
-- An ordinary straight line fit to the four pass rates broke down outside the data, predicting -0.24 at -1 hour and 1.44 at 6 hours.
-- The logistic fit's hours coefficient, 1.2540, is a log odds ratio. Exponentiated, it becomes an odds ratio of 3.5043.
-- That same 3.5043 odds ratio reads as a 28-point rise in passing probability from 2 to 3 hours of prep, but only a 5.4-point rise from 4 to 5.
-
-That is the full path: a probability, turned into odds, turned into log odds so a straight line can model it honestly, then a fitted coefficient turned back into an odds ratio and finally into a probability change you can actually report.
-
-The logistic curve is only one shape that can model a yes-or-no outcome. The next lesson looks at two other shapes and when the choice between them actually matters.
+You can now fit `glm(y ~ x, data = df, family = binomial)` in R, read `exp(coef(...))` as a multiplicative odds ratio rather than a probability multiplier, and turn predictions back into bounded probabilities with `predict(..., type = "response")`.
