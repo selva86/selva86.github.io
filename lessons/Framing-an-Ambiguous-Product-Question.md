@@ -1,13 +1,11 @@
 ---
 title: "Product Sense and Metric Diagnosis Lesson 1: Framing an Ambiguous Product Question"
-catalog_blurb: "Turn a vague product question into a measure you can actually decide on."
-description: "Maria asks if the new ranked feed is working, and three numbers disagree. Learn to frame it as a population, a measure, a comparison, and a decision rule."
-keywords: "product sense, metric diagnosis, ambiguous product question, population definition, primary metric, guardrail metric, novelty effect, decision rule, OEC, before and after comparison, product data science"
-post_type: "LESSON"
-curriculum_id: "3.10.1"
-webr: true
+description: "Turn a vague product launch question into a clear population, primary metric, guardrail, comparison baseline, and decision rule in R."
+keywords: "product sense, framing a product question, guardrail metric, comparison baseline, decision rule, R"
 mathjax: false
-lesson_access: "free"
+webr: true
+curriculum_id: "3.10.1"
+post_type: "LESSON"
 course_id: "pds-sense"
 course_title: "Product Sense and Metric Diagnosis"
 course_lesson: "1"
@@ -15,271 +13,369 @@ course_total: "6"
 course_landing: "Product-Sense-and-Metric-Diagnosis-Course.html"
 course_next: "Metric-Drop-Diagnosis.html"
 course_prev: ""
+lesson_access: "free"
+catalog_blurb: "Turn vague product questions into clear metrics, baselines, and R decisions."
+target_minutes: "12"
 ---
 
 === step === cover
 ## Framing an Ambiguous Product Question
 
-Today let's understand how to frame an ambiguous product question before you try to answer it.
+<img src="www/lesson-scenes/Framing-an-Ambiguous-Product-Question.svg" alt="Podcast audio tile ending and splitting into two conflicting Auto-Queue outcomes: rising episode starts above in green and quick skips hitting a stop bar below in amber." class="lesson-scene-img">
 
-Loopline is a photo sharing app with 1,200,000 weekly active users. It just replaced its chronological Home feed with a ranked one. The old feed showed friends' posts in posting order. The new one ranks posts algorithmically, picking what each user is likely to engage with first. The change went out to 100% of users on both iOS and Android.
+Soundtrail is a podcast app. Last week, the team switched on **Auto-Queue**: as soon as one episode finishes, a recommended next episode starts playing automatically.
 
-Three weeks later, the Head of Product, Maria, asks a question that sounds simple: is the new feed working?
+On Monday morning, the product lead sends a single question: *"Is Auto-Queue working?"* Two analysts look at the exact same week and disagree. Episodes started jumped from **3.0 to 5.0** per listener, yet the share of started episodes skipped within 30 seconds jumped from **10% to 28%**.
 
-You cannot answer that question yet. The data is there, but the question itself is unfinished: you have four decisions to make before any number can answer it.
-
-Here are those four decisions, one at a time.
-
-::widget process-flow {"steps":[{"title":"The question","sub":"Is the new feed working?"},{"title":"Population","sub":"exactly who counts, and over what window"},{"title":"Measure","sub":"the one number that stands for working"},{"title":"Comparison","sub":"working, compared to what"},{"title":"Decision rule","sub":"the number that would change what you do"}]}
-
-You will make all four for Loopline, in that order.
+Before you write a single line of R, how do you turn *"Is it working?"* into a question that leads to one honest decision?
 
 === step === concept
-## Why one question gets three different answers
+## Why "Is It Working?" Cannot Be Answered Yet
 
-Maria pulled three numbers across all of Loopline's active users. Each one compares the three weeks before the ranked feed launched with the three weeks after.
+When a stakeholder asks *"Is it working?"*, the data can support opposite stories depending on four hidden choices. Leaving those choices unspoken lets two reasonable people pull different numbers and argue in circles.
 
-The first is weekly active users, WAU for short: how many distinct users opened the app at least once in a week. It fell from 1,200,000 to 1,170,000, down 2.5%.
+- Who did we count in the numbers?
+- Which number proves the feature helped, and which number must not get worse?
+- What did we compare the launch group against?
+- What exact result makes the team ship the feature or hold it back?
 
-The second is average session time: how many minutes a user spends in the app per visit. It rose from 4.00 to 4.40 minutes, up 10.0%.
-
-The third is posts per user per week: how many photos the average user posts. It fell from 3.00 to 2.76, down 8.0%.
-
-Run the code to compute each change and see all three side by side.
-
-```r
-# Compare how three raw numbers moved after the ranked feed launched
-library(dplyr)
-
-naive_metrics <- tribble(
-  ~metric,                   ~before,  ~after,
-  "Weekly active users",     1200000,  1170000,
-  "Avg. session time (min)", 4.00,     4.40,
-  "Posts per user per week", 3.00,     2.76
-)
-
-naive_metrics <- naive_metrics |>
-  mutate(
-    pct_change = round((after - before) / before * 100, 1),
-    change = sprintf("%+.1f%%", pct_change)
-  )
-
-naive_metrics |>
-  select(metric, change)
-#> # A tibble: 3 × 2
-#>   metric                  change
-#>   <chr>                   <chr> 
-#> 1 Weekly active users     -2.5% 
-#> 2 Avg. session time (min) +10.0%
-#> 3 Posts per user per week -8.0% 
-```
-
-Session time rose, which looks good, but WAU and posts per user per week both fell, which looks bad. So the same launch produced one clear improvement and two declines. The question "is it working" does not have one answer yet. It has three, and they disagree.
-
-=== step === concept
-## The four questions that turn a question into an analysis
-::prose-only the four terms are defined here with no numbers yet; Loopline's own numbers start filling them in from the next step
-
-Before you go further with Loopline's numbers, define the four decisions.
-
-- Population: exactly who counts, and over what window of time.
-- Measure: the one number that stands in for "working".
-- Comparison: working, compared against what.
-- Decision rule: the result that would change what the team does next.
-
-Loopline's three numbers disagree because nobody has made these four decisions yet. You will make each one for Loopline, starting with population.
-
-=== step === concept
-## Population: deciding exactly who counts
-
-WAU fell from 1,200,000 to 1,170,000 for a reason that has nothing to do with whether the new feed works. Of the 1,170,000 users active after launch, 150,000 signed up in the three weeks since the feed went out, so they have no "before" period to compare against.
-
-A clean before and after comparison needs the same people on both sides. So the team narrows the population to the 1,020,000 users who were active in both the three weeks before launch and the three weeks after, with staff and test accounts excluded.
-
-The team also has to replace WAU. On a population fixed to the people active in both windows, WAU tells you nothing, because every one of those people is active in both weeks by definition. WAU would only restate the population size, 1,020,000, twice.
-
-The table below uses sessions per user per week instead, meaning how many separate times a user opens the app in a week. That number can still rise or fall inside a fixed population.
-
-Recompute the three measures on that 1,020,000 user population, and you get a different picture.
-
-```r
-# Recompute the same three measures on the 1,020,000-user defined population
-library(dplyr)
-
-defined_pop_metrics <- tribble(
-  ~metric,                     ~before, ~after,
-  "Sessions per user per week", 5.00,   4.90,
-  "Avg. session time (min)",    4.00,   4.36,
-  "Posts per user per week",    3.00,   2.67
-)
-
-defined_pop_metrics <- defined_pop_metrics |>
-  mutate(
-    pct_change = round((after - before) / before * 100, 1),
-    change = sprintf("%+.1f%%", pct_change)
-  )
-
-defined_pop_metrics |>
-  select(metric, change)
-#> # A tibble: 3 × 2
-#>   metric                     change
-#>   <chr>                      <chr> 
-#> 1 Sessions per user per week -2.0% 
-#> 2 Avg. session time (min)    +9.0% 
-#> 3 Posts per user per week    -11.0%
-```
-
-Session count and session time both still move: sessions down 2.0%, session time up 9.0%. But look at posts per user per week. Across all 1,170,000 active users, it fell 8.0%. Across only the 1,020,000 users present in both windows, it falls 11.0%, an even bigger drop.
-
-=== step === widget
-## Watching the verdict change with the population you pick
-
-Switch between the two populations below and watch what happens to posts per user per week.
-
-::widget dashboard-layout {"filterLabel":"Population","views":{"All 1,170,000 active users":{"boxes":[["WAU","-2.5%"],["Avg. session time","+10.0%"],["Posts per user per week","-8.0%"]]},"1,020,000 users active in both windows":{"boxes":[["Sessions per user per week","-2.0%"],["Avg. session time","+9.0%"],["Posts per user per week","-11.0%"]]}}}
-
-On the full 1,170,000 user population, the change in posts per user per week goes from -11.0% back up to -8.0%. The difference comes from the 150,000 new users counted only in that larger group. New signups tend to post more in their first few weeks, a pattern called the novelty effect. Counting them drags the average up and hides some of the decline.
-
-So the same three weeks read as an 8.0% drop or an 11.0% drop, depending only on the population you compute the measure over. Neither number is wrong, because each one answers a different question.
-
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- Sessions per user per week is simply easier to compute than WAU. ::no Not quite, the choice has nothing to do with ease of computation.
-- Because every one of the 1,020,000 users is active in both windows by definition, their WAU cannot move, so the table swaps in sessions per user per week, a number that still can. ::ok Right. The population is now fixed to the users present in both windows, so counting how many of them are active only restates the population size, 1,020,000 either way. Sessions per user per week can still rise or fall, so the table uses that number instead.
-- WAU before launch does not exist for a population defined only after launch. ::no Not quite. The 1,020,000-user population is defined as active in both the three weeks before launch and the three weeks after, so those users do have a before-launch WAU.
-- WAU is still the clearest number to watch, so the table should have kept it. ::no Not quite. The population is now fixed to the users present in both windows, so their WAU only restates the population size, 1,020,000 either way, and cannot register any change. Sessions per user per week still can, so the table uses that measure instead.
-
-=== step === concept
-## Measure: picking the one number that stands for working
-
-Population is settled: the 1,020,000 users active in both windows. Next, the team picks the measure, the one number it agrees stands in for "the feed is working".
-
-::prose-only the primary measure and its guardrail, each with the one-sentence reason behind it
-
-- Primary measure: posts per user per week, because Loopline's business needs people posting, not only scrolling. Without new posts, the ranked feed has nothing to rank.
-- Guardrail: average session time, a number the team watches for damage and does not chase for its own sake. If the ranked feed made content harder to scan, session time could rise because people are struggling to find what they want, not because they are enjoying it more. A rise caused by that friction would be a false positive for "working".
-
-=== step === concept
-## Comparison: working compared to what
-
-Measure is settled: posts per user per week, with session time as a guardrail. Comparison asks what you should read that after-launch number against.
-
-- Before versus after: the three weeks before launch against the three weeks after, for the same 1,020,000 people. The team uses this comparison.
-- Year over year: the same three weeks compared against the same calendar weeks a year earlier. A year over year comparison would avoid the before and after mix-up, but it would drag in a whole year of unrelated product changes instead.
-- A randomised holdout: part of the population kept on the old feed as a control group. Loopline has no such group, because the feed shipped to 100% of users at once.
-
-A before versus after comparison on the same users has no holdout group, so the feed also gets the credit for anything else that changed inside those three weeks: a different season, a competitor's app update, a holiday. The team accepts that limitation and moves on, because by the time Maria asked her question, the feed was already live for everyone.
-
-=== step === concept
-## Decision rule: the number that would change what you do
-
-Comparison is settled: the same users, before versus after. Teams skip the last decision most often: agreeing, before the result comes in, what result would change what happens next.
-
-Before the three weeks ran, the team wrote down a decision rule for posts per user per week in the defined population: roll back if it falls more than 5%, iterate if it falls between 0% and 5%, and keep the feed if it holds flat or rises.
-
-In the defined population, posts per user per week fell 11.0%. Run the code to check that result against the rollback line.
-
-```r
-# Compare the measured change against the rollback line agreed before launch
-library(dplyr)
-
-rollback_threshold <- -5.0
-
-measured_change <- defined_pop_metrics |>
-  filter(metric == "Posts per user per week") |>
-  pull(pct_change)
-
-measured_change
-#> [1] -11
-
-action <- if (measured_change < rollback_threshold) "roll back" else "keep"
-action
-#> [1] "roll back"
-```
-
-Minus 11.0% is past minus 5%, so the rule says to roll back, not to iterate or keep watching. Then go and find out why posts fell.
-
-=== step === widget
-## Writing the framing as the first page of the analysis
-
-The team has now made all four decisions: population, measure, comparison and decision rule. Before running any further analysis, the team writes them down as a one-page brief that anyone could open later and understand without asking a question.
-
-Loopline's brief looks like this.
-
-::widget doc-structure {"blocks":[{"type":"yaml","text":"title: Ranked Home Feed, the framing\nformat: html"},{"type":"prose","text":"## Summary\n\nPopulation: 1,020,000 users active in both the three weeks before launch and the three weeks after, excluding staff. Measure: posts per user per week as primary, average session time as a guardrail. Comparison: the same users, their three weeks before versus their three weeks after. Decision rule: roll back if posts per user per week falls more than 5%."},{"type":"code","text":"defined_pop_metrics |>\n  ggplot(aes(metric, pct_change)) +\n  geom_col()","chart":[{"x":"Sessions per week","y":-2.0},{"x":"Session time","y":9.0},{"x":"Posts per user per week","y":-11.0}]}]}
-
-You have already seen every number in that brief. It collects the four answers in one place, before anyone reads another number.
+Writing down those four answers before opening the data is called **problem framing**. It turns a vague opinion into a question that code can check cleanly.
 
 === step === quiz
-## Quick check: framing the whole thing
+## Spot the Missing Framing Choices
 
-Before the team made any of the four decisions, Maria's question, is the new feed working, produced three disagreeing numbers. What did that question need before the one-page brief could answer it?
+An analyst opens Soundtrail's launch log and immediately calculates `mean(minutes)` across every account, then announces that Auto-Queue worked. Why can that single average still mislead the team?
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- A bigger sample of users, so the percentage changes would be more precise. ::no Not quite, sample size was never the problem here.
-- An agreed population, measure, comparison and decision rule, so the same launch could not be read three different ways. ::ok Right. The three numbers disagreed because no one had yet fixed who counts, which one number stands for working, what that number is compared against, and what result would change the decision. Once the team wrote those four things down, only one number mattered: posts per user per week in the defined population. That number, at minus 11.0%, was already past the agreed rollback line.
-- A measure that happened to move in the direction the team wanted. ::no Not quite, picking whichever number looks best is the opposite of what the team did here.
-- A significance test run on each of the three raw percentage changes. ::no Not quite. The three numbers disagreed because no one had yet fixed who counts, which one number stands for working, what that number is compared against, and what result would change the decision. A missing significance test was not the cause.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right. A single average leaves out who was counted, what it is compared against, and whether a side effect broke the experience.", "no":"Think about the four choices an analyst has to lock down before one average means anything."}
+- `mean()` cannot be used on listening durations in R.
+- Without defining who counts, what to compare against, and what side effect to watch, the same data supports opposite conclusions.
+- Product launches should never be summarized with averages.
+::hint Ask whether `mean(minutes)` tells you who was in the dataset or what the team would have seen without Auto-Queue.
+::hint Compare your choices against the four hidden questions from the previous slide.
+
+=== step === concept
+## Part 1: Choose Who Counts (Population)
+
+Auto-Queue only exists in Soundtrail app version **4.2**. During launch week, the team switched it on for only part of version 4.2 listeners for comparison, leaving a version 4.2 control group without Auto-Queue. Listeners still on version **4.1** cannot receive the feature at all, yet the raw launch log mixes both versions together.
+
+Suppose an 8-row slice of the raw log holds three subgroups:
+
+- **Three Auto-Queue listeners on version 4.2:** averaging **47.0** minutes.
+- **Three control listeners (no Auto-Queue) on version 4.2:** averaging **42.0** minutes.
+- **Two quiet control listeners on version 4.1:** **14** and **18** minutes.
+
+Keeping all 8 rows mixes those two version 4.1 rows into the control group: `(3 * 42.0 + 14 + 18) / 5 = 31.6` minutes, making the gap look like **+15.4** minutes. Keeping only version 4.2 brings control back to **42.0** minutes, so the honest gap is **+5.0** minutes.
+
+The **population** is the exact group of users or sessions included in your measurement.
+
+=== step === concept
+## Define Population Before Launch
+
+Filtering out listeners who tapped Skip during launch week would erase the exact frustration Auto-Queue caused. Any rule that peeks at what happened *after* a feature ran can silently hide harm or exaggerate a win.
+
+Always define your **population** using only facts known **before** the feature ran:
+
+- **Valid (known before launch):** app version (`4.2`), country, account type (non-staff), or prior-week activity.
+- **Invalid (caused after launch):** whether a listener tapped Skip, finished two episodes, or clicked a new button.
+
+=== step === widget
+## Filter to the Eligible Population
+
+Here is that 8-row slice of Soundtrail's raw log (`raw_logs`). Notice rows `102` and `105` in the control group are still on version `4.1`.
+
+Press **Show what changed** to drop the ineligible rows and keep only version `4.2`. The preview code uses `filter()` from the `dplyr` package, which works just like row subsetting in base R (`raw_logs[raw_logs$app == "4.2", ]`).
+
+::widget table-transform {"code":"filter(raw_logs, app == \"4.2\")","caption":"Keeping only version 4.2 removes listeners who could never receive Auto-Queue.","before":{"cols":["id","app","group","minutes"],"rows":[[101,"4.2","control",42],[102,"4.1","control",14],[103,"4.2","autoqueue",48],[104,"4.2","control",38],[105,"4.1","control",18],[106,"4.2","autoqueue",46],[107,"4.2","control",46],[108,"4.2","autoqueue",47]]},"after":{"cols":["id","app","group","minutes"],"rows":[[101,"4.2","control",42],[103,"4.2","autoqueue",48],[104,"4.2","control",38],[106,"4.2","autoqueue",46],[107,"4.2","control",46],[108,"4.2","autoqueue",47]]}}
+
+Dropping those two old-app rows removes the artificial drag on the control group and brings this slice back to the real **+5.0** minute gap.
+
+=== step === quiz
+## Pick the Valid Population Rules
+
+Soundtrail wants to decide whether Auto-Queue improves listening. Which **two** rules define the population cleanly using only facts known before the feature ran?
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Spot on. Both rules rely on facts known before Auto-Queue ran, so they exclude ineligible or internal accounts without hiding real outcomes.", "no":"Reject any rule that peeks at what happened after Auto-Queue started playing episodes."}
+- Active listeners on app version 4.2 or newer before launch.
+- Listeners who finished at least two episodes after Auto-Queue turned on.
+- Non-staff accounts on version 4.2 that were active the week before launch.
+- Only listeners who never tapped Skip during launch week.
+::hint Ask: could I assign a listener to "in" or "out" before Monday's launch began?
+::hint Filtering out listeners who tapped Skip hides the exact annoyance you are trying to detect.
+
+=== step === concept
+## Part 2: Primary Metric and Guardrail
+
+Now consider a clean sample of **20 eligible listeners** on version 4.2: **10** in the `control` group (no Auto-Queue) and **10** in the `autoqueue` group.
+
+Tracking **episodes started** is tempting, but Auto-Queue fires a new episode automatically whether the listener wanted it or not. To keep the scorecard honest, pair one main goal with one safety check:
+
+| Role | Soundtrail metric | What it tells you |
+|---|---|---|
+| Decoy metric | Episodes started per listener | Easily inflated by auto-playing unwanted shows |
+| **Primary metric** | Minutes listened per listener | Measures real listening value, not just automatic starts |
+| **Guardrail** | Quick-skip rate (episodes stopped in 30s divided by starts) | Flags frustration even when listening time rises |
+
+=== step === concept
+## Computing Competing Metrics in R
+
+In R, build the 20-listener `launch` table (`rep(..., each = 10)` repeats `"control"` 10 times, then `"autoqueue"` 10 times), split out `control` and `autoqueue` with logical subsetting, and compare average `starts` and `minutes`.
+
+```r
+# Compare decoy starts and primary minutes across the two groups
+launch <- data.frame(
+  group = rep(c("control", "autoqueue"), each = 10),
+  starts = c(2,3,2,4,3,3,4,2,3,4, 4,5,6,4,5,5,6,4,6,5),
+  minutes = c(34,42,30,52,46,38,50,36,44,48, 40,48,52,44,46,50,54,42,49,45),
+  quick_skips = c(0,0,1,0,0,1,0,0,1,0, 1,1,2,1,2,1,2,1,2,1)
+)
+ctrl <- launch[launch$group == "control", ]
+aq   <- launch[launch$group == "autoqueue", ]
+
+c(ctrl_starts = mean(ctrl$starts), aq_starts = mean(aq$starts))
+#> ctrl_starts   aq_starts
+#>           3           5
+
+c(ctrl_min = mean(ctrl$minutes), aq_min = mean(aq$minutes))
+#> ctrl_min   aq_min
+#>       42       47
+```
+
+Both numbers moved up: average starts rose by **+2.0** (+67%) and average minutes rose by **+5.0** (+11.9%). That still leaves two open questions: how should we compute the quick-skip rate across listeners, and is `42` the right comparison group?
+
+=== step === concept
+## Pooling the Quick-Skip Rate
+
+Before calculating quick skips across the 20 listeners, compare two ways to combine just two listeners: Listener A has `0` quick skips in `1` start (`0%`), and Listener B has `2` quick skips in `4` starts (`50%`).
+
+| Method | Calculation | Result | What it weights equally |
+|---|---|---|---|
+| Average of listener rates | `(0% + 50%) / 2` | `25%` | Each listener (1 start counts as much as 4) |
+| Pooled across episodes | `(0 + 2) / (1 + 4) = 2 / 5` | `40%` | Each started episode |
+
+To keep every started episode weighted equally, compute the **quick-skip rate** as total quick skips divided by total episodes started (`sum(quick_skips) / sum(starts)`).
+
+=== step === quiz
+## Predict the Quick-Skip Rate
+
+Practice that pooled formula on a small 4-listener R snippet: what does it print?
+
+::predict {"correct":2, "gate":true, "code":"aq_skips <- c(1, 2, 1, 2)\naq_starts <- c(5, 5, 5, 5)\nsum(aq_skips) / sum(aq_starts)", "ok":"Right! Total quick skips is 6 and total starts is 20, so 6 / 20 = 0.30 (30%).", "no":"Add all skips first and divide by all starts added together."}
+- 0.15
+- 0.30
+- 1.50
+::hint `sum(aq_skips)` adds up to `6`, and `sum(aq_starts)` adds up to `20`.
+::hint Divide `6` by `20` to get a proportion between `0` and `1`.
+
+=== step === concept
+## Part 3: Choose the Comparison Baseline
+
+Hold that quick-skip formula for a moment. Before running the full 20-listener check, lock down the last two framing pieces: the baseline and the decision rule. First, is **42.0** the right comparison baseline for Soundtrail's **+5.0** minute lift?
+
+The week before launch was a quiet news week, so eligible Soundtrail listeners averaged **36.0** minutes. During launch week, a blockbuster true-crime finale dropped on Tuesday and lifted listening for everyone.
+
+<img src="www/lesson-diagrams/Framing-an-Ambiguous-Product-Question/baseline-comparison.svg" alt="Bar chart comparing average weekly listening minutes: last week 36.0 minutes, same-week control 42.0 minutes, and Auto-Queue 47.0 minutes. The jump from 36.0 to 42.0 is marked +6.0 min Tuesday show finale, and the jump from 42.0 to 47.0 is marked +5.0 min feature lift." class="lesson-diagram">
+
+The **comparison baseline** is the reference group or time period that separates your feature from outside events. Comparing Auto-Queue (**47.0**) directly to the quiet week before launch (**36.0**) claims **+11.0** minutes (+30.6%). The **same-week control group** (**42.0**) reveals that **+6.0** minutes came from Tuesday's show finale, leaving **+5.0** minutes as the real feature lift.
+
+=== step === quiz
+## Estimate the Honest Lift
+
+Now try a fresh set of numbers: suppose last month averaged **28** minutes per listener, a same-week control group averaged **35** minutes, and the new feature group averaged **39** minutes.
+
+::slider-guess {"gate":true, "min":0, "max":15, "step":1, "start":8, "answer":4, "tol":0.5, "label":"Feature lift over the honest baseline", "unit":" min", "ok":"Nice work! Comparing the feature group (39) to the same-week control (35) isolates a +4 min lift, stripping out the +7 min calendar shift.", "no":"Subtract the same-week control group from the new feature group, not last month."}
+::hint Last month (28 min) mixes in seasonal or calendar changes that hit everyone.
+::hint Compute `39 - 35`.
+
+=== step === concept
+## Part 4: Write the Decision Rule First
+
+With minutes up **+5.0** and quick skips jumping from **10%** to **28%** (**+18 percentage points**, from Monday's summary), human bias kicks in. It becomes tempting to say *"People listened longer, maybe skips do not matter!"* and ship anyway.
+
+A **decision rule** prevents that goalpost move. You write down the exact ship-or-hold cutoffs **before** looking at the launch results. Soundtrail agrees to this rule before opening launch week's numbers (using `min_lift` and `skip_diff`, the R variable names you will compute next):
+
+- **Primary goal:** Auto-Queue must add at least **+4.0 minutes** per listener over the same-week control (`min_lift >= 4`).
+- **Guardrail limit:** Quick-skip rate may rise by at most **+5 percentage points (pp)** over the same-week control (`skip_diff <= 0.05`). One percentage point is `+0.01` added directly to a rate, so `+5 pp` means `+0.05` (such as `10%` rising to `15%`), not a relative percent increase.
+- **Action:** Output `"SHIP"` only if **both** checks pass; otherwise output `"HOLD"`.
+
+Here we check the observed differences directly against the agreed cutoffs; checking whether a gap could be random chance is taught in a later course on A/B testing.
+
+=== step === quiz
+## Match Each Piece to Its Role
+
+Connect each item from Soundtrail's framing note to the component it represents.
+
+::match {"gate":true, "prompt":"Match each Soundtrail detail to its framing component.","pairs":[["Version 4.2 listeners","Population"],["Average minutes listened","Primary metric"],["Quick-skip rate at most +5 pp","Guardrail"],["Same-week control group","Comparison baseline"]],"ok":"Clean sweep! Those four pieces lock in who counts, what success means, what cannot break, and what you compare against.", "no":"Check whether each item names who is measured, the main goal, the safety limit, or the reference group."}
+::hint The **guardrail** sets the limit on an unwanted side effect.
+::hint The **population** defines which listeners belong in the data before launch.
+
+=== step === concept
+## Applying the Decision Rule in R
+
+Now use `quick_skips` and the pre-agreed rule on the same 20-listener `launch` table. Notice how `&&` checks that **both** conditions are `TRUE` before returning `"SHIP"`.
+
+```r
+# Compute primary lift, guardrail jump, and apply the rule
+launch <- data.frame(
+  group = rep(c("control", "autoqueue"), each = 10),
+  starts = c(2,3,2,4,3,3,4,2,3,4, 4,5,6,4,5,5,6,4,6,5),
+  minutes = c(34,42,30,52,46,38,50,36,44,48, 40,48,52,44,46,50,54,42,49,45),
+  quick_skips = c(0,0,1,0,0,1,0,0,1,0, 1,1,2,1,2,1,2,1,2,1)
+)
+ctrl <- launch[launch$group == "control", ]
+aq   <- launch[launch$group == "autoqueue", ]
+
+min_lift  <- mean(aq$minutes) - mean(ctrl$minutes)
+skip_ctrl <- sum(ctrl$quick_skips) / sum(ctrl$starts)
+skip_aq   <- sum(aq$quick_skips) / sum(aq$starts)
+skip_diff <- skip_aq - skip_ctrl
+decision  <- if (min_lift >= 4 && skip_diff <= 0.05) "SHIP" else "HOLD"
+
+c(min_lift = min_lift, skip_ctrl = skip_ctrl, skip_aq = skip_aq, skip_diff = skip_diff)
+#>  min_lift skip_ctrl   skip_aq skip_diff
+#>      5.00      0.10      0.28      0.18
+
+decision
+#> [1] "HOLD"
+```
+
+Here `min_lift` is `5.00` (passing `>= 4`), `skip_ctrl` is `0.10` (10%), and `skip_aq` is `0.28` (28%), so `skip_diff` is `0.18` (+18 percentage points). Because `0.18` fails `<= 0.05`, the second condition is `FALSE` and the rule automatically returns `"HOLD"`.
+
+=== step === concept
+## Reading All Three Numbers Side by Side
+
+Putting the decoy, primary metric, and guardrail together shows why framing turns a noisy argument into a clear call.
+
+<img src="www/lesson-diagrams/Framing-an-Ambiguous-Product-Question/metric-decision-panel.svg" alt="Three side-by-side metric cards for Auto-Queue v1: episodes started rose from 3.0 to 5.0 (ignored decoy), minutes listened rose from 42.0 to 47.0 (+5.0 min, pass), and quick-skip rate rose from 10% to 28% (+18 percentage points, fail). Overall verdict: HOLD." class="lesson-diagram">
+
+Even though Auto-Queue v1 raised **episodes started** (+67%) and **minutes listened** (+5.0 min), the guardrail failed badly. The honest move is to pause the rollout, improve recommendation quality, and re-test instead of shipping an annoying feature.
 
 === step === tryit
-## Your turn: apply the decision rule
+## Try It: Measure Auto-Queue v2
 
-Loopline can check any result against its decision rule, not only the measured 11.0%.
+After holding v1, Soundtrail changed Auto-Queue to pick only from shows the listener already follows. Here is a clean 10-listener test (`ctrl_v2` and `aq_v2`, both on version 4.2).
 
-Suppose a different three week window had shown posts per user per week falling by 3.0% instead of 11.0%, still in the defined population. The code below sets up that new result and checks it against the rollback line, the same comparison used for the 11.0% result.
-
-Replace the NA with the same kind of comparison used for below_rollback, this time against keep_threshold, the 0% keep line. Press Check when you have it.
+Replace the two `____` blanks to compute `min_lift` (average minutes in `aq_v2` minus `ctrl_v2`) and `skip_diff` (quick-skip rate in `aq_v2` minus `ctrl_v2`), then click **Check**.
 
 ```r
-# Apply the agreed decision rule to a new measured result: -3.0% in the defined population
-rollback_threshold <- -5.0
-keep_threshold <- 0.0
-new_pct_change <- -3.0
+# Auto-Queue v2 launch sample (5 eligible listeners per group)
+ctrl_v2 <- data.frame(
+  starts = c(3, 4, 5, 4, 4),
+  minutes = c(40, 44, 36, 48, 42),
+  quick_skips = c(0, 1, 0, 0, 1)
+)
+aq_v2 <- data.frame(
+  starts = c(4, 5, 4, 6, 6),
+  minutes = c(46, 48, 44, 52, 50),
+  quick_skips = c(1, 0, 1, 0, 1)
+)
 
-below_rollback <- new_pct_change < rollback_threshold
-below_rollback
-#> [1] FALSE
+min_lift  <- ____
+skip_diff <- ____
 
-below_keep <- NA
-below_keep
-#> [1] NA
+min_lift
+skip_diff
 ```
 
-::check {"regex": "new_pct_change\\s*<\\s*(keep_threshold|0(\\.0+)?)", "gate": true, "difficulty": "intermediate", "ok": "Right. Minus 3.0% is not below the minus 5% rollback line, so below_rollback is FALSE. But minus 3.0% is below the 0% keep line, so below_keep is TRUE. A result between the two lines means iterate: the metric moved the wrong way, but not far enough to roll back.", "no": "Replace the NA with new_pct_change < keep_threshold, the same comparison the line above made against rollback_threshold."}
+::check {"regex":"^(?![\\s\\S]*(?:#>|____|(?:^|\\n)[ \\t]*> ))(?=[\\s\\S]*\\bmin_lift\\b)(?=[\\s\\S]*\\bskip_diff\\b)(?=[\\s\\S]*(?:^|\\n)(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*[ \\t]*min_lift[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?mean\\s*[(]\\s*aq_v2(?:\\$minutes|\\x5B\\x5B\\s*[\"']minutes[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']minutes[\"']\\s*\\x5D)\\s*[)]\\s*-\\s*(?:base::)?mean\\s*[(]\\s*ctrl_v2(?:\\$minutes|\\x5B\\x5B\\s*[\"']minutes[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']minutes[\"']\\s*\\x5D)\\s*[)]|[(]\\s*(?:base::)?mean\\s*[(]\\s*aq_v2(?:\\$minutes|\\x5B\\x5B\\s*[\"']minutes[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']minutes[\"']\\s*\\x5D)\\s*[)]\\s*-\\s*(?:base::)?mean\\s*[(]\\s*ctrl_v2(?:\\$minutes|\\x5B\\x5B\\s*[\"']minutes[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']minutes[\"']\\s*\\x5D)\\s*[)]\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*[ \\t]*skip_diff[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*){0,2}(?:base::)?sum\\s*[(]\\s*aq_v2(?:\\$quick_skips|\\x5B\\x5B\\s*[\"']quick_skips[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']quick_skips[\"']\\s*\\x5D)\\s*[)]\\s*/\\s*(?:base::)?sum\\s*[(]\\s*aq_v2(?:\\$starts|\\x5B\\x5B\\s*[\"']starts[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']starts[\"']\\s*\\x5D)\\s*[)](?:\\s*[)]){0,2}\\s*-\\s*(?:[(]\\s*){0,2}(?:base::)?sum\\s*[(]\\s*ctrl_v2(?:\\$quick_skips|\\x5B\\x5B\\s*[\"']quick_skips[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']quick_skips[\"']\\s*\\x5D)\\s*[)]\\s*/\\s*(?:base::)?sum\\s*[(]\\s*ctrl_v2(?:\\$starts|\\x5B\\x5B\\s*[\"']starts[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']starts[\"']\\s*\\x5D)\\s*[)](?:\\s*[)]){0,2}[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*[ \\t]*skip_diff[ \\t]*(?:<-|=)[ \\t]*(?:[^()#;\\n\\-/]|[-/](?:[ \\t]*\\n[ \\t]*)?|[(](?:[^()#;]|[(](?:[^()#;]|[(][^()#;]*[)])*[)])*[)])*[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*[ \\t]*skip_aq[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?sum\\s*[(]\\s*aq_v2(?:\\$quick_skips|\\x5B\\x5B\\s*[\"']quick_skips[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']quick_skips[\"']\\s*\\x5D)\\s*[)]\\s*/\\s*(?:base::)?sum\\s*[(]\\s*aq_v2(?:\\$starts|\\x5B\\x5B\\s*[\"']starts[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']starts[\"']\\s*\\x5D)\\s*[)]|[(]\\s*(?:base::)?sum\\s*[(]\\s*aq_v2(?:\\$quick_skips|\\x5B\\x5B\\s*[\"']quick_skips[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']quick_skips[\"']\\s*\\x5D)\\s*[)]\\s*/\\s*(?:base::)?sum\\s*[(]\\s*aq_v2(?:\\$starts|\\x5B\\x5B\\s*[\"']starts[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']starts[\"']\\s*\\x5D)\\s*[)]\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*[ \\t]*skip_ctrl[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?sum\\s*[(]\\s*ctrl_v2(?:\\$quick_skips|\\x5B\\x5B\\s*[\"']quick_skips[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']quick_skips[\"']\\s*\\x5D)\\s*[)]\\s*/\\s*(?:base::)?sum\\s*[(]\\s*ctrl_v2(?:\\$starts|\\x5B\\x5B\\s*[\"']starts[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']starts[\"']\\s*\\x5D)\\s*[)]|[(]\\s*(?:base::)?sum\\s*[(]\\s*ctrl_v2(?:\\$quick_skips|\\x5B\\x5B\\s*[\"']quick_skips[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']quick_skips[\"']\\s*\\x5D)\\s*[)]\\s*/\\s*(?:base::)?sum\\s*[(]\\s*ctrl_v2(?:\\$starts|\\x5B\\x5B\\s*[\"']starts[\"']\\s*\\x5D\\x5D|\\x5B\\s*,\\s*[\"']starts[\"']\\s*\\x5D)\\s*[)]\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*[ \\t]*skip_diff[ \\t]*(?:<-|=)[ \\t]*(?:skip_aq\\s*-\\s*skip_ctrl|[(]\\s*skip_aq\\s*-\\s*skip_ctrl\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))(?![\\s\\S]*(?:^|\\n)(?=[^\\n]*(?:min_lift|skip_diff|skip_aq|skip_ctrl))(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*[ \\t]*(min_lift|skip_diff|skip_aq|skip_ctrl)[ \\t]*(?:<<?-|=)(?![=])(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*|[\\s\\S]*\\n(?=[^\\n]*\\1)(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*)[ \\t]*\\1[ \\t]*(?:<<?-|=)(?![=]))(?:(?![\\s\\S]*\\b(?:skip_aq|skip_ctrl)\\b)|(?![\\s\\S]*(?:^|\\n)(?=[^\\n]*skip_diff)(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*[ \\t]*skip_diff[ \\t]*(?:<<?-|=)(?![=])(?:[ \\t]*\\n)?[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*\\b(skip_aq|skip_ctrl)\\b(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*|[\\s\\S]*\\n(?=[^\\n]*\\2)(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*)[ \\t]*\\2[ \\t]*(?:<<?-|=)(?![=])))[\\s\\S]*$","gate":true,"ok":"Great job! In v2, minutes gained +6.0 and quick skips only moved +0.02 (+2 pp), clearing both rules.","no":"Use mean() on minutes for min_lift, and divide sum(quick_skips) by sum(starts) for each group before subtracting."}
+::hint Subtract `mean(ctrl_v2$minutes)` from `mean(aq_v2$minutes)` to get `min_lift`.
+::hint Remember to divide `sum(quick_skips)` by `sum(starts)` separately for `aq_v2` and `ctrl_v2` before subtracting.
 ::solution
 ```r
-# Apply the agreed decision rule to a new measured result: -3.0% in the defined population
-rollback_threshold <- -5.0
-keep_threshold <- 0.0
-new_pct_change <- -3.0
+# Auto-Queue v2 launch sample (5 eligible listeners per group)
+ctrl_v2 <- data.frame(
+  starts = c(3, 4, 5, 4, 4),
+  minutes = c(40, 44, 36, 48, 42),
+  quick_skips = c(0, 1, 0, 0, 1)
+)
+aq_v2 <- data.frame(
+  starts = c(4, 5, 4, 6, 6),
+  minutes = c(46, 48, 44, 52, 50),
+  quick_skips = c(1, 0, 1, 0, 1)
+)
 
-below_rollback <- new_pct_change < rollback_threshold
-below_rollback
-#> [1] FALSE
+min_lift  <- mean(aq_v2$minutes) - mean(ctrl_v2$minutes)
+skip_diff <- sum(aq_v2$quick_skips) / sum(aq_v2$starts) -
+  sum(ctrl_v2$quick_skips) / sum(ctrl_v2$starts)
 
-below_keep <- new_pct_change < keep_threshold
-below_keep
-#> [1] TRUE
+min_lift
+skip_diff
 ```
 
-Minus 3.0% is not below the rollback line but is below the keep line, so it falls in between the two: iterate.
+=== step === concept
+## Comparing v1 and v2 Against the Same Rule
+
+Keeping the same four-part frame lets the team compare both versions fairly, with no shifting goalposts:
+
+| Version | Starts (decoy) | Minutes lift (at least +4.0) | Quick-skip change (at most +5 pp) | Verdict |
+|---|---|---|---|---|
+| Auto-Queue v1 | 3.0 to 5.0 (+2.0) | +5.0 min (pass) | +18 pp (fail) | **HOLD** |
+| Auto-Queue v2 | 4.0 to 5.0 (+1.0) | +6.0 min (pass) | +2 pp (pass) | **SHIP** |
+
+Both versions raised starts and minutes, yet only v2 respected the guardrail. Once a framed launch passes this check, a later course shows how to test whether a gain like **+6.0 minutes** is a durable effect or random luck.
+
+=== step === tryit
+## Try It: Code the Decision Rule
+
+A regional test (**Auto-Queue v3**) produced a strong primary lift (`min_lift <- 7.0`) alongside a failing guardrail (`skip_diff <- 0.08`, or +8 percentage points).
+
+Fill in the single `____` condition so `decision` returns `"SHIP"` only when Soundtrail's rule passes both checks (`min_lift` at least `4` **and** `skip_diff` at most `0.05`), then click **Check**.
+
+```r
+# Auto-Queue v3 regional check (strong primary lift, failing guardrail)
+min_lift  <- 7.0
+skip_diff <- 0.08
+
+decision <- if (____) "SHIP" else "HOLD"
+decision
+```
+
+::check {"regex":"^(?![\\s\\S]*(?:#>|____|(?:^|\\n)[ \\t]*> ))(?=[\\s\\S]*\\bdecision\\b)(?=[\\s\\S]*\\bmin_lift\\b)(?=[\\s\\S]*\\bskip_diff\\b)(?=[\\s\\S]*(?:^|\\n)(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*[ \\t]*min_lift[ \\t]*(?:<-|=)[ \\t]*7(?:\\.0+)?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*[ \\t]*skip_diff[ \\t]*(?:<-|=)[ \\t]*0?\\.080*[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*[ \\t]*decision[ \\t]*(?:<-|=)[ \\t]*(?:if\\s*[(]\\s*(?:(?:(?:(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)|[(]\\s*(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)\\s*[)])\\s*(?:&&|&)\\s*(?:(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)|[(]\\s*(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)\\s*[)])|(?:(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)|[(]\\s*(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)\\s*[)])\\s*(?:&&|&)\\s*(?:(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)|[(]\\s*(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)\\s*[)]))|[(]\\s*(?:(?:(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)|[(]\\s*(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)\\s*[)])\\s*(?:&&|&)\\s*(?:(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)|[(]\\s*(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)\\s*[)])|(?:(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)|[(]\\s*(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)\\s*[)])\\s*(?:&&|&)\\s*(?:(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)|[(]\\s*(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)\\s*[)]))\\s*[)])\\s*[)]\\s*[\"']SHIP[\"']\\s*else\\s*[\"']HOLD[\"']|[(]\\s*if\\s*[(]\\s*(?:(?:(?:(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)|[(]\\s*(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)\\s*[)])\\s*(?:&&|&)\\s*(?:(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)|[(]\\s*(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)\\s*[)])|(?:(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)|[(]\\s*(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)\\s*[)])\\s*(?:&&|&)\\s*(?:(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)|[(]\\s*(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)\\s*[)]))|[(]\\s*(?:(?:(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)|[(]\\s*(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)\\s*[)])\\s*(?:&&|&)\\s*(?:(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)|[(]\\s*(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)\\s*[)])|(?:(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)|[(]\\s*(?:skip_diff\\s*<=\\s*0?\\.050*|0?\\.050*\\s*>=\\s*skip_diff)\\s*[)])\\s*(?:&&|&)\\s*(?:(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)|[(]\\s*(?:min_lift\\s*>=\\s*4(?:\\.0+)?|4(?:\\.0+)?\\s*<=\\s*min_lift)\\s*[)]))\\s*[)])\\s*[)]\\s*[\"']SHIP[\"']\\s*else\\s*[\"']HOLD[\"']\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?=[^\\n]*(?:decision|min_lift|skip_diff))(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*[ \\t]*(decision|min_lift|skip_diff)[ \\t]*(?:<<?-|=)(?![=])(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*|[\\s\\S]*\\n(?=[^\\n]*\\1)(?:[^#\"';\\n]*(?:(?:\"[^\"\\\\\\n]*(?:\\\\.[^\"\\\\\\n]*)*\"|'[^'\\\\\\n]*(?:\\\\.[^'\\\\\\n]*)*')[^#\"';\\n]*)*;)*)[ \\t]*\\1[ \\t]*(?:<<?-|=)(?![=]))[\\s\\S]*$","gate":true,"ok":"Correct! Because 0.08 exceeds 0.05, the guardrail fails and the rule returns HOLD despite the +7.0 minute lift.","no":"Check that both cutoffs test at least 4 and at most 0.05, joined with && (and leave min_lift and skip_diff unchanged)."}
+::hint Use `&&` so **both** the primary cutoff and the guardrail cutoff must be `TRUE`.
+::hint Combine `min_lift >= 4` and `skip_diff <= 0.05` using `&&`.
+::solution
+```r
+# Auto-Queue v3 regional check (strong primary lift, failing guardrail)
+min_lift  <- 7.0
+skip_diff <- 0.08
+
+decision <- if (min_lift >= 4 && skip_diff <= 0.05) "SHIP" else "HOLD"
+decision
+```
+
+=== step === widget
+## Your Four-Part Framing Blueprint
+
+Use this checklist whenever someone drops an open-ended question like *"Is the new feature working?"* in your chat. Work through all four boxes from top to bottom before writing a single query.
+
+::widget process-flow {"steps":[{"title":"Population","sub":"who can actually receive the feature"},{"title":"Primary + guardrail","sub":"one goal metric and one safety metric"},{"title":"Comparison baseline","sub":"same-week control, not a quiet past week"},{"title":"Decision rule","sub":"ship/hold cutoff agreed before querying"}]}
+
+=== step === quiz
+## Put the Framing Workflow in Order
+
+Arrange the five steps in the blueprint order from the previous slide, ending with running the analysis in R.
+
+::reorder {"gate":true, "prompt":"Drag or order these steps in the blueprint order from the previous slide, from first (1) to last (5).","ok":"Exactly right! Locking in the population, metrics, baseline, and rule before querying keeps the answer honest.", "no":"Start by defining who counts, then metrics and baseline, then the decision rule, and run the R query last."}
+- Define the eligible population using pre-launch facts
+- Pick one primary metric and one guardrail metric
+- Choose a same-week comparison baseline
+- Write the ship-or-hold decision rule before querying
+- Run the R query and apply the decision rule
+::hint You should not run the R query until every part of the decision is written down.
+::hint Before choosing a cutoff rule, you need to know who counts, which metrics you measure, and what you compare against.
 
 === step === concept
 ## References
+
 ::prose-only the sources are text, not a visual
 
-- Kohavi, R., Tang, D., and Xu, Y. (2020). [Trustworthy Online Controlled Experiments](https://www.cambridge.org/core/books/trustworthy-online-controlled-experiments/D97B26382EB0EB2DC2019A7A7B518F59). Cambridge University Press. On choosing an OEC, the one measure a team commits to before a test runs, and the guardrail metrics that catch an unintended cost.
-- Rodden, K., Hutchinson, H., and Fu, X. (2010). [Measuring the User Experience on a Large Scale: User-Centered Metrics for Web Applications](https://doi.org/10.1145/1753326.1753687). CHI 2010. The HEART framework for tying a measure to a real user goal rather than to whichever number moved.
-- McClure, D. (2007). Startup Metrics for Pirates (the AARRR framework). On choosing which stage of a funnel, acquisition through referral, a measure represents.
-- Doerr, J. (2018). [Measure What Matters](https://www.whatmatters.com/book). Portfolio. On setting one measurable goal and a decision rule for judging it, agreed before the result comes in.
+- Kohavi, R., Tang, D., and Xu, Y. (2020). [Trustworthy Online Controlled Experiments companion site](https://experimentguide.com/). Cambridge University Press.
+- Microsoft Research Experimentation Platform. [Patterns of Trustworthy Experimentation: Articles Hub](https://www.microsoft.com/en-us/research/group/experimentation-platform-exp/articles/).
+- R Core Team. [An Introduction to R](https://cran.r-project.org/doc/manuals/r-release/R-intro.html). CRAN official documentation.
+- R Core Team. [Arithmetic Mean in Base R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/mean.html). ETH Zurich R manual.
 
 === step === complete
-## What you now have before you touch any data
+## Framing Complete
 
-Maria's question, is the new feed working, needed four decisions before anyone could answer it. Loopline now has all four.
+You turned a vague *"Is Auto-Queue working?"* question into four concrete decisions: eligible **population**, **primary metric plus guardrail**, **comparison baseline**, and a pre-agreed **decision rule**. You also computed competing launch metrics in R and stopped a rollout when the primary metric rose while the guardrail failed.
 
-- Population: the 1,020,000 users active in both the three weeks before launch and the three weeks after, excluding staff.
-- Measure: posts per user per week as the primary measure, average session time as a guardrail.
-- Comparison: the same users, their three weeks before against their three weeks after.
-- Decision rule: roll back if posts per user per week falls more than 5%. Posts per user per week fell 11.0%, so the feed rolled back.
-
-The next time a question like this lands on your desk, sounding simple but producing numbers that disagree, make these four decisions before you open a chart.
+Next in Product Sense and Metric Diagnosis, you will trace why a metric suddenly drops and separate tracking bugs from real user behavior changes.

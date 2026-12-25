@@ -1,8 +1,7 @@
 ---
 title: "Product Metric Design Lesson 1: Metric Taxonomy: Input, Output, Leading, Lagging"
-catalog_blurb: "Classify any metric so a rising input is never mistaken for a win."
-description: "GlowFit raises its reminder cadence and watches renewal fall a year later. Learn to sort any metric into input, output, leading, and lagging before celebrating."
-keywords: "metric taxonomy, input metric, output metric, leading metric, lagging metric, overall evaluation criterion, product metrics, growth metrics, renewal rate, cohort comparison, product data science"
+description: "Sort any product metric by control (input vs output) and speed (leading vs lagging), then compare early signals against 6-month retention in R."
+catalog_blurb: "Separate team levers, early signals, and lagging retention outcomes."
 post_type: "LESSON"
 curriculum_id: "3.20.1"
 webr: true
@@ -13,236 +12,272 @@ course_title: "Product Metric Design"
 course_lesson: "1"
 course_total: "9"
 course_landing: "Product-Metric-Design-Course.html"
-course_next: "The-Overall-Evaluation-Criterion.html"
 course_prev: ""
+course_next: "The-Overall-Evaluation-Criterion.html"
+target_minutes: "12"
 ---
 
 === step === cover
 ## Metric Taxonomy: Input, Output, Leading, Lagging
 
-Today let's understand how to sort any metric on a dashboard with four questions, so you do not mistake a number that looks good for a number that matters.
+<img src="www/lesson-scenes/Metric-Taxonomy-Input-Output-Leading-Lagging.webp" alt="Editorial illustration of an hourglass filled with oversized amber coffee beans on top funneling down to a small cluster of green beans surviving at the bottom" class="lesson-scene-img">
 
-GlowFit is a fitness subscription app with monthly and annual plans. Its growth team just raised how often the app reminds a new signup to work out, from 3 push notifications a week to 7. That one change put several numbers in motion: how many reminders went out, how often people worked out, how much staff time the change cost, and whether people stuck around a year later.
+**BeanPost** sells a monthly specialty coffee subscription. One spring, to win more new customers, the team bumped its welcome offer from **10% off** the first box to **50% off** on separate 10,000-email launch lists.
 
-You can ask two separate questions about each of those numbers. First, who produced the number: the team, or the person using the app? Second, how soon do you know the number: in time to still act on it, or only once the decision is already made?
+Within two weeks, **first-box trial orders** jumped from **400** to **750**, nearly double. The weekly dashboard looked green, so the team kept running the bigger discount.
 
-Here are the four terms that answer those two questions.
-
-::widget process-flow {"steps":[{"title":"Input","sub":"did the team set this number directly"},{"title":"Output","sub":"is this number a result of what users did"},{"title":"Leading","sub":"is it known soon enough to still act on it"},{"title":"Lagging","sub":"is it known only after the decision is already made"}]}
-
-You can sort every metric GlowFit tracks, and every metric you will ever report on, with those four boxes.
+Six months later, **6-month renewal** (share still paying full price at month 6) fell from **55%** to **24%**. Out of 750 bargain signups, only **180** stayed, fewer than the **220** from the 10% offer. Why did a dashboard full of rising numbers hide a shrinking subscriber base?
 
 === step === concept
-## GlowFit's dashboard: four numbers, one cadence change
+## Axis 1: What You Control vs What Happens
 
-GlowFit tracks two signup cohorts of 10,000 users each, one month apart. Cohort A signed up under the old cadence, 3 reminders a week. Cohort B signed up a month later, after the growth team had raised the cadence to 7.
+Look at four numbers from BeanPost's launch dashboard and ask one question: who sets each value?
 
-The dashboard shows four numbers for both cohorts.
+| Metric | Example value | Who sets it? |
+|---|---|---|
+| First-box discount offered | 50% | Team sets it in checkout |
+| Promo emails sent | 10,000 | Team clicks send |
+| First-box trial orders | 750 | Shoppers decide to buy |
+| Active payers at month 6 | 180 | Customers decide to stay |
 
-```r
-# Build GlowFit's four metrics as one table, each with its value before and after the cadence change
-library(tibble)
+That split gives you the first axis of the taxonomy:
 
-glowfit_metrics <- tribble(
-  ~metric, ~before, ~after,
-  "Reminders sent per week", 3, 7,
-  "Day-7 workout completion rate", 0.42, 0.45,
-  "Coaching-call hours per quarter", 400, 650,
-  "Annual renewal rate", 0.61, 0.54
-)
+- **Input metric**: a lever, effort, or setting the team controls directly. You can raise or lower it tomorrow morning in a planning meeting.
+- **Output metric**: a result produced by users or the business. You can only influence it indirectly by changing inputs.
 
-glowfit_metrics
-#> # A tibble: 4 × 3
-#>   metric                          before  after
-#>   <chr>                            <dbl>  <dbl>
-#> 1 Reminders sent per week           3      7   
-#> 2 Day-7 workout completion rate     0.42   0.45
-#> 3 Coaching-call hours per quarter 400    650   
-#> 4 Annual renewal rate               0.61   0.54
-```
-
-Reminders went from 3 to 7 a week, Day-7 workout completion from 42% to 45%, and coaching-call hours from 400 to 650. Annual renewal moved the other way and fell from 61% to 54%.
-
-Day-7 workout completion is the share of a cohort still working out a week after signup. Coaching-call hours are the hours GlowFit's coaching team spent on calls that quarter. Annual renewal is the share of a cohort still subscribed a year after signing up.
-
-All four numbers moved, and none of them yet tells you whether raising the cadence helped. You will sort the four numbers to work that out.
-
-=== step === concept
-## The two questions behind every metric
-::prose-only the two questions and their two answers are stated directly in prose, as a short definition list
-
-You can ask two separate questions about every metric on GlowFit's dashboard, and in fact about every metric on any dashboard.
-
-The first question is who produced the number. A number the team sets directly, by configuring how the app behaves, is an **input** metric. A number that exists only because of what users did, after the team had already made its decision, is an **output** metric.
-
-The second question is how soon you know the number. A number that arrives in time for you to still act on it, to change course or adjust the plan, is a **leading** metric. A number that becomes known only once that period's decision is already locked in is a **lagging** metric.
-
-These two questions are independent of each other. Knowing whether a metric is input or output tells you nothing about whether it is leading or lagging, and the other way round. So a metric can land in any of the four combinations: input and leading, input and lagging, output and leading, or output and lagging.
-
-Take GlowFit's four numbers one at a time to see how that plays out.
-
-=== step === concept
-## Input metrics: what the team itself did
-::prose-only points back at the reminders row already shown in the table above
-
-Start with reminders sent per week. GlowFit's growth team set this number directly: 3 a week for Cohort A, 7 a week for Cohort B. Nobody had to wait and see what users did. The team opened a settings panel, changed a number, and the reminders went out exactly that often from that point on.
-
-So reminders sent is an **input** metric. The number measures an action the team took, not a result the team is hoping for. And because the team controls the number directly, reminders sent only tells you what GlowFit did, not what happened as a result. The number alone cannot say whether users responded to those reminders by working out more.
-
-=== step === concept
-## Output metrics: what the team is actually after
-::prose-only points back at the annual renewal row already shown in the table above
-
-Now take annual renewal rate: 61% for Cohort A, 54% for Cohort B. Nobody at GlowFit can set this number. It is the result of 10,000 individual users each deciding, a year after they signed up, whether to keep paying for the app.
-
-So annual renewal is an **output** metric. The team cannot configure renewal the way it configured reminder cadence. All the team can do is change inputs, such as how many reminders go out, and hope those changes move the output in the direction the team wants.
-
-The team raised reminders to raise renewal, not for the sake of sending more reminders. Reminders are the input, and renewal is the output the input is meant to serve.
-
-=== step === concept
-## Leading metrics: an early read you can still act on
-::prose-only points back at the day-7 completion row already shown in the table above
-
-Day-7 workout completion moved from 42% to 45%. GlowFit knows this number just seven days after each cohort signs up, which is fast. The team deciding what cadence to use for the cohort signing up next month already has this number in hand.
-
-So Day-7 completion is a **leading** metric: the number arrives in time for the team to still act on it. Notice that Day-7 completion is also an output metric, the same kind of number as annual renewal, since it is a result of what users did, not something the team set directly. Output tells you who produced the number, while leading tells you how soon you know it. Because the two labels answer different questions, a metric can carry both at once.
-
-=== step === concept
-## Lagging metrics: known only once the decision is already made
-::prose-only points back at the coaching-hours row already shown in the table above
-
-Coaching-call hours rose from 400 to 650 that quarter. GlowFit's growth team decides staffing levels directly, how many coaches to schedule and how many calls to offer, so coaching-call hours is an input metric, the same kind of number as reminders sent.
-
-The two differ in timing, though. The team sets staffing levels at the start of the quarter, but the delivered hours add up to a final total only once the quarter closes. Nobody can read off 650 hours partway through. The total exists only in hindsight, after the period it would have informed is already over.
-
-So coaching-call hours is **lagging**, like annual renewal, even though one is an input and the other is an output. For coaching-call hours, you wait for a quarter to finish before you know the total. For annual renewal, the wait is longer and more costly: a full twelve months pass after a cohort signs up before that cohort's renewal decision is in.
-
-Because of that twelve-month delay, GlowFit could celebrate the cadence change for a full year before anything proved the change wrong. Cohort B's annual renewal rate was not known until a full year after its signup, and every new cohort GlowFit signed up during that year also received the higher, 7-a-week cadence. If the cadence was quietly hurting renewal the whole time, nobody would find out until the first lagging renewal number came back, long after GlowFit had applied the higher cadence to every cohort in between.
-
-=== step === widget
-## Sorting GlowFit's four numbers into the grid
-
-Reminders sent is leading as well as input: GlowFit knows the number the instant the team sets it, before a single notification goes out.
-
-Here are all four of GlowFit's numbers in one grid, with both answers for each.
-
-::widget styled-table {"cols":["Metric","Input or output","Leading or lagging","Before","After"],"rows":[["Reminders sent per week (count)","Input","Leading",3,7],["Day-7 workout completion rate (percent)","Output","Leading",42,45],["Coaching-call hours per quarter (hours)","Input","Lagging",400,650],["Annual renewal rate (percent)","Output","Lagging",61,54]],"title":"GlowFit metrics sorted into the grid","note":"Day-7 completion and annual renewal are shown as percentages. Reminders and coaching hours are counts."}
-
-Look at the two middle columns together. Reminders and Day-7 completion are both leading, and coaching hours and annual renewal are both lagging. Yet each of those pairs holds one input and one output. The two questions are independent: your answer to one tells you nothing about your answer to the other.
-
-=== step === widget
-## Watching the input rise while the output falls
-
-The team already has two good-looking numbers in hand the same quarter the cadence changes: reminders are up, and Day-7 completion is up too.
-
-Compute how far reminders and annual renewal moved, each as a percent change from its starting point.
-
-```r
-# Compute reminders' and annual renewal's percent change from their own baseline
-reminders_before <- glowfit_metrics$before[glowfit_metrics$metric == "Reminders sent per week"]
-reminders_after  <- glowfit_metrics$after[glowfit_metrics$metric == "Reminders sent per week"]
-renewal_before   <- glowfit_metrics$before[glowfit_metrics$metric == "Annual renewal rate"]
-renewal_after    <- glowfit_metrics$after[glowfit_metrics$metric == "Annual renewal rate"]
-
-pct_change <- function(before, after) (after - before) / before * 100
-
-reminders_pct_change <- pct_change(reminders_before, reminders_after)
-renewal_pct_change <- pct_change(renewal_before, renewal_after)
-
-round(reminders_pct_change, 1)
-#> [1] 133.3
-round(renewal_pct_change, 1)
-#> [1] -11.5
-```
-
-Reminders rose 133.3% from their old-cadence baseline. The growth team put that figure in its quarterly update, alongside the 3-point rise in Day-7 completion, and called the change a win. Both of those numbers were real, and the team knew both in the same quarter the cadence changed. Neither one is the annual renewal rate.
-
-Plot both series the same way, showing where each one started, at 0% change, and where it landed.
-
-::widget chart-plotter {"data":[{"x":"Before","y":0,"fill":"Reminders sent per week"},{"x":"After","y":133.3,"fill":"Reminders sent per week"},{"x":"Before","y":0,"fill":"Annual renewal rate"},{"x":"After","y":-11.5,"fill":"Annual renewal rate"}],"geoms":["line","point"],"x":"period","y":"pct_change"}
-
-The two lines run in opposite directions. Reminders climb sharply from 0 to 133.3%, while annual renewal drops to -11.5%, which is the 7-percentage-point fall from 61% to 54%.
-
-Annual renewal is lagging: you know it only twelve months after a cohort signs up. So when the team reported its win, Cohort B had not even reached its renewal date yet. By the time the 54% figure arrived a year later, against Cohort A's 61%, the higher cadence had already run for every cohort that signed up in between. The input kept climbing and the output kept falling, and nobody caught the problem until the one lagging number that mattered finally came in.
+Rising inputs always feel productive because the team is visibly busy. Confusing an input with an output makes it easy to mistake turning a dial for delivering value.
 
 === step === quiz
-## Quick check: classifying a fifth GlowFit number
+## Quick Check: Input or Output?
 
-Suppose GlowFit adds a fifth number to the dashboard: average session length this week, how many minutes the typical user spends in the app during the current week. How would you classify it?
+Which of these BeanPost metrics are **input metrics** (directly controlled by the team)? Select all that apply.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- Input and leading, because the team can change average session length by redesigning the app. ::no
-- Output and lagging, because you need a full week of sessions before the average means anything. ::no
-- Output and leading, because session length is a result of what users did, and it is already known within the same week it happens. ::ok Right. Users produce average session length and the team does not set it, so it is an output metric. You also know it within the same week it happens, so it is leading.
-- Input and lagging, because the team shapes how the app is designed and the number only firms up once enough sessions have piled up. ::no The team does not set average session length directly, the way it sets reminder cadence. Users produce the number through how they use the app, so it is an output metric, not an input one. You do not wait long for it either: the number is available the same week it happens, so it is leading, not lagging.
+::multi-select {"correct":[1,3], "gate":true, "ok":"Right. The team picks the email volume and discount percentage directly. Opens and renewals depend on how customers respond.", "no":"Check who makes the final choice. The team controls what it sends and charges, while customers decide whether to open an email or keep paying."}
+- Number of welcome emails sent each week
+- Share of shoppers who open a welcome email
+- First-box discount percentage offered at checkout
+- 6-month subscription renewal rate
+::hint Ask: could the team set this exact number tomorrow without waiting for any customer to act?
+
+=== step === concept
+## Axis 2: Fast Signals vs Slow Measures
+
+Now ask a completely different question about timing: how long does it take to move, finish, or settle?
+
+| Metric | Typical wait |
+|---|---|
+| First-box discount offered | Day 1 |
+| First-box trial orders | 1 to 2 weeks |
+| Annual bag redesign shipped | 6 to 12 months |
+| 6-month renewal rate | 6 months |
+
+That timing split gives you the second axis:
+
+- **Leading metric**: moves quickly (days or weeks) and gives an early clue about where things may head.
+- **Lagging metric**: moves slowly (months or quarters) and tracks a long project or an outcome only after it finishes or settles.
+
+Lagging output metrics are the hardest to fake because customers have already voted with repeat payments. Still, waiting six months to catch a bad offer is expensive, which is why teams also watch fast leading signals.
+
+=== step === concept
+## Two Independent Axes, Four Quadrants
+
+A common mistake is treating "input" as a synonym for "leading," and "output" as a synonym for "lagging." They are **independent questions**, so combining them creates four distinct quadrants.
+
+<img src="www/lesson-diagrams/Metric-Taxonomy-Input-Output-Leading-Lagging/metric-2x2-matrix.svg" alt="Two-by-two grid separating Input versus Output horizontally and Leading versus Lagging vertically, with BeanPost coffee subscription examples in each quadrant" class="lesson-diagram">
+
+Notice the two quadrants people forget most often:
+
+- **Output + Leading** (such as first-box trial orders or week-1 welcome brew-guide opens): customers control whether they open the guide, so it is an output, yet it shows up within days or weeks.
+- **Input + Lagging** (such as a new roast line built and launched or an annual bag redesign shipped): the team directly builds and ships it, so it is an input, yet it takes months to finish.
+
+Keeping both axes separate stops you from assuming every fast signal is a lever, or every slow metric is a business result.
+
+=== step === quiz
+## Sort Four Metrics Into the Grid
+
+Match each BeanPost metric to the quadrant it belongs in.
+
+::match {"gate":true, "prompt":"Pair each metric with its control and timing quadrant.", "pairs":[["Discount coupon percentage","Input + Leading"],["Annual bag redesign shipped","Input + Lagging"],["Week-1 brew-guide opens","Output + Leading"],["6-month renewal rate","Output + Lagging"]], "ok":"All four match cleanly. Separating control (team vs customer) from timing (days vs months) puts each metric in its exact cell.", "no":"Classify one axis at a time. First check whether the team sets the number (Input) or customers decide (Output), then check days or weeks (Leading) versus months (Lagging)."}
+::hint Week-1 brew-guide opens happen fast, but customers choose whether to open the guide. An annual redesign is team-controlled, but takes months to ship.
+
+=== step === quiz
+## Lock In the Two-Axis Rule
+
+Complete the sentence so it captures why the two axes are independent.
+
+::fill-blank {"gate":true, "prompt":"Input vs output asks who ___ the metric, while leading vs lagging asks how ___ the metric responds.", "blanks":["controls","fast"], "bank":["controls","fast","computes","loudly","pays","cleanly"], "ok":"Exactly. One axis checks control (team versus customer) and the other checks speed (days versus months).", "no":"Look at the contrast between the two questions: who has direct agency over the number, and how quickly it moves after a change."}
+::hint Think back to the 2x2 grid headers: the horizontal label asks who sets the number, and the vertical label measures delay.
+
+=== step === concept
+## One Trap Across Six Coffee Offers
+
+Now let us put those two axes side by side in R to see why BeanPost's dashboard hid the drop.
+
+BeanPost ran the same 10,000-email launch across six discount cohorts (groups of signups from each offer), from `0%` off to `50%` off. The data frame pairs `discount_pct` (Input + Leading), `trial_orders` (Output + Leading), and `m6_renewal_rate` (Output + Lagging).
+
+It then multiplies `trial_orders` by `m6_renewal_rate` to compute `m6_active`: customers still paying full price at month 6.
+
+```r
+# Build BeanPost's six discount cohorts (groups of signups from each offer) and count month-6 payers
+cohorts <- data.frame(
+  discount_pct = c(0, 10, 20, 30, 40, 50),
+  trial_orders = c(300, 400, 500, 600, 680, 750),
+  m6_renewal_rate = c(0.65, 0.55, 0.46, 0.36, 0.30, 0.24)
+)
+cohorts$m6_active <- cohorts$trial_orders * cohorts$m6_renewal_rate
+cohorts
+#>   discount_pct trial_orders m6_renewal_rate m6_active
+#> 1            0          300            0.65       195
+#> 2           10          400            0.55       220
+#> 3           20          500            0.46       230
+#> 4           30          600            0.36       216
+#> 5           40          680            0.30       204
+#> 6           50          750            0.24       180
+```
+
+Across the six rows, `trial_orders` climbs from **300** to **750** while `m6_renewal_rate` falls from **0.65** to **0.24**. Their product, `m6_active`, peaks at **230** paying subscribers at 20% off, then shrinks to **180** at 50% off.
+
+=== step === concept
+## Watching the Two Outcomes Diverge
+
+Putting the fast volume count beside the settled month-6 count makes the reversal jump off the page.
+
+<img src="www/lesson-diagrams/Metric-Taxonomy-Input-Output-Leading-Lagging/discount-divergence.svg" alt="Two side-by-side bar charts across discount levels from 0 to 50 percent: first-box trial orders rise steadily from 300 to 750, while subscribers still paying at month 6 peak at 230 at 20 percent off and fall to 180 at 50 percent off" class="lesson-diagram">
+
+Going from `10%` off to `50%` off lifted `trial_orders` by **+350** (`+87.5%`, from 400). Yet `m6_active` peaked at **230** at `20%` off and fell to **180** at `50%` off, leaving **40 fewer** paying subscribers than the `10%` baseline (220).
+
+=== step === widget
+## Explore Renewal Rate as Discount Climbs
+
+The subscriber drop you just saw comes from the renewal rate underneath it. Here we plot `m6_renewal_pct` (`m6_renewal_rate * 100`), written as a percentage from `65` down to `24`, against the fast **Input + Leading** lever (`discount_pct`).
+
+Switch between **bar**, **line**, and **point** to watch `m6_renewal_pct` step steadily down from **65%** at 0% off to **24%** at 50% off. Press **Run** to render the live R plot in the page.
+
+::widget chart-plotter {"data":[{"x":0,"y":65},{"x":10,"y":55},{"x":20,"y":46},{"x":30,"y":36},{"x":40,"y":30},{"x":50,"y":24}],"geoms":["bar","line","point"],"x":"discount_pct","y":"m6_renewal_pct"}
+
+In `point` view, the six points hug a nearly straight downward line: every jump in the discount lever pulls the 6-month renewal rate sharply lower, consistent with deeper coupons attracting bargain hunters who leave once full price begins.
+
+=== step === quiz
+## Estimate the Net Change in Active Subscribers
+
+Moving from `10%` off to `50%` off raised first-box trial orders by **+87.5%**. Slide to estimate the percent change in subscribers still paying at month 6 (dropping from **220** down to **180**).
+
+::slider-guess {"gate":true, "min":-50, "max":50, "step":1, "start":0, "answer":-18, "tol":3, "label":"Percent change in month-6 active payers (220 to 180)", "unit":" %", "ok":"Close to exact. (180 - 220) / 220 is -18.2%, so almost doubling early orders ended up shrinking the paying base by nearly a fifth.", "no":"Subtract the starting value (220) from the ending value (180), divide by 220, and multiply by 100. Because active payers fell, the answer is negative."}
+::hint Losing 40 out of 220 subscribers is a drop just under one fifth (-20%).
+
+=== step === concept
+## Comparing Fast and Slow Metrics With Subsetting
+
+In R, you can spot this kind of split quickly by grouping cohorts into mild offers (`0%` to `20%`) and steep offers (`30%` to `50%`), then comparing `mean()` on both the fast count and the lagging count (using `round(..., 1)` to display one decimal place).
+
+```r
+# Compare mild discounts (0% to 20%) with steep discounts (30% to 50%)
+cohorts <- data.frame(
+  discount_pct = c(0, 10, 20, 30, 40, 50),
+  trial_orders = c(300, 400, 500, 600, 680, 750),
+  m6_renewal_rate = c(0.65, 0.55, 0.46, 0.36, 0.30, 0.24)
+)
+cohorts$m6_active <- cohorts$trial_orders * cohorts$m6_renewal_rate
+mild <- cohorts[cohorts$discount_pct <= 20, ]
+steep <- cohorts[cohorts$discount_pct >= 30, ]
+round(c(
+  mild_trials = mean(mild$trial_orders),
+  steep_trials = mean(steep$trial_orders),
+  mild_active = mean(mild$m6_active),
+  steep_active = mean(steep$m6_active)
+), 1)
+#>  mild_trials steep_trials  mild_active steep_active 
+#>        400.0        676.7        215.0        200.0
+```
+
+Steep discounts averaged **676.7** trial orders (`69.2%` higher than **400.0**), yet delivered only **200.0** month-6 payers on average, **15 fewer** than the **215.0** from mild offers.
+
+=== step === quiz
+## Predict the High-Discount Cohort Check
+
+What month-6 active average does positional indexing (`4:6`) return across the `30%`, `40%`, and `50%` rows?
+
+::predict {"correct":2, "gate":true, "code":"m6_active <- c(195, 220, 230, 216, 204, 180)\nmean(m6_active[4:6])", "ok":"Correct. Positions 4 through 6 are 216, 204, and 180, whose average is exactly 200.", "no":"Look at the last three values only: 216, 204, and 180. Their average sits well below 215 and far below the trial-order mean of 677."}
+- 215
+- 200
+- 230
+- 677
+::hint Add 216 + 204 + 180 and divide by 3.
 
 === step === tryit
-## Your turn: catch the same mistake in a new scenario
+## Practice: Compute Month-6 Active Payers
 
-GlowFit also runs a referral programme. It asks existing users to send referral invites to friends, and the growth team raised the monthly number from 2 invites per user to 5. Ninety-day retention, the share of referred users still subscribed 90 days after joining, fell from 58% to 50% over the same period.
-
-Invites per user is an input: the team sets how many invites each user is prompted to send. Ninety-day retention is an output and lagging: it results from what referred users decided, and you learn it only 90 days after they join.
-
-The code below computes the percent change in invites from their baseline.
+Finish the two blanks below so R builds `cohorts$m6_active` (multiplying `trial_orders` by `m6_renewal_rate`) and stores the average of `m6_active` for steep discounts (`discount_pct >= 30`) in `steep_mean`, using `mean()`. Click **Check** to verify your code.
 
 ```r
-# GlowFit's referral programme: invites per user (input) against 90-day retention of referred users (output, lagging)
-pct_change <- function(before, after) (after - before) / before * 100
-
-invites_before <- 2
-invites_after <- 5
-retention_before <- 0.58
-retention_after <- 0.50
-
-invites_pct_change <- pct_change(invites_before, invites_after)
-round(invites_pct_change, 1)
-#> [1] 150
-
-same_direction <- NA
-same_direction
-#> [1] NA
+# Compute month-6 active payers and average them for steep discounts (30% to 50%)
+cohorts <- data.frame(
+  discount_pct = c(0, 10, 20, 30, 40, 50),
+  trial_orders = c(300, 400, 500, 600, 680, 750),
+  m6_renewal_rate = c(0.65, 0.55, 0.46, 0.36, 0.30, 0.24)
+)
+cohorts$m6_active <- ____
+steep_mean <- ____
+steep_mean
 ```
 
-Invites rose 150%. You still need to know whether retention moved the same way. Replace `NA` with a comparison: calculate the retention change with `pct_change`, as the code did for invites, and compare its sign against `invites_pct_change`. Then press Check.
-
-::check {"regex": "same_direction\\s*<-\\s*sign[(]pct_change[(]retention_before,\\s*retention_after[)][)]\\s*==\\s*sign[(]invites_pct_change[)]", "gate": true, "difficulty": "intermediate", "ok": "Right. Retention fell from 58% to 50%, a -13.8% change, while invites rose 150%. The two signs do not match, so the input and the output moved in opposite directions. GlowFit made the same mistake with its reminder cadence.", "no": "Compute the percent change in retention with pct_change, as the code did for invites, then compare its sign against invites_pct_change: same_direction <- sign(pct_change(retention_before, retention_after)) == sign(invites_pct_change)."}
+::check {"regex":"^(?![\\s\\S]*(?:#>|(?:^|\\n)[ \\t]*> |____))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:cohorts[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?)[ \\t]*cohorts|cohorts(?:\\$m6_active|\\x5B\\x5B[ \\t]*(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D\\x5D|\\x5B[^\\]\\n]*(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D)[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?)[ \\t]*cohorts(?:\\$m6_active|\\x5B\\x5B[ \\t]*(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D\\x5D|\\x5B[^\\]\\n]*(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D)|steep[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:steep|cohorts(?:\\$m6_active|\\x5B\\x5B[ \\t]*(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D\\x5D|\\x5B[^\\]\\n]*(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D))|steep_mean[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:steep_mean|steep|cohorts(?:\\$m6_active|\\x5B\\x5B[ \\t]*(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D\\x5D|\\x5B[^\\]\\n]*(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D)))[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*cohorts(?:\\$m6_active|\\x5B\\x5B[ \\t]*(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D\\x5D|\\x5B[ \\t]*(?:,[ \\t]*)?(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D)[ \\t]*(?:<-|=)[ \\t]*(?:cohorts(?:\\$trial_orders|\\x5B\\x5B[ \\t]*(?:\"trial_orders\"|\\x27trial_orders\\x27)[ \\t]*\\x5D\\x5D|\\x5B[ \\t]*,[ \\t]*(?:\"trial_orders\"|\\x27trial_orders\\x27)[ \\t]*\\x5D)[ \\t]*\\*[ \\t]*cohorts(?:\\$m6_renewal_rate|\\x5B\\x5B[ \\t]*(?:\"m6_renewal_rate\"|\\x27m6_renewal_rate\\x27)[ \\t]*\\x5D\\x5D|\\x5B[ \\t]*,[ \\t]*(?:\"m6_renewal_rate\"|\\x27m6_renewal_rate\\x27)[ \\t]*\\x5D)|cohorts(?:\\$m6_renewal_rate|\\x5B\\x5B[ \\t]*(?:\"m6_renewal_rate\"|\\x27m6_renewal_rate\\x27)[ \\t]*\\x5D\\x5D|\\x5B[ \\t]*,[ \\t]*(?:\"m6_renewal_rate\"|\\x27m6_renewal_rate\\x27)[ \\t]*\\x5D)[ \\t]*\\*[ \\t]*cohorts(?:\\$trial_orders|\\x5B\\x5B[ \\t]*(?:\"trial_orders\"|\\x27trial_orders\\x27)[ \\t]*\\x5D\\x5D|\\x5B[ \\t]*,[ \\t]*(?:\"trial_orders\"|\\x27trial_orders\\x27)[ \\t]*\\x5D)|with[ \\t]*[(][ \\t]*cohorts[ \\t]*,[ \\t]*(?:trial_orders[ \\t]*\\*[ \\t]*m6_renewal_rate|m6_renewal_rate[ \\t]*\\*[ \\t]*trial_orders)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*steep_mean[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?mean[ \\t]*[(]\\s*(?:cohorts(?:\\$m6_active|\\x5B\\x5B[ \\t]*(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D\\x5D)[ \\t]*\\x5B[ \\t]*(?:(?:cohorts(?:\\$discount_pct|\\x5B\\x5B[ \\t]*(?:\"discount_pct\"|\\x27discount_pct\\x27)[ \\t]*\\x5D\\x5D)[ \\t]*(?:>=[ \\t]*30|>[ \\t]*20|%in%[ \\t]*c[(][ \\t]*30[ \\t]*,[ \\t]*40[ \\t]*,[ \\t]*50[ \\t]*[)])|(?:30[ \\t]*<=|20[ \\t]*<)[ \\t]*cohorts(?:\\$discount_pct|\\x5B\\x5B[ \\t]*(?:\"discount_pct\"|\\x27discount_pct\\x27)[ \\t]*\\x5D\\x5D))|4[ \\t]*:[ \\t]*6|c[(][ \\t]*(?:4[ \\t]*:[ \\t]*6|4[ \\t]*,[ \\t]*5[ \\t]*,[ \\t]*6)[ \\t]*[)])[ \\t]*\\x5D|cohorts[ \\t]*\\x5B[ \\t]*(?:(?:cohorts(?:\\$discount_pct|\\x5B\\x5B[ \\t]*(?:\"discount_pct\"|\\x27discount_pct\\x27)[ \\t]*\\x5D\\x5D)[ \\t]*(?:>=[ \\t]*30|>[ \\t]*20|%in%[ \\t]*c[(][ \\t]*30[ \\t]*,[ \\t]*40[ \\t]*,[ \\t]*50[ \\t]*[)])|(?:30[ \\t]*<=|20[ \\t]*<)[ \\t]*cohorts(?:\\$discount_pct|\\x5B\\x5B[ \\t]*(?:\"discount_pct\"|\\x27discount_pct\\x27)[ \\t]*\\x5D\\x5D))|4[ \\t]*:[ \\t]*6|c[(][ \\t]*(?:4[ \\t]*:[ \\t]*6|4[ \\t]*,[ \\t]*5[ \\t]*,[ \\t]*6)[ \\t]*[)])[ \\t]*,[ \\t]*(?:\\x5D(?:\\$m6_active|\\x5B\\x5B[ \\t]*(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D\\x5D)|(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D)|subset[ \\t]*[(][ \\t]*cohorts[ \\t]*,[ \\t]*(?:discount_pct[ \\t]*(?:>=[ \\t]*30|>[ \\t]*20|%in%[ \\t]*c[(][ \\t]*30[ \\t]*,[ \\t]*40[ \\t]*,[ \\t]*50[ \\t]*[)])|(?:30[ \\t]*<=|20[ \\t]*<)[ \\t]*discount_pct)[ \\t]*[)](?:\\$m6_active|\\x5B\\x5B[ \\t]*(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D\\x5D))(?:\\s*,\\s*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?\\s*[)]|with[ \\t]*[(]\\s*cohorts\\s*,\\s*(?:base::)?mean[ \\t]*[(]\\s*m6_active[ \\t]*\\x5B[ \\t]*(?:(?:discount_pct[ \\t]*(?:>=[ \\t]*30|>[ \\t]*20|%in%[ \\t]*c[(][ \\t]*30[ \\t]*,[ \\t]*40[ \\t]*,[ \\t]*50[ \\t]*[)])|(?:30[ \\t]*<=|20[ \\t]*<)[ \\t]*discount_pct)|4[ \\t]*:[ \\t]*6|c[(][ \\t]*(?:4[ \\t]*:[ \\t]*6|4[ \\t]*,[ \\t]*5[ \\t]*,[ \\t]*6)[ \\t]*[)])[ \\t]*\\x5D(?:\\s*,\\s*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?\\s*[)]\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*steep[ \\t]*(?:<-|=)[ \\t]*(?:cohorts[ \\t]*\\x5B[ \\t]*(?:(?:cohorts(?:\\$discount_pct|\\x5B\\x5B[ \\t]*(?:\"discount_pct\"|\\x27discount_pct\\x27)[ \\t]*\\x5D\\x5D)[ \\t]*(?:>=[ \\t]*30|>[ \\t]*20|%in%[ \\t]*c[(][ \\t]*30[ \\t]*,[ \\t]*40[ \\t]*,[ \\t]*50[ \\t]*[)])|(?:30[ \\t]*<=|20[ \\t]*<)[ \\t]*cohorts(?:\\$discount_pct|\\x5B\\x5B[ \\t]*(?:\"discount_pct\"|\\x27discount_pct\\x27)[ \\t]*\\x5D\\x5D))|4[ \\t]*:[ \\t]*6|c[(][ \\t]*(?:4[ \\t]*:[ \\t]*6|4[ \\t]*,[ \\t]*5[ \\t]*,[ \\t]*6)[ \\t]*[)])[ \\t]*,[ \\t]*\\x5D|subset[ \\t]*[(][ \\t]*cohorts[ \\t]*,[ \\t]*(?:discount_pct[ \\t]*(?:>=[ \\t]*30|>[ \\t]*20|%in%[ \\t]*c[(][ \\t]*30[ \\t]*,[ \\t]*40[ \\t]*,[ \\t]*50[ \\t]*[)])|(?:30[ \\t]*<=|20[ \\t]*<)[ \\t]*discount_pct)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*steep_mean[ \\t]*(?:<-|=)[ \\t]*(?:base::)?mean[ \\t]*[(]\\s*steep(?:\\$m6_active|\\x5B\\x5B[ \\t]*(?:\"m6_active\"|\\x27m6_active\\x27)[ \\t]*\\x5D\\x5D)(?:\\s*,\\s*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))[\\s\\S]*$","gate":true,"ok":"Spot on. Multiplying trial orders by the 6-month renewal rate exposes the hidden drop, and averaging the 30% to 50% offers returns 200 retained payers per launch.","no":"Multiply cohorts$trial_orders by cohorts$m6_renewal_rate to create cohorts$m6_active first, then assign steep_mean using mean() over rows where cohorts$discount_pct is at least 30."}
+::hint For the first blank, multiply the two existing columns: `cohorts$trial_orders` and `cohorts$m6_renewal_rate`.
+::hint For the second blank, subset `cohorts$m6_active` with `[cohorts$discount_pct >= 30]` inside `mean()`.
 ::solution
 ```r
-# GlowFit's referral programme: invites per user (input) against 90-day retention of referred users (output, lagging)
-pct_change <- function(before, after) (after - before) / before * 100
-
-invites_before <- 2
-invites_after <- 5
-retention_before <- 0.58
-retention_after <- 0.50
-
-invites_pct_change <- pct_change(invites_before, invites_after)
-round(invites_pct_change, 1)
-#> [1] 150
-
-same_direction <- sign(pct_change(retention_before, retention_after)) == sign(invites_pct_change)
-same_direction
-#> [1] FALSE
+# Compute month-6 active payers and average them for steep discounts (30% to 50%)
+cohorts <- data.frame(
+  discount_pct = c(0, 10, 20, 30, 40, 50),
+  trial_orders = c(300, 400, 500, 600, 680, 750),
+  m6_renewal_rate = c(0.65, 0.55, 0.46, 0.36, 0.30, 0.24)
+)
+cohorts$m6_active <- cohorts$trial_orders * cohorts$m6_renewal_rate
+steep_mean <- mean(cohorts$m6_active[cohorts$discount_pct >= 30])
+steep_mean
+#> [1] 200
 ```
 
-Invites rose 150%, but retention fell by 13.8%. `same_direction` comes back `FALSE` because the input went up while the output went down. Taken alone, referral invites looked like a success, as GlowFit's reminders did. But retention, the output those invites were meant to help, moved the other way the whole time.
+=== step === concept
+## Reading All Three Roles on One Dashboard
+
+Stepping back from R to the weekly dashboard, teams track project-based **Input + Lagging** milestones (like shipping an annual bag redesign) on a roadmap. They then place the remaining three ongoing roles side by side so no one mistakes motion for value:
+
+| Quadrant | BeanPost example | What goes wrong if it sits alone |
+|---|---|---|
+| Input + Leading | First-box discount %, promo emails | Celebrates effort with zero proof of demand |
+| Output + Leading | Trial orders, week-1 brew-guide opens | Rewards fast clicks that may vanish at full price |
+| Output + Lagging | 6-month renewal rate, active payers | Shows truth, but arrives months too late to steer |
+
+When an input goes up and a fast leading metric climbs with it, hold off on declaring victory until the lagging outcome confirms customers actually kept receiving value.
+
+=== step === quiz
+## Catch the Misleading Metric Before It Costs You
+
+An audiobook club starts sending daily push alerts to every member. Week-1 app opens jump **40%**. Which dashboard pairing best protects the team from shipping a change that annoys listeners into canceling later?
+
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Yes. Pairing a fast output (week-1 app opens) with a lagging value outcome (6-month paid renewals) catches changes that spark clicks today while eroding retention later.", "no":"Pairing two inputs or two fast leading metrics leaves you blind to long-term cancellations, while dropping fast signals altogether leaves you waiting months to notice any change."}
+- Daily push alerts sent alongside weekly push alerts sent
+- Week-1 app opens alongside day-1 notification clicks
+- Week-1 app opens alongside 6-month paid renewals
+- Annual revenue only, with all early activity removed
+::hint Look for the option that pairs one fast user signal (Output + Leading) with one durable value result (Output + Lagging).
 
 === step === concept
 ## References
-::prose-only the references are text, not a visual
 
-- Croll, A. and Yoskovitz, B. (2013). [Lean Analytics: Use Data to Build a Better Startup Faster](https://www.oreilly.com/library/view/lean-analytics/9781098168179/). O'Reilly Media. On separating the one metric a team is trying to move from the levers it directly controls.
-- Kaplan, R.S. and Norton, D.P. (1996). [The Balanced Scorecard: Translating Strategy into Action](https://www.publishersweekly.com/9780875846514). Harvard Business School Press. The source of the leading-versus-lagging distinction you applied to GlowFit.
-- Kohavi, R., Tang, D., and Xu, Y. (2020). [Trustworthy Online Controlled Experiments: A Practical Guide to A/B Testing](https://doi.org/10.1017/9781108653985). Cambridge University Press. On combining several metrics into one overall evaluation criterion that reflects what an experiment is trying to achieve.
-- Reichheld, F.F. (1996). [The Loyalty Effect: The Hidden Force Behind Growth, Profits, and Lasting Value](https://www.publishersweekly.com/9780875844480). Harvard Business School Press. On measuring retention by signup cohort and reading the number back to the decision it should inform.
+::prose-only the sources are text, not a visual
+
+- Bryar, C. and Carr, B. (2021). [Input Metrics for Business Growth](https://workingbackwards.com/input-metrics-for-business-growth-a-guide-to-defining-and-measuring-key-drivers/), Working Backwards.
+- Amplitude. [The North Star Playbook](https://amplitude.com/north-star), linking fast product inputs to durable customer outcomes.
+- Kohavi, R., Tang, D., and Xu, Y. (2020). [Trustworthy Online Controlled Experiments](https://experimentguide.com/), companion guide on short-term metrics versus long-term business value.
+- [Goodhart's law](https://en.wikipedia.org/wiki/Goodhart%27s_law), Wikipedia, on why pushing a single fast measure can break the outcome it was meant to track.
 
 === step === complete
-## What the taxonomy buys you
+## You Can Separate Activity From Value
 
-GlowFit's growth team raised the reminder cadence from 3 to 7 a week. In that same quarter, reminders were up 133.3% and Day-7 completion was up 3 points. Both numbers were real, and both looked like a win.
+You can now classify any product metric along two independent axes: **control** (input vs output) and **speed** (leading vs lagging), keeping all four quadrants distinct.
 
-But reminders sent is an input, and Day-7 completion, while a genuine output, gives you only a leading read. The cadence change was supposed to help annual renewal, which is a lagging number. Annual renewal took a full year to arrive. By then it had fallen from 61% to 54%, and the higher cadence had already run for every cohort in between.
+You also used R to put fast-moving offer and order metrics beside their lagging retention outcome and catch a growth push that nearly doubled two-week trial orders (400 to 750, +87.5%) while shrinking the month-6 subscriber base.
 
-Sort a metric by asking who produced it and how soon you know it, and you get the whole picture before you act on half of it. An input can move in the right direction while the output it is meant to serve does not move with it. Only the output number, however long that number takes to arrive, tells you whether the output followed.
-
-Next, you will combine several metrics like these into one overall evaluation criterion, so a test has a single answer instead of four separate ones pulling in different directions.
+Next up, you will learn how teams combine short-term signals into one balanced evaluation criterion so decisions stay fast without sacrificing long-term value.
