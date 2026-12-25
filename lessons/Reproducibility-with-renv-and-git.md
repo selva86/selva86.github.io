@@ -1,206 +1,445 @@
 ---
 title: "R Foundations Lesson 2: Reproducibility with renv and git"
-catalog_blurb: "Keep your project running the same months from now, and track every change."
-description: "A portable project still breaks when package versions drift or an edit goes wrong. Pin exact package versions with renv and track every change with git."
-keywords: "renv, reproducibility in R, renv.lock, git for R, version control in R, pin package versions, renv snapshot, renv restore, reproducible environment, git commit"
+description: "Prevent package version drift with renv lockfiles and track code changes cleanly with Git and .gitignore."
+catalog_blurb: "Lock package versions and track code history without losing working analyses."
 post_type: "LESSON"
 curriculum_id: "1.8.2"
-webr: true
-lesson_access: "free"
-track: "foundations"
 course_id: "nr-workflow"
 course_title: "R Foundations: Reproducible Workflow"
 course_lesson: "2"
 course_total: "4"
 course_landing: "R-Foundations-Workflow-Course.html"
-course_next: "The-Modern-R-Toolchain-2026.html"
 course_prev: "RStudio-Projects-and-here.html"
+course_next: "The-Modern-R-Toolchain-2026.html"
+lesson_access: "free"
+track: "foundations"
+webr: true
+mathjax: false
+target_minutes: "13"
 ---
 
 === step === cover
-::eyebrow Lesson 2 of 4
 ## Reproducibility with renv and git
 
-In Lesson 1, Maria fixed her `sales-analysis` project so the file paths work on any computer. The script is portable now: a teammate can open the project and the paths just resolve. Job done?
+<img src="www/lesson-scenes/Reproducibility-with-renv-and-git.webp" alt="An archive box split between a locked emerald half with meshing gears and neat sheets and an open tan half spilling mismatched gears and loose sheets" class="lesson-scene-img">
 
-Not quite. Eighteen months later a colleague clones the project onto a fresh laptop, runs it, and a chart comes out different. The code is identical. The data is identical. What changed is everything *underneath* the code: a newer version of a package, a newer version of R. And there is no record of how the project got to where it is, so when an edit breaks something, there is no clean way back.
+In March, a city transit analyst builds the Q1 bus ridership report inside an RStudio Project with `here::here()`, so every file path works on any laptop. In September, she sends that folder to a colleague before the budget meeting.
 
-This lesson closes those two gaps for good. You will **pin your package versions with renv** so the analysis computes the same answer next year, and **track every change with git** so you always have a labeled snapshot to return to.
+Two things go wrong at once. The colleague updated R packages in July, so a calculation behaves differently, and the folder holds four nearly identical scripts (`ridership_final.R`, `ridership_final_v2.R`, `ridership_final_REAL.R`, and `ridership_sent.R`) with no note saying which one built the March deck.
 
-By the end of this lesson you will be able to:
-
-- Explain why an analysis that ran last year can give a different result today, even with the same code and the same data
-- Use renv to record your project's exact package versions and rebuild them on any machine
-- Use git to save labeled snapshots of your project and see its history
-
-**Prerequisites:** you have a [portable RStudio Project from Lesson 1](RStudio-Projects-and-here.html), you can [install and load a package](Install-and-Load-Packages.html), and you can [run R and call a function](R-Syntax-and-First-Objects.html). The journey below is the whole lesson.
-
-::widget process-flow {"steps":[{"title":"Portable project","sub":"paths work on any machine (Lesson 1)"},{"title":"Pinned packages","sub":"renv records the exact versions, so results hold up later"},{"title":"Tracked history","sub":"git saves a labeled snapshot of every change"}]}
+Once your file paths are already portable, what stops a working R project from breaking six months later when package versions change and edits pile up?
 
 === step === concept
-::eyebrow The problem
-## Same code is not the same result
+## Why shared libraries break old projects
 
-We tend to think of an analysis as just its code and its data. But the answer also depends on the **environment**: the exact version of R you ran, and the exact version of every package you loaded. That environment is invisible, and it **drifts**: packages get updated, R gets updated, and a function that behaved one way last year can behave differently today.
+Picture two R projects on one laptop: Project A is the March transit ridership report built with `dplyr` 1.1.4, and Project B is a new autumn route map that asks you to update `dplyr` to 1.2.0.
 
-Here is a concrete, famous case. In April 2019, **R 3.6.0** changed the default method R uses to draw random numbers. After that release, the same two lines, `set.seed(1)` then `sample(1:6)`, return a *different* ordering than they did before. Nothing in the code changed. The version of R underneath it did, and any analysis that relied on that draw silently gave a new answer.
+By default, R installs packages into one shared global library on your computer. Updating a package for Project B silently overwrites the copy Project A relied on, a failure called **package version drift**.
 
-Run this to see your current environment. Every number it prints is something your results can depend on:
+The fix is **renv** (reproducible environments), which gives each project its own private library folder so updating one project never alters another.
 
-```r
-library(jsonlite)              # a real package your analysis depends on
-
-getRversion()                  # the exact version of R running right now
-#> [1] '4.3.2'
-packageVersion("jsonlite")     # the exact version of that package
-#> [1] '1.8.7'
-RNGkind()[3]                   # even base R is versioned: this sampler changed in R 3.6.0
-#> [1] "Rejection"
-```
-
-The exact version numbers you see are whatever this session happens to have, and that is precisely the point: they are facts about *one* environment.
-
-[WARNING]
-"It works on my machine" is usually a version story. The code is fine; the machine has different package versions than yours. To make an analysis reproducible you have to capture the environment, not just the code and data.
+| Setup | Where packages live | Updating `dplyr` for Project B | Effect on Project A |
+|---|---|---|---|
+| Default global library | One folder shared by all projects | Overwrites the single copy | May warn, fail, or change results |
+| `renv` project library | Separate folder inside each project | Updates only Project B | Untouched, stays on 1.1.4 |
 
 === step === concept
-::eyebrow The fix, part one
-## renv records the exact versions in a lockfile
+## The three-command renv cycle
 
-The **renv** package solves the version-drift problem in two moves. First, it gives each project its **own private package library**, so installing or upgrading a package in one project never disturbs another. Second, and this is the part that makes you reproducible, it writes a **lockfile** named `renv.lock` that records the exact version of R and of every package the project uses.
+Three commands handle the full lifecycle of a project library, from isolating it on day one to rebuilding it on a colleague's laptop six months later.
 
-A lockfile is not magic. It is a plain text file in JSON format, a list of records, one per package, each saying *which package, which exact version, and where it came from*. We can prove that by writing a tiny lockfile by hand and reading the versions back out of it:
+<img src="www/lesson-diagrams/Reproducibility-with-renv-and-git/renv-lock-cycle.svg" alt="Flow diagram showing renv::init creating a private renv/library folder, renv::snapshot writing exact versions to renv.lock, and renv::restore rebuilding the library on another machine" class="lesson-diagram">
 
-```r
-library(jsonlite)
-
-# A renv.lock is just JSON. Here is a miniature one with two packages pinned:
-lock_text <- '{
-  "R": { "Version": "4.3.2" },
-  "Packages": {
-    "dplyr":   { "Package": "dplyr",   "Version": "1.1.4", "Source": "Repository" },
-    "ggplot2": { "Package": "ggplot2", "Version": "3.5.1", "Source": "Repository" }
-  }
-}'
-
-lock <- fromJSON(lock_text, simplifyVector = FALSE)
-lock$R$Version               # the exact R version this project was built with
-#> [1] "4.3.2"
-lock$Packages$dplyr$Version  # the exact dplyr version, pinned
-#> [1] "1.1.4"
-```
-
-[KEY INSIGHT]
-The lockfile turns an invisible, drifting environment into a written, version-controlled fact. "This project uses dplyr 1.1.4" stops being something you hope is still true and becomes something the project carries with it.
-
-=== step === widget
-::eyebrow The fix, part one
-## The renv workflow: init, snapshot, restore
-
-You drive renv with three commands, and the flow below is the whole loop. You **init** once to give the project its private library, **snapshot** whenever you want to record the current versions into `renv.lock`, and **restore** on any other machine to rebuild that exact set of versions.
-
-::widget process-flow {"steps":[{"title":"init","sub":"give the project its own private package library"},{"title":"snapshot","sub":"write every package and its exact version into renv.lock"},{"title":"restore","sub":"on a new machine, reinstall those exact versions from renv.lock"}]}
-
-In Maria's project she runs these once, then commits the resulting `renv.lock`:
+You run these three commands in your local RStudio Console while the project is open:
 
 ```r-static
-# Run these in the project. renv writes a project-local library plus renv.lock:
-renv::init()       # start renv for this project; it finds the packages you use
-renv::snapshot()   # record the exact version of every package into renv.lock
-renv::restore()    # on another machine: reinstall those exact versions from renv.lock
+# Run locally in your RStudio Console inside the project folder
+renv::init()      # 1. Start a private library for this project
+renv::snapshot()  # 2. Record exact R and package versions in renv.lock
+renv::restore()   # 3. Rebuild that exact library on another machine
 ```
 
-[NOTE]
-renv pins your **packages** and records the R version, but it does not pin everything. It will tell a colleague they need R 4.3.2, but it will not install R itself, and it cannot capture the operating system or system libraries underneath. For bit-for-bit reproducibility you would add a container such as Docker. renv covers the layer that breaks most often, by far: the packages.
+Run `renv::init()` once per project, and run `renv::snapshot()` whenever you install or update a package and confirm your code still works. When a teammate opens your project later, they run `renv::restore()` once to install the exact same versions.
+
+Because those three commands create folders and download packages on your own hard drive, they are shown as reference code here instead of running inside this page.
 
 === step === quiz
-::eyebrow Check yourself
-## Which command rebuilds the versions?
+## Match each renv command to its job
 
-A colleague clones Maria's project onto a fresh laptop that already has the *newest* version of every package installed. Maria's `renv.lock` records the older versions her analysis was written against. Which command gives the colleague Maria's exact versions?
+Pair each command with the exact step in the `renv` workflow.
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- `renv::restore()`, which reads renv.lock and reinstalls the recorded versions ::ok Right. restore is the "rebuild from the lockfile" step: it reads renv.lock and installs the exact versions written there, overriding whatever newer ones happen to be on the machine.
-- `renv::snapshot()`, which records the versions ::no Backwards. snapshot *writes* the lockfile from whatever is currently installed, so here it would capture the colleague's newer versions, the opposite of what you want. restore reads the lockfile and installs from it.
-- Nothing special; `install.packages()` always installs compatible versions ::no Newer is not always compatible, that is the whole drift problem. install.packages grabs the latest, which may behave differently. restore pins you to the recorded versions.
+::match {"gate":true, "prompt":"Match each renv command to what it does.", "pairs":[["renv::init()","Starts a private library inside the project"],["renv::snapshot()","Saves exact R and package versions to renv.lock"],["renv::restore()","Rebuilds the exact saved library on another machine"]], "ok":"Exactly. init isolates the project, snapshot writes the lockfile recipe, and restore replays that recipe elsewhere.", "no":"Think about the order: first isolate the folder, then save the version list, then reinstall from that list on a second machine."}
+::hint `init()` runs once when you first set up the project.
+::hint `snapshot()` writes `renv.lock`, while `restore()` reads `renv.lock`.
+
+=== step === concept
+## Inside a renv.lock file
+
+When you run `renv::snapshot()`, it writes a small plain-text JSON file named `renv.lock`. The file records the R version plus each package's name, exact version, and source, not the installed package code itself.
+
+Run this code to parse a compact March transit `renv.lock` string with `jsonlite::fromJSON()` and pull out the pinned versions:
+
+```r
+# Parse a compact March transit renv.lock JSON string
+library(jsonlite)
+lock_mar_json <- '{
+  "R": {"Version": "4.4.2"},
+  "Packages": {
+    "dplyr":    {"Package": "dplyr",    "Version": "1.1.4", "Source": "Repository"},
+    "here":     {"Package": "here",     "Version": "1.0.1", "Source": "Repository"},
+    "jsonlite": {"Package": "jsonlite", "Version": "1.8.9", "Source": "Repository"},
+    "readr":    {"Package": "readr",    "Version": "2.1.5", "Source": "Repository"}
+  }
+}'
+lock_mar <- jsonlite::fromJSON(lock_mar_json)
+lock_mar$R$Version
+vapply(lock_mar$Packages, function(p) p$Version, character(1))
+#> [1] "4.4.2"
+#>    dplyr     here jsonlite    readr
+#>  "1.1.4"  "1.0.1"  "1.8.9"  "2.1.5"
+```
+
+`lock_mar$R$Version` prints `"4.4.2"`, the exact R version active in March. The `vapply()` call passes each package entry in as `p` one at a time, pulls out `p$Version`, and returns one named text string per package (`character(1)` guarantees one single string per entry). That gives `dplyr` at `1.1.4`, `here` at `1.0.1`, `jsonlite` at `1.8.9`, and `readr` at `2.1.5`.
+
+=== step === quiz
+## Predict what a lockfile lookup returns
+
+Suppose `lock_mar` is parsed from the March JSON on the previous step, where `R$Version` is `"4.4.2"` and `readr` has `"Version": "2.1.5"` and `"Source": "Repository"`.
+
+What does the expression below return?
+
+::predict {"correct":2, "gate":true, "code":"lock_mar$Packages$readr$Version", "ok":"Right. Following Packages, then readr, then Version pulls out the exact version string 2.1.5.", "no":"Trace the nested JSON keys from left to right: Packages, then the package name readr, then its Version field."}
+- `"Repository"`
+- `"2.1.5"`
+- `"4.4.2"`
+::hint `"4.4.2"` lives under `lock_mar$R$Version`, not under `Packages`.
+::hint `"Repository"` is stored in the `Source` field, not `Version`.
+
+=== step === concept
+## Spotting drift between two lockfiles
+
+When a September rerun behaves differently from March, comparing the two `renv.lock` files tells you right away which versions moved. Notice this example assumes both lockfiles contain the same package names and keeps only `Version` for brevity:
+
+```r
+# Compare March and September lockfiles to spot drifted packages
+library(jsonlite)
+mar_json <- '{"R":{"Version":"4.4.2"},"Packages":{"dplyr":{"Version":"1.1.4"},"here":{"Version":"1.0.1"},"jsonlite":{"Version":"1.8.9"},"readr":{"Version":"2.1.5"}}}'
+sep_json <- '{"R":{"Version":"4.5.0"},"Packages":{"dplyr":{"Version":"1.2.0"},"here":{"Version":"1.0.1"},"jsonlite":{"Version":"1.9.1"},"readr":{"Version":"2.1.5"}}}'
+mar <- jsonlite::fromJSON(mar_json)
+sep <- jsonlite::fromJSON(sep_json)
+cat("R version:", mar$R$Version, "->", sep$R$Version, "\n")
+mar_ver <- vapply(mar$Packages, function(p) p$Version, character(1))
+sep_ver <- vapply(sep$Packages, function(p) p$Version, character(1))
+changed <- mar_ver != sep_ver
+data.frame(package = names(mar_ver)[changed], march = mar_ver[changed], sept = sep_ver[changed], row.names = NULL)
+#> R version: 4.4.2 -> 4.5.0
+#>    package march  sept
+#> 1    dplyr 1.1.4 1.2.0
+#> 2 jsonlite 1.8.9 1.9.1
+```
+
+Setting `row.names = NULL` stops R from repeating `dplyr` and `jsonlite` as extra row labels. In one glance, you see that `here` (`1.0.1`) and `readr` (`2.1.5`) never moved, while `dplyr` jumped from `1.1.4` to `1.2.0` and `jsonlite` moved from `1.8.9` to `1.9.1`.
+
+R itself also moved from `4.4.2` to `4.5.0`. Keep in mind that `renv::restore()` reinstalls **packages**, not R itself, so changing R versions requires a separate R installer.
 
 === step === tryit
-::eyebrow Your turn
-## Read a pinned version
+## Try it: extract versions from a Q2 lockfile
 
-Reading a version straight out of the lockfile is a handy habit (it answers "what was this project built with?" without guessing). The `lock` object from earlier is still loaded. It has the same shape as `lock$Packages$dplyr$Version` that you saw. Pull out the exact **ggplot2** version this project pinned.
+A teammate sends a tiny Q2 transit lockfile stored in `q2_lock_json`. Complete the two `____` blanks so that `q2_lock` parses the JSON string with `jsonlite::fromJSON()` and `pkg_ver` extracts each package's `Version` string inside `vapply()`.
 
 ```r
-# 'lock' is the parsed lockfile from earlier in the lesson.
-lock$Packages$ggplot2$____   # get the recorded ggplot2 version
+# Parse the Q2 lockfile and extract the R and package versions
+q2_lock_json <- '{"R":{"Version":"4.4.2"},"Packages":{"dplyr":{"Version":"1.1.4"},"here":{"Version":"1.0.1"},"readr":{"Version":"2.1.5"}}}'
+q2_lock <- ____(q2_lock_json)
+r_ver <- q2_lock$R$Version
+pkg_ver <- vapply(q2_lock$Packages, function(p) ____, character(1))
+r_ver
+pkg_ver
 ```
-::check {"regex":"Version","gate":true,"difficulty":"beginner","ok":"That is it: each package record carries a Version field, so the lockfile answers exactly which version the project used.","no":"Each package record has a Version field, like lock$Packages$dplyr$Version. Ask for ggplot2's Version the same way."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*q2_lock[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*q2_lock[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pkg_ver[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*pkg_ver[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*r_ver[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bq2_lock\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*q2_lock[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pkg_ver[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bq2_lock\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*q2_lock[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*q2_lock[ \\t]*(?:<-|=)[ \\t]*(?:(?:jsonlite::)?fromJSON[ \\t]*[(][ \\t]*(?:txt[ \\t]*=[ \\t]*)?q2_lock_json[ \\t]*[)]|[(][ \\t]*(?:(?:jsonlite::)?fromJSON[ \\t]*[(][ \\t]*(?:txt[ \\t]*=[ \\t]*)?q2_lock_json[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*r_ver[ \\t]*(?:<-|=)[ \\t]*(?:q2_lock\\$R\\$Version|q2_lock\\x5B\\x5B[\"']R[\"']\\x5D\\x5D\\x5B\\x5B[\"']Version[\"']\\x5D\\x5D|[(][ \\t]*(?:q2_lock\\$R\\$Version|q2_lock\\x5B\\x5B[\"']R[\"']\\x5D\\x5D\\x5B\\x5B[\"']Version[\"']\\x5D\\x5D)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pkg_ver[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?vapply[ \\t]*[(][ \\t]*(?:X[ \\t]*=[ \\t]*)?q2_lock\\$Packages[ \\t]*,[ \\t]*(?:FUN[ \\t]*=[ \\t]*)?(?:function|\\\\)[ \\t]*[(][ \\t]*([A-Za-z.][\\w.]*)[ \\t]*[)][ \\t]*(?:[{][ \\t]*\\1(?:\\$Version|\\x5B\\x5B[ \\t]*([\"'])Version\\2[ \\t]*\\x5D\\x5D)[ \\t]*[}]|\\1(?:\\$Version|\\x5B\\x5B[ \\t]*([\"'])Version\\3[ \\t]*\\x5D\\x5D))[ \\t]*,[ \\t]*(?:FUN\\.VALUE[ \\t]*=[ \\t]*)?character[ \\t]*[(][ \\t]*1L?[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. Running this prints 4.4.2 for R and a named character vector for dplyr, here, and readr.", "no":"Replace the first blank with jsonlite::fromJSON and the second blank with p$Version."}
+::hint The package `jsonlite` provides `fromJSON()` to turn JSON text into an R list.
+::hint Inside `vapply()`, each package entry is passed in as `p`, and its version sits at `p$Version`.
 ::solution
 ```r
-lock$Packages$ggplot2$Version   # the exact ggplot2 version, read from the lockfile
-#> [1] "3.5.1"
+# Parse the Q2 lockfile and extract the R and package versions
+q2_lock_json <- '{"R":{"Version":"4.4.2"},"Packages":{"dplyr":{"Version":"1.1.4"},"here":{"Version":"1.0.1"},"readr":{"Version":"2.1.5"}}}'
+q2_lock <- jsonlite::fromJSON(q2_lock_json)
+r_ver <- q2_lock$R$Version
+pkg_ver <- vapply(q2_lock$Packages, function(p) p$Version, character(1))
+r_ver
+pkg_ver
 ```
-
-=== step === widget
-::eyebrow The fix, part two
-## git saves labeled snapshots you can return to
-
-renv handles the environment. The other gap is **history**: as Maria edits her analysis, there is no record of what she changed or when, and no safe way to undo a bad edit. **git** fixes that. It is a version-control tool that lets you save **commits**: a commit is a labeled snapshot of your whole project at a moment in time, with a message saying what changed.
-
-The loop has one wrinkle worth understanding. You do not commit straight from your edits. You first **stage** the changes you want to include (the staging area lets you choose *what* goes into the next snapshot), then **commit** them together with a message. After that, the history is a list of those snapshots, oldest to newest, each one a point you can return to.
-
-::widget process-flow {"steps":[{"title":"Edit","sub":"change your scripts and files as you work"},{"title":"Stage","sub":"git add: choose what goes into the next snapshot"},{"title":"Commit","sub":"git commit: save a labeled snapshot you can return to"},{"title":"History","sub":"git log: every snapshot in order, each one undoable"}]}
-
-These are command-line steps (RStudio's Git pane runs the same commands behind buttons):
-
-```bash
-git init                                  # start tracking this project folder
-git add renv.lock analysis.R              # stage the files for the next snapshot
-git commit -m "First working analysis"    # save a labeled snapshot
-git log --oneline                         # see the history of snapshots
-```
-
-[KEY INSIGHT]
-A commit is not a backup of your latest files; it is a permanent, labeled point in the project's timeline. Because every commit is kept, you can always compare two of them, or roll the project back to the exact state of a working one. git is built for code and small text files like `renv.lock`, not for large data files or the package library, so you keep those out of it.
 
 === step === concept
-::eyebrow Putting it together
-## Commit renv.lock so the versions travel
+## Why renaming script copies loses history
 
-Here is where the two tools click together. git tracks your *files* as they change. renv writes one special file, `renv.lock`, that captures your *environment*. So if you commit `renv.lock` into git alongside your scripts, then every snapshot in your history carries the exact package versions that went with that version of the code. Roll the project back to last March's commit and `renv::restore()` rebuilds last March's environment.
+With `renv` pinning packages, the second silent killer from March still remains: **code and history drift**. Think of the four files sitting inside the transit folder:
 
-That is the full reproducibility story, and it is three legs holding up one stool:
+- `ridership_final.R`
+- `ridership_final_v2.R`
+- `ridership_final_REAL.R`
+- `ridership_sent.R`
 
-::widget process-flow {"steps":[{"title":"Project","sub":"one folder, portable paths (Lesson 1)"},{"title":"renv.lock","sub":"the exact package versions, pinned"},{"title":"git history","sub":"commit renv.lock so the versions travel with every change"}]}
+Saving renamed copies makes it hard to tell which lines changed, when a bug appeared, or which exact file generated the quarterly deck. **Git** solves this by keeping one clean filename (`R/ridership.R`) and storing dated, labeled snapshots called **commits** inside a hidden `.git/` folder.
 
-[KEY INSIGHT]
-Portable paths get the project onto another machine. renv makes the packages match. git makes the history, including the lockfile, recoverable. Together they answer the question that started this lesson: yes, a colleague can reproduce your exact result, eighteen months later, on a fresh laptop.
+| Habit | Filename you edit | Seeing what changed | Undoing a mistake |
+|---|---|---|---|
+| Copying files | Many `_final_v2` copies | Scan files side by side by eye | Guess which copy was safe |
+| Using Git | One file (`R/ridership.R`) | Exact line-by-line comparison (diff) | Restore any earlier commit |
+
+=== step === concept
+## Three areas inside a Git project
+
+Suppose you edited `R/ridership.R` and a messy `scratch.R` file, and only want `R/ridership.R` saved in your next snapshot. Instead of saving everything blindly every time you press Ctrl+S, Git splits your project into three distinct areas so you decide what goes into each permanent snapshot.
+
+<img src="www/lesson-diagrams/Reproducibility-with-renv-and-git/git-three-areas.svg" alt="Diagram showing the three Git areas: Working folder to Staging area via git add, Staging area to Commit history via git commit, with git diff inspecting line edits, git status checking state, and git log --oneline listing past commits" class="lesson-diagram">
+
+The diagram names the five Git commands on its arrows; the next steps show where to run Git and walk through each command.
+
+- **Working folder:** the regular files on disk that you edit every day.
+- **Staging area:** a short checklist of changes you deliberately pick for your next snapshot.
+- **Commit history:** the permanent shelf of named, dated snapshots stored inside `.git/`.
+
+=== step === concept
+## Turn Git on in RStudio's Terminal
+
+A **Git repository** is a project folder with Git turned on once, creating the hidden `.git/` folder that stores your history. You turn it on with `git init` in the Terminal or by checking RStudio's "Create a git repository" box when starting a project.
+
+Git is a separate command-line tool, not an R package. Run Git commands locally in RStudio's **Terminal** tab (next to the R Console), not in the R Console and not inside this page.
+
+| RStudio tab | What you run there | Example command |
+|---|---|---|
+| R Console | R code and `renv` functions | `renv::snapshot()` |
+| Terminal tab | Git command-line commands | `git status` |
 
 === step === quiz
-::eyebrow Check yourself
-## What is the one more file to commit?
+## Quick check: Console or Terminal?
 
-Maria has been committing her scripts to git as she works. To make the project fully reproducible for a teammate, the lesson says she should commit one more file. Which file, and why?
+Where do you run Git commands like `git status` inside RStudio?
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- `renv.lock`, so the exact package versions travel with the code history ::ok Exactly. renv.lock is small, text, and it is the record of every package version. Commit it and each point in the history carries the environment that built it, so restore can rebuild it.
-- The installed packages folder (`renv/library`), so the package binaries travel ::no You never commit the library itself: it is large, machine-specific, and rebuildable. renv even gitignores it for you. restore() reinstalls it from renv.lock, which is the small file you do commit.
-- Nothing else; once the scripts are in git, the versions are tracked automatically ::no git tracks changes to your *files*, not which package *versions* you had installed. Only renv.lock records those, so without it the history has no environment to restore.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Git is a separate command-line tool, so you run it in the Terminal tab next to the R Console.", "no":"Not quite. Git is a separate command-line tool outside R and is not saved in renv.lock. Run it in the Terminal tab next to the Console."}
+- In the R Console alongside R code
+- In the Terminal tab next to the Console
+- Inside the renv.lock text file
+::hint R code runs in the Console, while command-line tools like Git have their own tab beside it.
 
 === step === concept
-::eyebrow Go deeper
+## The five everyday Git commands
+
+These five reference commands are run locally in RStudio's **Terminal** tab inside the project folder, not in this page:
+
+```bash
+# Run locally in RStudio Terminal tab (reference commands)
+git status
+git diff
+git add R/ridership.R renv.lock
+git commit -m "Pin March Q1 packages and clean ridership script"
+git log --oneline
+```
+
+- `git status` lists edited, staged, or new files.
+- `git diff` prints unstaged line-by-line edits.
+- `git add` stages only the files you choose, listing multiple filenames separated by spaces rather than commas as in R.
+- `git commit -m` saves a named snapshot (`-m` attaches your short commit message on the command line).
+- `git log --oneline` browses saved snapshots (`--oneline` prints each saved commit on one compact line).
+
+Why are `git add` and `git commit` separate steps? Staging lets you bundle only the files for one logical change, such as your cleaned script plus `renv.lock`, without sweeping in a half-finished scratch file.
+
+=== step === quiz
+## Order the everyday Git save cycle
+
+Drag or reorder these four steps into the sequence you follow when saving one clean change.
+
+::reorder {"gate":true, "prompt":"Arrange these steps from editing a file to saving a named snapshot.", "ok":"Clean cycle. Inspecting changes before staging ensures every commit holds only what you meant to save.", "no":"Start by editing the file, check what changed before staging, stage specific files with git add, and finish with git commit."}
+- Edit R/ridership.R in your working folder
+- Check changes with git status and git diff
+- Stage chosen files with git add R/ridership.R
+- Save a named snapshot with git commit -m "Filter out closed routes"
+::hint `git add` always comes before `git commit`.
+::hint Checking `git status` and `git diff` helps you inspect edits before picking files to stage.
+
+=== step === concept
+## What Git output looks like
+
+Suppose you update one fare line in `R/ridership.R` inside the March transit repository. Below is trimmed sample output from the Terminal (the leading `$ ` is the Terminal prompt, not typed and not R's `$` operator):
+
+```text
+$ git status
+modified:   R/ridership.R
+
+$ git diff
+-fare <- base_fare * 1.02
++fare <- base_fare * 1.05
+
+# After staging and committing R/ridership.R with git add and git commit:
+$ git log --oneline
+f4e5d6c Update Q1 fare adjustment
+a1b2c3d Pin March Q1 packages
+```
+
+Reading the `-` removed line and `+` added line lets you audit your exact edit before you stage or commit it. `git log --oneline` prints the newest commit on top, and each commit gets a 7-character ID code (called a short hash, such as `a1b2c3d`) so you can jump back to March's exact saved state anytime.
+
+Write commit messages that explain what changed and why, not `"updated script"`.
+
+=== step === quiz
+## Pick the right command to inspect line edits
+
+You just edited three lines inside `R/ridership.R` and have not run `git add` yet. Which command prints the exact lines you added or removed?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Correct. git diff prints the exact unstaged line-by-line edits.", "no":"Not quite. git status lists which files changed, and git log lists past commits, whereas git diff shows the exact edited lines."}
+- `git status`
+- `git diff`
+- `git commit -m "check"`
+- `git log --oneline`
+::hint Think of the word for the difference between two versions of a file.
+::hint `git status` shows filenames only, not the edited lines inside them.
+
+=== step === concept
+## What stays out of Git: .gitignore
+
+Now that you know how to inspect edits, remember that not every file in a project folder belongs in Git history. Personal RStudio settings, `.env` (files holding passwords or API keys), huge raw CSVs, and installed package files make history bloated or expose private data.
+
+A plain-text file named `.gitignore` at the project root lists patterns that Git should skip:
+
+```text
+# Personal RStudio clutter and secrets
+.Rhistory
+.RData
+.Rproj.user/
+.env
+
+# Huge or private raw data
+data/raw/
+
+# Installed package files and temporary downloads (keep renv.lock!)
+renv/library/
+renv/staging/
+```
+
+In that list, `.Rhistory` stores saved Console command history, `.RData` stores saved workspace objects, and `.Rproj.user/` holds RStudio's per-user temporary session folder.
+
+The golden pairing with `renv` is simple:
+
+- **Commit** `renv.lock`: a tiny text recipe listing exact package versions.
+- **Ignore** `renv/library/` (hundreds of megabytes of installed packages that `renv::restore()` rebuilds cleanly) and `renv/staging/` (`renv`'s temporary download folder, unrelated to Git's staging area).
+
+Note that `.gitignore` only skips untracked (not yet committed) files; if a file was already committed earlier, adding it to `.gitignore` does not remove it from past history.
+
+=== step === concept
+## Checking files against .gitignore rules
+
+You can test the same ignore logic right in R before committing (`ignore_rx` checks the subset of `.gitignore` patterns that appear in these 8 sample files). Here `grepl()` returns `TRUE` when a filename matches a pattern to skip, and `ifelse()` labels each file `"ignore"` or `"commit"`:
+
+```r
+# Check which project files should be committed vs ignored by Git
+files <- c(
+  "R/ridership.R", "renv.lock", ".gitignore", "renv/library/dplyr/DESCRIPTION",
+  ".Rhistory", "data/raw/fares_2025.csv", ".RData", "ridership.Rproj"
+)
+ignore_rx <- "^(\\.Rhistory|\\.RData|data/raw/|renv/library/)"
+ignored <- grepl(ignore_rx, files)
+data.frame(file = files, action = ifelse(ignored, "ignore", "commit"))
+#>                             file action
+#> 1                  R/ridership.R commit
+#> 2                      renv.lock commit
+#> 3                     .gitignore commit
+#> 4 renv/library/dplyr/DESCRIPTION ignore
+#> 5                      .Rhistory ignore
+#> 6        data/raw/fares_2025.csv ignore
+#> 7                         .RData ignore
+#> 8                ridership.Rproj commit
+```
+
+In this regular expression, `^` anchors the match to the start of the path, `|` means "or" between options inside `(...)`, and `\\.` matches a literal leading dot (written with two backslashes inside an R string because a bare dot matches any character).
+
+From the printed table, only the four small text files (`R/ridership.R`, `renv.lock`, `.gitignore`, and `ridership.Rproj`) get committed, including `.gitignore` and `ridership.Rproj` so teammates share the same rules and project settings. Personal files, raw data, and installed packages inside `renv/library/` stay out.
+
+=== step === quiz
+## Select every file that belongs in Git
+
+Which files in the transit ridership project should you **commit** to Git? Select all that apply.
+
+::multi-select {"correct":[1,3,4], "gate":true, "ok":"Spot on. Scripts, renv.lock, and .gitignore are small text files that rebuild the whole project cleanly.", "no":"Keep small text recipes and code (renv.lock, R/ridership.R, .gitignore), and skip installed libraries, console history, and huge raw data."}
+- `renv.lock`
+- `renv/library/dplyr/DESCRIPTION`
+- `R/ridership.R`
+- `.gitignore`
+- `.Rhistory`
+- `data/raw/fares_2025.csv`
+::hint Ask: is this file tiny, shared, and needed to rebuild the project?
+::hint Installed packages under `renv/library/` are rebuilt by `renv::restore()` using `renv.lock`.
+
+=== step === tryit
+## Try it: keep only files safe to commit
+
+Complete the two `____` blanks so `skip` flags every file matching `ignore_pattern` using `grepl()`, and `to_commit` keeps only the entries of `project_files` where `skip` is `FALSE`.
+
+```r
+# Flag ignored files and keep only the files safe to commit
+project_files <- c("R/clean.R", "renv.lock", "renv/library/readr/INDEX", ".Rhistory", "data/raw/routes.csv")
+ignore_pattern <- "^(\\.Rhistory|data/raw/|renv/library/)"
+skip <- ____(ignore_pattern, project_files)
+to_commit <- project_files[____]
+to_commit
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*skip[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*skip[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*to_commit[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*to_commit[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*skip[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bignore_pattern\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*ignore_pattern[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*skip[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bproject_files\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*project_files[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*to_commit[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bskip\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*skip[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*skip[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?grepl[ \\t]*[(][ \\t]*(?:(?:pattern[ \\t]*=[ \\t]*)?ignore_pattern[ \\t]*,[ \\t]*(?:x[ \\t]*=[ \\t]*)?project_files|x[ \\t]*=[ \\t]*project_files[ \\t]*,[ \\t]*(?:pattern[ \\t]*=[ \\t]*)?ignore_pattern|project_files[ \\t]*,[ \\t]*pattern[ \\t]*=[ \\t]*ignore_pattern)[ \\t]*[)]|[(][ \\t]*(?:(?:base::)?grepl[ \\t]*[(][ \\t]*(?:(?:pattern[ \\t]*=[ \\t]*)?ignore_pattern[ \\t]*,[ \\t]*(?:x[ \\t]*=[ \\t]*)?project_files|x[ \\t]*=[ \\t]*project_files[ \\t]*,[ \\t]*(?:pattern[ \\t]*=[ \\t]*)?ignore_pattern|project_files[ \\t]*,[ \\t]*pattern[ \\t]*=[ \\t]*ignore_pattern)[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*to_commit[ \\t]*(?:<-|=)[ \\t]*(?:project_files[ \\t]*\\x5B[ \\t]*(?:![ \\t]*(?:skip|[(][ \\t]*skip[ \\t]*[)])|skip[ \\t]*==[ \\t]*(?:FALSE|F)|(?:FALSE|F)[ \\t]*==[ \\t]*skip|skip[ \\t]*!=[ \\t]*(?:TRUE|T)|(?:TRUE|T)[ \\t]*!=[ \\t]*skip|which[ \\t]*[(][ \\t]*![ \\t]*(?:skip|[(][ \\t]*skip[ \\t]*[)])[ \\t]*[)])[ \\t]*\\x5D|[(][ \\t]*(?:project_files[ \\t]*\\x5B[ \\t]*(?:![ \\t]*(?:skip|[(][ \\t]*skip[ \\t]*[)])|skip[ \\t]*==[ \\t]*(?:FALSE|F)|(?:FALSE|F)[ \\t]*==[ \\t]*skip|skip[ \\t]*!=[ \\t]*(?:TRUE|T)|(?:TRUE|T)[ \\t]*!=[ \\t]*skip|which[ \\t]*[(][ \\t]*![ \\t]*(?:skip|[(][ \\t]*skip[ \\t]*[)])[ \\t]*[)])[ \\t]*\\x5D)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. Only R/clean.R and renv.lock survive the filter and are safe to stage and commit.", "no":"Use grepl() for the first blank to return TRUE/FALSE, and negate skip with !skip inside the brackets for the second blank."}
+::hint `grepl()` returns a logical `TRUE`/`FALSE` vector the same length as `project_files`.
+::hint Use `!skip` (or `skip == FALSE`) to flip `TRUE` entries to `FALSE` so ignored files are dropped while the rest are kept.
+::solution
+```r
+# Flag ignored files and keep only the files safe to commit
+project_files <- c("R/clean.R", "renv.lock", "renv/library/readr/INDEX", ".Rhistory", "data/raw/routes.csv")
+ignore_pattern <- "^(\\.Rhistory|data/raw/|renv/library/)"
+skip <- grepl(ignore_pattern, project_files)
+to_commit <- project_files[!skip]
+to_commit
+```
+
+=== step === concept
+## Four script traps even renv and Git miss
+
+Even with `here::here()`, `renv.lock`, and `.gitignore` in place, four common traps inside a script can still break a rerun for a teammate:
+
+- **Hardcoded paths:** A desktop path like `C:/Users/...` fails immediately on any other computer.
+- **Leftover Console variables:** An object you created by hand in the Console (never created inside the script itself) vanishes in a fresh R session.
+- **Missing random seed:** Steps that use random numbers (such as drawing a random sample) change on every run unless you call `set.seed()` with a fixed whole number so every run picks the exact same values.
+- **Package load order:** When two packages share a function name like `select()`, whichever package is loaded later hides the earlier one, so loading the `MASS` package after `dplyr` masks `dplyr`'s `select()`.
+
+=== step === widget
+## Repair a broken script before locking
+
+Practice catching all four traps on this short `analysis.R` trial script (where `%>%` is an older pipe similar to `|>`).
+
+Click each flagged line to repair it, then press **Run twice from a clean session** to check whether both runs produce the exact same result.
+
+::widget repro-repair {"faults":["state","path","seed","order"],"seed":12345}
+
+Notice why the missing seed is sneakier than the other three faults: the script finishes with zero errors on run 1 and only reveals the mismatch when you run it a second time from scratch. Once a clean script repeats identically twice, you snapshot its versions with `renv::snapshot()` and commit it with Git.
+
+=== step === quiz
+## Put the whole reproducibility workflow together
+
+Tap chips below to complete the summary rule combining `renv` and Git.
+
+::fill-blank {"gate":true, "prompt":"Start an isolated project library with ___, save exact versions into ___, and track script changes cleanly with ___ while ignoring the installed package folder ___.", "blanks":["renv::init()","renv.lock","git commit","renv/library/"], "bank":["renv::init()","renv.lock","git commit","renv/library/","renv::restore()","ridership.Rproj"], "ok":"You have the full loop: isolate with renv::init(), record versions in renv.lock, commit scripts with git commit, and keep renv/library/ ignored.", "no":"Match each slot to its role: starting a library, the small text recipe file, the Git snapshot command, and the large folder rebuilt locally."}
+::hint The first blank sets up a new private library, whereas `renv::restore()` rebuilds an existing one.
+::hint Commit the small text file (`renv.lock`) and ignore the large installed package folder (`renv/library/`).
+
+=== step === concept
 ## References
 
-A few authoritative, free places to take this further:
+::prose-only the sources are text, not a visual
 
-- [Introduction to renv](https://rstudio.github.io/renv/articles/renv.html) - the official walk-through of the init / snapshot / restore workflow and what `renv.lock` contains.
-- [The renv package site](https://rstudio.github.io/renv/) - the full reference, including how renv interacts with git and how it ignores the library folder.
-- [Happy Git and GitHub for the useR](https://happygitwithr.com/) - Jenny Bryan's complete, R-focused guide to using git in real projects.
-- [Pro Git (free book)](https://git-scm.com/book/en/v2) - the canonical reference for commits, the staging area, and history.
+- [renv: Introduction to renv (Posit)](https://rstudio.github.io/renv/articles/renv.html)
+- [What They Forgot to Teach You About R](https://rstats.wtf/)
+- [Happy Git and GitHub for the useR](https://happygitwithr.com/)
+- [Pro Git Book: Recording Changes to the Repository](https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository)
 
 === step === complete
-## Lesson 2 complete
+## Reproducibility locked in
 
-You closed the last two reproducibility gaps. **renv** captures the invisible part of an analysis, the exact R and package versions, into a small `renv.lock` file, and rebuilds them anywhere with `restore()`. **git** records your project's history as a series of labeled commits you can always return to. Commit `renv.lock` into git and the two combine: every point in your history carries the environment that produced it. With the portable project from Lesson 1, that is the full three-legged stool of a reproducible analysis.
+You can now stop both silent reproducibility killers that survive after file paths are fixed.
 
-Next, Lesson 3: **The Modern R Toolchain (2026).** You have a reproducible project; now meet the tools that make working in it fast and pleasant, from the Positron editor to talking to a database with duckdb and even to an LLM from R.
+You know how the `renv` cycle isolates project packages, how to parse and compare `renv.lock` files to spot version drift, and how to verify a script re-runs twice cleanly before snapshotting and committing. You also know how the core Git loop (`status`, `diff`, `add`, `commit`, `log`) plus `.gitignore` track your code while keeping `renv.lock` and ignoring `renv/library/`.
