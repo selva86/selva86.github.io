@@ -1,319 +1,555 @@
 ---
 title: "Time Series Decomposition Lesson 1: Moving averages and classical decomposition"
-catalog_blurb: "Learn how a moving average becomes the trend line inside every seasonal decomposition."
-description: "Learn to compute a moving average by hand, build the 2x12-MA that centres an even season, and decompose AirPassengers into trend, season and random with feasts."
-keywords: "moving average in R, centred moving average, classical decomposition, feasts classical_decomposition, trend seasonal random, 2x12 moving average, AirPassengers time series"
-post_type: "LESSON"
-curriculum_id: "5.20.1"
+description: "Compute odd and even centered moving averages and split seasonal time series into trend, seasonal, and remainder components with base R decompose()."
+catalog_blurb: "Isolate trend-cycle and split seasonal series into clear components"
+post_type: LESSON
 webr: true
-mathjax: true
-lesson_access: "pro"
+mathjax: false
+curriculum_id: "5.20.1"
 course_id: "ts-decomposition"
 course_title: "Time Series Decomposition"
 course_lesson: "1"
 course_total: "6"
 course_landing: "Time-Series-Decomposition-Course.html"
-course_next: "STL-Decomposition-in-Practice.html"
 course_prev: ""
+course_next: "STL-Decomposition-in-Practice.html"
+lesson_access: "free"
+target_minutes: "11"
 ---
 
 === step === cover
 ## Moving averages and classical decomposition
 
-Today let's understand how a time series gets pulled apart into a trend and a repeating seasonal pattern, using one real series.
+<img src="www/lesson-scenes/Moving-Averages-and-Classical-Decomposition.webp" alt="A coastal passenger ferry gliding along a calm, steady upward-sloping track through repeating emerald and amber waves that grow taller from left to right" class="lesson-scene-img">
 
-AirPassengers is a classic dataset built into R: the monthly totals of international airline passengers worldwide, from January 1949 to December 1960, 144 months in all. Monthly totals range from 104 in the quietest month to 622 in the busiest.
+Every autumn at Bayview Ferry, the board panics when ridership drops. In 2025, summer bookings hit 57,000 riders, then fell to 34,000 in the fall.
 
-Here is the whole series, plotted in the order the months actually happened.
+Comparing one quarter to the quarter right before it hides real growth behind the weather. Back in 2022, winter carried 12,000 riders and summer carried 30,000, a gap of 18,000. Three years later in 2025, winter carried 23,000 and summer carried 57,000, widening that summer-minus-winter gap to 34,000 riders.
 
-::widget chart-plotter {"data":[{"x":1,"y":112},{"x":2,"y":118},{"x":3,"y":132},{"x":4,"y":129},{"x":5,"y":121},{"x":6,"y":135},{"x":7,"y":148},{"x":8,"y":148},{"x":9,"y":136},{"x":10,"y":119},{"x":11,"y":104},{"x":12,"y":118},{"x":13,"y":115},{"x":14,"y":126},{"x":15,"y":141},{"x":16,"y":135},{"x":17,"y":125},{"x":18,"y":149},{"x":19,"y":170},{"x":20,"y":170},{"x":21,"y":158},{"x":22,"y":133},{"x":23,"y":114},{"x":24,"y":140},{"x":25,"y":145},{"x":26,"y":150},{"x":27,"y":178},{"x":28,"y":163},{"x":29,"y":172},{"x":30,"y":178},{"x":31,"y":199},{"x":32,"y":199},{"x":33,"y":184},{"x":34,"y":162},{"x":35,"y":146},{"x":36,"y":166},{"x":37,"y":171},{"x":38,"y":180},{"x":39,"y":193},{"x":40,"y":181},{"x":41,"y":183},{"x":42,"y":218},{"x":43,"y":230},{"x":44,"y":242},{"x":45,"y":209},{"x":46,"y":191},{"x":47,"y":172},{"x":48,"y":194},{"x":49,"y":196},{"x":50,"y":196},{"x":51,"y":236},{"x":52,"y":235},{"x":53,"y":229},{"x":54,"y":243},{"x":55,"y":264},{"x":56,"y":272},{"x":57,"y":237},{"x":58,"y":211},{"x":59,"y":180},{"x":60,"y":201},{"x":61,"y":204},{"x":62,"y":188},{"x":63,"y":235},{"x":64,"y":227},{"x":65,"y":234},{"x":66,"y":264},{"x":67,"y":302},{"x":68,"y":293},{"x":69,"y":259},{"x":70,"y":229},{"x":71,"y":203},{"x":72,"y":229},{"x":73,"y":242},{"x":74,"y":233},{"x":75,"y":267},{"x":76,"y":269},{"x":77,"y":270},{"x":78,"y":315},{"x":79,"y":364},{"x":80,"y":347},{"x":81,"y":312},{"x":82,"y":274},{"x":83,"y":237},{"x":84,"y":278},{"x":85,"y":284},{"x":86,"y":277},{"x":87,"y":317},{"x":88,"y":313},{"x":89,"y":318},{"x":90,"y":374},{"x":91,"y":413},{"x":92,"y":405},{"x":93,"y":355},{"x":94,"y":306},{"x":95,"y":271},{"x":96,"y":306},{"x":97,"y":315},{"x":98,"y":301},{"x":99,"y":356},{"x":100,"y":348},{"x":101,"y":355},{"x":102,"y":422},{"x":103,"y":465},{"x":104,"y":467},{"x":105,"y":404},{"x":106,"y":347},{"x":107,"y":305},{"x":108,"y":336},{"x":109,"y":340},{"x":110,"y":318},{"x":111,"y":362},{"x":112,"y":348},{"x":113,"y":363},{"x":114,"y":435},{"x":115,"y":491},{"x":116,"y":505},{"x":117,"y":404},{"x":118,"y":359},{"x":119,"y":310},{"x":120,"y":337},{"x":121,"y":360},{"x":122,"y":342},{"x":123,"y":406},{"x":124,"y":396},{"x":125,"y":420},{"x":126,"y":472},{"x":127,"y":548},{"x":128,"y":559},{"x":129,"y":463},{"x":130,"y":407},{"x":131,"y":362},{"x":132,"y":405},{"x":133,"y":417},{"x":134,"y":391},{"x":135,"y":419},{"x":136,"y":461},{"x":137,"y":472},{"x":138,"y":535},{"x":139,"y":622},{"x":140,"y":606},{"x":141,"y":508},{"x":142,"y":461},{"x":143,"y":390},{"x":144,"y":432}],"geoms":["line"],"x":"month","y":"passengers"}
-
-The line climbs across all twelve years, and every summer it rises to a peak, each one higher than the summer before. That climbing, repeating peak is the whole puzzle this lesson solves: how do you pull the steady climb apart from the repeating summer bump, so each can be looked at on its own?
-
-=== step === concept
-## What a centred moving average is, and how to compute one by hand
-
-The trend in a series is its slow-moving overall level, with the season and the noise averaged out. The simplest way to estimate it is a moving average: replace each raw value with the average of the values around it.
-
-A centred moving average of order m, written m-MA, averages the m raw values sitting symmetrically around a given month t. For m = 3, the 3-MA at month t averages month t-1, month t itself, and month t+1, one month on each side.
-
-Take July 1949. Its raw value is 148. June 1949 is 135 and August 1949 is 148. Average those three and you pull the value down to about 143.67, a little below the raw 148 because June drags it lower.
-
-Build this in R. First turn AirPassengers into a tsibble, the data structure feasts and tsibble expect, then compute the 3-MA by hand for the months around July 1949.
-
-```r
-# Compute a 3-month centred moving average by hand and compare it with the raw series
-library(tsibble)
-library(dplyr)
-
-ap <- AirPassengers
-air <- as_tsibble(ap) |> rename(Month = index, Passengers = value)
-
-raw <- air$Passengers
-n <- length(raw)
-ma3 <- rep(NA, n)
-for (t in 2:(n - 1)) {
-  ma3[t] <- mean(raw[(t - 1):(t + 1)])
-}
-air <- air |> mutate(MA3 = round(ma3, 2))
-
-air |> filter(Month >= yearmonth("1949 May"), Month <= yearmonth("1949 Sep"))
-#> # A tsibble: 5 x 3 [1M]
-#>      Month Passengers   MA3
-#>      <mth>      <dbl> <dbl>
-#> 1 1949 May        121  128.
-#> 2 1949 Jun        135  135.
-#> 3 1949 Jul        148  144.
-#> 4 1949 Aug        148  144 
-#> 5 1949 Sep        136  134.
-
-air$MA3[7]
-#> [1] 143.67
-```
-
-The table rounds its display to fit the column, so July's exact value shows up as 144. Pull that one number out on its own and the full figure comes back: 143.67. The loop above only runs from month 2 to month 143, one short of each end, because month 1 has no month before it to average with, and month 144 has no month after.
+How can we strip away those widening seasonal swings to see whether Bayview Ferry is truly growing?
 
 === step === widget
-## How much smoothing is too much?
+## Seeing the ferry ridership series
 
-A longer window pulls in more neighbouring months, so it smooths harder. But it also needs more real months on each side to compute, so it leaves more months without a value at either end of the series.
+Before writing any smoothing formula, look at all 16 quarters of Bayview Ferry ridership in thousands, numbered 1 (2022 Q1) through 16 (2025 Q4). Toggle between **bar** and **line** to inspect both the individual quarter totals and the repeating wave linking them.
 
-Compute the 7-month centred average at the same July 1949 point, and compare all three numbers side by side.
+Notice two patterns at once: every fourth bar starting at quarter 3 (3, 7, 11, and 15) climbs to a high summer peak, and each summer peak rises higher above the surrounding winter lows. The chart preview below uses ggplot2 for display; every analysis block that follows runs in pure base R.
 
-```r
-# Compute a 7-month centred moving average at July 1949 and compare window widths
-ma7_july <- mean(raw[4:10])
-round(ma7_july, 2)
-#> [1] 133.71
-
-c(raw_july = raw[7], ma3_july = air$MA3[7], ma7_july = round(ma7_july, 2))
-#> raw_july ma3_july ma7_july 
-#>   148.00   143.67   133.71
-```
-
-The 7-MA pulls July down to 133.71, further from the raw 148 than the 3-MA's 143.67, because it now reaches three months out on each side instead of one. That is more smoothing. The cost sits at the edges: the 3-MA above only loses 1 month at the start and 1 at the end (it runs from month 2 to month 143 out of 144), while a 7-MA would lose 3 months at each end, because it needs 3 real months on each side to compute.
-
-Window length in a moving average works exactly like the smoothness setting in another common smoothing tool, a spline. The widget below is a different, generic example, not AirPassengers itself, but it carries exactly the same trade-off you just computed by hand: too small a smoothing setting chases every wiggle in the data, too large a one flattens out the real bends underneath.
-
-::widget spline-smoother {}
-
-Move the slider from one end to the other. At the stiff end the fitted curve barely bends, the way a very long moving-average window would flatten a real turn in AirPassengers' level. At the flexible end it chases every wiggle, the way too short a window would. Somewhere in between it settles close to the true curve, the same middle ground a well-chosen window length gives a moving average.
+::widget chart-plotter {"data":[{"x":1,"y":12},{"x":2,"y":20},{"x":3,"y":30},{"x":4,"y":19},{"x":5,"y":16},{"x":6,"y":27},{"x":7,"y":39},{"x":8,"y":24},{"x":9,"y":20},{"x":10,"y":33},{"x":11,"y":48},{"x":12,"y":29},{"x":13,"y":23},{"x":14,"y":39},{"x":15,"y":57},{"x":16,"y":34}],"geoms":["bar","line"],"x":"quarter","y":"riders"}
 
 === step === concept
-## Why an even order needs a second pass: the 2x12-MA
+## Smoothing noise with an odd moving average
 
-AirPassengers repeats its shape every 12 months, so the natural window for its trend is a 12-month average. But 12 is even, and that creates a problem odd windows like 3 and 7 never had.
+Start smaller than a four-year chart. Imagine five consecutive summer Tuesdays on Bayview Ferry's 7 AM crossing: `18, 24, 15, 21, 27` riders. Daily weather creates jagged bounce, with no calendar cycle to worry about.
 
-Average months 1 through 12, all of 1949, and the result sits at time 6.5, halfway between June and July. It is not attached to any real month at all.
+To calm that bounce, average each day with one neighbor on its left and one on its right. Because the window of `k = 3` points is odd, each average sits dead center on its middle day, giving an odd **centered moving average** (`k`-MA):
 
-```r
-# Average the first 12 months and see where the result actually sits
-ma12_1 <- mean(raw[1:12])
-round(ma12_1, 3)
-#> [1] 126.667
-```
+| Day | Window | Centered 3-MA |
+|---|---|---|
+| Day 2 | `(18 + 24 + 15) / 3` | `19` |
+| Day 3 | `(24 + 15 + 21) / 3` | `20` |
+| Day 4 | `(15 + 21 + 27) / 3` | `21` |
 
-Slide the window forward by one month, months 2 through 13, and you get a second 12-month average, this one sitting at time 7.5, halfway between July and August.
+Days 1 and 5 lack a neighbor on one side, so they turn into `NA` (one missing value, `(k - 1) / 2`, at each end).
 
-```r
-# Slide the window one month forward
-ma12_2 <- mean(raw[2:13])
-round(ma12_2, 3)
-#> [1] 126.917
-```
+=== step === concept
+## Computing a centered 3-MA in base R
 
-Neither average lands on July. But average those two 12-month averages together, and the two half-months cancel out: 6.5 and 7.5 average to exactly 7, July itself.
+Run `stats::filter()` below with `sides = 2` (centered) to compute that same 3-MA in base R:
 
-```r
-# Average the two 12-month averages to recentre the result on July
-trend_july <- (ma12_1 + ma12_2) / 2
-round(trend_july, 3)
-#> [1] 126.792
-```
-
-This two-pass average is called a 2x12-MA: a 12-month average, taken twice and averaged together. It is the standard way to estimate a trend whenever the season repeats over an even number of periods, 12 months here (you would see a 2x4-MA for quarterly data, where the season repeats every 4 quarters).
-
-The same 126.792 comes out of one 13-month weighted average instead, with the two end months getting half the weight of every month in between them.
-
-\[
-trend_t = \frac{1}{24}y_{t-6} + \frac{1}{12}\left(y_{t-5} + y_{t-4} + \cdots + y_{t+5}\right) + \frac{1}{24}y_{t+6}
-\]
+- `stats::` ensures R calls `stats::filter` even if another package also defines `filter()`.
+- `rep(1/3, 3)` builds three equal weights of `1/3`.
+- `as.numeric()` converts the output back to a plain vector for `data.frame()`, because `stats::filter()` returns a time-series object.
 
 ```r
-# Confirm the same number as one 13-month weighted average
-w <- c(1 / 24, rep(1 / 12, 11), 1 / 24)
-sum(w * raw[1:13])
-#> [1] 126.7917
+# Compute a centered (sides = 2) 3-point moving average
+am_riders <- c(18, 24, 15, 21, 27)
+ma3_centered <- stats::filter(am_riders, rep(1/3, 3), sides = 2)
+data.frame(
+  day = 1:5,
+  riders = am_riders,
+  centered = as.numeric(ma3_centered)
+)
+#>   day riders centered
+#> 1   1     18       NA
+#> 2   2     24       19
+#> 3   3     15       20
+#> 4   4     21       21
+#> 5   5     27       NA
 ```
 
-And this is not just a coincidence of arithmetic. It is exactly what base R's own `decompose()` function computes for a trend.
-
-```r
-# Compare with base R's own decompose() trend at July 1949
-decompose(ap)$trend[7]
-#> [1] 126.7917
-```
-
-Same number, to four decimal places. Whatever computes a classical trend, `feasts` included, is doing this same two-pass average underneath.
+Notice how `19, 20, 21` smooths the bouncy `18, 24, 15, 21, 27` counts into a steady upward line across the three middle days.
 
 === step === quiz
-## Quick check: why average two 12-month averages instead of one?
+## Check: Centered versus trailing average
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- It smooths the series more thoroughly than a single 12-month average would. ::no
-- A single 12-month average lands between two real months, and averaging two of them shifts the result onto one real month. ::ok Right. mean(raw[1:12]) sits at time 6.5, between June and July; mean(raw[2:13]) sits at time 7.5, between July and August. Average those two and the half-months cancel, landing exactly on July.
-- feasts requires two passes before it will accept an even-length window. ::no
-- It corrects for months of different lengths, since February is shorter than July. ::no None of these explain why 12 needs two passes. A single 12-month average always lands on a half-month, between two real months, because 12 is even. Averaging two consecutive 12-month averages is what shifts the result back onto one actual month, nothing about smoothing, package requirements or day counts.
+In the block you just ran, `sides = 2` puts `19` on day 2 and leaves `NA` on days 1 and 5. Predict what happens when you switch to `sides = 1` (a trailing window that looks only backward instead of both directions) on `c(18, 24, 15, 21, 27)`.
 
-=== step === concept
-## Running classical_decomposition() and reading trend, seasonal and random
-
-That two-pass average is exactly what `feasts`' `classical_decomposition()` computes for you, along with the season and whatever is left over. Fit it on the tsibble you already built, with `type = "additive"` telling it to assume the season adds a fixed number of passengers to the trend every month, rather than scaling it.
-
-```r
-# Fit the classical additive decomposition and inspect the first months
-library(feasts)
-library(fabletools)
-
-fit_add <- air |> model(classical_decomposition(Passengers, type = "additive"))
-
-comp_add <- fit_add |> components() |>
-  as_tibble() |>
-  select(Month, Passengers, trend, seasonal, random, season_adjust) |>
-  mutate(across(trend:season_adjust, ~ round(.x, 1)))
-
-comp_add
-#> # A tibble: 144 x 6
-#>       Month Passengers trend seasonal random season_adjust
-#>       <mth>      <dbl> <dbl>    <dbl>  <dbl>         <dbl>
-#>  1 1949 Jan        112   NA     -24.7   NA           137. 
-#>  2 1949 Feb        118   NA     -36.2   NA           154. 
-#>  3 1949 Mar        132   NA      -2.2   NA           134. 
-#>  4 1949 Apr        129   NA      -8     NA           137  
-#>  5 1949 May        121   NA      -4.5   NA           126. 
-#>  6 1949 Jun        135   NA      35.4   NA            99.6
-#>  7 1949 Jul        148  127.     63.8  -42.6          84.2
-#>  8 1949 Aug        148  127.     62.8  -42.1          85.2
-#>  9 1949 Sep        136  128      16.5   -8.5         120. 
-#> 10 1949 Oct        119  129.    -20.6   11.1         140. 
-#> # i 134 more rows
-```
-
-`components()` hands back four columns beyond the ones you already have. `trend` and `seasonal` you have just built by hand. `random` is whatever is left once trend and seasonal are taken out of the observed value. `season_adjust` is the observed series with only the seasonal part removed, trend and random still inside it.
-
-Row 7, July 1949: trend reads 127 (rounded to one decimal for display; it is the same 126.792 you computed by hand). Its seasonal value is 63.8. Add trend and seasonal and subtract the small random leftover, 127 + 63.8 - 42.6, and you land back close to the raw 148.
-
-Notice the first six rows show `NA` for trend and random. The 2x12-MA needs 6 real months on each side of a point to compute (it is really a 13-month window), so the first month it can reach is July 1949, row 7. The same thing happens at the other end of the series, on its last 6 months.
+::predict {"correct":2, "gate":true, "code":"stats::filter(c(18, 24, 15, 21, 27), rep(1/3, 3), sides = 1)", "ok":"Right. A trailing 3-point average uses the current day and two earlier days, so days 1 and 2 are NA and the whole curve shifts one day right.", "no":"Remember how many past points exist on day 2 when the window only looks backward: day 1 and day 2 give only two values, not three."}
+- NA, 19, 20, 21, NA
+- NA, NA, 19, 20, 21
+- 19, 20, 21, NA, NA
+::hint Count backward from day 2: there is only one earlier observation, so day 2 cannot fill a 3-point trailing window.
+::hint Day 3 averages days 1, 2, and 3, so the first non-missing value (`19`) lands on day 3.
 
 === step === concept
-## Choosing additive or multiplicative from how the season behaves
+## Why even seasonal periods sit between quarters
 
-The additive decomposition you just ran assumes the summer bump adds a fixed number of passengers to the trend every year. Check whether that is actually true by comparing each year's range, its tallest month minus its shortest, against its average level.
+Return to Bayview Ferry's 16 quarters (2022 Q1 through 2025 Q4). Averaging 4 consecutive quarters cancels one full cycle because every 4-quarter window holds one Q1, one Q2, one Q3, and one Q4. The trouble is that 4 is even, so there is no single middle quarter.
 
-```r
-# Compare each year's range (max minus min) against its mean level
-yr <- rep(1949:1960, each = 12)
-yearly_range <- tapply(raw, yr, function(x) max(x) - min(x))
-yearly_mean  <- tapply(raw, yr, mean)
+The first five quarters (in thousands) are 2022 Q1 = 12, Q2 = 20, Q3 = 30, Q4 = 19, and 2023 Q1 = 16:
 
-round(c(range_1949 = unname(yearly_range["1949"]), range_1960 = unname(yearly_range["1960"]),
-        mean_1949  = unname(yearly_mean["1949"]),  mean_1960  = unname(yearly_mean["1960"])))
-#> range_1949 range_1960  mean_1949  mean_1960 
-#>         44        232        127        476
-```
+- **Window 1** (`2022 Q1` through `2022 Q4`): `12 + 20 + 30 + 19 = 81`, so `81 / 4 = 20.25` sits at **2022 Q2.5** (halfway between Q2 and Q3).
+- **Window 2** (`2022 Q2` through `2023 Q1`): `20 + 30 + 19 + 16 = 85`, so `85 / 4 = 21.25` sits at **2022 Q3.5** (halfway between Q3 and Q4).
 
-In 1949 the range between the busiest and quietest month was 44, against a mean level of 127. By 1960 the mean level had grown to 476, and the range had grown right along with it, to 232. The summer bump is not a fixed number of extra passengers. It scales with however big the series has grown: about a third of the mean level in 1949, and closing in on half of it by 1960.
-
-That is the sign to use a multiplicative decomposition instead: Passengers = trend x seasonal x random, where the seasonal term scales the trend rather than adding to it. Refit with `type = "multiplicative"` and compare July's seasonal value against the additive one you already have.
-
-```r
-# Refit with type = "multiplicative" and compare July's seasonal value both ways
-fit_mul <- air |> model(classical_decomposition(Passengers, type = "multiplicative"))
-comp_mul <- fit_mul |> components() |> as_tibble() |>
-  mutate(across(trend:season_adjust, ~ round(.x, 3)))
-
-comp_add$seasonal[7]
-#> [1] 63.8
-
-comp_mul$seasonal[7]
-#> [1] 1.227
-```
-
-Read those two numbers in their own terms. The additive value, 63.8, says July adds 63.8 to the trend, every year, no matter how big the trend has grown. The multiplicative value, 1.227, says July multiplies the trend by 1.227, a 22.7% lift, and that lift applies whether the trend is 127 or 476. For a series whose seasonal swings grow with its level, the multiplicative number is the one that stays true from 1949 to 1960; the additive number would understate the swing in 1960 and overstate it in 1949.
-
-=== step === widget
-## Seeing the four components side by side
-
-Passengers, trend, seasonal and random are the same four columns you have just been reading one row at a time. Seeing all 144 months of each one at once, side by side, makes clear what each is actually doing.
-
-The widget below plots the multiplicative fit's four columns, either combined onto one chart or split into four small multiples, one panel per component.
-
-::widget facet-grid {"data":[{"x":1,"y":112,"facet":"Observed"},{"x":2,"y":118,"facet":"Observed"},{"x":3,"y":132,"facet":"Observed"},{"x":4,"y":129,"facet":"Observed"},{"x":5,"y":121,"facet":"Observed"},{"x":6,"y":135,"facet":"Observed"},{"x":7,"y":148,"facet":"Observed"},{"x":8,"y":148,"facet":"Observed"},{"x":9,"y":136,"facet":"Observed"},{"x":10,"y":119,"facet":"Observed"},{"x":11,"y":104,"facet":"Observed"},{"x":12,"y":118,"facet":"Observed"},{"x":13,"y":115,"facet":"Observed"},{"x":14,"y":126,"facet":"Observed"},{"x":15,"y":141,"facet":"Observed"},{"x":16,"y":135,"facet":"Observed"},{"x":17,"y":125,"facet":"Observed"},{"x":18,"y":149,"facet":"Observed"},{"x":19,"y":170,"facet":"Observed"},{"x":20,"y":170,"facet":"Observed"},{"x":21,"y":158,"facet":"Observed"},{"x":22,"y":133,"facet":"Observed"},{"x":23,"y":114,"facet":"Observed"},{"x":24,"y":140,"facet":"Observed"},{"x":25,"y":145,"facet":"Observed"},{"x":26,"y":150,"facet":"Observed"},{"x":27,"y":178,"facet":"Observed"},{"x":28,"y":163,"facet":"Observed"},{"x":29,"y":172,"facet":"Observed"},{"x":30,"y":178,"facet":"Observed"},{"x":31,"y":199,"facet":"Observed"},{"x":32,"y":199,"facet":"Observed"},{"x":33,"y":184,"facet":"Observed"},{"x":34,"y":162,"facet":"Observed"},{"x":35,"y":146,"facet":"Observed"},{"x":36,"y":166,"facet":"Observed"},{"x":37,"y":171,"facet":"Observed"},{"x":38,"y":180,"facet":"Observed"},{"x":39,"y":193,"facet":"Observed"},{"x":40,"y":181,"facet":"Observed"},{"x":41,"y":183,"facet":"Observed"},{"x":42,"y":218,"facet":"Observed"},{"x":43,"y":230,"facet":"Observed"},{"x":44,"y":242,"facet":"Observed"},{"x":45,"y":209,"facet":"Observed"},{"x":46,"y":191,"facet":"Observed"},{"x":47,"y":172,"facet":"Observed"},{"x":48,"y":194,"facet":"Observed"},{"x":49,"y":196,"facet":"Observed"},{"x":50,"y":196,"facet":"Observed"},{"x":51,"y":236,"facet":"Observed"},{"x":52,"y":235,"facet":"Observed"},{"x":53,"y":229,"facet":"Observed"},{"x":54,"y":243,"facet":"Observed"},{"x":55,"y":264,"facet":"Observed"},{"x":56,"y":272,"facet":"Observed"},{"x":57,"y":237,"facet":"Observed"},{"x":58,"y":211,"facet":"Observed"},{"x":59,"y":180,"facet":"Observed"},{"x":60,"y":201,"facet":"Observed"},{"x":61,"y":204,"facet":"Observed"},{"x":62,"y":188,"facet":"Observed"},{"x":63,"y":235,"facet":"Observed"},{"x":64,"y":227,"facet":"Observed"},{"x":65,"y":234,"facet":"Observed"},{"x":66,"y":264,"facet":"Observed"},{"x":67,"y":302,"facet":"Observed"},{"x":68,"y":293,"facet":"Observed"},{"x":69,"y":259,"facet":"Observed"},{"x":70,"y":229,"facet":"Observed"},{"x":71,"y":203,"facet":"Observed"},{"x":72,"y":229,"facet":"Observed"},{"x":73,"y":242,"facet":"Observed"},{"x":74,"y":233,"facet":"Observed"},{"x":75,"y":267,"facet":"Observed"},{"x":76,"y":269,"facet":"Observed"},{"x":77,"y":270,"facet":"Observed"},{"x":78,"y":315,"facet":"Observed"},{"x":79,"y":364,"facet":"Observed"},{"x":80,"y":347,"facet":"Observed"},{"x":81,"y":312,"facet":"Observed"},{"x":82,"y":274,"facet":"Observed"},{"x":83,"y":237,"facet":"Observed"},{"x":84,"y":278,"facet":"Observed"},{"x":85,"y":284,"facet":"Observed"},{"x":86,"y":277,"facet":"Observed"},{"x":87,"y":317,"facet":"Observed"},{"x":88,"y":313,"facet":"Observed"},{"x":89,"y":318,"facet":"Observed"},{"x":90,"y":374,"facet":"Observed"},{"x":91,"y":413,"facet":"Observed"},{"x":92,"y":405,"facet":"Observed"},{"x":93,"y":355,"facet":"Observed"},{"x":94,"y":306,"facet":"Observed"},{"x":95,"y":271,"facet":"Observed"},{"x":96,"y":306,"facet":"Observed"},{"x":97,"y":315,"facet":"Observed"},{"x":98,"y":301,"facet":"Observed"},{"x":99,"y":356,"facet":"Observed"},{"x":100,"y":348,"facet":"Observed"},{"x":101,"y":355,"facet":"Observed"},{"x":102,"y":422,"facet":"Observed"},{"x":103,"y":465,"facet":"Observed"},{"x":104,"y":467,"facet":"Observed"},{"x":105,"y":404,"facet":"Observed"},{"x":106,"y":347,"facet":"Observed"},{"x":107,"y":305,"facet":"Observed"},{"x":108,"y":336,"facet":"Observed"},{"x":109,"y":340,"facet":"Observed"},{"x":110,"y":318,"facet":"Observed"},{"x":111,"y":362,"facet":"Observed"},{"x":112,"y":348,"facet":"Observed"},{"x":113,"y":363,"facet":"Observed"},{"x":114,"y":435,"facet":"Observed"},{"x":115,"y":491,"facet":"Observed"},{"x":116,"y":505,"facet":"Observed"},{"x":117,"y":404,"facet":"Observed"},{"x":118,"y":359,"facet":"Observed"},{"x":119,"y":310,"facet":"Observed"},{"x":120,"y":337,"facet":"Observed"},{"x":121,"y":360,"facet":"Observed"},{"x":122,"y":342,"facet":"Observed"},{"x":123,"y":406,"facet":"Observed"},{"x":124,"y":396,"facet":"Observed"},{"x":125,"y":420,"facet":"Observed"},{"x":126,"y":472,"facet":"Observed"},{"x":127,"y":548,"facet":"Observed"},{"x":128,"y":559,"facet":"Observed"},{"x":129,"y":463,"facet":"Observed"},{"x":130,"y":407,"facet":"Observed"},{"x":131,"y":362,"facet":"Observed"},{"x":132,"y":405,"facet":"Observed"},{"x":133,"y":417,"facet":"Observed"},{"x":134,"y":391,"facet":"Observed"},{"x":135,"y":419,"facet":"Observed"},{"x":136,"y":461,"facet":"Observed"},{"x":137,"y":472,"facet":"Observed"},{"x":138,"y":535,"facet":"Observed"},{"x":139,"y":622,"facet":"Observed"},{"x":140,"y":606,"facet":"Observed"},{"x":141,"y":508,"facet":"Observed"},{"x":142,"y":461,"facet":"Observed"},{"x":143,"y":390,"facet":"Observed"},{"x":144,"y":432,"facet":"Observed"},{"x":7,"y":126.792,"facet":"Trend"},{"x":8,"y":127.25,"facet":"Trend"},{"x":9,"y":127.958,"facet":"Trend"},{"x":10,"y":128.583,"facet":"Trend"},{"x":11,"y":129,"facet":"Trend"},{"x":12,"y":129.75,"facet":"Trend"},{"x":13,"y":131.25,"facet":"Trend"},{"x":14,"y":133.083,"facet":"Trend"},{"x":15,"y":134.917,"facet":"Trend"},{"x":16,"y":136.417,"facet":"Trend"},{"x":17,"y":137.417,"facet":"Trend"},{"x":18,"y":138.75,"facet":"Trend"},{"x":19,"y":140.917,"facet":"Trend"},{"x":20,"y":143.167,"facet":"Trend"},{"x":21,"y":145.708,"facet":"Trend"},{"x":22,"y":148.417,"facet":"Trend"},{"x":23,"y":151.542,"facet":"Trend"},{"x":24,"y":154.708,"facet":"Trend"},{"x":25,"y":157.125,"facet":"Trend"},{"x":26,"y":159.542,"facet":"Trend"},{"x":27,"y":161.833,"facet":"Trend"},{"x":28,"y":164.125,"facet":"Trend"},{"x":29,"y":166.667,"facet":"Trend"},{"x":30,"y":169.083,"facet":"Trend"},{"x":31,"y":171.25,"facet":"Trend"},{"x":32,"y":173.583,"facet":"Trend"},{"x":33,"y":175.458,"facet":"Trend"},{"x":34,"y":176.833,"facet":"Trend"},{"x":35,"y":178.042,"facet":"Trend"},{"x":36,"y":180.167,"facet":"Trend"},{"x":37,"y":183.125,"facet":"Trend"},{"x":38,"y":186.208,"facet":"Trend"},{"x":39,"y":189.042,"facet":"Trend"},{"x":40,"y":191.292,"facet":"Trend"},{"x":41,"y":193.583,"facet":"Trend"},{"x":42,"y":195.833,"facet":"Trend"},{"x":43,"y":198.042,"facet":"Trend"},{"x":44,"y":199.75,"facet":"Trend"},{"x":45,"y":202.208,"facet":"Trend"},{"x":46,"y":206.25,"facet":"Trend"},{"x":47,"y":210.417,"facet":"Trend"},{"x":48,"y":213.375,"facet":"Trend"},{"x":49,"y":215.833,"facet":"Trend"},{"x":50,"y":218.5,"facet":"Trend"},{"x":51,"y":220.917,"facet":"Trend"},{"x":52,"y":222.917,"facet":"Trend"},{"x":53,"y":224.083,"facet":"Trend"},{"x":54,"y":224.708,"facet":"Trend"},{"x":55,"y":225.333,"facet":"Trend"},{"x":56,"y":225.333,"facet":"Trend"},{"x":57,"y":224.958,"facet":"Trend"},{"x":58,"y":224.583,"facet":"Trend"},{"x":59,"y":224.458,"facet":"Trend"},{"x":60,"y":225.542,"facet":"Trend"},{"x":61,"y":228,"facet":"Trend"},{"x":62,"y":230.458,"facet":"Trend"},{"x":63,"y":232.25,"facet":"Trend"},{"x":64,"y":233.917,"facet":"Trend"},{"x":65,"y":235.625,"facet":"Trend"},{"x":66,"y":237.75,"facet":"Trend"},{"x":67,"y":240.5,"facet":"Trend"},{"x":68,"y":243.958,"facet":"Trend"},{"x":69,"y":247.167,"facet":"Trend"},{"x":70,"y":250.25,"facet":"Trend"},{"x":71,"y":253.5,"facet":"Trend"},{"x":72,"y":257.125,"facet":"Trend"},{"x":73,"y":261.833,"facet":"Trend"},{"x":74,"y":266.667,"facet":"Trend"},{"x":75,"y":271.125,"facet":"Trend"},{"x":76,"y":275.208,"facet":"Trend"},{"x":77,"y":278.5,"facet":"Trend"},{"x":78,"y":281.958,"facet":"Trend"},{"x":79,"y":285.75,"facet":"Trend"},{"x":80,"y":289.333,"facet":"Trend"},{"x":81,"y":293.25,"facet":"Trend"},{"x":82,"y":297.167,"facet":"Trend"},{"x":83,"y":301,"facet":"Trend"},{"x":84,"y":305.458,"facet":"Trend"},{"x":85,"y":309.958,"facet":"Trend"},{"x":86,"y":314.417,"facet":"Trend"},{"x":87,"y":318.625,"facet":"Trend"},{"x":88,"y":321.75,"facet":"Trend"},{"x":89,"y":324.5,"facet":"Trend"},{"x":90,"y":327.083,"facet":"Trend"},{"x":91,"y":329.542,"facet":"Trend"},{"x":92,"y":331.833,"facet":"Trend"},{"x":93,"y":334.458,"facet":"Trend"},{"x":94,"y":337.542,"facet":"Trend"},{"x":95,"y":340.542,"facet":"Trend"},{"x":96,"y":344.083,"facet":"Trend"},{"x":97,"y":348.25,"facet":"Trend"},{"x":98,"y":353,"facet":"Trend"},{"x":99,"y":357.625,"facet":"Trend"},{"x":100,"y":361.375,"facet":"Trend"},{"x":101,"y":364.5,"facet":"Trend"},{"x":102,"y":367.167,"facet":"Trend"},{"x":103,"y":369.458,"facet":"Trend"},{"x":104,"y":371.208,"facet":"Trend"},{"x":105,"y":372.167,"facet":"Trend"},{"x":106,"y":372.417,"facet":"Trend"},{"x":107,"y":372.75,"facet":"Trend"},{"x":108,"y":373.625,"facet":"Trend"},{"x":109,"y":375.25,"facet":"Trend"},{"x":110,"y":377.917,"facet":"Trend"},{"x":111,"y":379.5,"facet":"Trend"},{"x":112,"y":380,"facet":"Trend"},{"x":113,"y":380.708,"facet":"Trend"},{"x":114,"y":380.958,"facet":"Trend"},{"x":115,"y":381.833,"facet":"Trend"},{"x":116,"y":383.667,"facet":"Trend"},{"x":117,"y":386.5,"facet":"Trend"},{"x":118,"y":390.333,"facet":"Trend"},{"x":119,"y":394.708,"facet":"Trend"},{"x":120,"y":398.625,"facet":"Trend"},{"x":121,"y":402.542,"facet":"Trend"},{"x":122,"y":407.167,"facet":"Trend"},{"x":123,"y":411.875,"facet":"Trend"},{"x":124,"y":416.333,"facet":"Trend"},{"x":125,"y":420.5,"facet":"Trend"},{"x":126,"y":425.5,"facet":"Trend"},{"x":127,"y":430.708,"facet":"Trend"},{"x":128,"y":435.125,"facet":"Trend"},{"x":129,"y":437.708,"facet":"Trend"},{"x":130,"y":440.958,"facet":"Trend"},{"x":131,"y":445.833,"facet":"Trend"},{"x":132,"y":450.625,"facet":"Trend"},{"x":133,"y":456.333,"facet":"Trend"},{"x":134,"y":461.375,"facet":"Trend"},{"x":135,"y":465.208,"facet":"Trend"},{"x":136,"y":469.333,"facet":"Trend"},{"x":137,"y":472.75,"facet":"Trend"},{"x":138,"y":475.042,"facet":"Trend"},{"x":1,"y":0.91,"facet":"Seasonal"},{"x":2,"y":0.884,"facet":"Seasonal"},{"x":3,"y":1.007,"facet":"Seasonal"},{"x":4,"y":0.976,"facet":"Seasonal"},{"x":5,"y":0.981,"facet":"Seasonal"},{"x":6,"y":1.113,"facet":"Seasonal"},{"x":7,"y":1.227,"facet":"Seasonal"},{"x":8,"y":1.22,"facet":"Seasonal"},{"x":9,"y":1.06,"facet":"Seasonal"},{"x":10,"y":0.922,"facet":"Seasonal"},{"x":11,"y":0.801,"facet":"Seasonal"},{"x":12,"y":0.899,"facet":"Seasonal"},{"x":13,"y":0.91,"facet":"Seasonal"},{"x":14,"y":0.884,"facet":"Seasonal"},{"x":15,"y":1.007,"facet":"Seasonal"},{"x":16,"y":0.976,"facet":"Seasonal"},{"x":17,"y":0.981,"facet":"Seasonal"},{"x":18,"y":1.113,"facet":"Seasonal"},{"x":19,"y":1.227,"facet":"Seasonal"},{"x":20,"y":1.22,"facet":"Seasonal"},{"x":21,"y":1.06,"facet":"Seasonal"},{"x":22,"y":0.922,"facet":"Seasonal"},{"x":23,"y":0.801,"facet":"Seasonal"},{"x":24,"y":0.899,"facet":"Seasonal"},{"x":25,"y":0.91,"facet":"Seasonal"},{"x":26,"y":0.884,"facet":"Seasonal"},{"x":27,"y":1.007,"facet":"Seasonal"},{"x":28,"y":0.976,"facet":"Seasonal"},{"x":29,"y":0.981,"facet":"Seasonal"},{"x":30,"y":1.113,"facet":"Seasonal"},{"x":31,"y":1.227,"facet":"Seasonal"},{"x":32,"y":1.22,"facet":"Seasonal"},{"x":33,"y":1.06,"facet":"Seasonal"},{"x":34,"y":0.922,"facet":"Seasonal"},{"x":35,"y":0.801,"facet":"Seasonal"},{"x":36,"y":0.899,"facet":"Seasonal"},{"x":37,"y":0.91,"facet":"Seasonal"},{"x":38,"y":0.884,"facet":"Seasonal"},{"x":39,"y":1.007,"facet":"Seasonal"},{"x":40,"y":0.976,"facet":"Seasonal"},{"x":41,"y":0.981,"facet":"Seasonal"},{"x":42,"y":1.113,"facet":"Seasonal"},{"x":43,"y":1.227,"facet":"Seasonal"},{"x":44,"y":1.22,"facet":"Seasonal"},{"x":45,"y":1.06,"facet":"Seasonal"},{"x":46,"y":0.922,"facet":"Seasonal"},{"x":47,"y":0.801,"facet":"Seasonal"},{"x":48,"y":0.899,"facet":"Seasonal"},{"x":49,"y":0.91,"facet":"Seasonal"},{"x":50,"y":0.884,"facet":"Seasonal"},{"x":51,"y":1.007,"facet":"Seasonal"},{"x":52,"y":0.976,"facet":"Seasonal"},{"x":53,"y":0.981,"facet":"Seasonal"},{"x":54,"y":1.113,"facet":"Seasonal"},{"x":55,"y":1.227,"facet":"Seasonal"},{"x":56,"y":1.22,"facet":"Seasonal"},{"x":57,"y":1.06,"facet":"Seasonal"},{"x":58,"y":0.922,"facet":"Seasonal"},{"x":59,"y":0.801,"facet":"Seasonal"},{"x":60,"y":0.899,"facet":"Seasonal"},{"x":61,"y":0.91,"facet":"Seasonal"},{"x":62,"y":0.884,"facet":"Seasonal"},{"x":63,"y":1.007,"facet":"Seasonal"},{"x":64,"y":0.976,"facet":"Seasonal"},{"x":65,"y":0.981,"facet":"Seasonal"},{"x":66,"y":1.113,"facet":"Seasonal"},{"x":67,"y":1.227,"facet":"Seasonal"},{"x":68,"y":1.22,"facet":"Seasonal"},{"x":69,"y":1.06,"facet":"Seasonal"},{"x":70,"y":0.922,"facet":"Seasonal"},{"x":71,"y":0.801,"facet":"Seasonal"},{"x":72,"y":0.899,"facet":"Seasonal"},{"x":73,"y":0.91,"facet":"Seasonal"},{"x":74,"y":0.884,"facet":"Seasonal"},{"x":75,"y":1.007,"facet":"Seasonal"},{"x":76,"y":0.976,"facet":"Seasonal"},{"x":77,"y":0.981,"facet":"Seasonal"},{"x":78,"y":1.113,"facet":"Seasonal"},{"x":79,"y":1.227,"facet":"Seasonal"},{"x":80,"y":1.22,"facet":"Seasonal"},{"x":81,"y":1.06,"facet":"Seasonal"},{"x":82,"y":0.922,"facet":"Seasonal"},{"x":83,"y":0.801,"facet":"Seasonal"},{"x":84,"y":0.899,"facet":"Seasonal"},{"x":85,"y":0.91,"facet":"Seasonal"},{"x":86,"y":0.884,"facet":"Seasonal"},{"x":87,"y":1.007,"facet":"Seasonal"},{"x":88,"y":0.976,"facet":"Seasonal"},{"x":89,"y":0.981,"facet":"Seasonal"},{"x":90,"y":1.113,"facet":"Seasonal"},{"x":91,"y":1.227,"facet":"Seasonal"},{"x":92,"y":1.22,"facet":"Seasonal"},{"x":93,"y":1.06,"facet":"Seasonal"},{"x":94,"y":0.922,"facet":"Seasonal"},{"x":95,"y":0.801,"facet":"Seasonal"},{"x":96,"y":0.899,"facet":"Seasonal"},{"x":97,"y":0.91,"facet":"Seasonal"},{"x":98,"y":0.884,"facet":"Seasonal"},{"x":99,"y":1.007,"facet":"Seasonal"},{"x":100,"y":0.976,"facet":"Seasonal"},{"x":101,"y":0.981,"facet":"Seasonal"},{"x":102,"y":1.113,"facet":"Seasonal"},{"x":103,"y":1.227,"facet":"Seasonal"},{"x":104,"y":1.22,"facet":"Seasonal"},{"x":105,"y":1.06,"facet":"Seasonal"},{"x":106,"y":0.922,"facet":"Seasonal"},{"x":107,"y":0.801,"facet":"Seasonal"},{"x":108,"y":0.899,"facet":"Seasonal"},{"x":109,"y":0.91,"facet":"Seasonal"},{"x":110,"y":0.884,"facet":"Seasonal"},{"x":111,"y":1.007,"facet":"Seasonal"},{"x":112,"y":0.976,"facet":"Seasonal"},{"x":113,"y":0.981,"facet":"Seasonal"},{"x":114,"y":1.113,"facet":"Seasonal"},{"x":115,"y":1.227,"facet":"Seasonal"},{"x":116,"y":1.22,"facet":"Seasonal"},{"x":117,"y":1.06,"facet":"Seasonal"},{"x":118,"y":0.922,"facet":"Seasonal"},{"x":119,"y":0.801,"facet":"Seasonal"},{"x":120,"y":0.899,"facet":"Seasonal"},{"x":121,"y":0.91,"facet":"Seasonal"},{"x":122,"y":0.884,"facet":"Seasonal"},{"x":123,"y":1.007,"facet":"Seasonal"},{"x":124,"y":0.976,"facet":"Seasonal"},{"x":125,"y":0.981,"facet":"Seasonal"},{"x":126,"y":1.113,"facet":"Seasonal"},{"x":127,"y":1.227,"facet":"Seasonal"},{"x":128,"y":1.22,"facet":"Seasonal"},{"x":129,"y":1.06,"facet":"Seasonal"},{"x":130,"y":0.922,"facet":"Seasonal"},{"x":131,"y":0.801,"facet":"Seasonal"},{"x":132,"y":0.899,"facet":"Seasonal"},{"x":133,"y":0.91,"facet":"Seasonal"},{"x":134,"y":0.884,"facet":"Seasonal"},{"x":135,"y":1.007,"facet":"Seasonal"},{"x":136,"y":0.976,"facet":"Seasonal"},{"x":137,"y":0.981,"facet":"Seasonal"},{"x":138,"y":1.113,"facet":"Seasonal"},{"x":139,"y":1.227,"facet":"Seasonal"},{"x":140,"y":1.22,"facet":"Seasonal"},{"x":141,"y":1.06,"facet":"Seasonal"},{"x":142,"y":0.922,"facet":"Seasonal"},{"x":143,"y":0.801,"facet":"Seasonal"},{"x":144,"y":0.899,"facet":"Seasonal"},{"x":7,"y":0.952,"facet":"Random"},{"x":8,"y":0.953,"facet":"Random"},{"x":9,"y":1.002,"facet":"Random"},{"x":10,"y":1.004,"facet":"Random"},{"x":11,"y":1.006,"facet":"Random"},{"x":12,"y":1.012,"facet":"Random"},{"x":13,"y":0.963,"facet":"Random"},{"x":14,"y":1.071,"facet":"Random"},{"x":15,"y":1.037,"facet":"Random"},{"x":16,"y":1.014,"facet":"Random"},{"x":17,"y":0.927,"facet":"Random"},{"x":18,"y":0.965,"facet":"Random"},{"x":19,"y":0.984,"facet":"Random"},{"x":20,"y":0.973,"facet":"Random"},{"x":21,"y":1.023,"facet":"Random"},{"x":22,"y":0.972,"facet":"Random"},{"x":23,"y":0.939,"facet":"Random"},{"x":24,"y":1.007,"facet":"Random"},{"x":25,"y":1.014,"facet":"Random"},{"x":26,"y":1.064,"facet":"Random"},{"x":27,"y":1.092,"facet":"Random"},{"x":28,"y":1.018,"facet":"Random"},{"x":29,"y":1.052,"facet":"Random"},{"x":30,"y":0.946,"facet":"Random"},{"x":31,"y":0.947,"facet":"Random"},{"x":32,"y":0.94,"facet":"Random"},{"x":33,"y":0.989,"facet":"Random"},{"x":34,"y":0.994,"facet":"Random"},{"x":35,"y":1.024,"facet":"Random"},{"x":36,"y":1.025,"facet":"Random"},{"x":37,"y":1.026,"facet":"Random"},{"x":38,"y":1.094,"facet":"Random"},{"x":39,"y":1.013,"facet":"Random"},{"x":40,"y":0.97,"facet":"Random"},{"x":41,"y":0.963,"facet":"Random"},{"x":42,"y":1,"facet":"Random"},{"x":43,"y":0.947,"facet":"Random"},{"x":44,"y":0.993,"facet":"Random"},{"x":45,"y":0.975,"facet":"Random"},{"x":46,"y":1.005,"facet":"Random"},{"x":47,"y":1.02,"facet":"Random"},{"x":48,"y":1.012,"facet":"Random"},{"x":49,"y":0.998,"facet":"Random"},{"x":50,"y":1.015,"facet":"Random"},{"x":51,"y":1.06,"facet":"Random"},{"x":52,"y":1.08,"facet":"Random"},{"x":53,"y":1.041,"facet":"Random"},{"x":54,"y":0.972,"facet":"Random"},{"x":55,"y":0.955,"facet":"Random"},{"x":56,"y":0.989,"facet":"Random"},{"x":57,"y":0.993,"facet":"Random"},{"x":58,"y":1.019,"facet":"Random"},{"x":59,"y":1.001,"facet":"Random"},{"x":60,"y":0.992,"facet":"Random"},{"x":61,"y":0.983,"facet":"Random"},{"x":62,"y":0.923,"facet":"Random"},{"x":63,"y":1.004,"facet":"Random"},{"x":64,"y":0.994,"facet":"Random"},{"x":65,"y":1.012,"facet":"Random"},{"x":66,"y":0.998,"facet":"Random"},{"x":67,"y":1.024,"facet":"Random"},{"x":68,"y":0.985,"facet":"Random"},{"x":69,"y":0.988,"facet":"Random"},{"x":70,"y":0.993,"facet":"Random"},{"x":71,"y":1,"facet":"Random"},{"x":72,"y":0.991,"facet":"Random"},{"x":73,"y":1.015,"facet":"Random"},{"x":74,"y":0.989,"facet":"Random"},{"x":75,"y":0.978,"facet":"Random"},{"x":76,"y":1.002,"facet":"Random"},{"x":77,"y":0.988,"facet":"Random"},{"x":78,"y":1.004,"facet":"Random"},{"x":79,"y":1.039,"facet":"Random"},{"x":80,"y":0.983,"facet":"Random"},{"x":81,"y":1.003,"facet":"Random"},{"x":82,"y":1,"facet":"Random"},{"x":83,"y":0.983,"facet":"Random"},{"x":84,"y":1.013,"facet":"Random"},{"x":85,"y":1.007,"facet":"Random"},{"x":86,"y":0.997,"facet":"Random"},{"x":87,"y":0.988,"facet":"Random"},{"x":88,"y":0.997,"facet":"Random"},{"x":89,"y":0.999,"facet":"Random"},{"x":90,"y":1.028,"facet":"Random"},{"x":91,"y":1.022,"facet":"Random"},{"x":92,"y":1,"facet":"Random"},{"x":93,"y":1.001,"facet":"Random"},{"x":94,"y":0.984,"facet":"Random"},{"x":95,"y":0.993,"facet":"Random"},{"x":96,"y":0.989,"facet":"Random"},{"x":97,"y":0.994,"facet":"Random"},{"x":98,"y":0.965,"facet":"Random"},{"x":99,"y":0.988,"facet":"Random"},{"x":100,"y":0.987,"facet":"Random"},{"x":101,"y":0.992,"facet":"Random"},{"x":102,"y":1.033,"facet":"Random"},{"x":103,"y":1.026,"facet":"Random"},{"x":104,"y":1.031,"facet":"Random"},{"x":105,"y":1.024,"facet":"Random"},{"x":106,"y":1.011,"facet":"Random"},{"x":107,"y":1.021,"facet":"Random"},{"x":108,"y":1.001,"facet":"Random"},{"x":109,"y":0.995,"facet":"Random"},{"x":110,"y":0.952,"facet":"Random"},{"x":111,"y":0.947,"facet":"Random"},{"x":112,"y":0.938,"facet":"Random"},{"x":113,"y":0.972,"facet":"Random"},{"x":114,"y":1.026,"facet":"Random"},{"x":115,"y":1.048,"facet":"Random"},{"x":116,"y":1.079,"facet":"Random"},{"x":117,"y":0.986,"facet":"Random"},{"x":118,"y":0.998,"facet":"Random"},{"x":119,"y":0.98,"facet":"Random"},{"x":120,"y":0.941,"facet":"Random"},{"x":121,"y":0.983,"facet":"Random"},{"x":122,"y":0.951,"facet":"Random"},{"x":123,"y":0.979,"facet":"Random"},{"x":124,"y":0.975,"facet":"Random"},{"x":125,"y":1.018,"facet":"Random"},{"x":126,"y":0.997,"facet":"Random"},{"x":127,"y":1.037,"facet":"Random"},{"x":128,"y":1.053,"facet":"Random"},{"x":129,"y":0.997,"facet":"Random"},{"x":130,"y":1.001,"facet":"Random"},{"x":131,"y":1.013,"facet":"Random"},{"x":132,"y":1,"facet":"Random"},{"x":133,"y":1.004,"facet":"Random"},{"x":134,"y":0.959,"facet":"Random"},{"x":135,"y":0.894,"facet":"Random"},{"x":136,"y":1.006,"facet":"Random"},{"x":137,"y":1.017,"facet":"Random"},{"x":138,"y":1.012,"facet":"Random"}],"geom":"line","x":"Month","y":"Value","facetVar":"Component"}
-
-In the combined view, Passengers sits in the hundreds while Seasonal sits between about 0.8 and 1.23, so the two are hard to read against each other on one scale. Switch to facet_wrap(~Component) and each gets its own panel with its own scale. Trend climbs smoothly with no summer bumps left in it, because the moving average already averaged them away. Seasonal repeats the identical 12-month shape every single year, in effect one flat curve traced twelve times over. Random sits close to 1 the whole way through, the small multiplicative leftover once trend and seasonal are divided back out of Passengers.
+A second averaging pass pulls those two shifted values straight onto **2022 Q3**: `(20.25 + 21.25) / 2 = 20.75`.
 
 === step === concept
-## What each component means, and where classical decomposition falls short
-::prose-only ties every components() column and its NA edges, already computed and plotted in the previous steps, to its name and its real limitation; no new computation
+## The 2 x 4-MA weights
 
-Put a name to each of the four columns you have now computed, plotted and compared.
+That second pass (a 2-period moving average of the 4-quarter averages) is written **2 x 4-MA**, and it spans 5 consecutive quarters, not 8.
 
-- **Trend** is the smoothed level of the series, with season and noise averaged away by the 2x12-MA. It has no value for the first 6 or the last 6 months of any series, because the 2x12-MA needs 6 real months on each side of a point to compute.
-- **Seasonal** is the repeating calendar effect. For AirPassengers it comes out to the exact same number every July, the exact same number every August, and so on, unchanged from 1949 all the way to 1960.
-- **Random** is whatever trend and seasonal cannot explain, whatever is left over once both are divided (or subtracted) out.
-- **season_adjust** is the observed series with only the seasonal part taken out, trend and random still inside it.
+Writing 2022 Q1 through 2023 Q1 as `Q1` to `Q5` (so `Q5` is 2023 Q1), the first 4-quarter average covers `Q1` to `Q4` and the second covers `Q2` to `Q5`. Averaging those two 4-MAs expands to:
 
-That fixed, repeating seasonal number is also the method's real limit. AirPassengers' summer bump keeping exactly the same shape for twelve straight years is a convenient property of a textbook series. A real series's season can drift, a slightly earlier peak one year, a slightly later one the next, and classical decomposition has no way to show that drift, because it assumes one fixed repeating shape for the whole series. And because the 2x12-MA needs 6 months on each side to compute, classical decomposition can never estimate a trend at either end of any series, however long that series runs.
+`((Q1 + Q2 + Q3 + Q4) / 4 + (Q2 + Q3 + Q4 + Q5) / 4) / 2 = (1/8)Q1 + (2/8)Q2 + (2/8)Q3 + (2/8)Q4 + (1/8)Q5`
+
+<img src="www/lesson-diagrams/Moving-Averages-and-Classical-Decomposition/ma-centering-weights.svg" alt="Diagram showing two uncentered 4-quarter moving averages at 22 Q2.5 and 22 Q3.5 combining into a centered 2 x 4 moving average at 22 Q3 with weights 1/8, 1/4, 1/4, 1/4, 1/8" class="lesson-diagram">
+
+Quarters `Q2`, `Q3`, and `Q4` appear in both 4-MAs (`2/8 = 1/4`), while the two outer quarters (`Q1` and `Q5`) appear once (`1/8`, half of a normal quarter's weight). As an R weight vector, that is `c(1, 2, 2, 2, 1) / 8`.
+
+=== step === concept
+## Computing the 2 x 4-MA in base R
+
+Wrapping Bayview Ferry's 16 counts inside `ts(..., start = c(2022, 1), frequency = 4)` tells R that the series starts in 2022 Q1 and repeats with a seasonal period (m = 4 quarters per year). Passing `c(1, 2, 2, 2, 1) / 8` to `stats::filter()` computes the **2 x 4-MA** in one pass.
+
+Note that for an even-length filter like `ma4`, R places each average in the earlier of the two middle rows: row 2 (`2022 Q2`), half a quarter early. Watch what happens across the first six quarters when comparing `ma4` against centered `ma24`.
+
+```r
+# Compare an uncentered 4-MA against a centered 2 x 4-MA on Bayview Ferry
+riders <- ts(
+  c(12, 20, 30, 19,
+    16, 27, 39, 24,
+    20, 33, 48, 29,
+    23, 39, 57, 34),
+  start = c(2022, 1),
+  frequency = 4
+)
+ma4 <- stats::filter(riders, rep(1/4, 4), sides = 2)
+ma24 <- stats::filter(riders, c(1, 2, 2, 2, 1) / 8, sides = 2)
+data.frame(
+  quarter = c("2022 Q1", "2022 Q2", "2022 Q3", "2022 Q4", "2023 Q1", "2023 Q2"),
+  riders = as.numeric(riders)[1:6],
+  ma4 = as.numeric(ma4)[1:6],
+  ma24 = as.numeric(ma24)[1:6]
+)
+#>   quarter riders   ma4   ma24
+#> 1 2022 Q1     12    NA     NA
+#> 2 2022 Q2     20 20.25     NA
+#> 3 2022 Q3     30 21.25 20.750
+#> 4 2022 Q4     19 23.00 22.125
+#> 5 2023 Q1     16 25.25 24.125
+#> 6 2023 Q2     27 26.50 25.875
+```
+
+Unlike printed `ma4` (which parks `20.25` on `2022 Q2`, half a quarter early), `ma24` centers on `2022 Q3` and rises smoothly from `20.750` to `25.875` in `2023 Q2` (thousand riders). Because its 5-quarter window reaches two quarters left and two right, `ma24` leaves `2` `NA` values at the start and `2` at the end of the 16-quarter series.
 
 === step === quiz
-## Quick check: additive or multiplicative, and what each component says
+## Check: Centering the quarterly trend
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Additive, because the range is still measured in raw passenger counts in both years. ::no
-- Multiplicative, because the range grows in step with the mean rather than staying fixed; random is whatever trend and seasonal do not explain. ::ok Right. The range went from 44 (a mean of 127) to 232 (a mean of 476), growing from about a third of the mean to close to half of it, so the season scales with the level rather than staying fixed. That is the multiplicative case, and random is always whatever is left over once trend and seasonal are accounted for.
-- Multiplicative, but random is the repeating July-to-July seasonal pattern itself. ::no
-- Additive, because trend and seasonal already explain the growing range on their own. ::no Multiplicative is right, the range grew in step with the mean rather than staying fixed. But random is never the seasonal pattern; seasonal already is the repeating calendar effect. Random is whatever trend and seasonal leave unexplained.
+Look at a later unprinted midpoint from Bayview Ferry: `2023 Q2` to `2024 Q1` averages `27.50` (`(27 + 39 + 24 + 20) / 4`), and `2023 Q3` to `2024 Q2` averages `29.00` (`(39 + 24 + 20 + 33) / 4`).
+
+Slide to the centered `2 x 4-MA` trend value at `2023 Q4`.
+
+::slider-guess {"gate":true, "min":26, "max":31, "step":0.25, "start":30, "answer":28.25, "tol":0.25, "label":"Centered 2 x 4-MA trend at 2023 Q4 (thousand riders)", "unit":"k", "ok":"Spot on. Midpoint of 27.50 and 29.00 is 28.25, which sits directly on 2023 Q4 with zero half-quarter shift.", "no":"Take the exact midpoint between 27.50 and 29.00."}
+::hint Add 27.50 and 29.00, then divide by 2.
+::hint The midpoint sits exactly 0.75 above 27.50 and 0.75 below 29.00.
 
 === step === tryit
-## Your turn: decompose the series and read one value
+## Practice: Build a centered 2 x 4 moving average
 
-`air` still holds the AirPassengers tsibble, with columns `Month` and `Passengers`. Fit a multiplicative decomposition on it yourself, the same way you did two steps ago, then pull its components out and read off the trend value at row 7, July 1949. Check it against the 126.792 you already worked out by hand.
+Compute Bayview Ferry's centered `2 x 4-MA` trend using `stats::filter()`. Replace the two `____` blanks with the 5-quarter symmetric weight vector (summing to 1) and the `sides` argument that centers the window on each quarter.
 
 ```r
-# air already holds the AirPassengers tsibble with columns Month and Passengers.
-# 1. Fit model(air, classical_decomposition(Passengers, type = "multiplicative")).
-# 2. Pull out components() from that fit.
-# Press Check when you have both.
+# Compute a centered 2 x 4 moving average on Bayview Ferry riders
+riders <- ts(
+  c(12, 20, 30, 19,
+    16, 27, 39, 24,
+    20, 33, 48, 29,
+    23, 39, 57, 34),
+  start = c(2022, 1),
+  frequency = 4
+)
+weights <- ____
+trend_ma <- stats::filter(riders, weights, sides = ____)
+round(trend_ma, 3)
 ```
-::check {"regex": "(?=[\\s\\S]*classical_decomposition[(])(?=[\\s\\S]*components[(])[\\s\\S]*", "gate": true, "difficulty": "intermediate", "ok": "Right: components()$trend at row 7 reads 126.7917, the same 2x12-MA you worked out by hand, and components()$seasonal at row 7 reads about 1.227, a 22.7% July lift.", "no": "Two calls: model(air, classical_decomposition(Passengers, type = \"multiplicative\")) to fit it, then components() on that fit to pull out trend, seasonal, random and season_adjust."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*weights[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*weights[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_ma[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*trend_ma[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_ma[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bweights\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*weights[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*weights[ \\t]*(?:<-|=)[ \\t]*(?:(?:c[ \\t]*[(][ \\t]*1L?[ \\t]*,[ \\t]*(?:2L?[ \\t]*,[ \\t]*2L?[ \\t]*,[ \\t]*2L?|rep[ \\t]*[(][ \\t]*2L?[ \\t]*,[ \\t]*3L?[ \\t]*[)])[ \\t]*,[ \\t]*1L?[ \\t]*[)][ \\t]*/[ \\t]*8L?|c[ \\t]*[(][ \\t]*(?:1[ \\t]*/[ \\t]*2|0?\\.50?)[ \\t]*,[ \\t]*(?:1L?[ \\t]*,[ \\t]*1L?[ \\t]*,[ \\t]*1L?|rep[ \\t]*[(][ \\t]*1L?[ \\t]*,[ \\t]*3L?[ \\t]*[)])[ \\t]*,[ \\t]*(?:1[ \\t]*/[ \\t]*2|0?\\.50?)[ \\t]*[)][ \\t]*/[ \\t]*4L?|c[ \\t]*[(][ \\t]*(?:1[ \\t]*/[ \\t]*8|0?\\.125)[ \\t]*,[ \\t]*(?:(?:1[ \\t]*/[ \\t]*4|2[ \\t]*/[ \\t]*8|0?\\.250?)[ \\t]*,[ \\t]*(?:1[ \\t]*/[ \\t]*4|2[ \\t]*/[ \\t]*8|0?\\.250?)[ \\t]*,[ \\t]*(?:1[ \\t]*/[ \\t]*4|2[ \\t]*/[ \\t]*8|0?\\.250?)|rep[ \\t]*[(][ \\t]*(?:1[ \\t]*/[ \\t]*4|2[ \\t]*/[ \\t]*8|0?\\.250?)[ \\t]*,[ \\t]*3L?[ \\t]*[)])[ \\t]*,[ \\t]*(?:1[ \\t]*/[ \\t]*8|0?\\.125)[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_ma[ \\t]*(?:<-|=)[ \\t]*(?:(?:stats::)?filter[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?riders[ \\t]*,[ \\t]*(?:filter[ \\t]*=[ \\t]*)?weights[ \\t]*,[ \\t]*(?:sides[ \\t]*=[ \\t]*)?2L?[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Cleanly centered! Notice 2022 Q1-Q2 and 2025 Q3-Q4 are NA while every inner quarter rises smoothly from 20.750 to 37.625.", "no":"Use 5 weights with half weight on both edges (1/8, 1/4, 1/4, 1/4, 1/8 or c(1, 2, 2, 2, 1) / 8) and sides = 2 to center the filter."}
+::hint The outer quarters get weight `1/8` each and the three middle quarters get `1/4` (or `2/8`) each.
+::hint `sides = 2` tells `stats::filter()` to look equally backward and forward around each quarter.
 ::solution
 ```r
-# Fit the multiplicative decomposition and read off trend and seasonal at July 1949
-fit_check <- air |> model(classical_decomposition(Passengers, type = "multiplicative"))
-comp_check <- fit_check |> components()
-
-comp_check$trend[7]
-#> [1] 126.7917
-comp_check$seasonal[7]
-#> [1] 1.226556
+# Compute a centered 2 x 4 moving average on Bayview Ferry riders
+riders <- ts(
+  c(12, 20, 30, 19,
+    16, 27, 39, 24,
+    20, 33, 48, 29,
+    23, 39, 57, 34),
+  start = c(2022, 1),
+  frequency = 4
+)
+weights <- c(1, 2, 2, 2, 1) / 8
+trend_ma <- stats::filter(riders, weights, sides = 2)
+round(trend_ma, 3)
+#>        Qtr1   Qtr2   Qtr3   Qtr4
+#> 2022     NA     NA 20.750 22.125
+#> 2023 24.125 25.875 27.000 28.250
+#> 2024 30.125 31.875 32.875 34.000
+#> 2025 35.875 37.625     NA     NA
 ```
+
+=== step === concept
+## Scaling up to monthly data (2 x 12-MA)
+
+The exact same `2 x m`-MA naming rule works for any even seasonal period `m`. For monthly data (`m = 12`), a centered **2 x 12-MA** spans 13 consecutive months, not 24.
+
+It assigns half of a normal month's weight (`1/24` instead of `1/12`) to the two outer months (six months earlier and six months later) and full weight (`2/24 = 1/12`) to the 11 inner months between them.
+
+Because the window reaches `m / 2` periods on either side, an even `2 x m`-MA always leaves **m / 2 missing values** (`NA`) at each end:
+
+- **Quarterly (m = 4):** `2` `NA` values at the start and `2` at the end (`4` total).
+- **Monthly (m = 12):** `6` `NA` values at the start and `6` at the end (`12` total).
+
+=== step === concept
+## Verifying the 2 x 12-MA on AirPassengers
+
+Check that rule on R's built-in `AirPassengers` dataset (monthly international airline travelers, in thousands, 1949 to 1960). Three helpers keep the output compact:
+
+- `head()` grabs the first 12 months, and `tail()` grabs the last 12 months.
+- `sum(is.na(...))` counts missing values because R treats `TRUE` as `1` and `FALSE` as `0`.
+- `window()` slices out the 12 months of 1949 so you can inspect the first smoothed values.
+
+```r
+# Build a centered 2 x 12 moving average on monthly AirPassengers
+w12 <- c(1, rep(2, 11), 1) / 24
+ap_ma <- stats::filter(AirPassengers, w12, sides = 2)
+cat("weight sum:", sum(w12), "\n")
+cat("NA count at start:", sum(is.na(head(ap_ma, 12))), "\n")
+cat("NA count at end:  ", sum(is.na(tail(ap_ma, 12))), "\n")
+round(window(ap_ma, start = c(1949, 1), end = c(1949, 12)), 2)
+#> weight sum: 1
+#> NA count at start: 6
+#> NA count at end:   6
+#>         Jan    Feb    Mar    Apr    May    Jun    Jul    Aug    Sep    Oct
+#> 1949     NA     NA     NA     NA     NA     NA 126.79 127.25 127.96 128.58
+#>         Nov    Dec
+#> 1949 129.00 129.75
+```
+
+After six missing months, the smoothed trend climbs from `126.79` thousand passengers per month in July 1949 to `129.75` thousand in December 1949, revealing steady growth of nearly `3` thousand monthly passengers without seasonal peaks getting in the way.
+
+=== step === quiz
+## Check: Moving average weights and endpoints
+
+Confirm the two rules that generalize every even-period centered moving average.
+
+::fill-blank {"gate":true, "prompt":"A centered 2 x 12 moving average uses ___ weight on the two outer months and leaves ___ missing values at each end of the series.", "blanks":["half","6"], "bank":["half","full","6","12","2"], "ok":"Exactly right. Putting weight 1/24 on both edge months keeps the filter centered, and reaching 6 months in each direction creates 6 NA values at the start and 6 at the end (12 total).", "no":"Check the ratio between 1/24 on the edges and 2/24 inside, and recall that m / 2 gives the missing count per end."}
+::hint Compare the outer weight (`1/24`) to the interior weight (`1/12 = 2/24`).
+::hint The prompt asks how many missing values sit at each end, not the combined total across both ends.
+
+=== step === concept
+## Three pieces inside a seasonal series
+
+Once a centered moving average strips out the seasonal bounce, Bayview Ferry's observed series (`Y`) separates into three parts. The smooth path underneath is the **trend-cycle** (`T`): the long-run direction plus any multi-year swings, like steady demand growth from 2022 to 2025.
+
+Riding on top of that path is the **seasonal** piece (`S`): the repeating calendar wave that peaks every Q3 and dips every Q1. Whatever short-lived bump or dip remains after removing `T` and `S`, such as bad weather or a one-off festival, becomes the **remainder** (`R`).
+
+**Classical decomposition** expresses every observed quarter (`Y`) from `T`, `S`, and `R`. Next, compare two real Bayview series to see how those three pieces combine.
+
+=== step === concept
+## Comparing constant gaps against constant ratios
+
+Compare `mail` (sacks carried under a fixed postal contract starting in 2023 Q1) against `riders` (passenger bookings in thousands starting in 2022 Q1). Print both the summer-minus-winter gap and the summer-to-winter ratio for every year:
+
+```r
+# Compare summer-minus-winter gaps and ratios for mail vs riders
+mail_vals <- c(15, 23, 31, 23, 23, 31, 39, 31, 31, 39, 47, 39)
+mail <- ts(mail_vals, start = c(2023, 1), frequency = 4)
+riders_vals <- c(12, 20, 30, 19, 16, 27, 39, 24, 20, 33, 48, 29, 23, 39, 57, 34)
+riders <- ts(riders_vals, start = c(2022, 1), frequency = 4)
+# Q3 minus Q1 positions: 3,7,11 vs 1,5,9 (mail); 3,7,11,15 vs 1,5,9,13 (riders)
+cat("mail Q3 - Q1 gaps:  ", mail[c(3, 7, 11)] - mail[c(1, 5, 9)], "\n")
+cat("mail Q3 / Q1 ratios:", round(mail[c(3, 7, 11)] / mail[c(1, 5, 9)], 2), "\n")
+cat("riders Q3 - Q1 gaps:  ", riders[c(3, 7, 11, 15)] - riders[c(1, 5, 9, 13)], "\n")
+cat("riders Q3 / Q1 ratios:", round(riders[c(3, 7, 11, 15)] / riders[c(1, 5, 9, 13)], 2), "\n")
+#> mail Q3 - Q1 gaps:   16 16 16
+#> mail Q3 / Q1 ratios: 2.07 1.7 1.52
+#> riders Q3 - Q1 gaps:   18 23 28 34
+#> riders Q3 / Q1 ratios: 2.5 2.44 2.4 2.48
+```
+
+In `mail`, the gap stays pinned at `16` sacks every year, so its `Q3 / Q1` ratio shrinks (`2.07`, `1.7`, `1.52`) as overall volume climbs. That shrinking ratio shows the bump is a fixed sack count rather than a constant percentage of the baseline, so 16 extra sacks matter proportionally less as winter volume climbs.
+
+In `riders`, the gap widens from `18` to `34`, while the `Q3 / Q1` ratio holds steady near `2.45`.
+
+=== step === concept
+## Additive versus multiplicative decomposition
+
+Those two gap-and-ratio patterns define the two classical decomposition models:
+
+- **Additive** (`Y = T + S + R`): the seasonal swing stays roughly constant in raw units even as the trend climbs, just like `mail`'s fixed 16-sack summer bump.
+- **Multiplicative** (`Y = T x S x R`): the seasonal swing grows proportionally with the trend, just like `riders`' steady `~2.45` summer-to-winter ratio.
+
+Use this decision table to pick the matching model from a plot or summary check:
+
+| Pattern in plot | Formula | When to choose | Bayview clue |
+|---|---|---|---|
+| Constant seasonal swing | `Y = T + S + R` | **Additive** | `mail` gap stays `16, 16, 16` |
+| Swing grows with level | `Y = T x S x R` | **Multiplicative** | `riders` ratio stays `2.5, 2.44, 2.4, 2.48` |
+
+=== step === quiz
+## Check: Additive or multiplicative?
+
+A harbor coffee cart sells 40 cups a day in Winter and 60 in Summer during Year 1. By Year 3, Winter rises to 80 cups and Summer rises to 120 cups. Which decomposition fits better?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Yes. The raw gap doubled from 20 to 40 cups, while Summer stayed 1.5 times Winter in both years, which is the signature of a multiplicative series.", "no":"Compare both the subtraction (Summer minus Winter) and the ratio (Summer divided by Winter) across Year 1 and Year 3."}
+- Additive, because Summer beats Winter by a constant amount in both years
+- Multiplicative, because the raw gap doubled (20 to 40) while the ratio stayed 1.5
+- Neither, because Winter sales doubled over time
+::hint Year 1: `60 - 40 = 20` and `60 / 40 = 1.5`.
+::hint Year 3: `120 - 80 = 40` and `120 / 80 = 1.5`.
+
+=== step === concept
+## How classical decomposition splits T, S, and R
+
+Once you know whether a series is additive or multiplicative, classical decomposition splits it into T, S, and R step by step. Here is how that works on multiplicative Bayview Ferry.
+
+Start with one quarter as an anchor: in `2023 Q3`, ridership reached `39` thousand while the centered `2 x 4-MA` trend sat at `27.000`. Dividing observed by trend gives `39 / 27.000 = 1.444`, roughly `44.4%` above trend for that summer quarter.
+
+Base R's `decompose()` automates that calculation across the whole series in four passes:
+
+- First, smooth the trend `T` with a centered moving average (`2 x m`-MA for even `m`, `m`-MA for odd `m`).
+- Next, **detrend** the data: subtract `Y - T` for additive, or divide `Y / T` for multiplicative.
+- Then average the detrended values for each season across all available years, and rescale them slightly to sum to `0` (mean `0`) for additive or average to `1` for multiplicative, so they do not shift the overall level.
+- Finally, compute the leftover remainder: `Y - T - S` (additive) or `Y / (T x S)` (multiplicative).
+
+=== step === concept
+## Reproducing seasonal factors by hand in base R
+
+Run the first three operations directly in base R to inspect Bayview Ferry's seasonal multipliers (you will inspect the fourth, the remainder, inside `decompose()` next). `cycle(riders)` labels each quarter `1` through `4`. `tapply()` averages the detrended values inside each group, and `na.rm = TRUE` skips the missing `NA` quarters at both ends instead of returning `NA`.
+
+```r
+# Reproduce Bayview Ferry's multiplicative seasonal indices by hand
+riders <- ts(
+  c(12, 20, 30, 19,
+    16, 27, 39, 24,
+    20, 33, 48, 29,
+    23, 39, 57, 34),
+  start = c(2022, 1),
+  frequency = 4
+)
+ma24 <- stats::filter(riders, c(1, 2, 2, 2, 1) / 8, sides = 2)
+detrended <- riders / ma24
+raw_seas <- tapply(detrended, cycle(riders), mean, na.rm = TRUE)
+norm_seas <- raw_seas / mean(raw_seas)
+cat("Raw quarter means:   ", round(raw_seas, 4), "\n")
+cat("Mean before scaling: ", round(mean(raw_seas), 4), "\n")
+cat("Scaled seasonal:     ", round(norm_seas, 3), "\n")
+#> Raw quarter means:    0.6561 1.0384 1.4501 0.8538
+#> Mean before scaling:  0.9996
+#> Scaled seasonal:      0.656 1.039 1.451 0.854
+```
+
+Read those scaled values as multipliers around the trend: Q1 sits at `0.656` (`34.4%` below trend), while Q3 climbs to `1.451` (`45.1%` above trend). Dividing each raw mean by `0.9996` centers the four seasonal factors at mean `1.000`, so the seasonal wave neither inflates nor shrinks the overall level.
+
+=== step === quiz
+## Check: Order the decomposition workflow
+
+Drag the four operations into the exact order `decompose()` executes them.
+
+::reorder {"gate":true, "prompt":"Order the classical decomposition workflow from first calculation to last.", "ok":"That is the exact sequence: estimate the smooth trend first, strip it out, average and normalize each season, and keep whatever is left as the remainder.", "no":"You cannot divide out the trend before estimating it, and you cannot compute the remainder until both trend and season are known."}
+- Estimate the trend-cycle with a centered moving average
+- Detrend the series by subtracting (additive) or dividing (multiplicative)
+- Average each season across years and rescale to sum to 0 (mean 0) or average to 1
+- Compute the leftover remainder from the observed, trend, and seasonal values
+::hint Start by finding `T`, because every later calculation depends on it.
+::hint The remainder (`R`) is what stays behind after both `T` and `S` are removed.
+
+=== step === concept
+## Running decompose() in base R
+
+Now run `decompose()` with both `type = "additive"` and `type = "multiplicative"` on Bayview Ferry, and compare `$figure` (the four seasonal numbers) plus the `$trend` check against `ma24`. Keep in mind that `decompose()` defaults to **additive** (`type = "additive"`) whenever you omit `type`.
+
+```r
+# Compare additive vs multiplicative decompose() figures and trend
+riders_vals <- c(12, 20, 30, 19, 16, 27, 39, 24, 20, 33, 48, 29, 23, 39, 57, 34)
+riders <- ts(riders_vals, start = c(2022, 1), frequency = 4)
+da <- decompose(riders, type = "additive")
+dm <- decompose(riders, type = "multiplicative")
+ma24 <- stats::filter(riders, c(1, 2, 2, 2, 1) / 8, sides = 2)
+cat("Additive seasonal figure:\n")
+print(round(da$figure, 3))
+cat("Multiplicative seasonal figure:\n")
+print(round(dm$figure, 3))
+cat("Trend match max diff:", max(abs(dm$trend - ma24), na.rm = TRUE), "\n")
+#> Additive seasonal figure:
+#> [1] -10.083   1.500  12.417  -3.833
+#> Multiplicative seasonal figure:
+#> [1] 0.656 1.039 1.451 0.854
+#> Trend match max diff: 0
+```
+
+Read `da$figure` (`-10.083, 1.500, 12.417, -3.833`) as fixed thousand-rider offsets added to the trend each quarter (which is why they cannot scale with Bayview's growth).
+
+Read `dm$figure` (`0.656, 1.039, 1.451, 0.854`) directly as multipliers around the trend: Q1 averages **34.4% below** trend (`0.656`), and Q3 averages **45.1% above** (`1.451`), matching the hand calculation.
+
+`Trend match max diff: 0` confirms `decompose()` computes the exact same `2 x 4-MA` trend built earlier.
+
+=== step === concept
+## Diagnosing the remainder ($random)
+
+Seasonal figures alone do not tell you which model fits better. Inspect the leftover `$random` series from both decompositions to see whether any repeating pattern still leaks into the remainder.
+
+```r
+# Compare additive vs multiplicative remainders on Bayview Ferry
+riders_vals <- c(12, 20, 30, 19, 16, 27, 39, 24, 20, 33, 48, 29, 23, 39, 57, 34)
+riders <- ts(riders_vals, start = c(2022, 1), frequency = 4)
+da <- decompose(riders, type = "additive")
+dm <- decompose(riders, type = "multiplicative")
+cat("Additive remainder:\n")
+print(round(da$random, 2))
+cat("Multiplicative remainder:\n")
+print(round(dm$random, 3))
+#> Additive remainder:
+#>       Qtr1  Qtr2  Qtr3  Qtr4
+#> 2022    NA    NA -3.17  0.71
+#> 2023  1.96 -0.38 -0.42 -0.42
+#> 2024 -0.04 -0.38  2.71 -1.17
+#> 2025 -2.79 -0.12    NA    NA
+#> Multiplicative remainder:
+#>       Qtr1  Qtr2  Qtr3  Qtr4
+#> 2022    NA    NA 0.997 1.005
+#> 2023 1.010 1.004 0.996 0.995
+#> 2024 1.012 0.997 1.006 0.999
+#> 2025 0.977 0.998    NA    NA
+```
+
+Watch the **opposite-sign drift** in `da$random`: Q3 flips from `-3.17` in 2022 up to `+2.71` in 2024, while Q1 flips from `+1.96` in 2023 down to `-2.79` in 2025.
+
+A fixed `+12.4` summer offset (from `da$figure`) over-adds in smaller early years and under-adds in larger later years, and Q1's fixed `-10.1` offset (also from `da$figure`) errs the opposite way, leaking growing swings into the remainder.
+
+In `dm$random`, every remainder stays tightly within `0.977` to `1.012` (within `2.3%` of `1.00`, where `1.00` means zero leftover error for multiplicative `Y / (T x S)`), confirming that the multiplicative model captures Bayview Ferry's widening seasonal wave.
+
+=== step === concept
+## Reading all four decomposition panels
+
+The `dm` object stores `$x` (observed), `$trend`, `$seasonal` (repeating `$figure` across every year), and `$random`. Stacking those four vectors reveals the whole story at a glance: every quarter obeys `Observed = Trend x Seasonal x Remainder`, so in 2023 Q3, `27.000 x 1.451 x 0.996` brings you right back to `39.0` thousand riders (exact before rounding).
+
+<img src="www/lesson-diagrams/Moving-Averages-and-Classical-Decomposition/decomposition-components.svg" alt="Four-panel multiplicative classical decomposition of Bayview Ferry quarterly riders (2022 Q1 to 2025 Q4) showing Observed rising from 12 to 57 thousand, Trend 2 x 4-MA climbing smoothly with 2 NA quarters at each end, repeating Seasonal ratios 0.656 to 1.451, and Remainder tightly clustered between 0.977 and 1.012 around 1.00" class="lesson-diagram">
+
+Notice the three visual landmarks: the trend climbs steadily from `20.75k` to `37.625k` (confirming real growth the board missed), the red-tinted `NA` bands mark the two missing quarters at each end, and the yellow seasonal wave repeats identically year after year.
+
+=== step === tryit
+## Practice: Decompose AirPassengers
+
+In built-in `AirPassengers` (`m = 12`), the July-minus-January gap grows from `36` thousand in 1949 to `205` thousand in 1960 while the July/January ratio stays roughly `1.32` to `1.52`. Fill in the two `____` blanks to run `decompose()` with the matching model type and print all 12 rounded seasonal indices.
+
+```r
+# Decompose monthly AirPassengers and inspect the seasonal indices
+ap_dec <- decompose(____, type = ____)
+round(ap_dec$figure, 3)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ap_dec[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*ap_dec[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ap_dec[ \\t]*(?:<-|=)[ \\t]*(?:(?:stats::)?decompose[ \\t]*[(][ \\t]*(?:(?:x[ \\t]*=[ \\t]*)?AirPassengers[ \\t]*,[ \\t]*(?:type[ \\t]*=[ \\t]*)?(?:\"multiplicative\"|'multiplicative')|type[ \\t]*=[ \\t]*(?:\"multiplicative\"|'multiplicative')[ \\t]*,[ \\t]*(?:x[ \\t]*=[ \\t]*)?AirPassengers)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. July peaks at 1.227 (22.7% above trend), November troughs at 0.801 (19.9% below), and January sits at 0.910.", "no":"Pass AirPassengers as the first argument and type = \"multiplicative\" because the seasonal swing explodes as total air travel climbs."}
+::hint Use the exact built-in object name `AirPassengers` (capital A and P).
+::hint Because the raw July-January gap grew more than fivefold, `type` should be `"multiplicative"`, not `"additive"`.
+::solution
+```r
+# Decompose monthly AirPassengers and inspect the seasonal indices
+ap_dec <- decompose(AirPassengers, type = "multiplicative")
+round(ap_dec$figure, 3)
+#>  [1] 0.910 0.884 1.007 0.976 0.981 1.113 1.227 1.220 1.060 0.922 0.801 0.899
+```
+
+=== step === concept
+## Three blind spots of classical decomposition
+
+Classical decomposition is fast and easy to read, but it carries three built-in limitations you should check before trusting its numbers:
+
+- **Missing endpoints:** A `2 x m`-MA leaves `m / 2` `NA` values at the start and end of `$trend` and `$random` (2 quarters per end for Bayview Ferry; 6 months per end on `AirPassengers`). You never get a trend estimate for the very newest half-year.
+- **Frozen seasonal shape:** `$figure` repeats identically in every year. If summer travel shifts earlier or buyer habits evolve over a decade, classical decomposition cannot let the seasonal curve evolve.
+- **Sensitivity to sudden spikes:** A single unusual event smears across five quarters of a `2 x 4-MA` trend and pulls the seasonal average for every year.
+
+=== step === concept
+## Watching one spike distort five quarters
+
+Test that third blind spot by adding a single `+20` thousand rider festival spike in `2024 Q3`, then comparing the trend and Q3 seasonal factor before and after the spike.
+
+Below, `cbind()` joins the original trend, spiked trend, and difference side by side.
+
+```r
+# Test how a single +20k spike in 2024 Q3 distorts trend and Q3 seasonality
+riders_vals <- c(12, 20, 30, 19, 16, 27, 39, 24, 20, 33, 48, 29, 23, 39, 57, 34)
+riders <- ts(riders_vals, start = c(2022, 1), frequency = 4)
+dm <- decompose(riders, type = "multiplicative")
+riders_spike <- riders
+riders_spike[11] <- riders_spike[11] + 20  # 2024 Q3
+ds <- decompose(riders_spike, type = "multiplicative")
+round(window(cbind(base = dm$trend, spike = ds$trend, diff = ds$trend - dm$trend),
+             start = c(2023, 4), end = c(2025, 2)), 2)
+cat("Q3 factor before vs after spike:",
+    round(dm$figure[3], 3), "vs", round(ds$figure[3], 3), "\n")
+#>          base spike diff
+#> 2023 Q4 28.25 28.25  0.0
+#> 2024 Q1 30.12 32.62  2.5
+#> 2024 Q2 31.88 36.88  5.0
+#> 2024 Q3 32.88 37.88  5.0
+#> 2024 Q4 34.00 39.00  5.0
+#> 2025 Q1 35.88 38.38  2.5
+#> 2025 Q2 37.62 37.62  0.0
+#> Q3 factor before vs after spike: 1.451 vs 1.563
+```
+
+Look at the `diff` column: `+2.5, +5.0, +5.0, +5.0, +2.5`, which is `+20` times the `2 x 4-MA` weights (`1/8, 1/4, 1/4, 1/4, 1/8`).
+
+Because classical decomposition averages every Q3 together, that single 2024 festival spike also jumps the frozen Q3 factor from `1.451` to `1.563`, inflating *every* year's estimated summer surge from `45.1%` above trend to `56.3%` above trend.
+
+=== step === quiz
+## Check: Match each limitation to its symptom
+
+Match each blind spot of classical decomposition to the exact effect we just observed.
+
+::match {"gate":true, "prompt":"Pair each limitation with its observable symptom.", "pairs":[["Missing endpoints","First 6 and last 6 months of AirPassengers trend are NA"],["Frozen seasonal shape","Identical Q1-Q4 multipliers repeat across every year"],["Spike sensitivity","One +20k summer festival lifts five trend quarters and the Q3 factor"]], "ok":"All three matched cleanly. Knowing these exact symptoms tells you when classical decomposition is enough and when you need a more flexible method.", "no":"Look closely at which symptom comes from window width (endpoints), fixed averaging (repeats every year), or unweighted means (single spike spreading)."}
+::hint Endpoint `NA`s come from needing `m / 2` neighbors on both sides of the moving average window.
+::hint A single outlier contaminates every moving-average window that includes it.
+
+=== step === quiz
+## Check: Reading a classical decomposition honestly
+
+Select **all** true statements about moving averages and base R's `decompose()`.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. Leaving out type defaults to additive (wrong when swings grow with the level), and a 2 x 12-MA leaves 6 NA values at each end (12 total).", "no":"Check the default type argument in decompose(), whether $figure can change from year to year, and how many NA values sit at each end of a 2 x 12-MA."}
+- A centered 2 x 12-MA leaves 6 NA values at the start and 6 at the end
+- In decompose(), $figure automatically adapts if summer peaks shrink over time
+- Opposite-sign drift in an additive remainder hints that a multiplicative model fits better
+- Running decompose(AirPassengers) without type chooses multiplicative automatically
+::hint `decompose()` defaults to `type = "additive"` unless you specify `"multiplicative"`.
+::hint Remember `$figure` holds one single vector of length `m` repeated unchanged across every year.
 
 === step === concept
 ## References
 
-- [Forecasting: Principles and Practice (3rd ed.), section 3.4 "Classical decomposition"](https://otexts.com/fpp3/classical-decomposition.html) - Hyndman, R.J. & Athanasopoulos, G., OTexts. The textbook treatment of the two-pass moving average this lesson builds by hand.
-- [stats::decompose() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/decompose.html) - R Core Team, base R. The function this lesson's hand computation was checked against.
-- [feasts::classical_decomposition() reference](https://feasts.tidyverts.org/reference/classical_decomposition.html) - the feasts package documentation for the function fit throughout this lesson.
-- Box, G.E.P., Jenkins, G.M. & Reinsel, G.C., "Time Series Analysis: Forecasting and Control" - the source of the AirPassengers series used throughout this lesson.
-- [tsibble::as_tsibble() documentation](https://tsibble.tidyverts.org/reference/as-tsibble.html) - the tsibble package documentation for converting a ts object to a tsibble.
+::prose-only the sources are text, not a visual
+
+- Hyndman, R. J., & Athanasopoulos, G. (2021). [Forecasting: Principles and Practice (3rd ed.), Section 3.3: Moving averages](https://otexts.com/fpp3/moving-averages.html). OTexts.
+- Hyndman, R. J., & Athanasopoulos, G. (2021). [Forecasting: Principles and Practice (3rd ed.), Section 3.4: Classical decomposition](https://otexts.com/fpp3/classical-decomposition.html). OTexts.
+- R Core Team. [stats::decompose: Classical Seasonal Decomposition by Moving Averages](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/decompose.html). R Documentation.
+- R Core Team. [stats::filter: Linear Filtering on a Time Series](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/filter.html). R Documentation.
+- R Core Team. [datasets::AirPassengers: Monthly Airline Passenger Numbers 1949-1960](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/AirPassengers.html). R Documentation.
 
 === step === complete
-## Quick recap
+## You can now decompose a seasonal series
 
-You pulled AirPassengers apart into a trend, a season and a random leftover, and you know exactly how each number in that decomposition came to be.
+You built odd `k`-MA and centered even `2 x m`-MA trend smoothers with `stats::filter()`, verified why a `2 x 4-MA` (weights `1/8, 1/4, 1/4, 1/4, 1/8`) and `2 x 12-MA` prevent half-period shifts, and decomposed both Bayview Ferry and `AirPassengers` with base R `decompose()`.
 
-- A centred moving average replaces each value with the average of its neighbours; a longer window smooths harder but loses more months at each end.
-- An even season, 12 months here, needs two passes: two 12-month averages, themselves averaged, to land the result back on a real month. That 2x12-MA is exactly what `decompose()` and `classical_decomposition()` compute for a trend.
-- Additive assumes the season adds a fixed number every year; multiplicative assumes it scales the trend by a fixed proportion. AirPassengers' seasonal swing grew from 44 to 232 right alongside its mean, so multiplicative was the right call, a 22.7% July lift that held from 1949 to 1960.
-- `trend`, `seasonal`, `random` and `season_adjust` are the four columns `components()` returns, and you can now name what each one measures.
-- Classical decomposition's season never changes shape year to year, and it cannot estimate a trend at either end of a series. The next part covers STL, which relaxes both of those limits.
+You can now pick additive versus multiplicative models using seasonal swing ratios and remainder diagnostics, and spot classical decomposition's three limits: missing start and end values, a frozen seasonal shape, and spike sensitivity.
