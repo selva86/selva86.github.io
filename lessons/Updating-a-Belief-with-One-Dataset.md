@@ -1,216 +1,396 @@
 ---
 title: "Bayesian Data Analysis Lesson 1: Priors, Posteriors, and Conjugate Updating"
-catalog_blurb: "How a tutoring program's real results turn a prior belief into a posterior one."
-description: "See a university tutoring program's real pass counts turn a prior belief into a posterior one, and why a confident but wrong prior barely moves at all."
-keywords: "Bayesian inference, prior, likelihood, posterior, beta distribution, conjugate prior, Bayes rule, credible interval, pseudo-observations, beta-binomial, R"
+description: "Represent prior belief about a proportion as a Beta distribution of pseudo-counts, update it cleanly with new trial data, and interpret posterior means, exceedance probabilities, and 95% credible intervals in R."
+catalog_blurb: "Update a prior belief about a rate using new trial counts."
 post_type: "LESSON"
 curriculum_id: "4.110.1"
-webr: true
-mathjax: true
-lesson_access: "free"
 course_id: "res-bayes"
 course_title: "Bayesian Data Analysis"
-course_lesson: "1"
-course_total: "8"
+course_lesson: 1
+course_total: 8
 course_landing: "Bayesian-Data-Analysis-Course.html"
-course_next: "Why-Sampling-Works-When-Algebra-Does-Not"
 course_prev: ""
+course_next: "Why-Sampling-Works-When-Algebra-Does-Not"
+lesson_access: "free"
+webr: true
+mathjax: false
+target_minutes: "13"
 ---
 
 === step === cover
 ## Priors, Posteriors, and Conjugate Updating
 
-Today let's understand how to turn a belief you already hold into a new one, once a real dataset has had its say.
+<img src="www/lesson-scenes/Updating-a-Belief-with-One-Dataset.webp" alt="Balance scale weighing a small 5-cell tray of 5 green tomato sprouts against a larger 10-cell tray with 8 green sprouts and 2 amber unsprouted seeds" class="lesson-scene-img">
 
-Here's the running example. A university is trialling a new tutoring program ahead of a qualifying exam. Historically, 55% of students pass this exam without any extra help. This year, 36 students used the new tutoring program, and 25 of them passed, a rate of about 69.4%.
+Mara sells heirloom tomato seeds. Across past seasons, about 80% of her uncoated seeds (4 out of 5) sprouted.
 
-::widget chart-plotter {"data":[{"x":"Historical rate","y":0.55},{"x":"This cohort","y":0.6944}],"geoms":["bar"],"x":"group","y":"pass rate"}
+This spring she tests a new organic seed coating on a tiny pilot tray of 5 seeds. All 5 sprout, giving a raw germination rate of 100%.
 
-That gap between the two bars, about 14 percentage points, raises the real question: is the tutoring program really better, or did this one batch of 36 students just get lucky?
-
-=== step === concept
-## Bayes' rule: turning a prior belief into a posterior one
-
-Before seeing this year's 36 students, you already held a belief about the true pass rate: the historical rate, 0.55. Statisticians have a name for a belief held before seeing new data, a **prior**.
-
-Then this year's results came in. The probability of seeing exactly 25 passes out of 36 students, worked out separately for each candidate true rate, is called the **likelihood**. It is not the probability that a candidate rate is correct. It is the probability the data would come out looking the way it did, if that rate were the true one.
-
-Combine the prior with the likelihood and you get an updated belief, the **posterior**: what you believe about the true rate after seeing this cohort.
-
-Bayes' rule is the formula for combining them:
-
-\[P(\theta \mid \text{data}) \propto P(\text{data} \mid \theta) \times P(\theta)\]
-
-In words, the posterior is proportional to the likelihood times the prior. Here theta, \(\theta\), stands for the one unknown number this whole lesson is trying to pin down: the true pass rate under the tutoring program.
-
-`dbinom(y, n, theta)` in R gives the probability of seeing y successes out of n trials, if the true success rate is theta. Try it at a few candidate rates and see which one the 25-of-36 result favors most.
-
-```r
-# Score how likely 25-of-36 passes is at a few candidate true pass rates
-theta <- c(0.3, 0.55, 0.694, 0.9)
-likelihood <- dbinom(25, 36, theta)
-data.frame(theta, likelihood = round(likelihood, 6))
-#>   theta likelihood
-#> 1 0.300   0.000001
-#> 2 0.550   0.029726
-#> 3 0.694   0.143105
-#> 4 0.900   0.000431
-```
-
-Read the likelihood column as how probable this exact result, 25 of 36, would be under each candidate rate. At theta = 0.694, this cohort's own rate, the likelihood is highest, 0.143105. At theta = 0.3 or theta = 0.9, the likelihood collapses to almost nothing: 25 passes out of 36 would be very hard to explain if the true rate sat that far off.
-
-So the likelihood scores every candidate rate by how well it explains the data you actually saw. The prior brings in what you believed before that data arrived.
+Should Mara print "100% germination" on every seed packet after watching just 5 seeds?
 
 === step === concept
-## The beta distribution: a shape for a belief about a proportion
+## Why Raw Rates Mislead on Small Samples
 
-A prior needs a shape, not a single number, because a belief about a proportion is never "the rate is exactly 0.55". It is a whole range of plausible rates, some more likely than others.
+A tiny batch leaves Mara stuck between two bad habits. Printing **100%** treats 5 lucky seeds as ironclad truth. Keeping **80%** throws away fresh evidence that the coating helped.
 
-The **beta distribution** is the standard shape for a belief about a proportion, because it lives on exactly the range a proportion can take, 0 to 1. It has two parameters, written Beta(a, b), and both are read as counts of imagined past data: a pseudo-successes and b pseudo-failures, believed before any real data arrives.
+The middle ground is simple: record past experience as a small batch of earlier counts, then add the new tray to it.
 
-Beta(1, 1) is completely flat, equally plausible everywhere from 0 to 1. It says "no opinion": one imagined success and one imagined failure, so weak together that they carry no real pull. Call this the **flat prior**.
+Because the coating is new (and you do not want old uncoated seasons to overwhelm fresh tests), suppose past seasons feel like **8 sprouts and 2 duds** (10 seeds total, 80%). Now add the pilot's **5 sprouts and 0 duds**:
 
-Beta(11, 9) is centred on 0.55, since 11 divided by (11 + 9) is 0.55, which matches the historical rate. Its two parameters add up to 20, so this prior is worth 20 pseudo-observations, about as much weight as a small pilot study. Call this the **mild prior**.
+| Source | Sprouts | Duds | Total seeds | Rate |
+|---|---:|---:|---:|---:|
+| Past seasons (prior belief) | 8 | 2 | 10 | 80.0% |
+| New pilot tray (data) | 5 | 0 | 5 | 100.0% |
+| Combined belief | 13 | 2 | 15 | 86.7% |
 
-::widget chart-plotter {"data":[{"x":0.00,"y":1,"fill":"Beta(1,1): flat"},{"x":0.02,"y":1,"fill":"Beta(1,1): flat"},{"x":0.04,"y":1,"fill":"Beta(1,1): flat"},{"x":0.06,"y":1,"fill":"Beta(1,1): flat"},{"x":0.08,"y":1,"fill":"Beta(1,1): flat"},{"x":0.10,"y":1,"fill":"Beta(1,1): flat"},{"x":0.12,"y":1,"fill":"Beta(1,1): flat"},{"x":0.14,"y":1,"fill":"Beta(1,1): flat"},{"x":0.16,"y":1,"fill":"Beta(1,1): flat"},{"x":0.18,"y":1,"fill":"Beta(1,1): flat"},{"x":0.20,"y":1,"fill":"Beta(1,1): flat"},{"x":0.22,"y":1,"fill":"Beta(1,1): flat"},{"x":0.24,"y":1,"fill":"Beta(1,1): flat"},{"x":0.26,"y":1,"fill":"Beta(1,1): flat"},{"x":0.28,"y":1,"fill":"Beta(1,1): flat"},{"x":0.30,"y":1,"fill":"Beta(1,1): flat"},{"x":0.32,"y":1,"fill":"Beta(1,1): flat"},{"x":0.34,"y":1,"fill":"Beta(1,1): flat"},{"x":0.36,"y":1,"fill":"Beta(1,1): flat"},{"x":0.38,"y":1,"fill":"Beta(1,1): flat"},{"x":0.40,"y":1,"fill":"Beta(1,1): flat"},{"x":0.42,"y":1,"fill":"Beta(1,1): flat"},{"x":0.44,"y":1,"fill":"Beta(1,1): flat"},{"x":0.46,"y":1,"fill":"Beta(1,1): flat"},{"x":0.48,"y":1,"fill":"Beta(1,1): flat"},{"x":0.50,"y":1,"fill":"Beta(1,1): flat"},{"x":0.52,"y":1,"fill":"Beta(1,1): flat"},{"x":0.54,"y":1,"fill":"Beta(1,1): flat"},{"x":0.56,"y":1,"fill":"Beta(1,1): flat"},{"x":0.58,"y":1,"fill":"Beta(1,1): flat"},{"x":0.60,"y":1,"fill":"Beta(1,1): flat"},{"x":0.62,"y":1,"fill":"Beta(1,1): flat"},{"x":0.64,"y":1,"fill":"Beta(1,1): flat"},{"x":0.66,"y":1,"fill":"Beta(1,1): flat"},{"x":0.68,"y":1,"fill":"Beta(1,1): flat"},{"x":0.70,"y":1,"fill":"Beta(1,1): flat"},{"x":0.72,"y":1,"fill":"Beta(1,1): flat"},{"x":0.74,"y":1,"fill":"Beta(1,1): flat"},{"x":0.76,"y":1,"fill":"Beta(1,1): flat"},{"x":0.78,"y":1,"fill":"Beta(1,1): flat"},{"x":0.80,"y":1,"fill":"Beta(1,1): flat"},{"x":0.82,"y":1,"fill":"Beta(1,1): flat"},{"x":0.84,"y":1,"fill":"Beta(1,1): flat"},{"x":0.86,"y":1,"fill":"Beta(1,1): flat"},{"x":0.88,"y":1,"fill":"Beta(1,1): flat"},{"x":0.90,"y":1,"fill":"Beta(1,1): flat"},{"x":0.92,"y":1,"fill":"Beta(1,1): flat"},{"x":0.94,"y":1,"fill":"Beta(1,1): flat"},{"x":0.96,"y":1,"fill":"Beta(1,1): flat"},{"x":0.98,"y":1,"fill":"Beta(1,1): flat"},{"x":1.00,"y":1,"fill":"Beta(1,1): flat"},{"x":0.00,"y":0.0000,"fill":"Beta(11,9): mild"},{"x":0.02,"y":0.0000,"fill":"Beta(11,9): mild"},{"x":0.04,"y":0.0000,"fill":"Beta(11,9): mild"},{"x":0.06,"y":0.0000,"fill":"Beta(11,9): mild"},{"x":0.08,"y":0.0000,"fill":"Beta(11,9): mild"},{"x":0.10,"y":0.0000,"fill":"Beta(11,9): mild"},{"x":0.12,"y":0.0002,"fill":"Beta(11,9): mild"},{"x":0.14,"y":0.0007,"fill":"Beta(11,9): mild"},{"x":0.16,"y":0.0023,"fill":"Beta(11,9): mild"},{"x":0.18,"y":0.0061,"fill":"Beta(11,9): mild"},{"x":0.20,"y":0.0143,"fill":"Beta(11,9): mild"},{"x":0.22,"y":0.0303,"fill":"Beta(11,9): mild"},{"x":0.24,"y":0.0587,"fill":"Beta(11,9): mild"},{"x":0.26,"y":0.1055,"fill":"Beta(11,9): mild"},{"x":0.28,"y":0.1778,"fill":"Beta(11,9): mild"},{"x":0.30,"y":0.2830,"fill":"Beta(11,9): mild"},{"x":0.32,"y":0.4279,"fill":"Beta(11,9): mild"},{"x":0.34,"y":0.6179,"fill":"Beta(11,9): mild"},{"x":0.36,"y":0.8556,"fill":"Beta(11,9): mild"},{"x":0.38,"y":1.1397,"fill":"Beta(11,9): mild"},{"x":0.40,"y":1.4643,"fill":"Beta(11,9): mild"},{"x":0.42,"y":1.8186,"fill":"Beta(11,9): mild"},{"x":0.44,"y":2.1870,"fill":"Beta(11,9): mild"},{"x":0.46,"y":2.5500,"fill":"Beta(11,9): mild"},{"x":0.48,"y":2.8857,"fill":"Beta(11,9): mild"},{"x":0.50,"y":3.1715,"fill":"Beta(11,9): mild"},{"x":0.52,"y":3.3867,"fill":"Beta(11,9): mild"},{"x":0.54,"y":3.5141,"fill":"Beta(11,9): mild"},{"x":0.56,"y":3.5425,"fill":"Beta(11,9): mild"},{"x":0.58,"y":3.4680,"fill":"Beta(11,9): mild"},{"x":0.60,"y":3.2946,"fill":"Beta(11,9): mild"},{"x":0.62,"y":3.0339,"fill":"Beta(11,9): mild"},{"x":0.64,"y":2.7042,"fill":"Beta(11,9): mild"},{"x":0.66,"y":2.3285,"fill":"Beta(11,9): mild"},{"x":0.68,"y":1.9324,"fill":"Beta(11,9): mild"},{"x":0.70,"y":1.5409,"fill":"Beta(11,9): mild"},{"x":0.72,"y":1.1760,"fill":"Beta(11,9): mild"},{"x":0.74,"y":0.8549,"fill":"Beta(11,9): mild"},{"x":0.76,"y":0.5884,"fill":"Beta(11,9): mild"},{"x":0.78,"y":0.3803,"fill":"Beta(11,9): mild"},{"x":0.80,"y":0.2285,"fill":"Beta(11,9): mild"},{"x":0.82,"y":0.1259,"fill":"Beta(11,9): mild"},{"x":0.84,"y":0.0625,"fill":"Beta(11,9): mild"},{"x":0.86,"y":0.0272,"fill":"Beta(11,9): mild"},{"x":0.88,"y":0.0100,"fill":"Beta(11,9): mild"},{"x":0.90,"y":0.0029,"fill":"Beta(11,9): mild"},{"x":0.92,"y":0.0006,"fill":"Beta(11,9): mild"},{"x":0.94,"y":0.0001,"fill":"Beta(11,9): mild"},{"x":0.96,"y":0.0000,"fill":"Beta(11,9): mild"},{"x":0.98,"y":0.0000,"fill":"Beta(11,9): mild"},{"x":1.00,"y":0.0000,"fill":"Beta(11,9): mild"}],"geoms":["line"],"x":"theta","y":"density"}
-
-The flat curve sits level at a density of 1 everywhere from 0 to 1, no preference anywhere. The mild curve is a hump centred close to 0.55, peaking around theta = 0.56 at a density near 3.54, falling away on both sides. That hump is what "a mild opinion worth 20 pseudo-observations" looks like drawn out.
+Adding those counts puts the estimate at **13 out of 15 (86.7%)**. That sits cleanly between 80% and 100%, nudged upward by the pilot without jumping to an extreme claim.
 
 === step === concept
-## The conjugate update: add successes and failures to the prior
+## Representing a Belief as a Beta Distribution
 
-Here is the one rule that makes a beta prior so convenient. When the data are successes and failures, like passes and fails on an exam, updating a Beta(a, b) prior with y successes and (n - y) failures gives a posterior that is just another beta distribution, Beta(a + y, b + (n - y)). No integration needed, just addition.
+A single number like `0.80` hides how confident you are. To capture both the expected rate and your certainty, represent the unknown germination rate `p` (a value between 0 and 1) with a **Beta distribution**, written `Beta(a, b)`.
 
-Apply that to the mild prior, Beta(11, 9), using this cohort's 25 passes and 11 fails out of 36.
+Think of its two parameters as **pseudo-counts**: counts that stand in for earlier experience even though you have not planted this exact coating before (for Mara, `8` sprouts and `2` duds give `Beta(8, 2)`):
 
-```r
-# Update the mild prior by adding this cohort's successes and failures
-a <- 11; b <- 9
-y <- 25; n <- 36
-posterior_a <- a + y
-posterior_b <- b + (n - y)
-c(posterior_a, posterior_b)
-#> [1] 36 20
-mean_posterior <- posterior_a / (posterior_a + posterior_b)
-round(mean_posterior, 4)
-#> [1] 0.6429
-```
+- `a` counts prior successes (sprouts).
+- `b` counts prior failures (duds).
+- `a + b` measures **prior strength**, the effective number of earlier seeds baked into your belief (`8 + 2 = 10`).
+- `a / (a + b)` gives the **prior mean**, the balance point of its curve (shown next, `8 / 10 = 0.80`).
 
-So the mild prior's posterior is Beta(36, 20), mean about 0.643. Look at where 36 and 20 came from: 11 pseudo-successes plus 25 real successes gives 36, and 9 pseudo-failures plus 11 real failures gives 20. The data simply got added onto the prior's own counts.
+=== step === concept
+## How Prior Counts Shape the Beta Curve
 
-There is a second curve worth drawing on the same axis: the likelihood itself, rescaled into a proper density over theta. For binomial data like this, that rescaled likelihood takes exactly the shape of Beta(y + 1, (n - y) + 1), which here is Beta(26, 12). It is nobody's prior. It is just the data's own shape, placed on the same axis so you can compare prior, likelihood and posterior directly.
+<img src="www/lesson-diagrams/Updating-a-Belief-with-One-Dataset/beta-prior-shapes.svg" alt="Three Beta distribution density curves from 0 to 1: flat Beta(1, 1), modest emerald Beta(8, 2) centered near 0.80, and tall narrow amber Beta(80, 20) centered near 0.80" class="lesson-diagram">
 
-::widget chart-plotter {"data":[{"x":0.00,"y":0.0000,"fill":"Prior: Beta(11,9)"},{"x":0.02,"y":0.0000,"fill":"Prior: Beta(11,9)"},{"x":0.04,"y":0.0000,"fill":"Prior: Beta(11,9)"},{"x":0.06,"y":0.0000,"fill":"Prior: Beta(11,9)"},{"x":0.08,"y":0.0000,"fill":"Prior: Beta(11,9)"},{"x":0.10,"y":0.0000,"fill":"Prior: Beta(11,9)"},{"x":0.12,"y":0.0002,"fill":"Prior: Beta(11,9)"},{"x":0.14,"y":0.0007,"fill":"Prior: Beta(11,9)"},{"x":0.16,"y":0.0023,"fill":"Prior: Beta(11,9)"},{"x":0.18,"y":0.0061,"fill":"Prior: Beta(11,9)"},{"x":0.20,"y":0.0143,"fill":"Prior: Beta(11,9)"},{"x":0.22,"y":0.0303,"fill":"Prior: Beta(11,9)"},{"x":0.24,"y":0.0587,"fill":"Prior: Beta(11,9)"},{"x":0.26,"y":0.1055,"fill":"Prior: Beta(11,9)"},{"x":0.28,"y":0.1778,"fill":"Prior: Beta(11,9)"},{"x":0.30,"y":0.2830,"fill":"Prior: Beta(11,9)"},{"x":0.32,"y":0.4279,"fill":"Prior: Beta(11,9)"},{"x":0.34,"y":0.6179,"fill":"Prior: Beta(11,9)"},{"x":0.36,"y":0.8556,"fill":"Prior: Beta(11,9)"},{"x":0.38,"y":1.1397,"fill":"Prior: Beta(11,9)"},{"x":0.40,"y":1.4643,"fill":"Prior: Beta(11,9)"},{"x":0.42,"y":1.8186,"fill":"Prior: Beta(11,9)"},{"x":0.44,"y":2.1870,"fill":"Prior: Beta(11,9)"},{"x":0.46,"y":2.5500,"fill":"Prior: Beta(11,9)"},{"x":0.48,"y":2.8857,"fill":"Prior: Beta(11,9)"},{"x":0.50,"y":3.1715,"fill":"Prior: Beta(11,9)"},{"x":0.52,"y":3.3867,"fill":"Prior: Beta(11,9)"},{"x":0.54,"y":3.5141,"fill":"Prior: Beta(11,9)"},{"x":0.56,"y":3.5425,"fill":"Prior: Beta(11,9)"},{"x":0.58,"y":3.4680,"fill":"Prior: Beta(11,9)"},{"x":0.60,"y":3.2946,"fill":"Prior: Beta(11,9)"},{"x":0.62,"y":3.0339,"fill":"Prior: Beta(11,9)"},{"x":0.64,"y":2.7042,"fill":"Prior: Beta(11,9)"},{"x":0.66,"y":2.3285,"fill":"Prior: Beta(11,9)"},{"x":0.68,"y":1.9324,"fill":"Prior: Beta(11,9)"},{"x":0.70,"y":1.5409,"fill":"Prior: Beta(11,9)"},{"x":0.72,"y":1.1760,"fill":"Prior: Beta(11,9)"},{"x":0.74,"y":0.8549,"fill":"Prior: Beta(11,9)"},{"x":0.76,"y":0.5884,"fill":"Prior: Beta(11,9)"},{"x":0.78,"y":0.3803,"fill":"Prior: Beta(11,9)"},{"x":0.80,"y":0.2285,"fill":"Prior: Beta(11,9)"},{"x":0.82,"y":0.1259,"fill":"Prior: Beta(11,9)"},{"x":0.84,"y":0.0625,"fill":"Prior: Beta(11,9)"},{"x":0.86,"y":0.0272,"fill":"Prior: Beta(11,9)"},{"x":0.88,"y":0.0100,"fill":"Prior: Beta(11,9)"},{"x":0.90,"y":0.0029,"fill":"Prior: Beta(11,9)"},{"x":0.92,"y":0.0006,"fill":"Prior: Beta(11,9)"},{"x":0.94,"y":0.0001,"fill":"Prior: Beta(11,9)"},{"x":0.96,"y":0.0000,"fill":"Prior: Beta(11,9)"},{"x":0.98,"y":0.0000,"fill":"Prior: Beta(11,9)"},{"x":1.00,"y":0.0000,"fill":"Prior: Beta(11,9)"},{"x":0.00,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.02,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.04,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.06,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.08,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.10,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.12,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.14,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.16,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.18,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.20,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.22,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.24,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.26,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.28,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.30,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.32,"y":0.0001,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.34,"y":0.0004,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.36,"y":0.0013,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.38,"y":0.0036,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.40,"y":0.0091,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.42,"y":0.0212,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.44,"y":0.0461,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.46,"y":0.0938,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.48,"y":0.1795,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.50,"y":0.3235,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.52,"y":0.5504,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.54,"y":0.8854,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.56,"y":1.3478,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.58,"y":1.9426,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.60,"y":2.6508,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.62,"y":3.4225,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.64,"y":4.1760,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.66,"y":4.8062,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.68,"y":5.2036,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.70,"y":5.2810,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.72,"y":5.0002,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.74,"y":4.3897,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.76,"y":3.5449,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.78,"y":2.6059,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.80,"y":1.7199,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.82,"y":1.0006,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.84,"y":0.5003,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.86,"y":0.2074,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.88,"y":0.0676,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.90,"y":0.0160,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.92,"y":0.0024,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.94,"y":0.0002,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.96,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.98,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":1.00,"y":0.0000,"fill":"Likelihood (rescaled): Beta(26,12)"},{"x":0.00,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.02,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.04,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.06,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.08,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.10,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.12,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.14,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.16,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.18,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.20,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.22,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.24,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.26,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.28,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.30,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.32,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.34,"y":0.0002,"fill":"Posterior: Beta(36,20)"},{"x":0.36,"y":0.0006,"fill":"Posterior: Beta(36,20)"},{"x":0.38,"y":0.0023,"fill":"Posterior: Beta(36,20)"},{"x":0.40,"y":0.0073,"fill":"Posterior: Beta(36,20)"},{"x":0.42,"y":0.0210,"fill":"Posterior: Beta(36,20)"},{"x":0.44,"y":0.0551,"fill":"Posterior: Beta(36,20)"},{"x":0.46,"y":0.1307,"fill":"Posterior: Beta(36,20)"},{"x":0.48,"y":0.2830,"fill":"Posterior: Beta(36,20)"},{"x":0.50,"y":0.5607,"fill":"Posterior: Beta(36,20)"},{"x":0.52,"y":1.0187,"fill":"Posterior: Beta(36,20)"},{"x":0.54,"y":1.7003,"fill":"Posterior: Beta(36,20)"},{"x":0.56,"y":2.6094,"fill":"Posterior: Beta(36,20)"},{"x":0.58,"y":3.6819,"fill":"Posterior: Beta(36,20)"},{"x":0.60,"y":4.7730,"fill":"Posterior: Beta(36,20)"},{"x":0.62,"y":5.6748,"fill":"Posterior: Beta(36,20)"},{"x":0.64,"y":6.1716,"fill":"Posterior: Beta(36,20)"},{"x":0.66,"y":6.1163,"fill":"Posterior: Beta(36,20)"},{"x":0.68,"y":5.4956,"fill":"Posterior: Beta(36,20)"},{"x":0.70,"y":4.4472,"fill":"Posterior: Beta(36,20)"},{"x":0.72,"y":3.2136,"fill":"Posterior: Beta(36,20)"},{"x":0.74,"y":2.0510,"fill":"Posterior: Beta(36,20)"},{"x":0.76,"y":1.1398,"fill":"Posterior: Beta(36,20)"},{"x":0.78,"y":0.5416,"fill":"Posterior: Beta(36,20)"},{"x":0.80,"y":0.2148,"fill":"Posterior: Beta(36,20)"},{"x":0.82,"y":0.0689,"fill":"Posterior: Beta(36,20)"},{"x":0.84,"y":0.0171,"fill":"Posterior: Beta(36,20)"},{"x":0.86,"y":0.0031,"fill":"Posterior: Beta(36,20)"},{"x":0.88,"y":0.0004,"fill":"Posterior: Beta(36,20)"},{"x":0.90,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.92,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.94,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.96,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":0.98,"y":0.0000,"fill":"Posterior: Beta(36,20)"},{"x":1.00,"y":0.0000,"fill":"Posterior: Beta(36,20)"}],"geoms":["line"],"x":"theta","y":"density"}
+Look at the three curves above. In the Beta family, `Beta(1, 1)` is the flat starting baseline: it assigns the exact same height to every rate from `0` to `1` (mean `0.50`), and when new data arrive it still contributes `1 + 1 = 2` starter counts.
 
-Look at where each curve sits. The posterior, Beta(36, 20), sits between the prior and the rescaled likelihood, pulled toward the likelihood but not all the way to it, because the mild prior still carries its own 20 pseudo-observations of pull on the result.
+Larger counts pull the curve into a mound whose balance point sits at mean `a / (a + b)`. Both `Beta(8, 2)` and `Beta(80, 20)` share the exact same mean of **0.80**, yet `Beta(80, 20)` packs ten times the pseudo-seeds (`100` vs `10`), making its curve much taller and tighter.
 
 === step === quiz
-## Quick check: reading the conjugate update
+## Quick Check: Reading Prior Parameters
 
-A prior Beta(2, 2) meets a dataset of 8 successes in 10 trials. By the add-counts rule from the last step, what is the posterior?
+Match each Beta prior to the belief it represents before any new seeds are planted.
 
-::quiz {"correct": 1, "gate": true, "difficulty": "beginner"}
-- Beta(10, 4) ::ok Correct. Add the 8 successes to the prior's own 2, giving 10, and add the 2 failures to the prior's other 2, giving 4.
-- Beta(8, 2) ::no This keeps only the data and drops the prior's own 2 pseudo-successes and 2 pseudo-failures. The rule adds the data onto the prior's existing counts, it never replaces them.
-- Beta(2, 2) ::no This is just the original prior, left unchanged. The whole point of the conjugate update is that the data move the parameters: 8 successes and 2 failures get added on top of the prior's 2 and 2.
-- Beta(4, 10) ::no This swaps successes and failures. Out of 10 trials, 8 were successes and 2 were failures, not the other way around, so the first parameter should be the larger one, not the second.
-
-=== step === widget
-## Three priors meet the same 36 students
-
-Push the add-counts rule further and see what it reveals about priors in general. Take three very different priors, update each one with the same 25 passes and 11 fails from this year's cohort, and watch how far each posterior moves.
-
-The flat prior, Beta(1, 1), carries only 2 pseudo-observations, so it has almost no opinion to defend. Updated with 25 successes and 11 failures, its posterior is Beta(26, 12), mean about 0.684, close to this cohort's own rate of 0.694.
-
-The mild prior, Beta(11, 9), carries 20 pseudo-observations centred on 0.55. Updated the same way, its posterior is Beta(36, 20), mean about 0.643, which sits about 64% of the way from the historical 0.55 toward the cohort's 0.694.
-
-The confident-but-wrong prior, Beta(220, 180), is also centred on 0.55, but carries 400 pseudo-observations, twenty times the mild prior's conviction. Updated with the same 25 passes and 11 fails, its posterior is Beta(245, 191), mean about 0.562, only about 8% of the way from 0.55 to 0.694.
-
-::widget chart-plotter {"data":[{"x":0.00,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.02,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.04,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.06,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.08,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.10,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.12,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.14,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.16,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.18,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.20,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.22,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.24,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.26,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.28,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.30,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.32,"y":0.0001,"fill":"From flat prior: Beta(26,12)"},{"x":0.34,"y":0.0004,"fill":"From flat prior: Beta(26,12)"},{"x":0.36,"y":0.0013,"fill":"From flat prior: Beta(26,12)"},{"x":0.38,"y":0.0036,"fill":"From flat prior: Beta(26,12)"},{"x":0.40,"y":0.0091,"fill":"From flat prior: Beta(26,12)"},{"x":0.42,"y":0.0212,"fill":"From flat prior: Beta(26,12)"},{"x":0.44,"y":0.0461,"fill":"From flat prior: Beta(26,12)"},{"x":0.46,"y":0.0938,"fill":"From flat prior: Beta(26,12)"},{"x":0.48,"y":0.1795,"fill":"From flat prior: Beta(26,12)"},{"x":0.50,"y":0.3235,"fill":"From flat prior: Beta(26,12)"},{"x":0.52,"y":0.5504,"fill":"From flat prior: Beta(26,12)"},{"x":0.54,"y":0.8854,"fill":"From flat prior: Beta(26,12)"},{"x":0.56,"y":1.3478,"fill":"From flat prior: Beta(26,12)"},{"x":0.58,"y":1.9426,"fill":"From flat prior: Beta(26,12)"},{"x":0.60,"y":2.6508,"fill":"From flat prior: Beta(26,12)"},{"x":0.62,"y":3.4225,"fill":"From flat prior: Beta(26,12)"},{"x":0.64,"y":4.1760,"fill":"From flat prior: Beta(26,12)"},{"x":0.66,"y":4.8062,"fill":"From flat prior: Beta(26,12)"},{"x":0.68,"y":5.2036,"fill":"From flat prior: Beta(26,12)"},{"x":0.70,"y":5.2810,"fill":"From flat prior: Beta(26,12)"},{"x":0.72,"y":5.0002,"fill":"From flat prior: Beta(26,12)"},{"x":0.74,"y":4.3897,"fill":"From flat prior: Beta(26,12)"},{"x":0.76,"y":3.5449,"fill":"From flat prior: Beta(26,12)"},{"x":0.78,"y":2.6059,"fill":"From flat prior: Beta(26,12)"},{"x":0.80,"y":1.7199,"fill":"From flat prior: Beta(26,12)"},{"x":0.82,"y":1.0006,"fill":"From flat prior: Beta(26,12)"},{"x":0.84,"y":0.5003,"fill":"From flat prior: Beta(26,12)"},{"x":0.86,"y":0.2074,"fill":"From flat prior: Beta(26,12)"},{"x":0.88,"y":0.0676,"fill":"From flat prior: Beta(26,12)"},{"x":0.90,"y":0.0160,"fill":"From flat prior: Beta(26,12)"},{"x":0.92,"y":0.0024,"fill":"From flat prior: Beta(26,12)"},{"x":0.94,"y":0.0002,"fill":"From flat prior: Beta(26,12)"},{"x":0.96,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.98,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":1.00,"y":0.0000,"fill":"From flat prior: Beta(26,12)"},{"x":0.00,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.02,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.04,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.06,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.08,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.10,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.12,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.14,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.16,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.18,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.20,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.22,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.24,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.26,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.28,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.30,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.32,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.34,"y":0.0002,"fill":"From mild prior: Beta(36,20)"},{"x":0.36,"y":0.0006,"fill":"From mild prior: Beta(36,20)"},{"x":0.38,"y":0.0023,"fill":"From mild prior: Beta(36,20)"},{"x":0.40,"y":0.0073,"fill":"From mild prior: Beta(36,20)"},{"x":0.42,"y":0.0210,"fill":"From mild prior: Beta(36,20)"},{"x":0.44,"y":0.0551,"fill":"From mild prior: Beta(36,20)"},{"x":0.46,"y":0.1307,"fill":"From mild prior: Beta(36,20)"},{"x":0.48,"y":0.2830,"fill":"From mild prior: Beta(36,20)"},{"x":0.50,"y":0.5607,"fill":"From mild prior: Beta(36,20)"},{"x":0.52,"y":1.0187,"fill":"From mild prior: Beta(36,20)"},{"x":0.54,"y":1.7003,"fill":"From mild prior: Beta(36,20)"},{"x":0.56,"y":2.6094,"fill":"From mild prior: Beta(36,20)"},{"x":0.58,"y":3.6819,"fill":"From mild prior: Beta(36,20)"},{"x":0.60,"y":4.7730,"fill":"From mild prior: Beta(36,20)"},{"x":0.62,"y":5.6748,"fill":"From mild prior: Beta(36,20)"},{"x":0.64,"y":6.1716,"fill":"From mild prior: Beta(36,20)"},{"x":0.66,"y":6.1163,"fill":"From mild prior: Beta(36,20)"},{"x":0.68,"y":5.4956,"fill":"From mild prior: Beta(36,20)"},{"x":0.70,"y":4.4472,"fill":"From mild prior: Beta(36,20)"},{"x":0.72,"y":3.2136,"fill":"From mild prior: Beta(36,20)"},{"x":0.74,"y":2.0510,"fill":"From mild prior: Beta(36,20)"},{"x":0.76,"y":1.1398,"fill":"From mild prior: Beta(36,20)"},{"x":0.78,"y":0.5416,"fill":"From mild prior: Beta(36,20)"},{"x":0.80,"y":0.2148,"fill":"From mild prior: Beta(36,20)"},{"x":0.82,"y":0.0689,"fill":"From mild prior: Beta(36,20)"},{"x":0.84,"y":0.0171,"fill":"From mild prior: Beta(36,20)"},{"x":0.86,"y":0.0031,"fill":"From mild prior: Beta(36,20)"},{"x":0.88,"y":0.0004,"fill":"From mild prior: Beta(36,20)"},{"x":0.90,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.92,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.94,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.96,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.98,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":1.00,"y":0.0000,"fill":"From mild prior: Beta(36,20)"},{"x":0.00,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.02,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.04,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.06,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.08,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.10,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.12,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.14,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.16,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.18,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.20,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.22,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.24,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.26,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.28,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.30,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.32,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.34,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.36,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.38,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.40,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.42,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.44,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.46,"y":0.0019,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.48,"y":0.0470,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.50,"y":0.5781,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.52,"y":3.5458,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.54,"y":10.8924,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.56,"y":16.7088,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.58,"y":12.6722,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.60,"y":4.6705,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.62,"y":0.8157,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.64,"y":0.0652,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.66,"y":0.0023,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.68,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.70,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.72,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.74,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.76,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.78,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.80,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.82,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.84,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.86,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.88,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.90,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.92,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.94,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.96,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":0.98,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"},{"x":1.00,"y":0.0000,"fill":"From confident-wrong prior: Beta(245,191)"}],"geoms":["line"],"x":"theta","y":"density"}
-
-Notice how narrow and tall the confident-but-wrong prior's posterior is next to the other two. All three posteriors saw the exact same 36 students. The only thing that differed between them was how many pseudo-observations each prior brought to the table.
-
-A prior with few pseudo-observations gets swept along by real data. A prior with hundreds of pseudo-observations barely moves, even when the real data disagrees with it. That is the honest warning about priors: being confident is really a claim about how much evidence it should take to move you, and if that confidence is wrong, a prior that strong barely moves even when the data say otherwise.
+::match {"gate":true, "prompt":"Pair each Beta(a, b) prior with its plain-English meaning.", "pairs":[["Beta(1, 1)","No preference across rates from 0 to 1"],["Beta(8, 2)","Modest 80% belief worth 10 seeds"],["Beta(80, 20)","Strong 80% belief worth 100 seeds"]], "ok":"Exact match. The ratio a / (a + b) sets the center, while the sum a + b sets how tightly the belief holds onto that center.", "no":"Check both numbers: a / (a + b) gives the prior mean, and a + b gives the effective sample size (strength)."}
+::hint Add a and b to get the pseudo-seed count (strength): 2, 10, or 100.
 
 === step === concept
-## What a 95% credible interval actually says
+## Adding Data: The Conjugate Update
 
-A posterior mean is one number. But the posterior is a whole distribution, so it also supports a range: a **credible interval**.
+::prose-only introduces the binomial count model and conjugate Beta-Binomial addition rule before running the R block on the next slide
 
-Take the flat prior's posterior from a moment ago, Beta(26, 12). Its 95% credible interval is the range holding the middle 95% of that distribution, found with `qbeta()`.
+When you plant `n` new coated seeds and count `k` sprouts (so `n - k` fail to sprout), each seed is an independent yes-or-no trial with the same unknown rate `p`. Those counts follow a binomial model.
+
+Combining a Beta prior with binomial count data yields a **conjugate update** (a Beta-Binomial update): the updated curve, called the **posterior**, is still a Beta distribution. You never need calculus to find it, just add the observed counts directly to the prior pseudo-counts:
+
+`Beta(a, b) + (k sprouts, n - k duds)  ->  Beta(a + k, b + n - k)`
+
+For Mara's pilot (`k = 5`, `n = 5`, so `0` duds) added to `Beta(8, 2)`, the posterior is `Beta(8 + 5, 2 + 0) = Beta(13, 2)`.
+
+=== step === concept
+## Computing the Posterior in Base R
+
+Now run that exact count-addition rule in base R to compute Mara's updated parameters and posterior mean:
 
 ```r
-# Find the 95% credible interval from the flat prior's posterior, Beta(26, 12)
-interval <- qbeta(c(0.025, 0.975), 26, 12)
-sprintf("%.3f", interval)
-#> [1] "0.530" "0.820"
+# Update Beta(8, 2) with 5 sprouts out of 5 pilot seeds
+a_prior <- 8; b_prior <- 2
+k <- 5; n <- 5
+a_post <- a_prior + k
+b_post <- b_prior + (n - k)
+post_mean <- a_post / (a_post + b_post)
+c(a_post = a_post, b_post = b_post,
+  post_mean = round(post_mean, 3))
+#>    a_post    b_post post_mean 
+#>    13.000     2.000     0.867
 ```
 
-So the 95% credible interval runs from 0.530 to 0.820.
-
-Here is the part that is easy to get wrong about an interval like this. Because the posterior IS a probability distribution over the true pass rate theta, you get to say directly:
-
-\[P(0.530 \le \theta \le 0.820 \mid \text{data}) = 0.95\]
-
-There is a 95% probability that the true pass rate lies between 0.530 and 0.820.
-
-A confidence interval of that same width cannot support that sentence. A confidence interval comes from a procedure that, run over and over on new samples, would cover the true rate 95% of the time. It says nothing about where the true rate is likely to sit for this one dataset you actually have. A credible interval makes exactly the statement people wrongly reach for when they talk about a confidence interval, because it comes from an actual probability distribution over the parameter, which a confidence interval never has.
+Adding those 5 sprouts lifts the posterior mean from **0.80** up to **0.867** (13 out of 15 combined seeds), nudged upward without leaping to 100%.
 
 === step === quiz
-## Closing check: what the credible interval says
+## Quick Check: Predict the Posterior Mean
 
-Recall the flat prior's posterior, Beta(26, 12), the weakest-pulled of the three priors you just compared. Its 95% credible interval runs from 0.530 to 0.820. Which sentence reads that interval correctly?
+Suppose Mara had seen **4 sprouts in 5 seeds** (80%) instead of 5 out of 5, starting from the same `Beta(8, 2)` prior. What does this R code print?
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- There is a 95% probability that the true pass rate lies between 0.530 and 0.820. ::ok Correct. The posterior is a probability distribution over the true pass rate, so the credible interval supports exactly this sentence.
-- 95% of intervals built this same way, from repeated samples, would contain the true rate. ::no This is the confidence interval's own definition, not the credible interval's. A confidence interval is a statement about the procedure across many repeated samples. A credible interval is a statement about this one posterior, for this one dataset.
-- The confident-but-wrong prior's interval would come out about this same width. ::no It would not. The confident-but-wrong prior's posterior, Beta(245, 191), is far more concentrated than the flat prior's Beta(26, 12), because it is built from 400 pseudo-observations plus the 36 real ones. Its 95% credible interval is much narrower than 0.530 to 0.820.
-- There is a 95% chance this cohort's own observed rate, 0.694, falls inside this range. ::no This mixes up the parameter with one observed statistic. The interval is a probability statement about the unknown true pass rate, theta, not about this cohort's own already-known rate of 0.694, which is simply a fixed number that happens to fall inside it.
+::predict {"correct":1, "gate":true, "code":"a_post <- 8 + 4; b_post <- 2 + 1; round(a_post / (a_post + b_post), 2)", "ok":"Right! (8 + 4) / (10 + 5) = 12 / 15 = 0.8. When new data match your prior mean, the center stays put even though your certainty grows (15 pseudo-seeds instead of 10).", "no":"Add first, then divide: a_post is 12 and b_post is 3, so divide 12 by 12 + 3 = 15."}
+- 0.8
+- 0.87
+- 0.9
+::hint Compute a_post / (a_post + b_post) with a_post = 12 and b_post = 3.
 
 === step === tryit
-## Your turn: change the prior, read the posterior
+## Try It: Update a Second Seed Batch
 
-The code below computes the posterior mean for a Beta(a, b) prior updated with this cohort's 25 passes and 11 fails out of 36 students. It currently uses the mild prior, Beta(11, 9).
+Now try Mara's bell pepper seeds. Her prior belief is `Beta(6, 4)` (mean 0.60, strength 10). She tests a fresh batch of `n = 20` coated seeds, and `k = 18` sprout (`2` do not).
+
+Replace the two `____` blanks below to compute `a_post` and `b_post`, then run the code to verify the updated posterior mean (`0.8`).
 
 ```r
-# Compute the posterior mean from a prior's alpha and beta, plus the 36 students' results
-y <- 25; n <- 36
-a <- 11
-b <- 9
-posterior_mean <- (a + y) / (a + y + b + (n - y))
-round(posterior_mean, 3)
-#> [1] 0.643
+# Update Beta(6, 4) after observing k = 18 sprouts in n = 20 seeds
+a_prior <- 6; b_prior <- 4
+k <- 18; n <- 20
+a_post <- ____
+b_post <- ____
+round(a_post / (a_post + b_post), 3)
 ```
 
-Change `a` and `b` to the confident-but-wrong prior's values, 220 and 180, and run it again. See how far the posterior mean moves this time.
-
-::check {"regex": "(?=[\\s\\S]*220)(?=[\\s\\S]*180)", "gate": true, "difficulty": "intermediate", "ok": "Right: with a = 220 and b = 180, the posterior mean drops to about 0.562, barely past the prior's own 0.55. Compare that to the mild prior's 0.643 a moment ago. The same 36 students, read against a far more confident prior, move it only a fraction of the distance.", "no": "Set a <- 220 and b <- 180 in the code above, the confident-but-wrong prior's pseudo-counts, then press Check."}
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*a_post[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*a_post[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*b_post[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*b_post[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*a_post[ \\t]*(?:<-|=)[ \\t]*(?:(?:a_prior|6)[ \\t]*\\+[ \\t]*(?:k|18)|(?:k|18)[ \\t]*\\+[ \\t]*(?:a_prior|6)|24|[(][ \\t]*(?:(?:a_prior|6)[ \\t]*\\+[ \\t]*(?:k|18)|(?:k|18)[ \\t]*\\+[ \\t]*(?:a_prior|6)|24)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*b_post[ \\t]*(?:<-|=)[ \\t]*(?:(?:b_prior|4)[ \\t]*\\+[ \\t]*[(][ \\t]*(?:n|20)[ \\t]*-[ \\t]*(?:k|18)[ \\t]*[)]|(?:b_prior|4)[ \\t]*\\+[ \\t]*(?:n|20)[ \\t]*-[ \\t]*(?:k|18)|[(][ \\t]*(?:b_prior|4)[ \\t]*\\+[ \\t]*(?:n|20)[ \\t]*[)][ \\t]*-[ \\t]*(?:k|18)|[(][ \\t]*(?:n|20)[ \\t]*\\+[ \\t]*(?:b_prior|4)[ \\t]*[)][ \\t]*-[ \\t]*(?:k|18)|(?:n|20)[ \\t]*\\+[ \\t]*(?:b_prior|4)[ \\t]*-[ \\t]*(?:k|18)|(?:b_prior|4)[ \\t]*-[ \\t]*(?:k|18)[ \\t]*\\+[ \\t]*(?:n|20)|[(][ \\t]*(?:n|20)[ \\t]*-[ \\t]*(?:k|18)[ \\t]*[)][ \\t]*\\+[ \\t]*(?:b_prior|4)|(?:n|20)[ \\t]*-[ \\t]*(?:k|18)[ \\t]*\\+[ \\t]*(?:b_prior|4)|(?:b_prior|4)[ \\t]*\\+[ \\t]*2|2[ \\t]*\\+[ \\t]*(?:b_prior|4)|6|[(][ \\t]*(?:(?:b_prior|4)[ \\t]*\\+[ \\t]*[(][ \\t]*(?:n|20)[ \\t]*-[ \\t]*(?:k|18)[ \\t]*[)]|(?:b_prior|4)[ \\t]*\\+[ \\t]*(?:n|20)[ \\t]*-[ \\t]*(?:k|18)|[(][ \\t]*(?:b_prior|4)[ \\t]*\\+[ \\t]*(?:n|20)[ \\t]*[)][ \\t]*-[ \\t]*(?:k|18)|[(][ \\t]*(?:n|20)[ \\t]*\\+[ \\t]*(?:b_prior|4)[ \\t]*[)][ \\t]*-[ \\t]*(?:k|18)|(?:n|20)[ \\t]*\\+[ \\t]*(?:b_prior|4)[ \\t]*-[ \\t]*(?:k|18)|(?:b_prior|4)[ \\t]*-[ \\t]*(?:k|18)[ \\t]*\\+[ \\t]*(?:n|20)|[(][ \\t]*(?:n|20)[ \\t]*-[ \\t]*(?:k|18)[ \\t]*[)][ \\t]*\\+[ \\t]*(?:b_prior|4)|(?:n|20)[ \\t]*-[ \\t]*(?:k|18)[ \\t]*\\+[ \\t]*(?:b_prior|4)|(?:b_prior|4)[ \\t]*\\+[ \\t]*2|2[ \\t]*\\+[ \\t]*(?:b_prior|4)|6)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work! Beta(6, 4) updated with 18 sprouts and 2 duds becomes Beta(24, 6), giving a posterior mean of 24 / 30 = 0.80.", "no":"Add observed successes k to a_prior, and add observed failures (n - k) to b_prior."}
+::hint For a_post, add k to a_prior. For b_post, subtract k from n first, then add b_prior.
 ::solution
 ```r
-# Recompute the posterior mean using the confident-but-wrong prior's alpha and beta
-y <- 25; n <- 36
-a <- 220
-b <- 180
-posterior_mean <- (a + y) / (a + y + b + (n - y))
-round(posterior_mean, 3)
-#> [1] 0.562
+# Update Beta(6, 4) after observing k = 18 sprouts in n = 20 seeds
+a_prior <- 6; b_prior <- 4
+k <- 18; n <- 20
+a_post <- a_prior + k
+b_post <- b_prior + (n - k)
+round(a_post / (a_post + b_post), 3)
+#> [1] 0.8
 ```
+
+=== step === concept
+## Seeing the Shift: Prior vs Posterior Curves
+
+<img src="www/lesson-diagrams/Updating-a-Belief-with-One-Dataset/prior-to-posterior-shift.svg" alt="Density curves showing Beta(8, 2) prior dashed slate, Beta(13, 2) after 5 of 5 sprouts in amber, and tall narrow emerald Beta(55, 5) after 47 of 50 sprouts, with 95% plausible range bars narrowing from [0.52, 0.97] to [0.84, 0.97]" class="lesson-diagram">
+
+Back to Mara's tomato seeds: suppose instead of stopping at the 5-seed pilot, she tests a **fresh greenhouse tray of 50 coated tomato seeds** starting from her `Beta(8, 2)` prior. Out of 50 seeds, **47 sprout** and **3 fail** (a raw rate of 94%). Adding `(47, 3)` gives `Beta(55, 5)`.
+
+Compared with the dashed prior and the amber `Beta(13, 2)` pilot curve, this 47-of-50 batch changes the curve in two ways: it **slides** the peak toward 0.94 and **squeezes** the curve narrower as uncertainty shrinks.
+
+The bars below the axis show the 95% plausible range narrowing from `[0.52, 0.97]` for the `Beta(8, 2)` prior to `[0.84, 0.97]` for the `Beta(55, 5)` 50-seed trial.
+
+=== step === concept
+## Checking Curve Heights in R with dbeta()
+
+To read exact curve heights off those three Beta curves, use `dbeta(rate, a, b)`. Pass a candidate germination rate first, followed by `a` and `b`. Passing a vector like `rates` computes all four heights at once:
+
+```r
+# Compare Beta density at four candidate germination rates
+rates <- c(0.70, 0.80, 0.90, 0.95)
+round(data.frame(
+  rate = rates,
+  prior_8_2 = dbeta(rates, 8, 2),
+  pilot_13_2 = dbeta(rates, 13, 2),
+  trial_55_5 = dbeta(rates, 55, 5)
+), 2)
+#>   rate prior_8_2 pilot_13_2 trial_55_5
+#> 1 0.70      1.78       0.76       0.00
+#> 2 0.80      3.02       2.50       0.23
+#> 3 0.90      3.44       5.14       8.46
+#> 4 0.95      2.51       4.92       9.81
+```
+
+After 50 seeds, density at `0.70` drops virtually to zero while density at `0.95` jumps nearly fourfold, from `2.51` in the prior to `9.81` (density is height per unit width, so it can exceed 1).
+
+=== step === quiz
+## Quick Check: Estimate the Posterior Mean
+
+Mara's prior is `Beta(8, 2)` (mean 0.80, strength 10). On a fresh 50-seed tray, 47 seeds sprout and 3 do not (raw rate 0.94), producing `Beta(55, 5)`. Slide to the approximate posterior mean.
+
+::slider-guess {"gate":true, "min":0.75, "max":1.0, "step":0.01, "start":0.82, "answer":0.92, "tol":0.015, "label":"Posterior mean of Beta(55, 5)", "unit":"", "ok":"Spot on! (8 + 47) / (10 + 50) = 55 / 60 = 0.917, which rounds to 0.92. Because 50 seeds outweigh 10 pseudo-seeds 5 to 1, the mean lands close to the observed 0.94.", "no":"Divide prior plus observed sprouts (55) by total pseudo-seeds (60). That lands just above 0.90."}
+::hint Compute a_post / (a_post + b_post) = 55 / 60.
+
+=== step === concept
+## Exceedance Probability with pbeta()
+
+Suppose Mara wants to print **"85%+ germination"** on her seed packets. A posterior mean alone cannot answer her real question: **what is the chance the coated rate beats 0.85?**
+
+In base R, `pbeta(0.85, a, b)` returns the area under the Beta curve **below** `0.85`. Subtracting that from 1 gives the area **above** `0.85`. Compare the 5-seed pilot (`Beta(13, 2)`) against the 50-seed tray (`Beta(55, 5)`):
+
+```r
+# Compare P(p above 0.85) after 5 seeds vs 50 seeds
+p_pilot <- 1 - pbeta(0.85, 13, 2)
+p_trial <- 1 - pbeta(0.85, 55, 5)
+round(c(pilot_prob = p_pilot, trial_prob = p_trial), 3)
+#> pilot_prob trial_prob 
+#>      0.643      0.953
+```
+
+That upper-tail area is called an **exceedance probability**. After 5 seeds, there is only a **64.3%** chance the coated rate beats 0.85; after 50 seeds, that climbs to **95.3%**.
+
+=== step === concept
+## 95% Credible Intervals with qbeta()
+
+Mara also wants the central range of plausible germination rates. In base R, `qbeta(c(0.025, 0.975), a, b)` cuts off 2.5% from each tail and returns the lower and upper bounds holding the middle 95%.
+
+Compare the 5-seed pilot (`Beta(13, 2)`) against the 50-seed tray (`Beta(55, 5)`):
+
+```r
+# Compare 95% credible intervals after 5 seeds vs 50 seeds
+ci_pilot <- qbeta(c(0.025, 0.975), 13, 2)
+ci_trial <- qbeta(c(0.025, 0.975), 55, 5)
+round(rbind(pilot_13_2 = ci_pilot, trial_55_5 = ci_trial), 3)
+#>             [,1]  [,2]
+#> pilot_13_2 0.661 0.982
+#> trial_55_5 0.835 0.972
+```
+
+Notice how the lower bound jumps sharply from **0.661** to **0.835** while the upper bound barely budges (**0.982** vs **0.972**), because germination rates cannot exceed `1.0` so extra sprouts mainly lift the lower bound. That central range is a **95% credible interval**: given your prior and data, there is a 95% probability the true rate `p` lies inside it.
+
+Across R's Beta family, the prefix tells you the job: `dbeta()` for curve height, `pbeta()` for area below a cutoff, `qbeta()` for rate bounds, and `rbeta()` for random draws.
+
+=== step === quiz
+## Quick Check: Reading pbeta() and qbeta()
+
+Pick the right base R function name for each blank.
+
+::fill-blank {"gate":true, "prompt":"To find the probability that the true rate is above 0.85, subtract ___ from 1. To get the lower and upper bounds of a 95% credible interval, call ___ with probabilities 0.025 and 0.975.", "blanks":["pbeta","qbeta"], "bank":["pbeta","qbeta","dbeta","rbeta"], "ok":"Correct! pbeta() gives cumulative probability below a cutoff (so 1 minus pbeta() gives the upper tail), and qbeta() inverts probability into rate bounds.", "no":"Remember the R prefix rule: d = density height, p = cumulative probability below a value, q = quantile cutoff for a given probability, r = random draw."}
+::hint Match p for probability (area) and q for quantile (axis cutoff).
+
+=== step === tryit
+## Try It: Check the Bell Pepper Batch
+
+Return to Mara's bell pepper posterior `Beta(24, 6)` (from `Beta(6, 4)` plus 18 sprouts in 20 seeds). Mara wonders how confident she can be that the coating beats **0.75** germination, and what the **95% credible interval** looks like.
+
+Fill both `____` blanks using `pbeta()` and `qbeta()`, then run the code (`prob` should be `0.768` and `ci` should be `0.642` to `0.920`).
+
+```r
+# Compute probability above 0.75 and 95% credible interval for Beta(24, 6)
+a_post <- 24; b_post <- 6
+prob_above_75 <- ____
+ci_95 <- ____
+list(prob = round(prob_above_75, 3), ci = round(ci_95, 3))
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*prob_above_75[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*prob_above_75[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ci_95[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*ci_95[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*prob_above_75[ \\t]*(?:<-|=)[ \\t]*(?:1[ \\t]*-[ \\t]*(?:stats::)?pbeta[ \\t]*[(][ \\t]*(?:(?:(?:q[ \\t]*=[ \\t]*)?0?\\.750*[ \\t]*,[ \\t]*(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))|(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))[ \\t]*,[ \\t]*q[ \\t]*=[ \\t]*0?\\.750*)(?:[ \\t]*,[ \\t]*lower\\.tail[ \\t]*=[ \\t]*(?:TRUE|T))?)[ \\t]*[)]|(?:stats::)?pbeta[ \\t]*[(][ \\t]*(?:(?:(?:q[ \\t]*=[ \\t]*)?0?\\.750*[ \\t]*,[ \\t]*(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))|(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))[ \\t]*,[ \\t]*q[ \\t]*=[ \\t]*0?\\.750*)[ \\t]*,[ \\t]*lower\\.tail[ \\t]*=[ \\t]*(?:FALSE|F)|lower\\.tail[ \\t]*=[ \\t]*(?:FALSE|F)[ \\t]*,[ \\t]*(?:q[ \\t]*=[ \\t]*)?0?\\.750*[ \\t]*,[ \\t]*(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))|(?:q[ \\t]*=[ \\t]*)?0?\\.750*[ \\t]*,[ \\t]*lower\\.tail[ \\t]*=[ \\t]*(?:FALSE|F)[ \\t]*,[ \\t]*(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24)))[ \\t]*[)]|[(][ \\t]*(?:1[ \\t]*-[ \\t]*(?:stats::)?pbeta[ \\t]*[(][ \\t]*(?:(?:(?:q[ \\t]*=[ \\t]*)?0?\\.750*[ \\t]*,[ \\t]*(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))|(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))[ \\t]*,[ \\t]*q[ \\t]*=[ \\t]*0?\\.750*)(?:[ \\t]*,[ \\t]*lower\\.tail[ \\t]*=[ \\t]*(?:TRUE|T))?)[ \\t]*[)]|(?:stats::)?pbeta[ \\t]*[(][ \\t]*(?:(?:(?:q[ \\t]*=[ \\t]*)?0?\\.750*[ \\t]*,[ \\t]*(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))|(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))[ \\t]*,[ \\t]*q[ \\t]*=[ \\t]*0?\\.750*)[ \\t]*,[ \\t]*lower\\.tail[ \\t]*=[ \\t]*(?:FALSE|F)|lower\\.tail[ \\t]*=[ \\t]*(?:FALSE|F)[ \\t]*,[ \\t]*(?:q[ \\t]*=[ \\t]*)?0?\\.750*[ \\t]*,[ \\t]*(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))|(?:q[ \\t]*=[ \\t]*)?0?\\.750*[ \\t]*,[ \\t]*lower\\.tail[ \\t]*=[ \\t]*(?:FALSE|F)[ \\t]*,[ \\t]*(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24)))[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ci_95[ \\t]*(?:<-|=)[ \\t]*(?:(?:stats::)?qbeta[ \\t]*[(][ \\t]*(?:(?:p[ \\t]*=[ \\t]*)?c[ \\t]*[(][ \\t]*0?\\.0250*[ \\t]*,[ \\t]*0?\\.9750*[ \\t]*[)][ \\t]*,[ \\t]*(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))|(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))[ \\t]*,[ \\t]*p[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*0?\\.0250*[ \\t]*,[ \\t]*0?\\.9750*[ \\t]*[)])(?:[ \\t]*,[ \\t]*lower\\.tail[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:stats::)?qbeta[ \\t]*[(][ \\t]*(?:(?:p[ \\t]*=[ \\t]*)?0?\\.0250*[ \\t]*,[ \\t]*(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))|(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))[ \\t]*,[ \\t]*p[ \\t]*=[ \\t]*0?\\.0250*)(?:[ \\t]*,[ \\t]*lower\\.tail[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*,[ \\t]*(?:stats::)?qbeta[ \\t]*[(][ \\t]*(?:(?:p[ \\t]*=[ \\t]*)?0?\\.9750*[ \\t]*,[ \\t]*(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))|(?:(?:shape1[ \\t]*=[ \\t]*)?(?:a_post|24)[ \\t]*,[ \\t]*(?:shape2[ \\t]*=[ \\t]*)?(?:b_post|6)|shape2[ \\t]*=[ \\t]*(?:b_post|6)[ \\t]*,[ \\t]*shape1[ \\t]*=[ \\t]*(?:a_post|24))[ \\t]*,[ \\t]*p[ \\t]*=[ \\t]*0?\\.9750*)(?:[ \\t]*,[ \\t]*lower\\.tail[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Great job! There is a 76.8% posterior probability that the bell pepper rate beats 0.75, with a 95% credible interval from 0.642 to 0.920.", "no":"Use 1 - pbeta(0.75, a_post, b_post) (or lower.tail = FALSE) for the probability above 0.75, and qbeta(c(0.025, 0.975), a_post, b_post) for the 95% interval."}
+::hint Pass a_post and b_post in that exact order, and use c(0.025, 0.975) inside qbeta() to leave 2.5% in each tail.
+::solution
+```r
+# Compute probability above 0.75 and 95% credible interval for Beta(24, 6)
+a_post <- 24; b_post <- 6
+prob_above_75 <- 1 - pbeta(0.75, a_post, b_post)
+ci_95 <- qbeta(c(0.025, 0.975), a_post, b_post)
+list(prob = round(prob_above_75, 3), ci = round(ci_95, 3))
+#> $prob
+#> [1] 0.768
+#> 
+#> $ci
+#> [1] 0.642 0.920
+```
+
+=== step === concept
+## Prior Strength vs Sample Size: The Tug-of-War
+
+::prose-only concrete weighted-average check and formula defining data pull weight without needing a separate visual
+
+Leave the bell pepper tray for a moment and return to Mara's 50-seed tomato trial (`47` sprouts, `3` duds, raw rate `0.94`), starting from her modest `Beta(8, 2)` prior (strength `10`, mean `0.80`).
+
+Because `10` prior seeds at `0.80` represent `8` sprouts and `50` new seeds at `0.94` represent `47` sprouts, the ratio `(8 + 47) / 60` splits into a weighted average:
+
+`(10/60) * 0.80 + (50/60) * 0.94 = 0.917`
+
+In general, any conjugate Beta posterior mean follows that tug-of-war:
+
+`posterior mean = (1 - w) * prior mean + w * (k / n)`
+
+Here the **data pull weight** is `w = n / (a + b + n)` (leaving `1 - w = (a + b) / (a + b + n)` on the prior), decided strictly by the sample size `n` compared against the prior strength `a + b`.
+
+=== step === concept
+## Comparing Three Priors on the Same 47-of-50 Trial
+
+How much does the answer shift if three growers bring weak (`Beta(1, 1)`, mean `0.50`), modest (`Beta(8, 2)`, mean `0.80`), or strong (`Beta(80, 20)`, mean `0.80`) priors to that exact same `47/50` tomato tray?
+
+In the block below, R pairs entries element-by-element across prior vectors (`a0`, `b0`) and posterior vectors (`a1`, `b1`), computing all three posteriors at once:
+
+```r
+# Compare weak, modest, and strong priors on the same 47-of-50 trial
+a0 <- c(1, 8, 80)
+b0 <- c(1, 2, 20)
+a1 <- a0 + 47
+b1 <- b0 + 3
+data.frame(
+  prior = c("Beta(1, 1)", "Beta(8, 2)", "Beta(80, 20)"),
+  strength = a0 + b0,
+  pull_pct = round(100 * 50 / (a0 + b0 + 50), 1),
+  post_mean = round(a1 / (a1 + b1), 3),
+  ci_low = round(qbeta(0.025, a1, b1), 3),
+  ci_high = round(qbeta(0.975, a1, b1), 3)
+)
+#>          prior strength pull_pct post_mean ci_low ci_high
+#> 1   Beta(1, 1)        2     96.2     0.923  0.838   0.978
+#> 2   Beta(8, 2)       10     83.3     0.917  0.835   0.972
+#> 3 Beta(80, 20)      100     33.3     0.847  0.785   0.900
+```
+
+The weak `Beta(1, 1)` prior and the modest `Beta(8, 2)` prior nearly agree after 50 seeds (**0.923** vs **0.917**), because the data carry over 80% of the weight. Even though `Beta(1, 1)` starts much lower at `0.50`, its tiny strength puts 96.2% of the weight on the `0.94` sample (compared with 83.3% for `Beta(8, 2)`), so it edges slightly higher.
+
+The stubborn `Beta(80, 20)` prior behaves like 100 earlier seeds, so 50 new seeds pull it only **33.3%** of the way toward 0.94, leaving the mean pinned at **0.847**. Its 150 combined seeds also squeeze the 95% credible interval (`ci_low` to `ci_high`) narrowest at `[0.785, 0.900]`.
+
+=== step === widget
+## Explore: How Growing Samples Pull the Posterior
+
+Now flip that comparison: hold the prior fixed at `Beta(8, 2)` (strength 10, mean **80.0%**) and suppose every trial you run observes exactly **90.0%** germination.
+
+Toggle between `point`, `bar`, and `line` below to inspect how the posterior climbs as batch size `n` grows from `0` to `200`: `point` shows the six batch sizes cleanly, `line` highlights the curve flattening toward 90%, and `bar` shows the climb on the full 0-to-100% scale.
+
+Notice the midpoint: when `n = 10` matches the prior's strength of 10, the posterior lands squarely halfway at **85.0%**.
+
+::widget chart-plotter {"data":[{"x":"n = 0","y":80},{"x":"n = 10","y":85},{"x":"n = 20","y":86.7},{"x":"n = 50","y":88.3},{"x":"n = 100","y":89.1},{"x":"n = 200","y":89.5}],"geoms":["point","bar","line"],"x":"batch","y":"post_mean","code":{"bar":"ggplot(pull_df, aes(x = factor(batch, levels = batch), y = post_mean)) + geom_col(fill = \"#1f7a55\") + geom_hline(yintercept = 90, linetype = \"dashed\", color = \"#64748b\") + labs(x = \"Batch size (90% sprout rate)\", y = \"Posterior mean (%)\") + coord_cartesian(ylim = c(0, 100))","line":"ggplot(pull_df, aes(x = factor(batch, levels = batch), y = post_mean, group = 1)) + geom_line(color = \"#1f7a55\", linewidth = 1.2) + geom_point(color = \"#1f7a55\", size = 2.5) + geom_hline(yintercept = 90, linetype = \"dashed\", color = \"#64748b\") + labs(x = \"Batch size (90% sprout rate)\", y = \"Posterior mean (%)\") + coord_cartesian(ylim = c(75, 95))","point":"ggplot(pull_df, aes(x = factor(batch, levels = batch), y = post_mean)) + geom_point(color = \"#1f7a55\", size = 3) + geom_hline(yintercept = 90, linetype = \"dashed\", color = \"#64748b\") + labs(x = \"Batch size (90% sprout rate)\", y = \"Posterior mean (%)\") + coord_cartesian(ylim = c(75, 95))"}}
+
+=== step === quiz
+## Quick Check: When Does the Data Dominate?
+
+Select **all** true statements about updating a `Beta(a, b)` prior with `k` successes in `n` trials.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct! Equal weights (n = a + b) split the difference halfway, and large n swamps moderate priors so they converge on the data.", "no":"Check how a + b enters the pull weight w = n / (a + b + n) and how total count (a + b + n) affects the width of the 95% credible interval."}
+- When n equals a + b, the posterior mean lands halfway between the prior mean and k / n.
+- Doubling both a and b keeps the prior mean the same and leaves the posterior unchanged.
+- As n grows much larger than a + b, weak and modest priors produce nearly the same posterior.
+- Collecting more seeds at the same germination rate makes the 95% credible interval wider.
+::hint Doubling a and b doubles the prior strength, making it harder for the data to move the mean. More seeds at the same germination rate always tighten the 95% credible interval.
+
+=== step === quiz
+## Quick Check: Put the Workflow in Order
+
+Arrange the four steps of a conjugate Beta-Binomial update from start to finish.
+
+::reorder {"gate":true, "prompt":"Drag the steps into the order you run a Beta-Binomial update.", "ok":"Exact order: encode the prior as pseudo-counts, collect trial counts, add them to get the posterior, then summarize with the mean, pbeta(), and qbeta().", "no":"Start with your belief before seeing data, then gather the new counts, add them together, and summarize the resulting Beta curve last."}
+- Express prior belief about the rate as Beta(a, b) pseudo-counts.
+- Observe k successes and n - k failures in the new dataset.
+- Add the counts to form the posterior Beta(a + k, b + n - k).
+- Summarize the posterior with its mean, 1 - pbeta(), and qbeta().
+::hint The posterior must exist before you can summarize it with pbeta() or qbeta().
+
+=== step === concept
+## What This Shortcut Requires
+
+::prose-only states two modeling assumptions and the scope boundary without introducing a visualizable shape
+
+The add-the-counts shortcut feels effortless, and it gives exact answers, provided two conditions hold:
+
+- Every observation is an independent binary outcome (sprouted or did not) with a shared, constant underlying probability `p`.
+- Your prior belief is written as a `Beta(a, b)` distribution.
+
+When your data model and prior do not form a conjugate pair, typically no simple addition rule exists. That happens often with custom priors or multi-parameter models. In those problems, analysts keep the same prior-plus-data idea and use computer sampling to draw random values from the posterior instead.
+
+=== step === quiz
+## Final Check: Mara's Seed-Packet Decision
+
+Mara will print **"85%+ germination"** on her seed packets only if the posterior probability that `p` exceeds `0.85` is **above 90%**. Starting from her `Beta(8, 2)` prior, she saw:
+
+- Pilot (`5 of 5` sprouts): `Beta(13, 2)`, mean `0.867`, `P(p above 0.85) = 0.643`
+- Full trial (`47 of 50` sprouts): `Beta(55, 5)`, mean `0.917`, `P(p above 0.85) = 0.953`
+
+What should Mara conclude?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right! The 5-seed pilot alone only clears a 64.3% chance of beating 0.85, far below her 90% bar. The 50-seed trial pushes that probability to 95.3% and tightens the 95% credible interval to [0.835, 0.972].", "no":"Compare both P(p above 0.85) values directly against Mara's 90% threshold rather than relying on the raw sample percentage alone."}
+- Print the 85%+ claim after the 5-seed pilot because all 5 seeds sprouted (100%).
+- Hold off after the 5-seed pilot (only 64.3% probability), and print the 85%+ claim after the 50-seed trial (95.3% probability).
+- Print neither claim because the posterior mean of 0.917 is below the observed 0.94 rate.
+::hint Check which dataset clears Mara's 90% probability bar for p exceeding 0.85.
 
 === step === concept
 ## References
 
-- [Bayesian Data Analysis, 3rd edition](http://www.stat.columbia.edu/~gelman/book/) - Gelman, A., Carlin, J.B., Stern, H.S., Dunson, D.B., Vehtari, A. and Rubin, D.B. (2013), CRC Press. The reference text behind the conjugate update and credible intervals used in this lesson.
-- [Doing Bayesian Data Analysis, 2nd edition](https://sites.google.com/site/doingbayesiandataanalysis/) - Kruschke, J.K. (2014), Academic Press. A gentler, example-driven path through the same beta-binomial update.
-- [Statistical Rethinking, 2nd edition](https://xcelab.net/rm/statistical-rethinking/) - McElreath, R. (2020), CRC Press. Builds the same prior-likelihood-posterior picture from first principles, with worked R code throughout.
-- Casella, G. and Berger, R.L. (2002). Statistical Inference, 2nd edition. Duxbury. The standard reference for the confidence interval definition this lesson's credible interval is contrasted against.
+::prose-only the sources are text links, not a visual
+
+- Johnson, Ott, and Dogucu, [Bayes Rules! An Introduction to Applied Bayesian Modeling, Chapter 3: The Beta-Binomial Bayesian Model](https://www.bayesrulesbook.com/chapter-3) (full walkthrough of Beta priors, binomial likelihoods, and conjugate posteriors in R).
+- R Core Team, [The Beta Distribution (stats package documentation)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Beta.html) (exact definitions for `dbeta()`, `pbeta()`, and `qbeta()`).
+- Gelman, Carlin, Stern, Dunson, Vehtari, and Rubin, [Bayesian Data Analysis, 3rd Edition](https://sites.stat.columbia.edu/gelman/book/) (foundational treatment of single-parameter conjugate models).
+- Vehtari, A., [Bayesian Data Analysis Course Materials](https://avehtari.github.io/BDA_course_Aalto/) (open lecture notes and R demos accompanying BDA3 Chapter 2).
 
 === step === complete
-## What one dataset can and cannot do to a belief
+## Lesson Complete
 
-Here's everything in one place. This year's tutoring cohort gave you 25 passes out of 36 students, against a historical pass rate of 0.55. Bayes' rule combined that result with a prior belief by adding real successes and failures onto the prior's own pseudo-successes and pseudo-failures, turning Beta(a, b) into Beta(a + y, b + (n - y)).
+You turned a real-world belief about an unknown proportion into `Beta(a, b)` pseudo-counts, updated it cleanly by adding observed successes and failures, and read practical decisions directly from the posterior mean, `1 - pbeta()`, and `qbeta()`.
 
-How far that update moved depended entirely on how many pseudo-observations the prior carried. The flat prior, worth almost nothing, landed close to the cohort's own 0.694. The mild prior, worth 20 pseudo-observations, moved about 64% of the way there. The confident-but-wrong prior, worth 400, moved only about 8%, because its own conviction outweighed one cohort's worth of real evidence.
-
-And the flat prior's posterior supported a genuine probability statement: a 95% credible interval running from 0.530 to 0.820, inside which the true pass rate sits with 95% probability, a sentence a same-width confidence interval cannot make.
-
-The next lesson in this course covers what to do when a closed-form update like this one does not exist, which is most of the time, by exploring the posterior through sampling instead.
+You also saw how the tug-of-war between prior strength (`a + b`) and sample size (`n`) controls whether prior belief or fresh data dominates. Next up, you will carry this exact prior-to-posterior mindset into models where no add-the-counts formula exists and sampling takes over.

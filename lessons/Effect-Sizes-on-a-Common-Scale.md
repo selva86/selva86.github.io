@@ -1,8 +1,8 @@
 ---
 title: "Meta-Analysis and Defensible Reporting Lesson 1: Standardizing Effect Sizes for Meta-Analysis"
-catalog_blurb: "Turn a mean gap, a correlation and an odds ratio into one comparable number."
-description: "Three studies measure the same program with a mean gap, a correlation, and an odds ratio. Convert each into one comparable effect size with its standard error."
-keywords: "effect size, Cohen's d, Fisher z transformation, standardized mean difference, log odds ratio, odds ratio to effect size, converting effect sizes, meta-analysis in R, standard error of an effect size, confidence interval for an effect size, d to r conversion, correlation as an effect size"
+catalog_blurb: "Convert mean differences, correlations, and odds ratios onto one scale."
+description: "Three warehouse pilots report the same shelf-light upgrade in different units. Compute Cohen's d, Fisher's z, and log odds ratios with standard errors, then convert them onto one common scale."
+keywords: "effect size, Cohen's d, pooled standard deviation, Fisher's z, atanh, log odds ratio, Woolf standard error, meta-analysis, standardized mean difference, common scale, confidence interval"
 post_type: "LESSON"
 curriculum_id: "4.160.1"
 webr: true
@@ -13,282 +13,557 @@ course_title: "Meta-Analysis and Defensible Reporting"
 course_lesson: "1"
 course_total: "10"
 course_landing: "Meta-Analysis-and-Defensible-Reporting-Course.html"
-course_next: "Fixed-or-Random-Effects-Meta-Analysis.html"
 course_prev: ""
+course_next: "Fixed-or-Random-Effects-Meta-Analysis.html"
+target_minutes: "12"
 ---
 
 === step === cover
 ## Standardizing Effect Sizes for Meta-Analysis
 
-Today let's understand how to put three studies, each measuring the same kind of result in a different way, onto one common scale so that you can compare them.
+<img src="www/lesson-scenes/Effect-Sizes-on-a-Common-Scale.webp" alt="Three mismatched study symbols (two unequal bars with a gap bracket, a rising trend line through three dots, and a 2x2 tile grid) resting unevenly on a tilted calibration beam" class="lesson-scene-img">
 
-Three different ten-week tutoring programs for struggling readers were each tested in a separate trial. Study A reports the result as a gain in a reading-test score. Study B reports it as a correlation between hours tutored and the score gain. Study C reports it as a pass rate on a benchmark test. The table below lists the raw result from each trial.
+Three regional warehouses tested the same upgrade: bright-strip shelf guides meant to help workers pick orders faster. Each site sent back a one-line summary, and each used a different metric.
 
-::widget styled-table {"cols": ["study", "measure type", "raw result"], "rows": [["Study A", "mean-score gap", "6.3 points"], ["Study B", "correlation", "r = 0.34"], ["Study C", "odds ratio", "2.51"]], "title": "Three trials, three different kinds of numbers"}
+North Depot reported a gain of **+4.0 orders per hour**. Riverbend Hub reported a correlation of **r = 0.35** between the share of aisles upgraded and hourly orders. Cedar Park reported **2.92 times the odds** of clearing the 42-order-per-hour benchmark.
 
-Look at those three raw results. No two of them sit on the same scale, and that is the problem you are going to solve.
-
-=== step === concept
-## Why a raw effect cannot be averaged across studies
-::prose-only reusing the cover table's three numbers
-
-Each of those three numbers sits on a different scale.
-
-Study A's 6.3 points is bounded by the range of the reading test. A test with a different number of questions or a different maximum score would turn the same improvement into a different number of points. Reading tests share no fixed zero and no fixed ceiling.
-
-Study B's correlation of 0.34 is different. A correlation always falls between minus 1 and 1, no matter what you measure or which instrument you use. That is a real scale, but a mean-score gap does not live on it.
-
-Study C's odds ratio of 2.51 is stranger still. An odds ratio cannot go below 0, has no upper bound, and is not symmetric around the point of no effect. The mirror image of an odds ratio of 2 is an odds ratio of 0.5, not 0.
-
-So a mean-score gap, a correlation, and an odds ratio each have a different zero point and different bounds. If you averaged 6.3, 0.34, and 2.51, or ranked them against each other, you would be mixing units that were never meant to be mixed. Before you can compare these three studies, you have to convert all of them onto one shared scale.
-
-You start by expressing each result as an **effect size** with its standard error: a standardized mean difference for a mean gap like Study A's, a correlation for a correlation like Study B's, and a log odds ratio for an odds ratio like Study C's.
+Can you tell which site saw the strongest speedup from those three numbers alone?
 
 === step === concept
-## Cohen's d, computed from Study A's two means
+## Why Raw Numbers Cannot Line Up
 
-Start with Study A, because a mean-score gap is the easiest of the three to convert.
+At first glance, `+4.0`, `0.35`, and `2.92` look completely disconnected. A reader who simply picks the largest number picks North Depot, while someone impressed by "almost triple the odds" picks Cedar Park.
 
-Study A tested 40 people on the tutoring program and 42 people as a control, who kept their usual reading instruction. The treated group averaged 78.4 on the reading test, with a standard deviation of 9.1. The control group averaged 72.1, with a standard deviation of 9.6.
+| Pilot site | Native metric | Raw value | Why direct comparison fails |
+|---|---|---|---|
+| North Depot | Mean difference | +4.0 orders/hr | Ignores how widely shift speeds vary |
+| Riverbend Hub | Correlation r | 0.35 | Capped between -1 and +1 (different scale from orders/hr) |
+| Cedar Park | Odds ratio | 2.92 | Lopsided ratio anchored at 1.0, not 0 |
 
-The raw gap between those two means, 6.3 points, only means something once you know how spread out the scores were. A 6.3-point gap on a test where scores barely vary is a big effect. The same 6.3-point gap on a test where scores vary wildly is a small one. **Cohen's d** accounts for that spread by dividing the gap by a single, shared standard deviation, pooled from both groups.
-
-```r
-# Compute Cohen's d and its standard error from Study A's two groups
-n1 <- 40; n2 <- 42
-mean1 <- 78.4; mean2 <- 72.1
-sd1 <- 9.1; sd2 <- 9.6
-
-pooled_sd <- sqrt(((n1 - 1) * sd1^2 + (n2 - 1) * sd2^2) / (n1 + n2 - 2))
-d_a <- (mean1 - mean2) / pooled_sd
-se_d_a <- sqrt((n1 + n2) / (n1 * n2) + d_a^2 / (2 * (n1 + n2)))
-
-round(c(pooled_sd = pooled_sd, d = d_a, se_d = se_d_a), 4)
-#> pooled_sd         d      se_d 
-#>    9.3596    0.6731    0.2271 
-```
-
-The pooled standard deviation weights each group's variance by its sample size, so a bigger group counts for more. Here the pooled standard deviation comes out to 9.3596, close to either group's standard deviation because the two groups are nearly the same size.
-
-Dividing the 6.3-point gap by that pooled standard deviation gives d = 0.6731. Read that as: the treated group's average sits about two thirds of a pooled standard deviation above the control group's average. Because d is measured in standard deviations rather than test points, it carries no trace of the reading test's scale.
-
-Every effect size also needs a **standard error**, the typical amount it would move around if you ran the same study again on a different sample of the same size. For d, that standard error is 0.2271. In every later lesson of this course, you will weight an effect size by how precisely it was measured, and the standard error measures that precision.
+To compare all three fairly, we need two things for every study: an **effect size** on a **symmetric, unbounded scale**, and its **standard error** (so we know how precise that estimate is). Then we will translate all three onto one shared ruler.
 
 === step === concept
-## A correlation as an effect size, computed from Study B
+## Pilot 1: Why Raw Mean Gaps Mislead
 
-Study B already reports its result as a correlation, so you need no conversion to get an effect size from it. But r cannot carry a standard error of its own, and you have to fix that before Study B can sit next to the other two.
-
-Study B measured hours tutored and the score gain on 50 students, and found a correlation of r = 0.34 between them.
-
-The sampling distribution of r is not symmetric, so r cannot carry a standard error of its own. A correlation is squeezed into the range from minus 1 to 1, so as r gets close to either edge, its possible values bunch up and skew. A value pushed up against a wall has less room to vary on one side than the other, and r behaves the same way. Ronald Fisher fixed this with the **Fisher z transformation**, a function that stretches the squeezed scale back out so that the result behaves like a normal distribution.
+Imagine two depots that both gain **+4 orders per hour** after adding bright-strip guides. At a steady depot where shift speed barely moves (`SD = 4`), a +4 gain shifts output by one full standard deviation. At a noisy depot where shifts bounce wildly (`SD = 16`), that same +4 gain is only a quarter of a standard deviation.
 
 ```r
-# Compute the Fisher z transform of Study B's correlation and its standard error
-r_b <- 0.34
-n_b <- 50
-
-z_b <- 0.5 * log((1 + r_b) / (1 - r_b))
-se_z_b <- 1 / sqrt(n_b - 3)
-
-round(c(z = z_b, se_z = se_z_b), 4)
-#>      z   se_z 
-#> 0.3541 0.1459 
+# Divide the same +4 orders/hr gap by two different spreads
+gap <- 4
+c(tight_depot_d = gap / 4, noisy_depot_d = gap / 16)
+#> tight_depot_d noisy_depot_d 
+#>          1.00          0.25
 ```
 
-z comes out to 0.3541, close to r = 0.34 because 0.34 is nowhere near minus 1 or 1. The standard error of z, 0.1459, depends only on the sample size, 50, not on r. That is why you work on the z scale instead of the r scale: on z, the standard error is a fixed, known quantity, and you need that to build a confidence interval or to combine several studies.
-
-=== step === concept
-## A log odds ratio, computed from Study C's pass rates
-
-Study C reports a pass/fail rate rather than a score, so it needs a different kind of effect size.
-
-Study C tested 50 people on the tutoring program and 48 as a control. Of the 50 treated, 34 passed the benchmark and 16 did not. Of the 48 control, 22 passed and 26 did not. Lay those four counts out as a 2x2 table.
-
-```r
-# Build the 2x2 table of pass/fail counts for Study C
-pass_fail_c <- matrix(c(34, 16, 22, 26), nrow = 2, byrow = TRUE)
-rownames(pass_fail_c) <- c("treated", "control")
-colnames(pass_fail_c) <- c("pass", "fail")
-pass_fail_c
-#>         pass fail
-#> treated   34   16
-#> control   22   26
-```
-
-The **odds** of passing in a group is the count who passed divided by the count who did not. For the treated group that is 34 divided by 16, and for the control group it is 22 divided by 26.
-
-The **odds ratio** is one group's odds divided by the other group's odds. The logarithm of that ratio, the **log odds ratio**, is the effect size. You take the log because it turns a ratio that is bounded at 0 and skewed into a number that spreads out evenly around 0.
-
-```r
-# Compute the odds ratio, its log, and its standard error from the four counts
-odds_t <- 34 / 16
-odds_c <- 22 / 26
-or_c <- odds_t / odds_c
-logor_c <- log(or_c)
-se_logor_c <- sqrt(1/34 + 1/16 + 1/22 + 1/26)
-
-round(c(odds_t = odds_t, odds_c = odds_c, OR = or_c, logOR = logor_c, se_logOR = se_logor_c), 4)
-#>   odds_t   odds_c       OR    logOR se_logOR 
-#>   2.1250   0.8462   2.5114   0.9208   0.4193 
-```
-
-The treated group's odds of passing, 2.125, are about two and a half times the control group's odds, 0.8462, which gives the odds ratio of 2.5114. The log of that ratio, 0.9208, is the effect size you use from here on. The standard error of the log odds ratio, built from nothing but the four raw counts, is 0.4193, by far the largest of the three studies' standard errors. You will see why that matters when you build the confidence intervals.
-
-=== step === widget
-## Putting all three studies on one scale
-
-You now have three effect sizes: Study A's d = 0.6731, Study B's r = 0.34, and Study C's logOR = 0.9208. You still cannot compare them, because they sit on three different scales. You need to convert d and logOR onto the correlation scale, where Study B already is.
-
-To convert d to r, you divide d by the square root of d squared plus a correction term, a. The term a is (n1 plus n2) squared, divided by n1 times n2. When the two groups in a study are the same size, a is exactly 4, and it only grows larger as the two group sizes pull apart.
-
-Converting a log odds ratio to r takes one extra step. You first turn the log odds ratio into a d by multiplying it by the square root of 3 and dividing by pi.
-
-That odd-looking constant comes from assuming the unobserved variable behind the pass/fail split follows a logistic distribution. The logistic distribution is a close cousin of the normal distribution, and its standard deviation happens to be pi divided by the square root of 3. Once the logOR is a d, you convert it to r the same way as Study A's d.
-
-```r
-# Convert Study A's d and Study C's log odds ratio onto the correlation scale
-a_a <- (n1 + n2)^2 / (n1 * n2)
-r_from_d_a <- d_a / sqrt(d_a^2 + a_a)
-
-n1c <- 50; n2c <- 48
-a_c <- (n1c + n2c)^2 / (n1c * n2c)
-d_from_logor_c <- logor_c * sqrt(3) / pi
-r_from_logor_c <- d_from_logor_c / sqrt(d_from_logor_c^2 + a_c)
-
-round(c(r_study_a = r_from_d_a, r_study_b = r_b, r_study_c = r_from_logor_c), 4)
-#> r_study_a r_study_b r_study_c 
-#>    0.3189    0.3400    0.2460 
-```
-
-::widget chart-plotter {"data": [{"x": "Study A", "y": 0.3189}, {"x": "Study B", "y": 0.34}, {"x": "Study C", "y": 0.246}], "geoms": ["bar"], "x": "study", "y": "r_equivalent"}
-
-Look at the three bars now. Study A sits at r = 0.319, Study B stays at its native r = 0.34, and Study C comes in at r = 0.246. All three sit between roughly 0.25 and 0.34, close enough to compare directly. You started with 6.3 points, 0.34, and 2.51, which looked nothing alike.
-
-[KEY INSIGHT]
-A mean-score gap, a correlation, and an odds ratio were never directly comparable. Converting all three onto one common scale, here the correlation scale, is what makes a meta-analysis possible.
+The steady depot scores `1.00` (one full SD faster), while the noisy depot scores only `0.25` (a quarter of an SD faster). Dividing a mean gap by its spread puts the gain in standard-deviation units. That unit-free ratio is **Cohen's d**.
 
 === step === quiz
-## Quick check: why can't a fourth study sit beside Study B's 0.34?
+## Check: Same Gap, Different Spread
 
-A fourth study of the same kind of program reports a mean difference of 5.8 points between its treated and control groups. Can you compare that 5.8-point gap directly with Study B's correlation of 0.34?
+Before moving to real pilot data, predict what R prints when a +6 orders/hr gap is divided by `SD = 3` versus `SD = 12`.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- No, because the two studies' sample sizes are too different to compare. ::no
-- No, because a correlation only applies to continuous variables, so a mean difference has nothing to line up against. ::no
-- No, because the 5.8-point gap sits on the test's own point scale while 0.34 sits on the correlation scale, so the mean difference has to be converted onto one common scale first, the same two steps used on Study A and Study C. ::ok Right. A mean difference and a correlation are never on the same scale by default. To compare the two studies, convert the 5.8-point gap to d and then to r, the same conversion you just used.
-- No, because only p-values, never effect sizes, can be compared across different studies. ::no Not quite. Comparing effect sizes across studies is the whole reason effect sizes exist. The obstacle here is scale: a mean difference and a correlation live on different numeric scales, so you have to convert the mean difference onto the correlation scale first, as you did for Study A and Study C.
+::predict {"correct":2, "gate":true, "code":"round(c(low_sd = (50 - 44) / 3, high_sd = (50 - 44) / 12), 2)", "ok":"Right! Dividing 6 by 3 gives 2.0 SDs, and dividing 6 by 12 gives 0.5 SDs. A smaller spread makes the same raw jump look much larger relative to normal shift-to-shift noise.", "no":"First compute 50 - 44 = 6, then divide 6 by each standard deviation separately."}
+- low_sd = 0.5, high_sd = 2.0
+- low_sd = 2.0, high_sd = 0.5
+- low_sd = 6.0, high_sd = 6.0
+::hint Smaller spread sits in the denominator, so it produces the bigger d.
 
 === step === concept
-## The assumption every conversion quietly makes
-::prose-only worked against Study C's own counts
+## Computing Pooled SD and Cohen's d
 
-Both conversions you just used, d to r and logOR to d to r, make the same quiet assumption. They assume that, however a study measured its groups, one continuous variable sits behind the measurement. They also assume that this variable is roughly normally distributed, with about the same spread in both groups.
+In North Depot's pilot, `n_new = 50` bright-strip shifts averaged 46 orders/hr (`SD = 9`), and `n_old = 50` standard shifts averaged 42 orders/hr (`SD = 7`).
 
-For Study A that assumption is easy to believe, because the reading test already is a continuous score. For Study C it is a bigger leap. The pass/fail outcome stands in for an underlying, unobserved reading-skill variable, and the logOR-to-d conversion assumes that this hidden variable has the same spread in the treated group as in the control group.
+Each group has its own spread. We average their variances (`s^2`) rather than raw SDs because squared spreads combine cleanly across groups.
 
-Think about what would happen if that were not true. Suppose the underlying reading-skill variable were far more spread out in the control group than in the treated group. Perhaps the control group mixed strong and struggling readers who were never going to improve on their own, while the tutoring program had already narrowed that spread in the treated group. The pass/fail counts could still look identical to Study C's real 34/16 and 22/26 split, yet the converted d, and the r built from it, would no longer describe what a continuous measure of reading skill would have shown.
+Weight each variance by `n - 1` (each group's degrees of freedom, which adjusts for estimating its mean and naturally gives larger groups more weight), then divide by the total weight `(n_new - 1) + (n_old - 1)`, or `n_new + n_old - 2`.
 
-The raw counts alone cannot tell you whether that assumption holds. That is the honest limit of converting an odds ratio into an effect size on the correlation scale: the conversion gives you a number you can compare, but the number is only as good as an assumption the data cannot check for you.
-
-=== step === widget
-## The interval around each study's own effect size
-
-An effect size on its own is one number. But each study measured only a sample of struggling readers, not the entire population, so each estimate carries uncertainty. To get a 95% confidence interval on each study's scale, add and subtract 1.96 times the standard error you already computed for that study.
+Taking the square root gives the **pooled standard deviation** (`sp`). Finally, we divide the mean gap by `sp`.
 
 ```r
-# Build each study's own 95% confidence interval, on its own scale
-ci_d_a <- d_a + c(-1, 1) * 1.96 * se_d_a
-ci_z_b <- z_b + c(-1, 1) * 1.96 * se_z_b
-ci_logor_c <- logor_c + c(-1, 1) * 1.96 * se_logor_c
+# Compute pooled SD and Cohen's d for North Depot
+n_new <- 50; m_new <- 46; s_new <- 9
+n_old <- 50; m_old <- 42; s_old <- 7
 
-round(ci_d_a, 3)
-#> [1] 0.228 1.118
-round(ci_z_b, 3)
-#> [1] 0.068 0.640
-round(ci_logor_c, 3)
-#> [1] 0.099 1.743
+sp <- sqrt(((n_new - 1) * s_new^2 + (n_old - 1) * s_old^2) / (n_new + n_old - 2))
+d_north <- (m_new - m_old) / sp
+
+round(c(sp = sp, d = d_north), 3)
+#>    sp     d
+#> 8.062 0.496
 ```
 
-Study B's interval is easier to read on the correlation scale than on z, and Study C's is easier to read as an odds ratio than as a log. Each back-transformation is one line.
+North Depot's pooled SD (`sp`) is measured in orders/hr, sitting just above the 8.0 midpoint (at 8.062) because we averaged squared spreads across two equal groups of 50 shifts. Dividing the +4 orders/hr gap by `8.062` gives `d = 0.496` (about half a pooled SD faster).
+
+=== step === concept
+## Standard Error and 95% CI for Cohen's d
+
+Next, we quantify precision around North Depot's `d = 0.496`. Its standard error blends two pieces under one square root:
+
+- `(n_new + n_old) / (n_new * n_old)` (which equals `1 / n_new + 1 / n_old`), capturing uncertainty in the mean gap.
+- `d_north^2 / (2 * (n_new + n_old))`, capturing uncertainty from estimating the pooled SD.
+
+Multiplying by `c(-1, 1)` computes both the lower and upper 95% bounds at once.
 
 ```r
-# Back-transform Study B's z interval to r, and Study C's logOR interval to OR
-ci_r_b <- tanh(ci_z_b)
-ci_or_c <- exp(ci_logor_c)
+# Compute standard error and 95% CI for North Depot's Cohen's d
+n_new <- 50; m_new <- 46; s_new <- 9
+n_old <- 50; m_old <- 42; s_old <- 7
 
-round(ci_r_b, 3)
-#> [1] 0.068 0.565
-round(ci_or_c, 3)
-#> [1] 1.104 5.713
+sp <- sqrt(((n_new - 1) * s_new^2 + (n_old - 1) * s_old^2) / (n_new + n_old - 2))
+d_north <- (m_new - m_old) / sp
+se_d_north <- sqrt((n_new + n_old) / (n_new * n_old) + d_north^2 / (2 * (n_new + n_old)))
+ci_north <- d_north + c(-1, 1) * 1.96 * se_d_north
+
+round(c(se = se_d_north, low = ci_north[1], high = ci_north[2]), 3)
+#>    se   low  high
+#> 0.203 0.098 0.894
 ```
 
-::widget styled-table {"cols": ["study", "estimate", "standard error", "95% CI (own scale)"], "rows": [["Study A", "d = 0.673", "0.227", "0.228 to 1.118"], ["Study B", "z = 0.354", "0.146", "0.068 to 0.640"], ["Study C", "logOR = 0.921", "0.419", "0.099 to 1.743"]], "title": "Effect size, standard error, and 95 percent interval by study", "note": "Study C has the largest standard error of the three, 0.419, so its interval is the widest relative to its estimate."}
-
-Look at how wide Study C's interval is next to the other two. On the odds ratio scale, Study C's interval runs from 1.104 to 5.713, more than a fivefold range. Study A's d interval runs from 0.228 to 1.118, under a fivefold range on a scale that already starts much closer to zero.
-
-Study C's standard error, 0.419, is the largest of the three, and a larger standard error always widens the interval around it. A wide interval here is not a flaw in the study. It is an honest report of how little two groups of around 50 people can pin down an effect, especially when you have only pass/fail counts rather than a full continuous score.
+North Depot's standard error is `se_d_north = 0.203`, placing the 95% confidence interval from `0.098` to `0.894` pooled SDs. (For tiny samples, analysts sometimes apply a small correction factor called Hedges' g; with 50 shifts per group, d already works cleanly.)
 
 === step === quiz
-## Quick check: the interval's width, and what the conversion assumed
+## Check: Reading North Depot's Result
 
-Study C has the largest standard error of the three studies, 0.419, and the widest 95% interval relative to its estimate. Which statement correctly explains both that width and what the conversion from log odds ratio to r assumed about the pass/fail split?
+Based on North Depot's output (`d = 0.496`, `SE = 0.203`, 95% CI `0.098` to `0.894`), which plain-English summary is accurate?
 
-::quiz {"correct": 4, "gate": true, "difficulty": "intermediate"}
-- A wide interval means Study C's result is not statistically significant. ::no
-- An odds ratio is inherently noisier than a mean difference, so its interval is always wider. ::no
-- A larger sample in Study C would have satisfied the conversion's assumption regardless of the pass/fail variable's actual shape. ::no
-- The interval is wide because Study C's standard error is the largest of the three, and the conversion assumed the pass/fail split stands in for a roughly normal, equal-spread continuous variable, something the raw counts alone cannot confirm. ::ok Right. The width traces straight back to the standard error, 0.419, the biggest of the three. The conversion that put Study C on the correlation scale holds only if the hidden continuous variable behind the pass/fail split is roughly normally distributed and equally spread in both groups. The four raw counts can never confirm that condition.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Yes! Cohen's d measures the mean gap in pooled standard-deviation units, and the symmetric 95% interval sits strictly above zero (0.098 to 0.894).", "no":"Remember what d measures: dividing by pooled SD turns orders/hr into standard-deviation units, and the 95% CI shows plausible values for the true d."}
+- Bright-strip shelves added exactly 0.50 orders per hour on average.
+- Bright-strip shelves beat standard shelves by about half a pooled SD, with plausible values from 0.10 to 0.89 SDs.
+- Because the standard error is 0.203, the raw spread within each group is 0.203 orders per hour.
+::hint Check the units of d: we divided orders/hr by orders/hr, so the units cancel out.
 
 === step === tryit
-## Your turn: size up a fourth study
+## Try It: Cohen's d for Westgate
 
-A fourth trial of the same kind of tutoring program reports two groups: 35 people treated, averaging 81.2 on the reading test with a standard deviation of 8.4, against 33 control, averaging 75.0 with a standard deviation of 8.9.
-
-Compute its pooled standard deviation, its Cohen's d, the standard error of that d, and finally its r-equivalent. Reuse the formulas from Study A and from the d-to-r conversion.
+A fourth small warehouse, Westgate Annex, ran a quick pilot (`n_new = 30, m_new = 45, s_new = 8` versus `n_old = 30, m_old = 41, s_old = 6`). Replace both `____` blanks to compute `sp_west` and `d_west` using the variable names already provided.
 
 ```r
-# Study D's six summary numbers
-n1d <- 35; n2d <- 33
-mean1d <- 81.2; mean2d <- 75.0
-sd1d <- 8.4; sd2d <- 8.9
+# Compute pooled SD and Cohen's d for Westgate Annex
+n_new <- 30; m_new <- 45; s_new <- 8
+n_old <- 30; m_old <- 41; s_old <- 6
 
-# Compute pooled_sd_d the same way pooled_sd was computed earlier
-# Then d_d <- (mean1d - mean2d) / pooled_sd_d
-# Then se_d_d using the same SE(d) formula used earlier
-# Then a_d <- (n1d + n2d)^2 / (n1d * n2d)
-# Then r_d <- d_d / sqrt(d_d^2 + a_d)
-# Print round(c(pooled_sd_d, d_d, se_d_d, r_d), 4)
-# Press Check when you have it.
+sp_west <- ____
+d_west <- ____
+c(sp = round(sp_west, 3), d = round(d_west, 3))
 ```
-::check {"regex": "r_d\\s*<-\\s*d_d\\s*/\\s*sqrt[(]\\s*d_d\\^2\\s*[+]\\s*a_d[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: pooled SD = 8.646, d = 0.717, its standard error = 0.250, and the r-equivalent rounds to 0.337, close enough to call it 0.34. The same two formulas from Study A carry straight over to a new study.", "no": "Reuse the pooled-SD formula from Study A for pooled_sd_d, then d_d <- (mean1d - mean2d) / pooled_sd_d, then se_d_d with the same SE(d) formula, then a_d <- (n1d + n2d)^2 / (n1d * n2d), and finally r_d <- d_d / sqrt(d_d^2 + a_d)."}
+
+::check {"regex":"^(?![\\s\\S]*(?:#>|(?:^|\\n)[ \\t]*> |____))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:\\bsp_west\\b[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)\\bsp_west\\b[ \\t]*(?:<-|=)(?![=])|\\bd_west\\b[ \\t]*(?:<-|=)(?![=])(?:(?:[^#\\n]*;[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)\\bd_west\\b[ \\t]*(?:<-|=)(?![=])|[^#\\n;]*\\bsp_west\\b(?:[^#\\n]*;[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)\\bsp_west\\b[ \\t]*(?:<-|=)(?![=]))))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*sp_west[ \\t]*(?:<-|=)[ \\t]*(?:base::)?sqrt\\s*[(]\\s*(?:[(]\\s*[(]\\s*(?:(?:[(]\\s*(?:[(]\\s*n_new\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))|(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))\\s*\\*\\s*[(]\\s*n_new\\s*-\\s*1\\s*[)])\\s*[)]|(?:[(]\\s*n_new\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))|(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))\\s*\\*\\s*[(]\\s*n_new\\s*-\\s*1\\s*[)]))\\s*\\+\\s*(?:[(]\\s*(?:[(]\\s*n_old\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))|(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))\\s*\\*\\s*[(]\\s*n_old\\s*-\\s*1\\s*[)])\\s*[)]|(?:[(]\\s*n_old\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))|(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))\\s*\\*\\s*[(]\\s*n_old\\s*-\\s*1\\s*[)]))|(?:[(]\\s*(?:[(]\\s*n_old\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))|(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))\\s*\\*\\s*[(]\\s*n_old\\s*-\\s*1\\s*[)])\\s*[)]|(?:[(]\\s*n_old\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))|(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))\\s*\\*\\s*[(]\\s*n_old\\s*-\\s*1\\s*[)]))\\s*\\+\\s*(?:[(]\\s*(?:[(]\\s*n_new\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))|(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))\\s*\\*\\s*[(]\\s*n_new\\s*-\\s*1\\s*[)])\\s*[)]|(?:[(]\\s*n_new\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))|(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))\\s*\\*\\s*[(]\\s*n_new\\s*-\\s*1\\s*[)])))\\s*[)]\\s*/\\s*[(]\\s*(?:n_new\\s*\\+\\s*n_old\\s*-\\s*2|n_old\\s*\\+\\s*n_new\\s*-\\s*2|n_new\\s*-\\s*1\\s*\\+\\s*n_old\\s*-\\s*1|n_old\\s*-\\s*1\\s*\\+\\s*n_new\\s*-\\s*1|n_new\\s*-\\s*2\\s*\\+\\s*n_old|n_old\\s*-\\s*2\\s*\\+\\s*n_new|[(]\\s*n_new\\s*-\\s*1\\s*[)]\\s*\\+\\s*[(]\\s*n_old\\s*-\\s*1\\s*[)]|[(]\\s*n_old\\s*-\\s*1\\s*[)]\\s*\\+\\s*[(]\\s*n_new\\s*-\\s*1\\s*[)])\\s*[)]\\s*[)]|[(]\\s*(?:(?:[(]\\s*(?:[(]\\s*n_new\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))|(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))\\s*\\*\\s*[(]\\s*n_new\\s*-\\s*1\\s*[)])\\s*[)]|(?:[(]\\s*n_new\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))|(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))\\s*\\*\\s*[(]\\s*n_new\\s*-\\s*1\\s*[)]))\\s*\\+\\s*(?:[(]\\s*(?:[(]\\s*n_old\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))|(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))\\s*\\*\\s*[(]\\s*n_old\\s*-\\s*1\\s*[)])\\s*[)]|(?:[(]\\s*n_old\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))|(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))\\s*\\*\\s*[(]\\s*n_old\\s*-\\s*1\\s*[)]))|(?:[(]\\s*(?:[(]\\s*n_old\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))|(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))\\s*\\*\\s*[(]\\s*n_old\\s*-\\s*1\\s*[)])\\s*[)]|(?:[(]\\s*n_old\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))|(?:[(]\\s*s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old)\\s*[)]|s_old\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_old))\\s*\\*\\s*[(]\\s*n_old\\s*-\\s*1\\s*[)]))\\s*\\+\\s*(?:[(]\\s*(?:[(]\\s*n_new\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))|(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))\\s*\\*\\s*[(]\\s*n_new\\s*-\\s*1\\s*[)])\\s*[)]|(?:[(]\\s*n_new\\s*-\\s*1\\s*[)]\\s*\\*\\s*(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))|(?:[(]\\s*s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new)\\s*[)]|s_new\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*s_new))\\s*\\*\\s*[(]\\s*n_new\\s*-\\s*1\\s*[)])))\\s*[)]\\s*/\\s*[(]\\s*(?:n_new\\s*\\+\\s*n_old\\s*-\\s*2|n_old\\s*\\+\\s*n_new\\s*-\\s*2|n_new\\s*-\\s*1\\s*\\+\\s*n_old\\s*-\\s*1|n_old\\s*-\\s*1\\s*\\+\\s*n_new\\s*-\\s*1|n_new\\s*-\\s*2\\s*\\+\\s*n_old|n_old\\s*-\\s*2\\s*\\+\\s*n_new|[(]\\s*n_new\\s*-\\s*1\\s*[)]\\s*\\+\\s*[(]\\s*n_old\\s*-\\s*1\\s*[)]|[(]\\s*n_old\\s*-\\s*1\\s*[)]\\s*\\+\\s*[(]\\s*n_new\\s*-\\s*1\\s*[)])\\s*[)])\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*d_west[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*[(][ \\t]*m_new[ \\t]*-[ \\t]*m_old[ \\t]*[)][ \\t]*/[ \\t]*sp_west[ \\t]*[)]|[(][ \\t]*m_new[ \\t]*-[ \\t]*m_old[ \\t]*[)][ \\t]*/[ \\t]*sp_west)[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$","gate":true,"ok":"Nice work! Westgate's pooled SD is 7.071 and Cohen's d is 0.566 (a bit over half a pooled SD faster).","no":"Build sp_west with sqrt() around the weighted average of s_new^2 and s_old^2 (each weighted by its n - 1, divided by n_new + n_old - 2), then divide (m_new - m_old) by sp_west."}
+::hint For sp_west, weight each variance (s_new^2 and s_old^2) by its group's n - 1, divide by n_new + n_old - 2, and take sqrt().
+::hint Compute d_west as (m_new - m_old) / sp_west so a faster new guide gives a positive value.
 ::solution
 ```r
-# Study D, computed the same way as Study A
-pooled_sd_d <- sqrt(((n1d - 1) * sd1d^2 + (n2d - 1) * sd2d^2) / (n1d + n2d - 2))
-d_d <- (mean1d - mean2d) / pooled_sd_d
-se_d_d <- sqrt((n1d + n2d) / (n1d * n2d) + d_d^2 / (2 * (n1d + n2d)))
-a_d <- (n1d + n2d)^2 / (n1d * n2d)
-r_d <- d_d / sqrt(d_d^2 + a_d)
+# Compute pooled SD and Cohen's d for Westgate Annex
+n_new <- 30; m_new <- 45; s_new <- 8
+n_old <- 30; m_old <- 41; s_old <- 6
 
-round(c(pooled_sd = pooled_sd_d, d = d_d, se_d = se_d_d, r = r_d), 4)
-#> pooled_sd         d      se_d         r 
-#>    8.6460    0.7171    0.2503    0.3374 
+sp_west <- sqrt(((n_new - 1) * s_new^2 + (n_old - 1) * s_old^2) / (n_new + n_old - 2))
+d_west <- (m_new - m_old) / sp_west
+c(sp = round(sp_west, 3), d = round(d_west, 3))
+#>    sp     d 
+#> 7.071 0.566
 ```
 
-The pooled SD of 8.646, the d of 0.717, and its standard error of 0.250 all come from the same lines you used on Study A. The r-equivalent, 0.337, rounds to 0.34, which puts this fourth study right beside Study B's native 0.34 and the other two converted values.
+=== step === concept
+## Pilot 2: Why Correlation r Breaks Near 1
+
+Now look at Riverbend Hub, which reported `r = 0.35` across `n = 64` warehouse bays. Because a moderate `r = 0.35` hides the `+1` wall, test a stronger correlation like `r = 0.90` in a small sample of `n = 10` bays before trusting a symmetric `r +/- 1.96 * SE` interval.
+
+The formula `(1 - r^2) / sqrt(n - 2)` is a common rough standard error for raw `r`.
+
+```r
+# Show how a naive symmetric 95% CI on r overshoots +1.0
+r_hi <- 0.90
+n_hi <- 10
+se_r_naive <- (1 - r_hi^2) / sqrt(n_hi - 2)
+round(c(low = r_hi - 1.96 * se_r_naive, high = r_hi + 1.96 * se_r_naive), 3)
+#>   low  high 
+#> 0.768 1.032
+```
+
+Because a Pearson correlation is trapped inside `-1` to `+1`, the true sampling distribution piles up against the `+1` wall and skews left. Adding the same distance above and below `0.90` produces `1.032`, an impossible correlation!
+
+=== step === concept
+## Stretching Away the +/-1 Walls with Fisher's z
+
+To remove the walls at `-1` and `+1`, watch how a transformation built into base R as `atanh(r)` stretches three correlations. Below, `cbind()` stacks raw `r` and the transformed value `z` side by side as two columns:
+
+```r
+# Compare raw r and Fisher's z across small, moderate, and extreme values
+r_vals <- c(0.10, 0.35, 0.90)
+round(cbind(r = r_vals, z = atanh(r_vals)), 3)
+#>         r     z
+#> [1,] 0.10 0.100
+#> [2,] 0.35 0.365
+#> [3,] 0.90 1.472
+```
+
+Notice how `z` closely tracks `r` at `0.10` (`0.100`) and `0.35` (`0.365`), then surges past `+1` to `1.472` once `r` reaches `0.90`.
+
+This is **Fisher's z**, defined as `z = 0.5 * log((1 + r) / (1 - r))`, and its inverse (turning `z` back into `r`) is `tanh(z)`.
+
+As `r` nears `+1`, `1 - r` shrinks toward `0` so the ratio climbs toward infinity; as `r` nears `-1`, `1 + r` shrinks toward `0` so `log()` drops toward minus infinity, stretching both walls away completely.
+
+=== step === quiz
+## Check: Where Fisher's z Goes Near +1
+
+At `r = 0.90`, `atanh(0.90)` already reached `1.472`. What happens to Fisher's `z` if `r` climbs even closer to `+1`, say `0.99`?
+
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Right! With no upper wall on the z scale, atanh(0.99) jumps to 2.647, and z keeps climbing without limit as r approaches +1.", "no":"Look at the last row of the table above: z already broke past +1.0 to reach 1.472 when r was 0.90. As 1 - r shrinks toward 0, the ratio climbs even higher."}
+- It stops at +1.0 because correlations cannot exceed 1.
+- It drops back toward 0 as the two walls cancel out.
+- It keeps growing past 1.472 without any upper ceiling.
+::hint Watch what happens to 1 - r in the denominator as r moves from 0.90 to 0.99.
+::hint In the table above, z already broke past 1.0 when r reached 0.90.
+
+=== step === concept
+## Unsticking Extreme r = 0.90 with SE_z and tanh()
+
+On that open `z` scale, the standard error is simply `SE_z = 1 / sqrt(n - 3)`. That depends only on sample size, so it stays steady for any value of `r`.
+
+Now build a symmetric 95% interval around `z_hi` for `r = 0.90` (`n = 10`) and bend both endpoints back to correlations with `tanh()`.
+
+```r
+# Unstick extreme r = 0.90 (n = 10) with Fisher's z
+r_hi <- 0.90
+n_hi <- 10
+z_hi <- atanh(r_hi)
+se_z_hi <- 1 / sqrt(n_hi - 3)
+ci_r_hi <- tanh(z_hi + c(-1, 1) * 1.96 * se_z_hi)
+
+round(c(hi_z = z_hi, hi_se = se_z_hi, hi_low = ci_r_hi[1], hi_high = ci_r_hi[2]), 3)
+#>    hi_z   hi_se  hi_low hi_high 
+#>   1.472   0.378   0.624   0.976
+```
+
+On the unbounded `z` scale, `r = 0.90` stretches past `+1` to `hi_z = 1.472` with `hi_se = 0.378`. Converting the symmetric `z` interval back via `tanh()` pulls the bounds to `[0.624, 0.976]`, staying strictly inside `+1` and naturally asymmetric (`0.276` below `0.90` vs `0.076` above).
+
+=== step === concept
+## Riverbend Hub's Fisher z and 95% CI
+
+Now apply the exact same Fisher's `z` calculation to Riverbend Hub (`r = 0.35`, `n = 64`), and verify that `0.5 * log((1 + r) / (1 - r))` matches base R's built-in `atanh()`.
+
+```r
+# Transform Riverbend Hub's correlation with Fisher's z and build a 95% CI
+r_riv <- 0.35
+n_riv <- 64
+z_riv <- 0.5 * log((1 + r_riv) / (1 - r_riv))
+se_z_riv <- 1 / sqrt(n_riv - 3)
+ci_r_riv <- tanh(z_riv + c(-1, 1) * 1.96 * se_z_riv)
+
+round(c(z_riv = z_riv, atanh_riv = atanh(r_riv), se_z_riv = se_z_riv,
+        riv_low = ci_r_riv[1], riv_high = ci_r_riv[2]), 3)
+#>     z_riv atanh_riv  se_z_riv   riv_low  riv_high
+#>     0.365     0.365     0.128     0.114     0.549
+```
+
+Both `z_riv = 0.365` and `atanh_riv = 0.365` match, confirming the formula and `atanh()` are identical. With `se_z_riv = 0.128`, converting back through `tanh()` gives Riverbend Hub a 95% correlation interval from `riv_low = 0.114` to `riv_high = 0.549`.
+
+=== step === quiz
+## Check: Why Use Fisher's z?
+
+Select **every** true statement about Fisher's `z` transformation for a correlation `r`.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Spot on! Fisher's z stretches r onto an unbounded scale where SE_z = 1 / sqrt(n - 3) depends only on n, and tanh() bends intervals back inside -1 and +1.", "no":"Recall that SE_z = 1 / sqrt(n - 3) uses only sample size n, and calling tanh() on the z interval pulled the upper bound of r = 0.90 down to 0.976, strictly inside +1."}
+- Its standard error depends only on sample size n, not on the value of r.
+- Like r, Fisher's z is capped between -1 and +1.
+- Converting a symmetric z interval back with tanh() keeps correlation bounds strictly inside -1 and +1.
+- You should always add 1.96 times SE_z directly to raw r instead of to z.
+::hint Notice that atanh(0.90) is 1.472, which is already larger than 1.
+
+=== step === concept
+## Pilot 3: Why Raw Odds Ratios Tilt
+
+Next, look at the third pilot, Cedar Park, which tracked 100 shifts in total (50 per shelf guide) against the **42 orders/hr benchmark**:
+
+| Shelf guide | Cleared benchmark (yes) | Missed benchmark (no) | Odds (yes / no) |
+|---|---|---|---|
+| Bright-strip (new) | 38 | 12 | 38 / 12 = 3.17 |
+| Standard (old) | 26 | 24 | 26 / 24 = 1.08 |
+
+Dividing the two odds gives the **odds ratio**: `OR = (38 / 12) / (26 / 24) = 2.92`. Notice the trap when using raw odds ratios in intervals: no effect sits at `1.0`, not `0`.
+
+A halving (`OR = 0.5`) sits only `0.5` below `1`, while its exact opposite, doubling (`OR = 2.0`), sits `1.0` above `1` (twice as far!). Below, `rbind()` stacks both vectors into two rows to line up both scales.
+
+```r
+# Compare mirror odds ratios on the raw scale vs the natural log scale
+odds_ratios <- c(0.5, 1.0, 2.0)
+rbind(raw_or = odds_ratios, log_or = round(log(odds_ratios), 3))
+#>          [,1] [,2]  [,3]
+#> raw_or  0.500    1 2.000
+#> log_or -0.693    0 0.693
+```
+
+Taking the natural logarithm puts no effect at `0` and makes `0.5` and `2.0` exact mirrors (`-0.693` and `+0.693`).
+
+=== step === quiz
+## Check: The Mirror of OR = 4.0
+
+If `log(4.0)` is `1.39`, slide to the value of `log(0.25)` (one quarter of the odds, the exact opposite of four times the odds).
+
+::slider-guess {"gate":true, "min":-2.0, "max":2.0, "step":0.01, "start":0, "answer":-1.39, "tol":0.1, "label":"log(0.25) equals:", "unit":"", "ok":"Exact match! Because 0.25 is 1 / 4, its natural log flips the sign to -1.39, placing it the exact same distance below 0.", "no":"Remember how logs treat opposites: 0.25 is the reciprocal of 4.0, so its distance from 0 matches log(4.0) with the opposite sign."}
+::hint No effect is at 0, so a drop in odds is negative.
+
+=== step === concept
+## Computing Log Odds Ratio and Its Standard Error
+
+Using the **log odds ratio** (`log(OR)`), Cedar Park's effect sits on a symmetric scale centered at `0`. Its standard error comes from **Woolf's formula**: add the reciprocal of all four cell counts, then take the square root.
+
+We name the four table cells `new_pass`, `new_fail`, `old_pass`, and `old_fail`, and `(new_pass * old_fail) / (new_fail * old_pass)` is the exact algebra simplification of `(38 / 12) / (26 / 24)`.
+
+```r
+# Compute log(OR), Woolf SE, and back-transformed 95% CI for Cedar Park
+new_pass <- 38; new_fail <- 12
+old_pass <- 26; old_fail <- 24
+
+or_cedar <- (new_pass * old_fail) / (new_fail * old_pass)
+log_or <- log(or_cedar)
+se_log_or <- sqrt(1 / new_pass + 1 / new_fail + 1 / old_pass + 1 / old_fail)
+ci_log_or <- log_or + c(-1, 1) * 1.96 * se_log_or
+
+round(c(or = or_cedar, log_or = log_or, se = se_log_or), 3)
+#>     or log_or     se
+#>  2.923  1.073  0.436
+round(c(log_low = ci_log_or[1], log_high = ci_log_or[2]), 3)
+#>  log_low log_high
+#>    0.219    1.926
+round(c(or_low = exp(ci_log_or[1]), or_high = exp(ci_log_or[2])), 3)
+#>  or_low or_high
+#>   1.245   6.865
+```
+
+On the log scale, `1.073` (with Woolf `se = 0.436`) sits cleanly in the exact center of `0.219` to `1.926`. Exponentiating back (`exp()` reverses `log()`) gives an asymmetric raw OR interval of `1.245` to `6.865` (never dropping below `0`).
+
+(If a real 2x2 table ever has a `0` cell, you cannot divide by zero or take `log(0)`, so analysts add a small adjustment like `0.5` to each cell first.)
+
+=== step === concept
+## Both Fixes Side by Side
+
+Step back and notice that Fisher's `z` and `log(OR)` solve the exact same geometry problem. Each moves a trapped, tilted statistic onto an open, symmetric scale where `estimate +/- 1.96 * SE` behaves honestly.
+
+<img src="www/lesson-diagrams/Effect-Sizes-on-a-Common-Scale/scale-symmetry.svg" alt="Two-panel comparison showing raw correlation r = 0.90 spilling past +1.0 while Fisher z stays symmetric and its back-transformed interval stays inside +1.0, and showing raw odds ratios 0.5 and 2.0 at unequal gaps around 1.0 while log(OR) places -0.693 and +0.693 equally around 0" class="lesson-diagram">
+
+Only after computing symmetric intervals on `z` or `log(OR)` do we convert the endpoints back for human readers.
+
+=== step === quiz
+## Check: Match Each Summary to Its SE Ingredient
+
+Pair each study summary on the left with the main ingredient needed to compute its symmetric standard error.
+
+::match {"gate":true, "prompt":"Match each raw summary type to what its standard error uses.", "pairs":[["Mean difference (Cohen's d)","Group sizes and d (via pooled SD)"],["Correlation (Fisher's z)","Sample size minus 3"],["2x2 table (log odds ratio)","Sum of 1 / count across all 4 cells"]], "ok":"Clean match! Notice all three formulas shrink as the data grow larger, and each is built for a symmetric scale.", "no":"Look at the three R formulas: which one uses n - 3, which uses four cell counts, and which uses n_new, n_old, and d?"}
+::hint Woolf's formula takes the square root of four reciprocals (one per table cell).
+
+=== step === concept
+## One Common Scale: Converting r to d
+
+All three pilots now live on symmetric scales (`d = 0.496`, `z = 0.365`, `log_or = 1.073`), yet those three numbers still use three different rulers. To compare them head-to-head, we convert Riverbend Hub and Cedar Park onto **Cohen's d**.
+
+Look at three quick pairs first: `r = 0.10` maps to `d = 0.20`, `r = 0.35` maps to `d = 0.75`, and `r = 0.80` jumps to `d = 2.67`. For small correlations, `d` starts near `2 * r`, then bends sharply upward as `r` approaches `1`.
+
+The exact conversion is `d = 2 * r / sqrt(1 - r^2)`.
+
+```r
+# Convert Riverbend Hub's correlation to Cohen's d
+r_riv <- 0.35
+d_riv <- 2 * r_riv / sqrt(1 - r_riv^2)
+round(c(r = r_riv, d = d_riv), 3)
+#>     r     d
+#> 0.350 0.747
+```
+
+That seemingly small `r = 0.35` turns into **d = 0.747**. (This bridge treats `r` as a **point-biserial correlation**, meaning a correlation between an equal-sized two-group split and a numeric outcome, so applying it to Riverbend's continuous aisle-upgrade share is an approximation; always verify studies measure the same outcome before comparing them.)
+
+=== step === concept
+## Watching a Tiny Nudge in z Move d
+
+We have Riverbend's point estimate (`d = 0.747`), and next we need its standard error (`SE_z = 0.128`) on the `d` scale too.
+
+Before using a shortcut formula to rescale `SE_z`, watch how a small `+0.01` nudge on Fisher's `z` scale travels through `tanh()` and `d = 2 * r / sqrt(1 - r^2)` onto Cohen's `d`:
+
+```r
+# Watch how a +0.01 nudge in Fisher's z moves Riverbend's d
+z0 <- atanh(0.35); z1 <- z0 + 0.01
+r0 <- tanh(z0);    r1 <- tanh(z1)
+d0 <- 2 * r0 / sqrt(1 - r0^2); d1 <- 2 * r1 / sqrt(1 - r1^2)
+round(c(z0 = z0, z1 = z1, d0 = d0, d1 = d1, jump = d1 - d0, ratio = (d1 - d0) / 0.01), 4)
+#>     z0     z1     d0     d1   jump  ratio 
+#> 0.3654 0.3754 0.7473 0.7687 0.0214 2.1388
+```
+
+Nudging `z` up by `+0.01` (from `0.3654` to `0.3754`) lifts `d` from `0.7473` to `0.7687`, a jump of `+0.0214`. That change on the `d` scale is `2.1388` (about `2.14`) times as big as the step in `z`.
+
+=== step === quiz
+## Quick Check: Scaling Uncertainty From z to d
+
+Because a `+0.01` step in Fisher's `z` stretches into a `2.14x` larger step on the `d` scale, what happens to Riverbend's standard error (`SE_z = 0.128`) when you carry it over to Cohen's `d`?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. A tiny shift in z stretches by about 2.14x on the d scale, so SE_z = 0.128 stretches to about 0.27.", "no":"If every small step in z stretches by roughly 2.14x on the d scale, multiply SE_z = 0.128 by roughly 2.14."}
+- It shrinks to about 0.06
+- It stretches by roughly 2.14x to about 0.27
+- It stays unchanged at 0.128
+::hint Compare the jump in d (0.0214) to the nudge in z (0.01): d moved more than twice as far.
+::hint Multiply SE_z = 0.128 by about 2.14 to estimate the standard error on the d scale.
+
+=== step === concept
+## Propagating Riverbend's Standard Error With stretch
+
+Because `SE_z` is the reliable, symmetric standard error on the `z` scale, we measure how fast `d` changes against `z` rather than against raw `r`.
+
+That exact slope simplifies to `stretch = 2 / sqrt(1 - r^2)` (`2.135` at `r = 0.35`, matching our `2.14x` nudge). Multiplying `SE_z` by `stretch` carries (**propagates**) Riverbend's uncertainty onto the `d` scale.
+
+```r
+# Carry Riverbend Hub's Fisher z standard error onto the Cohen's d scale
+r_riv <- 0.35; n_riv <- 64
+d_riv <- 2 * r_riv / sqrt(1 - r_riv^2)
+se_z_riv <- 1 / sqrt(n_riv - 3)
+stretch <- 2 / sqrt(1 - r_riv^2)
+se_d_riv <- stretch * se_z_riv
+ci_d_riv <- d_riv + c(-1, 1) * 1.96 * se_d_riv
+
+round(c(se_z = se_z_riv, stretch = stretch, se_d = se_d_riv,
+        low = ci_d_riv[1], high = ci_d_riv[2]), 3)
+#>    se_z stretch    se_d     low    high
+#>   0.128   2.135   0.273   0.211   1.283
+```
+
+Multiplying `se_z = 0.128` by `stretch = 2.135` gives `se_d = 0.273` and a 95% CI from `0.211` to `1.283` around `d = 0.747`.
+
+=== step === concept
+## Converting log(OR) to d
+
+Riverbend Hub is now on the `d` scale with its SE; next, let's convert Cedar Park's `log(OR)`. As a quick anchor, doubling the odds (`log(2) = 0.69`) translates to roughly `d = 0.38`.
+
+This conversion treats Cedar Park's 42 orders/hr pass-fail cutoff as slicing a smooth bell-shaped distribution (the logistic curve behind odds ratios) whose standard deviation is `pi / sqrt(3)` (about `1.814`).
+
+Dividing `log(OR)` by `pi / sqrt(3)` puts the effect in standard-deviation units, which is the exact same arithmetic as multiplying by its reciprocal `sqrt(3) / pi` (about `0.551`).
+
+Because you are multiplying every estimate by a **fixed constant**, its standard error scales by that exact same constant.
+
+```r
+# Convert log(OR) to Cohen's d using sqrt(3) / pi
+new_pass <- 38; new_fail <- 12; old_pass <- 26; old_fail <- 24
+log_or <- log((new_pass * old_fail) / (new_fail * old_pass))
+se_log_or <- sqrt(1 / new_pass + 1 / new_fail + 1 / old_pass + 1 / old_fail)
+
+factor <- sqrt(3) / pi
+d_cedar <- log_or * factor
+se_d_cedar <- se_log_or * factor
+ci_d_cedar <- d_cedar + c(-1, 1) * 1.96 * se_d_cedar
+
+round(c(factor = factor, se_log_or = se_log_or, d = d_cedar, se_d = se_d_cedar,
+        low = ci_d_cedar[1], high = ci_d_cedar[2]), 3)
+#>    factor se_log_or         d      se_d       low      high 
+#>     0.551     0.436     0.591     0.240     0.121     1.062
+```
+
+Cedar Park's impressive-sounding `OR = 2.92` becomes **d = 0.591** (`SE_d = 0.240`, 95% CI `0.121` to `1.062`). Notice the SE shrank from `0.436` down to `0.240` by multiplying by `0.551`.
+
+=== step === quiz
+## Check: How Uncertainty Transfers
+
+Fill in the two blanks summarizing what happens when you convert `log(OR)` onto the Cohen's `d` scale.
+
+::fill-blank {"gate":true, "prompt":"Converting log(OR) to d multiplies the estimate by a fixed ___ of about 0.551, so the standard error ___ when multiplied by that factor.", "blanks":["constant","shrinks"], "bank":["constant","shrinks","doubles","stays"], "ok":"Exactly right! Because 0.551 is smaller than 1, multiplying both the estimate and its standard error by 0.551 shrinks both together and keeps their ratio identical.", "no":"Check Cedar Park's output: se_log_or was 0.436, and multiplying by factor = 0.551 moved se_d_cedar to 0.240."}
+::hint Neither the sample size nor the variance replaces the scaling multiplier when you rescale a variable.
+
+=== step === tryit
+## Try It: Convert a Correlation to d
+
+Harbor Yard, a fifth warehouse, reported a correlation of `r_h = 0.40` across `n_h = 52` aisles. Fill both `____` blanks to convert `r_h` to `d_h` and propagate `se_z_h` into `se_d_h`.
+
+```r
+# Convert Harbor Yard's correlation to Cohen's d and its standard error
+r_h <- 0.40
+n_h <- 52
+se_z_h <- 1 / sqrt(n_h - 3)
+
+d_h <- ____
+se_d_h <- ____
+c(d = round(d_h, 3), se_d = round(se_d_h, 3))
+```
+
+::check {"regex":"^(?![\\s\\S]*(?:#>|(?:^|\\n)[ \\t]*> |____))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:\\bd_h\\b[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)\\bd_h\\b[ \\t]*(?:<-|=)(?![=])|\\bse_d_h\\b[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)\\bse_d_h\\b[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*d_h[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:[(]\\s*(?:2\\s*\\*\\s*r_h|r_h\\s*\\*\\s*2)\\s*[)]|2\\s*\\*\\s*r_h|r_h\\s*\\*\\s*2)\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])|2\\s*\\*\\s*[(]\\s*r_h\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]|[(]\\s*r_h\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]\\s*\\*\\s*2)\\s*[)]|(?:(?:[(]\\s*(?:2\\s*\\*\\s*r_h|r_h\\s*\\*\\s*2)\\s*[)]|2\\s*\\*\\s*r_h|r_h\\s*\\*\\s*2)\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])|2\\s*\\*\\s*[(]\\s*r_h\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]|[(]\\s*r_h\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]\\s*\\*\\s*2))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se_d_h[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:[(]\\s*2\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]|2\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]))\\s*\\*\\s*se_z_h|se_z_h\\s*\\*\\s*(?:[(]\\s*2\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]|2\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]))|(?:[(]\\s*(?:2\\s*\\*\\s*se_z_h|se_z_h\\s*\\*\\s*2)\\s*[)]|2\\s*\\*\\s*se_z_h|se_z_h\\s*\\*\\s*2)\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])|2\\s*\\*\\s*[(]\\s*se_z_h\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]|[(]\\s*se_z_h\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]\\s*\\*\\s*2|2\\s*\\*\\s*(?:[(]\\s*1\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]|1\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]))\\s*\\*\\s*se_z_h|se_z_h\\s*\\*\\s*(?:[(]\\s*1\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]|1\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]))\\s*\\*\\s*2)\\s*[)]|(?:(?:[(]\\s*2\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]|2\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]))\\s*\\*\\s*se_z_h|se_z_h\\s*\\*\\s*(?:[(]\\s*2\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]|2\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]))|(?:[(]\\s*(?:2\\s*\\*\\s*se_z_h|se_z_h\\s*\\*\\s*2)\\s*[)]|2\\s*\\*\\s*se_z_h|se_z_h\\s*\\*\\s*2)\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])|2\\s*\\*\\s*[(]\\s*se_z_h\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]|[(]\\s*se_z_h\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]\\s*\\*\\s*2|2\\s*\\*\\s*(?:[(]\\s*1\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]|1\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]))\\s*\\*\\s*se_z_h|se_z_h\\s*\\*\\s*(?:[(]\\s*1\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)])\\s*[)]|1\\s*/\\s*(?:[(]\\s*(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]\\s*[)]|(?:base::)?sqrt\\s*[(]\\s*1\\s*-\\s*(?:[(]\\s*r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h)\\s*[)]|r_h\\s*(?:(?:\\^|\\*\\*)\\s*2|\\*\\s*r_h))\\s*[)]))\\s*\\*\\s*2))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$","gate":true,"ok":"Well done! Harbor Yard's r = 0.40 maps to d = 0.873 with propagated SE_d = 0.312.","no":"For d_h, double r_h and divide by sqrt(1 - r_h^2). For se_d_h, multiply se_z_h by 2 divided by sqrt(1 - r_h^2)."}
+::hint Don't forget the sqrt() around 1 - r_h^2 in both formulas.
+::hint Multiply se_z_h by the conversion slope 2 / sqrt(1 - r_h^2) so the uncertainty lives on the d scale too.
+::solution
+```r
+# Convert Harbor Yard's correlation to Cohen's d and its standard error
+r_h <- 0.40
+n_h <- 52
+se_z_h <- 1 / sqrt(n_h - 3)
+
+d_h <- 2 * r_h / sqrt(1 - r_h^2)
+se_d_h <- (2 / sqrt(1 - r_h^2)) * se_z_h
+c(d = round(d_h, 3), se_d = round(se_d_h, 3))
+#>     d  se_d 
+#> 0.873 0.312
+```
+
+=== step === concept
+## Putting All Three Pilots Into One Table
+
+Now collect the three standardized `(d, SE_d)` pairs we just computed (kept to four decimals so rounding stays exact) into one clean base R table, ordered from highest to lowest.
+
+```r
+# Combine the three standardized (d, SE_d) results from highest to lowest
+d <- c(0.7473, 0.5914, 0.4961)
+se <- c(0.2734, 0.2402, 0.2031)
+pilots <- data.frame(site = c("Riverbend Hub", "Cedar Park", "North Depot"),
+  raw = c("r = 0.35", "OR = 2.92", "+4.0/hr"), d = round(d, 2),
+  se_d = round(se, 2), low = round(d - 1.96 * se, 2), high = round(d + 1.96 * se, 2))
+print(pilots, row.names = FALSE) # omit 1, 2, 3 row numbers
+#>           site       raw    d se_d  low high
+#>  Riverbend Hub  r = 0.35 0.75 0.27 0.21 1.28
+#>     Cedar Park OR = 2.92 0.59 0.24 0.12 1.06
+#>    North Depot   +4.0/hr 0.50 0.20 0.10 0.89
+```
+
+With every pilot translated to Cohen's `d`, Riverbend Hub sits at `0.75` (`0.21` to `1.28`), Cedar Park at `0.59` (`0.12` to `1.06`), and North Depot at `0.50` (`0.10` to `0.89`).
+
+=== step === concept
+## Comparing the 95% Intervals Side by Side
+
+Here are those exact three 95% intervals laid out on a single Cohen's `d` axis so you can see both the point ranking and the overlap at a glance.
+
+<img src="www/lesson-diagrams/Effect-Sizes-on-a-Common-Scale/common-scale-ci.svg" alt="Horizontal 95 percent confidence intervals for Riverbend Hub (0.75, 0.21 to 1.28), Cedar Park (0.59, 0.12 to 1.06), and North Depot (0.50, 0.10 to 0.89) plotted on a single Cohen d axis from 0.0 to 1.4, highlighting the overlap zone from 0.21 to 0.89" class="lesson-diagram">
+
+That changes the headline completely! **Riverbend Hub** looked smallest as `r = 0.35`, yet it sits highest at `d = 0.75`, ahead of Cedar Park (`0.59`) and North Depot (`0.50`).
+
+Just as important, the shaded band from `0.21` to `0.89` shows all three 95% intervals overlap widely, so the point ranking alone does not prove one depot truly beat another.
+
+=== step === widget
+## Explore the Standardized Estimates
+
+Toggle between **bar** and **line** below to compare the three pilots' point estimates in their original order, and run the code to draw the chart in R. Notice how Riverbend Hub peaks highest in the middle at `0.75` while North Depot and Cedar Park sit lower on either side.
+
+The `line` option simply helps compare heights across three separate sites, not a trend over time. Keep the interval diagram from the previous slide in mind: bar heights show the center of each estimate, not its uncertainty. (This optional chart uses `ggplot2` outside the base R calculation workflow.)
+
+::widget chart-plotter {"data":[{"x":"North Depot","y":0.50},{"x":"Riverbend Hub","y":0.75},{"x":"Cedar Park","y":0.59}],"geoms":["bar","line"],"x":"site","y":"d_est","code":{"bar":"ggplot(site_d, aes(factor(site, levels = c(\"North Depot\", \"Riverbend Hub\", \"Cedar Park\")), d_est)) +\n  geom_col(fill = \"#1f7a55\", width = 0.55) +\n  labs(x = \"Pilot site\", y = \"Cohen d\", title = \"All three pilots on one scale\") +\n  theme_minimal()","line":"ggplot(site_d, aes(factor(site, levels = c(\"North Depot\", \"Riverbend Hub\", \"Cedar Park\")), d_est, group = 1)) +\n  geom_line(color = \"#1f7a55\", linewidth = 1) +\n  geom_point(color = \"#1f7a55\", size = 3) +\n  ylim(0, 1) +\n  labs(x = \"Pilot site\", y = \"Cohen d\", title = \"All three pilots on one scale\") +\n  theme_minimal()"}}
+
+=== step === quiz
+## Check: Order the Standardization Pipeline
+
+Drag the four steps into the order you follow whenever studies report incompatible metrics.
+
+::reorder {"gate":true, "prompt":"Put the workflow in order from raw study reports to a fair comparison.", "ok":"You nailed the full sequence: extract inputs, put each study on a symmetric scale with its SE, convert to one shared ruler with propagated SEs, then read point estimates alongside their 95% intervals.", "no":"Start with the raw numbers each study reports, and finish with comparing the converted intervals together."}
+- Extract each study's raw summary stats and sample sizes (means and SDs, r and n, or 2x2 counts).
+- Compute each study's own symmetric effect size (d, Fisher's z, or log(OR)) and standard error.
+- Convert differing metrics onto one common scale (such as Cohen's d) and propagate their standard errors.
+- Compare the standardized point estimates side by side with their 95% confidence intervals.
+::hint You cannot propagate a standard error until you have computed each study's own SE first.
 
 === step === concept
 ## References
 
-- Borenstein, M., Hedges, L.V., Higgins, J.P.T. and Rothstein, H.R. (2009). "Introduction to Meta-Analysis." Wiley. The standard reference for the standardized mean difference, the Fisher z transform, the log odds ratio, and their standard errors, all of which you used here. [Link](https://onlinelibrary.wiley.com/doi/book/10.1002/9780470743386)
-- Cochrane Handbook for Systematic Reviews of Interventions, Chapter 10: "Analysing data and undertaking meta-analyses." The chapter on effect measures and the conversions between them that you worked through by hand. [Link](https://training.cochrane.org/handbook/current/chapter-10)
-- Chinn, S. (2000). "A simple method for converting an odds ratio to effect size for use in meta-analysis." Statistics in Medicine, 19(22), 3127-3131. The source of the log-odds-ratio-to-d conversion applied to Study C. [Link](https://doi.org/10.1002/1097-0258(20001130)19:22%3C3127::AID-SIM784%3E3.0.CO;2-M)
-- Cohen, J. (1988). "Statistical Power Analysis for the Behavioral Sciences." 2nd ed. The book that defined Cohen's d, used here for Study A. [Link](https://www.utstat.toronto.edu/~brunner/oldclass/378f16/readings/CohenPower.pdf)
+::prose-only the sources are text, not a visual
+
+- Borenstein, M., Hedges, L. V., Higgins, J. P. T., and Rothstein, H. R. (2009). [Introduction to Meta-Analysis](https://doi.org/10.1002/9780470743386). John Wiley and Sons. (Chapters 4, 5, 6, and 7 cover d, log odds ratios, Fisher's z, and conversions.)
+- Higgins, J. P. T., Li, T., and Deeks, J. J. (eds.). [Cochrane Handbook for Systematic Reviews of Interventions, Chapter 6: Choosing effect measures and computing estimates of effect](https://training.cochrane.org/handbook/current/chapter-06).
+- Lakens, D. (2013). [Calculating and reporting effect sizes to facilitate cumulative science: A practical primer for t-tests and ANOVAs](https://doi.org/10.3389/fpsyg.2013.00863). *Frontiers in Psychology*, 4, 863.
+- Chinn, S. (2000). [A simple method for converting an odds ratio to effect size for use in meta-analysis](https://pubmed.ncbi.nlm.nih.gov/11113947/). *Statistics in Medicine*, 19(22), 3127-3131.
 
 === step === complete
-## What these numbers do, and do not, tell you yet
+## Ready to Compare Studies Fairly
 
-You started with three studies that looked nothing alike, and now they stand on one scale. You converted Study A's 6.3-point gap to d = 0.673, and then to r = 0.319. Study B's correlation needed no conversion, so it stays at r = 0.34. You turned Study C's pass rates into a log odds ratio of 0.921, and then into r = 0.246. Each study has a standard error and a 95% interval, and Study C's interval is the widest because its standard error, 0.419, is the largest.
+You can now turn a mean difference, a correlation, and a 2x2 pass/fail table into Cohen's `d`, Fisher's `z`, and `log(OR)`, each paired with its own symmetric standard error in pure base R.
 
-That is real progress. But you still have three separate numbers, not one combined answer about how well this tutoring program works. Next, you will learn to turn several comparable effect sizes into one pooled estimate.
+You also converted `r` and `log(OR)` onto the common Cohen's `d` scale while carrying uncertainty across, revealing that `r = 0.35` actually outranked `OR = 2.92` and `+4.0 orders/hr` even though all three 95% intervals overlap. Next, you will see how to combine those standardized estimates with weights in a fixed- or random-effects meta-analysis.
