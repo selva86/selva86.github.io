@@ -1,449 +1,737 @@
 ---
-title: "The Expert Edge in Forecasting Like a Pro Lesson 1: Rolling-origin backtests without leakage"
-catalog_blurb: "Find the four ways a backtest can overstate your forecasting skill."
-description: "Build a correct rolling-origin backtest in R, then plant four real leaks and watch reported accuracy improve while real forecasting skill stays the same."
-keywords: "rolling origin cross validation, time series backtesting, data leakage, expanding window forecast, forecast evaluation R, backtest RMSE, feature leakage time series, embargo gap forecasting, cross validation time series"
+title: "The Expert Edge in Forecasting Like a Pro: Rolling-origin backtests without leakage"
+description: "Build a leakage-free expanding-window rolling-origin backtest in base R and diagnose the four classic backtest bugs that silently fake better RMSE."
+catalog_blurb: "Build leak-free rolling-origin backtests and spot four hidden evaluation bugs."
 post_type: "LESSON"
 curriculum_id: "5.150.1"
-webr: true
-mathjax: false
-lesson_access: "pro"
 course_id: "ts-expert"
 course_title: "The Expert Edge in Forecasting Like a Pro"
-course_lesson: "1"
-course_total: "7"
+course_lesson: 1
+course_total: 7
 course_landing: "The-Expert-Edge-Forecasting-Like-a-Pro-Course.html"
-course_next: "Conformal-Prediction-Intervals-for-Time-Series.html"
 course_prev: ""
+course_next: "Conformal-Prediction-Intervals-for-Time-Series.html"
+lesson_access: "free"
+target_minutes: "16"
+mathjax: false
+webr: true
 ---
 
 === step === cover
 ## Rolling-origin backtests without leakage
 
-Today let's understand how to test a forecasting method properly, and the sneaky ways that test can make it look better than it is without you ever noticing.
+<img src="www/lesson-scenes/Rolling-Origin-CV-and-the-Leakage-That-Fakes-Great-Backtests.webp" alt="A slate barrier separating a short emerald stack of past shoe boxes from a taller ochre stack of future shoe boxes, with a curved periscope peeking over the wall into the future" class="lesson-scene-img">
 
-Lumen & Co is a small online retailer, and its best-selling product is a desk lamp. Below are its weekly unit sales for the last 104 weeks, two full years.
+RidgeRun, a regional outdoor-sports brand, places weekly factory orders for trail-running shoes with a four-week delivery lead time. Before rolling out a new forecasting model, the team tested it on two years (104 weeks) of order history and celebrated an average error near 10 to 14 pairs a week.
 
-::widget chart-plotter {"data":[{"x":1,"y":48},{"x":2,"y":45},{"x":3,"y":41},{"x":4,"y":41},{"x":5,"y":53},{"x":6,"y":55},{"x":7,"y":50},{"x":8,"y":46},{"x":9,"y":38},{"x":10,"y":40},{"x":11,"y":36},{"x":12,"y":54},{"x":13,"y":58},{"x":14,"y":55},{"x":15,"y":27},{"x":16,"y":53},{"x":17,"y":48},{"x":18,"y":60},{"x":19,"y":45},{"x":20,"y":42},{"x":21,"y":69},{"x":22,"y":63},{"x":23,"y":70},{"x":24,"y":61},{"x":25,"y":66},{"x":26,"y":52},{"x":27,"y":64},{"x":28,"y":72},{"x":29,"y":51},{"x":30,"y":67},{"x":31,"y":58},{"x":32,"y":67},{"x":33,"y":67},{"x":34,"y":82},{"x":35,"y":69},{"x":36,"y":77},{"x":37,"y":78},{"x":38,"y":72},{"x":39,"y":72},{"x":40,"y":81},{"x":41,"y":72},{"x":42,"y":80},{"x":43,"y":85},{"x":44,"y":98},{"x":45,"y":73},{"x":46,"y":85},{"x":47,"y":87},{"x":48,"y":91},{"x":49,"y":92},{"x":50,"y":103},{"x":51,"y":84},{"x":52,"y":83},{"x":53,"y":85},{"x":54,"y":83},{"x":55,"y":87},{"x":56,"y":82},{"x":57,"y":102},{"x":58,"y":93},{"x":59,"y":104},{"x":60,"y":97},{"x":61,"y":111},{"x":62,"y":106},{"x":63,"y":105},{"x":64,"y":103},{"x":65,"y":115},{"x":66,"y":102},{"x":67,"y":88},{"x":68,"y":111},{"x":69,"y":110},{"x":70,"y":90},{"x":71,"y":117},{"x":72,"y":99},{"x":73,"y":112},{"x":74,"y":111},{"x":75,"y":113},{"x":76,"y":110},{"x":77,"y":125},{"x":78,"y":120},{"x":79,"y":107},{"x":80,"y":117},{"x":81,"y":108},{"x":82,"y":127},{"x":83,"y":127},{"x":84,"y":107},{"x":85,"y":123},{"x":86,"y":131},{"x":87,"y":122},{"x":88,"y":122},{"x":89,"y":123},{"x":90,"y":133},{"x":91,"y":118},{"x":92,"y":124},{"x":93,"y":124},{"x":94,"y":136},{"x":95,"y":136},{"x":96,"y":116},{"x":97,"y":124},{"x":98,"y":125},{"x":99,"y":135},{"x":100,"y":145},{"x":101,"y":155},{"x":102,"y":142},{"x":103,"y":147},{"x":104,"y":141}],"geoms":["line"],"x":"week","y":"units sold","code":{"line":"ggplot(lumen, aes(week, units)) +\n  geom_line()"}}
+Once live orders began arriving, actual weekly misses climbed closer to 30 pairs. Best-selling sizes sold out during a demand jump, and unsold stock piled up the month before.
 
-Sales start around 40 units a week and climb to around 140, with the usual week-to-week bounce along the way. Over the first year that averages out to about 64 units a week. By the second year it has risen to about 115.
-
-Suppose you build a forecasting method for this series, and you want to know how accurate it really is before you trust it with real reorder decisions. That rising line above is the only data this lesson uses. Everything from here on asks one question about it: can you trust a backtest run on it, or can the backtest quietly overstate how good that method really is?
+What let the backtest look more than twice as accurate as live ordering turned out to be?
 
 === step === concept
-## Why an ordinary shuffled fold is itself a leak on a time series
+## Meet RidgeRun's 104-week order history
 
-If you have tested a model before, you have probably used cross-validation: split the rows into a handful of folds, hold one fold out as a test set, train on the rest, and repeat until every fold has had a turn as the test set. The rows land in their folds at random, so each fold is just some random slice of the whole dataset.
-
-That works fine when the rows do not have an order to them. But Lumen's 104 weeks are not interchangeable rows. Week 30 comes before week 50, and a forecast for week 30 is only honest if it was built without ever touching week 50.
-
-Here is what a random fold does to that order. Suppose you split Lumen's 104 weeks into a random 80% training set and a 20% test set, and week 30 happens to land in the test set, the week you are trying to forecast.
-
-```
-week 30            -> test
-weeks 31 through 40 -> all land in the training set
-```
-
-Ten weeks that come right after week 30 on the calendar, weeks that have not even happened yet relative to week 30, end up training the very model being asked to forecast it. The model gets to peek at the future before it makes its guess, and that is the simplest leak there is.
-
-So the fix is not a better random split. It is to stop assigning weeks to folds at random altogether, and build the split around the calendar instead.
-
-=== step === concept
-## Rolling-origin cross-validation: the origin, the window and the horizon
-
-The fix is called rolling-origin cross-validation, and it rests on three ideas.
-
-The **origin** is the last week you are allowed to train on. Everything up to and including the origin is fair game. Everything after it is the future, as far as that forecast is concerned.
-
-The **horizon**, written h, is how many weeks past the origin you forecast. Lumen reorders stock every 4 weeks, so h = 4 throughout this lesson: an origin at week 52 forecasts weeks 53 to 56, nothing further out.
-
-The training window **expands** as you go: it always starts at week 1 and runs to the origin, so it grows longer every time you move the origin forward. And **rolling** just means repeating this at several origins instead of one, moving the origin forward each time and scoring a fresh forecast.
-
-Here is what that looks like at three of Lumen's origins.
-
-| Origin (last training week) | Training weeks | Forecast weeks (h = 4) |
-|---|---|---|
-| 52 | 1 to 52 | 53 to 56 |
-| 76 | 1 to 76 | 77 to 80 |
-| 100 | 1 to 100 | 101 to 104 |
-
-Notice what never happens in this table. No training window ever reaches past its own origin. That single rule is what a shuffled fold breaks and rolling-origin cross-validation protects.
-
-=== step === concept
-## Building a correct rolling-origin backtest in R
-
-Let's build this for real on Lumen's data and see how accurate the method actually is.
-
-The model is simple on purpose: forecast sales from the week number (to catch the rising trend) and a trailing 4-week average (to catch the recent level). The trailing average at week i is just the mean of the 4 weeks strictly before it, weeks i-4 to i-1, so it never needs a week that has not happened yet.
-
-Lumen rolls the origin forward every 4 weeks, from week 52 to week 100, which gives 13 origins in total. At each one, the model trains only on weeks up to that origin, then forecasts the next 4 weeks one at a time, feeding each week's own forecast forward to build the trailing average for the week after it. That last part matters: using the model's own forecast instead of peeking at the real future value for weeks 2, 3 and 4 of the horizon is itself part of keeping this backtest honest, which is why it gets its own line in the code below.
+Before blaming the model, look closely at the series you are trying to forecast. The code below builds 104 weeks of RidgeRun trail-shoe orders: a steady upward drift, a yearly seasonal wave, a sudden demand jump starting at week 80, and week-to-week carryover noise.
 
 ```r
-# Build Lumen's 104 weeks of sales and run an honest rolling-origin backtest
-set.seed(2024)
-sales <- round(seq(40, 140, length.out = 104) + rnorm(104, 0, 8))
-sales <- pmax(sales, 1)
-week_index <- 1:104
-
-trail_avg <- rep(NA, 104)
-for (i in 5:104) trail_avg[i] <- mean(sales[(i - 4):(i - 1)])
-
-origins <- seq(52, 100, by = 4)
-h <- 4
-rmse_by_origin <- numeric(length(origins))
-all_errors <- c()
-
-for (k in seq_along(origins)) {
-  o <- origins[k]
-  train_df <- data.frame(sales = sales[1:o], week = week_index[1:o], trail = trail_avg[1:o])
-  fit <- lm(sales ~ week + trail, data = train_df)
-
-  known <- sales[1:o]
-  forecasts <- numeric(h)
-  for (step in 1:h) {
-    trail_now <- mean(tail(known, 4))
-    forecasts[step] <- predict(fit, newdata = data.frame(week = o + step, trail = trail_now))
-    known <- c(known, forecasts[step])   # feed the forecast forward, never the real future value
-  }
-
-  actual <- sales[(o + 1):(o + h)]
-  rmse_by_origin[k] <- sqrt(mean((actual - forecasts)^2))
-  all_errors <- c(all_errors, actual - forecasts)
-}
-
-round(rmse_by_origin, 2)
-#>  [1]  9.48  6.38  7.63 10.86 11.76  2.02  7.42 10.39  4.38  6.81  9.55  7.91
-#> [13] 10.15
-
-round(sqrt(mean(all_errors^2)), 2)
-#> [1] 8.48
+# Build RidgeRun's 104-week trail-running-shoe order history
+set.seed(42)
+n <- 104; wk <- 1:n; e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+y[1:6]
+#> [1] 155 177 170 178 187 193
+c(yr1_mean = round(mean(y[1:52]), 1), yr2_mean = round(mean(y[53:104]), 1))
+#> yr1_mean yr2_mean 
+#>    177.9    267.0
+y[78:83]
+#> [1] 245 244 282 267 287 285
 ```
 
-`rmse_by_origin` is one accuracy number per origin, and it swings from 2.02 up to 11.76 depending on which 4 weeks got forecast. Some 4-week stretches are just easier to call than others.
+In that setup loop, `set.seed(42)` locks the random draws so everyone gets identical 104-week orders, `numeric(n)` creates a length-104 vector of zeros, and `rnorm(1, 0, 12)` adds one normal shock with standard deviation 12.
 
-The last line pools every one of the 52 forecast errors, 13 origins times 4 weeks each, into a single number: RMSE, root mean squared error. It squares each error so a big miss counts more than a small one, averages the squares, then takes a square root to bring the units back to sales, not squared sales. That gives 8.48. This is the honest number: the real accuracy of this method, measured the way it would actually be used. Every leak in this lesson is a different way of making that 8.48 look better than it is, without the model's real forecasts changing at all.
+Three facts matter for every test ahead:
 
-=== step === widget
-## Watching the origin roll forward
+- Over the first six weeks (`y[1:6]`), orders climb from 155 to 193 pairs.
+- Year 1 averaged 177.9 pairs per week, while Year 2 jumped to 267.0 pairs.
+- Orders leaped from 244 to 282 pairs (week 79 to week 80).
 
-The widget below does not use Lumen's sales. It ships with its own small built-in dataset and steps through 5 ordinary folds. Use it just for the stepping motion, not the random split underneath it: each time you click to the next fold, picture Lumen's origin jumping forward by 4 weeks instead, from week 52 on the first step to week 100 on the fifth, with the training window growing a little longer every time.
+When you forecast live, you only know orders up to today. Any test that quietly reaches past today's cutoff hands the model clues it will never have on ordering day (Friday).
 
-::widget cv-folds {"k":5}
+=== step === concept
+## One honest step ahead at origin t = 52
 
-That growing-window feeling, a little more training data at every step while the forecast window keeps moving forward in time, is exactly what the loop you just ran in R was doing 13 times over.
+Start with one week ahead before tackling RidgeRun's four-week lead time. Look at one concrete week instead of a loop: imagine standing at the end of week 52 with orders `y[1:52]` on your desk, predicting week 53 using last week's order count (`lag1`).
+
+```r
+# Fit on weeks 2 to 52 only, then predict week 53
+set.seed(42)
+n <- 104; wk <- 1:n; e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+df <- data.frame(wk = wk, y = y, lag1 = c(NA, y[-n]))
+fit52 <- lm(y ~ lag1, data = df[2:52, ])
+pred53 <- predict(fit52, newdata = df[53, ])
+round(c(pred = unname(pred53), actual = df$y[53], err = df$y[53] - unname(pred53)), 1)
+#>   pred actual    err 
+#>  211.6  209.0   -2.6
+```
+
+That week 53 error of -2.6 means the forecast came in 2.6 pairs too high.
+
+Week 1 has no prior week (`lag1` is `NA`), so a `1:t` training window drops row 1 and fits on `2:t`. For clean printing, `unname(pred53)` strips the row-number label. Now repeat that exact cut one week later, then one week after that:
+
+| Origin (`t`) | Training rows | Target week | Predicted | Actual | Error (`actual - pred`) |
+|---|---|---|---|---|---|
+| 52 | `2:52` | 53 | 211.6 | 209 | -2.6 |
+| 53 | `2:53` | 54 | 205.5 | 234 | 28.5 |
+| 54 | `2:54` | 55 | 228.5 | 241 | 12.5 |
+
+That gives three crisp names for the pieces of an honest test: week `t` is the **forecast origin**, weeks `1:t` are the **training window**, and week `t + 1` is the **holdout target**. Notice that `df[53, ]` only supplies `lag1`, which equals `y[52]` (already known at origin 52).
 
 === step === quiz
-## Quick check: origins, horizons and the honest RMSE
+## Quick check: read one origin slice
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- The origin is the last week whose outcome the model has already seen scored against it, and it resets to week 1 every time you add a new origin. ::no That mixes up the origin with something that gets evaluated. The origin never resets. It is simply the last week allowed into training, and each new origin just moves that cutoff further along the calendar.
-- The origin is the last week included in training, and 8.48 is the honest average error across the 13 forecast windows that followed it. ::ok Exactly. Every origin trains on weeks 1 through itself and nothing past that, and 8.48 pools the errors from all 52 of the resulting forecasts into one RMSE.
-- The origin is the first week of the 4-week forecast window, so Lumen's 13 origins are weeks 53, 57, 61, and so on. ::no Close, but it names the wrong week. The origin is the last TRAINING week, week 52, 56, 60 and so on. The forecast window starts one week after the origin, not at it.
-- A shuffled random split would give just as valid an RMSE as the rolling-origin backtest, since both eventually train on every week. ::no They do not end up equivalent. A shuffled split lets later weeks train the model used to forecast earlier ones, the same leak a random fold causes on Lumen's data. Using every week eventually does not undo training on the future first.
+Look at the three lines below from a single iteration of a backtest. Which weeks fit the model, and which week does it predict?
 
-=== step === concept
-## What counts as leakage in a backtest
-
-Leakage is any information reaching the model, directly or indirectly, that would not actually be available at the moment it has to produce that forecast. The shuffled fold from earlier was one form of it. But leakage keeps finding new ways into a backtest that looks, on the surface, like it respects the origin perfectly.
-
-Four forms show up constantly in practice, and each one changes the reported accuracy number without changing what the model would actually do in production:
-
-- A scaler, benchmark, or average computed from the whole series, instead of only the data available at each origin.
-- A feature whose value could only have been computed using a week not yet reached.
-- A model, or a setting of a model, chosen by looking at the very data the final score gets reported on.
-- A missing gap between where training stops and the window actually being scored, when the real decision needs a longer lead time than that.
-
-Each of these gets planted, one at a time, straight into the backtest you just ran, to show exactly what it does to the 8.48.
+::predict {"correct":2, "gate":true, "code":"t <- 60\nfit <- lm(y ~ lag1, data = df[2:t, ])\npredict(fit, newdata = df[t + 1, ])", "ok":"Exact match. Rows 2:60 fit the model using only history known at week 60, and row 61 predicts week 61 from lag1 = y[60].", "no":"Check the value of t and t + 1. The slice 2:t stops at week 60, and t + 1 points one row forward."}
+- Fits on weeks 2 to 59 and predicts week 60
+- Fits on weeks 2 to 60 and predicts week 61
+- Fits on weeks 2 to 104 and predicts week 61
+::hint Replace `t` with `60` in both `df[2:t, ]` and `df[t + 1, ]`.
+::hint Row 1 is skipped for `NA`, while row 60 is the last week included in training.
 
 === step === concept
-## Leak one: a scaler fitted on the whole series
+## March the origin forward across all 52 weeks
 
-Lumen's weekly sales keep climbing, so the training mean at each origin grows with it. Early on, the training weeks average around 64 units. By the last origin, that average has climbed to 87.4.
+One week is mostly luck: week 53 came in 2.6 pairs too high (error -2.6), while week 54 was 28.5 pairs too low (error +28.5). To get a dependable score, move the origin forward one week at a time from week 52 through week 103, refitting inside the loop at each step.
 
-A common way to report backtest accuracy is as a relative error: the forecast error divided by some average sales level, so it reads as a percentage instead of a raw unit count. The honest version divides each origin's error by that origin's OWN training mean, the only number known at that point in time. The leaky version divides by the mean of the WHOLE series instead, 89.6 units, a number that only exists once every week, including ones still in the future at most origins, has already been observed.
+| Step | Origin `t` | Training rows | Scored target |
+|---|---|---|---|
+| 1 | 52 | `2:52` (51 rows) | 53 |
+| 2 | 53 | `2:53` (52 rows) | 54 |
+| ... | ... | ... | ... |
+| 52 | 103 | `2:103` (102 rows) | 104 |
 
 ```r
-# Compare an honest relative error against one using a future-informed average
-mae_by_origin <- numeric(length(origins))
-train_mean_by_origin <- numeric(length(origins))
-
-for (k in seq_along(origins)) {
-  o <- origins[k]
-  train_df <- data.frame(sales = sales[1:o], week = week_index[1:o], trail = trail_avg[1:o])
-  fit <- lm(sales ~ week + trail, data = train_df)
-
-  known <- sales[1:o]
-  forecasts <- numeric(h)
-  for (step in 1:h) {
-    trail_now <- mean(tail(known, 4))
-    forecasts[step] <- predict(fit, newdata = data.frame(week = o + step, trail = trail_now))
-    known <- c(known, forecasts[step])
-  }
-
-  actual <- sales[(o + 1):(o + h)]
-  mae_by_origin[k] <- mean(abs(actual - forecasts))
-  train_mean_by_origin[k] <- mean(sales[1:o])
+# Run an expanding-window 1-step-ahead rolling-origin backtest (weeks 52 to 103)
+set.seed(42)
+n <- 104; wk <- 1:n; e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+df <- data.frame(wk = wk, y = y, lag1 = c(NA, y[-n]))
+origins <- 52:103
+preds <- numeric(length(origins))
+for (i in seq_along(origins)) {
+  t <- origins[i]
+  fit <- lm(y ~ lag1, data = df[2:t, ])
+  preds[i] <- predict(fit, newdata = df[t + 1, ])
 }
-
-whole_series_mean <- mean(sales)
-honest_relative_error <- mae_by_origin / train_mean_by_origin
-leaky_relative_error <- mae_by_origin / whole_series_mean
-
-round(mean(honest_relative_error) * 100, 1)
-#> [1] 9.2
-round(mean(leaky_relative_error) * 100, 1)
-#> [1] 7.7
+errs <- df$y[origins + 1] - preds
+round(c(rmse = sqrt(mean(errs^2))), 2)
+#>  rmse 
+#> 14.26
 ```
 
-The forecasts never changed between these two numbers. Not one. The only thing that moved was the number sitting in the denominator, and that alone was enough to turn a 9.2% average error into a 7.7% one. A future-informed denominator always divides by a bigger number later in the series than it should, which is exactly why the leaky version comes out lower.
+Inside the loop, `seq_along(origins)` steps through positions 1 to 52. This procedure is an **expanding-window rolling-origin backtest**: the start stays anchored at the beginning of history, the cutoff `t` marches forward, and every forecast is scored on data strictly ahead of its cutoff.
 
-=== step === concept
-## Leak two: a feature built from the future
-
-The model you have been backtesting uses a trailing 4-week average: at week i, the mean of weeks i-4 to i-1, always strictly in the past. Suppose someone swaps that for a centred average instead: weeks i-2 to i+1, two behind and one ahead. It looks almost the same on paper, just a different window. But that window now reaches one and two weeks past week i itself.
-
-```r
-# Compare the honest trailing average against a centred average that peeks ahead
-centred_avg <- rep(NA, 104)
-for (i in 3:103) centred_avg[i] <- mean(sales[(i - 2):(i + 1)])
-
-origins_9 <- origins[(origins + h) <= 103]   # drop the origin whose horizon reaches week 104
-
-honest_errors <- c()
-leak_errors <- c()
-
-for (o in origins_9) {
-  train_df <- data.frame(sales = sales[1:o], week = week_index[1:o], trail = trail_avg[1:o])
-  fit_honest <- lm(sales ~ week + trail, data = train_df)
-  known <- sales[1:o]
-  forecasts_honest <- numeric(h)
-  for (step in 1:h) {
-    trail_now <- mean(tail(known, 4))
-    forecasts_honest[step] <- predict(fit_honest, newdata = data.frame(week = o + step, trail = trail_now))
-    known <- c(known, forecasts_honest[step])
-  }
-  actual <- sales[(o + 1):(o + h)]
-  honest_errors <- c(honest_errors, actual - forecasts_honest)
-
-  train_df_leak <- data.frame(sales = sales[1:o], week = week_index[1:o], trail = centred_avg[1:o])
-  fit_leak <- lm(sales ~ week + trail, data = train_df_leak)
-  test_df_leak <- data.frame(week = week_index[(o + 1):(o + h)], trail = centred_avg[(o + 1):(o + h)])
-  forecasts_leak <- predict(fit_leak, newdata = test_df_leak)
-  leak_errors <- c(leak_errors, actual - forecasts_leak)
-}
-
-round(sqrt(mean(honest_errors^2)), 2)
-#> [1] 8.32
-round(sqrt(mean(leak_errors^2)), 2)
-#> [1] 7.15
-```
-
-The one origin whose horizon reaches week 104 gets dropped here, since its centred feature would need a week past the end of the data entirely. Over the remaining 12 origins, RMSE drops from an honest 8.32 to 7.15.
-
-That drop is not noise. A centred average sits right on top of the week it is estimating, so it tracks Lumen's rising trend far more closely than an average that only ever looks backward and is always a little behind it. The backtest rewards the centred version for information it would never actually have at forecast time: the two weeks just after the one it is trying to call. In production, at the real origin, weeks i+1 and beyond have not happened yet, so this feature could never be built the way the backtest built it. This is the most common leak in practice, precisely because the buggy line looks so close to the honest one.
-
-[KEY INSIGHT]
-A trailing average and a centred average are the same idea with one word changed, "behind" instead of "around". Whenever a feature's definition includes a week on both sides of the one being forecast, check whether that week could possibly be known yet. Usually it cannot.
-
-=== step === concept
-## Leak three: a model selected on the test window
-
-Here is a different kind of leak, one that does not touch any feature's definition at all. Add 15 columns of plain random noise, numbers with no connection whatsoever to Lumen's sales, one at a time to the honest model, and keep whichever one scores best.
-
-```r
-# Try 15 unrelated random columns and see one beat the plain model by chance
-noise_feats <- sapply(1001:1015, function(seed) {
-  set.seed(seed)
-  rnorm(104)
-})
-
-run_backtest <- function(origin_set, noise_col = NULL) {
-  errors <- c()
-  for (o in origin_set) {
-    if (is.null(noise_col)) {
-      train_df <- data.frame(sales = sales[1:o], week = week_index[1:o], trail = trail_avg[1:o])
-      fit <- lm(sales ~ week + trail, data = train_df)
-    } else {
-      train_df <- data.frame(sales = sales[1:o], week = week_index[1:o], trail = trail_avg[1:o], noise = noise_col[1:o])
-      fit <- lm(sales ~ week + trail + noise, data = train_df)
-    }
-    known <- sales[1:o]
-    forecasts <- numeric(h)
-    for (step in 1:h) {
-      trail_now <- mean(tail(known, 4))
-      nd <- data.frame(week = o + step, trail = trail_now)
-      if (!is.null(noise_col)) nd$noise <- noise_col[o + step]
-      forecasts[step] <- predict(fit, newdata = nd)
-      known <- c(known, forecasts[step])
-    }
-    actual <- sales[(o + 1):(o + h)]
-    errors <- c(errors, actual - forecasts)
-  }
-  sqrt(mean(errors^2))
-}
-
-plain_rmse <- run_backtest(origins)
-search_rmse <- sapply(1:15, function(j) run_backtest(origins, noise_feats[, j]))
-round(plain_rmse, 2)
-#> [1] 8.48
-round(search_rmse, 2)
-#>  [1] 8.61 8.30 8.53 8.66 8.63 9.03 8.57 8.56 8.37 8.47 8.51 8.89 8.56 8.47 8.67
-round(min(search_rmse), 2)
-#> [1] 8.3
-```
-
-Column 2 happens to score 8.30, a touch better than the plain model's 8.48. There is nothing in that column but random numbers. It won purely because 15 candidates were tried and the lowest score was kept, on the very same 13 origins the final number gets reported on. Try enough unrelated candidates against noisy data and one of them will look good by accident.
-
-Here is the honest version of the same search. Pick the winning column using only the first 6 origins, then report that column's score on the remaining 7 origins, the ones that never had any say in which column got chosen.
-
-```r
-# Now choose the column honestly: pick on the first 6 origins, report on the rest
-pick_origins <- origins[1:6]
-report_origins <- origins[7:13]
-
-pick_rmse <- sapply(1:15, function(j) run_backtest(pick_origins, noise_feats[, j]))
-best_col <- which.min(pick_rmse)
-best_col
-#> [1] 2
-
-round(run_backtest(report_origins, noise_feats[, best_col]), 2)
-#> [1] 8.32
-round(run_backtest(report_origins), 2)
-#> [1] 8.32
-```
-
-Column 2 wins again on just the first 6 origins, so it gets carried forward and scored on the last 7. Its score there is 8.32. Now compare that to the plain model, with no noise column at all, scored on that exact same set of 7 origins: also 8.32. Once the column is validated on data it never influenced, it adds nothing. The apparent improvement from 8.48 down to 8.30 only ever existed because the same 13 origins did double duty as both the search ground and the scoreboard.
-
-=== step === concept
-## Leak four: the gap that should be there and is not
-
-One more leak, and this one lives in the gap between training and the window being scored, not in any single feature.
-
-Lumen's real decision every 4 weeks is not "what will next week look like." It is "how many lamps should I reorder for the coming month," a single number: the total sales over the next 4 weeks. Call that the reorder target. At week t, it is the sum of sales over weeks t+1 to t+4.
-
-Here is the trap. If you train a model up to origin o and ask it to predict the reorder target AT week o, that target already needs to know sales from weeks o+1 through o+4, the exact weeks still in the future relative to the origin. Training data built this way has quietly absorbed sales figures from past the origin, through the targets of the training rows themselves, not through any feature. The fix is a gap: stop training h weeks earlier than the origin, so even the last training row's own target never reaches past what is actually known.
-
-```r
-# Compare training with a gap before the scored window against training without one
-target4wk <- rep(NA, 104)
-for (t in 1:100) target4wk[t] <- sum(sales[(t + 1):(t + 4)])
-
-origins_11 <- origins[origins <= 96]   # keep every target inside the 104-week series
-
-nogap_errors <- c()
-gap_errors <- c()
-
-for (o in origins_11) {
-  train_nogap <- data.frame(target = target4wk[1:o], week = week_index[1:o], trail = trail_avg[1:o])
-  fit_nogap <- lm(target ~ week + trail, data = train_nogap)
-  test_df <- data.frame(week = week_index[o], trail = trail_avg[o])
-  pred_nogap <- predict(fit_nogap, newdata = test_df)
-  nogap_errors <- c(nogap_errors, target4wk[o] - pred_nogap)
-
-  cutoff <- o - h
-  train_gap <- data.frame(target = target4wk[1:cutoff], week = week_index[1:cutoff], trail = trail_avg[1:cutoff])
-  fit_gap <- lm(target ~ week + trail, data = train_gap)
-  pred_gap <- predict(fit_gap, newdata = test_df)
-  gap_errors <- c(gap_errors, target4wk[o] - pred_gap)
-}
-
-round(sqrt(mean(nogap_errors^2)), 2)
-#> [1] 15.37
-round(sqrt(mean(gap_errors^2)), 2)
-#> [1] 19.73
-```
-
-Training right up to the origin with no gap reports an RMSE of 15.37 on the reorder quantity. Leaving a proper 4-week gap, so training stops at o - 4 instead of o, raises that to 19.73. The no-gap version looks like the better model, but it only ever got there by letting its training targets quietly absorb sales figures from the very weeks it is about to be judged on.
-
-=== step === concept
-## Guarding a backtest against leakage
-
-Four leaks, four questions worth asking before trusting any backtest number.
-
-1. Was every scaler, benchmark, or average computed using only the data available up to each origin, never the whole series?
-2. Could any feature's value have needed a week that had not been reached yet, the way a centred average does?
-3. Was the model, or any setting of it, chosen by looking at the same window the final score gets reported on?
-4. Does the gap between where training stops and the window being scored match the real horizon, the way the reorder target needed?
-
-Here is every leak from this lesson side by side with its honest counterpart.
-
-::widget chart-plotter {"data":[{"x":"Future-informed scaler (%)","y":9.2,"fill":"Honest"},{"x":"Future-informed scaler (%)","y":7.7,"fill":"Leaky"},{"x":"Feature from the future","y":8.32,"fill":"Honest"},{"x":"Feature from the future","y":7.15,"fill":"Leaky"},{"x":"Model picked on test data","y":8.48,"fill":"Honest"},{"x":"Model picked on test data","y":8.3,"fill":"Leaky"},{"x":"Missing gap","y":19.73,"fill":"Honest"},{"x":"Missing gap","y":15.37,"fill":"Leaky"}],"geoms":["bar"],"x":"leak","y":"value","code":{"bar":"ggplot(recap, aes(leak, value, fill = kind)) +\n  geom_col(position = \"dodge\")"}}
-
-Read the first pair as a percentage and the other three as RMSE, since they are not on the same scale. What they share is the shape: the leaky bar is always the shorter, better-looking one, and the honest bar next to it is the number Lumen could actually count on.
-
-=== step === quiz
-## Quick check: matching four backtests to their leak
-
-::quiz {"correct": 3, "gate": true, "difficulty": "advanced"}
-- A team scales every origin's error by the mean sales across the full two years, instead of that origin's own training mean. ::no That is leak one, the future-informed scaler. Read the four descriptions again and look for the one where a FEATURE, not a denominator, is built from weeks on both sides of the one it is forecasting.
-- A team searches 20 candidate models, keeps whichever scores lowest averaged over all 13 origins, then reports that same score as the model's accuracy. ::no That is leak three, a model picked on the window it gets scored on. The one you want instead has a feature definition that reaches past the week it is forecasting.
-- A team forecasts each week's sales using a 5-week average centred on that week, two weeks behind and two weeks ahead. ::ok Right. A centred average needs weeks on both sides of the one being forecast, including weeks that have not happened yet at the real origin. That is leak two, a feature built from the future.
-- A team trains on sales up to the origin and scores a 4-week-ahead reorder target with no gap before the scored weeks. ::no That is leak four, the missing gap. The one you are looking for swaps a feature's own definition for one that reaches into the future, not the training cutoff.
+Over 52 genuine out-of-sample weeks, `lm(y ~ lag1)` achieves an RMSE of 14.26 pairs for 1-week-ahead orders. (In day-to-day R packages, `forecast::tsCV()` wraps this same rolling-origin loop for standard forecasting models.)
 
 === step === tryit
-## Your turn: fix the leak in this backtest
+## Build the expanding-window backtest yourself
 
-Below is a rolling-origin loop that looks almost right. It is supposed to train only on weeks up to each origin, but one line undoes that completely: `train_rows` is fixed at `1:104`, every single time through the loop, so every origin trains on the entire series, including weeks it is about to be scored on.
+Fill the two `____` blanks inside the `for` loop so each origin `t` trains only on weeks available through week `t`, then predicts the next week (`t + 1`). Run the code to confirm you get `14.26`.
 
 ```r
-# This loop is supposed to train only on weeks up to the origin. Find the bug.
-leak_errors <- c()
-
-for (o in origins) {
-  train_rows <- 1:104   # <- fix this so training never reaches past the origin
-  train_df <- data.frame(sales = sales[train_rows], week = week_index[train_rows], trail = trail_avg[train_rows])
-  fit <- lm(sales ~ week + trail, data = train_df)
-
-  test_df <- data.frame(week = week_index[(o + 1):(o + h)], trail = trail_avg[(o + 1):(o + h)])
-  forecasts <- predict(fit, newdata = test_df)
-
-  actual <- sales[(o + 1):(o + h)]
-  leak_errors <- c(leak_errors, actual - forecasts)
+# Complete the expanding-window 1-step-ahead rolling-origin backtest
+set.seed(42)
+n <- 104; wk <- 1:n; e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+df <- data.frame(wk = wk, y = y, lag1 = c(NA, y[-n]))
+origins <- 52:103
+preds <- numeric(length(origins))
+for (i in seq_along(origins)) {
+  t <- origins[i]
+  fit <- lm(y ~ lag1, data = df[2:____, ])
+  preds[i] <- predict(fit, newdata = df[____, ])
 }
-
-round(sqrt(mean(leak_errors^2)), 2)
+rmse <- sqrt(mean((df$y[origins + 1] - preds)^2))
+round(rmse, 2)
 ```
 
-Edit the `train_rows` line so training only ever reaches the origin, then press Check.
-
-::check {"regex": "train_rows\\s*<-\\s*1\\s*:\\s*o\\b", "gate": true, "difficulty": "intermediate", "ok": "That's it. With train_rows set to 1:o, every origin only ever trains on weeks up to itself, and the RMSE moves from the leaky 8.13 back up to 8.52, the honest number for a model that never got to see ahead.", "no": "The bug is the line train_rows <- 1:104. It should depend on o, the current origin, not be fixed at the full series. Change it to train_rows <- 1:o."}
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit[ \\t]*(?:<-|=)[ \\t]*lm[ \\t]*[(][ \\t]*y[ \\t]*~[ \\t]*lag1[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?df\\x5B[ \\t]*[12][ \\t]*:[ \\t]*(?:t|origins\\x5B[ \\t]*i[ \\t]*\\x5D)[ \\t]*,[ \\t]*\\x5D[ \\t]*[)])(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*preds\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*predict[ \\t]*[(][ \\t]*fit[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?df\\x5B[ \\t]*(?:(?:t|origins\\x5B[ \\t]*i[ \\t]*\\x5D)[ \\t]*\\+[ \\t]*1|1[ \\t]*\\+[ \\t]*(?:t|origins\\x5B[ \\t]*i[ \\t]*\\x5D))[ \\t]*,[ \\t]*\\x5D[ \\t]*[)])(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*rmse[ \\t]*(?:<-|=)[ \\t]*sqrt[ \\t]*[(][ \\t]*mean[ \\t]*[(])[\\s\\S]*$", "gate":true, "ok":"Clean backtest! Training stops at t and scoring looks one week ahead at t + 1, giving an honest RMSE of 14.26 pairs.", "no":"Check both blanks: the training slice must stop at t (never n or 104), and newdata must point one step ahead at df[t + 1, ]."}
+::hint Replace the first blank with the current origin variable so training grows from 2 up to `t`.
+::hint Replace the second blank with `t + 1` so each fit predicts the single holdout week immediately after the cutoff.
 ::solution
 ```r
-# Fixed: train_rows now depends on the origin, so training never reaches past it
-leak_errors <- c()
-
-for (o in origins) {
-  train_rows <- 1:o
-  train_df <- data.frame(sales = sales[train_rows], week = week_index[train_rows], trail = trail_avg[train_rows])
-  fit <- lm(sales ~ week + trail, data = train_df)
-
-  test_df <- data.frame(week = week_index[(o + 1):(o + h)], trail = trail_avg[(o + 1):(o + h)])
-  forecasts <- predict(fit, newdata = test_df)
-
-  actual <- sales[(o + 1):(o + h)]
-  leak_errors <- c(leak_errors, actual - forecasts)
+# Complete the expanding-window 1-step-ahead rolling-origin backtest
+set.seed(42)
+n <- 104; wk <- 1:n; e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+df <- data.frame(wk = wk, y = y, lag1 = c(NA, y[-n]))
+origins <- 52:103
+preds <- numeric(length(origins))
+for (i in seq_along(origins)) {
+  t <- origins[i]
+  fit <- lm(y ~ lag1, data = df[2:t, ])
+  preds[i] <- predict(fit, newdata = df[t + 1, ])
 }
-
-round(sqrt(mean(leak_errors^2)), 2)
-#> [1] 8.52
+rmse <- sqrt(mean((df$y[origins + 1] - preds)^2))
+round(rmse, 2)
 ```
 
-Training on the whole series every time let the model fit a trend line through the very weeks it was about to be judged on, which is why the leaky version reported 8.13, a better-looking number than the honest 8.48 from several steps back. Restricting `train_rows` to `1:o` costs a little accuracy on paper. It is the only version that tells the truth about what this method would do with real, not-yet-happened weeks.
+=== step === concept
+## Leak 1: shuffling weeks breaks the clock
+
+Now that you have a clean baseline loop, break it on purpose to see the four classic **data leakage** bugs (any backtest trick that slips future information into training or scoring).
+
+When someone treats weekly orders like shuffled spreadsheet rows, they run **random 5-fold cross-validation** (also called k-fold CV, with k = 5): split the weeks into 5 random groups, hold out 1 group at a time, and fit the model on the other 4.
+
+Remember that week 80 is where RidgeRun's orders jumped from 244 to 282 pairs. In the random 5-fold split ahead, 17 of the 24 future weeks from 81 to 104 end up inside training while week 80 is held out.
+
+<img src="www/lesson-diagrams/Rolling-Origin-CV-and-the-Leakage-That-Fakes-Great-Backtests/expanding-window-vs-random-kfold.svg" alt="Top rows show expanding-window rolling-origin splits marching forward from origin 52 to 91 with training strictly left of the cutoff. Bottom row shows random 5-fold cross-validation with future training weeks leaking backward into a past held-out week." class="lesson-diagram">
+
+Look at the dashed terracotta arrow in the bottom row pointing backward from future training weeks into a past held-out week. That backward arrow lets the model peek at later weeks' jump before predicting an earlier week.
+
+=== step === concept
+## Fit the trend-plus-season baseline cleanly
+
+For Leak 1, we switch from `lag1` to a global trend-plus-season model. Because it fits one curve across all weeks rather than leaning on last week's count, the week-80 shuffling leak becomes unmistakable.
+
+Here `s1` and `c1` are a `sin`/`cos` pair that captures a yearly wave starting at any season. The model `y ~ wk + s1 + c1` starts at `df[1:t, ]` with no `NA` lag row to drop. Its honest baseline sits higher than the `lag1` model's (14.26 pairs) because a global curve cannot react quickly to a sudden, lasting jump like week 80's.
+
+```r
+# Honest expanding-window baseline for the trend-plus-season model
+set.seed(42)
+n <- 104
+wk <- 1:n
+e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+df <- data.frame(
+  wk = wk,
+  y = y,
+  s1 = sin(2 * pi * wk / 52),
+  c1 = cos(2 * pi * wk / 52)
+)
+origins <- 52:103
+p_honest <- numeric(length(origins))
+for (i in seq_along(origins)) {
+  t <- origins[i]
+  fit <- lm(y ~ wk + s1 + c1, data = df[1:t, ])
+  p_honest[i] <- predict(fit, newdata = df[t + 1, ])
+}
+rmse_hon <- sqrt(mean((df$y[53:n] - p_honest)^2))
+round(c(honest = rmse_hon), 2)
+#> honest 
+#>  29.41
+```
+
+That gives a clean 52-week benchmark of 29.41 pairs for this model before we break the split.
+
+=== step === concept
+## Run random 5-fold CV and expose the leak
+
+Now score the exact same model and weeks 53 to 104 with random 5-fold cross-validation. `rep(1:5, length.out = n)` assigns balanced fold IDs 1 to 5 across all 104 weeks before `sample()` shuffles them.
+
+```r
+# Random 5-fold CV on the exact same model and weeks 53 to 104
+set.seed(42)
+n <- 104
+wk <- 1:n
+e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+df <- data.frame(
+  wk = wk,
+  y = y,
+  s1 = sin(2 * pi * wk / 52),
+  c1 = cos(2 * pi * wk / 52)
+)
+set.seed(7)
+folds <- sample(rep(1:5, length.out = n))
+p_rand <- numeric(n)
+for (f in 1:5) {
+  fit <- lm(y ~ wk + s1 + c1, data = df[folds != f, ])
+  p_rand[folds == f] <- predict(fit, newdata = df[folds == f, ])
+}
+rmse_rnd <- sqrt(mean((df$y[53:n] - p_rand[53:n])^2))
+round(c(random_5fold = rmse_rnd, fake_drop = 29.41 - rmse_rnd), 2)
+#> random_5fold    fake_drop 
+#>        23.66         5.75
+c(future_in_train = sum(folds[81:104] != folds[80]))
+#> future_in_train 
+#>              17
+```
+
+The final check confirms that 17 of the 24 future weeks after week 80 landed inside training while week 80 was held out (`folds[81:104] != folds[80]` marks every week outside week 80's fold as `TRUE`, and `sum()` counts each `TRUE` as 1).
+
+Same model, same 52 scored weeks, yet random 5-fold CV reports 23.66 pairs instead of 29.41, shaving 5.75 pairs (nearly 20%) off the error. Random CV turns forecasting ahead into filling in a gap between past and future.
+
+=== step === quiz
+## Quick check: why random k-fold cheated
+
+A teammate evaluates RidgeRun's trend-and-seasonality model with `sample()` and 5 random folds on all 104 weeks, reporting an RMSE 5.75 pairs lower than your rolling-origin test. What actually caused that gap?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right! Random folds mix later weeks (including the week-80 jump) into training while scoring earlier weeks, letting the model interpolate instead of forecast.", "no":"Look at which rows land inside folds != f. Random shuffling does not change the model formula or add extra historical weeks."}
+- Five folds always give a lower RMSE than 52 expanding splits, even on shuffled noise
+- Future weeks land inside the training folds and let the model fit the week-80 surge ahead of time
+- Random k-fold silently drops the seasonal terms from `lm()`
+::hint Ask whether a training fold contains later weeks while scoring an earlier held-out week.
+::hint Check `folds[81:104]`: 17 of those 24 weeks after week 80 stay in training while week 80 is held out.
+
+=== step === concept
+## Leak 2: standardizing before splitting
+
+Suppose you keep the expanding-window loop intact and never shuffle rows. Instead, you **standardize** the series using `(x - mean) / sd` on all 104 weeks **before** the loop starts. Analysts standardize to put inputs on a common scale before comparing them, or before pulling extreme forecasts toward the average (called **shrinkage**).
+
+Run the code below to compare what is honestly known at origin `t = 52` against the full two-year file:
+
+```r
+# Compare Year 1 stats (known at week 52) with full 104-week stats
+set.seed(42)
+n <- 104; wk <- 1:n; e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+round(c(yr1_mean = mean(y[1:52]), yr1_sd = sd(y[1:52]), full_mean = mean(y), full_sd = sd(y)), 1)
+#>  yr1_mean    yr1_sd full_mean   full_sd 
+#>     177.9      27.7     222.4      52.1
+```
+
+Standardizing on all 104 weeks means the mean jumps from 177.9 to 222.4 pairs and the spread nearly doubles from 27.7 to 52.1, leaking Year 2's higher level and wider spread back into every Year 1 week.
+
+=== step === concept
+## Why plain lm() hides the scaling leak
+
+Before blaming every model for that leak, check plain `lm()` first. Plain `lm()` adjusts its slope and intercept automatically, so standardizing the lagged predictor `lag1` (nearly the same values as `y`) before splitting produces the exact same predictions:
+
+```r
+# Check whether full-series scaling changes plain lm() predictions
+set.seed(42)
+n <- 104; wk <- 1:n; e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+lag1 <- c(NA, y[-n])
+z_all <- (lag1 - mean(lag1, na.rm = TRUE)) / sd(lag1, na.rm = TRUE)
+df_lm <- data.frame(y = y, lag1 = lag1, z_all = z_all)
+origins <- 52:103
+diffs <- numeric(length(origins))
+for (i in seq_along(origins)) {
+  t <- origins[i]
+  p_raw <- predict(lm(y ~ lag1, data = df_lm[2:t, ]), newdata = df_lm[t + 1, ])
+  p_z <- predict(lm(y ~ z_all, data = df_lm[2:t, ]), newdata = df_lm[t + 1, ])
+  diffs[i] <- abs(p_raw - p_z)
+}
+round(max(diffs), 10)
+#> [1] 0
+```
+
+A `max(diffs)` of `0` proves that full-series scaling produces zero change in RMSE for plain `lm()` (ordinary least squares with no penalty shrinking slopes or pulling forecasts toward the mean; we test a shrinkage rule next).
+
+=== step === quiz
+## Quick check: what zero diff actually proves
+
+You just saw `max(diffs)` equal `0` when comparing `lm(y ~ lag1)` against `lm(y ~ z_all)` across all 52 origins. What does that result actually tell you?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right! Plain lm() absorbs linear rescaling into its slope and intercept, so the leak stays hidden there; it still biases methods that pull estimates toward the mean.", "no":"Remember what plain lm() just did: it adjusted its slope and intercept to cancel the rescaling, not because full-series stats were leak-free."}
+- Standardizing on all 104 weeks is safe for every forecasting model
+- Plain `lm()` hides the scaling leak, while models that pull estimates toward the mean can still be biased
+- `z_all` cancels out the week-80 jump in every regression model
+::hint Compare what plain `lm()` allows (free slope and intercept) with a model that penalizes or pulls estimates toward the mean.
+::hint `max(diffs) = 0` only tested ordinary least squares (`lm()`), not every model family.
+
+=== step === concept
+## Why full-series scaling biases shrinkage forecasts
+
+Full-series scaling strikes once you use methods that shrink predictions toward the average. Consider a simple 70% standardized shrinkage rule: `mu + sd * (0.7 * (y[t] - mu) / sd)`. It converts week `t` to a standardized value (z-score), keeps 70% of its distance from the mean, and transforms back to pairs.
+
+Plug week 52 (`y[52] = 216`, actual week 53 = `209`) directly into that rule using the Year 1 stats (`177.9`, `27.7`) versus the leaked full-series stats (`222.4`, `52.1`):
+
+| Stats used (`mu`, `sd`) | Formula at `y[52] = 216` | Forecast for week 53 |
+|---|---|---|
+| Honest Year 1 (`177.9`, `27.7`) | `177.9 + 27.7 * (0.7 * (216 - 177.9) / 27.7)` | **204.6** pairs |
+| Leaked full series (`222.4`, `52.1`) | `222.4 + 52.1 * (0.7 * (216 - 222.4) / 52.1)` | **217.9** pairs |
+
+Those leaked full-series stats raise week 52's shrunk forecast by **+13.4 pairs** (using unrounded means: `13.36`). The next slide shows why only the leaked mean actually drove that shift.
+
+=== step === concept
+## Why sd cancels in single-series shrinkage
+
+Even though both `mu` and `sd` appeared in the shrinkage table, only the mean actually moved the forecast for week 52. Start with `mu + sd * (0.7 * (y[t] - mu) / sd)` and follow the two steps below:
+
+| Step | Simplified expression | What happened |
+|---|---|---|
+| 1. Cancel `sd` | `mu + 0.7 * (y[t] - mu)` | Multiplying by `sd` and dividing by `sd` cancel out |
+| 2. Combine `mu` terms | `0.3 * mu + 0.7 * y[t]` | Only `mu` and `y[t]` remain (`1 - 0.7 = 0.3`) |
+
+Models combining multiple features on different units still depend on `sd` too.
+
+=== step === quiz
+## Quick check: what shifts the single-series forecast?
+
+Once `sd` cancels out in the single-series shrinkage rule `0.3 * mu + 0.7 * y[t]`, which leaked full-series summary actually shifts week 52's forecast from `204.6` to `217.9`?
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Right! In 0.3(mu) + 0.7(y[t]), only the leaked full-series mean mu remains to pull week 52's forecast up from 204.6 to 217.9.", "no":"Look at the simplified single-series rule 0.3(mu) + 0.7(y[t]) and check whether sd still appears in it."}
+- Only the full-series mean (`mu`)
+- Only the full-series standard deviation (`sd`)
+- Both `mu` and `sd` equally
+::hint Scan `0.3 * mu + 0.7 * y[t]` for every summary statistic left after cancellation.
+::hint Remember that multiplying by `sd` and dividing by `sd` cancel out in a single-series rule.
+
+=== step === concept
+## Why upward pull still lowers RMSE
+
+At week 52 (actual week 53 = 209), the leaked forecast (217.9, miss 8.9) actually lost to the honest forecast (204.6, miss 4.4), so check one week later at `t = 53` to see why full-series scaling still lowers RMSE overall.
+
+Let `mu_t` be the train-only mean of weeks `1:t`, and let `mu_all` be the leaked mean of all 104 weeks (`222.44`). At `t = 53` (`y[53] = 209`), honest `mu_t = 178.49` gives `0.3 * 178.49 + 0.7 * 209 = 199.85`, while leaked `mu_all = 222.44` gives `0.3 * 222.44 + 0.7 * 209 = 213.03`.
+
+| Origin and target | Actual | Honest forecast (`mu_t`) | Leaked forecast (`mu_all`) | Closer to actual |
+|---|---|---|---|---|
+| `t = 52`, week 53 | 209 | `204.6` (miss `4.4`) | `217.9` (miss `8.9`) | Honest (`204.6`) |
+| `t = 53`, week 54 | 234 | `199.85` (miss `34.15`) | `213.03` (miss `20.97`) | Leaked (`213.03`) |
+
+Across origins 52 to 103, the train-only mean `mu_t` stays below `222.44`. Because `mu_all` is higher than `mu_t` at every origin, full-series scaling shifts every shrunk forecast higher than the honest shrunk forecast, cutting downward lag on rising weeks and the week-80 jump.
+
+=== step === concept
+## Measure the full-series scaling leak in R
+
+Run both shrinkage rules across all 52 weeks (`52:103`), comparing honest train-only `mu_t`/`sd_t` against full-series `mu_all`/`sd_all`:
+
+```r
+# Compare honest train-only scaling vs full-series scaling in a shrunk rule
+set.seed(42)
+n <- 104
+wk <- 1:n
+e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+mu_all <- mean(y)
+sd_all <- sd(y)
+origins <- 52:103
+p_hon <- numeric(length(origins))
+p_lk <- numeric(length(origins))
+for (i in seq_along(origins)) {
+  t <- origins[i]
+  mu_t <- mean(y[1:t])
+  sd_t <- sd(y[1:t])
+  p_hon[i] <- mu_t + sd_t * (0.7 * (y[t] - mu_t) / sd_t)
+  p_lk[i] <- mu_all + sd_all * (0.7 * (y[t] - mu_all) / sd_all)
+}
+r_hon <- sqrt(mean((y[origins + 1] - p_hon)^2))
+r_lk <- sqrt(mean((y[origins + 1] - p_lk)^2))
+round(c(honest = r_hon, full_scale_leak = r_lk, fake_drop = r_hon - r_lk), 2)
+#>          honest full_scale_leak       fake_drop 
+#>           24.69           20.16            4.53
+```
+
+Because `mu_all` already pulled in Year 2's higher demand ahead of time, shrunk forecasts shifted higher, pulling toward 222.4 pairs instead of 177.9 (at week 52; the train-only mean climbs gradually as `t` grows).
+
+That **full-series preprocessing** leak dropped RMSE from 24.69 to 20.16 pairs (4.53 pairs too optimistic), even though the loop itself looked spotless. Compute every `mean()`, `sd()`, and scaling step **inside** the loop on `1:t` only.
+
+=== step === quiz
+## Quick check: estimate the leaked mean
+
+Year 1 (52 weeks) averaged 178 pairs per week, and Year 2 (52 weeks) averaged 267 pairs per week. Estimate the full-series mean that leaks back into Year 1 if someone standardizes all 104 weeks before splitting.
+
+::slider-guess {"gate":true, "min":170, "max":270, "step":1, "start":200, "answer":222, "tol":5, "label":"Full-series mean leaked across all 104 weeks", "unit":" pairs", "ok":"Spot on! Halfway between 178 and 267 is about 222.5 pairs (222.4 exact), shifting the shrinkage target 44.5 pairs higher (pulling week 52's shrunk forecast up by 13.4 pairs).", "no":"Both years have the exact same length (52 weeks each), so the full-series mean sits halfway between 178 and 267."}
+::hint Year 1 and Year 2 each contain 52 weeks, so average the two means equally.
+::hint Add 178 and 267, then divide by 2.
+
+=== step === concept
+## Leak 3: centered rolling averages sneak in tomorrow
+
+Even if you keep scaling strictly inside `1:t`, a rolling feature built before the loop can still sneak tomorrow into today's row.
+
+To smooth noisy weekly orders, analysts often build a 3-week moving average. A **trailing** average (call it `tma`) looks backward only, while a **centered** average (call it `cma`) takes one week behind, the current week, and one week ahead.
+
+Check week 52 directly on RidgeRun's actual numbers (`w50 = 196`, `w51 = 209`, `w52 = 216`, `w53 = 209`):
+
+| Feature at week 52 | Weeks averaged | Value | Uses target `w53` (209)? |
+|---|---|---|---|
+| Trailing 3-week average | `50, 51, 52` | `(196 + 209 + 216) / 3 = 207.0` | No (all known at week 52) |
+| Centered 3-week average | `51, 52, 53` | `(209 + 216 + 209) / 3 = 211.3` | **Yes (peeks at week 53!)** |
+
+Even if someone lags the smoothed column by 1 row (`cma_l1`) thinking that makes it safe, the leak survives. At `t = 52`, row 53's `cma_l1` holds `cma[52]`, which already averaged in `y[53]` (and in general, row `t + 1` holds `cma[t]`, baking in `y[t + 1]`).
+
+In live ordering on Friday of week 52, week 53 has not happened yet, so `cma[52]` cannot even be computed.
+
+=== step === concept
+## Build trailing and centered averages in R
+
+To build both columns cleanly in base R, `(y[1:(n - 2)] + y[2:(n - 1)] + y[3:n]) / 3` computes every 3-week average at once. Padding with two leading `NA`s versus one `NA` on each end changes alignment (placing weeks 1-3's average at week 3 for trailing `tma` and at week 2 for centered `cma`).
+
+```r
+# Build trailing (tma) and centered (cma) 3-week averages and inspect week 52
+set.seed(42)
+n <- 104
+wk <- 1:n
+e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+tma <- c(NA, NA, (y[1:(n - 2)] + y[2:(n - 1)] + y[3:n]) / 3)
+cma <- c(NA, (y[1:(n - 2)] + y[2:(n - 1)] + y[3:n]) / 3, NA)
+round(c(trail_w52 = tma[52], center_w52 = cma[52], actual_w53 = y[53]), 1)
+#>  trail_w52 center_w52 actual_w53 
+#>      207.0      211.3      209.0
+```
+
+Those three values match our hand-check table exactly: `cma[52] = 211.3` already mixes in `y[53] = 209.0`, whereas `tma[52] = 207.0` stops at week 52.
+
+=== step === concept
+## Compare trailing vs centered backtest RMSE
+
+Now lag both smoothed columns by 1 row and run the exact same 52-week expanding-window test. `tma_l1` starts training at row 4 (skipping 3 leading `NA`s after lagging), while `cma_l1` starts at row 3 (skipping 2 leading `NA`s).
+
+```r
+# Compare lagged trailing vs lagged centered 3-week averages across weeks 52 to 103
+set.seed(42)
+n <- 104
+wk <- 1:n
+e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+tma <- c(NA, NA, (y[1:(n - 2)] + y[2:(n - 1)] + y[3:n]) / 3)
+cma <- c(NA, (y[1:(n - 2)] + y[2:(n - 1)] + y[3:n]) / 3, NA)
+df <- data.frame(
+  y = y,
+  tma_l1 = c(NA, tma[-n]),
+  cma_l1 = c(NA, cma[-n])
+)
+origins <- 52:103
+p_tma <- numeric(length(origins))
+p_cma <- numeric(length(origins))
+for (i in seq_along(origins)) {
+  t <- origins[i]
+  p_tma[i] <- predict(lm(y ~ tma_l1, data = df[4:t, ]), newdata = df[t + 1, ])
+  p_cma[i] <- predict(lm(y ~ cma_l1, data = df[3:t, ]), newdata = df[t + 1, ])
+}
+r_tma <- sqrt(mean((df$y[origins + 1] - p_tma)^2))
+r_cma <- sqrt(mean((df$y[origins + 1] - p_cma)^2))
+round(c(trailing = r_tma, centered_leak = r_cma, fake_drop = r_tma - r_cma), 2)
+#>      trailing centered_leak     fake_drop 
+#>         16.85          9.85          6.99
+```
+
+Lagging a centered average does not remove the leak: RMSE plunges from 16.85 pairs down to 9.85 pairs (a 6.99-pair drop before rounding the two scores, over 41% fake improvement).
+
+=== step === quiz
+## Quick check: name the safe window
+
+Complete this rule so rolling features never leak future orders into a forecast made at origin `t`.
+
+::fill-blank {"gate":true, "prompt":"To avoid peeking ahead at origin t, smooth past orders with a ___ rolling average rather than a ___ one, and compute scaling statistics using only weeks ___.", "blanks":["trailing","centered","1 to t"], "bank":["trailing","centered","1 to t","1 to 104","forward"], "ok":"Exactly right! Trailing windows and 1:t statistics respect the cutoff at week t, keeping future orders completely out of sight.", "no":"Look at which window stops at week t without stepping into t + 1, and which range matches the training history known at origin t."}
+::hint The safe average only looks backward through week `t`; the leaky one straddles `t - 1`, `t`, and `t + 1`.
+::hint Scaling stats can only use the weeks already observed by the end of origin `t`.
+
+=== step === concept
+## Why longer lead times are harder to forecast
+
+So far we tested 1-week-ahead forecasts (`h = 1`), where honest RMSE was 14.26 pairs. Remember RidgeRun's real constraint from the opening problem: factory orders need a **four-week lead time** (`h = 4`). Each extra week ahead adds another round of unpredictable shocks and demand shifts, so week `t`'s orders carry less signal about week `t + h`.
+
+Toggle between `bar` and `line` below to see how honest rolling-origin RMSE grows as we push the forecast horizon from 1 week out to 4 weeks ahead (each model predicts `y[t + h]` using only `lag_h`, which is week `t`'s order count stored `h` weeks later):
+
+::widget chart-plotter {"data":[{"x":"1 wk","y":14.26},{"x":"2 wk","y":20.21},{"x":"3 wk","y":25.72},{"x":"4 wk","y":30.41}],"geoms":["bar","line"],"x":"horizon","y":"rmse","code":{"bar":"ggplot(df, aes(factor(horizon, levels = horizon), rmse)) +\n  geom_col()","line":"ggplot(df, aes(factor(horizon, levels = horizon), rmse, group = 1)) +\n  geom_line() +\n  geom_point()"}}
+
+By 4 weeks ahead, honest error more than doubles from 14.26 to 30.41 pairs. Knowing that shape gives you an instant smell test: if a 4-week-ahead backtest reports an error near 14 pairs, suspect a horizon leak before celebrating.
+
+=== step === concept
+## Leak 4: ignoring the h = 4 horizon gap
+
+Look closely at what exists on your desk at the end of week 52 when you must order stock arriving for week 56 (`h = 4`). Weeks 53, 54, and 55 have not happened yet.
+
+<img src="www/lesson-diagrams/Rolling-Origin-CV-and-the-Leakage-That-Fakes-Great-Backtests/h4-horizon-gap-and-embargo.svg" alt="Timeline at origin week 52 predicting target week 56, showing safe training rows 5 to 52, allowed lag4 arrow from week 52 to 56, hatched unknown gap weeks 53 to 55, and leaking lag1 arrow jumping from week 55 to 56." class="lesson-diagram">
+
+Compare the safe green arrow from week 52 to 56 against the leaking red `lag1` arrow jumping out of the hatched unknown gap (weeks 53 to 55). Training starts at row 5 because row 5 is the first row with a non-missing `lag4`.
+
+At origin 52 predicting week 56, that gap creates two ways a multi-step backtest silently leaks:
+
+- **Leak 4a (training overlap):** fitting on `df[5:55, ]` (for example, by training on every row before target week 56) mixes future rows through week 55 into training targets, violating the **embargo gap** of unknown weeks 53 to 55.
+- **Leak 4b (horizon feature leak):** predicting week 56 with `lag1` silently feeds actual `y[55]` when only `y[52]` is known at origin 52, turning a 4-week task into a 1-week task.
+
+In general, for any horizon `h`, the last unknown week before target `t + h` is `t + h - 1` (which is `t + 3` when `h = 4`).
+
+=== step === concept
+## Measure both h = 4 leaks in R
+
+Run the honest 4-week forecast alongside both horizon leaks inside the exact same loop. `origins` stops at 100 instead of 103 so target week `t + 4` stays inside our 104-week series, and `df[5:t, ]` skips rows 1 to 4 because `lag4` has four leading `NA`s:
+
+```r
+# Compare honest h = 4 forecast vs overlap leak and missing-horizon leak
+set.seed(42)
+n <- 104
+wk <- 1:n
+e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+df <- data.frame(
+  y = y,
+  lag1 = c(NA, y[-n]),
+  lag4 = c(rep(NA, 4), y[1:(n - 4)])
+)
+origins <- 52:100
+p_ok <- numeric(length(origins))
+p_ov <- numeric(length(origins))
+p_l1 <- numeric(length(origins))
+for (i in seq_along(origins)) {
+  t <- origins[i]
+  p_ok[i] <- predict(lm(y ~ lag4, data = df[5:t, ]), newdata = df[t + 4, ])
+  p_ov[i] <- predict(lm(y ~ lag4, data = df[5:(t + 3), ]), newdata = df[t + 4, ])
+  p_l1[i] <- predict(lm(y ~ lag1, data = df[2:t, ]), newdata = df[t + 4, ])
+}
+act <- df$y[origins + 4]
+round(c(honest_h4 = sqrt(mean((act - p_ok)^2)), overlap_leak = sqrt(mean((act - p_ov)^2)), horizon_leak = sqrt(mean((act - p_l1)^2))), 2)
+#>    honest_h4 overlap_leak horizon_leak 
+#>        30.41        28.34        14.17
+```
+
+Read all three numbers against the previous chart:
+
+- `honest_h4 = 30.41`: the true 4-week-ahead error when training and features both stop at week `t`.
+- `overlap_leak = 28.34`: about 2 pairs too rosy from leaking weeks `t + 1` to `t + 3` (weeks 53 to 55 at origin 52) into training targets.
+- `horizon_leak = 14.17`: less than half the real error (and nearly identical to the honest 1-week bar at `14.26`) from feeding `lag1 = y[t + 3]`.
+
+=== step === quiz
+## Quick check: order the honest h = 4 step
+
+Arrange these four actions in the exact order that keeps one iteration at origin `t` free of leakage for a 4-week-ahead (`h = 4`) backtest.
+
+::reorder {"gate":true, "prompt":"Put the steps for one origin-t iteration in order from first to last:", "ok":"Clean order! Slice strictly up to t, compute preprocessing and trailing features inside that window, fit the model, and only then score week t + 4.", "no":"Think about the clock: you must restrict the data to weeks 1:t before computing stats or fitting, and scoring t + 4 always comes last."}
+- Slice training rows so every target finishes at or before week t
+- Compute scaling stats and trailing features using only weeks 1:t
+- Fit the forecasting model on that origin's training slice
+- Predict week t + 4 from inputs known at week t, then score against actual y[t + 4]
+::hint Before fitting any model, decide which rows are legally visible at week `t`.
+::hint Scaling and smoothing must happen after slicing, never on the full 104-week vector.
+
+=== step === tryit
+## Repair the leaked h = 4 backtest
+
+The starter loop below predicts week `t + 4` across origins `52:100`, with two `____` blanks where the leaked feature (`lag1`) and overlapping slice (`t + 3`) used to sit. Fill both blanks so the backtest respects the 4-week horizon gap and prints `30.41`.
+
+```r
+# Fix the two leaks in this 4-week-ahead (h = 4) backtest
+set.seed(42)
+n <- 104; wk <- 1:n; e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+df <- data.frame(
+  y = y,
+  lag1 = c(NA, y[-n]),
+  lag4 = c(rep(NA, 4), y[1:(n - 4)])
+)
+origins <- 52:100
+preds <- numeric(length(origins))
+for (i in seq_along(origins)) {
+  t <- origins[i]
+  fit <- lm(y ~ ____, data = df[5:____, ])
+  preds[i] <- predict(fit, newdata = df[t + 4, ])
+}
+rmse_h4 <- sqrt(mean((df$y[origins + 4] - preds)^2))
+round(rmse_h4, 2)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit[ \\t]*(?:<-|=)[ \\t]*lm[ \\t]*[(][ \\t]*y[ \\t]*~[ \\t]*lag4[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?df\\x5B[ \\t]*[1-5][ \\t]*:[ \\t]*(?:t|origins\\x5B[ \\t]*i[ \\t]*\\x5D)[ \\t]*,[ \\t]*\\x5D[ \\t]*[)])(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*preds\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*predict[ \\t]*[(][ \\t]*fit[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?df\\x5B[ \\t]*(?:(?:t|origins\\x5B[ \\t]*i[ \\t]*\\x5D)[ \\t]*\\+[ \\t]*4|4[ \\t]*\\+[ \\t]*(?:t|origins\\x5B[ \\t]*i[ \\t]*\\x5D))[ \\t]*,[ \\t]*\\x5D[ \\t]*[)])(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*rmse_h4[ \\t]*(?:<-|=)[ \\t]*sqrt[ \\t]*[(][ \\t]*mean[ \\t]*[(])[\\s\\S]*$", "gate":true, "ok":"Fixed! Using lag4 and stopping training at row t removes both leaks and restores the honest 4-week RMSE of 30.41 pairs.", "no":"At origin t predicting week t + 4, only lag4 (y[t]) is known and training rows must stop at t (never t + 3 or n)."}
+::hint Which lag column in `df` equals `y[t]` when `predict()` reads row `t + 4`?
+::hint Set the end of `df[5:____, ]` to `t` so no targets from weeks `t + 1` to `t + 3` enter training.
+::solution
+```r
+# Fix the two leaks in this 4-week-ahead (h = 4) backtest
+set.seed(42)
+n <- 104; wk <- 1:n; e <- numeric(n)
+for (t in 2:n) e[t] <- 0.65 * e[t - 1] + rnorm(1, 0, 12)
+y <- round(150 + 1.1 * wk + 35 * sin(2 * pi * wk / 52) + ifelse(wk >= 80, 55, 0) + e)
+df <- data.frame(
+  y = y,
+  lag1 = c(NA, y[-n]),
+  lag4 = c(rep(NA, 4), y[1:(n - 4)])
+)
+origins <- 52:100
+preds <- numeric(length(origins))
+for (i in seq_along(origins)) {
+  t <- origins[i]
+  fit <- lm(y ~ lag4, data = df[5:t, ])
+  preds[i] <- predict(fit, newdata = df[t + 4, ])
+}
+rmse_h4 <- sqrt(mean((df$y[origins + 4] - preds)^2))
+round(rmse_h4, 2)
+```
+
+=== step === concept
+## All four leaks side by side
+
+Put every matched comparison on one table so you can see the size of each illusion. The model family and scored target weeks match within each row, and **live ordering error did not improve by a single pair**.
+
+```r
+# Print matched honest vs leaked RMSE across all four bugs
+board <- data.frame(
+  bug = c("Random 5-fold CV", "Full-series scaling", "Centered 3-wk avg", "Missing h=4 gap"),
+  honest = c(29.41, 24.69, 16.85, 30.41),
+  leaked = c(23.66, 20.16, 9.85, 14.17)
+)
+board$fake_drop <- round(board$honest - board$leaked, 2)
+board$pct_lower <- round(100 * board$fake_drop / board$honest, 1)
+board
+#>                   bug honest leaked fake_drop pct_lower
+#> 1    Random 5-fold CV  29.41  23.66      5.75      19.6
+#> 2 Full-series scaling  24.69  20.16      4.53      18.3
+#> 3   Centered 3-wk avg  16.85   9.85      7.00      41.5
+#> 4     Missing h=4 gap  30.41  14.17     16.24      53.4
+```
+
+(Note: subtracting the unrounded centered-average values gave 6.99 pairs; rounding each column first prints 7.00. And training-target overlap `5:(t + 3)` alone shaved `h = 4` RMSE from 30.41 to 28.34 pairs.)
+
+That solves RidgeRun's opening mystery completely: the largest drop in the table is 53.4% from the missing `h = 4` gap, turning a true 30.41-pair error into 14.17 pairs. Backtest numbers near 10 to 14 pairs were artifacts of peeking at the future.
+
+=== step === quiz
+## Quick check: diagnose each symptom
+
+Match each suspicious backtest symptom on the left to the exact leakage bug behind it on the right.
+
+::match {"gate":true, "prompt":"Match each symptom to the leakage bug that causes it:", "pairs":[["Error is cut nearly in half vs a trailing average","Centered rolling average peeking ahead"],["4-week forecast scores like a 1-week forecast","Feeding actual t + h - 1 into horizon h"],["Model fits smoothly across a sudden demand jump","Random k-fold shuffling across time"],["Shrunk Year 1 forecasts drift toward Year 2","Full-series scaling before splitting"]], "ok":"Nailed all four! Each symptom leaves a distinctive fingerprint you can spot before ever trusting a backtest score.", "no":"Look at the specific clue in each symptom: halving a smoothing error, matching h = 1 accuracy at h = 4, bridging a jump, or drifting toward Year 2."}
+::hint Compare the 4-week score (14.17) against the 1-week score (14.26) from our chart.
+::hint Shrinking Year 1 toward 222.4 instead of 177.9 happens when `mean(y)` uses the entire file.
+
+=== step === quiz
+## Quick check: which safeguards hold up?
+
+Select every practice below that genuinely protects a rolling-origin backtest from data leakage.
+
+::multi-select {"correct":[1,3,5], "gate":true, "ok":"All three safeguards selected! Fitting and scaling inside 1:t, checking origin-t feature availability, and preventing target overlap keep every test honest.", "no":"Three of the five practices respect the cutoff at origin t. Reject anything that shuffles time or averages across future weeks."}
+- Fit `lm()` and compute `mean()` and `sd()` strictly inside each origin's `1:t` window
+- Smooth the full 104-week demand vector with a centered average before entering the loop
+- Confirm every feature predicting `t + h` was already observed by the end of week `t`
+- Shuffle rows with `sample()` first so every fold mixes Year 1 and Year 2 demand
+- Keep an embargo gap so no training row's target falls after origin `t`
+::hint Two options explicitly violate the clock by peeking past week `t`.
+::hint Keep every rule that forces origin `t` to see only data available on Friday of week `t`.
+
+=== step === concept
+## A quick leakage audit before trusting any score
+
+Whenever someone brings you a backtest error that drops sharply after a "simple" feature or split change, run these four checks before celebrating:
+
+- **Clock test:** Did the split preserve time order, fitting strictly on past rows before scoring future rows?
+- **Scaling test:** Were `mean()`, `sd()`, and every preprocessing step recomputed inside each origin's `1:t` slice?
+- **Window test:** Do all rolling averages and feature transforms stop at week `t` (trailing, never centered)?
+- **Lead-time test:** For a horizon `h` decision, are training targets at or before `t` and are all test inputs available at week `t` (never `t + h - 1`)?
+
+If a single answer is "no" or "not sure," assume the reported RMSE is optimistic until you re-run it inside a clean expanding-window loop.
 
 === step === concept
 ## References
 
-- [Time series cross-validation](https://otexts.com/fpp3/tscv.html) - Hyndman, R.J. & Athanasopoulos, G., *Forecasting: Principles and Practice* (3rd ed.), section 5.10.
-- [On the use of cross-validation for time series predictor evaluation](https://doi.org/10.1016/j.ins.2011.12.028) - Bergmeir, C. & Benitez, J.M. (2012), *Information Sciences* 191, 192-213.
-- [Advances in Financial Machine Learning](https://www.wiley.com/en-us/Advances+in+Financial+Machine+Learning-p-9781119482086) - Lopez de Prado, M. (2018), the chapter on cross-validation and the purge/embargo gap.
-- [Leakage in data mining: formulation, detection, and avoidance](https://doi.org/10.1145/2339530.2339556) - Kaufman, S., Rosset, S. & Perlich, C. (2012), KDD 2012.
-- [stretch_tsibble()](https://rdrr.io/cran/tsibble/man/stretch_tsibble.html) - the tsibble package's expanding-window tool for building rolling-origin splits.
+::prose-only the sources are text, not a visual
+
+- Hyndman, R. J., and Athanasopoulos, G. (2021). [Forecasting: Principles and Practice (3rd ed.), Section 5.10: Time series cross-validation](https://otexts.com/fpp3/tscv.html). OTexts.
+- Hyndman, R. J. (forecast package). [tsCV: Time series cross-validation reference](https://pkg.robjhyndman.com/forecast/reference/tsCV.html).
+- Tashman, L. J. (2000). [Out-of-sample tests of forecasting accuracy: An analysis and review](https://doi.org/10.1016/S0169-2070%2800%2900065-0). International Journal of Forecasting, 16(4), 437-450.
+- Kaufman, S., Rosset, S., Perlich, C., and Stitelman, O. (2012). [Leakage in data mining: Formulation, detection, and avoidance](https://doi.org/10.1145/2382577.2382579). ACM Transactions on Knowledge Discovery from Data, 6(4), Article 15.
 
 === step === complete
-## What you can do now
+## Backtests you can actually trust
 
-You built a rolling-origin backtest from scratch: an origin that only ever trains on the past, a horizon that matches the real decision, a window that expands as the origin rolls forward, and one honest RMSE, 8.48, that every leak in this lesson tried to improve on without improving anything real.
+You just built a leakage-free expanding-window rolling-origin backtest in pure base R for both 1-week and 4-week-ahead orders. You also planted and diagnosed the four classic leaks: random k-fold shuffling, full-series scaling, centered rolling averages, and missing horizon or embargo gaps.
 
-Then you planted four leaks, one at a time, into that same backtest, and watched each one move a reported number while Lumen's actual forecasts never changed at all: a scaler that divides by a future mean, a feature that reaches past the week it forecasts, a model chosen on the same data it gets scored on, and a missing gap before a target that needed one.
-
-Next time a backtest looks unusually good, you now know exactly which four questions to ask it before you believe it.
+Keep those four audit checks handy whenever a backtest score looks too good to be true, because live accuracy never changes when a leak flatters the error. Next up: building prediction intervals that measure forecast uncertainty honestly.
