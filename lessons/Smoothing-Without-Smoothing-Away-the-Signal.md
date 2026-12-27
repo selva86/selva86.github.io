@@ -19,7 +19,7 @@ mathjax: false
 
 === step === cover
 ## Nonparametric Smoothing and Splines
-<img src="www/lesson-scenes/Smoothing-Without-Smoothing-Away-the-Signal.webp" alt="Two-peaked wave of amber dots cut across the middle by a rigid flat charcoal bar, with emerald vertical gap marks showing missed peaks and valley" class="lesson-scene-img">
+<img src="www/lesson-scenes/Smoothing-Without-Smoothing-Away-the-Signal-v2.webp" alt="A twin-peaked skyline of stacked emerald and kraft-tan bicycle wheels sliced flat across the middle by a rigid charcoal ruler plank while a smooth amber curve traces over both rush-hour peaks and dips into the midday valley" class="lesson-scene-img">
 
 A city bike-share team counts rentals every 15 minutes from 6:00 AM to 9:00 PM. Commuters surge around 8:00 AM and 5:30 PM, quiet down at lunch, and drop off after dark.
 

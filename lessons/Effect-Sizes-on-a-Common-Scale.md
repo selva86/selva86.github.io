@@ -21,7 +21,7 @@ target_minutes: "12"
 === step === cover
 ## Standardizing Effect Sizes for Meta-Analysis
 
-<img src="www/lesson-scenes/Effect-Sizes-on-a-Common-Scale.webp" alt="Three mismatched study symbols (two unequal bars with a gap bracket, a rising trend line through three dots, and a 2x2 tile grid) resting unevenly on a tilted calibration beam" class="lesson-scene-img">
+<img src="www/lesson-scenes/Effect-Sizes-on-a-Common-Scale-v2.webp" alt="An emerald folding carpenter ruler, a kraft-tan hanging spring weight scale, and an ochre-amber dial caliper along a tilted warehouse beam, each measuring a small shipping box in incompatible physical units" class="lesson-scene-img">
 
 Three regional warehouses tested the same upgrade: bright-strip shelf guides meant to help workers pick orders faster. Each site sent back a one-line summary, and each used a different metric.
 

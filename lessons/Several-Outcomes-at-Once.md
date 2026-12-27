@@ -20,7 +20,7 @@ target_minutes: "14"
 === step === cover
 ## MANOVA, Discriminant Analysis, and Canonical Correlation
 
-<img src="www/lesson-scenes/Several-Outcomes-at-Once.webp" alt="Minimalist illustration of two tilted clusters of emerald and amber dots separated cleanly along a diagonal dashed line while their shadow bands overlap on both single axes" class="lesson-scene-img">
+<img src="www/lesson-scenes/Several-Outcomes-at-Once-v2.webp" alt="Two identical-height cylindrical battery cells on a lab tray holding matching lightning charge icons: a kraft-tan cell radiating jagged amber heat waves beside a cool emerald cell next to a low thermometer" class="lesson-scene-img">
 
 A battery lab compares a `Revised` electrolyte recipe against its `Standard` formula using 20 cells per group. On every cell, engineers record two outcomes: **energy stored** (watt-hours, Wh) and **peak heat** (degrees C).
 
