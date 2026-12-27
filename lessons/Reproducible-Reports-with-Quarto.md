@@ -21,7 +21,7 @@ target_minutes: "13"
 === step === cover
 ## Quarto Reports
 
-<img src="www/lesson-scenes/Reproducible-Reports-with-Quarto.svg" alt="Draft prose card reading 1,800 kWh pulled apart from an updated live table and chart reading 1,920 kWh with Orchid above target" class="lesson-scene-img">
+<img src="www/lesson-scenes/Reproducible-Reports-with-Quarto.webp" alt="An arched botanical glasshouse dome holding an ochre-amber orchid atop a report folio, linked straight down to an aligned emerald summary sheet while a kraft-tan draft page slides sideways out of sync" class="lesson-scene-img">
 
 Every month, Alderbrook Conservatory sends a visitor and energy brief to the managers of its four glasshouse domes: Alpine, Desert, Fern, and Orchid.
 

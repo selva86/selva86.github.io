@@ -21,7 +21,7 @@ target_minutes: "13"
 === step === cover
 ## Report-Ready Tables
 
-<img src="www/lesson-scenes/Report-Tables-with-gt-and-flextable.svg" alt="A cramped raw data printout slip transforming into a crisp, neatly aligned report table card" class="lesson-scene-img">
+<img src="www/lesson-scenes/Report-Tables-with-gt-and-flextable.webp" alt="A crumpled kraft-tan receipt slip peeling away to reveal a neatly ruled emerald-header ledger card with aligned charcoal data rows beside a small ochre-amber vault coin" class="lesson-scene-img">
 
 Ten minutes before Oakridge Credit Union's quarterly board meeting, an analyst pastes the raw R printout of five branch loan totals into a slide deck. Harborview's `$4,622,500` appears as `4622500`, Midtown's `91.5%` on-time repayment rate appears as `0.915`, and the column headers read `branch_name` and `ontime_rate`.
 
