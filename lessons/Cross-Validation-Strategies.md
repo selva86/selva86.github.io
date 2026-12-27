@@ -20,7 +20,7 @@ target_minutes: "16"
 === step === cover
 ## Cross-Validation Strategies
 
-<img src="www/lesson-scenes/Cross-Validation-Strategies.svg" alt="A solar-paneled rooftop split into a sunlit left piece rated 0.75 kWh error and a shaded right piece rated 2.67 kWh error" class="lesson-scene-img">
+<img src="www/lesson-scenes/Cross-Validation-Strategies.webp" alt="A pitched house roof fitted with emerald solar panels sliced down the middle by a dashed split line, with a bright amber sun over the left half and a leafy tree canopy shading the right half" class="lesson-scene-img">
 
 A community solar installer wants to predict daily rooftop electricity output, in kilowatt-hours (`kwh`), from panel area and roof tilt. They audit 36 homes and fit one linear model to quote savings for new customers.
 

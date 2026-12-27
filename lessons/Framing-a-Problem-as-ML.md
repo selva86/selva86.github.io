@@ -21,7 +21,7 @@ mathjax: false
 
 ## Framing a Problem as Machine Learning
 
-<img src="www/lesson-scenes/Framing-a-Problem-as-ML.svg" alt="Twelve clinic appointment slots where eleven are filled in emerald and one empty amber slot zooms into an empty dental chair, representing the challenge of catching missed appointments early" class="lesson-scene-img">
+<img src="www/lesson-scenes/Framing-a-Problem-as-ML.webp" alt="An empty emerald dental chair beside a kraft-tan wall appointment calendar where one highlighted amber slot connects by a dotted line to a charcoal desk telephone" class="lesson-scene-img">
 
 Harborview Community Dental Clinic books 200 appointments over a typical two-week stretch. About 16 of those appointments go missed without a call ahead, leaving a dentist and hygienist idle for 45 minutes while other patients wait days for care.
 
