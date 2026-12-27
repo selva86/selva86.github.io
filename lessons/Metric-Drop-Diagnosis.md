@@ -20,7 +20,7 @@ target_minutes: "11"
 === step === cover
 ## Metric Drop Diagnosis
 
-<img src="www/lesson-scenes/Metric-Drop-Diagnosis.svg" alt="ZipCycle daily completed rides hovering near 1,200 across ten weekdays before suddenly plunging to 820 on Thursday, paired with an e-bike icon and question mark" class="lesson-scene-img">
+<img src="www/lesson-scenes/Metric-Drop-Diagnosis.webp" alt="An emerald commuter e-bike parked upright on a kraft-tan dock tile beside an unplugged ochre-amber telemetry connector with two tiny spark dashes hovering above its charcoal dock socket" class="lesson-scene-img">
 
 ZipCycle, a city e-bike commuter app, normally logs about **1,200 completed rides** on a weekday. On **Thursday, May 14**, the dashboard reports only **820**, a sudden plunge of **380 rides** overnight (nearly 32%).
 

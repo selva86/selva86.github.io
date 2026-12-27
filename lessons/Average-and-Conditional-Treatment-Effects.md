@@ -20,7 +20,7 @@ target_minutes: "11"
 === step === cover
 ## Average and Conditional Treatment Effects
 
-<img src="www/lesson-scenes/Average-and-Conditional-Treatment-Effects.svg" alt="Balance graphic showing a flat 0 pp headline ATE over a narrow tall amber block for new cooks (-12 pp, 25% share) and a wide short emerald block for regular cooks (+4 pp, 75% share) whose areas cancel" class="lesson-scene-img">
+<img src="www/lesson-scenes/Average-and-Conditional-Treatment-Effects.webp" alt="A level two-pan kitchen balance scale holding a tall amber stack of photo recipe cards on the left pan and a lower emerald stack of compact checklist recipe cards beside a small cast-iron skillet on the right pan" class="lesson-scene-img">
 
 SkilletNote, a home-cooking app, tests a Compact Recipe View that trims each recipe into a tight checklist without step photos. The goal is simple: get more people to tap "Done cooking" instead of abandoning dinner halfway through.
 

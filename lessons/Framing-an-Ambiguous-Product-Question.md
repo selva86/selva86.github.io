@@ -21,7 +21,7 @@ target_minutes: "12"
 === step === cover
 ## Framing an Ambiguous Product Question
 
-<img src="www/lesson-scenes/Framing-an-Ambiguous-Product-Question.svg" alt="Podcast audio tile ending and splitting into two conflicting Auto-Queue outcomes: rising episode starts above in green and quick skips hitting a stop bar below in amber." class="lesson-scene-img">
+<img src="www/lesson-scenes/Framing-an-Ambiguous-Product-Question.webp" alt="Retro charcoal headphones wired to a kraft-tan podcast cassette unspooling a smooth upward emerald ribbon above while a lower ochre-amber ribbon tangles against a vertical stop bar" class="lesson-scene-img">
 
 Soundtrail is a podcast app. Last week, the team switched on **Auto-Queue**: as soon as one episode finishes, a recommended next episode starts playing automatically.
 

@@ -20,7 +20,7 @@ target_minutes: "12"
 === step === cover
 ## An A/B Test, End to End
 
-<img src="www/lesson-scenes/An-A-B-Test-End-to-End.svg" alt="Flat editorial balance scale comparing a plain checkout control pot (A) with a Free Care Card variant pot (B) tilted downward, asking whether the gain is a real lift or pure luck" class="lesson-scene-img">
+<img src="www/lesson-scenes/An-A-B-Test-End-to-End.webp" alt="A charcoal two-pan balance scale tilted slightly lower on the right, weighing a plain potted monstera on the left pan against a matching potted monstera with an ochre-amber care-card tag on the right pan" class="lesson-scene-img">
 
 At Fernhill Nursery, an online houseplant shop, 12% of visitors who reach checkout finish buying a plant. The team wants to add a "Free Care Card" banner promising a printed watering guide with every order.
 
