@@ -43,7 +43,7 @@ Before choosing a rule, lay out the six timed jobs side by side. Each job record
 | 5 | 6 | 6.8 |
 | 6 | 7 | 6.5 |
 
-Bigger orders generally take longer, though small bumps from paper reloads and ink checks keep the dots from sitting on one exact line.
+Bigger orders generally take longer, though small bumps from paper reloads and ink checks keep the six timed jobs from sitting on one exact straight line.
 
 ```r
 # Store the six print-shop jobs and check their averages
@@ -298,12 +298,10 @@ Numbers only help Maya schedule jobs when read in print-shop units:
 - **Slope (0.7 minutes per booklet):** Each additional booklet adds about `0.7` minutes (`42` seconds) to the expected job duration.
 - **Intercept (1.8 minutes):** The line's predicted duration when `booklets = 0`. Here that fits fixed setup time (warming up the press, loading cover stock, checking the proof).
 
-Always check whether `x = 0` sits inside your observed data. Maya only timed 1 to 7 booklets, so the intercept is an extension past the left edge of the scatter - useful when setup makes physical sense, meaningless in datasets where zero cannot happen.
+Always check whether `x = 0` sits inside your observed data. Maya only timed 1 to 7 booklets, so the intercept reaches just outside the observed range: useful when setup makes physical sense, meaningless in datasets where zero cannot happen.
 
 ```r
 # Predict turnaround time for 4-booklet and 7-booklet orders
-booklets <- c(1, 2, 3, 5, 6, 7)
-minutes  <- c(3.0, 2.6, 4.0, 4.7, 6.8, 6.5)
 a_hat <- 1.8
 b_hat <- 0.7
 pred_4 <- a_hat + b_hat * 4
@@ -446,17 +444,14 @@ In `XtX <- t(X) %*% X`, the bottom-right entry is `124`. Which sum does `124` re
 === step === concept
 ## Reading the Normal Equations
 
-Writing out `XtX %*% c(a, b) = Xty` with our `2 x 2` matrix (`6, 24` over `24, 124`) and `2 x 1` column (`27.6` over `130.0`) gives two concrete equations in `a` and `b`:
+Writing out `XtX %*% c(a, b) = Xty` with our `2 x 2` matrix (`6, 24` over `24, 124`) and `2 x 1` column (`27.6` over `130.0`) turns the two zero-residual conditions (`sum(e) = 0` and `sum(x * e) = 0`) into two concrete linear equations in `a` and `b`:
 
 - **Row 1** (`n * a + sum(x) * b = sum(y)`): `6a + 24b = 27.6`
 - **Row 2** (`sum(x) * a + sum(x^2) * b = sum(x * y)`): `24a + 124b = 130.0`
 
-Both come directly from minimizing `SSE` (setting its rate of change in `a` and `b` to zero), and each rearranges into a plain check on the residuals `e = y - (a + b * x)`:
+Plug in our earlier OLS pair `(a = 1.8, b = 0.7)` to verify both rows hold exactly: `6(1.8) + 24(0.7) = 10.8 + 16.8 = 27.6`, and `24(1.8) + 124(0.7) = 43.2 + 86.8 = 130.0`.
 
-- **Row 1** rearranges to `sum(y - (a + b * x)) = 0`: the residuals sum to `0` (no overall bias up or down).
-- **Row 2** rearranges to `sum(x * (y - (a + b * x))) = 0`: the residuals carry no leftover linear trend with `x`.
-
-Mathematicians call that pair of equations the **normal equations**, written compactly as `X'X beta = X'y`.
+Mathematicians call that square system the **normal equations**, written compactly as `X'X beta = X'y`.
 
 === step === concept
 ## Solving for beta_hat with solve()
@@ -632,6 +627,6 @@ Put the four steps of building and scoring an OLS line in the order they depend 
 
 You started with six timed print-shop jobs and two rough guesses, defined each miss as a residual, and saw why squaring them into `SSE` turns line-fitting into one unique minimization problem.
 
-You then computed the exact OLS intercept (`1.8` minutes) and slope (`0.7` minutes per booklet) three ways - closed-form one-variable formulas, the matrix normal equations `(X'X)^(-1) X'y`, and `lm()` - and confirmed all three match.
+You then computed the exact OLS intercept (`1.8` minutes) and slope (`0.7` minutes per booklet) three ways (closed-form one-variable formulas, the matrix normal equations `(X'X)^(-1) X'y`, and `lm()`) and confirmed all three match.
 
 Finally, you translated slope, intercept, and `R^2 = 1 - SSE / SST` (`89.2%` of squared error removed vs the flat mean) back into plain print-shop terms. Next, Lesson 2 (`Regression Assumptions and Residuals`) shows how to inspect residuals to check whether a straight line actually fits your data honestly.
