@@ -20,7 +20,7 @@ webr: true
 === step === cover
 ## Intervention analysis for a known event
 
-<img src="www/lesson-scenes/Intervention-Analysis-and-Interrupted-Time-Series.svg" alt="Minimalist diagram showing a narrow amber lm() interval strictly right of a vertical dashed zero line above a wide emerald AR(1) interval crossing zero, paired underneath with a drifting tan wave" class="lesson-scene-img">
+<img src="www/lesson-scenes/Intervention-Analysis-and-Interrupted-Time-Series.webp" alt="A compact charcoal smartphone displaying an emerald SMS message bubble perched on a vertical dashed dividing gate while a rolling wave of kraft-tan and amber clinic appointment cards rises and dips smoothly across the boundary" class="lesson-scene-img">
 
 A neighborhood outpatient clinic turns on automated SMS appointment reminders on Day 61. Across 120 weekdays, completed visits average 76.5 per day before the switch and 80.9 per day after.
 
