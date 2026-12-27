@@ -1,13 +1,11 @@
 ---
 title: "Causal Inference Lesson 1: Correlation, Causation and Potential Outcomes"
-catalog_blurb: "Why correlation is not causation, and what a real causal effect actually means."
-description: "Why a correlation is never proof of cause: how a confounder fakes an effect, what a potential-outcomes causal effect is, and how randomizing recovers it."
-keywords: "correlation vs causation, potential outcomes, counterfactual, confounding, average treatment effect, ATE, selection bias, randomization, causal inference in R, Rubin causal model"
-post_type: "LESSON"
-curriculum_id: "6.10.1"
+description: "Why correlation mixes causal effects with selection bias, how potential outcomes Y(1) and Y(0) define the ATE, and how randomization recovers it in base R."
+keywords: "causal inference in R, potential outcomes, selection bias, correlation vs causation, average treatment effect, ATE, ATT, randomized assignment"
+mathjax: false
 webr: true
-mathjax: true
-lesson_access: "pro"
+curriculum_id: "6.10.1"
+post_type: "LESSON"
 course_id: "ds-causal"
 course_title: "Causal Inference in R"
 course_lesson: "1"
@@ -15,247 +13,492 @@ course_total: "5"
 course_landing: "R-Causal-Inference-Course.html"
 course_next: "Causal-Diagrams-with-DAGs.html"
 course_prev: ""
+lesson_access: "free"
+catalog_blurb: "Separate true causal effects from selection bias using potential outcomes."
+target_minutes: "15"
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 5
 ## Correlation, Causation and Potential Outcomes
 
-Riverside Books, a small online bookshop, emailed a $10 coupon to some of its customers. The next month, the customers who got a coupon spent far more than the ones who did not. Marketing wants to declare victory: the coupon works, send it to everyone.
+<img src="www/lesson-scenes/Correlation-Causation-and-Potential-Outcomes.webp" alt="Tilted balance scale weighing a heavy emerald bike locker holding a bicycle against a lighter kraft-tan bicycle with no locker" class="lesson-scene-img">
 
-Before they do, look at the pattern below. Each dot is a customer: how loyal they were last year (across the bottom) against what they spent this month (up the side). It is a strong, real correlation, and it is exactly the kind of picture that fools people. This whole lesson is about the hard question hiding inside it: when does a pattern like this actually mean one thing *causes* another?
+A city transit agency launched a free bike-locker voucher program at its commuter rail stations. Any rider could claim a voucher online.
 
-By the end of this lesson you will be able to:
+Six months later, voucher holders averaged 22.5 rail rides per month, while riders without a voucher averaged 13.0 rides, a gap of 9.5 rides.
 
-- Explain why a correlation between two things does not prove that one causes the other
-- Define a causal effect honestly, using the potential-outcomes idea at the heart of modern causal inference
-- See, in real R, why the coupon's raw $18 "effect" is mostly an illusion, and how randomizing the coupon recovers its true $8 effect
-
-**Prerequisites:** you can run R and take a mean, and you can read a scatterplot. Every new term is defined as it appears.
-
-::widget chart-plotter {"data":[{"x":1.2,"y":75},{"x":0.86,"y":65},{"x":1.74,"y":72},{"x":-2.74,"y":15},{"x":-0.15,"y":59},{"x":-0.74,"y":35},{"x":-0.95,"y":37},{"x":-0.81,"y":28},{"x":0.11,"y":42},{"x":1.65,"y":69},{"x":0.19,"y":45},{"x":-1.42,"y":30},{"x":-0.13,"y":46},{"x":-1.14,"y":47},{"x":-0.4,"y":42},{"x":0.8,"y":57},{"x":-0.45,"y":42},{"x":0.45,"y":59}],"geoms":["point"],"x":"loyalty","y":"spend"}
+Before funding a citywide expansion, the agency pauses to ask: did the locker voucher really add 9.5 rides per commuter, or did frequent riders simply sign up first?
 
 === step === concept
-::eyebrow The pattern
-## The gap Riverside Books sees
+## Two Worlds for Every Commuter
 
-Let us put real numbers on the story. We will build Riverside Books' customer records right here, because each lesson runs in its own fresh R session. Each row is one customer, with three things we observe: their `loyalty` last year (a score centered at 0, where positive means more engaged), whether marketing emailed them a `coupon`, and their `spend` the next month in dollars.
+Start with one rider: Maya. She did not sign up for a locker voucher, and she took 11 rail rides last month.
 
-Because this is a simulation, we can also secretly store two extra columns, `y0` and `y1`: the spend we *would* see for that customer without and with a coupon. Hold on to those, they are the whole trick of this lesson, and in real life you never get to see them.
+To ask what the voucher *caused* for Maya, imagine a second version of the same month where Maya *did* receive a voucher. Suppose she would have taken 12 rides in that world.
+
+Those two numbers are Maya's **potential outcomes**:
+
+- **Y(0)** is her outcome without the voucher (`11` rides).
+- **Y(1)** is her outcome with the voucher (`12` rides).
+
+Subtracting them gives her **individual causal effect**, `Y(1) - Y(0) = 12 - 11 = +1` ride per month.
+
+<img src="www/lesson-diagrams/Correlation-Causation-and-Potential-Outcomes/potential-outcomes-fork.svg" alt="Forked potential outcomes diagram for Maya showing observed Y(0) equals 11 rides without a voucher, hidden counterfactual (unobserved outcome) Y(1) equals 12 rides with a voucher, and individual causal effect plus 1 ride" class="lesson-diagram">
+
+=== step === concept
+## The Full 8-Commuter City
+
+Suppose we temporarily peek behind the curtain for eight commuters: four who skipped the voucher (`D = 0`, control) and four who claimed one (`D = 1`, treated). Here, `D` marks whether a commuter received the voucher (the **treatment**).
+
+| Commuter | Voucher `D` | `Y(0)` | `Y(1)` | Effect `Y(1) - Y(0)` |
+|---|---:|---:|---:|---:|
+| Maya | 0 | 11 | 12 | +1 |
+| Omar | 0 | 12 | 14 | +2 |
+| Tess | 0 | 14 | 16 | +2 |
+| Ben | 0 | 15 | 18 | +3 |
+| Eli | 1 | 18 | 19 | +1 |
+| Priya | 1 | 20 | 22 | +2 |
+| Kenji | 1 | 21 | 23 | +2 |
+| Rosa | 1 | 23 | 26 | +3 |
+
+Notice each person gains between +1 and +3 rides. Averaging those individual effects across everyone gives the **Average Treatment Effect (ATE)**.
+
+Let us compute the `ATE` in base R by subtracting `y0` from `y1` and taking the mean.
 
 ```r
-# Riverside Books: one row per customer.
-set.seed(2024)
-n  <- 2000
-loyalty <- round(rnorm(n), 2)                      # last year's engagement, centered at 0
-y0 <- round(45 + 10 * loyalty + rnorm(n, 0, 5))    # dollars spent WITHOUT a coupon
-y1 <- y0 + 8                                        # WITH a coupon: a real +$8 for everyone
-coupon <- rbinom(n, 1, plogis(1.2 * loyalty))      # marketing emailed loyal customers more
-spend  <- ifelse(coupon == 1, y1, y0)              # you observe only ONE of y0, y1 per person
-books  <- data.frame(loyalty, coupon, y0, y1, spend)
-
-round(tapply(books$spend, books$coupon, mean), 1)  # average spend: no coupon vs coupon
-#>    0    1
-#> 40.2 58.0
+# Compute the individual effects and true ATE for 8 commuters
+y0 <- c(11, 12, 14, 15, 18, 20, 21, 23)
+y1 <- c(12, 14, 16, 18, 19, 22, 23, 26)
+effect <- y1 - y0
+effect
+#> [1] 1 2 2 3 1 2 2 3
+mean(effect)
+#> [1] 2
 ```
 
-There it is, the pattern marketing noticed: customers who got a coupon spent about **$58** on average, against **$40** for those who did not, a gap of about **$17.80**. The two variables, "got a coupon" and "spend," clearly move together. In the language of the earlier EDA lessons they are *correlated*: knowing one tells you something about the other.
-
-A correlation is just a measured association. For two numbers it is summarized by Pearson's \(r\),
-
-\[ r = \frac{\sum_i (x_i - \bar x)(y_i - \bar y)}{\sqrt{\sum_i (x_i - \bar x)^2}\;\sqrt{\sum_i (y_i - \bar y)^2}} \]
-
-where \(x_i\) and \(y_i\) are the two measurements for customer \(i\), and \(\bar x, \bar y\) are their averages. The \(r\) on the cover scatter is about 0.9. But \(r\), and the $17.80 gap, are both silent about one thing: *why*.
-
-=== step === concept
-::eyebrow Why the gap lies
-## A confounder is hiding in the gap
-
-Here is what the average hides. Look again at how the coupons were handed out: `plogis(1.2 * loyalty)` means the more loyal a customer already was, the more likely marketing was to email them one. The coupon did not fall from the sky at random. It landed on the customers who were *already going to spend more anyway*.
-
-So the coupon group and the no-coupon group were not comparable to begin with. The coupon group was stacked with loyal big spenders. Some of their extra $17.80 is the coupon doing real work, and some of it is just *who was in the group*. That second part has a name.
-
-A **confounder** is a third variable that influences both who gets the treatment and the outcome. Here it is loyalty: it pushed customers toward getting a coupon, and it pushed their spending up on its own. Whenever a confounder is in play, a plain correlation blends the true effect with the confounder's shadow.
-
-In fact, any time two things A and B are correlated, one of a few stories must be true:
-
-1. A really does cause B (the coupon lifts spending).
-2. B causes A (the reverse: big spenders get offered more coupons).
-3. A confounder C causes both (loyalty drives coupons *and* spending).
-4. It is a coincidence in a small sample.
-
-[KEY INSIGHT]
-A correlation tells you two things move together. It cannot, on its own, tell you which of those stories produced the pattern. That is why "correlation is not causation" is not a slogan but a genuine gap in what the data can prove.
+The true `ATE` is **+2.0 rides per month**, far smaller than the 9.5-ride gap the agency saw.
 
 === step === quiz
-::eyebrow Check yourself
-## Spot the flaw
+## Check: One Commuter, Two Potential Outcomes
 
-Riverside's team notices a second pattern: customers who installed the shop's app spend more than those who did not, and someone suggests the app itself drives the extra spending. What is the most important worry before believing the app *causes* higher spend?
+Eli claimed a voucher (`D = 1`). In the 8-commuter table, his potential outcomes are `Y(0) = 18` and `Y(1) = 19`. What is Eli's individual causal effect?
 
-::quiz {"correct":2,"gate":true,"difficulty":"intermediate"}
-- The sample of app users is probably too small to trust ::no Sample size is a separate issue, and the shop has plenty of app users. Even with millions of them the comparison would still be broken, for the reason in the correct answer. More data does not fix a confounded comparison.
-- The customers who bother to install the app are probably the keener shoppers already, so they would spend more even with no app at all ::ok Exactly. Keenness is a confounder: it pushes people toward installing the app AND toward spending more on their own. The app group and the no-app group were not comparable to start with, so the gap blends any real effect with that head start.
-- A correlation this strong is very unlikely by chance, so it must be causal ::no A tiny p-value rules out "pure coincidence," but it says nothing about *why* the two move together. A confounder produces a strong, highly significant correlation just as easily as a true cause does.
-
-=== step === concept
-::eyebrow The honest definition
-## Two worlds for one customer
-
-To even ask whether the coupon *caused* Maya to spend more, we first have to say what "caused" means for one person. The clean way is to imagine two parallel worlds.
-
-In one world, Maya gets the coupon; call what she spends there \(Y_{\text{Maya}}(1)\), read "Maya's outcome under treatment." In the other world everything about Maya is identical but she gets no coupon; call that \(Y_{\text{Maya}}(0)\), "her outcome under control." These two numbers are her **potential outcomes**, and her personal causal effect of the coupon is simply the difference:
-
-\[ \tau_{\text{Maya}} = Y_{\text{Maya}}(1) - Y_{\text{Maya}}(0) \]
-
-where \(\tau\) (tau) is the effect for that one customer: the extra dollars the coupon caused *for her*, with everything else held fixed. More generally, for customer \(i\) we write \(W_i = 1\) if they got the coupon and \(0\) if not, and their effect is \(\tau_i = Y_i(1) - Y_i(0)\).
-
-Now the catch that makes causal inference hard. Picture three customers:
-
-| Customer | Coupon? | Spend WITH, Y(1) | Spend WITHOUT, Y(0) | Effect |
-|---|---|---|---|---|
-| Maya | yes | **62** (seen) | ? never happened | ? |
-| Leo | no | ? never happened | **41** (seen) | ? |
-| Ada | yes | **70** (seen) | ? never happened | ? |
-
-For every customer, exactly one column is real and the other is a **counterfactual**: a world that did not happen. Maya got the coupon, so we see her \(Y(1) = 62\) but never her \(Y(0)\). Leo got none, so we see his \(Y(0) = 41\) but never his \(Y(1)\). The effect column is all question marks, because an effect is a difference between two numbers and we only ever get one of them.
-
-[KEY INSIGHT]
-The **fundamental problem of causal inference**: for any single person you can observe at most one potential outcome, never both. An individual causal effect can never be measured directly, only reasoned about. Everything that follows is a way around this one wall.
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Right. Eli's causal effect is Y(1) - Y(0) = 19 - 18 = +1 ride per month.", "no":"Use Y(1) - Y(0) for Eli alone, comparing his voucher outcome (19) against his no-voucher outcome (18)."}
+- +1 ride per month
+- +18 rides per month
+- +19 rides per month
+- +2.0 rides per month
+::hint Individual causal effect compares Y(1) minus Y(0) for that one person.
+::hint Subtract Eli's Y(0) = 18 from his Y(1) = 19.
 
 === step === concept
-::eyebrow From one person to the average
-## The effect we can chase, and the bias in the gap
+## The Fundamental Problem of Causal Inference
 
-If we can never get one person's effect, what *can* we get? The average. We give up on Maya's personal \(\tau\) and aim for the **average treatment effect** across all customers:
+In real agency records, the curtain closes. No commuter can both have a locker voucher and not have one during the same month.
 
-\[ \text{ATE} = \mathbb{E}\big[\,Y_i(1) - Y_i(0)\,\big] = \mathbb{E}[Y_i(1)] - \mathbb{E}[Y_i(0)] \]
+For each person, the outcome we see is the observed (realized) outcome (`Observed Y` below), and the unchosen world becomes a missing **counterfactual** (`NA`).
 
-where \(\mathbb{E}[\cdot]\) means "the average over all customers." In words: if *everyone* got a coupon versus if *no one* did, how much would average spend change? For Riverside that is the number worth knowing.
+| Commuter | Voucher `D` | `Y(0)` | `Y(1)` | Observed `Y` |
+|---|---:|---:|---:|---:|
+| Maya | 0 | 11 | `NA` | 11 |
+| Omar | 0 | 12 | `NA` | 12 |
+| Tess | 0 | 14 | `NA` | 14 |
+| Ben | 0 | 15 | `NA` | 15 |
+| Eli | 1 | `NA` | 19 | 19 |
+| Priya | 1 | `NA` | 22 | 22 |
+| Kenji | 1 | `NA` | 23 | 23 |
+| Rosa | 1 | `NA` | 26 | 26 |
 
-So why can we not just use the $17.80 gap for it? Write the gap in potential-outcome terms. What we actually computed was the average observed spend of the coupon group minus that of the no-coupon group. Because an observed spend is \(Y(1)\) for the treated and \(Y(0)\) for the untreated, that gap splits cleanly in two:
+This missing half is the **fundamental problem of causal inference**: we can never observe both `Y(1)` and `Y(0)` for the same person at the same time.
 
-\[ \underbrace{\mathbb{E}[Y \mid W=1] - \mathbb{E}[Y \mid W=0]}_{\text{the naive gap}} = \underbrace{\mathbb{E}[Y(1) - Y(0) \mid W=1]}_{\text{real effect on the treated}} + \underbrace{\mathbb{E}[Y(0) \mid W=1] - \mathbb{E}[Y(0) \mid W=0]}_{\text{selection bias}} \]
+=== step === concept
+## Computing the Naive Difference in Means
 
-The first piece is the honest effect for the customers who got a coupon. The second, **selection bias**, is the difference in the *no-coupon* spend between the two groups: how far apart they would have been even if no coupon had ever been sent. Since loyal big spenders were the ones handed coupons, that term is positive, and it inflates the gap. Because this is a simulation, we can measure all three numbers directly.
+Without the missing counterfactuals, analysts often compare the average observed rides of voucher holders against non-holders. That simple comparison is the **naive difference in means**.
+
+Let us keep only each commuter's observed outcome `y_obs` in base R and subtract the two group means.
 
 ```r
-ate      <- mean(books$y1 - books$y0)                                    # the true average effect
-sel_bias <- mean(books$y0[books$coupon == 1]) - mean(books$y0[books$coupon == 0])
-naive    <- mean(books$spend[books$coupon == 1]) - mean(books$spend[books$coupon == 0])
-round(c(true_ATE = ate, selection_bias = sel_bias, naive_gap = naive), 2)
-#>       true_ATE selection_bias      naive_gap
-#>           8.00           9.82          17.82
+# Keep only the realized outcome and compute the naive group gap
+d <- c(0, 0, 0, 0, 1, 1, 1, 1)
+y0 <- c(11, 12, 14, 15, 18, 20, 21, 23)
+y1 <- c(12, 14, 16, 18, 19, 22, 23, 26)
+y_obs <- ifelse(d == 1, y1, y0)
+mean(y_obs[d == 1]) - mean(y_obs[d == 0])
+#> [1] 9.5
 ```
 
-There is the whole illusion in three numbers. The coupon's true effect is **$8**. Selection bias adds **$9.82**. Together they make the **$17.82** gap marketing saw (the same gap, the 40.2 and 58.0 you saw were just rounded), more than half of which is not the coupon at all, only loyal customers being loyal.
+That gives **9.5 rides**, matching the headline gap that made the transit agency pause before expanding the program.
 
-[WARNING]
-The naive difference in means answers a causal question *only* when selection bias is zero, that is, only when the treated and untreated groups would have looked the same without any treatment. Whenever a confounder decides who gets treated, that condition fails and the raw gap is biased.
+=== step === quiz
+## Check: What Does Real Data Actually Show?
+
+Predict what this short base R snippet prints using only the observed outcome `y`:
+
+::predict {"correct":3, "gate":true, "code":"d <- c(0, 0, 1, 1)\ny0 <- c(10, 12, 20, 22)\ny1 <- c(12, 14, 22, 24)\ny <- ifelse(d == 1, y1, y0)\nmean(y[d == 1]) - mean(y[d == 0])", "ok":"Spot on. The treated group averages 23 rides and the control group averages 11, so the naive gap is 12 even though every person gains only 2 rides.", "no":"First find y for each person: treated (d == 1) show y1 = c(22, 24), while untreated (d == 0) show y0 = c(10, 12). Then subtract their means."}
+- 2
+- 10
+- 12
+- 23
+::hint For d == 1, y picks y1 (22 and 24). For d == 0, y picks y0 (10 and 12).
+::hint Subtract mean(c(10, 12)) from mean(c(22, 24)).
+
+=== step === concept
+## Splitting the 9.5-Ride Gap
+
+Return to our 8-commuter table to see why `9.5` is so far from `2.0`. Voucher holders averaged `22.5` rides with lockers, while non-holders averaged `13.0` rides without them.
+
+Ask how much those *same* four voucher holders (`Eli, Priya, Kenji, Rosa`) would have ridden without a voucher. Their `Y(0)` values are `18, 20, 21, 23`, an average of **20.5 rides**.
+
+Adding and subtracting `20.5` splits the `9.5`-ride gap into two exact pieces (`-20.5` and `+20.5` cancel out in the middle):
+
+`22.5 - 13.0 = (22.5 - 20.5) + (20.5 - 13.0) = 2.0 + 7.5`
+
+<img src="www/lesson-diagrams/Correlation-Causation-and-Potential-Outcomes/bias-decomposition.svg" alt="Horizontal bar decomposition splitting the 9.5-ride naive gap between 22.5 and 13.0 rides into 7.5 rides of selection bias up to 20.5 baseline rides and 2.0 rides of true effect ATT" class="lesson-diagram">
+
+=== step === concept
+## Naming ATT and Selection Bias
+
+That split, `22.5 - 13.0 = 2.0 + 7.5`, gives names to the two pieces inside every naive group comparison:
+
+- **ATT (Average Treatment Effect on the Treated):** `22.5 - 20.5 = +2.0` rides, the true voucher effect for the people who got vouchers.
+- **Selection bias:** `20.5 - 13.0 = +7.5` rides, how much more voucher holders would have ridden *without* any voucher than non-holders did.
+
+Here, `ATT` matches the overall `ATE` of `+2.0`, though in other studies `ATT` and `ATE` can differ when effects vary across who signs up.
+
+=== step === quiz
+## Check: Estimate the Selection Bias
+
+A second rail line sees voucher holders average 18.0 rides/month and non-holders average 12.0 rides/month (a 6.0-ride naive gap). Without vouchers, those voucher holders would have averaged 16.5 rides/month.
+
+::slider-guess {"gate":true, "min":0, "max":8, "step":0.5, "start":2, "answer":4.5, "tol":0.5, "label":"What is the selection bias on this second rail line?", "unit":" rides", "ok":"Correct. Selection bias is 16.5 - 12.0 = 4.5 rides of baseline gap, leaving only 18.0 - 16.5 = 1.5 rides for the true ATT.", "no":"Selection bias compares voucher holders' no-voucher baseline (16.5) against non-holders' no-voucher baseline (12.0)."}
+::hint Ignore the 18.0 treated outcome for a moment and compare the two no-voucher averages.
+::hint Subtract 12.0 from 16.5.
+
+=== step === concept
+## Why a Confounder Creates Selection Bias
+
+Back in our 8-commuter study, why did the voucher holders start 7.5 rides higher? Frequent commuters already cared more about safe bike parking, so they rushed to claim free lockers online.
+
+A third factor that drives both who receives the treatment and the outcome itself is called a **confounder**. Here, the confounder is **baseline commute habit**.
+
+That distinction separates three ideas people often blend together:
+
+| Term | Role in the bike-locker study | Example value |
+|---|---|---|
+| **Confounder** | Drives both signup and baseline rides | Baseline commute habit |
+| **Correlation** (observed association) | Observed gap between voucher holders and non-holders | `9.5` rides/month |
+| **Causation** | Change from giving a commuter a voucher | `+2.0` rides/month |
+
+=== step === concept
+## Verifying the Split in Base R
+
+We have named baseline habit as the confounder behind that 7.5-ride gap. Return to our 8-commuter table, peeking temporarily at both `y0` and `y1` (which real agency records hide), to check in base R that `att + sel_bias` equals `naive`.
+
+```r
+# Verify naive gap = ATT + selection bias on the 8 commuters
+d <- c(0, 0, 0, 0, 1, 1, 1, 1)
+y0 <- c(11, 12, 14, 15, 18, 20, 21, 23)
+y1 <- c(12, 14, 16, 18, 19, 22, 23, 26)
+y_obs <- ifelse(d == 1, y1, y0)
+naive <- mean(y_obs[d == 1]) - mean(y_obs[d == 0])
+att <- mean(y1[d == 1]) - mean(y0[d == 1])
+sel_bias <- mean(y0[d == 1]) - mean(y0[d == 0])
+c(naive = naive, att = att, sel_bias = sel_bias)
+#>    naive      att sel_bias 
+#>      9.5      2.0      7.5
+```
+
+For the transit agency, the headline `9.5`-ride gap hides two very different numbers: only `2.0` rides come from the locker voucher itself (`att`), while `7.5` rides (`sel_bias`) are the baseline lead frequent riders brought with them.
+
+=== step === quiz
+## Check: Match Each Term to Its Meaning
+
+Match each causal inference term to its plain-language definition.
+
+::match {"gate":true, "prompt":"Pair each term on the left with the matching description on the right.", "pairs":[["Potential outcome Y(0)","Rides if a commuter does not get a voucher"],["Counterfactual","The hidden outcome for the path not taken"],["Selection bias","Baseline Y(0) gap between treated and untreated"],["Confounder","A factor driving both signup and rides"]], "ok":"Every pair matches. Keeping these four ideas distinct stops you from mistaking a baseline gap for a treatment effect.", "no":"Look at which definition mentions baseline Y(0) difference, which describes a missing outcome, and which names a shared cause."}
+::hint The counterfactual is the missing NA cell for the choice a commuter did not take.
+::hint A confounder pushes both treatment signup and monthly rides at the same time.
 
 === step === tryit
-::eyebrow Your turn
-## Measure the true effect
+## Practice: Decompose the Naive Gap in R
 
-Because Riverside's records are simulated, both potential outcomes are sitting in `books`: `y1` (spend with a coupon) and `y0` (spend without). The true average treatment effect is just the average of their per-customer difference. Fill in the blank, then check it.
+Replace the two `____` blanks to compute `att` (average of `y1 - y0` among voucher holders, where `d == 1`) and `sel_bias` (baseline `y0` gap between `d == 1` and `d == 0`, meaning `d == 1` minus `d == 0`). Use `mean()` and logical indexing.
 
 ```r
-ate <- mean(____)   # average of (spend WITH a coupon) minus (spend WITHOUT)
-ate
+# Decompose the 8-commuter naive gap into ATT and selection bias
+d <- c(0, 0, 0, 0, 1, 1, 1, 1)
+y0 <- c(11, 12, 14, 15, 18, 20, 21, 23)
+y1 <- c(12, 14, 16, 18, 19, 22, 23, 26)
+
+att <- ____
+sel_bias <- ____
+
+c(att = att, sel_bias = sel_bias, naive = att + sel_bias)
 ```
-::check {"regex":"books\\$y1\\s*-\\s*books\\$y0","gate":true,"difficulty":"intermediate","ok":"Right: mean(books$y1 - books$y0) = 8. In a simulation you can compute the ATE directly because you planted both potential outcomes. With real data you never can, which is the whole difficulty.","no":"You want the average of the per-customer difference: mean(books$y1 - books$y0). y1 is spend with a coupon, y0 is spend without."}
+
+::check {"regex":"^(?![\\s\\S]*(?:#>|____|(?:^|\\n)[ \\t]*(?:> |(?:[^#\\n]*;)?[ \\t]*(?:att[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*att[ \\t]*(?:<-|=)(?![=])|sel_bias[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*sel_bias[ \\t]*(?:<-|=)(?![=])))))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*att[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:y1\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*0L?|d[ \\t]*>[ \\t]*0L?)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*y0\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*0L?|d[ \\t]*>[ \\t]*0L?)[ \\t]*\\x5D|y1\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*0L?|d[ \\t]*>[ \\t]*0L?)[ \\t]*\\x5D[ \\t]*-[ \\t]*y0\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*0L?|d[ \\t]*>[ \\t]*0L?)[ \\t]*\\x5D|\\x28[ \\t]*y1[ \\t]*-[ \\t]*y0[ \\t]*\\x29\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*0L?|d[ \\t]*>[ \\t]*0L?)[ \\t]*\\x5D)(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:y1\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*0L?|d[ \\t]*>[ \\t]*0L?)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*y0\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*0L?|d[ \\t]*>[ \\t]*0L?)[ \\t]*\\x5D|y1\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*0L?|d[ \\t]*>[ \\t]*0L?)[ \\t]*\\x5D[ \\t]*-[ \\t]*y0\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*0L?|d[ \\t]*>[ \\t]*0L?)[ \\t]*\\x5D|\\x28[ \\t]*y1[ \\t]*-[ \\t]*y0[ \\t]*\\x29\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*0L?|d[ \\t]*>[ \\t]*0L?)[ \\t]*\\x5D)(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*sel_bias[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*y0\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*0L?|d[ \\t]*>[ \\t]*0L?)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*y0\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*0L?|0L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*1L?)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*y0\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*0L?|d[ \\t]*>[ \\t]*0L?)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*y0\\x5B[ \\t]*(?:d[ \\t]*==[ \\t]*0L?|0L?[ \\t]*==[ \\t]*d|d[ \\t]*!=[ \\t]*1L?)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work! att = 2.0 and sel_bias = 7.5 sum right back to the 9.5 naive gap.", "no":"Compute both pieces using logical indexing: att subtracts mean(y0[d == 1]) from mean(y1[d == 1]), and sel_bias subtracts mean(y0[d == 0]) from mean(y0[d == 1])."}
+::hint Filter voucher holders with y1[d == 1] and y0[d == 1] when computing att.
+::hint For sel_bias, compare y0[d == 1] against y0[d == 0] using separate mean() calls so it still works when group sizes differ.
 ::solution
 ```r
-ate <- mean(books$y1 - books$y0)
-ate
-#> [1] 8
+# Decompose the 8-commuter naive gap into ATT and selection bias
+d <- c(0, 0, 0, 0, 1, 1, 1, 1)
+y0 <- c(11, 12, 14, 15, 18, 20, 21, 23)
+y1 <- c(12, 14, 16, 18, 19, 22, 23, 26)
+
+att <- mean(y1[d == 1]) - mean(y0[d == 1])
+sel_bias <- mean(y0[d == 1]) - mean(y0[d == 0])
+
+c(att = att, sel_bias = sel_bias, naive = att + sel_bias)
 ```
 
 === step === concept
-::eyebrow The fix
-## Randomization: the great equalizer
+## Build a 1,000-Commuter City in Base R
 
-Selection bias came from letting loyalty decide who got a coupon. So take that decision away from loyalty, and away from everything else about the customer, and hand it to a coin.
+Now scale up from 8 commuters to 1,000 commuters so we can watch a confounder distort observational records (where commuters choose vouchers themselves) in a larger city.
 
-If the coupon is assigned by a fair coin flip, then whether a customer is treated has nothing to do with their potential outcomes. In symbols, \(W \perp \big(Y(0), Y(1)\big)\), where \(\perp\) means "is independent of." That independence forces \(\mathbb{E}[Y(0) \mid W=1] = \mathbb{E}[Y(0) \mid W=0]\): the two groups have the same no-coupon spend on average, so the selection-bias term collapses to zero. What is left of the naive gap is exactly the ATE.
-
-That is the entire logic of a randomized experiment (an A/B test), in four moves:
-
-::widget process-flow {"steps":[{"title":"Name the pieces","sub":"the treatment (coupon) and the outcome (spend)"},{"title":"Two potential outcomes","sub":"each customer has a Y(1) and a Y(0); you see one"},{"title":"Randomize the treatment","sub":"assign the coupon by coin flip so the groups match"},{"title":"Compare and test","sub":"the difference in group means estimates the effect"}]}
-
-Let us prove it on the very same customers. We keep each person's planted `y0` and `y1`, but this time we ignore loyalty and flip a coin for the coupon.
+Occasional riders (`high_habit = 0`) average **12 rides** per month, while frequent riders (`high_habit = 1`) average **22 rides** (+10 rides higher), plus random normal commuter-to-commuter noise from `rnorm(n, 0, 2)` (mean 0, standard deviation 2). Every commuter gains `+2` rides with a voucher, so the true `ATE` is `2.0`.
 
 ```r
-set.seed(7)
-coupon_rand <- rbinom(n, 1, 0.5)                       # a fair coin, ignoring loyalty
-spend_rand  <- ifelse(coupon_rand == 1, books$y1, books$y0)
-rand_means  <- tapply(spend_rand, coupon_rand, mean)
-round(rand_means, 2)                                   # the two group averages
-#>     0     1
-#> 45.12 53.22
-round(as.numeric(rand_means[2] - rand_means[1]), 2)    # estimated coupon effect
-#> [1] 8.1
+# Build a 1,000-commuter city with two riding habits
+set.seed(42)
+n <- 1000
+high_habit <- sample(c(0, 1), n, replace = TRUE)
+y0 <- 12 + 10 * high_habit + rnorm(n, 0, 2)
+y1 <- y0 + 2
+round(c(occ_y0 = mean(y0[high_habit == 0]), freq_y0 = mean(y0[high_habit == 1]), true_ate = mean(y1 - y0)), 2)
+#>   occ_y0  freq_y0 true_ate 
+#>    11.99    21.88     2.00
 ```
 
-The simple difference in means is now **$8.10**, essentially the true $8. Same customers, same coupon, same code for the gap, and one changed thing: *how the coupon was assigned*. Randomizing made the groups comparable, and the bias vanished.
+Calling `set.seed(42)` keeps this simulated city repeatable: occasional riders average `11.99` baseline rides, frequent riders average `21.88`, and the true `ATE` is `2.00`.
 
-=== step === widget
-::eyebrow The last question
-## Is the effect beyond chance?
+=== step === concept
+## Simulate Self-Signup Bias
 
-Randomizing gave us an estimate of $8.10. But the coin could have fallen a little unevenly, so we owe one more question: could a difference this big come from luck alone, if the coupon truly did nothing?
+Next, let commuters choose vouchers themselves: frequent riders sign up 85% of the time, while occasional riders sign up only 15% of the time.
 
-That is a hypothesis test. We suppose a sceptic's world in which the coupon has zero effect (the **null hypothesis**), and ask how surprising our $8.10 would be there. The **p-value** is that surprise: the probability of seeing a gap at least this large if the true effect were really zero. Drag the observed statistic below and watch its tail area, the p-value, shrink as the estimate moves further from zero.
+In the code below, `runif(n)` draws `n` random numbers between 0 and 1, one per commuter. Comparing `runif(n) < p_signup` gives `TRUE` with each commuter's signup probability (for instance, below 0.85 about 85% of the time), and `as.integer()` turns `TRUE`/`FALSE` into `1`/`0`.
 
-::widget null-distribution {"tails":2,"max":5,"start":2,"label":"observed t"}
-
-For our experiment, R runs the test directly.
+Only because this simulation knows both potential outcomes can we look up voucher holders' hidden `y0` to compute `bias_obs`.
 
 ```r
-t.test(spend_rand ~ coupon_rand)
-#>
-#>  Welch Two Sample t-test
-#>
-#> data:  spend_rand by coupon_rand
-#> t = -16.502, df = 1988.8, p-value < 2.2e-16
-#> alternative hypothesis: true difference in means between group 0 and group 1 is not equal to 0
-#> 95 percent confidence interval:
-#>  -9.060698 -7.135879
-#> sample estimates:
-#> mean in group 0 mean in group 1
-#>        45.12233        53.22062
+# Simulate 85% / 15% self-signup on the same 1,000 commuters
+set.seed(42)
+n <- 1000
+high_habit <- sample(c(0, 1), n, replace = TRUE)
+y0 <- 12 + 10 * high_habit + rnorm(n, 0, 2)
+y1 <- y0 + 2
+p_signup <- ifelse(high_habit == 1, 0.85, 0.15)
+d_obs <- as.integer(runif(n) < p_signup)
+y_obs <- ifelse(d_obs == 1, y1, y0)
+naive_obs <- mean(y_obs[d_obs == 1]) - mean(y_obs[d_obs == 0])
+bias_obs <- mean(y0[d_obs == 1]) - mean(y0[d_obs == 0])
+round(c(naive = naive_obs, bias = bias_obs, true_ate = mean(y1 - y0)), 2)
+#>    naive     bias true_ate 
+#>     9.01     7.01     2.00
 ```
 
-The p-value is under \(2.2 \times 10^{-16}\), astronomically small, so we reject "the coupon does nothing." (The t-value is negative only because R reported group 0 minus group 1; the coupon still *raised* spend, by about $8.) The 95% interval, roughly $7.1 to $9.1, comfortably brackets the true $8 and excludes zero.
+Even with 1,000 commuters, self-signup produces a naive estimate of **9.01 rides**, inflated by **7.01 rides** of selection bias.
 
-[NOTE]
-Randomization is the gold standard, but you often cannot use it: you cannot randomly assign people to smoke, or rerun last year's prices. When an experiment is off the table, causal inference has to lean on assumptions you argue for instead. Drawing and defending those assumptions is the job of the rest of this course.
+=== step === concept
+## Check the Rider Mix Under Self-Signup
+
+To see why bias hit 7.01 rides, inspect the mix of frequent riders among voucher holders and non-holders (the **control** group). Because `high_habit` is coded 0 and 1, `mean(high_habit[...])` returns the share of frequent riders, and multiplying by 100 converts it to a percentage.
+
+Keep the `y0` line even though it is not used below: calling `rnorm()` advances R's random-number stream after `set.seed(42)` so `runif(n)` produces the exact same self-signup draw as the previous slide.
+
+```r
+# Check the rider mix under the same 85% / 15% self-signup draw
+set.seed(42)
+n <- 1000
+high_habit <- sample(c(0, 1), n, replace = TRUE)
+y0 <- 12 + 10 * high_habit + rnorm(n, 0, 2)  # match previous random draws
+p_signup <- ifelse(high_habit == 1, 0.85, 0.15)
+d_obs <- as.integer(runif(n) < p_signup)
+round(100 * c(vch_freq = mean(high_habit[d_obs == 1]), ctrl_freq = mean(high_habit[d_obs == 0])), 1)
+#>  vch_freq ctrl_freq 
+#>      86.1      15.5
+```
+
+Under self-signup, **86.1%** of voucher holders are frequent riders, versus only **15.5%** of non-holders.
 
 === step === quiz
-::eyebrow Check yourself
-## Why the coin flip works
+## Check: Complete the Confounding Statement
 
-In Riverside's experiment, assigning the coupon by a coin flip let the plain difference in group means estimate the true causal effect, which the original targeted rollout could not. Why does randomizing fix it?
-
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- It makes who gets the coupon independent of the customers' potential outcomes, so the two groups are comparable and selection bias is zero ::ok Exactly. Randomization severs the link between treatment and everything about the customer, including their would-be spend. The groups start out equivalent on average, so the leftover difference is the effect itself.
-- It gives you a larger sample, and large samples remove bias ::no Size and bias are different problems. The targeted rollout could have a million customers and still be confounded; more rows shrink noise, not bias. Randomizing changes *how* customers are sorted into groups, not how many there are.
-- It makes the coupon more effective by sending it to a fair mix of customers ::no Randomizing does not change the coupon's effect on anyone; each person's Y(1) and Y(0) are fixed. It changes only who we *compare*, making the two groups exchangeable so the comparison is fair.
+::fill-blank {"gate":true, "prompt":"When frequent commuters sign up for vouchers far more often, the two groups differ in ___ before the voucher ever starts, so the naive difference mixes the true ___ with selection bias.", "blanks":["baseline rides","ATE"], "bank":["baseline rides","ATE","sample size","random seed"], "ok":"Exactly right. Because baseline rides Y(0) differ across the groups, the naive difference blends the true ATE with selection bias.", "no":"Focus on what self-signup makes unequal before treatment, and which true causal quantity gets buried inside the naive gap."}
+::hint Self-signup puts heavy commuters into one group and light commuters into the other.
+::hint The agency wants to recover the average treatment effect (ATE).
 
 === step === concept
-::eyebrow Go deeper
+## Random Assignment Breaks the Confounder
+
+To stop frequent riders from crowding one group, assign vouchers with a fair coin flip instead of letting commuters pick.
+
+Calling `set.seed(42)` regenerates those **exact same 1,000 commuters** (`y0` and `y1` unchanged) for a **randomized controlled trial (RCT)** using `d_rct <- sample(c(0, 1), n, replace = TRUE)`.
+
+Because a coin flip ignores `high_habit`, frequent and occasional riders land in both groups at roughly equal rates. That pushes the baseline `Y(0)` gap close to zero. (As before, only because this simulation knows both potential outcomes can we look up voucher holders' hidden `y0` to compute `bias_rct`.)
+
+```r
+# Reuse the same 1,000 commuters with random voucher assignment
+set.seed(42)
+n <- 1000
+high_habit <- sample(c(0, 1), n, replace = TRUE)
+y0 <- 12 + 10 * high_habit + rnorm(n, 0, 2)
+y1 <- y0 + 2
+d_rct <- sample(c(0, 1), n, replace = TRUE)
+y_rct <- ifelse(d_rct == 1, y1, y0)
+naive_rct <- mean(y_rct[d_rct == 1]) - mean(y_rct[d_rct == 0])
+bias_rct <- mean(y0[d_rct == 1]) - mean(y0[d_rct == 0])
+round(c(rct_est = naive_rct, rct_bias = bias_rct, true_ate = mean(y1 - y0)), 2)
+#>  rct_est rct_bias true_ate 
+#>     2.33     0.33     2.00
+round(100 * c(vch_freq = mean(high_habit[d_rct == 1]), ctrl_freq = mean(high_habit[d_rct == 0])), 1)
+#>  vch_freq ctrl_freq 
+#>      51.6      48.6
+```
+
+In this single coin-flip trial, **51.6%** of voucher holders and **48.6%** of non-holders are frequent riders. Selection bias dropped from **7.01** down to **0.33**, pulling the estimate from **9.01** right down to **2.33** (near the true `2.00`).
+
+=== step === quiz
+## Check: What Does Random Assignment Fix?
+
+Select every statement that is true when vouchers are assigned randomly instead of by self-signup.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. Randomization balances baseline Y(0) across groups on average, removing systematic selection bias. It never lets us see both potential outcomes for one individual.", "no":"Remember the fundamental problem still holds for each individual commuter, and effects can still vary across people."}
+- Both groups end up with a similar mix of baseline Y(0) values on average.
+- We can now observe both Y(0) and Y(1) for every individual commuter.
+- Selection bias approaches zero, so the simple difference in means estimates the ATE.
+- Randomization forces every commuter to gain the exact same number of rides.
+::hint Ask whether a coin flip can change the fact that one person gets only one assignment.
+::hint Randomization works by balancing groups, not by altering individual effects.
+
+=== step === widget
+## Explore: Baseline Rides Under Signup vs Coin Flip
+
+To see balance directly, look at 12 illustrative commuters, split two ways, comparing their baseline `Y(0)` rides (from `10` to `24` rides/month).
+
+First, `Obs` sorts light riders into `Obs ctrl` (no voucher, mean `12.5`) and heavy riders into `Obs vch` (voucher, mean `21.5`). Next, `RCT` balances both groups (`RCT ctrl` and `RCT vch`, both mean `17.0`).
+
+Switch between `boxplot` and `point` below to compare the group medians (the center line in each box, matching the means for these symmetric splits) against each individual commuter's dot, then press Run this chart to render it with R.
+
+::widget chart-plotter {"data":[{"x":"Obs ctrl","y":10},{"x":"Obs ctrl","y":11},{"x":"Obs ctrl","y":12},{"x":"Obs ctrl","y":13},{"x":"Obs ctrl","y":14},{"x":"Obs ctrl","y":15},{"x":"Obs vch","y":19},{"x":"Obs vch","y":20},{"x":"Obs vch","y":21},{"x":"Obs vch","y":22},{"x":"Obs vch","y":23},{"x":"Obs vch","y":24},{"x":"RCT ctrl","y":10},{"x":"RCT ctrl","y":12},{"x":"RCT ctrl","y":14},{"x":"RCT ctrl","y":20},{"x":"RCT ctrl","y":22},{"x":"RCT ctrl","y":24},{"x":"RCT vch","y":11},{"x":"RCT vch","y":13},{"x":"RCT vch","y":15},{"x":"RCT vch","y":19},{"x":"RCT vch","y":21},{"x":"RCT vch","y":23}],"geoms":["boxplot","point"],"x":"group","y":"y0","code":{"boxplot":"ggplot(df, aes(group, y0)) +\n  geom_boxplot()","point":"ggplot(df, aes(group, y0)) +\n  geom_point(size = 3)"}}
+
+Notice that in `Obs`, the two groups do not even overlap. In RCT, both groups overlap across nearly the same baseline range (10 to 24 vs 11 to 23) and share the same mean (17.0), so in this balanced split any remaining gap after launch reflects the voucher itself.
+
+=== step === concept
+## Check Both Designs Across 500 Trials
+
+Our single coin-flip trial landed at `2.33`, off by `0.33` from the true `2.00`. One study can always wobble by chance because random draws are slightly uneven.
+
+Repeat both designs 500 times using `n = 200` commuters per trial so the loop runs quickly. Here, `numeric(500)` pre-allocates 500 slots for trial estimates, and `sd()` computes the standard deviation, measuring trial-to-trial spread.
+
+```r
+# Compare observational signup vs random assignment across 500 trials
+set.seed(7)
+obs_est <- numeric(500)
+rct_est <- numeric(500)
+for (i in 1:500) {
+  high_habit <- sample(c(0, 1), 200, replace = TRUE)
+  y0 <- 12 + 10 * high_habit + rnorm(200, 0, 2)
+  y1 <- y0 + 2
+  d_obs <- as.integer(runif(200) < ifelse(high_habit == 1, 0.85, 0.15))
+  d_rct <- sample(c(0, 1), 200, replace = TRUE)
+  y_obs <- ifelse(d_obs == 1, y1, y0)
+  y_rct <- ifelse(d_rct == 1, y1, y0)
+  obs_est[i] <- mean(y_obs[d_obs == 1]) - mean(y_obs[d_obs == 0])
+  rct_est[i] <- mean(y_rct[d_rct == 1]) - mean(y_rct[d_rct == 0])
+}
+round(c(obs_mean = mean(obs_est), rct_mean = mean(rct_est), obs_sd = sd(obs_est), rct_sd = sd(rct_est)), 2)
+#> obs_mean rct_mean   obs_sd   rct_sd 
+#>     8.98     2.00     0.57     0.74
+round(c(obs_min = min(obs_est), obs_max = max(obs_est), rct_min = min(rct_est), rct_max = max(rct_est)), 2)
+#> obs_min obs_max rct_min rct_max 
+#>    7.26   10.56   -0.34    4.23
+```
+
+Across 500 trials, self-signup averages **8.98** (range `7.26` to `10.56`), missing the true `2.00` by more than 5 rides every single time. Random assignment centers right on **2.00** (range `-0.34` to `4.23`).
+
+Notice one surprise in that output: `rct_sd` (`0.74`) is larger than `obs_sd` (`0.57`). Let's unpack why on the next slide.
+
+=== step === concept
+## Why the Coin-Flip Estimate Swings More
+
+| Design | 500-trial mean | Trial-to-trial SD | Range | Rider mix per group |
+|---|---:|---:|---:|---|
+| Self-signup (Obs) | 8.98 | 0.57 | 7.26 to 10.56 | ~85% one rider type |
+| Coin flip (RCT) | 2.00 | 0.74 | -0.34 to 4.23 | ~50/50 mixed |
+
+In self-signup, each group holds roughly 85% of one rider type (mostly occasional in control, mostly frequent in voucher), so baseline rides stay closer together inside each group. A coin flip mixes occasional (12) and frequent (22) riders roughly 50/50 inside both groups, so baseline rides vary more from person to person.
+
+Whenever a group's values vary more widely, its random sample average swings farther from trial to trial.
+
+Running smaller trials of `n = 200` (compared with our single 1,000-commuter run earlier) also leaves wider single-trial swings for both designs, letting an unlucky coin-flip trial dip as low as `-0.34`. Across all 500 trials, those swings balance out right on **2.00**.
+
+=== step === tryit
+## Practice: Replace Self-Signup with Random Assignment
+
+Complete the two `____` blanks below to assign vouchers randomly with `sample()` (`c(0, 1)`, size `n`, with replacement) and compute `est`, the difference in observed means (`y_obs`) between voucher holders and non-holders (voucher minus non-voucher).
+
+```r
+# Randomly assign vouchers to 400 commuters and estimate the ATE
+set.seed(99)
+n <- 400
+high_habit <- sample(c(0, 1), n, replace = TRUE)
+y0 <- 12 + 10 * high_habit + rnorm(n, 0, 2)
+y1 <- y0 + 2
+
+d_rand <- ____
+y_obs <- ifelse(d_rand == 1, y1, y0)
+est <- ____
+
+round(c(est = est, true_ate = 2), 2)
+```
+
+::check {"regex":"^(?![\\s\\S]*(?:#>|____|(?:^|\\n)[ \\t]*(?:> |(?:[^#\\n]*;)?[ \\t]*(?:d_rand[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*d_rand[ \\t]*(?:<-|=)(?![=])|est[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*est[ \\t]*(?:<-|=)(?![=])|est[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\by_obs\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*y_obs[ \\t]*(?:<-|=)(?![=])|y_obs[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bd_rand\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*d_rand[ \\t]*(?:<-|=)(?![=])))))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*d_rand[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?sample[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?(?:c[ \\t]*[(][ \\t]*(?:0L?[ \\t]*,[ \\t]*1L?|1L?[ \\t]*,[ \\t]*0L?)[ \\t]*[)]|0L?[ \\t]*:[ \\t]*1L?|1L?[ \\t]*:[ \\t]*0L?)[ \\t]*,[ \\t]*(?:(?:size[ \\t]*=[ \\t]*)?(?:n|400L?)[ \\t]*,[ \\t]*(?:replace[ \\t]*=[ \\t]*)?(?:TRUE|T)|replace[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*,[ \\t]*size[ \\t]*=[ \\t]*(?:n|400L?))(?:[ \\t]*,[ \\t]*prob[ \\t]*=[ \\t]*(?:NULL|c[(][ \\t]*0?\\.5[ \\t]*,[ \\t]*0?\\.5[ \\t]*[)]))?[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*est[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*y_obs\\x5B[ \\t]*(?:d_rand[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d_rand|d_rand[ \\t]*!=[ \\t]*0L?)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*y_obs\\x5B[ \\t]*(?:d_rand[ \\t]*==[ \\t]*0L?|0L?[ \\t]*==[ \\t]*d_rand|d_rand[ \\t]*!=[ \\t]*1L?)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*y_obs\\x5B[ \\t]*(?:d_rand[ \\t]*==[ \\t]*1L?|1L?[ \\t]*==[ \\t]*d_rand|d_rand[ \\t]*!=[ \\t]*0L?)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*y_obs\\x5B[ \\t]*(?:d_rand[ \\t]*==[ \\t]*0L?|0L?[ \\t]*==[ \\t]*d_rand|d_rand[ \\t]*!=[ \\t]*1L?)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Great job! Using random assignment, your estimate lands near the true ATE of 2.00 (2.24 with c(0, 1) or 0:1; 1.76 with c(1, 0) or 1:0).", "no":"Assign d_rand using sample(c(0, 1), n, replace = TRUE), then compute est as mean(y_obs[d_rand == 1]) - mean(y_obs[d_rand == 0])."}
+::hint Flip a fair coin for each commuter with sample(c(0, 1), n, replace = TRUE).
+::hint Subtract the mean of y_obs where d_rand == 0 from the mean of y_obs where d_rand == 1.
+::solution
+```r
+# Randomly assign vouchers to 400 commuters and estimate the ATE
+set.seed(99)
+n <- 400
+high_habit <- sample(c(0, 1), n, replace = TRUE)
+y0 <- 12 + 10 * high_habit + rnorm(n, 0, 2)
+y1 <- y0 + 2
+
+d_rand <- sample(c(0, 1), n, replace = TRUE)
+y_obs <- ifelse(d_rand == 1, y1, y0)
+est <- mean(y_obs[d_rand == 1]) - mean(y_obs[d_rand == 0])
+
+round(c(est = est, true_ate = 2), 2)
+```
+
+=== step === quiz
+## Check: Put the Reasoning in Order
+
+Arrange the four steps of causal reasoning from defining the question to getting an unbiased estimate (an estimate centered on the true ATE with zero selection bias).
+
+::reorder {"gate":true, "prompt":"Put these four steps in logical order from start to finish.", "ok":"You nailed the sequence: define potential outcomes first, acknowledge the missing counterfactual, check for baseline imbalance, and randomize to eliminate selection bias.", "no":"Start by defining what you want to measure for each person before checking what is observed or how to fix imbalance."}
+- Define each person's two potential outcomes, Y(1) and Y(0).
+- Recognize that real data reveals only one outcome per person.
+- Check whether a confounder shifts baseline Y(0) between groups.
+- Randomly assign treatment so baseline Y(0) balances across groups.
+::hint Step 1 defines the two worlds before looking at real-world data.
+::hint Random assignment comes last as the fix for the imbalance you spotted.
+
+=== step === concept
 ## References
 
-Four authoritative places to take this further:
+::prose-only the sources are text, not a visual
 
-- [Hernan and Robins, Causal Inference: What If (free PDF)](https://www.hsph.harvard.edu/miguel-hernan/causal-inference-book/) - the standard modern text; Chapters 1 and 2 define potential outcomes and the fundamental problem exactly as we did here.
-- [Holland (1986), Statistics and Causal Inference, JASA](https://doi.org/10.1080/01621459.1986.10478354) - the paper that named the "fundamental problem of causal inference" and formalized the potential-outcomes view.
-- [Cunningham, Causal Inference: The Mixtape (free, online)](https://mixtape.scunning.com/04-potential_outcomes) - the potential-outcomes chapter, worked slowly from intuition with code.
-- [Rubin (1974), Estimating causal effects of treatments (DOI)](https://doi.org/10.1037/h0037350) - the origin of the potential-outcomes framework these ideas rest on.
+- Rubin, D. B. (1974). [Estimating causal effects of treatments in randomized and nonrandomized studies](https://doi.org/10.1037/h0037350). *Journal of Educational Psychology*, 66(5), 688-701.
+- Holland, P. W. (1986). [Statistics and causal inference](https://doi.org/10.1080/01621459.1986.10478354). *Journal of the American Statistical Association*, 81(396), 945-960.
+- Hernan, M. A., & Robins, J. M. (2020). [Causal Inference: What If](https://miguelhernan.org/whatifbook). Chapman & Hall/CRC.
+- Cunningham, S. (2021). [Causal Inference: The Mixtape (1st edition)](https://mixtape-1ed.netlify.app/). Yale University Press.
 
 === step === complete
-## Lesson 1 complete
+You can now separate correlation from causation using potential outcomes `Y(1)` and `Y(0)`, explain why one counterfactual stays hidden per person, and split any naive gap into `ATT` plus selection bias.
 
-You now have the frame that all of causal inference is built on. A correlation, even a strong and highly significant one, blends any real effect with selection bias whenever a confounder decides who gets treated, so it can never prove cause by itself. A causal effect is defined honestly through potential outcomes, \(Y_i(1)\) and \(Y_i(0)\), one of which is always a missing counterfactual, which is why we chase the average treatment effect instead of any one person's. And randomizing the treatment makes the groups comparable, zeroing the selection-bias term so a plain difference in means estimates the effect, exactly as you watched the coupon's illusory $17.82 gap collapse back to its true $8.
-
-Next, Lesson 2: Causal Diagrams with DAGs. When you cannot randomize, you have to state your assumptions about what causes what, out loud and on paper. You will learn to draw those assumptions as a diagram and then read straight off it which variables you must adjust for, and which ones you must leave well alone.
+You also proved in base R how a confounder inflates observational estimates while random assignment balances baseline outcomes to recover the true `ATE` on average. Next, map confounders visually using causal diagrams.
