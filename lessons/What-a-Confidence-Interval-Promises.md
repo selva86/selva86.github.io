@@ -20,7 +20,7 @@ target_minutes: "15"
 === step === cover
 ## Interpreting Confidence Intervals
 
-<img src="www/lesson-scenes/What-a-Confidence-Interval-Promises.svg" alt="Minimalist illustration of a wildflower honey jar beside a vertical dashed green target line crossed by four emerald interval brackets and missed by one amber bracket displaced to the right" class="lesson-scene-img">
+<img src="www/lesson-scenes/What-a-Confidence-Interval-Promises.webp" alt="A glass honey jar filled with kraft-tan honey and capped with an emerald lid beside a vertical dashed emerald target line crossed by four emerald caliper brackets and missed by one amber bracket shifted to the right" class="lesson-scene-img">
 
 Your family's small honey farm fills 250-gram jars of wildflower honey. Because warm honey flows faster than cool honey, every jar lands slightly above or below the mark.
 

@@ -20,13 +20,13 @@ catalog_blurb: "See how stepwise search fakes significance and fails on new data
 === step === cover
 ## Why Stepwise Selection Fails
 
-<img src="www/lesson-scenes/Why-Stepwise-Selection-Lies-to-You.svg" alt="Magnifying lens showing a smooth upward line through chosen training dots that breaks and misses fresh data points outside the lens" class="lesson-scene-img">
+<img src="www/lesson-scenes/Why-Stepwise-Selection-Lies-to-You.webp" alt="A tangled cluster of kraft-tan pipes and ochre-amber pressure gauges hanging loosely with snapped ends above a calm emerald-tiled indoor swimming pool basin and chlorine canister" class="lesson-scene-img">
 
-A municipal indoor pool logs 45 weeks of chlorine refills and 30 building sensors: pump pressure, fan speed, humidity, lighting, and 26 more. None drives chlorine loss. Yet stepwise selection (`step()`) keeps 13 sensors, flags 7 with `p < 0.05` (lowest: 0.0031), and produces an adjusted R-squared of 0.42.
+A municipal indoor pool logs **45 weeks** of chlorine refills alongside **30 building sensors** (pump pressure, fan speed, humidity, lighting, and more). None of those sensors actually drives chlorine loss, yet running automated stepwise selection keeps **13 sensors** and flags **7** as statistically significant (`p < 0.05`).
 
-Then 45 fresh weeks arrive. Predictions from those 13 "winning" sensors miss actual chlorine refills by 10.27 liters in root mean squared error (RMSE), far worse than ignoring every sensor and simply guessing last season's flat 39.6-liter weekly average (6.69 liters RMSE).
+Then **45 fresh weeks** arrive. Predictions from those 13 "winning" sensors miss actual weekly refills by **10.3 liters** on average, far worse than ignoring every sensor and simply guessing last season's flat weekly average (**6.7 liters** error).
 
-How can an automated search turn 30 useless sensors into such a convincing table, and then fall apart the moment new data shows up?
+How can an automated search turn 30 useless sensors into such a convincing table, and then fall apart the moment new data arrives?
 
 === step === concept
 ## Build a Pure-Noise Pool Dataset

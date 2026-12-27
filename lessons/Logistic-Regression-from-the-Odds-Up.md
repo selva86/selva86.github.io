@@ -20,7 +20,7 @@ target_minutes: "12"
 === step === cover
 ## Logistic Regression: Odds and Probabilities
 
-<img src="www/lesson-scenes/Logistic-Regression-from-the-Odds-Up.svg" alt="A straight amber line breaking below 0 (-7%) and above 1 (104%) on binary water-pipe leak data, next to an emerald S-curve staying cleanly inside 0 and 1" class="lesson-scene-img">
+<img src="www/lesson-scenes/Logistic-Regression-from-the-Odds-Up.webp" alt="A sleek intact emerald water pipe joined to a weathered kraft-tan pipe with an ochre-amber valve and leaking amber droplets framed between upper and lower rails, pierced diagonally by a rigid charcoal rod breaking past both bounds" class="lesson-scene-img">
 
 A city water department inspects 20 buried pipe segments ranging from 8 to 84 years old. Engineers mark each pipe `1` if it leaked during winter testing and `0` if it stayed intact.
 

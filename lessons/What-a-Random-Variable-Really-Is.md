@@ -21,7 +21,7 @@ target_minutes: "11"
 === step === cover
 ## Random Variables, Expectation, and Variance
 
-<img src="www/lesson-scenes/What-a-Random-Variable-Really-Is.svg" alt="Minimalist balance beam tilted sharply between one coiled bike inner tube labeled 0.4 avg for a quiet week and five stacked inner tubes labeled 2.0 avg for a busy week, with a question mark at the center pivot" class="lesson-scene-img">
+<img src="www/lesson-scenes/What-a-Random-Variable-Really-Is.webp" alt="A tilted charcoal balance scale holding one coiled emerald bicycle inner tube on the raised left pan and a heavy stack of five kraft-tan and amber inner tubes weighing down the right pan" class="lesson-scene-img">
 
 Sam runs a small neighborhood bike-repair counter and orders inner tubes in weekly batches. One quiet week, morning walk-ins used `0, 0, 1, 0, 1` tubes across five days, averaging `0.4` tubes a morning. The very next week, the counter burned through `0, 2, 5, 1, 2` tubes, averaging `2.0` tubes a morning.
 

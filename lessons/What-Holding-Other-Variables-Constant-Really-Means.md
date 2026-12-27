@@ -20,7 +20,7 @@ target_minutes: "13"
 === step === cover
 ## Multiple Linear Regression and Partial Effects
 
-<img src="www/lesson-scenes/What-Holding-Other-Variables-Constant-Really-Means.svg" alt="Tiny 500 square foot apartment 5 minutes from a train station renting for 1,850 dollars compared with a wide 1,180 square foot apartment 18 minutes away renting for 2,920 dollars, showing the slope flip from plus 47.08 dollars per minute across all listings to minus 18.69 dollars per minute at the same floor area" class="lesson-scene-img">
+<img src="www/lesson-scenes/What-Holding-Other-Variables-Constant-Really-Means.webp" alt="A small compact emerald studio townhouse sitting beside a curved charcoal train track in the foreground, contrasted against a tall wide kraft-tan apartment building topped with an amber price tag farther down the winding path" class="lesson-scene-img">
 
 A property analyst fits a single-predictor line across 20 apartment listings near a commuter rail line. The slope says every extra minute of walking to the station adds **$47.08** to monthly rent.
 
