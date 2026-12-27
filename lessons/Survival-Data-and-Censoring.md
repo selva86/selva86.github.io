@@ -1,287 +1,538 @@
 ---
 title: "Survival Analysis Lesson 1: Survival Data and Censoring"
-description: "Learn what makes time-to-event data special: right-censoring, the survival function S(t), the hazard, and why ordinary regression fails on censored follow-up."
-keywords: "survival analysis, censoring, right censoring, time-to-event data, survival function, hazard rate, median survival, survival package, Surv object, censored data in R"
-mathjax: true
-webr: true
+description: "Learn what right-censored survival data means, why naive averages underestimate lifetimes, how to encode pairs with survival::Surv(), and how to compute risk sets, discrete hazards, and survival probabilities in R."
+post_type: LESSON
+slug: "Survival-Data-and-Censoring"
 curriculum_id: "6.150.1"
-post_type: "LESSON"
 course_id: "ds-survival"
 course_title: "Survival Analysis"
 course_lesson: "1"
 course_total: "7"
 course_landing: "R-Survival-Analysis-Course.html"
-course_next: "Kaplan-Meier-and-the-Log-Rank-Test.html"
 course_prev: ""
-lesson_access: "pro"
-catalog_blurb: "What censored follow-up data really says, and why ordinary averages get it wrong."
+course_next: "Kaplan-Meier-and-the-Log-Rank-Test.html"
+lesson_access: "free"
+catalog_blurb: "Handle right-censored data, encode Surv objects, and compute risk-set survival."
+webr: true
+mathjax: false
+target_minutes: "15"
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 7
 ## Survival Data and Censoring
 
-You have modeled numbers with regression and categories with classification. This course is about a third kind of outcome: how long until something happens.
+<img src="www/lesson-scenes/Survival-Data-and-Censoring.webp" alt="Two upright e-bike battery packs on a docking base: a cracked amber pack that failed early beside a fully charged emerald pack stopped by a charcoal barrier gate at the warranty cutoff" class="lesson-scene-img">
 
-Dr. Meera Rao has spent two years testing a new heart-failure drug. She enrolled 30 patients, 15 on the standard drug and 15 on the new one (each group is called an **arm** of the trial), and followed every patient for up to 24 months, recording the months from enrollment to death. The chart below summarizes her trial: each curve tracks the fraction of an arm still alive, month by month, and the small vertical ticks mark patients who slipped out of view while still alive. Those ticks, the patients whose story has no ending, are what this lesson is about.
+Your city bike-share fleet installed 60 new e-bike battery packs and tracked them across a 24-month warranty window. By month 24, only 26 packs had failed, at an average of 10.8 months.
 
-By the end of this lesson you will be able to:
+The other 34 packs have no failure date yet: 26 are still running strong at month 24, and 8 left early after frame crashes or depot transfers. Dropping those 34 rows makes average pack life look barely 11 months; treating their last-seen month as a failure pretends healthy packs died when tracking stopped.
 
-- Say exactly what a censored row of data does and does not tell you
-- Show, with real numbers, why dropping censored patients or counting them as deaths biases results low, and why ordinary regression inherits the same problem
-- Encode follow-up times and event indicators as a survival outcome in R
-- Read a survival curve S(t), find its median, and connect it to the hazard
-
-**Prerequisites:** you can fit and read a simple regression, you know probability as a long-run fraction, and you can work with a data frame in R.
-
-::widget km-curve {}
+How do you measure how long these battery packs really last when more than half have not failed yet?
 
 === step === concept
-::eyebrow The setting
-## The outcome is a waiting time
+## Why a Stopped Clock Is Still Data
 
-Take one of Dr. Rao's patients: Bhavna enrolled on 3 March, started the standard drug that day, and died 3.2 months later. Her outcome is not a category and not an ordinary measurement. It is a **waiting time**: the length of the gap between a defined starting point and a defined event.
+Zoom in on a simpler 10-pack example across the 24-month window. Solid orange dots mark observed failures, and hollow green rings with dashed arrows mark packs whose tracking stopped while they still worked.
 
-Every time-to-event question has the same three ingredients:
+<img src="www/lesson-diagrams/Survival-Data-and-Censoring/right-censoring-timeline.svg" alt="Timeline of ten battery packs across 24 months showing four observed failures at months 5, 12, 12, and 20, two early exits at months 8 and 16, and four packs still running at the month 24 warranty cutoff" class="lesson-diagram">
 
-- a **time origin**: the moment the clock starts (here, the day a patient enrolls)
-- a **time scale**: the units the clock counts (here, months since enrollment)
-- an **event**: the thing that stops the clock (here, death)
+For pack `P1`, you know the exact failure month: `T = 5`. Packs `P2` and `P5` left early while still working, after a depot transfer at month 8 and a frame crash at month 16. For them and for packs `P7` through `P10` still running at month 24, you only know that `T` is larger than the last month observed.
 
-Swap the ingredients and the same machinery answers very different questions: months until a subscriber cancels, hours until a compressor fails, days until a loan defaults. Medicine named the field, so the outcome is called **survival time** even when nothing is alive.
+That partial record is called **right-censored** data, because the true failure time lies somewhere to the right of your last check on the calendar. It happens in two everyday ways:
 
-Here are 10 of Dr. Rao's standard-arm patients. Each lesson runs in a fresh interactive R session, so we build the data right here (run this first):
+- **Administrative censoring:** the fixed 24-month warranty window closed before the pack failed (`P7` through `P10`).
+- **Loss to follow-up:** the bike left the study early for an unrelated reason such as a transfer or crash (`P2` and `P5`).
+
+=== step === quiz
+## Spot What You Actually Know
+
+Pack `P5` left the fleet at month 16 because its bike frame was bent in traffic, and its battery still charged normally that day. What does that row tell you about its true failure time `T`?
+
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Right. Knowing P5 still worked at month 16 gives a lower bound: its true failure time is greater than 16 months, which is real survival information.", "no":"Look at what happened in month 16: the battery had not failed yet. That rules out failure at or before month 16, and it is still useful information."}
+- Its true failure time is less than 16 months.
+- Its true failure time is exactly 16 months.
+- Its true failure time is greater than 16 months.
+- Nothing useful, so the row should be removed.
+::hint Ask whether the battery had already died by month 16 or was still alive when you stopped watching.
+
+=== step === concept
+## Simulating True Battery Lifetimes
+
+To see why naive summaries fail on the 60-pack fleet, we simulate it in R while keeping each pack's hidden true lifetime (`true_t`) behind the curtain. First we generate those 60 hidden failure months:
+
+```r-static
+# Generate hidden true lifetimes for 60 e-bike battery packs
+set.seed(7)
+n <- 60
+true_t <- round(rweibull(n, shape = 1.6, scale = 30), 1)
+```
+
+- `set.seed(7)` fixes the random draw so counts stay identical every time.
+- `rweibull(n, shape = 1.6, scale = 30)` generates skewed positive lifetimes: `scale` stretches typical lifetimes and `shape` sets the curve skew.
+- `round(x, 1)` rounds each simulated lifetime to one decimal place.
+
+=== step === concept
+## Simulating Early Exits Before Month 24
+
+Next we simulate which packs leave the fleet early before the month 24 warranty cutoff, using intermediate variables so each step is easy to read:
+
+```r-static
+# Draw early-exit flags, candidate exit months, and final dropout times
+drops_early <- runif(n) < 0.22
+exit_month  <- round(runif(n, 4, 23.5), 1)
+dropout_t   <- ifelse(drops_early, exit_month, Inf)
+```
+
+- `runif(n)` draws uniform random numbers between `0` and `1`, so `runif(n) < 0.22` gives roughly a 22% chance of an early exit.
+- `runif(n, 4, 23.5)` picks a random early-exit month between `4` and `23.5`, rounded to one decimal place.
+- `ifelse(cond, yes, no)` keeps `exit_month` when `drops_early` is `TRUE` and assigns `Inf` when `FALSE`.
+- `Inf` is R's symbol for infinity (larger than any finite month), marking packs with no early exit (so the month-24 cutoff wins in the next step).
+
+=== step === concept
+## Combining Cutoff, Dropout, and Status on Three Packs
+
+Before running all 60 packs, trace `cens_t` (censoring month), `obs_t` (observed month), and `status` on three concrete example packs:
+
+| Pack | `true_t` | `dropout_t` | `cens_t = pmin(24, dropout_t)` | `obs_t = pmin(true_t, cens_t)` | `status` | Outcome |
+| --- | --- | --- | --- | --- | --- | --- |
+| Pack A | 11.2 | `Inf` | 24.0 | 11.2 | 1 | Failed |
+| Pack B | 31.0 | 14.5 | 14.5 | 14.5 | 0 | Left early |
+| Pack C | 29.4 | `Inf` | 24.0 | 24.0 | 0 | Still running |
+
+- `pmin()` takes the **element-by-element minimum** across vectors, unlike `min()`, which collapses all values into one number.
+- `Inf` lets `pmin(24, Inf)` return `24`, whereas `pmin(24, NA)` returns `NA` and `pmin(24, 0)` turns a healthy pack into a month-0 exit.
+- `status <- as.integer(true_t <= cens_t)` turns `TRUE`/`FALSE` into `1` (failed) or `0` (censored); `<=` counts an exact tie at the cutoff as a failure (`status = 1`).
+
+=== step === quiz
+## Check How pmin() Handles Inf
+
+What does `pmin(24, c(11.5, Inf, 19.0))` return in R?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Comparing element by element against 24 replaces Inf with 24.0 while keeping the earlier exits 11.5 and 19.0 unchanged.", "no":"Compare 24 against each element separately. Since 24 is smaller than Inf, pmin() keeps 24.0 in the second slot and returns a vector of length 3."}
+- c(11.5, Inf, 19.0)
+- c(11.5, 24.0, 19.0)
+- 11.5
+- c(11.5, NA, 19.0)
+::hint Unlike min(), pmin() pairs 24 with each number in the vector and returns three values.
+::hint Between 24 and Inf, which value is smaller?
+
+=== step === concept
+## Running the 60-Pack Fleet Cutoff in R
+
+Now run the full 60-pack simulation together. In the output line, `cat()` prints labeled text without quotes and `sum()` counts `TRUE`s as `1` and `FALSE`s as `0`.
 
 ```r
-trial <- data.frame(
-  patient = c("Arun", "Bhavna", "Chitra", "Devan", "Esha",
-              "Farid", "Gita", "Hari", "Indu", "Joseph"),
-  months  = c(18, 3.2, 11.5, 24, 6.1, 9.4, 15.8, 2.7, 24, 12.6),
-  status  = c(0, 1, 1, 0, 1, 0, 1, 1, 0, 1)
+# Simulate 60 e-bike battery packs with a 24-month cutoff and early exits
+set.seed(7)
+n <- 60
+true_t    <- round(rweibull(n, shape = 1.6, scale = 30), 1)
+dropout_t <- ifelse(runif(n) < 0.22, round(runif(n, 4, 23.5), 1), Inf)
+cens_t    <- pmin(24, dropout_t)
+obs_t     <- pmin(true_t, cens_t)
+status    <- as.integer(true_t <= cens_t)
+
+cat("failed:", sum(status == 1),
+    "still running at 24:", sum(status == 0 & obs_t == 24),
+    "left early:", sum(status == 0 & obs_t < 24), "\n")
+#> failed: 26 still running at 24: 26 left early: 8 
+```
+
+Those counts match the opening 60-pack fleet: 26 packs failed, 26 are still running at month 24, and 8 left early without failing.
+
+=== step === concept
+## Comparing the Two Naive Shortcuts
+
+Using that same simulated fleet, compare the mean and median of both naive shortcuts against the hidden `true_t`.
+
+```r
+# Compare both naive shortcuts against the hidden true lifetimes
+set.seed(7)
+n <- 60
+true_t    <- round(rweibull(n, shape = 1.6, scale = 30), 1)
+dropout_t <- ifelse(runif(n) < 0.22, round(runif(n, 4, 23.5), 1), Inf)
+cens_t    <- pmin(24, dropout_t)
+obs_t     <- pmin(true_t, cens_t)
+status    <- as.integer(true_t <= cens_t)
+
+data.frame(
+  method = c("Drop censored", "Censor as fail", "True lifetime"),
+  mean   = round(c(mean(obs_t[status == 1]), mean(obs_t), mean(true_t)), 1),
+  median = round(c(median(obs_t[status == 1]), median(obs_t), median(true_t)), 1)
 )
-trial
-#>    patient months status
-#> 1     Arun   18.0      0
-#> 2   Bhavna    3.2      1
-#> 3   Chitra   11.5      1
-#> 4    Devan   24.0      0
-#> 5     Esha    6.1      1
-#> 6    Farid    9.4      0
-#> 7     Gita   15.8      1
-#> 8     Hari    2.7      1
-#> 9    Indu   24.0      0
-#> 10  Joseph   12.6      1
+#>           method mean median
+#> 1  Drop censored 10.8   11.4
+#> 2 Censor as fail 17.2   21.0
+#> 3  True lifetime 25.7   25.8
 ```
 
-The `months` column records how long Dr. Rao watched each patient. The `status` column is the twist this whole lesson is about. Hold that thought for one step.
+Dropping censored rows throws away the longest-lived packs that made it past month 24 plus the 8 early exits, so only early failures remain in the summary (mean 10.8 vs. 25.7 months, median 11.4 vs. 25.8).
 
-=== step === concept
-::eyebrow The twist
-## Still alive at last contact: right-censoring
+Treating censored times as failure times keeps all 60 rows, yet replaces every lower bound with a shorter fake death date, chopping off all remaining life after the last check (mean 17.2 vs. 25.7 months, median 21.0 vs. 25.8).
 
-Look at Arun, the first row. He enrolled six months after the trial opened, came to every check-up, and was still alive when the study closed, 18 months into his follow-up. So what is Arun's survival time? **Nobody knows.** All Dr. Rao knows is that it is longer than 18 months. His `status` of 0 records exactly that: the clock was still running when we stopped watching.
+=== step === widget
+## Compare the Shortcuts Against Truth
 
-This is **right-censoring**: follow-up ends before the event happens, so the true survival time is hidden somewhere to the right of the last time we looked. It happens for mundane reasons:
+Switch between bars and points below to compare the mean lifetimes from the 60-pack simulation. Notice how far both naive summaries sit below the true 25.7-month average.
 
-- **The study ends.** Devan and Indu enrolled on day one, reached the 24-month close alive, and were censored at 24. This is called administrative censoring.
-- **The patient drops out of view.** Farid moved to another city after 9.4 months and stopped coming to check-ups. He was alive at last contact, so he is censored at 9.4. This is loss to follow-up.
-
-Here is the standard notation, worth reading slowly. Each patient has a true survival time \(T\) (the months from enrollment to death, which we may never see) and a censoring time \(C\) (the months until we would lose sight of them, because the study closes or they move away). What the study actually records is the smaller of the two, \(Y = \min(T, C)\), together with an **event indicator** \(\delta\) (the Greek letter delta): \(\delta = 1\) when the death was observed (\(T \le C\)) and \(\delta = 0\) when the patient was censored first. Our `months` column is \(Y\) and `status` is \(\delta\).
-
-You can see the whole table at a glance by drawing each patient's follow-up as a line: a filled dot is a death Dr. Rao observed, a cross is a patient last seen alive.
-
-```r
-library(ggplot2)
-
-trial$outcome <- ifelse(trial$status == 1, "died", "still alive at last contact")
-trial$patient <- reorder(trial$patient, trial$months)
-
-ggplot(trial, aes(x = months, y = patient)) +
-  geom_segment(aes(xend = 0, yend = patient), linewidth = 0.6, colour = "grey60") +
-  geom_point(aes(shape = outcome, colour = outcome), size = 3, stroke = 1.2) +
-  scale_shape_manual(values = c("died" = 16, "still alive at last contact" = 4)) +
-  labs(x = "months of follow-up since enrollment", y = NULL,
-       title = "What Dr. Rao actually observed")
-```
-
-[KEY INSIGHT]
-A censored row is not missing data. Arun's row proves he survived at least 18 months, and that "at least" is real, usable information. The entire survival toolkit exists to use it honestly instead of throwing it away or pretending it is exact.
+::widget chart-plotter {"data":[{"x":"Drop censored","y":10.8},{"x":"Censor as fail","y":17.2},{"x":"True lifetime","y":25.7}],"geoms":["bar","point"],"x":"method","y":"mean_months","code":{"bar":"ggplot(df, aes(factor(method, levels = c(\"Drop censored\", \"Censor as fail\", \"True lifetime\")), mean_months)) +\n  geom_col(fill = \"#1f7a55\") +\n  labs(x = NULL, y = \"Mean months\")","point":"ggplot(df, aes(factor(method, levels = c(\"Drop censored\", \"Censor as fail\", \"True lifetime\")), mean_months)) +\n  geom_point(size = 4, color = \"#1f7a55\") +\n  ylim(0, 30) +\n  labs(x = NULL, y = \"Mean months\")"}}
 
 === step === quiz
-::eyebrow Check yourself
-## What do we know about Arun?
+## Check How Both Shortcuts Behave
 
-Arun was still alive when the study closed, 18 months after he enrolled. His row reads `months = 18, status = 0`. What does that row tell Dr. Rao about his survival time?
+Which statements are true about summarizing the 60-pack fleet? Select all that apply.
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- Only that his survival time is longer than 18 months. The 18 is a floor, not his time of death ::ok Right. Arun was alive at last contact, so his row carries the partial but real information that T is greater than 18. Every method in this course is built to use that floor honestly.
-- His survival time is 18 months, so we can use 18 as his time of death
-- His outcome is missing, so the honest fix is to drop his row ::no Partial is not missing. His row proves he survived at least 18 months, and dropping survivors like him keeps mostly the early deaths, which biases every estimate low.
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. Both dropping censored rows and treating censoring times as failure times push estimated lifetimes below the true values, while a frame crash without battery failure stays censored (status = 0).", "no":"Re-check both bias directions against the 25.7-month mean and 25.8-month median, and recall that an unrelated crash does not count as a battery failure."}
+- Dropping the 34 censored packs pulls the mean downward because longer-lived packs are excluded.
+- Treating a healthy pack at month 24 as a failure at month 24 overestimates its lifespan.
+- Treating all 34 censored times as failure times pulls both the mean (17.2) and median (21.0) below the true values (25.7 and 25.8).
+- A pack removed after a bike frame crash counts as a battery failure (`status = 1`).
+::hint Check whether each shortcut leaves long-lived units out or replaces remaining life with a shorter date, and whether a bike frame crash counts as a battery failure.
 
 === step === concept
-::eyebrow Why it matters
-## Two tempting shortcuts, both wrong
+## When Censoring Stays Honest
 
-Suppose Dr. Rao wants something simple: the average survival time on the standard drug. Her table has censored rows in it, and two shortcuts suggest themselves. Shortcut 1: drop the censored patients and average the deaths she actually saw. Shortcut 2: keep every row and average the `months` column as if each number were a death time.
+Before we put those 34 censored packs to work in an estimate, we need to check why they stopped being tracked.
 
-Let's test both on data where we know the truth. That is the one thing a simulation buys us: we generate every patient's true time of death, then hide some behind censoring, exactly what a real study does to you.
+A bike transferred to another depot for routing leaves for reasons unrelated to battery wear, so keeping it as censored does not skew the sample. By contrast, if mechanics quietly pull fading packs right before they die and mark them as censored, the remaining fleet looks artificially healthier than it really is.
 
-```r
-set.seed(15)
-n <- 200
-true_t <- rexp(n, rate = 0.08)          # every true time to death (we know it!)
-cens_t <- runif(n, 0, 24)               # when the study would lose sight of each patient
-months <- pmin(true_t, cens_t)          # what a real study records
-status <- as.integer(true_t <= cens_t)  # 1 = death observed, 0 = censored
+Using right-censored rows fairly requires **non-informative censoring**, where the reason tracking stopped has nothing to do with an imminent failure; the opposite case, **informative censoring**, hides failures and biases the results.
 
-table(status)
-#> status
-#>   0   1
-#>  77 123
+| Reason tracking stopped | Tied to battery health? | Safe for survival analysis? |
+| --- | --- | --- |
+| Warranty window closed at month 24 | No, fixed calendar date | Yes (non-informative) |
+| Bike moved to another depot for routing | No, unrelated to wear | Yes (non-informative) |
+| Mechanic pulls weak packs right before failure | Yes, hiding imminent failures | No (informative bias) |
 
-round(mean(true_t), 1)                  # the truth a real study never sees
-#> [1] 11.7
-round(mean(months[status == 1]), 1)     # shortcut 1: average only the observed deaths
-#> [1] 6.1
-round(mean(months), 1)                  # shortcut 2: treat every time as a death time
-#> [1] 7
-```
-
-The true average is 11.7 months. Shortcut 1 says 6.1 and shortcut 2 says 7. Both nearly halve it, and each for its own reason:
-
-- **Dropping censored rows** keeps the early deaths and discards the long survivors. Long times get censored more often (a patient who lives a long time gives the study more chances to lose them), so what remains is a sample tilted toward quick deaths.
-- **Counting censored times as deaths** turns "Farid survived at least 9.4 months" into "Farid died at 9.4 months". Every one of those substitutions is an underestimate, and they all push the same direction.
-
-[WARNING]
-Neither error washes out with more data. Collect 10,000 patients instead of 200 and each shortcut lands just as far from the truth, only more precisely wrong. This is bias, not noise.
-
-And ordinary regression? Least squares needs one exact outcome value per row, so feeding it the `months` column is shortcut 2 in disguise. There is simply no way to type "at least 18" into a plain numeric response. Handling that "at least" takes a different encoding of the outcome, which is the very next step.
+Always check why rows were censored before trusting any survival number.
 
 === step === quiz
-::eyebrow Check yourself
-## Can regression just power through?
+## Test the Honesty Rule
 
-You regress `months` on treatment arm with ordinary least squares, using all 200 simulated rows, censored ones included. What actually happens?
+Complete the sentence using two chips from the bank.
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- Every censored time enters the fit as if it were a death time, so the model systematically underestimates survival. It is shortcut 2 wearing a formula ::ok Right. Least squares needs one exact outcome per row, so a floor like "18 or more" silently becomes the value 18. All those substitutions point the same way, and the bias does not shrink with more data.
-- Censored rows are just noisy measurements of the death time, and with 200 rows the noise averages out
-- Dropping the censored rows first makes the regression valid ::no That is shortcut 1: keeping only observed deaths discards the long survivors. In our simulation that estimate came out at 6.1 months against a truth of 11.7.
+::fill-blank {"gate":true, "prompt":"A pack removed because its frame bent in traffic is ___ censored, which is safe when unrelated to battery wear; a pack pulled early because its voltage was crashing is ___ censored and biases results.", "blanks":["non-informatively","informatively"], "bank":["non-informatively","informatively","administratively","permanently"], "ok":"Nice. Unrelated exits keep estimates honest (non-informative), while pulling failing units early hides imminent events (informative).", "no":"Match each scenario to whether the reason for stopping depends on imminent battery failure."}
+::hint Ask which exit has nothing to do with battery health and which exit secretly removes failing packs.
+
+=== step === concept
+## Encoding Time and Status With Surv()
+
+Now that you know when censored rows are safe to keep, the next step is encoding both outcomes in R.
+
+To keep observed failures and lower bounds together, survival data stores two paired columns for every unit: `time` (months until failure or last check) and `status` (`1` for an observed failure, `0` for right-censored).
+
+The `survival` package's `Surv()` function bundles both columns into one object, keeping right-censored entries as lower bounds marked with `+` below rather than exact failure times. Run this block to encode our 10-pack cohort and inspect the printed output; `paste0("P", 1:10)` labels packs `"P1"` through `"P10"`.
+
+```r
+# Build the 10-pack cohort and encode (time, status) with Surv()
+library(survival)
+packs <- data.frame(
+  id     = paste0("P", 1:10),
+  time   = c(5, 8, 12, 12, 16, 20, 24, 24, 24, 24),
+  status = c(1, 0,  1,  1,  0,  1,  0,  0,  0,  0)
+)
+s_packs <- Surv(packs$time, packs$status)
+print(s_packs)
+#>  [1]  5   8+ 12  12  16+ 20  24+ 24+ 24+ 24+
+```
+
+The `+` suffix marks every right-censored pack: `8+` reads as "still working at month 8, true failure past 8." Bare numbers (`5`, `12`, `20`) are observed failures. (`Surv()` also accepts logical `TRUE`/`FALSE`, though this course sticks with `1`/`0`.)
+
+=== step === quiz
+## Predict What Surv() Prints
+
+Before running it, predict what this R call prints.
+
+::predict {"correct":2, "gate":true, "code":"library(survival)\nSurv(c(4, 9, 15, 24), c(1, 0, 1, 0))", "ok":"Spot on. Status 1 prints as a bare failure time (4 and 15), and status 0 prints with a trailing plus sign (9+ and 24+).", "no":"Remember the convention: 1 means observed failure (no plus sign), and 0 means right-censored (trailing plus sign)."}
+- [1]  4+  9  15+ 24
+- [1]  4   9+ 15  24+
+- [1]  4   9  15  24
+- [1]  4  NA  15  NA
+::hint Only right-censored observations (status equal to 0) receive a + sign; they are never turned into NA.
 
 === step === tryit
-::eyebrow In R
-## The Surv object: how R writes "at least"
+## Build a Surv Object Yourself
 
-The fix starts with the outcome itself. The `survival` package (it ships with R) bundles the two columns, time and event indicator, into a single outcome object built by `Surv()`. Run it on Dr. Rao's ten patients:
+Five fresh packs were observed at `obs_time <- c(3, 7, 11, 18, 24)` with `status <- c(1, 0, 1, 1, 0)`. Replace the `____` blanks to build `s_packs` with `Surv()` and print it so you can verify the `+` markers.
 
 ```r
+# Encode observed times and event indicators with survival::Surv()
 library(survival)
-
-response <- Surv(time = trial$months, event = trial$status)
-response
-#>  [1] 18.0+  3.2  11.5  24.0+  6.1   9.4+ 15.8   2.7  24.0+ 12.6
+obs_time <- c(3, 7, 11, 18, 24)
+status   <- c(1, 0, 1, 1, 0)
+s_packs  <- ____(____, ____)
+print(s_packs)
 ```
 
-Now your turn. Take just two of these patients: Arun, last seen alive at 18 months, and Chitra, who died on study at 11.5 months. Build their `Surv` outcome by hand. The times are `c(18, 11.5)`, so all that is left is the event vector: which patient gets a 1, and which gets a 0?
-
-::check {"regex":"c\\(\\s*0\\s*,\\s*1\\s*\\)","gate":true,"difficulty":"intermediate","ok":"Arun gets 0: his 18 is a floor, and it prints as 18+. Chitra gets 1: her death was observed at 11.5.","no":"Ask of each patient: did we see the event happen? Arun was alive at last contact, so his code is 0 (censored). Chitra died on study, so hers is 1."}
+::check {"regex":"^(?![\\s\\S]*(?:#>|____|(?:^|\\n)[ \\t]*> |->>?[ \\t]*(?:obs_time|status|s_packs)\\b|(?:^|[\\n;])[ \\t]*(?:obs_time|status|s_packs)[ \\t]*\\x5B[^\\x5D\\n]*\\x5D[ \\t]*(?:<<?-|=(?!=))|(?:^|\\n)[^#\\n]*#[^\\n]*;[ \\t]*(?:(?:obs_time|status|s_packs)[ \\t]*(?:<<?-|=(?!=))|(?:base::)?(?:library|require)[ \\t]*[(])))(?![\\s\\S]*(?:^|[\\n;])[ \\t]*(obs_time|status|s_packs)[ \\t]*(?:<<?-|=(?!=))[\\s\\S]*(?:^|[\\n;])[ \\t]*\\1[ \\t]*(?:<<?-|=(?!=)))(?=(?:(?![\\s\\S]*(?:^|[\\n;])[ \\t]*s_packs[ \\t]*(?:<<?-|=(?!=))[ \\t]*(?:[(][ \\t]*)?Surv[ \\t]*[(])|[\\s\\S]*(?:^|[\\n;])[ \\t]*(?:base::)?(?:library|require)[ \\t]*[(][ \\t]*(?:survival|[\"\\x27]survival[\"\\x27])[ \\t]*[)][ \\t]*(?=;|#|}|$|\\n)[\\s\\S]*(?:^|[\\n;])[ \\t]*s_packs[ \\t]*(?:<<?-|=(?!=))[ \\t]*(?:[(][ \\t]*)?Surv[ \\t]*[(]))(?=[\\s\\S]*(?:^|[\\n;])[ \\t]*obs_time[ \\t]*(?:<<?-|=(?!=))[ \\t]*(?:c[ \\t]*[(][ \\t]*3[ \\t]*,[ \\t]*7[ \\t]*,[ \\t]*11[ \\t]*,[ \\t]*18[ \\t]*,[ \\t]*24[ \\t]*[)]|[(][ \\t]*c[ \\t]*[(][ \\t]*3[ \\t]*,[ \\t]*7[ \\t]*,[ \\t]*11[ \\t]*,[ \\t]*18[ \\t]*,[ \\t]*24[ \\t]*[)][ \\t]*[)])[ \\t]*(?=;|#|}|$|\\n)[\\s\\S]*(?:^|[\\n;])[ \\t]*s_packs[ \\t]*(?:<<?-|=(?!=))[ \\t]*(?:(?:survival::)?Surv[ \\t]*[(][ \\t]*(?:(?:time[ \\t]*=[ \\t]*)?obs_time[ \\t]*,[ \\t]*(?:event[ \\t]*=[ \\t]*)?status(?:[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27])?|event[ \\t]*=[ \\t]*status[ \\t]*,[ \\t]*time[ \\t]*=[ \\t]*obs_time(?:[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27])?|type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27][ \\t]*,[ \\t]*(?:time[ \\t]*=[ \\t]*obs_time[ \\t]*,[ \\t]*event[ \\t]*=[ \\t]*status|event[ \\t]*=[ \\t]*status[ \\t]*,[ \\t]*time[ \\t]*=[ \\t]*obs_time)|time[ \\t]*=[ \\t]*obs_time[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27][ \\t]*,[ \\t]*event[ \\t]*=[ \\t]*status|event[ \\t]*=[ \\t]*status[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27][ \\t]*,[ \\t]*time[ \\t]*=[ \\t]*obs_time)[ \\t]*[)]|[(][ \\t]*(?:survival::)?Surv[ \\t]*[(][ \\t]*(?:(?:time[ \\t]*=[ \\t]*)?obs_time[ \\t]*,[ \\t]*(?:event[ \\t]*=[ \\t]*)?status(?:[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27])?|event[ \\t]*=[ \\t]*status[ \\t]*,[ \\t]*time[ \\t]*=[ \\t]*obs_time(?:[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27])?|type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27][ \\t]*,[ \\t]*(?:time[ \\t]*=[ \\t]*obs_time[ \\t]*,[ \\t]*event[ \\t]*=[ \\t]*status|event[ \\t]*=[ \\t]*status[ \\t]*,[ \\t]*time[ \\t]*=[ \\t]*obs_time)|time[ \\t]*=[ \\t]*obs_time[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27][ \\t]*,[ \\t]*event[ \\t]*=[ \\t]*status|event[ \\t]*=[ \\t]*status[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27][ \\t]*,[ \\t]*time[ \\t]*=[ \\t]*obs_time)[ \\t]*[)][ \\t]*[)])[ \\t]*(?=;|#|}|$|\\n)[\\s\\S]*(?:^|[\\n;])[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?s_packs[ \\t]*[)]|s_packs)[ \\t]*(?=;|#|}|$|\\n))(?=[\\s\\S]*(?:^|[\\n;])[ \\t]*status[ \\t]*(?:<<?-|=(?!=))[ \\t]*(?:c[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*0[ \\t]*,[ \\t]*1[ \\t]*,[ \\t]*1[ \\t]*,[ \\t]*0[ \\t]*[)]|[(][ \\t]*c[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*0[ \\t]*,[ \\t]*1[ \\t]*,[ \\t]*1[ \\t]*,[ \\t]*0[ \\t]*[)][ \\t]*[)])[ \\t]*(?=;|#|}|$|\\n)[\\s\\S]*(?:^|[\\n;])[ \\t]*s_packs[ \\t]*(?:<<?-|=(?!=))[ \\t]*(?:(?:survival::)?Surv[ \\t]*[(][ \\t]*(?:(?:time[ \\t]*=[ \\t]*)?obs_time[ \\t]*,[ \\t]*(?:event[ \\t]*=[ \\t]*)?status(?:[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27])?|event[ \\t]*=[ \\t]*status[ \\t]*,[ \\t]*time[ \\t]*=[ \\t]*obs_time(?:[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27])?|type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27][ \\t]*,[ \\t]*(?:time[ \\t]*=[ \\t]*obs_time[ \\t]*,[ \\t]*event[ \\t]*=[ \\t]*status|event[ \\t]*=[ \\t]*status[ \\t]*,[ \\t]*time[ \\t]*=[ \\t]*obs_time)|time[ \\t]*=[ \\t]*obs_time[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27][ \\t]*,[ \\t]*event[ \\t]*=[ \\t]*status|event[ \\t]*=[ \\t]*status[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27][ \\t]*,[ \\t]*time[ \\t]*=[ \\t]*obs_time)[ \\t]*[)]|[(][ \\t]*(?:survival::)?Surv[ \\t]*[(][ \\t]*(?:(?:time[ \\t]*=[ \\t]*)?obs_time[ \\t]*,[ \\t]*(?:event[ \\t]*=[ \\t]*)?status(?:[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27])?|event[ \\t]*=[ \\t]*status[ \\t]*,[ \\t]*time[ \\t]*=[ \\t]*obs_time(?:[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27])?|type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27][ \\t]*,[ \\t]*(?:time[ \\t]*=[ \\t]*obs_time[ \\t]*,[ \\t]*event[ \\t]*=[ \\t]*status|event[ \\t]*=[ \\t]*status[ \\t]*,[ \\t]*time[ \\t]*=[ \\t]*obs_time)|time[ \\t]*=[ \\t]*obs_time[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27][ \\t]*,[ \\t]*event[ \\t]*=[ \\t]*status|event[ \\t]*=[ \\t]*status[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"\\x27]right[\"\\x27][ \\t]*,[ \\t]*time[ \\t]*=[ \\t]*obs_time)[ \\t]*[)][ \\t]*[)])[ \\t]*(?=;|#|}|$|\\n))[\\s\\S]*$", "gate":true, "ok":"Clean work. Surv(obs_time, status) prints 3, 7+, 11, 18, 24+ so every right-censored pack stays clearly flagged.", "no":"Call Surv() with obs_time as the first argument and status as the second, assign the result to s_packs, and keep print(s_packs)."}
+::hint Time always comes before the status indicator inside Surv().
+::hint Fill the blanks as Surv(obs_time, status) and keep the print(s_packs) line at the bottom.
 ::solution
 ```r
-Surv(time = c(18, 11.5), event = c(0, 1))
-#> [1] 18.0+ 11.5
+# Encode observed times and event indicators with survival::Surv()
+library(survival)
+obs_time <- c(3, 7, 11, 18, 24)
+status   <- c(1, 0, 1, 1, 0)
+s_packs  <- Surv(obs_time, status)
+print(s_packs)
+#> [1]  3   7+ 11  18  24+
 ```
 
 === step === concept
-::eyebrow The main object
-## The survival function S(t)
+## Slicing the Cohort at Each Failure Month
 
-With the outcome encoded honestly, what should Dr. Rao estimate? Not a single average. The natural summary of a waiting time is a whole curve: the **survival function**
+Back in our original 10-pack cohort (5, 8+, 12, 12, 16+, 20, 24+, 24+, 24+, 24+), turn its `(time, status)` pairs into honest probabilities without guessing any hidden failure dates.
 
-\[ S(t) = P(T > t), \]
+At each month where a failure happens (`t = 5`, `12`, and `20`), draw a vertical slice and count every pack still active entering that month (censoring-only months like `8` and `16` have zero failures and leave survival unchanged, as shown shortly).
 
-the probability that a patient's survival time \(T\) is longer than \(t\). In words: pick a patient at random from an arm; \(S(12)\) is the chance they are still alive 12 months after enrolling.
+<img src="www/lesson-diagrams/Survival-Data-and-Censoring/risk-set-only.svg" alt="Risk-set diagram slicing the ten battery packs at failure months 5, 12, and 20, showing only the at-risk count cards n = 10, n = 8, and n = 5 beneath each slice" class="lesson-diagram">
 
-Three things are always true of this curve, whatever the data:
+Count the dots crossing each dashed slice line:
 
-- \(S(0) = 1\): everyone is alive the moment their clock starts.
-- It never rises: as \(t\) grows, the group still alive can only shrink or hold.
-- The **median survival** is the time where the curve crosses 0.5, the point by which half the arm has died. It is the standard one-number summary of a survival curve.
-
-Now look again at the chart from the cover, this time knowing how to read it. The vertical axis is \(S(t)\). The dashed line marks 50 percent. The standard arm's curve crosses it around 6 months; the new drug's curve around 13.5 months. And the little ticks are the Aruns: censored patients, sitting on the curve without pulling it down.
-
-How those censored ticks are handled, giving each patient credit for every month they were seen alive and no more, is exactly what the Kaplan-Meier estimator does, and it is the whole of Lesson 2. One more reading note: the standard summary is the median, not the mean, because survival times are stretched to the right by long survivors, and with open-ended censored times like `24+` in the data the mean may not even be computable within the study window. The median sits right there on the curve.
-
-::widget km-curve {}
+- At `t = 5`, all `10` packs cross the slice (`P1` fails here, `P2` leaves later at month `8`).
+- At `t = 12`, `P1` already failed and `P2` already exited at month `8`, so `8` packs cross the slice when `P3` and `P4` fail together.
+- At `t = 20`, five packs have already exited: `P1`, `P2`, `P3`, `P4`, and censored `P5` (month 16). That leaves `10 - 5 = 5` packs crossing the slice.
 
 === step === concept
-::eyebrow The second lens
-## The hazard: the risk of the moment
+## Naming the Risk Set R(t) and At-Risk Count n
 
-\(S(t)\) answers "how many are still standing at time \(t\)". Survival analysis leans just as heavily on a second lens. Of the patients who have made it to month \(t\), how fast are they dying right now? That instantaneous rate is the **hazard**, written \(h(t)\).
+::prose-only defines notation for the visual shown in the previous step
 
-You already have an intuition for it from ordinary life: the chance a 25-year-old dies this year is tiny; for a 90-year-old it is large. That is a statement about the risk faced by people who are still alive at each age, and it changes with age. Formally,
+The group still active and under observation at the start of calendar month `t` is the **risk set** `R(t)`, and its size is the **at-risk count** `n` (the `10`, `8`, and `5` shown on the cards you just counted).
 
-\[ h(t) = \lim_{\Delta t \to 0} \; \frac{P(t \le T < t + \Delta t \mid T \ge t)}{\Delta t}. \]
+Keep two notation points straight as you read ahead:
 
-Read it piece by piece: the vertical bar means "given", so the numerator is the probability the death lands in the next little window of width \(\Delta t\), given the patient is still alive at \(t\). Dividing by \(\Delta t\) and letting the window shrink to nothing turns that into a rate per month, like a speedometer reading for risk. A hazard is a rate, not a probability, so it can exceed 1.
-
-The two lenses are locked together: accumulate the hazard and you get survival back,
-
-\[ S(t) = \exp\!\left(-\int_0^t h(u)\, du\right), \]
-
-where the integral simply adds up the risk of every instant from 0 to \(t\), and \(\exp\) is the exponential function, e raised to a power. High hazard early makes the curve dive early; low steady hazard makes a long, gentle slide.
-
-The simplest possible case makes this concrete: a **constant** hazard. Suppose the standard drug leaves patients with \(h = 0.12\) deaths per person-month while the new drug cuts it to 0.06. Then \(S(t) = e^{-ht}\), and you can draw both curves and solve for their medians. Setting \(e^{-ht} = 0.5\) gives \(t = \log(2)/h\), where \(\log\) is the natural logarithm and \(\log(2) \approx 0.69\):
-
-```r
-curve(exp(-0.12 * x), from = 0, to = 24, ylim = c(0, 1),
-      xlab = "months since enrollment", ylab = "S(t)",
-      col = "firebrick", lwd = 2)
-curve(exp(-0.06 * x), add = TRUE, col = "navy", lwd = 2)
-abline(h = 0.5, lty = 2)
-legend("topright", c("hazard 0.12 per month (standard)", "hazard 0.06 per month (new)"),
-       col = c("firebrick", "navy"), lwd = 2, bty = "n")
-
-# median survival: solve exp(-h * t) = 0.5, so t = log(2) / h
-round(log(2) / c(standard = 0.12, new = 0.06), 1)
-#> standard      new
-#>      5.8     11.6
-```
-
-Those medians, 5.8 and 11.6 months, land close to the 6 and 13.5 you read off Dr. Rao's chart: her arms behave roughly like constant hazards of 0.12 and 0.06. Notice the clean structure: halve the hazard and you double the median. Comparing two arms through the ratio of their hazards is the core idea behind the Cox model in Lesson 3.
-
-[NOTE]
-Real hazards are rarely constant. Risk after heart surgery is highest in the first weeks and then falls; a machine part fails rarely for years and then wears out; human mortality does both, high in infancy, low for decades, rising in old age. Assume the wrong shape and every estimate inherits the error. That is why the workhorse estimator you meet next assumes no shape at all.
+- Lowercase `t` marks a specific calendar month, whereas uppercase `T` stands for a pack's true failure time.
+- `n` counts the active packs entering month `t`, not the 60-pack fleet total from earlier.
 
 === step === quiz
-::eyebrow Check yourself
-## Put the two lenses together
+## Count a Quick Risk Set
 
-Take the new drug's hazard as roughly constant at 0.06 per month. Then \(S(12) = e^{-0.06 \times 12} = e^{-0.72}\), which is about 0.49. Which reading is correct?
+Ten fresh battery packs start tracking. One fails at month 4, and one leaves early (censored) at month 7. How many packs are in the risk set `R(10)` entering month 10?
 
-::quiz {"correct":1,"gate":true,"difficulty":"advanced"}
-- A new-drug patient has about a 49 percent chance of living longer than 12 months, so 12 months is close to the median survival on that arm ::ok Exactly. S(t) is the probability of surviving PAST t, and the curve crossing 0.5 marks the median: log(2)/0.06 is about 11.6 months, so month 12 sits just past it.
-- There is about a 49 percent chance a new-drug patient is dead by month 12
-- The average new-drug patient survives 12 months ::no The 0.5 crossing is the median, not the mean. Survival times are stretched right by long survivors; for this constant hazard the mean is 1/0.06, nearly 17 months, well above the median.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Both the month-4 failure and the month-7 early exit left before month 10, so 10 - 2 = 8 packs remain in R(10).", "no":"Subtract every pack that exited before month 10, whether it failed or was censored, from the starting 10."}
+- 9
+- 8
+- 7
+- 10
+::hint Both failures and early exits leave the risk set after the month they exit.
+::hint Starting from 10 packs, subtract the 1 pack that failed at month 4 and the 1 pack censored at month 7.
 
 === step === concept
-::eyebrow Go deeper
+## The Tie Rule and Counting Risk Sets in R
+
+Back in our original 10-pack cohort (where `P2` exited at month 8 and `P3` and `P4` failed at month 12), imagine `P2` had instead left at month 12 right when `P3` and `P4` failed: `P2` was still running entering month 12, so it belongs in that month's comparison and leaves afterward.
+
+That convention is the **standard tie rule**: if a failure and a censoring happen in the exact same month, the censored pack is still counted in `R(t)` for that month and leaves immediately after. In R, that rule is simply `time >= t`, where `sum()` counts each `TRUE` as `1` and each `FALSE` as `0`.
+
+Back in our actual 10-pack cohort where `P2` exited at month 8, `time >= 12` counts `P3` through `P10` and returns 8:
+
+```r
+# Count how many of the 10 packs are still at risk entering month 12
+packs <- data.frame(
+  id     = paste0("P", 1:10),
+  time   = c(5, 8, 12, 12, 16, 20, 24, 24, 24, 24),
+  status = c(1, 0,  1,  1,  0,  1,  0,  0,  0,  0)
+)
+sum(packs$time >= 12)
+#> [1] 8
+```
+
+That printed `8` means 8 active packs (`P3` through `P10`) are still at risk entering month 12.
+
+=== step === concept
+## Discrete Hazard h(t) = d / n
+
+::prose-only defines the discrete hazard formula and conditional probability from the month-12 ratio
+
+At month 12, 8 packs are at risk and 2 fail, so `2 / 8 = 0.25` (25% of at-risk packs fail that month). Dividing failures `d` by the at-risk count `n` gives the **discrete hazard**:
+
+`h(t) = d / n`
+
+In words, `h(t)` is a conditional probability: given a pack has lasted up to the start of month `t`, what is the chance it fails right at month `t`? By the tie rule, a censored pack contributes `0` to `d`, stays in the denominator through its censoring month, and leaves future denominators afterward.
+
+=== step === concept
+## Computing Discrete Hazards in a Loop
+
+In the code below, `sort(unique(...))` lists each distinct failure month in order, and `tj` holds the current failure month inside the loop. Inside the loop, `d_ev` uses `sum(packs$time == tj & packs$status == 1)` to count how many rows failed right at month `tj`.
+
+```r
+# Compute events (d), at-risk count (n), and discrete hazard h(t)
+packs <- data.frame(
+  id     = paste0("P", 1:10),
+  time   = c(5, 8, 12, 12, 16, 20, 24, 24, 24, 24),
+  status = c(1, 0,  1,  1,  0,  1,  0,  0,  0,  0)
+)
+event_times <- sort(unique(packs$time[packs$status == 1]))
+for (tj in event_times) {
+  n_risk <- sum(packs$time >= tj)
+  d_ev   <- sum(packs$time == tj & packs$status == 1)
+  cat("t =", tj, " events =", d_ev, " at_risk =", n_risk, " h =", round(d_ev / n_risk, 3), "\n")
+}
+#> t = 5  events = 1  at_risk = 10  h = 0.1 
+#> t = 12  events = 2  at_risk = 8  h = 0.25 
+#> t = 20  events = 1  at_risk = 5  h = 0.2 
+```
+
+In story terms, 10% of at-risk packs fail at month 5 (`0.1`), 25% fail at month 12 (`0.25`), and 20% fail at month 20 (`0.2`). At month 8 and month 16, zero failures happened, so `h(8) = 0` and `h(16) = 0`; censored packs never cause fake spikes in risk.
+
+=== step === quiz
+## Estimate a Discrete Hazard
+
+Suppose 10 fresh battery packs begin tracking. One fails at month 3, and one leaves early (censored) at month 6. At month 9, 3 packs fail. Slide to the discrete hazard `h(9)`.
+
+::slider-guess {"gate":true, "min":0, "max":1, "step":0.025, "start":0.5, "answer":0.375, "tol":0.03, "label":"Discrete hazard h(9)", "unit":"", "ok":"Exact. After 1 failure at month 3 and 1 early exit at month 6, 8 packs remain at risk at month 9, so h(9) = 3 / 8 = 0.375.", "no":"First remove both the pack that failed at month 3 and the pack censored at month 6 from the starting 10, then divide 3 failures by that at-risk count."}
+::hint How many packs are still active entering month 9? Subtract everyone who exited before month 9.
+::hint Divide 3 failures by 8 packs still at risk.
+
+=== step === concept
+## Turning Hazards Into Survival S(t)
+
+Returning to our original 10-pack cohort (where `h(5) = 0.100`, `h(12) = 0.250`, and `h(20) = 0.200`), we can chain those hazards into cumulative survival.
+
+To last past month 12, a pack must survive month 5 (`1 - 0.100 = 0.900`), and survive month 12 given it made it past month 5 (`1 - 0.250 = 0.750`), giving a combined probability of `0.900 * 0.750 = 0.675`.
+
+Multiplying those conditional survival factors `(1 - h(t))` step by step defines the **survival function** `S(t) = P(T > t)`: the probability a battery pack lasts *past* month `t`.
+
+| Month `t` | At risk `n` | Failed `d` | Censored | Hazard `h(t)` | Stayed alive `1 - h(t)` | Cumulative `S(t)` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | 10 | 0 | 0 | 0.000 | 1.000 | 1.000 |
+| 5 | 10 | 1 | 0 | 0.100 | 0.900 | `1.000 * 0.900 = 0.900` |
+| 8 | 9 | 0 | 1 | 0.000 | 1.000 | `0.900` (unchanged) |
+| 12 | 8 | 2 | 0 | 0.250 | 0.750 | `0.900 * 0.750 = 0.675` |
+| 16 | 6 | 0 | 1 | 0.000 | 1.000 | `0.675` (unchanged) |
+| 20 | 5 | 1 | 0 | 0.200 | 0.800 | `0.675 * 0.800 = 0.540` |
+| 24 | 4 | 0 | 4 | 0.000 | 1.000 | `0.540` (cutoff) |
+
+=== step === concept
+## Seeing Risk Sets, Hazards, and S(t) Together
+
+Every card beneath the slices now shows all four quantities you just built: `n`, `d`, `h(t)`, and cumulative `S(t)`, matching the previous table.
+
+<img src="www/lesson-diagrams/Survival-Data-and-Censoring/risk-set-hazard-diagram.svg" alt="Risk-set diagram slicing the ten battery packs at failure months 5, 12, and 20, showing at-risk counts of 10, 8, and 5 with summary cards displaying n, d, h(t), and S(t) beneath each slice" class="lesson-diagram">
+
+Read the cards left to right: as each failure or early exit leaves the timeline, `n` shrinks, while `S(t)` steps down only at failure months (`5`, `12`, and `20`) and stays flat in between.
+
+=== step === concept
+## Reading S(24) and Comparing Naive Medians
+
+::prose-only numeric interpretation comparing S(24) with naive medians from the previous table
+
+From the last row of the previous table, `S(24) = 0.540`. An estimated 54% of packs last *past* month 24, and because `54% > 50%` (where half of packs have failed), the estimated median lifetime is above 24 months (not reached by month 24).
+
+By contrast, both naive shortcuts on these same 10 packs understate that median:
+
+- **Drop censored rows:** keeps only the 4 failed times `(5, 12, 12, 20)`, giving a median of `12` months.
+- **Treat censoring as failure:** keeps all 10 observed times `(5, 8, 12, 12, 16, 20, 24, 24, 24, 24)`, giving a median of `18` months.
+
+=== step === quiz
+## Order the Survival Table Steps
+
+Put the steps for turning `(time, status)` pairs into a survival table in the right order.
+
+::reorder {"gate":true, "prompt":"Drag the four steps from first to last.", "ok":"You have the entire algorithm. Notice how it stays pure arithmetic and conditional probability at every event month.", "no":"Start by listing the months where failures happened, then count who is at risk before computing h(t) and updating S(t)."}
+- Sort the unique months where at least one failure occurred (status = 1).
+- For each failure month t, count how many units are still at risk (time at least t).
+- Compute the discrete hazard h(t) = events / at_risk.
+- Multiply the running survival probability S by (1 - h(t)).
+::hint You cannot calculate h(t) until you know the at-risk count at each sorted failure month, and S(t) updates last.
+
+=== step === concept
+## Computing the Full Table in Base R
+
+With a plain `for` loop, you can turn any `(time, status)` data frame into a clean survival table in base R. Watch `S_val` update only at failure months (`event_times`), starting from `1`. Inside the loop, `rbind()` appends each month's row to `rows`, and `row.names = FALSE` hides row numbers when printing.
+
+```r
+# Build the step-by-step survival table for the 10-pack cohort
+packs <- data.frame(id = paste0("P", 1:10),
+  time   = c(5, 8, 12, 12, 16, 20, 24, 24, 24, 24),
+  status = c(1, 0,  1,  1,  0,  1,  0,  0,  0,  0))
+event_times <- sort(unique(packs$time[packs$status == 1]))
+S_val <- 1
+rows <- data.frame()
+for (tj in event_times) {
+  n_risk <- sum(packs$time >= tj)
+  d_ev   <- sum(packs$time == tj & packs$status == 1)
+  h_j    <- d_ev / n_risk
+  S_val  <- S_val * (1 - h_j)
+  rows   <- rbind(rows, data.frame(time = tj, at_risk = n_risk,
+    events = d_ev, hazard = round(h_j, 3), survival = round(S_val, 3)))
+}
+print(rows, row.names = FALSE)
+#>  time at_risk events hazard survival
+#>     5      10      1   0.10    0.900
+#>    12       8      2   0.25    0.675
+#>    20       5      1   0.20    0.540
+```
+
+The printed `survival` values read `0.900` at month 5, `0.675` at month 12, and `0.540` at month 20, matching the hand table. There are no rows for months 8, 16, or 24 because no failure occurred there; those censored packs stayed in `at_risk` up to the moment they left, and stepped out cleanly afterward.
+
+=== step === quiz
+## Match Each Symbol to Its Meaning
+
+Pair each survival notation with its plain-English meaning.
+
+::match {"gate":true, "prompt":"Match each term on the left to what it represents.", "pairs":[["status = 0","Right-censored (no failure observed)"],["24+","Still working past month 24"],["h(t) = d / n","Share of at-risk units failing at month t"],["S(t)","Probability of lasting past month t"]], "ok":"All four matched cleanly. You can now read both Surv() output and risk-set tables fluently.", "no":"Remember: status = 0 and the + suffix mark censoring, h(t) is the per-month failure fraction, and S(t) is cumulative survival past t."}
+::hint Separate censoring notation (0 and +) from the two probabilities (one at month t, one cumulative past t).
+
+=== step === tryit
+## Complete the Risk-Set and Survival Loop
+
+A second depot tracked 6 battery packs in `depot2`. Fill in the two `____` blanks so `n_risk` counts every pack still active entering month `tj`, and `S_val` updates the running survival probability.
+
+```r
+# Compute at-risk count and survival probability at each failure month
+depot2 <- data.frame(
+  time   = c(4, 6, 10, 14, 18, 24),
+  status = c(1, 0,  1,  1,  0,  0)
+)
+event_times <- sort(unique(depot2$time[depot2$status == 1]))
+S_val <- 1
+for (tj in event_times) {
+  n_risk <- sum(____)
+  d_ev   <- sum(depot2$time == tj & depot2$status == 1)
+  h_j    <- d_ev / n_risk
+  S_val  <- S_val * (____)
+  cat("t =", tj, "at_risk =", n_risk, "h =", round(h_j, 3), "S =", round(S_val, 3), "\n")
+}
+```
+
+::check {"regex":"^(?![\\s\\S]*(?:#>|____|(?:^|\\n)[ \\t]*> |->>?[ \\t]*(?:depot2|event_times|S_val|n_risk|d_ev|h_j)\\b|(?:^|[\\n;])[ \\t]*depot2[ \\t]*\\$[a-zA-Z0-9._]+(?:[ \\t]*\\x5B[^\\x5D\\n]*\\x5D)?[ \\t]*(?:<<?-|=(?!=))|(?:^|[\\n;])[ \\t]*(?:depot2|event_times|S_val|n_risk|d_ev|h_j)(?:[ \\t]*(?:\\x5B\\x5B[^\\x5D\\n]*\\x5D\\x5D|\\x5B[^\\x5D\\n]*\\x5D))+[ \\t]*(?:<<?-|=(?!=))|#[^#\\n]*;[ \\t]*(?:depot2|event_times|S_val|n_risk|d_ev|h_j)[ \\t]*(?:<<?-|=(?!=))))(?![\\s\\S]*(?:^|[\\n;])[ \\t]*(depot2|event_times)[ \\t]*(?:<<?-|=(?!=))[\\s\\S]*(?:^|[\\n;])[ \\t]*\\1[ \\t]*(?:<<?-|=(?!=)))(?![\\s\\S]*(?:^|[\\n;])[ \\t]*S_val[ \\t]*(?:<<?-|=(?!=))[\\s\\S]*(?:^|[\\n;])[ \\t]*S_val[ \\t]*(?:<<?-|=(?!=))[\\s\\S]*(?:^|[\\n;])[ \\t]*S_val[ \\t]*(?:<<?-|=(?!=)))(?=[\\s\\S]*(?:^|[\\n;])[ \\t]*depot2[ \\t]*(?:<<?-|=(?!=))[ \\t]*data\\.frame[ \\t]*[(][ \\t\\r\\n]*time[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*4[ \\t]*,[ \\t]*6[ \\t]*,[ \\t]*10[ \\t]*,[ \\t]*14[ \\t]*,[ \\t]*18[ \\t]*,[ \\t]*24[ \\t]*[)][ \\t]*,[ \\t\\r\\n]*status[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*0[ \\t]*,[ \\t]*1[ \\t]*,[ \\t]*1[ \\t]*,[ \\t]*0[ \\t]*,[ \\t]*0[ \\t]*[)][ \\t\\r\\n]*[)][ \\t]*(?=;|#|}|$|\\n)[\\s\\S]*(?:^|[\\n;])[ \\t]*event_times[ \\t]*(?:<<?-|=(?!=))[ \\t]*sort[ \\t]*[(][ \\t]*unique[ \\t]*[(][ \\t]*depot2(?:\\$time|\\x5B\\x5B[\"\\x27]time[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]time[\"\\x27][ \\t]*\\x5D)[ \\t]*\\x5B[ \\t]*depot2(?:\\$status|\\x5B\\x5B[\"\\x27]status[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]status[\"\\x27][ \\t]*\\x5D)[ \\t]*==[ \\t]*1(?:\\.0+)?[ \\t]*\\x5D[ \\t]*[)][ \\t]*[)][ \\t]*(?=;|#|}|$|\\n)[\\s\\S]*(?:^|[\\n;])[ \\t]*S_val[ \\t]*(?:<<?-|=(?!=))[ \\t]*1(?:\\.0+)?[ \\t]*(?=;|#|}|$|\\n)[\\s\\S]*(?:^|[\\n;])[ \\t]*for[ \\t]*[(][ \\t]*tj[ \\t]*in[ \\t]*event_times[ \\t]*[)][ \\t\\r\\n]*(?=\\{)(?![^}]*(?:[\\n;{])[ \\t]*(n_risk|d_ev|h_j|S_val)[ \\t]*(?:<<?-|=(?!=))[^}]*(?:[\\n;{])[ \\t]*\\2[ \\t]*(?:<<?-|=(?!=)))(?=[^}]*(?:[\\n;{])[ \\t]*n_risk[ \\t]*(?:<<?-|=(?!=))[ \\t]*sum[ \\t]*[(][ \\t]*(?:(?:depot2(?:\\$time|\\x5B\\x5B[\"\\x27]time[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]time[\"\\x27][ \\t]*\\x5D)[ \\t]*>=[ \\t]*tj|tj[ \\t]*<=[ \\t]*depot2(?:\\$time|\\x5B\\x5B[\"\\x27]time[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]time[\"\\x27][ \\t]*\\x5D))|[(][ \\t]*(?:depot2(?:\\$time|\\x5B\\x5B[\"\\x27]time[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]time[\"\\x27][ \\t]*\\x5D)[ \\t]*>=[ \\t]*tj|tj[ \\t]*<=[ \\t]*depot2(?:\\$time|\\x5B\\x5B[\"\\x27]time[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]time[\"\\x27][ \\t]*\\x5D))[ \\t]*[)]|[(][(][ \\t]*(?:depot2(?:\\$time|\\x5B\\x5B[\"\\x27]time[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]time[\"\\x27][ \\t]*\\x5D)[ \\t]*>=[ \\t]*tj|tj[ \\t]*<=[ \\t]*depot2(?:\\$time|\\x5B\\x5B[\"\\x27]time[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]time[\"\\x27][ \\t]*\\x5D))[ \\t]*[)][)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*(?=;|#|}|$|\\n)[^}]*(?:[\\n;{])[ \\t]*h_j[ \\t]*(?:<<?-|=(?!=))[ \\t]*(?:d_ev[ \\t]*\\/[ \\t]*n_risk|[(][ \\t]*d_ev[ \\t]*\\/[ \\t]*n_risk[ \\t]*[)])[ \\t]*(?=;|#|}|$|\\n)[^}]*(?:[\\n;{])[ \\t]*S_val[ \\t]*(?:<<?-|=(?!=))[ \\t]*(?:S_val[ \\t]*\\*[ \\t]*(?:[(][ \\t]*1(?:\\.0+)?[ \\t]*-[ \\t]*(?:h_j|d_ev[ \\t]*\\/[ \\t]*n_risk|[(][ \\t]*d_ev[ \\t]*\\/[ \\t]*n_risk[ \\t]*[)])[ \\t]*[)]|[(][(][ \\t]*1(?:\\.0+)?[ \\t]*-[ \\t]*(?:h_j|d_ev[ \\t]*\\/[ \\t]*n_risk|[(][ \\t]*d_ev[ \\t]*\\/[ \\t]*n_risk[ \\t]*[)])[ \\t]*[)][)])|(?:[(][ \\t]*1(?:\\.0+)?[ \\t]*-[ \\t]*(?:h_j|d_ev[ \\t]*\\/[ \\t]*n_risk|[(][ \\t]*d_ev[ \\t]*\\/[ \\t]*n_risk[ \\t]*[)])[ \\t]*[)]|[(][(][ \\t]*1(?:\\.0+)?[ \\t]*-[ \\t]*(?:h_j|d_ev[ \\t]*\\/[ \\t]*n_risk|[(][ \\t]*d_ev[ \\t]*\\/[ \\t]*n_risk[ \\t]*[)])[ \\t]*[)][)])[ \\t]*\\*[ \\t]*S_val)[ \\t]*(?=;|#|}|$|\\n))(?=[^}]*(?:[\\n;{])[ \\t]*d_ev[ \\t]*(?:<<?-|=(?!=))[ \\t]*sum[ \\t]*[(][ \\t]*(?:(?:depot2(?:\\$time|\\x5B\\x5B[\"\\x27]time[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]time[\"\\x27][ \\t]*\\x5D)[ \\t]*==[ \\t]*tj[ \\t]*&[ \\t]*depot2(?:\\$status|\\x5B\\x5B[\"\\x27]status[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]status[\"\\x27][ \\t]*\\x5D)[ \\t]*==[ \\t]*1(?:\\.0+)?|depot2(?:\\$status|\\x5B\\x5B[\"\\x27]status[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]status[\"\\x27][ \\t]*\\x5D)[ \\t]*==[ \\t]*1(?:\\.0+)?[ \\t]*&[ \\t]*depot2(?:\\$time|\\x5B\\x5B[\"\\x27]time[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]time[\"\\x27][ \\t]*\\x5D)[ \\t]*==[ \\t]*tj)|[(][ \\t]*(?:depot2(?:\\$time|\\x5B\\x5B[\"\\x27]time[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]time[\"\\x27][ \\t]*\\x5D)[ \\t]*==[ \\t]*tj[ \\t]*&[ \\t]*depot2(?:\\$status|\\x5B\\x5B[\"\\x27]status[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]status[\"\\x27][ \\t]*\\x5D)[ \\t]*==[ \\t]*1(?:\\.0+)?|depot2(?:\\$status|\\x5B\\x5B[\"\\x27]status[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]status[\"\\x27][ \\t]*\\x5D)[ \\t]*==[ \\t]*1(?:\\.0+)?[ \\t]*&[ \\t]*depot2(?:\\$time|\\x5B\\x5B[\"\\x27]time[\"\\x27]\\x5D\\x5D|[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"\\x27]time[\"\\x27][ \\t]*\\x5D)[ \\t]*==[ \\t]*tj)[ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*(?=;|#|}|$|\\n)[^}]*(?:[\\n;{])[ \\t]*h_j[ \\t]*(?:<<?-|=(?!=))[ \\t]*(?:d_ev[ \\t]*\\/[ \\t]*n_risk|[(][ \\t]*d_ev[ \\t]*\\/[ \\t]*n_risk[ \\t]*[)])[ \\t]*(?=;|#|}|$|\\n))\\{[^}]*\\}(?![\\s\\S]*(?:^|[\\n;])[ \\t]*(?:depot2|event_times|S_val|n_risk|d_ev|h_j)[ \\t]*(?:<<?-|=(?!=))))[\\s\\S]*$", "gate":true, "ok":"Well done. Survival drops from 0.833 at month 4 to 0.625 at month 10 and 0.417 at month 14 because every censored pack stays in the denominator until it exits.", "no":"Check whether depot2$time is at least tj inside sum() for the at-risk count, and multiply S_val by 1 - h_j to keep the surviving share."}
+::hint Remember the tie rule: include packs present at month tj by testing equality too, not a strict greater-than comparison.
+::hint The second blank is the fraction that avoids failure at month tj: 1 - h_j.
+::solution
+```r
+# Compute at-risk count and survival probability at each failure month
+depot2 <- data.frame(
+  time   = c(4, 6, 10, 14, 18, 24),
+  status = c(1, 0,  1,  1,  0,  0)
+)
+event_times <- sort(unique(depot2$time[depot2$status == 1]))
+S_val <- 1
+for (tj in event_times) {
+  n_risk <- sum(depot2$time >= tj)
+  d_ev   <- sum(depot2$time == tj & depot2$status == 1)
+  h_j    <- d_ev / n_risk
+  S_val  <- S_val * (1 - h_j)
+  cat("t =", tj, "at_risk =", n_risk, "h =", round(h_j, 3), "S =", round(S_val, 3), "\n")
+}
+#> t = 4 at_risk = 6 h = 0.167 S = 0.833 
+#> t = 10 at_risk = 4 h = 0.25 S = 0.625 
+#> t = 14 at_risk = 3 h = 0.333 S = 0.417 
+```
+
+=== step === concept
 ## References
 
-Four solid places to take this further:
+::prose-only the sources are text, not a visual
 
-- [The survival package vignette (Therneau, CRAN)](https://cran.r-project.org/web/packages/survival/vignettes/survival.pdf) - the canonical R reference; its opening sections cover exactly the Surv objects and censored data you met here.
-- [An Introduction to Statistical Learning, ch. 11 (free PDF)](https://www.statlearning.com/) - a gentle, complete chapter on survival analysis and censored data.
-- [Clark, Bradburn, Love and Altman (2003), Survival Analysis Part I, British Journal of Cancer](https://doi.org/10.1038/sj.bjc.6601118) - the classic clinician-friendly introduction to censoring, S(t) and the hazard, with real trial examples.
-- [Moore, Applied Survival Analysis Using R (Springer)](https://link.springer.com/book/10.1007/978-3-319-31245-3) - a book-length treatment where every idea arrives with R code.
-
-One honest scope note: this lesson covered right-censoring, by far the most common kind. Data can also be left-censored (the event happened before observation began) or interval-censored (it happened between two check-ups); the references above cover both.
-
-And one assumption hides inside everything you just learned: every method in this course treats censoring as unrelated to a patient's risk. Farid moving to another city is harmless, because his move tells us nothing about his heart. But if patients quietly stop coming to check-ups because they are getting sicker, the censored rows are hiding the worst outcomes, and no formula can detect that from the data alone. So carry one question into every survival analysis you ever read: why were these patients censored?
+- [CRAN survival package reference page](https://cran.r-project.org/package=survival) - official documentation and source metadata for `Surv()` and core survival tools in R.
+- [The survival package vignette (Therneau)](https://cran.r-project.org/web/packages/survival/vignettes/survival.pdf) - overview of right-censored data representation, conventions, and tied-time handling.
+- [Survival Analysis in R Tutorial (Emily Zabor)](https://www.emilyzabor.com/survival-analysis-in-r.html) - applied introduction to censoring, time-to-event data structures, and R workflows.
+- [An Introduction to Statistical Learning (2nd ed., Chapter 11)](https://www.statlearning.com/) - accessible textbook introduction to survival data, censoring, and survival probabilities.
 
 === step === complete
-## Lesson 1 complete
+## Lesson Complete
 
-You now know what makes time-to-event data its own subject. A censored row like Arun's `18+` is a floor, not a value and not a gap; dropping such rows or treating them as deaths biases everything low (11.7 became 6.1 and 7 in our simulation); `Surv()` encodes the floor so models can respect it; and the two central objects are the survival curve \(S(t) = P(T > t)\), read at its median, and the hazard \(h(t)\), the risk of the moment among those still standing.
+You saw why dropping censored units or treating censoring dates as failure dates both pull estimated lifetimes sharply downward, and why non-informative censoring keeps follow-up honest. You also encoded `(time, status)` pairs with `survival::Surv()` and built risk sets, discrete hazards `h(t)`, and cumulative survival probabilities `S(t)` directly in base R.
 
-Next, Lesson 2: Kaplan-Meier and the log-rank test. You will build the estimator that turns a censored table like Dr. Rao's into the survival curves on the cover, one at-risk set at a time, and then test whether the gap between two arms is real.
+Next, you will turn this exact step-by-step table into automated survival curves and test whether two groups genuinely differ in Kaplan-Meier and the Log-Rank Test.
