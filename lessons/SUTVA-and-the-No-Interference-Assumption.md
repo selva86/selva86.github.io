@@ -1,8 +1,6 @@
 ---
 title: "Interference and Network Effects Lesson 1: SUTVA and the No Interference Assumption"
-catalog_blurb: "Why a fair A/B test can still mislead when visitors share a limited resource."
-description: "FreshNow's flash sale gives two different answers for one banner, a 4.4-point lift measured and a 6.5-point lift true, from 1,000 visitors sharing 40 sofas."
-keywords: "SUTVA, no interference assumption, potential outcomes, A/B testing, interference bias, cluster randomisation, intraclass correlation, design effect, effective sample size, experiment design"
+description: "Learn both parts of SUTVA, recognize everyday spillover traps, and quantify capacity interference bias in R by comparing naive A/B lifts to global rollouts."
 post_type: "LESSON"
 curriculum_id: "3.60.1"
 webr: true
@@ -13,230 +11,382 @@ course_title: "Interference and Network Effects"
 course_lesson: "1"
 course_total: "6"
 course_landing: "Interference-and-Network-Effects-Course.html"
-course_next: "Cluster-Randomisation.html"
 course_prev: ""
+course_next: "Cluster-Randomisation.html"
+target_minutes: "12"
+catalog_blurb: "Spot spillover bias and quantify how shared pools distort A/B tests."
 ---
 
 === step === cover
 ## SUTVA and the No Interference Assumption
 
-Today let's understand SUTVA, the assumption nearly every A/B test relies on without ever stating it out loud, and what happens to your results when it quietly breaks.
+<img src="www/lesson-scenes/SUTVA-and-the-No-Interference-Assumption.webp" alt="One pickleball paddle inside a single emerald court slot beside a tan coupon tag pulling an amber gate shut in front of a second waiting paddle" class="lesson-scene-img">
 
-FreshNow is an online furniture retailer running a one-day flash sale on one sofa model, 40 units in stock. On the day of the sale, 1,000 visitors land on the page. FreshNow randomly shows 473 of them a free-assembly banner, the treatment it wants to test, and leaves the other 527 without it.
+Clearview Courts runs an app where 200 local players book Saturday morning indoor pickleball courts. Only 40 courts open each Saturday at 8:00 AM, and they fill up fast.
 
-FreshNow compares the two groups' purchase rate. The banner looks like it lifted purchases by only 4.4 percentage points. But run the SAME 1,000 visitors through a version of the sale where every sofa anyone wanted was in stock, and the banner's real lift comes out at 6.5 percentage points.
+Last month, the team tested a \$5 early-bird coupon by randomly giving it to half the players (100 coupon, 100 no coupon). The A/B test looked like a runaway win: coupon players booked 33 courts (33%), while control players booked only 7 courts (7%), a +26 percentage point lift.
 
-The bar chart below puts those two numbers side by side.
-
-::widget chart-plotter {"data":[{"x":"Measured, 40 sofas in stock","y":4.4},{"x":"True, stock unlimited","y":6.5}],"x":"scenario","y":"lift_in_points","geoms":["bar"]}
-
-The same 1,000 visitors and the same banner give two different answers: 4.4 points measured and 6.5 points true.
+Yet when everyone got the \$5 coupon the next Saturday, bookings stayed stuck at 40 courts (20%), matching the pre-test baseline. How could a +26 percentage point A/B win create zero extra bookings at full rollout?
 
 === step === concept
-## A visitor's two potential outcomes, and the one the test actually shows you
+## One Court, Two Players
 
-FreshNow is an online furniture retailer running a one-day flash sale on one sofa model, with 40 units in stock. Of the 1,000 visitors who land on the sale page that day, FreshNow randomly shows 473 a free-assembly banner and leaves the other 527 without it. The banner is the treatment FreshNow wants to test: does promising free assembly make a visitor more likely to buy the sofa?
+Shrink the club down to just **1 open court** at 8:00 AM and **2 players**: Maya and Ben. Trace what happens in all three worlds.
 
-Take one visitor in this data, visitor 29. Visitor 29 lands in the control group, so they never see the banner. FreshNow's data shows that visitor 29 does buy the sofa.
+| World | Maya | Ben | Total filled |
+|---|---|---|---|
+| Neither gets coupon (baseline) | No court (`0`) | Regular 8:00 AM player; books court 1 first (`1`) | 1 court |
+| Only Maya gets \$5 coupon (50/50 test) | Rushes right at 8:00 AM with her coupon and grabs court 1 before Ben (`1`) | Blocked out (`0`) | 1 court |
+| Both get \$5 coupon (full rollout) | Still beats Ben to the lone court (`1`) | Blocked out (`0`) | 1 court |
 
-Statisticians call this kind of outcome a **potential outcome**: the result a visitor would produce UNDER one specific assignment. Visitor 29's outcome under no banner is written Y_29(no banner) = 1, where 1 means bought and 0 means did not buy.
+<img src="www/lesson-diagrams/SUTVA-and-the-No-Interference-Assumption/two-player-spillover.svg" alt="Side-by-side comparison showing Ben booking the lone court without coupons, then getting blocked out when Maya receives a 5 dollar coupon and takes that same court" class="lesson-diagram">
 
-But visitor 29 has a second number that FreshNow's test can never show you: what would visitor 29 have done if they HAD seen the banner? Call that Y_29(banner). Visitor 29 was never shown the banner, so Y_29(banner) is never observed. It is not zero, and it is not unknown in the sense of being looked up somewhere. It is just never produced.
+Look closely at Ben in the middle row. His own app never changed and he never received a coupon, yet his booking flipped from `1` to `0` purely because Maya got treated. Comparing Maya minus Ben gives `+100 percentage points (pp)`, even though total bookings stayed at 1 court.
 
-This is true of every visitor, not only visitor 29. Each visitor has two potential outcomes, one for seeing the banner and one for not seeing it, and FreshNow's test reveals exactly one of the two for every visitor, never both. Seeing only one is the **fundamental problem of causal inference**, and it exists before any assumption about OTHER visitors enters the picture.
+=== step === quiz
+## Quick Check: Why Ben Dropped
 
-Press Run to build FreshNow's 1,000-visitor data and look at visitor 29's row.
+In the one-court example above, Ben never received a coupon, yet his booking dropped from `1` to `0` during the 50/50 test. Why?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right! Maya and Ben share a single court, so giving Maya a coupon changed the outcome for Ben too.", "no":"Ben got the exact same app experience with no coupon, and the club still had only one court to share."}
+- Random assignment accidentally put fewer active players in the control group.
+- Maya used her coupon to claim the only court, which left no spot for Ben.
+- The booking app stopped logging control bookings after the coupon launched.
+::hint Ask whether Ben could still book court 1 once Maya already held it.
+
+=== step === concept
+## SUTVA Part 1: No Interference
+
+::prose-only introduces the core definition right after the two-player diagram
+
+What Maya just did to Ben has a name: **interference**, also called spillover. It happens whenever one person's treatment changes another person's outcome.
+
+Standard A/B tests quietly depend on the **Stable Unit Treatment Value Assumption (SUTVA)**. Its first requirement is **no interference between units**: each unit (such as one player) has an outcome that depends only on whether they were treated, not on who else received the treatment.
+
+When interference breaks that rule, the control group stops showing what happens when nobody gets a coupon. Every court Maya takes out of the shared pool pushes the control group's booking rate down, making the gap between groups look bigger than any real gain.
+
+=== step === concept
+## SUTVA Part 2: One Version of Treatment
+
+SUTVA has a second requirement that teams miss just as often. Suppose Clearview Courts logs `coupon = 1` for every treated player in the database, but iOS and Android actually delivered the offer differently.
+
+| Device | Logged label | What the player actually got | Time sent |
+|---|---|---|---|
+| iOS | `coupon = 1` | Instant push alert with one-tap booking | 7:55 AM (before courts open) |
+| Android | `coupon = 1` | Plain email buried in the inbox | 2:00 PM (after courts sell out) |
+
+Both rows say `coupon = 1`, yet iOS players received a head start before the 8:00 AM rush while Android players saw the offer after every court was already gone.
+
+This breaks the second part of SUTVA: **no hidden multiple versions of treatment** (sometimes called consistency). Every unit labeled `1` must receive the same well-defined treatment, or your test mixes two different offers under a single number.
+
+=== step === quiz
+## Spot the Two Parts of SUTVA
+
+Fill in the blanks to summarize both requirements of SUTVA.
+
+::fill-blank {"gate":true, "prompt":"SUTVA requires two conditions: treating one person cannot change the outcome of another person (no ___), and one treatment label cannot hide different ___.", "blanks":["interference","versions"], "bank":["interference","versions","randomization","baselines"], "ok":"Spot on! Both no interference across units and no hidden multiple versions must hold for a naive A/B estimate to be clean.", "no":"Part 1 covers cross-person spillover between Maya and Ben; Part 2 covers the iOS push alert versus the late Android email."}
+::hint Check the bolded names from the last two slides.
+
+=== step === concept
+## Three Everyday Spillover Traps
+
+Interference does not only happen on pickleball courts. Most marketplace and product tests hit one of three everyday spillover mechanisms, and they do not all bend your naive lift (the treated rate minus the control rate) in the same direction.
+
+<img src="www/lesson-diagrams/SUTVA-and-the-No-Interference-Assumption/three-spillover-mechanisms.svg" alt="Three spillover mechanisms: scarce inventory makes naive lift too high, social spillover makes naive lift too low, and ranking or budget competition makes naive lift too high" class="lesson-diagram">
+
+- **Shared scarce inventory (cannibalization):** Fixed pools of courts, hotel rooms, rides, or flash-sale tickets. Treated buyers claim spots that control buyers would have taken, so the naive lift looks **too high**.
+- **Social spillover (peer effects):** A referral perk where Maya invites Ben (in control) to split a doubles court. Control bookings rise because of Maya's treatment, so the naive lift looks **too low**.
+- **Shared budget or ranking competition:** A boosted listing grabs one of the top 3 search slots, or uses up a fixed daily ad/promo budget leaving less exposure for control listings, so the naive lift looks **too high**.
+
+=== step === quiz
+## Match the Mechanism and Bias Direction
+
+Match each experiment to the spillover mechanism it triggers and the direction it bends the naive A/B lift.
+
+::match {"gate":true, "prompt":"Pair each scenario with its mechanism and bias direction.", "pairs":[["Flash-sale concert seats where coupon holders buy out control shoppers","Scarce inventory (overstates lift)"],["Doubles referral perk where treated players bring control friends to book","Social spillover (understates lift)"],["Search boost placing treated listings in the only 3 top slots on page 1","Ranking competition (overstates lift)"]], "ok":"Nice work! Cannibalization and ranking competition squeeze control down (too high), while social invites lift control up (too low).", "no":"Ask whether each scenario hurts the control group (naive lift too high) or helps the control group (naive lift too low)."}
+::hint Only one of these three mechanisms makes control users book more often.
+
+=== step === concept
+## Defining Spillover Bias
+
+Now let us put an exact number on how badly a shared pool misleads you. Compare the two lifts for Clearview Courts' original 40-court Saturday (200 players), along with the gap between them:
+
+| Quantity | Comparison | Clearview Courts (40 courts) |
+|---|---|---|
+| Naive lift | 50/50 test: treated rate minus control rate | `33% - 7% = +26 pp` |
+| True global lift | All players treated minus no players treated | `20% - 20% = 0 pp` |
+| Spillover bias | Naive lift minus true global lift | `26 - 0 = +26 pp` |
+
+That gap is **spillover bias**: the naive A/B lift minus the true global lift (what a full rollout delivers compared with no treatment):
+
+$$\text{spillover bias} = \text{naive lift} - \text{true global lift}$$
+
+A positive spillover bias means the user-level test **overstated** the real rollout effect. A negative bias (for example, when social invites lift control) means the test **understated** it.
+
+=== step === quiz
+## Estimate the Bias on an Expanded Saturday
+
+Suppose Clearview Courts opens a second hall so **80 courts** are available to the 200 players.
+
+- Nobody gets a coupon: **60 players** book (30%).
+- Everyone gets a coupon: all **80 courts** fill (40%).
+- In a 50/50 test: treated players book **60%** and control players book **20%**.
+
+Slide to the **spillover bias** (in percentage points) for this 80-court Saturday.
+
+::slider-guess {"gate":true, "min":0, "max":50, "step":1, "start":15, "answer":30, "tol":2, "label":"Spillover bias (naive lift minus true global lift)", "unit":" pp", "ok":"Exact! Naive lift is 60 - 20 = 40 pp, true global lift is 40 - 30 = 10 pp, so spillover bias is 40 - 10 = 30 pp.", "no":"Subtract the true global lift (40 minus 30) from the naive A/B lift (60 minus 20)."}
+::hint First compute treated minus control for the naive lift, then all-treated minus none-treated for the true global lift.
+
+=== step === concept
+## Simulating Player Demand in R
+
+In that 80-court example, 20 courts started empty yet the naive lift (40 pp) was 4x the true lift (10 pp). Let us build the Clearview Courts booking rule in R, starting with the original 40-court Saturday so we can reproduce our opening 40-court test (33% vs 7%).
+
+First, we create 200 players and give each a random eagerness score: `set.seed(42)` fixes the random draw so every run produces the same players, and `rnorm(n_players)` draws scores centered at `0` with a typical spread of `1`. Anyone scoring above `0.5` wants to book a court.
 
 ```r
-# Build FreshNow's 1,000-visitor flash sale day: who saw the banner, and who would have bought
+# Generate 200 players and count how many want a court without a coupon
 set.seed(42)
-n <- 1000
-arm <- rbinom(n, 1, 0.5)                                   # 1 = shown the banner (treated), 0 = not (control)
-would_buy <- rbinom(n, 1, ifelse(arm == 1, 0.10, 0.04))     # would this visitor buy, if stock were unlimited
-sale <- data.frame(visitor = 1:n, arm = arm, would_buy = would_buy)
-
-sale[29, ]
-#>    visitor arm would_buy
-#> 29      29   0         1
+n_players <- 200
+base_score <- rnorm(n_players)
+sum(base_score > 0.5)
+#> [1] 60
 ```
 
-Visitor 29's row shows arm = 0 (control) and would_buy = 1. That single row is Y_29(no banner), the only potential outcome FreshNow's test will ever reveal for this visitor.
+Here `sum()` counts `TRUE` values as `1` (and `FALSE` as `0`), showing that `60` of the 200 players want a court even before any coupon exists.
 
 === step === concept
-## The no-interference assumption, stated precisely
+## Ranking Players by Eagerness
 
-**SUTVA** stands for the Stable Unit Treatment Value Assumption, and nearly every statistical test you run (a t-test, a chi-square test, an A/B test) relies on it quietly. SUTVA has two parts. The first part says each treatment level has only one version, so every visitor who sees the banner sees the same banner. The second part, the one that matters here, is called **no interference**.
+Before capping 200 players at 40 courts, try R's `rank()` on just three player scores: `c(0.2, 1.5, 0.8)`. By default, `rank()` gives rank `1` to the **lowest** number, so `-scores` flips the order and gives rank `1` to the **highest** score.
 
-No interference says a visitor's potential outcome should depend only on their OWN assignment, not on anyone else's. Written in potential-outcome notation, for visitor i, with z_1 through z_n standing for the assignment given to every one of the 1,000 visitors:
-
-\[ Y_i(z_1, \ldots, z_n) = Y_i(z_i) \]
-
-In plain words: the left side lets visitor i's outcome depend on everyone's assignment, z_1 through z_n, including all 999 other visitors. No interference says all of that extra dependence drops out and leaves only z_i, visitor i's assignment.
-
-Why does no interference matter? Without it, "the effect of the banner on visitor i" stops being one well-defined number. The effect could come out differently depending on how the other 999 visitors happened to be assigned. No interference collapses that back to a single, answerable question: would this one visitor have behaved differently had they personally seen the banner?
-
-=== step === concept
-## Where FreshNow's own test breaks it
-
-FreshNow's sale breaks no interference. Sell the 40 sofas in the order visitors arrive, and watch what happens around the moment the stock runs out.
-
-Press Run to add the sale, in order, and look at the two visitors sitting at the edge of the stockout.
+Setting `ties.method = "first"` breaks any exact tie by giving the earlier player in the vector the smaller rank number (putting them ahead in line). Comparing the result with `<= 2` marks the top two players `TRUE`.
 
 ```r
-# Sell the 40 sofas in visitor order; add actual_buy and the running stock count
-stock <- 40
-actual_buy <- integer(n)
-stock_left <- integer(n)
-for (i in 1:n) {
-  if (would_buy[i] == 1 && stock > 0) {
-    actual_buy[i] <- 1
-    stock <- stock - 1
-  }
-  stock_left[i] <- stock
+# Rank three players from highest score to lowest, keeping the top 2
+scores <- c(0.2, 1.5, 0.8)
+rank(-scores, ties.method = "first")
+#> [1] 3 1 2
+rank(-scores, ties.method = "first") <= 2
+#> [1] FALSE  TRUE  TRUE
+```
+
+Player 2 (score `1.5`) earns rank `1` and Player 3 (score `0.8`) earns rank `2`, so only those two fit inside a 2-court cap.
+
+=== step === quiz
+## Quick Check: Flipping Ranks and Breaking Ties
+
+For `scores <- c(0.9, 1.4, 0.9)`, what does `rank(-scores, ties.method = "first")` return?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right! Player 2 (1.4) gets rank 1. Players 1 and 3 tie at 0.9, so ties.method = first gives the earlier one (Player 1) rank 2 and Player 3 rank 3.", "no":"First negate each score to get c(-0.9, -1.4, -0.9). Then assign rank 1 to the smallest negated value, breaking ties from left to right."}
+- c(1, 3, 2)
+- c(2, 1, 3)
+- c(3, 1, 2)
+::hint Remember that minus flips the order so the highest score gets rank 1, and first gives the earlier position the smaller rank number (putting them ahead in line) on a tie.
+
+=== step === concept
+## Adding the Shared Court Cap
+
+Now apply that ranking rule to the 200 players with `cap = 40`. For each player, `&` checks that **both** conditions are `TRUE`: they want a court (`score > 0.5`) AND they rank in the top `cap`.
+
+Wrapping the rule in `book_courts <- function(score, cap)` lets us reuse it for any coupon boost or pool size, while `as.integer(...)` turns each `TRUE`/`FALSE` result into `1` (booked) or `0` (not booked).
+
+```r
+# Apply the 40-court capacity cap to the same 200 players
+set.seed(42)
+n_players <- 200
+base_score <- rnorm(n_players)
+
+book_courts <- function(score, cap) {
+  as.integer(score > 0.5 & rank(-score, ties.method = "first") <= cap)
 }
-sale$actual_buy <- actual_buy
-sale$stock_left <- stock_left
 
-sale[c(654, 660), ]
-#>     visitor arm would_buy actual_buy stock_left
-#> 654     654   1         1          1          0
-#> 660     660   0         1          0          0
+sum(book_courts(base_score, cap = 40))
+#> [1] 40
 ```
 
-Visitor 654 is treated, saw the banner, and wanted to buy. One sofa is still left when visitor 654 arrives, so actual_buy is 1: they get it, and stock_left drops to 0. Visitor 660 is control, never saw the banner, and also wanted to buy. By the time visitor 660 arrives, though, nothing is left. They would have bought a sofa if one had been there, but FreshNow's data records them as a non-buyer.
+With 60 players above `0.5` and only `cap = 40` courts available, the highest-scoring 40 players book and the other 20 get shut out.
 
-Visitor 660 wanted the sofa for reasons that have nothing to do with the banner, since they were never shown it. Visitor 660 walks away empty-handed only because visitor 654, and everyone else ahead of them in line, bought first. So visitor 660's outcome now depends on visitor 654's assignment and purchase, not just on visitor 660's assignment. Written as Y_660(z_660), that outcome is no longer fixed by z_660 alone: it also depends on z_654 and on every other visitor's chance to buy before the stock ran out. No interference has failed.
+=== step === quiz
+## Predict the Booking Count
+
+The \$5 coupon adds `+1.0` to every player's eagerness score, pushing 143 out of 200 players above `0.5`. What will this R line print?
+
+::predict {"correct":1, "gate":true, "code":"sum(book_courts(base_score + 1.0, cap = 40))", "ok":"Right! Even though 143 players now want a court, cap = 40 limits total bookings to 40.", "no":"Look at the second argument passed to book_courts(): only 40 courts exist."}
+- 40
+- 60
+- 143
+::hint Adding 1.0 boosts demand, but it does not build extra courts.
 
 === step === concept
-## Simulating the sale twice: unlimited sofas, and 40
+## Assigning a Random 50/50 Split in R
 
-The data already holds both versions of the sale. would_buy is what each visitor would do if every sofa anyone wanted was in stock: it depends only on that visitor's arm, so it respects no interference by construction. actual_buy is what the 40-unit cap allowed, the version where visitor 660 loses out because of visitor 654. Compare the purchase rate by arm under each.
-
-Press Run to compute both rates, by arm, and the lift each one gives.
+Before comparing all three worlds, assign half the 200 players to receive the coupon. Inside `treat`, `rep(c(0, 1), each = n_players / 2)` creates 100 zeros followed by 100 ones, and `sample()` shuffles them into a random order.
 
 ```r
-# Compare would_buy (unlimited) against actual_buy (40-unit cap), by arm
-rates <- data.frame(
-  arm = c("control", "treated"),
-  would_buy_rate  = c(mean(sale$would_buy[sale$arm == 0]),  mean(sale$would_buy[sale$arm == 1])),
-  actual_buy_rate = c(mean(sale$actual_buy[sale$arm == 0]), mean(sale$actual_buy[sale$arm == 1]))
-)
-rates$would_buy_rate  <- round(100 * rates$would_buy_rate, 1)
-rates$actual_buy_rate <- round(100 * rates$actual_buy_rate, 1)
-rates
-#>       arm would_buy_rate actual_buy_rate
-#> 1 control            3.4             1.9
-#> 2 treated            9.9             6.3
-
-true_lift  <- rates$would_buy_rate[rates$arm == "treated"]  - rates$would_buy_rate[rates$arm == "control"]
-naive_lift <- rates$actual_buy_rate[rates$arm == "treated"] - rates$actual_buy_rate[rates$arm == "control"]
-c(true_lift = true_lift, naive_lift = naive_lift)
-#>  true_lift naive_lift 
-#>        6.5        4.4 
+# Assign 100 players to coupon (1) and 100 to control (0)
+set.seed(42)
+n_players <- 200
+base_score <- rnorm(n_players)
+treat <- sample(rep(c(0, 1), each = n_players / 2))
+c(treated = sum(treat == 1), control = sum(treat == 0))
+#> treated control
+#>     100     100
 ```
 
-Under the idealised, unlimited-stock version, treated visitors buy at 9.9% and control visitors at 3.4%, a true lift of 6.5 percentage points. That is the number FreshNow wants: how much the banner, on its own, changes a visitor's chance of buying.
-
-Under the real, 40-unit-capped version, the same 1,000 visitors buy at 6.3% treated and 1.9% control, for a naive lift of only 4.4 points. That is the number a simple treated-versus-control comparison hands back once the stock runs out, and it is 2.1 points short of the truth.
-
-=== step === widget
-## Watching the sofas run out, treated against control
-
-The chart below tracks how many sofas each arm has bought, every 100 visitors, across the whole day.
-
-::widget chart-plotter {"data":[{"x":100,"y":5,"fill":"treated"},{"x":100,"y":2,"fill":"control"},{"x":200,"y":11,"fill":"treated"},{"x":200,"y":2,"fill":"control"},{"x":300,"y":15,"fill":"treated"},{"x":300,"y":3,"fill":"control"},{"x":400,"y":17,"fill":"treated"},{"x":400,"y":4,"fill":"control"},{"x":500,"y":21,"fill":"treated"},{"x":500,"y":5,"fill":"control"},{"x":600,"y":26,"fill":"treated"},{"x":600,"y":8,"fill":"control"},{"x":700,"y":30,"fill":"treated"},{"x":700,"y":10,"fill":"control"},{"x":800,"y":30,"fill":"treated"},{"x":800,"y":10,"fill":"control"},{"x":900,"y":30,"fill":"treated"},{"x":900,"y":10,"fill":"control"},{"x":1000,"y":30,"fill":"treated"},{"x":1000,"y":10,"fill":"control"}],"x":"visitor_number","y":"sofas_sold_so_far","geoms":["line","point"]}
-
-By visitor 600, the treated arm has already sold 26 sofas and control has sold 8. By visitor 700, both lines go flat at 30 and 10: the last sofa sold at visitor 654, and from there on neither arm can add another sale, no matter how many more visitors who wanted one still arrive. The treated line climbs faster the whole way through, and it is also the one that hits its ceiling.
+The output confirms a balanced 50/50 split: 100 coupon players and 100 control players. We still draw `base_score` first so the random number generator produces the exact same split in the next step and in the exercise ahead.
 
 === step === concept
-## Reading the bias: its size, and why the sign runs backwards
+## Comparing Naive Lift vs. True Global Lift
 
-You would expect the busier, more eager arm to eat into the shared stock harder and INFLATE the measured gap. Here the opposite happens. The naive 4.4-point lift is a third smaller than the true 6.5-point lift, because the visitors turned away once the 40 sofas run out are not a random slice of the 1,000. They are disproportionately the ones who wanted to buy.
+Now run all three worlds on that same Saturday (`cap = 40`): nobody gets the coupon (`b_none`), everyone gets it (`b_all`), and our 50/50 split (`b_test`). In `b_test`, `1.0 * treat` adds `+1.0` only when `treat == 1`, and `mean()` of `0`s and `1`s gives each group's booking rate.
 
-Of the 25 visitors in this data who wanted a sofa but could not get one, 17 are treated (68% of the turned-away group) and 8 are control. The banner raises a visitor's chance of wanting to buy, so more of the people stranded by the stockout come from the treated arm. The shared cap suppresses the treated arm's measured rate harder than it suppresses the control arm's, and that pulls the naive comparison DOWN below the truth.
+Inside `mean()`, logical bracket subsetting pulls one group at a time: `b_test[treat == 1]` selects only coupon players' outcomes and `b_test[treat == 0]` selects control players' outcomes.
 
-=== step === quiz
-## Quick check: why the measured lift is smaller than the truth
+```r
+# Compare a 50/50 test against none-treated and all-treated worlds (cap = 40)
+set.seed(42)
+n_players <- 200
+base_score <- rnorm(n_players)
+treat <- sample(rep(c(0, 1), each = n_players / 2))
+book_courts <- function(score, cap) {
+  as.integer(score > 0.5 & rank(-score, ties.method = "first") <= cap)
+}
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- 40 sofas is too small a sample for a test like this to reliably detect the real effect. ::no
-- Control visitors end up buying more often because the banner changes their behaviour too, even though they never see it. ::no
-- The shared 40-unit cap runs out faster for the arm with more visitors wanting to buy, so it suppresses the treated rate harder than the control rate. ::ok Right. 17 of the 25 visitors turned away in this data are treated, so the stockout erases more purchases from the treated arm than from the control arm, pulling the naive comparison below the true 6.5-point lift.
-- The banner's true effect on purchase intent is smaller than 6.5 points, and the naive comparison is simply reporting it correctly. ::no The true lift here is 6.5 points, computed directly from would_buy, the version of the sale where every visitor who wanted a sofa got one. The naive 4.4-point lift undershoots the truth because the 40-unit cap turns away 17 treated visitors against only 8 control visitors, not because of sample size or any effect of the banner on control visitors.
+b_none <- book_courts(base_score, cap = 40)
+b_all <- book_courts(base_score + 1.0, cap = 40)
+b_test <- book_courts(base_score + 1.0 * treat, cap = 40)
 
-=== step === concept
-## Containing the interference: randomising by store instead of by visitor
-::prose-only the design change carries the point before the next step's widget shows its cost
+naive_lift <- mean(b_test[treat == 1]) - mean(b_test[treat == 0])
+true_lift <- mean(b_all) - mean(b_none)
+c(treated = mean(b_test[treat == 1]), control = mean(b_test[treat == 0]),
+  naive = naive_lift, true = true_lift, bias = naive_lift - true_lift)
+#> treated control   naive    true    bias
+#>    0.33    0.07    0.26    0.00    0.26
+```
 
-FreshNow's fix changes what it randomises. Instead of flipping a coin for each of 1,000 visitors on one shared page, it tries the same banner on 20 stores of 25 shoppers each, 500 shoppers in total. It hands a WHOLE store either the banner or nothing, and each store keeps a separate stock.
-
-Now a treated store's shoppers never compete with a control shopper for the same sofa, since each store only competes against itself. The interference BETWEEN arms, the thing that broke FreshNow's visitor-level test, is gone. But every shopper inside one store still shares that one store's stock with every other shopper in the SAME store: a smaller problem than before, shrunk from 1,000 competing visitors to 25 competing shoppers at a time.
-
-=== step === widget
-## What one shared store stock does to the standard error
-
-The widget below simulates FreshNow's 20-store version. The intraclass correlation is one number between 0 and 1 for how much shoppers inside the SAME store resemble each other, versus two shoppers picked from two different stores: 0 means no resemblance beyond chance, 1 means a store's shoppers behave identically. Drag the intraclass correlation up from zero and watch four different standard errors, all computed on the same estimate, pull apart.
-
-::widget cluster-icc-sim {"k":20,"m":25,"tau":0.3,"iccMax":0.5,"levels":11,"start":0,"sims":3000,"seed":17}
-
-At an intraclass correlation of zero, all four standard errors agree, because shoppers inside a store move independently of each other, exactly like FreshNow's original visitor-level test. Raise the intraclass correlation, and the ordinary and robust standard errors stay flat, while the cluster-robust and cluster-level ones grow to match the estimate's true spread.
-
-The gap between the standard errors is the real cost of fixing the interference problem. FreshNow's 20 stores no longer compete with each other for stock, but the shoppers inside any one store now move together, because of that store's foot traffic, staff and local stock. Treat all 500 shoppers as independent rows and the analysis understates how uncertain the estimate is, in the way the widget just showed.
-
-=== step === quiz
-## Closing quiz: naming the assumption in a new marketplace
-
-A ride-hailing app waives the cancellation fee for a random half of its riders in one city, for one evening. Drivers in that city are shared and limited: every ride request, waived fee or not, pulls from the same pool of available cars. Which assumption does this design break, and why?
-
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Randomising who gets the waiver already rules this out, since randomisation guarantees every rider an independent, fair shot at a car. ::no
-- A rider's chance of actually getting a car now depends on how many OTHER riders, in either arm, are requesting one at the same moment, not just on whether that rider's own fee was waived. ::ok Right. This is FreshNow's pattern again: a shared, limited resource, drivers here instead of sofas, makes one rider's outcome depend on everyone else's assignment and timing, not only their own, so no interference fails again.
-- This is really a sample-size problem: with more riders in the test, the car shortage would stop mattering. ::no
-- Only riders in the SAME arm, both waived or both not, can affect each other's chance of getting a car. ::no Randomising WHO gets the waiver only fixes which riders land in which arm; it says nothing about whether drivers are shared. The shortage will not wash out with more riders either, since every additional rider competes for the same fixed pool of cars. And the interference is not limited to riders in the same arm: a waived rider and a non-waived rider pull from the same pool of drivers, so either rider's request can cost the other their car.
+In this single simulated Saturday, 33 of 100 treated players book (`0.33`) and only 7 of 100 control players book (`0.07`), matching our cover mystery to the exact court: naive lift (`0.26`, or +26 pp), true global lift (`0.00`, or 0 pp), and spillover bias (`0.26`, or +26 pp).
 
 === step === tryit
-## Your turn: the design effect for a new store-level test
+## Try It: Measure Spillover Bias at 80 Courts
 
-FreshNow tries a store-level test elsewhere: 15 stores, 40 shoppers surveyed in each, 600 shoppers in total, and shoppers within the same store share an intraclass correlation of about 0.2.
+Clearview Courts opens a second hall so `cap <- 80` courts are available for the same 200 players. Fill in the three `____` blanks below:
 
-Compute the design effect for this test, then the effective sample size: the number of independent shoppers that 600 raw responses carry.
+- Set `naive_lift` to the difference between the treated and control booking rates inside `b_test` (use `mean()` and `treat == 1` vs `treat == 0`).
+- Set `true_lift` to the difference between the all-treated (`b_all`) and none-treated (`b_none`) booking rates (use `mean()`).
+- Set `spillover_bias` by subtracting `true_lift` from `naive_lift`.
 
 ```r
-# m, rho and n describe the 15-store test above.
-m <- 40                      # shoppers surveyed per store
-rho <- 0.2                   # intraclass correlation within a store
-n <- 15 * m                  # total shoppers across all 15 stores
+# Quantify spillover bias when 200 players compete for 80 courts
+set.seed(42)
+n_players <- 200
+cap <- 80
+base_score <- rnorm(n_players)
+treat <- sample(rep(c(0, 1), each = n_players / 2))
+book_courts <- function(score, cap) {
+  as.integer(score > 0.5 & rank(-score, ties.method = "first") <= cap)
+}
 
-# Compute the design effect: 1 + (m - 1) times rho.
-# Then compute the effective sample size: n divided by the design effect.
-# Two lines. Press Check when you have them.
+b_none <- book_courts(base_score, cap)
+b_all <- book_courts(base_score + 1.0, cap)
+b_test <- book_courts(base_score + 1.0 * treat, cap)
+
+naive_lift <- ____
+true_lift <- ____
+spillover_bias <- ____
+c(naive = naive_lift, true = true_lift, bias = spillover_bias)
 ```
-::check {"regex": "deff\\s*<-\\s*1\\s*\\+\\s*[(]m\\s*-\\s*1[)]\\s*\\*\\s*rho[\\s\\S]*neff\\s*<-\\s*n\\s*/\\s*deff", "gate": true, "difficulty": "intermediate", "ok": "Right: a design effect of 8.8 and an effective sample size of about 68.18. The 600 raw shoppers are worth about 68 independent ones once you account for the store-level repetition.", "no": "Write the design effect as 1 + (m - 1) * rho, then the effective sample size as n / deff."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(naive_lift|true_lift|spillover_bias)[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;|[\\s\\S]*?\\n(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*spillover_bias[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\b(naive_lift|true_lift)\\b(?:[^#\\n]*;|[\\s\\S]*?\\n(?:[^#\\n]*;)?)[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*naive_lift[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*)?[(][ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*b_test[ \\t]*\\x5B[ \\t]*treat[ \\t]*==[ \\t]*(?:1L?|TRUE|T)[ \\t]*\\x5D[ \\t]*[)][ \\t]*-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*b_test[ \\t]*\\x5B[ \\t]*treat[ \\t]*==[ \\t]*(?:0L?|FALSE|F)[ \\t]*\\x5D[ \\t]*[)]|-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*b_test[ \\t]*\\x5B[ \\t]*treat[ \\t]*==[ \\t]*(?:0L?|FALSE|F)[ \\t]*\\x5D[ \\t]*[)][ \\t]*\\+[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*b_test[ \\t]*\\x5B[ \\t]*treat[ \\t]*==[ \\t]*(?:1L?|TRUE|T)[ \\t]*\\x5D[ \\t]*[)])[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*b_test[ \\t]*\\x5B[ \\t]*treat[ \\t]*==[ \\t]*(?:1L?|TRUE|T)[ \\t]*\\x5D[ \\t]*[)][ \\t]*-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*b_test[ \\t]*\\x5B[ \\t]*treat[ \\t]*==[ \\t]*(?:0L?|FALSE|F)[ \\t]*\\x5D[ \\t]*[)]|-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*b_test[ \\t]*\\x5B[ \\t]*treat[ \\t]*==[ \\t]*(?:0L?|FALSE|F)[ \\t]*\\x5D[ \\t]*[)][ \\t]*\\+[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*b_test[ \\t]*\\x5B[ \\t]*treat[ \\t]*==[ \\t]*(?:1L?|TRUE|T)[ \\t]*\\x5D[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*true_lift[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*)?[(][ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*b_all[ \\t]*[)][ \\t]*-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*b_none[ \\t]*[)]|-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*b_none[ \\t]*[)][ \\t]*\\+[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*b_all[ \\t]*[)])[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*b_all[ \\t]*[)][ \\t]*-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*b_none[ \\t]*[)]|-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*b_none[ \\t]*[)][ \\t]*\\+[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*b_all[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*spillover_bias[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*)?[(][ \\t]*(?:(?:naive_lift[ \\t]*-[ \\t]*true_lift|-true_lift[ \\t]*\\+[ \\t]*naive_lift))[ \\t]*[)]|(?:naive_lift[ \\t]*-[ \\t]*true_lift|-true_lift[ \\t]*\\+[ \\t]*naive_lift))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Great job! At 80 courts, naive lift is 0.40, true global lift is 0.10, and spillover bias is 0.30 (30 percentage points).", "no":"Check the order of each subtraction: treated minus control for naive_lift, all minus none for true_lift, and naive minus true for spillover_bias."}
+::hint Subset b_test with brackets using treat == 1 and treat == 0, and pass each slice to mean().
+::hint Compute spillover_bias by referencing the naive_lift and true_lift variables you just created.
 ::solution
 ```r
-# Fill in the design effect and the effective sample size
-deff <- 1 + (m - 1) * rho
-neff <- n / deff
+# Quantify spillover bias when 200 players compete for 80 courts
+set.seed(42)
+n_players <- 200
+cap <- 80
+base_score <- rnorm(n_players)
+treat <- sample(rep(c(0, 1), each = n_players / 2))
+book_courts <- function(score, cap) {
+  as.integer(score > 0.5 & rank(-score, ties.method = "first") <= cap)
+}
 
-round(c(design_effect = deff, effective_n = neff), 2)
-#> design_effect   effective_n 
-#>          8.80         68.18 
+b_none <- book_courts(base_score, cap)
+b_all <- book_courts(base_score + 1.0, cap)
+b_test <- book_courts(base_score + 1.0 * treat, cap)
+
+naive_lift <- mean(b_test[treat == 1]) - mean(b_test[treat == 0])
+true_lift <- mean(b_all) - mean(b_none)
+spillover_bias <- naive_lift - true_lift
+c(naive = naive_lift, true = true_lift, bias = spillover_bias)
+#> naive  true  bias
+#>   0.4   0.1   0.3
 ```
+
+=== step === concept
+## How Pool Size Moves Spillover Bias
+
+Repeating that simulation across **500 Saturdays** for six pool sizes shows exactly when capacity interference strikes hardest. Switch to `line` below to spot the peak at 60 courts, or press **Run** to render the chart directly in R.
+
+::widget chart-plotter {"x":"capacity", "y":"bias_pp", "geoms":["bar","line"], "data":[{"x":"40 courts","y":25.3},{"x":"60 courts","y":31.7},{"x":"80 courts","y":27.8},{"x":"100 courts","y":19.0},{"x":"120 courts","y":9.1},{"x":"200 courts","y":0.2}], "code":{"bar":"ggplot(df, aes(factor(capacity, levels = capacity), bias_pp)) +\n  geom_col(fill = \"#1f7a55\") +\n  labs(x = \"Pool size\", y = \"Spillover bias (pp)\")", "line":"ggplot(df, aes(factor(capacity, levels = capacity), bias_pp, group = 1)) +\n  geom_line(color = \"#1f7a55\", linewidth = 1) +\n  geom_point(color = \"#1f7a55\", size = 2.5) +\n  labs(x = \"Pool size\", y = \"Spillover bias (pp)\")"}}
+
+Notice the shape: at 40 courts, the hard ceiling holds treated bookings down so bias averages `25.3 pp`. At 60 courts, treated players have room to grab more spots while control players still get squeezed out, so bias peaks at `31.7 pp` before falling to `0.2 pp` once 200 courts fit every player who wants to play.
+
+Averaging 500 random Saturdays smooths out single-day luck. Across those runs, 40 courts averages 25.3 pp (compared to 26 pp on our single draw), and 80 courts averages 27.8 pp (compared to 30 pp).
+
+At 200 courts, everyone who wants a court fits, so the true expected bias is 0.0 pp. The tiny 0.2 pp reading is just 500-run random draw noise from slight differences in player eagerness (`base_score`) between the 100 treated and 100 control players.
+
+=== step === concept
+## Checking SUTVA Before You Trust a Lift
+
+Before acting on any user-level A/B result, run four quick sanity checks against your experiment design and totals.
+
+| Question | Red flag | What it signals |
+|---|---|---|
+| Can one user's booking take a spot from another? | Waitlists, sell-outs, or limited slots | Scarce inventory interference |
+| Do treated users invite or influence control users? | Referral links, shares, or team rooms | Social spillover |
+| Did every row marked `1` get the same offer and timing? | Different channels, delays, or terms | Hidden multiple versions |
+| Did total bookings rise alongside treated bookings? | Treated jumped, overall total stayed flat | Redistribution, not real growth |
+
+When users cannot be kept isolated, splitting individuals at random breaks down. Teams instead turn to cluster randomization to randomize interacting groups as whole units.
+
+=== step === quiz
+## Check Your Intuition: Valid or Biased?
+
+Which two experiments are **most likely to violate SUTVA** in a user-level A/B test?
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Right! A fixed 50-ticket pool creates scarce inventory interference, and mixing an instant popup with a delayed email under one label hides multiple versions of treatment.", "no":"Look for one shared scarce resource and one label that silently hides two different versions of the offer."}
+- A coupon for a flash sale with only 50 concert tickets remaining.
+- Testing a brighter checkout button when digital stock is unlimited.
+- A promo logged as discount = 1 where mobile users see an instant popup and desktop users get an email next week.
+- Testing a larger font size inside a private settings screen that users never share.
+::hint One right answer involves a fixed pool of seats; the other involves two delivery channels wearing the same label.
+
+=== step === quiz
+## Order the Spillover Audit
+
+Put the four steps of measuring capacity spillover bias in R into the right sequence.
+
+::reorder {"gate":true, "prompt":"Drag or order the steps from setup to final spillover bias.", "ok":"Exact! Setup comes first, then the three simulated worlds, then both lifts, and finally their difference.", "no":"Follow the dependency chain in R: set up the players and rule, simulate all three worlds, compute naive_lift and true_lift, then subtract last."}
+- Set up the 200 players, random 50/50 treat split, and fixed-capacity booking rule.
+- Simulate all three worlds (b_none, b_all, and b_test) under the same court cap.
+- Compute naive_lift from b_test and true_lift from mean(b_all) minus mean(b_none).
+- Subtract true_lift from naive_lift to measure spillover_bias.
+::hint You cannot compute naive_lift or true_lift until b_test, b_all, and b_none exist, and you cannot subtract until both lifts are ready.
 
 === step === concept
 ## References
 
-- [Randomization Analysis of Experimental Data: The Fisher Randomization Test Comment](https://doi.org/10.2307/2287653) - Rubin, D. B. (1980), Journal of the American Statistical Association, 75(371), 591-593. The paper that named and formalised SUTVA.
-- [Causal Inference for Statistics, Social, and Biomedical Sciences: An Introduction](https://www.cambridge.org/core/books/causal-inference-for-statistics-social-and-biomedical-sciences/71126BE90C58F1A431FE9B2DD07938AB) - Imbens, G. W., and Rubin, D. B. (2015), Cambridge University Press. The textbook statement of SUTVA's two parts, one version of each treatment and no interference.
-- [Planning of Experiments](https://www.jameslindlibrary.org/cox-dr-1958/) - Cox, D. R. (1958), John Wiley and Sons. The unit-treatment additivity assumption that SUTVA generalises to potential outcomes.
-- [Why Marketplace Experimentation is Harder than It Seems: The Role of Test-Control Interference](https://dominiccoey.github.io/assets/papers/marketplace_experiments.pdf) - Blake, T., and Coey, D. (2014), Proceedings of the Fifteenth ACM Conference on Economics and Computation (EC '14), 567-582. The eBay auction case for interference bias through shared supply.
-- [Reducing Interference Bias in Online Marketplace Experiments Using Cluster Randomization: Evidence from a Pricing Meta-experiment on Airbnb](https://doi.org/10.1287/mnsc.2020.01157) - Holtz, D., Lobel, F., Lobel, R., Liskovich, I., and Aral, S. (2025), Management Science, 71(1), 390-406. Cluster randomisation tested as a fix for interference bias.
+::prose-only the sources are text, not a visual
+
+- Rubin, D. B. (1980). Randomization analysis of experimental data: The Fisher randomization test comment. *Journal of the American Statistical Association*, 75(371), 591-593. [JSTOR record](https://www.jstor.org/stable/2287649)
+- Imbens, G. W., & Rubin, D. B. (2015). *Causal Inference for Statistics, Social, and Biomedical Sciences: An Introduction* (Chapter 1: Causality: The Basic Framework, SUTVA). Cambridge University Press. [DOI link](https://doi.org/10.1017/CBO9781139025751)
+- Blake, T., & Coey, D. (2014). Why marketplace experimentation is harder than it seems: The role of test-control interference. *Proceedings of the 15th ACM Conference on Economics and Computation*. [DOI link](https://doi.org/10.1145/2600057.2602837)
+- Holtz, D., Lobel, R., Liskovich, I., & Aral, S. (2020). Reducing interference bias in online marketplace pricing experiments. [arXiv:2004.12489](https://arxiv.org/abs/2004.12489)
+- Kohavi, R., Tang, D., & Xu, Y. (2020). *Trustworthy Online Controlled Experiments: A Practical Guide to A/B Testing* (Chapter 22: Leakage and Interference between Variants). Cambridge University Press. [Official book site](https://experimentguide.com/)
 
 === step === complete
-## What to check before you trust a simple A/B comparison
+You can now explain both parts of SUTVA: no interference across units and no hidden multiple versions of treatment. You can also spot whether scarce inventory, social spillover, or ranking competition pushes a naive A/B lift too high or too low.
 
-FreshNow's flash sale never had two different truths. It had one true effect, 6.5 points, and one measurement that undershot it at 4.4 points, because 40 sofas were never enough to go around for 1,000 visitors.
-
-Before you trust a plain treated-versus-control comparison, ask one question: do the units in this test share anything finite with each other, such as stock, drivers or support agents? If they do, no interference is in question, and the comparison you are about to trust may be biased, and not always in the direction you would guess.
-
-FreshNow's fix, randomising by store instead of by visitor, traded that bias away, but the trade was not free. The next question is what a cluster-randomised design costs in standard error, the price it pays for no longer having to worry about interference.
+In R, you simulated a shared capacity pool to compare a naive user-level lift against the true global rollout effect and measure the exact spillover bias.
