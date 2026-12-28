@@ -1,487 +1,791 @@
 ---
 title: "Linear Regression, Properly Lesson 4: Heteroskedasticity, Clustering, and Sandwich SEs"
-catalog_blurb: "Why your regression's standard error can be wrong even when the coefficient is right."
-description: "A retail chain's 50 stores show how heteroskedasticity and clustering break a regression's standard error, and the sandwich and cluster-robust fixes for each."
-keywords: "robust standard errors, heteroskedasticity, HC1 standard error, sandwich estimator, White's standard error, cluster-robust standard errors, clustered data, intraclass correlation, vcovHC, coeftest, confidence interval coverage, lm, R"
+description: "Learn why heteroskedasticity and clustering break classical OLS standard errors, compute HC1, HC3, and CR1 sandwich SEs in base R, and spot when robust SEs are not enough."
+keywords: "robust standard errors, heteroskedasticity, cluster-robust SE, sandwich estimator, HC3, HC1, CR1, linear regression, R"
 post_type: "LESSON"
 curriculum_id: "4.60.4"
 webr: true
-mathjax: false
+mathjax: true
 lesson_access: "pro"
 course_id: "res-linear-models"
 course_title: "Linear Regression, Properly"
 course_lesson: "4"
 course_total: "8"
 course_landing: "Linear-Regression-Properly-Course.html"
-course_next: "Weighting-Observations-That-Deserve-Less-Say.html"
 course_prev: "Diagnosing-Collinearity-Without-Panicking.html"
+course_next: "Weighting-Observations-That-Deserve-Less-Say.html"
+catalog_blurb: "Fix broken OLS standard errors with HC and cluster-robust formulas."
+target_minutes: "14"
 ---
 
 === step === cover
 ## Heteroskedasticity, Clustering, and Sandwich SEs
 
-Today let's understand robust standard errors clearly: when a regression's own standard error can be trusted, and when it cannot.
+<img src="www/lesson-scenes/Robust-Standard-Errors-and-When-They-Are-Not-Enough.webp" alt="A small house tightly framed by a short emerald bracket and a large two-story house framed by a tall amber bracket along an upward-sloping baseline" class="lesson-scene-img">
 
-A retail chain tracks weekly online ad spend and weekly sales across its 50 stores. Ad spend is in hundreds of dollars, sales in thousands. Look at how far sales scatter from the trend as ad spend rises.
+Maya works as a home-energy auditor for a regional utility. She fits a straight line predicting annual winter heating bills from heated floor area across 120 single-family homes. On small homes, actual bills hug her line closely.
 
-::widget chart-plotter {"data": [{"x": 1.0, "y": 11.04}, {"x": 1.0, "y": 9.78}, {"x": 1.0, "y": 10.39}, {"x": 1.1, "y": 10.60}, {"x": 1.2, "y": 10.47}, {"x": 1.2, "y": 10.10}, {"x": 1.4, "y": 11.40}, {"x": 1.5, "y": 10.15}, {"x": 1.6, "y": 11.98}, {"x": 1.8, "y": 10.21}, {"x": 2.0, "y": 11.60}, {"x": 2.2, "y": 12.78}, {"x": 2.4, "y": 8.78}, {"x": 2.7, "y": 10.06}, {"x": 3.0, "y": 10.27}, {"x": 3.2, "y": 11.38}, {"x": 3.6, "y": 10.10}, {"x": 3.9, "y": 6.16}, {"x": 4.2, "y": 6.31}, {"x": 4.6, "y": 13.21}, {"x": 5.0, "y": 10.12}, {"x": 5.4, "y": 6.91}, {"x": 5.8, "y": 10.47}, {"x": 6.3, "y": 13.99}, {"x": 6.8, "y": 16.10}, {"x": 7.2, "y": 9.87}, {"x": 7.8, "y": 10.39}, {"x": 8.3, "y": 5.59}, {"x": 8.8, "y": 12.88}, {"x": 9.4, "y": 9.11}, {"x": 10.0, "y": 13.23}, {"x": 10.6, "y": 14.42}, {"x": 11.2, "y": 16.05}, {"x": 11.9, "y": 9.07}, {"x": 12.6, "y": 14.27}, {"x": 13.2, "y": 3.53}, {"x": 14.0, "y": 8.02}, {"x": 14.7, "y": 7.57}, {"x": 15.4, "y": -1.43}, {"x": 16.2, "y": 12.65}, {"x": 17.0, "y": 13.84}, {"x": 17.8, "y": 10.31}, {"x": 18.6, "y": 17.95}, {"x": 19.5, "y": 7.75}, {"x": 20.4, "y": 2.88}, {"x": 21.2, "y": 16.52}, {"x": 22.2, "y": 6.78}, {"x": 23.1, "y": 25.57}, {"x": 24.0, "y": 9.85}, {"x": 25.0, "y": 19.68}], "geoms": ["point"], "x": "ad_spend", "y": "sales"}
+On large detached houses, actual bills swing wildly above and below the same line depending on windows, insulation, and thermostat habits. Her regression software still prints a tight, confident 95% interval for the slope even though it misses the true slope far more often than 5% of the time.
 
-The scatter fans out. Stores spending a little sit close to the trend line, but stores spending a lot land far above it or far below it. That widening fan is what this lesson is about.
+Later that month, her utility also evaluates a smart-thermostat rebate rolled out to whole apartment buildings at once. Apartments under one roof share the same boiler and outer walls. Her regression software still treats every apartment as an independent home and reports an overly narrow interval.
 
-=== step === concept
-## Unequal spread, not unequal effect
-
-The pattern in that scatter has a name. When the spread of the outcome around its trend changes across a predictor's range, statisticians call it heteroskedasticity: hetero for unequal, skedasticity for spread. When the spread stays about the same everywhere, that is homoskedasticity.
-
-Build the 50 stores and look at the numbers directly.
-
-```r
-# Generate the chain's 50 stores: ad spend and sales, with a true effect of 0.15 built in
-set.seed(42)
-n_stores <- 50
-t <- seq(0, 1, length.out = n_stores)
-ad_spend <- round(1 + 24 * t^2, 1)
-sigma <- 0.3 + 0.35 * ad_spend
-sales <- round(10 + 0.15 * ad_spend + rnorm(n_stores, 0, sigma), 2)
-store_data <- data.frame(ad_spend, sales)
-store_data
-#>    ad_spend sales
-#> 1       1.0 11.04
-#> 2       1.0  9.78
-#> 3       1.0 10.39
-#> 4       1.1 10.60
-#> 5       1.2 10.47
-#> 6       1.2 10.10
-#> 7       1.4 11.40
-#> 8       1.5 10.15
-#> 9       1.6 11.98
-#> 10      1.8 10.21
-#> 11      2.0 11.60
-#> 12      2.2 12.78
-#> 13      2.4  8.78
-#> 14      2.7 10.06
-#> 15      3.0 10.27
-#> 16      3.2 11.38
-#> 17      3.6 10.10
-#> 18      3.9  6.16
-#> 19      4.2  6.31
-#> 20      4.6 13.21
-#> 21      5.0 10.12
-#> 22      5.4  6.91
-#> 23      5.8 10.47
-#> 24      6.3 13.99
-#> 25      6.8 16.10
-#> 26      7.2  9.87
-#> 27      7.8 10.39
-#> 28      8.3  5.59
-#> 29      8.8 12.88
-#> 30      9.4  9.11
-#> 31     10.0 13.23
-#> 32     10.6 14.42
-#> 33     11.2 16.05
-#> 34     11.9  9.07
-#> 35     12.6 14.27
-#> 36     13.2  3.53
-#> 37     14.0  8.02
-#> 38     14.7  7.57
-#> 39     15.4 -1.43
-#> 40     16.2 12.65
-#> 41     17.0 13.84
-#> 42     17.8 10.31
-#> 43     18.6 17.95
-#> 44     19.5  7.75
-#> 45     20.4  2.88
-#> 46     21.2 16.52
-#> 47     22.2  6.78
-#> 48     23.1 25.57
-#> 49     24.0  9.85
-#> 50     25.0 19.68
-```
-
-The true effect, 0.15, is the number sitting right there in `10 + 0.15 * ad_spend`: every extra hundred dollars of ad spend adds 0.15 thousand dollars to sales, on average. Because this is simulated data, you get to know that truth exactly, instead of having to guess at it.
-
-Ad spend itself is right-skewed: most stores spend modestly, and a few spend heavily, up near 25. Now fit the trend, and compare how far sales scatter from it when ad spend is low against when it is high.
-
-```r
-# Fit the trend, then compare how far sales scatter from it when ad spend is low versus high
-fit_naive <- lm(sales ~ ad_spend, data = store_data)
-resid_naive <- residuals(fit_naive)
-low_half <- store_data$ad_spend <= median(store_data$ad_spend)
-c(low_sd = sd(resid_naive[low_half]), high_sd = sd(resid_naive[!low_half]))
-#>   low_sd  high_sd 
-#> 2.165914 5.659479 
-```
-
-Among the 25 stores spending the least, sales scatter around the trend with a standard deviation of 2.17. Among the 25 spending the most, that scatter widens to 5.66, about 2.6 times as much. The upward trend itself is not in question here. What is in question is how far you can trust the standard error attached to it.
+When error spread grows with home size or apartments share a building, is the estimated slope itself broken, or only its standard error?
 
 === step === concept
-## The coefficient is still right, on average
+## Slope First, Spread Second
 
-You already know the true slope is 0.15. Redraw the chain's sales 1,000 times from that exact model, refitting the regression each time, and see where the estimated slope lands on average.
+Start with four tiny homes that sit around the exact same heating-bill line, \(\text{bill} = 300 + 500 \times \text{sqft}\), where `sqft` is measured in thousands of square feet.
 
-```r
-# Redraw the chain's sales 1,000 times from the same model and refit each time
-set.seed(42)
-sims <- 1000
-coef_draws <- numeric(sims)
-for (i in seq_len(sims)) {
-  sales_i <- 10 + 0.15 * ad_spend + rnorm(n_stores, 0, sigma)
-  coef_draws[i] <- coef(lm(sales_i ~ ad_spend))["ad_spend"]
-}
-mean(coef_draws)
-#> [1] 0.1434572
-```
+| Floor area (`sqft`) | Predicted bill | Actual bill | Residual |
+|---:|---:|---:|---:|
+| 0.8 | \$700 | \$670 | -\$30 |
+| 0.8 | \$700 | \$730 | +\$30 |
+| 3.2 | \$1,900 | \$1,580 | -\$320 |
+| 3.2 | \$1,900 | \$2,220 | +\$320 |
 
-Averaged over 1,000 fresh samples, the estimated slope comes out at 0.1435, close to the true 0.15. Heteroskedasticity has not pulled the coefficient away from the truth. What it has done is put the model's own measure of uncertainty, its standard error, in question.
+At both home sizes, the positive and negative residuals cancel out around zero. That means the average slope still points straight at \$500 per thousand square feet, even though the vertical spread jumps more than tenfold on large homes.
 
-=== step === widget
-## Coverage collapses while the fit sits still
-
-Every time you fit sales on ad spend, R hands back a coefficient and a standard error, and from those two you can build a 95% confidence interval for the true slope. Build that same interval on study after study, each time from a fresh batch of data, and about 95% of those intervals should contain the true value. That long-run hit rate is called the interval's coverage.
-
-The widget below runs that experiment thousands of times at once, on a standardized predictor it builds for itself rather than the chain's own ad spend. Its severity dial reproduces exactly the kind of fan-shaped spread you saw in the scatter at the start of this lesson, just with a stand-in predictor playing the part of ad spend.
-
-::widget assumption-dial {"assumption": "heteroskedasticity"}
-
-Drag the dial from none to severe, and watch two numbers: the coverage, and R-squared, the model's usual measure of fit. As severity rises, coverage falls well below the nominal 95%, while R-squared barely moves. The model fits about as well as it ever did. It is only the interval's coverage that breaks down.
+When error variance stays constant across all predictor values, we call it **homoskedasticity**. When error variance changes across predictor values (here, growing with home size), we call it **heteroskedasticity**.
 
 === step === concept
-## What this costs on the chain's own numbers
+## Simulating 120 Homes With Growing Spread
 
-Go back to the chain's own 50 stores and put a real number on that collapse. `fit_naive` already holds the regression of sales on ad spend. Read its standard error for the ad spend coefficient.
+Let us build Maya's 120-home dataset in R and fit an ordinary least squares (OLS) line. Here `seq(0.6, 3.6, length.out = n)` creates evenly spaced home sizes from 600 to 3,600 square feet, and `sigma` sets each home's true error standard deviation (growing from \$40 to \$713).
 
-```r
-# Read the naive standard error for the ad spend coefficient on this one sample
-coef(summary(fit_naive))["ad_spend", "Std. Error"]
-#> [1] 0.08322405
-```
-
-That is the number an ordinary `summary()` call hands back, the one most people read off and trust without a second thought. Now check what it is actually worth. Run the chain's own generative model 5,000 times, each time building the usual 95% interval around the slope and checking whether it contains the true 0.15.
+We then use `cut()` to split home size into three bands (`small`, `mid`, `large`) and `tapply()` to compute the average absolute residual inside each band.
 
 ```r
-# Over 5,000 redraws, check how often the naive 95% interval contains the true slope of 0.15
+# Simulate 120 homes with growing residual spread and inspect the OLS fit
 set.seed(42)
-sims <- 5000
-true_beta <- 0.15
-hits_naive <- 0
-for (i in seq_len(sims)) {
-  sales_i <- 10 + 0.15 * ad_spend + rnorm(n_stores, 0, sigma)
-  fit_i <- lm(sales_i ~ ad_spend)
-  ci <- confint(fit_i)["ad_spend", ]
-  if (ci[1] < true_beta && true_beta < ci[2]) hits_naive <- hits_naive + 1
-}
-hits_naive / sims
-#> [1] 0.8226
+n <- 120
+sqft <- seq(0.6, 3.6, length.out = n)
+sigma <- 40 + 60 * (sqft - 0.6)^2.2
+bill <- 300 + 500 * sqft + rnorm(n, 0, sigma)
+
+fit <- lm(bill ~ sqft)
+round(summary(fit)$coefficients, 2)
+#>             Estimate Std. Error t value Pr(>|t|)
+#> (Intercept)   314.64      76.66    4.10        0
+#> sqft          495.13      33.71   14.69        0
+
+grp <- cut(sqft, breaks = c(0.5, 1.6, 2.6, 3.7),
+           labels = c("small", "mid", "large"))
+round(tapply(abs(residuals(fit)), grp, mean), 1)
+#> small   mid large
+#>  56.4 143.3 375.5
 ```
 
-Instead of 95%, the naive interval covers the truth only 82.3% of the time. More than 1 in 6 of these intervals would miss the true effect entirely, built from a standard error that heteroskedasticity has quietly undermined.
-
-=== step === concept
-## The fix: a heteroskedasticity-consistent standard error
-
-White's HC1 estimator is the standard repair. Instead of assuming one shared variance for every row, the way the naive formula does, it weighs each row's own squared residual into the coefficient's variance. Rows with a big residual, the high-spend stores, count for more uncertainty than rows with a small one. Build it directly from that idea.
-
-```r
-# Build White's HC1 standard error by hand, weighing each row's own squared residual
-library(sandwich)
-library(lmtest)
-X_design <- model.matrix(fit_naive)
-p_params <- ncol(X_design)
-e_resid <- residuals(fit_naive)
-bread <- solve(t(X_design) %*% X_design)
-meat <- t(X_design) %*% diag(e_resid^2) %*% X_design
-hc1_vcov <- bread %*% meat %*% bread * (n_stores / (n_stores - p_params))
-sqrt(diag(hc1_vcov))["ad_spend"]
-#>  ad_spend 
-#> 0.1113104 
-```
-
-Now check that hand-built number against the `sandwich` package, read through `coeftest()`.
-
-```r
-# Check the hand-built number against the sandwich package
-coeftest(fit_naive, vcov = vcovHC(fit_naive, type = "HC1"))
-#>
-#> t test of coefficients:
-#>
-#>             Estimate Std. Error t value Pr(>|t|)    
-#> (Intercept)  9.88735    0.67540  14.639   <2e-16 ***
-#> ad_spend     0.10208    0.11131   0.917   0.3637    
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-```
-
-Same number to four decimals, 0.1113 against the naive 0.0832. The coefficient itself, 0.102, has not moved by a cent, only the standard error has grown to reflect the uneven spread properly. Check what that buys you in coverage, over the same 5,000 redraws as before.
-
-```r
-# Over the same 5,000 redraws, check how often the HC1 interval contains the truth
-set.seed(42)
-sims <- 5000
-hits_hc1 <- 0
-for (i in seq_len(sims)) {
-  sales_i <- 10 + 0.15 * ad_spend + rnorm(n_stores, 0, sigma)
-  fit_i <- lm(sales_i ~ ad_spend)
-  e_i <- residuals(fit_i)
-  meat_i <- t(X_design) %*% diag(e_i^2) %*% X_design
-  vcov_i <- bread %*% meat_i %*% bread * (n_stores / (n_stores - p_params))
-  se_i <- sqrt(diag(vcov_i))["ad_spend"]
-  b1 <- coef(fit_i)["ad_spend"]
-  tcrit <- qt(0.975, n_stores - p_params)
-  if (b1 - tcrit * se_i < true_beta && true_beta < b1 + tcrit * se_i) hits_hc1 <- hits_hc1 + 1
-}
-hits_hc1 / sims
-#> [1] 0.9172
-```
-
-Coverage rises from 82.3% to 91.7%, without moving the coefficient at all. That is what "robust" means here: robust to unequal spread, specifically, not to every way an assumption can break.
-
-=== step === concept
-## A harder case: weeks that share their store
-
-Ad spend's uneven scatter is one way a regression's assumptions can break. Here is a second, different one, on a new slice of the same chain.
-
-Twenty of the chain's stores ran a loyalty promotion: ten were given the promotion, ten were not, and every one of the 20 was tracked for 5 weeks. That is 100 rows in all. Each week's outcome, y, sits on a standardized scale, where a difference of 1 is one standard deviation of a typical week's result, which is what lets a true effect of 0.5 count directly as half of one standard deviation.
-
-```r
-# Build 20 of the chain's stores, half running a loyalty promotion, each tracked for 5 weeks
-set.seed(42)
-k <- 20
-m <- 5
-n_promo <- k * m
-tau <- 0.5
-rho <- 0.30
-arm <- rep(rep(0:1, length.out = k), each = m)
-store_id <- rep(1:k, each = m)
-y <- tau * arm + sqrt(rho) * rnorm(k)[store_id] + sqrt(1 - rho) * rnorm(n_promo)
-promo_data <- data.frame(y, arm, store_id)
-round(head(promo_data, 10), 2)
-#>        y arm store_id
-#> 1   0.49   0        1
-#> 2  -0.74   0        1
-#> 3   0.61   0        1
-#> 4   1.77   0        1
-#> 5   2.34   0        1
-#> 6  -0.17   1        2
-#> 7  -0.02   1        2
-#> 8  -1.28   1        2
-#> 9   0.58   1        2
-#> 10 -0.34   1        2
-```
-
-Ten stores got the promotion (`arm = 1`), ten did not (`arm = 0`), each contributing 5 rows, one per week. The true promotion effect built into this data is 0.5 on that same standardized scale.
-
-Here is the problem. The 5 weeks from one store are not 5 independent pieces of information. A store that runs unusually strong this month tends to stay unusually strong for all 5 of its weeks. Compare how much store averages move around against how much individual weeks do.
-
-```r
-# Compare how much store averages move around against how much individual weeks do
-store_means <- tapply(promo_data$y, promo_data$store_id, mean)
-c(sd_of_store_means = sd(store_means), sd_of_all_weeks = sd(promo_data$y))
-#> sd_of_store_means  sd_of_all_weeks 
-#>         0.8464875        1.0977290 
-```
-
-If the 5 weeks inside a store were truly independent, averaging them should shrink the spread by a factor of the square root of 5, down to about 1.0977 / sqrt(5) = 0.49. Instead, the store averages have a standard deviation of 0.8465, nearly twice as wide as independence would predict. The weeks inside a store are moving together. Statisticians call this correlation inside a group the intraclass correlation, and here it is 0.30, baked into the data on purpose.
-
-=== step === widget
-## One standard error moves, one doesn't
-
-The widget below runs this exact design: 20 clusters of 5, a true effect of 0.5, which is exactly `promo_data`'s own setup. Set its intraclass-correlation dial to 0.30, the number you just measured, and read its table of four standard errors side by side.
-
-::widget cluster-icc-sim {"k": 20, "m": 5, "tau": 0.5, "start": 6}
-
-At an intraclass correlation of 0.30, ordinary OLS and the heteroskedasticity-robust HC1 standard error land on almost the same number, and both intervals cover the true effect far less often than 95% should. Only the cluster-robust standard error, which treats each of the 20 stores, not each of the 100 rows, as one piece of evidence, pulls coverage back up near where it belongs.
-
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- A heteroskedasticity-consistent (HC1) standard error ::no
-- A cluster-robust standard error ::ok Right. HC1 still assumes every row is independent, which is exactly the assumption clustering breaks. A cluster-robust standard error treats each store, not each week, as one piece of evidence, and that is what actually restores coverage.
-- A larger sample size ::no
-- Keeping one row per store instead of five ::no A bigger sample does not fix a design problem; the widget's own table shows HC1 tracking the naive standard error almost exactly, no matter how many rows feed it, because it still assumes independent rows. Collapsing to one row per store would remove the clustering problem too, but at the cost of throwing away four-fifths of the data. A cluster-robust standard error gets the same correction while keeping every row.
-
-=== step === concept
-## Confirming it on the chain's own data
-
-Fit the promotion effect directly on `promo_data`, and compare its naive and HC1 standard errors.
-
-```r
-# Fit the promotion effect, then compare its naive and HC1 standard errors
-promo_fit <- lm(y ~ arm, data = promo_data)
-c(naive_se = coef(summary(promo_fit))["arm", "Std. Error"],
-  hc1_se   = coeftest(promo_fit, vcov = vcovHC(promo_fit, type = "HC1"))["arm", "Std. Error"])
-#>  naive_se    hc1_se 
-#> 0.2191822 0.2191822
-```
-
-They are identical to four decimals, 0.2192 either way. HC1 reweighs each row's own squared residual, but it still treats all 100 rows as 100 separate pieces of information, so on data built around 20 clusters it has nothing new to say. Check what that costs in coverage, over 5,000 redraws of this exact design.
-
-```r
-# Over 5,000 redraws, check how often naive and HC1 intervals contain the true effect of 0.5
-X_promo <- model.matrix(promo_fit)
-p_promo <- ncol(X_promo)
-set.seed(42)
-sims <- 5000
-hit_naive_p <- 0
-hit_hc1_p <- 0
-tcrit_naive_p <- qt(0.975, n_promo - p_promo)
-for (i in seq_len(sims)) {
-  yi <- tau * arm + sqrt(rho) * rnorm(k)[store_id] + sqrt(1 - rho) * rnorm(n_promo)
-  fit_i <- lm(yi ~ arm)
-  b1 <- coef(fit_i)["arm"]
-  se_n <- coef(summary(fit_i))["arm", "Std. Error"]
-  e_i <- residuals(fit_i)
-  meat_i <- t(X_promo) %*% diag(e_i^2) %*% X_promo
-  vcov_i <- solve(t(X_promo) %*% X_promo) %*% meat_i %*% solve(t(X_promo) %*% X_promo) * (n_promo / (n_promo - p_promo))
-  se_h <- sqrt(diag(vcov_i))["arm"]
-  if (b1 - tcrit_naive_p * se_n < tau && tau < b1 + tcrit_naive_p * se_n) hit_naive_p <- hit_naive_p + 1
-  if (b1 - tcrit_naive_p * se_h < tau && tau < b1 + tcrit_naive_p * se_h) hit_hc1_p <- hit_hc1_p + 1
-}
-c(naive_coverage = hit_naive_p / sims, hc1_coverage = hit_hc1_p / sims)
-#> naive_coverage   hc1_coverage 
-#>         0.8132         0.8132 
-```
-
-Both intervals cover the true promotion effect only 81.3% of the time instead of 95%, and they agree with each other almost exactly. The heteroskedasticity-robust repair, HC1, does nothing here, because clustering is a different violation with a different repair.
-
-=== step === concept
-## The fix: a cluster-robust standard error
-
-A cluster-robust standard error applies the same sandwich idea as HC1, but at the level of the store rather than the row. Sum each store's residuals first, before squaring, so that 5 correlated weeks from one store cannot each count as a fresh piece of evidence the way 5 independent rows would.
-
-```r
-# Build a cluster-robust standard error by hand: sum each store's residuals, then square
-cluster_sum <- function(fit, X, cluster) {
-  u <- residuals(fit)
-  clusters <- unique(cluster)
-  meat <- matrix(0, ncol(X), ncol(X))
-  for (g in clusters) {
-    idx <- cluster == g
-    score_g <- t(X[idx, , drop = FALSE]) %*% u[idx]
-    meat <- meat + score_g %*% t(score_g)
-  }
-  meat
-}
-n_total <- nrow(X_promo)
-G <- length(unique(promo_data$store_id))
-bread_promo <- solve(t(X_promo) %*% X_promo)
-meat_cluster <- cluster_sum(promo_fit, X_promo, promo_data$store_id)
-cf <- (G / (G - 1)) * ((n_total - 1) / (n_total - p_promo))
-cr_vcov <- bread_promo %*% meat_cluster %*% bread_promo * cf
-sqrt(diag(cr_vcov))["arm"]
-#>       arm 
-#> 0.3760008 
-```
-
-That is 0.376, well above the naive and HC1 reading of 0.2192, because it is accounting for only 20 independent clusters instead of 100 independent rows. Locally, this hand-built number matches what `sandwich::vcovCL()` would return; that function is not yet proven to run in the browser, so the formula above carries the lesson. Check what the cluster-robust standard error buys you, over the same 5,000 redraws as before.
-
-```r
-# Over the same 5,000 redraws, check the cluster-robust interval's coverage
-set.seed(42)
-sims <- 5000
-hit_cr_p <- 0
-tcrit_cr20 <- qt(0.975, G - 1)
-for (i in seq_len(sims)) {
-  yi <- tau * arm + sqrt(rho) * rnorm(k)[store_id] + sqrt(1 - rho) * rnorm(n_promo)
-  fit_i <- lm(yi ~ arm)
-  b1 <- coef(fit_i)["arm"]
-  meat_i <- cluster_sum(fit_i, X_promo, store_id)
-  vcov_i <- bread_promo %*% meat_i %*% bread_promo * cf
-  se_c <- sqrt(diag(vcov_i))["arm"]
-  if (b1 - tcrit_cr20 * se_c < tau && tau < b1 + tcrit_cr20 * se_c) hit_cr_p <- hit_cr_p + 1
-}
-hit_cr_p / sims
-#> [1] 0.95
-```
-
-Coverage reaches 95.0%, right where it should be. Two different problems, the uneven spread in the ad-spend example and the shared store-level correlation here, needed two different repairs, and using the wrong one left coverage broken both times.
-
-=== step === concept
-## When even the fix is optimistic: few clusters
-
-A cluster-robust standard error needs enough clusters to be trusted, because the correction itself has to be estimated from those clusters. Rerun the identical promotion with only 6 of the 20 stores, same true effect, same intraclass correlation, and check coverage again.
-
-```r
-# Rerun the identical promotion with only 6 of the 20 stores and check coverage again
-set.seed(42)
-k6 <- 6
-n_promo6 <- k6 * m
-arm6 <- rep(rep(0:1, length.out = k6), each = m)
-store_id6 <- rep(1:k6, each = m)
-sims <- 5000
-hit_cr6 <- 0
-tcrit_cr6 <- qt(0.975, k6 - 1)
-for (i in seq_len(sims)) {
-  yi <- tau * arm6 + sqrt(rho) * rnorm(k6)[store_id6] + sqrt(1 - rho) * rnorm(n_promo6)
-  fit_i <- lm(yi ~ arm6)
-  b1 <- coef(fit_i)["arm6"]
-  X6 <- model.matrix(fit_i)
-  bread6 <- solve(t(X6) %*% X6)
-  meat6 <- cluster_sum(fit_i, X6, store_id6)
-  cf6 <- (k6 / (k6 - 1)) * ((n_promo6 - 1) / (n_promo6 - 2))
-  vcov6 <- bread6 %*% meat6 %*% bread6 * cf6
-  se_c <- sqrt(diag(vcov6))[2]
-  if (b1 - tcrit_cr6 * se_c < tau && tau < b1 + tcrit_cr6 * se_c) hit_cr6 <- hit_cr6 + 1
-}
-hit_cr6 / sims
-#> [1] 0.9236
-```
-
-With only 6 clusters, the same cluster-robust formula covers the truth just 92.4% of the time, short of both the 95% target and the 95.0% the full 20 stores reached. The formula has not changed; what changed is that a correction built from only 6 groups is itself a noisy estimate. The fewer the clusters, the more that correction can understate the real uncertainty.
-
-[WARNING]
-A cluster-robust standard error is not automatically safe just because it has the right name. With a handful of clusters it can still be optimistic, and no amount of rows within those clusters fixes that, because the correction is counted in clusters, not rows.
+Look at two things in the output. First, the estimated slope is **495.13**, right near the true value of 500, and classical OLS reports a standard error of **33.71**. Second, the average absolute residual grows from **56.4** dollars on small homes to **143.3** on mid-sized homes to **375.5** on large homes, more than 6.6 times wider.
 
 === step === quiz
-## Quick check: choosing the right standard error
+## Quick Check: Does Uneven Spread Bias the Slope?
 
-A clinical-lab analyst fits turnaround time on sample volume across 200 lab-days. No lab-day repeats and none of the 200 rows share a group. The residuals fan out: turnaround times barely vary on light days and vary a lot on heavy days. Which standard error is the correct fix?
+Before running a simulation, predict what happens across 1,000 fresh samples from Maya's home-heating process (true slope = 500, errors centered at zero everywhere, spread growing sharply with `sqft`).
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Keep the default standard error, since the coefficient itself is still unbiased ::no
-- A heteroskedasticity-consistent (HC1, sandwich) standard error ::ok Right. The rows here are independent, no lab-day repeats and no shared group, so the only broken assumption is unequal spread, and that is exactly what a sandwich standard error repairs.
-- A cluster-robust standard error ::no
-- Drop sample volume from the model entirely ::no Dropping sample volume throws away the one predictor that explains turnaround time, which fixes nothing and makes the model worse. The rows here are independent, so a cluster-robust standard error has no groups to correct for and would land close to the default anyway. The default standard error is exactly what unequal spread breaks. A heteroskedasticity-consistent standard error is built for precisely this case: independent rows, unequal spread.
+::predict {"correct":2, "gate":true, "code":"mean(slopes_from_1000_fits)", "ok":"Right. Because errors still average zero at every home size, OLS stays unbiased and the average slope centers right on 500.", "no":"Because the positive and negative errors still cancel around zero at every home size, the average slope does not tilt above or below 500."}
+- Biased well above 500 because large homes pull the line up
+- Centered right around 500 (unbiased on average)
+- Biased well below 500 because small homes have smaller residuals
+::hint Check whether the positive and negative errors cancel at every value of sqft.
+::hint Heteroskedasticity changes how noisy the slope is, not where it averages.
+
+=== step === concept
+## What Classical OLS Gets Wrong
+
+Now let us run those 1,000 repeated samples with a `for` loop. Each pass simulates new heating bills, fits `lm()`, stores the slope and classical standard error in `numeric()` vectors, and records whether the classical 95% interval covers 500 using the `t` cutoff `qt(0.975, df = n - 2)`.
+
+Here `logical(reps)` stores `TRUE`/`FALSE` flags, and `mean(cov_ols)` averages `TRUE = 1` and `FALSE = 0` to give the coverage proportion.
+
+```r
+# Compare OLS average slope, true sampling SD, classical SE, and 95% coverage
+set.seed(101)
+n <- 120; reps <- 1000
+sqft <- seq(0.6, 3.6, length.out = n)
+sigma <- 40 + 60 * (sqft - 0.6)^2.2
+tcrit <- qt(0.975, df = n - 2)
+b <- se_ols <- numeric(reps); cov_ols <- logical(reps)
+
+for (r in seq_len(reps)) {
+  y <- 300 + 500 * sqft + rnorm(n, 0, sigma)
+  cf <- summary(lm(y ~ sqft))$coefficients["sqft", ]
+  b[r] <- cf[1]; se_ols[r] <- cf[2]
+  cov_ols[r] <- abs(b[r] - 500) <= tcrit * se_ols[r]
+}
+round(c(mean_slope = mean(b), true_sd = sd(b),
+        mean_ols_se = mean(se_ols), ols_cov = mean(cov_ols)), 3)
+#>  mean_slope     true_sd mean_ols_se     ols_cov
+#>     501.938      41.409      33.291       0.880
+```
+
+The average slope is **501.938**, right on 500. Yet across repeated samples, the slope really bounces around with a standard deviation of **41.409**, while classical OLS reports an average SE of only **33.291**.
+
+Why? Classical OLS averages all squared residuals into one pooled noise number \(\hat{\sigma}^2\), assuming every home is equally noisy. Large homes sit far from the mean of `sqft` and swing wildly, shaking the slope harder than the pooled average admits. As a result, the advertised 95% interval actually captures 500 only **88.0%** of the time.
+
+=== step === widget
+## Watch Coverage Drop While Fit Holds Still
+
+The interactive simulation below uses its own standardized synthetic model (\(n = 60\), true slope = 1) to let you dial uneven spread up and down smoothly. Start at the far left (constant spread, coverage near 95%), then drag the slider to the right and compare the orange **coverage** curve with the blue dashed **R-squared** line.
+
+::widget assumption-dial {"assumption":"heteroskedasticity","levels":11,"start":0,"sims":1500,"bars":24,"seed":17}
+
+Notice that model fit (`R-squared`) barely budges while interval coverage collapses. The model still captures the trend; it is only the uncertainty bar that broke.
+
+=== step === quiz
+## Gauge the Understatement
+
+Suppose a new regression study shows that a slope's true sampling standard deviation across simulated repeats is 60, while classical OLS reports an average standard error of 40. Estimate the ratio of true spread to reported SE.
+
+::slider-guess {"gate":true, "min":0.8, "max":2.5, "step":0.05, "start":1.0, "answer":1.5, "tol":0.1, "label":"Ratio of true SD (60) to classical OLS SE (40)", "unit":"x", "ok":"Spot on. 60 divided by 40 is 1.5x, so classical OLS understates the real standard error by a third and makes the 95% interval far too narrow.", "no":"Divide the true sampling SD (60) by the SE that classical OLS reports (40)."}
+::hint True spread goes on top and the reported OLS standard error goes on the bottom.
+::hint Half of 40 is 20, and 40 plus 20 equals 60.
+
+=== step === concept
+## Inside the Variance Sandwich
+
+To see how to fix the standard error, start with a tiny two-observation weighted sum of errors, \(a_1 e_1 + a_2 e_2\). When \(e_1\) and \(e_2\) are independent, its variance is \(a_1^2 \mathrm{Var}(e_1) + a_2^2 \mathrm{Var}(e_2)\): each fixed weight gets squared around its own error variance.
+
+In matrix form, the estimation error of the OLS coefficients (\(\hat{\beta} - \beta\)) is \((X^T X)^{-1} X^T e\), so taking its variance wraps the error covariance matrix \(\Omega\) between \((X^T X)^{-1} X^T\) on the left and its transpose \(X (X^T X)^{-1}\) on the right.
+
+Classical OLS replaces both \(\mathrm{Var}(e_1)\) and \(\mathrm{Var}(e_2)\) with one pooled number \(\hat{\sigma}^2\). The **sandwich estimator** keeps each row's own variance in the middle instead:
+
+\[\widehat{\mathrm{Var}}(\hat{\beta}) = \underbrace{(X^T X)^{-1}}_{\text{bread}} \;\underbrace{\left(X^T \Omega X\right)}_{\text{meat}}\; \underbrace{(X^T X)^{-1}}_{\text{bread}}\]
+
+Here \(X\) holds the intercept column and predictors, and \(\Omega\) is the \(n \times n\) error covariance matrix: its diagonal holds each row's error variance, and its off-diagonal entries hold the covariance between pairs of rows. The two outer \((X^T X)^{-1}\) pieces are called the **bread**; the middle \(X^T \Omega X\) piece is called the **meat**.
+
+<img src="www/lesson-diagrams/Robust-Standard-Errors-and-When-They-Are-Not-Enough/sandwich-anatomy.svg" alt="Diagram showing the sandwich variance formula as Bread times Meat times Bread, comparing the inner Omega matrix for classical OLS, HC1/HC3, and cluster-robust CR1 estimators" class="lesson-diagram">
+
+Classical OLS, HC1/HC3, and cluster-robust CR1 (covered later, after HC1 and HC3) all keep the exact same bread and only change the meat. For heteroskedasticity, we place each row's own squared residual along the diagonal of \(\Omega\).
+
+=== step === concept
+## Building the HC1 Bread and Meat
+
+Five base R helpers build the sandwich cleanly:
+- `model.matrix(fit)` extracts the design matrix \(X\) (intercept column plus `sqft`).
+- `crossprod(X)` computes \(X^T X\), and `solve()` inverts it to make the bread.
+- `%*%` performs matrix multiplication, and `diag()` pulls the variance entries off a matrix diagonal (both used on the next slide).
+
+To build the meat \(X^T \Omega X\) without allocating a giant \(n \times n\) matrix, remember that `X * w` multiplies each row of `X` by entry `w[i]`, so `crossprod(X, X * w)` computes \(X^T \mathrm{diag}(w) X\) directly.
+
+Let `p` be the number of columns in `X`, including the intercept (here `p = 2`). Multiplying by `n / (n - p)` adds a small-sample degrees-of-freedom adjustment, producing **HC1** (heteroskedasticity-consistent, version 1).
+
+```r
+# Build the bread and HC1 meat matrix for Maya's 120 homes
+set.seed(42)
+n <- 120
+sqft <- seq(0.6, 3.6, length.out = n)
+sigma <- 40 + 60 * (sqft - 0.6)^2.2
+bill <- 300 + 500 * sqft + rnorm(n, 0, sigma)
+fit <- lm(bill ~ sqft)
+
+X <- model.matrix(fit)
+e <- residuals(fit)
+p <- ncol(X)
+bread <- solve(crossprod(X))
+meat_hc1 <- (n / (n - p)) * crossprod(X, X * e^2)
+round(meat_hc1)
+#>             (Intercept)      sqft
+#> (Intercept)    12475801  39386850
+#> sqft           39386850 127438888
+```
+
+These raw meat entries (`12,475,801` on the intercept diagonal and `127,438,888` on the `sqft` diagonal) sum squared-dollar residuals (weighted by `1` for the intercept and by `sqft^2` for the slope), so they are not standard errors yet. On the next slide, wrapping this 2x2 matrix in `bread` on both sides turns it into coefficient variances, and taking the square root of the diagonal converts them into standard errors in Maya's dollar units (dollars for the intercept SE, and dollars per thousand square feet for the slope SE).
+
+=== step === concept
+## Comparing Classical OLS and HC1 Standard Errors
+
+Now sandwich `meat_hc1` between two copies of `bread`, pull the diagonal with `diag()`, and take the square root. We compare those HC1 standard errors against `vcov(fit)`, the classical variance-covariance matrix returned by `lm()`.
+
+```r
+# Compute classical OLS and HC1 sandwich standard errors on Maya's 120 homes
+set.seed(42)
+n <- 120
+sqft <- seq(0.6, 3.6, length.out = n)
+sigma <- 40 + 60 * (sqft - 0.6)^2.2
+bill <- 300 + 500 * sqft + rnorm(n, 0, sigma)
+fit <- lm(bill ~ sqft)
+
+X <- model.matrix(fit)
+e <- residuals(fit)
+p <- ncol(X)
+bread <- solve(crossprod(X))
+meat_hc1 <- (n / (n - p)) * crossprod(X, X * e^2)
+
+se_ols <- sqrt(diag(vcov(fit)))
+se_hc1 <- sqrt(diag(bread %*% meat_hc1 %*% bread))
+round(rbind(OLS = se_ols, HC1 = se_hc1), 2)
+#>     (Intercept)  sqft
+#> OLS       76.66 33.71
+#> HC1       69.22 45.10
+```
+
+Notice something important: the intercept SE actually **shrank** from **76.66** to **69.22**, because small homes near the intercept have tight residuals. Meanwhile, the slope SE jumped from **33.71** to **45.10** (up 34%) because noisy large homes dominate the slope. In production R scripts, packages like `sandwich::vcovHC()` wrap this exact matrix arithmetic.
+
+=== step === quiz
+## Quick Check: Why Did One SE Shrink While the Other Grew?
+
+Under HC1 on Maya's 120 homes, the intercept SE dropped from 76.66 to 69.22 while the slope SE jumped from 33.71 to 45.10. Why did they move in opposite directions?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Small homes near sqft = 0 have tight residuals so the intercept actually gets more certain, while noisy large homes dominate the slope and widen its SE.", "no":"Compare where error spread is tiny (small homes near zero) versus where error spread explodes (large homes far from the mean)."}
+- HC1 always lowers the first coefficient SE and raises the second
+- Small homes near the intercept have tight residuals while noisy large homes dominate the slope
+- The intercept ignores residuals, so only the slope uses the meat matrix
+::hint Think about where the residual fan is narrowest versus widest along sqft.
+::hint Classical OLS pools both ends into one average noise number; HC1 lets each home keep its own noise size.
+
+=== step === concept
+## Why HC3 Adjusts for Leverage
+
+Fitted residuals \(e_i\) are slightly smaller than the true unobserved errors, especially for observations near the edges of `sqft`. An edge home pulls the regression line toward itself, hiding part of its own noise.
+
+We measure that self-pull using **leverage** \(h_i\) (returned by `hatvalues(fit)`), a number between 0 and 1 that is largest at extreme values of `sqft`. Full leverage diagnostics arrive in Lesson 6; here you only need to know that **HC3** inflates each squared residual by dividing by \((1 - h_i)^2\):
+
+\[w_i = \frac{e_i^2}{(1 - h_i)^2}\]
+
+For example, a center home with \(h_i = 0.01\) scales \(e_i^2\) by \(1.02\times\), while an edge home with \(h_i = 0.30\) scales it by \(2.04\times\).
+
+Because dividing by \((1 - h_i)^2\) already counteracts the downward bias in fitted residuals, HC3 drops the `n / (n - p)` multiplier. It is the preferred default for most linear regressions, especially on smaller samples.
+
+```r
+# Compute HC3 sandwich SEs using hatvalues() and compare with OLS and HC1
+set.seed(42)
+n <- 120
+sqft <- seq(0.6, 3.6, length.out = n)
+sigma <- 40 + 60 * (sqft - 0.6)^2.2
+fit <- lm(300 + 500 * sqft + rnorm(n, 0, sigma) ~ sqft)
+
+X <- model.matrix(fit)
+e <- residuals(fit)
+h <- hatvalues(fit)
+p <- ncol(X)
+bread <- solve(crossprod(X))
+se_ols <- sqrt(diag(vcov(fit)))
+meat_hc1 <- (n / (n - p)) * crossprod(X, X * e^2)
+se_hc1 <- sqrt(diag(bread %*% meat_hc1 %*% bread))
+meat_hc3 <- crossprod(X, X * (e^2 / (1 - h)^2))
+se_hc3 <- sqrt(diag(bread %*% meat_hc3 %*% bread))
+
+round(rbind(OLS = se_ols, HC1 = se_hc1, HC3 = se_hc3), 2)
+#>     (Intercept)  sqft
+#> OLS       76.66 33.71
+#> HC1       69.22 45.10
+#> HC3       70.62 45.99
+```
+
+With 120 evenly spaced homes, leverage values stay modest, so HC3 (**45.99**) sits just above HC1 (**45.10**). In a small sample of 24 homes with this same steep noise pattern, a 2,000-trial check lifts 95% CI coverage from 92.1% for HC1 to 94.1% for HC3.
+
+=== step === quiz
+## Check Your Sandwich Vocabulary
+
+Fill in the three blanks describing how the HC3 sandwich estimator works.
+
+::fill-blank {"gate":true, "prompt":"In the sandwich formula, the outer ___ comes from inverting X transpose X, the inner ___ holds each row's squared residual instead of one pooled variance, and HC3 divides by (1 - h)^2 to adjust for ___.", "blanks":["bread","meat","leverage"], "bank":["bread","meat","leverage","intercept","slope"], "ok":"Exactly right. The bread stays fixed, the meat carries each observation's variance, and leverage prevents edge residuals from looking artificially small.", "no":"Think of the two outer matrix inverses, the middle covariance matrix, and what hatvalues(fit) measures."}
+::hint Match the two outer pieces and the middle piece of the sandwich first.
+::hint Edge points pull the fitted line toward themselves; hatvalues(fit) tracks that self-pull.
 
 === step === tryit
-## Your turn: the clustered promotion, reported honestly
+## Your Turn: Compute HC3 Standard Errors
 
-`promo_fit` and the cluster-robust covariance object `cr_vcov` are both still sitting in your session. Write the `coeftest()` call that reports `promo_fit`'s effect using the standard error that can actually be trusted on this clustered data.
+Maya has a smaller 12-home audit dataset below, with `fit`, `X`, `e`, `h`, and `bread` already prepared. Replace the two `____` blanks to build `meat_hc3` with `crossprod()` and the HC3 leverage-adjusted squared residual weight, then extract the standard errors into `se_hc3` using `bread`, `meat_hc3`, and `%*%`.
 
 ```r
-# Report promo_fit's effect with the standard error that can be trusted here
+# Compute the HC3 meat matrix and extract the HC3 standard errors
+sqft <- c(0.6, 0.8, 1.0, 1.2, 1.5, 1.8, 2.1, 2.4, 2.7, 3.0, 3.3, 3.6)
+bill <- c(580, 660, 820, 910, 1020, 1180, 1520, 1340, 1980, 1490, 2410, 1850)
+fit <- lm(bill ~ sqft)
+X <- model.matrix(fit)
+e <- residuals(fit)
+h <- hatvalues(fit)
+bread <- solve(crossprod(X))
 
+meat_hc3 <- crossprod(X, X * ____)
+se_hc3 <- sqrt(diag(____))
+round(se_hc3, 2)
 ```
-::check {"regex": "coeftest\\s*[(]\\s*promo_fit\\s*,\\s*vcov\\s*=\\s*cr_vcov", "gate": true, "difficulty": "intermediate", "ok": "Right. coeftest(promo_fit, vcov = cr_vcov) reports the arm coefficient with a standard error of 0.376, the honest, cluster-robust one, instead of the naive 0.2192 that both ordinary OLS and HC1 agreed on.", "no": "Call coeftest() on promo_fit, and set its vcov argument to cr_vcov, the cluster-robust covariance object already sitting in your session: coeftest(promo_fit, vcov = cr_vcov)."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(meat_hc3|se_hc3)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:se_hc3[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bmeat_hc3\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*meat_hc3[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*meat_hc3[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:crossprod[ \\t]*[(][ \\t]*(?:X[ \\t]*,[ \\t]*(?:X[ \\t]*\\*[ \\t]*(?:[(]\\s*(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2))\\s*[)]|(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2)))|(?:[(]\\s*(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2))\\s*[)]|(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2)))[ \\t]*\\*[ \\t]*X)|(?:X[ \\t]*\\*[ \\t]*(?:[(]\\s*(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2))\\s*[)]|(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2)))|(?:[(]\\s*(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2))\\s*[)]|(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2)))[ \\t]*\\*[ \\t]*X)[ \\t]*,[ \\t]*X)[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*(?:(?:X[ \\t]*\\*[ \\t]*(?:[(]\\s*(?:e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)])\\s*[)]|(?:e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)]))|(?:[(]\\s*(?:e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)])\\s*[)]|(?:e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)]))[ \\t]*\\*[ \\t]*X)|X[ \\t]*\\*[ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)])[ \\t]*[)]|t[ \\t]*[(][ \\t]*X[ \\t]*[)][ \\t]*%\\*%[ \\t]*diag[ \\t]*[(][ \\t]*(?:[(]\\s*(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2))\\s*[)]|(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2)))[ \\t]*[)][ \\t]*%\\*%[ \\t]*X))\\s*[)]|(?:(?:crossprod[ \\t]*[(][ \\t]*(?:X[ \\t]*,[ \\t]*(?:X[ \\t]*\\*[ \\t]*(?:[(]\\s*(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2))\\s*[)]|(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2)))|(?:[(]\\s*(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2))\\s*[)]|(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2)))[ \\t]*\\*[ \\t]*X)|(?:X[ \\t]*\\*[ \\t]*(?:[(]\\s*(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2))\\s*[)]|(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2)))|(?:[(]\\s*(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2))\\s*[)]|(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2)))[ \\t]*\\*[ \\t]*X)[ \\t]*,[ \\t]*X)[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*(?:(?:X[ \\t]*\\*[ \\t]*(?:[(]\\s*(?:e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)])\\s*[)]|(?:e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)]))|(?:[(]\\s*(?:e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)])\\s*[)]|(?:e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)]))[ \\t]*\\*[ \\t]*X)|X[ \\t]*\\*[ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)])[ \\t]*[)]|t[ \\t]*[(][ \\t]*X[ \\t]*[)][ \\t]*%\\*%[ \\t]*diag[ \\t]*[(][ \\t]*(?:[(]\\s*(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2))\\s*[)]|(?:(?:e[ \\t]*\\^[ \\t]*2[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*e[ \\t]*/[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*h[ \\t]*[)][ \\t]*[)][ \\t]*\\^[ \\t]*2)))[ \\t]*[)][ \\t]*%\\*%[ \\t]*X)))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se_hc3[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:sqrt[ \\t]*[(][ \\t]*diag[ \\t]*[(][ \\t]*bread[ \\t]*%\\*%[ \\t]*meat_hc3[ \\t]*%\\*%[ \\t]*(?:bread|t[ \\t]*[(][ \\t]*bread[ \\t]*[)])[ \\t]*[)][ \\t]*[)])\\s*[)]|(?:sqrt[ \\t]*[(][ \\t]*diag[ \\t]*[(][ \\t]*bread[ \\t]*%\\*%[ \\t]*meat_hc3[ \\t]*%\\*%[ \\t]*(?:bread|t[ \\t]*[(][ \\t]*bread[ \\t]*[)])[ \\t]*[)][ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. You built the HC3 meat with leverage scaling and wrapped it in bread on both sides, lifting the slope SE from 68.90 (classical OLS) to 97.60.", "no":"Check both blanks: multiply X by (e^2 / (1 - h)^2) inside crossprod(), and place meat_hc3 between bread matrices with matrix multiplication inside diag()."}
+::hint The first blank squares both the residual e and (1 - h), dividing the first by the second.
+::hint The second blank spells out Bread times Meat times Bread with matrix multiplication.
 ::solution
 ```r
-# Report promo_fit's effect with the standard error that can be trusted here
-coeftest(promo_fit, vcov = cr_vcov)
-#>
-#> t test of coefficients:
-#>
-#>             Estimate Std. Error t value Pr(>|t|)
-#> (Intercept)  0.22645    0.27978  0.8094   0.4203
-#> arm          0.25265    0.37600  0.6720   0.5032
+# Compute the HC3 meat matrix and extract the HC3 standard errors
+sqft <- c(0.6, 0.8, 1.0, 1.2, 1.5, 1.8, 2.1, 2.4, 2.7, 3.0, 3.3, 3.6)
+bill <- c(580, 660, 820, 910, 1020, 1180, 1520, 1340, 1980, 1490, 2410, 1850)
+fit <- lm(bill ~ sqft)
+X <- model.matrix(fit)
+e <- residuals(fit)
+h <- hatvalues(fit)
+bread <- solve(crossprod(X))
+
+meat_hc3 <- crossprod(X, X * (e^2 / (1 - h)^2))
+se_hc3 <- sqrt(diag(bread %*% meat_hc3 %*% bread))
+round(se_hc3, 2)
+#> (Intercept)        sqft
+#>      126.27       97.60
 ```
 
-The estimated promotion effect, 0.25, has not changed from any other fit of this model. What changed is the standard error attached to it, 0.376 instead of 0.2192, and with it the honest conclusion: on 20 clusters, this effect is far less certain than the naive reading suggested.
+=== step === concept
+## Checking HC1 and HC3 Coverage
+
+Let us return to our exact 1,000-repeat simulation from earlier (`seed = 101`, `n = 120`) and check whether HC1 and HC3 repair the broken 95% confidence interval coverage.
+
+Because leverage depends only on the predictor `X` and not on the response, `hatvalues(lm(rep(0, n) ~ sqft))` fits on all zeros as a fast shortcut to compute `h` once outside the loop.
+
+```r
+# Verify 95% CI coverage for OLS, HC1, and HC3 across 1,000 repeats
+set.seed(101)
+n <- 120
+reps <- 1000
+sqft <- seq(0.6, 3.6, length.out = n)
+sigma <- 40 + 60 * (sqft - 0.6)^2.2
+X <- cbind(1, sqft)
+bread <- solve(crossprod(X))
+h <- hatvalues(lm(rep(0, n) ~ sqft))
+tcrit <- qt(0.975, df = n - 2)
+se_hc1 <- se_hc3 <- numeric(reps)
+cov_ols <- cov_hc1 <- cov_hc3 <- logical(reps)
+
+for (r in seq_len(reps)) {
+  m <- lm(300 + 500 * sqft + rnorm(n, 0, sigma) ~ sqft)
+  est <- coef(m)[2]
+  er <- residuals(m)
+  s0 <- sqrt(vcov(m)[2, 2])
+  se_hc1[r] <- sqrt((bread %*% ((n / (n - 2)) * crossprod(X, X * er^2)) %*% bread)[2, 2])
+  se_hc3[r] <- sqrt((bread %*% crossprod(X, X * (er^2 / (1 - h)^2)) %*% bread)[2, 2])
+  cov_ols[r] <- abs(est - 500) <= tcrit * s0
+  cov_hc1[r] <- abs(est - 500) <= tcrit * se_hc1[r]
+  cov_hc3[r] <- abs(est - 500) <= tcrit * se_hc3[r]
+}
+round(c(mean_hc1 = mean(se_hc1), mean_hc3 = mean(se_hc3),
+        ols_cov = mean(cov_ols), hc1_cov = mean(cov_hc1), hc3_cov = mean(cov_hc3)), 3)
+#> mean_hc1 mean_hc3  ols_cov  hc1_cov  hc3_cov
+#>   41.228   41.957    0.880    0.949    0.955
+```
+
+Both sandwich estimators hit the mark. Remember the true sampling SD of the slope was **41.409**: HC1 averages **41.228** (94.9% coverage) and HC3 averages **41.957** (95.5% coverage), repairing the classical OLS shortfall (**88.0%**).
+
+=== step === concept
+## A New Problem: Whole-Building Rebates
+
+Now switch to Maya's second project: a smart-thermostat rebate rolled out across 20 apartment buildings, with 5 apartments measured per building (`n = 100` rows total). Treatment is assigned to **whole buildings** (`10` upgraded, `10` control).
+
+<img src="www/lesson-diagrams/Robust-Standard-Errors-and-When-They-Are-Not-Enough/shared-boiler-clusters.webp" alt="Two cutaway kraft-tan apartment buildings side by side, each with one basement boiler piped up into five matching rooms: emerald on the left and amber on the right" data-caption="One shared boiler drives all five apartments in each building, so every emerald or amber unit shifts together as one cluster." class="lesson-intuition-img">
+
+Look at two concrete buildings (winter heating-bill savings, in standardized units):
+
+| Building | Roof condition | Savings across its 5 apartments |
+|---|---|---|
+| Building A | Leaky roof | 0.18, 0.21, 0.16, 0.23, 0.19 |
+| Building B | Tight roof | 1.42, 1.38, 1.45, 1.40, 1.36 |
+
+All 5 apartments in Building A move together, and all 5 in Building B move together, because they share one boiler, roof, and exterior wall. They are 10 spreadsheet rows, **not** 10 independent draws.
+
+This structure is **clustered data**. The **intraclass correlation (ICC)**, written \(\rho\), measures the share of total error variance shared within each group.
+
+A quick mental rule is the **design effect**, \(1 + (m - 1)\rho\). With \(m = 5\) apartments per building and \(\rho = 0.30\), the design effect is \(1 + 4 \times 0.30 = 2.2\), so 100 apartments carry roughly \(100 / 2.2 \approx 45\) independent pieces of information.
+
+=== step === quiz
+## Spot Within-Cluster Correlation
+
+Select every study design below where observations share a common group effect that breaks row-level independence.
+
+::multi-select {"correct":[1,2,4], "gate":true, "ok":"Correct. Shared buildings, repeated readings on the same van, and shared classrooms all correlate residuals inside each group, whereas independent homes drawn separately across a state do not.", "no":"Ask which rows share an unmeasured environment (same building, same vehicle, or same room) that pushes all of them up or down together."}
+- Five apartments evaluated inside each treated apartment building
+- Three yearly fuel-cost readings recorded from the same delivery van
+- One hundred unrelated single-family homes sampled individually across different towns
+- Four students tested inside each coached classroom
+::hint Look for multiple rows nested inside the same physical unit, vehicle, or group.
+::hint One reading per unrelated home has no shared cluster.
+
+=== step === concept
+## Why HC1 and HC3 Miss Within-Building Correlation
+
+Consider just two apartments inside the same building that both have residual \(e_1 = +100\) and \(e_2 = +100\):
+- HC1 and HC3 only add diagonal squares: \(100^2 + 100^2 = 20{,}000\).
+- True building variance sums **first**, then squares: \((100 + 100)^2 = 100^2 + 100^2 + 2(100)(100) = 40{,}000\), **twice as large** because it keeps the cross-product \(2 e_1 e_2\).
+
+Let us test 1,000 simulated rebate trials (`k = 20` buildings, `m = 5` apartments per building, `rho = 0.30`, and true rebate effect `tau = 0.5`).
+
+Here `rep(0:1, length.out = k)` alternates control and treated buildings, `u_b[bldg]` copies each building's shared shock to all 5 apartments inside that building, and `sqrt(rho)` and `sqrt(1 - rho)` act as variance-splitting weights that keep total error variance equal to 1 with within-building correlation `rho`.
+
+```r
+# Prove OLS, HC1, and HC3 all under-cover under within-building clustering
+set.seed(202)
+k <- 20
+m <- 5
+n <- k * m
+rho <- 0.30
+tau <- 0.5
+reps <- 1000
+bldg <- rep(seq_len(k), each = m)
+arm <- rep(rep(0:1, length.out = k), each = m)
+X <- cbind(1, arm)
+bread <- solve(crossprod(X))
+h <- hatvalues(lm(rep(0, n) ~ arm))
+tcrit <- qt(0.975, df = n - 2)
+est <- se_ols <- se_hc1 <- se_hc3 <- numeric(reps)
+
+for (r in seq_len(reps)) {
+  u_b <- rnorm(k)
+  y <- tau * arm + sqrt(rho) * u_b[bldg] + sqrt(1 - rho) * rnorm(n)
+  fit <- lm(y ~ arm)
+  e <- residuals(fit)
+  est[r] <- coef(fit)[2]
+  se_ols[r] <- sqrt(vcov(fit)[2, 2])
+  se_hc1[r] <- sqrt((bread %*% ((n / (n - 2)) * crossprod(X, X * e^2)) %*% bread)[2, 2])
+  se_hc3[r] <- sqrt((bread %*% crossprod(X, X * (e^2 / (1 - h)^2)) %*% bread)[2, 2])
+}
+round(c(mean_est = mean(est), true_sd = sd(est),
+        ols_se = mean(se_ols), hc1_se = mean(se_hc1), hc3_se = mean(se_hc3)), 3)
+#> mean_est  true_sd   ols_se   hc1_se   hc3_se
+#>    0.497    0.306    0.197    0.197    0.199
+
+round(c(ols_cov = mean(abs(est - tau) <= tcrit * se_ols),
+        hc1_cov = mean(abs(est - tau) <= tcrit * se_hc1),
+        hc3_cov = mean(abs(est - tau) <= tcrit * se_hc3)), 3)
+#> ols_cov hc1_cov hc3_cov
+#>   0.789   0.789   0.790
+```
+
+The average estimate is **0.497** (unbiased near 0.500), yet OLS (**0.197**), HC1 (**0.197**), and HC3 (**0.199**) all sit far below the true sampling SD (**0.306**), covering 0.500 only **79%** of the time.
+
+HC1 and HC3 fix **nothing** here because their \(\Omega\) matrix sets every off-diagonal cross-product to zero. To repair coverage, we need to sum residuals inside each building before squaring.
+
+=== step === widget
+## Watch HC1 Stand Still as Clustering Grows
+
+This simulation matches Maya's 20-building design (`k = 20`, `m = 5`, true effect `0.5`) and starts at `rho = 0.30`. Drag the intraclass correlation slider from `0.00` to `0.50` and watch which bars keep pace with the dashed line showing how much the estimate really varies.
+
+::widget cluster-icc-sim {"k":20,"m":5,"tau":0.5,"iccMax":0.5,"levels":11,"start":6,"sims":1500,"seed":23}
+
+At `0.00` all four methods agree. As `rho` rises, **Ordinary OLS** and **Robust (HC1)** stay pinned far too low while **Cluster-robust** and **Cluster means / mixed model** (covered in a later course) widen to match reality.
+
+=== step === quiz
+## Predict the Effect of More Apartments per Building
+
+Suppose Maya keeps the same `k = 20` buildings with `rho = 0.30`, and doubles the number of apartments measured inside each building from `m = 5` to `m = 10`. What happens to the design effect \(1 + (m - 1)\rho\) (which equals 2.2 when `m = 5`)?
+
+::predict {"correct":3, "gate":true, "code":"1 + (10 - 1) * 0.30", "ok":"Correct. Plugging m = 10 into 1 + (m - 1) times 0.30 gives 3.7 instead of 2.2, because extra apartments in the same 20 buildings add less independent information.", "no":"Plug m = 10 and rho = 0.30 directly into 1 + (m - 1) times rho and compare against 2.2."}
+- Shrinks below 2.2 because the total row count doubled
+- Stays fixed at 2.2 because rho did not change
+- Rises from 2.2 to 3.7 because extra rows share the same building
+::hint Replace 5 with 10 inside (m - 1) * 0.30.
+::hint Multiply 9 by 0.30, then add 1.
+
+=== step === concept
+## Computing Cluster-Robust SEs (CR1) in Base R
+
+Each row's **score** is \(X_i e_i\) (its row of `X` multiplied by its residual `e_i`). The recipe for **CR1** (cluster-robust, version 1) takes one twist: **sum those scores inside each building first** using `S <- rowsum(X * e, bldg)`, then take `crossprod(S)`. Summing within a building before squaring automatically captures every off-diagonal cross-product (like \(2 e_1 e_2\)).
+
+Let `G = k` be the number of clusters (buildings, here `G = 20`). We apply the finite-sample scaling `(G / (G - 1)) * ((n - 1) / (n - p))`, and read `t` critical values with `df = G - 1` (19, not 98). Here `unname()` strips old labels for tidy printing; in production R code, `sandwich::vcovCL()` wraps this same calculation.
+
+```r
+# Compute OLS, HC1, and CR1 standard errors on one 20-building rebate trial
+set.seed(7)
+k <- 20
+m <- 5
+n <- k * m
+rho <- 0.30
+bldg <- rep(seq_len(k), each = m)
+arm <- rep(rep(0:1, length.out = k), each = m)
+savings <- 0.5 * arm + sqrt(rho) * rnorm(k)[bldg] + sqrt(1 - rho) * rnorm(n)
+
+fit <- lm(savings ~ arm)
+X <- model.matrix(fit)
+e <- residuals(fit)
+p <- ncol(X)
+G <- k
+bread <- solve(crossprod(X))
+S <- rowsum(X * e, bldg)
+meat_cr1 <- (G / (G - 1)) * ((n - 1) / (n - p)) * crossprod(S)
+se_ols <- sqrt(diag(vcov(fit)))[2]
+se_hc1 <- sqrt(diag(bread %*% ((n / (n - p)) * crossprod(X, X * e^2)) %*% bread))[2]
+se_cr1 <- sqrt(diag(bread %*% meat_cr1 %*% bread))[2]
+est <- coef(fit)["arm"]
+
+round(c(est = unname(est), ols_se = unname(se_ols),
+        hc1_se = unname(se_hc1), cr1_se = unname(se_cr1)), 3)
+#>    est ols_se hc1_se cr1_se
+#>  0.451  0.212  0.212  0.387
+
+round(est + c(-1, 1) * qt(0.975, df = n - 2) * se_ols, 3)
+#> [1] 0.030 0.873
+round(est + c(-1, 1) * qt(0.975, df = G - 1) * se_cr1, 3)
+#> [1] -0.359  1.261
+```
+
+Look how much one mistake changes Maya's decision. Classical OLS (and HC1) print a 95% interval of **[0.030, 0.873]**, declaring the rebate clearly positive. CR1 jumps the SE from **0.212** to **0.387** and widens the interval to **[-0.359, 1.261]**, revealing that with only 20 buildings this pilot cannot yet rule out zero.
+
+=== step === concept
+## Checking CR1 Coverage Under Clustering
+
+Now let us rerun the same 1,000 clustered rebate trials (`k = 20`, `m = 5`, `rho = 0.30`, `tau = 0.5`) to verify how much **CR1** improves 95% confidence interval coverage when we sum scores with `rowsum()` and use `df = G - 1`.
+
+```r
+# Check 95% CI coverage for OLS versus CR1 across 1,000 clustered trials
+set.seed(202)
+k <- 20
+m <- 5
+n <- k * m
+G <- k
+rho <- 0.30
+tau <- 0.5
+reps <- 1000
+bldg <- rep(seq_len(k), each = m)
+arm <- rep(rep(0:1, length.out = k), each = m)
+X <- cbind(1, arm)
+bread <- solve(crossprod(X))
+scale_cr1 <- (G / (G - 1)) * ((n - 1) / (n - 2))
+t_ols <- qt(0.975, df = n - 2)
+t_cr1 <- qt(0.975, df = G - 1)
+est <- se_ols <- se_cr1 <- numeric(reps)
+
+for (r in seq_len(reps)) {
+  u_b <- rnorm(k)
+  y <- tau * arm + sqrt(rho) * u_b[bldg] + sqrt(1 - rho) * rnorm(n)
+  fit <- lm(y ~ arm)
+  e <- residuals(fit)
+  est[r] <- coef(fit)[2]
+  se_ols[r] <- sqrt(vcov(fit)[2, 2])
+  S <- rowsum(X * e, bldg)
+  se_cr1[r] <- sqrt((bread %*% (scale_cr1 * crossprod(S)) %*% bread)[2, 2])
+}
+round(c(true_sd = sd(est), ols_se = mean(se_ols), cr1_se = mean(se_cr1),
+        ols_cov = mean(abs(est - tau) <= t_ols * se_ols),
+        cr1_cov = mean(abs(est - tau) <= t_cr1 * se_cr1)), 3)
+#> true_sd  ols_se  cr1_se ols_cov cr1_cov
+#>   0.306   0.197   0.287   0.789   0.924
+```
+
+CR1 closes almost the entire gap: average SE climbs from **0.197** to **0.287** (near the true sampling SD of **0.306**), lifting 95% interval coverage from **78.9%** up to **92.4%**. Still, 92.4% falls slightly short of 95% because 20 buildings is a modest cluster count.
+
+=== step === tryit
+## Your Turn: Compute Cluster-Robust SEs
+
+Here is a 10-building rebate dataset (`G = 10`, `m = 4`, `n = 40`). Replace the two `____` blanks to sum each row's score `X * e` by building cluster using `rowsum()`, and then build `meat_cr1` from `scale_cr1` and the summed cluster-score matrix via `crossprod()`.
+
+```r
+# Sum scores by building and compute the CR1 standard errors
+set.seed(15)
+k <- 10; m <- 4; n <- k * m
+bldg <- rep(seq_len(k), each = m)
+arm <- rep(rep(0:1, length.out = k), each = m)
+savings <- round(0.5 * arm + sqrt(0.3) * rnorm(k)[bldg] + sqrt(0.7) * rnorm(n), 2)
+fit <- lm(savings ~ arm)
+X <- model.matrix(fit)
+e <- residuals(fit)
+bread <- solve(crossprod(X))
+G <- length(unique(bldg))
+p <- ncol(X)
+
+S <- rowsum(X * e, ____)
+scale_cr1 <- (G / (G - 1)) * ((n - 1) / (n - p))
+meat_cr1 <- scale_cr1 * crossprod(____)
+se_cr1 <- sqrt(diag(bread %*% meat_cr1 %*% bread))
+round(se_cr1, 3)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(S|meat_cr1)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:meat_cr1[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bS\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*S[ \\t]*(?:<-|=)(?![=])|se_cr1[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bmeat_cr1\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*meat_cr1[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*S[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:rowsum[ \\t]*[(][ \\t]*(?:X[ \\t]*\\*[ \\t]*e|e[ \\t]*\\*[ \\t]*X)[ \\t]*,[ \\t]*(?:group[ \\t]*=[ \\t]*)?bldg[ \\t]*[)])\\s*[)]|(?:rowsum[ \\t]*[(][ \\t]*(?:X[ \\t]*\\*[ \\t]*e|e[ \\t]*\\*[ \\t]*X)[ \\t]*,[ \\t]*(?:group[ \\t]*=[ \\t]*)?bldg[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*meat_cr1[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:[(]\\s*(?:(?:scale_cr1\\s*\\*\\s*(?:[(]\\s*(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S))\\s*[)]|(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S)))|(?:[(]\\s*(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S))\\s*[)]|(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S)))\\s*\\*\\s*scale_cr1))\\s*[)]|(?:(?:scale_cr1\\s*\\*\\s*(?:[(]\\s*(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S))\\s*[)]|(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S)))|(?:[(]\\s*(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S))\\s*[)]|(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S)))\\s*\\*\\s*scale_cr1))))\\s*[)]|(?:(?:[(]\\s*(?:(?:scale_cr1\\s*\\*\\s*(?:[(]\\s*(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S))\\s*[)]|(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S)))|(?:[(]\\s*(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S))\\s*[)]|(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S)))\\s*\\*\\s*scale_cr1))\\s*[)]|(?:(?:scale_cr1\\s*\\*\\s*(?:[(]\\s*(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S))\\s*[)]|(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S)))|(?:[(]\\s*(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S))\\s*[)]|(?:(?:crossprod[ \\t]*[(][ \\t]*S[ \\t]*[)]|crossprod[ \\t]*[(][ \\t]*S[ \\t]*,[ \\t]*S[ \\t]*[)]|t[ \\t]*[(][ \\t]*S[ \\t]*[)][ \\t]*%\\*%[ \\t]*S)))\\s*\\*\\s*scale_cr1)))))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. Summing scores inside bldg first puts every within-building cross-product back into the meat, giving a CR1 treatment SE of 0.298.", "no":"Pass the building vector bldg as the second argument to rowsum(), and pass the summed matrix S into crossprod()."}
+::hint Group the score rows by building ID (bldg), not by treatment arm.
+::hint Once S holds one row per building, crossprod(S) multiplies S transpose by S.
+::solution
+```r
+# Sum scores by building and compute the CR1 standard errors
+set.seed(15)
+k <- 10; m <- 4; n <- k * m
+bldg <- rep(seq_len(k), each = m)
+arm <- rep(rep(0:1, length.out = k), each = m)
+savings <- round(0.5 * arm + sqrt(0.3) * rnorm(k)[bldg] + sqrt(0.7) * rnorm(n), 2)
+fit <- lm(savings ~ arm); X <- model.matrix(fit); e <- residuals(fit)
+bread <- solve(crossprod(X)); G <- length(unique(bldg)); p <- ncol(X)
+
+S <- rowsum(X * e, bldg)
+scale_cr1 <- (G / (G - 1)) * ((n - 1) / (n - p))
+meat_cr1 <- scale_cr1 * crossprod(S)
+se_cr1 <- sqrt(diag(bread %*% meat_cr1 %*% bread))
+round(se_cr1, 3)
+#> (Intercept)         arm
+#>       0.107       0.298
+```
+
+=== step === concept
+## Three Ways Sandwich SEs Fall Short
+
+Robust and cluster-robust standard errors are powerful repairs, but they are not magic armor. Three everyday limits trip practitioners up:
+
+<img src="www/lesson-diagrams/Robust-Standard-Errors-and-When-They-Are-Not-Enough/when-sandwich-fails.svg" alt="Three-panel diagram showing too few clusters causing unstable CR1 intervals, steep heteroskedasticity causing efficiency loss, and a curved true mean leaving a straight line biased even with sandwich SEs" class="lesson-diagram">
+
+1. **Too few clusters:** CR1 relies on having enough independent clusters, not just enough rows.
+2. **Efficiency loss:** sandwich SEs make OLS intervals honest, not narrow when noisy observations shake the slope.
+3. **Wrong mean shape:** a sandwich SE wraps an honest error bar around whatever line you fit, even a biased one.
+
+=== step === concept
+## Limit 1: Too Few Clusters
+
+Suppose Maya ran an early rebate pilot in only **6 buildings** with 10 apartments each (`n = 60`, `rho = 0.30`). Sixty rows feels comfortable, yet `S` only has 6 building totals feeding the meat matrix.
+
+```r
+# Simulate a 6-building pilot (60 rows total) and check CR1 coverage
+set.seed(303)
+k <- 6
+m <- 10
+n <- k * m
+rho <- 0.30
+tau <- 0.5
+reps <- 1000
+bldg <- rep(seq_len(k), each = m)
+arm <- rep(rep(0:1, length.out = k), each = m)
+X <- cbind(1, arm)
+bread <- solve(crossprod(X))
+sc <- (k / (k - 1)) * ((n - 1) / (n - 2))
+t_n <- qt(0.975, df = n - 2)
+t_g <- qt(0.975, df = k - 1)
+c_ols <- c_cr1_z <- c_cr1_t5 <- logical(reps)
+
+for (r in seq_len(reps)) {
+  fit <- lm(tau * arm + sqrt(rho) * rnorm(k)[bldg] + sqrt(1 - rho) * rnorm(n) ~ arm)
+  est <- coef(fit)[2]
+  se0 <- sqrt(vcov(fit)[2, 2])
+  scr <- sqrt((bread %*% (sc * crossprod(rowsum(X * residuals(fit), bldg))) %*% bread)[2, 2])
+  c_ols[r] <- abs(est - tau) <= t_n * se0
+  c_cr1_z[r] <- abs(est - tau) <= 1.96 * scr
+  c_cr1_t5[r] <- abs(est - tau) <= t_g * scr
+}
+round(c(ols_cov = mean(c_ols), cr1_z_cov = mean(c_cr1_z), cr1_t5_cov = mean(c_cr1_t5)), 3)
+#>    ols_cov  cr1_z_cov cr1_t5_cov
+#>      0.659      0.829      0.904
+```
+
+OLS covers the true effect only **65.9%** of the time. Switching to CR1 with a normal cutoff (1.96) still only reaches **82.9%**, and even using `df = 5` (`k - 1`) tops out at **90.4%** instead of 95%. Even earlier, at `k = 20`, CR1 reached 92.4%.
+
+As a practical rule of thumb, practitioners treat CR1 cautiously below roughly 30 to 50 clusters, and avoid trusting it blindly below about 15 to 20 clusters (where alternatives such as small-cluster bias adjustments like CR2, resampling whole buildings with a wild cluster bootstrap, or a mixed-effects model perform better).
+
+=== step === quiz
+## Quick Check: Why Did CR1 Still Under-Cover?
+
+In the 6-building pilot above, `n = 60` apartments were analyzed with CR1 and `df = 5`, yet the 95% confidence interval only covered the truth 90.4% of the time. What is the main reason?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right. Cluster-robust SEs lean on the number of clusters (G = 6), so with only 6 building totals the estimated meat is noisy and biased slightly low.", "no":"Remember how CR1 aggregates scores: it collapses all 60 rows into just 6 building totals before estimating the meat."}
+- 60 rows is too small for any linear regression
+- Only 6 independent cluster totals feed the variance meat
+- The true slope itself became biased when k fell to 6
+::hint Count the rows of the summed matrix S in the 6-building pilot.
+::hint OLS remains unbiased for the mean even when k is small; the damage is in estimating the variance.
+
+=== step === concept
+## Limit 2: Efficiency Loss (Honest but Wide)
+
+Return to Maya's 120 homes where noise grows steeply from \$40 to \$713. OLS plus HC3 fixes interval **honesty** (coverage stays near 95%), yet it still lets noisy large homes push the fitted slope around just as hard as quiet small homes.
+
+To preview how much precision OLS leaves on the table, compare OLS + HC3 with an oracle regression (an idealized benchmark that uses the true `sigma` real data hides) running weighted least squares (WLS) with `weights = 1 / sigma^2`, giving quieter homes more say. (Lesson 5 teaches how to estimate those weights properly from data.)
+
+```r
+# Compare OLS+HC3 slope variability against precision-weighted regression
+set.seed(404)
+n <- 120
+reps <- 1000
+sqft <- seq(0.6, 3.6, length.out = n)
+sigma <- 40 + 60 * (sqft - 0.6)^2.2
+w_true <- 1 / sigma^2
+X <- cbind(1, sqft)
+bread <- solve(crossprod(X))
+h <- hatvalues(lm(rep(0, n) ~ sqft))
+tcrit <- qt(0.975, df = n - 2)
+b_ols <- b_wls <- numeric(reps)
+c_hc3 <- c_wls <- logical(reps)
+
+for (r in seq_len(reps)) {
+  y <- 300 + 500 * sqft + rnorm(n, 0, sigma)
+  m_o <- lm(y ~ sqft)
+  m_w <- lm(y ~ sqft, weights = w_true)
+  b_ols[r] <- coef(m_o)[2]
+  b_wls[r] <- coef(m_w)[2]
+  er <- residuals(m_o)
+  s3 <- sqrt((bread %*% crossprod(X, X * (er^2 / (1 - h)^2)) %*% bread)[2, 2])
+  c_hc3[r] <- abs(b_ols[r] - 500) <= tcrit * s3
+  c_wls[r] <- abs(b_wls[r] - 500) <= tcrit * sqrt(vcov(m_w)[2, 2])
+}
+round(c(ols_sd = sd(b_ols), wls_sd = sd(b_wls),
+        sd_ratio = sd(b_ols) / sd(b_wls),
+        hc3_cov = mean(c_hc3), wls_cov = mean(c_wls)), 3)
+#>   ols_sd   wls_sd sd_ratio  hc3_cov  wls_cov
+#>   42.739   17.700    2.415    0.936    0.945
+```
+
+Both methods produce honest intervals (`93.6%` vs `94.5%`). Yet the OLS slope bounces around with SD **42.739**, which is **2.415 times noisier** than the weighted slope (**17.700**). That means you would need almost six times as many homes under OLS to match the weighted precision (\(2.415^2 \approx 5.8\), because standard error shrinks with \(1 / \sqrt{n}\)).
+
+=== step === concept
+## Limit 3: A Biased Mean Specification
+
+Finally, suppose the true heating bill curves upward on very large homes (`400 + 200 * sqft + 140 * sqft^2`) with constant error spread (`SD = $120`, so heteroskedasticity is not causing the failure), yet Maya fits a straight line `lm(y ~ sqft)` and adds HC3 standard errors.
+
+Let us compute her straight-line prediction and HC3 95% interval at `sqft = 3.5` across 1,000 samples, where the true average heating bill is **\$2,815**. Here `t(x0)` transposes `x0 = c(1, 3.5)` into a row, and `as.numeric()` turns the 1-by-1 matrix variance `t(x0) %*% Vb %*% x0` into a plain number.
+
+```r
+# Fit a straight line with HC3 SEs to genuinely curved heating bills
+set.seed(505)
+n <- 120
+reps <- 1000
+sqft <- seq(0.6, 3.6, length.out = n)
+X <- cbind(1, sqft)
+bread <- solve(crossprod(X))
+h <- hatvalues(lm(rep(0, n) ~ sqft))
+tcrit <- qt(0.975, df = n - 2)
+x0 <- c(1, 3.5)
+true_top <- 400 + 200 * 3.5 + 140 * 3.5^2
+preds <- numeric(reps)
+cov_top <- logical(reps)
+
+for (r in seq_len(reps)) {
+  m <- lm(400 + 200 * sqft + 140 * sqft^2 + rnorm(n, 0, 120) ~ sqft)
+  er <- residuals(m)
+  Vb <- bread %*% crossprod(X, X * (er^2 / (1 - h)^2)) %*% bread
+  preds[r] <- sum(x0 * coef(m))
+  se_pred <- sqrt(as.numeric(t(x0) %*% Vb %*% x0))
+  cov_top[r] <- abs(preds[r] - true_top) <= tcrit * se_pred
+}
+round(c(true_mean = true_top, avg_pred = mean(preds),
+        bias = mean(preds) - true_top, hc3_cov = mean(cov_top)), 3)
+#> true_mean  avg_pred      bias   hc3_cov
+#>  2815.000  2646.261  -168.739     0.000
+```
+
+Look at that last number: **0.000**. Zero out of 1,000 HC3 confidence intervals contain the true mean of **\$2,815**, because the straight line consistently underpredicts by **\$168.74**. No sandwich standard error can rescue a misspecified mean, a curved relationship, or a missing confounder.
+
+=== step === quiz
+## Match the Diagnostic to the Right Action
+
+Match each pattern you spot in a regression analysis to the most honest next move.
+
+::match {"gate":true, "prompt":"Pair each diagnostic finding with the appropriate response.", "pairs":[["Growing residual fan, 150 homes, straight mean","Use OLS with HC3 SEs (or WLS for tighter CIs)"],["Treatment assigned to 40 apartment buildings","Use cluster-robust SEs with df = 39"],["Treatment assigned to 6 pilot buildings","Treat CR1 cautiously; consider bootstrap or mixed model"],["Curved residual pattern under a straight line","Fix the mean specification before trusting any SE"]], "ok":"Clean sweep. You matched every symptom to whether it calls for HC3, CR1, a small-cluster remedy, or a better mean model.", "no":"Separate valid-mean SE repairs (HC3 for uneven spread, CR1 for many clusters) from small-cluster warnings and mean misspecification."}
+::hint Ask first whether the straight-line mean itself is wrong.
+::hint Remember CR1 needs plenty of clusters, not just plenty of rows.
+
+=== step === quiz
+## Put the Robust-Inference Workflow in Order
+
+Arrange these four steps in the order a careful practitioner checks them before publishing a regression confidence interval.
+
+::reorder {"gate":true, "prompt":"Drag the steps from first check to final check.", "ok":"That is the exact workflow: verify the mean shape first, diagnose spread and clustering second, pick the matching SE third, and check cluster count and efficiency before reporting.", "no":"Start by checking whether the fitted mean shape is even right before choosing a standard-error formula."}
+- Check residuals for curvature or missing variables (is the mean right?)
+- Check whether error spread changes or rows share clusters
+- Choose HC3 for independent uneven spread, or CR1 when rows cluster
+- Check cluster count and efficiency before reporting the 95% interval
+::hint A wrong mean breaks every standard error, so that check always comes first.
+::hint You cannot pick between HC3 and CR1 until you know whether observations share clusters.
 
 === step === concept
 ## References
 
-- [A Heteroskedasticity-Consistent Covariance Matrix Estimator and a Direct Test for Heteroskedasticity](https://doi.org/10.2307/1912934) - White, H. (1980), Econometrica 48(4), 817-838. The original sandwich estimator this lesson builds by hand.
-- [Some Heteroskedasticity-Consistent Covariance Matrix Estimators with Improved Finite Sample Properties](https://doi.org/10.1016/0304-4076%2885%2990158-7) - MacKinnon, J.G. and White, H. (1985), Journal of Econometrics 29(3), 305-325. Source of the HC1 finite-sample correction used here.
-- [A Practitioner's Guide to Cluster-Robust Inference](https://doi.org/10.3368/jhr.50.2.317) - Cameron, A.C. and Miller, D.L. (2015), Journal of Human Resources 50(2), 317-372. The reference for cluster-robust standard errors and the caution that few clusters leave even that estimate optimistic.
-- [Econometric Computing with HC and HAC Covariance Matrix Estimators](https://doi.org/10.18637/jss.v011.i10) - Zeileis, A. (2004), Journal of Statistical Software 11(10). Documents the sandwich package checked against the hand-built formulas in this lesson.
-- [vcovHC() documentation](https://rdrr.io/cran/sandwich/man/vcovHC.html) - sandwich package, A. Zeileis. Computes the HC1 standard error this lesson builds by hand first.
+::prose-only the sources are text, not a visual
+
+- [Long and Ervin (2000), Using Heteroscedasticity Consistent Standard Errors in the Linear Regression Model](https://doi.org/10.1080/00031305.2000.10474549) - The American Statistician paper recommending HC3 as the default heteroskedasticity-consistent estimator.
+- [Cameron and Miller (2015), A Practitioner's Guide to Cluster-Robust Inference](https://doi.org/10.3368/jhr.50.2.317) - Comprehensive field guide covering cluster-robust standard errors, design effects, and few-cluster pitfalls.
+- [Zeileis, Köll, and Graham (2020), Various Versatile Variances](https://doi.org/10.18637/jss.v095.i01) - Journal of Statistical Software guide to the sandwich package implementations (`vcovHC` and `vcovCL`).
+- [R Documentation: stats::lm()](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html) - Base R reference for linear models, residuals, and optional observation weights.
 
 === step === complete
-## The decision rule for choosing a standard error
+## What You Can Now Do
 
-Here is the rule this lesson has built, one piece at a time.
+You can now tell why heteroskedasticity and within-building clustering leave OLS point estimates centered on the truth while distorting classical standard errors (understating the slope SE when variance rises in the tails or rows cluster) and breaking 95% interval coverage. You built **HC1**, **HC3**, and cluster-robust **CR1** sandwich estimators directly in base R using `model.matrix()`, `crossprod()`, `hatvalues()`, and `rowsum()`.
 
-- If your rows are independent but their spread is unequal across a predictor's range, a heteroskedasticity-consistent (HC1, sandwich) standard error repairs it, without moving the coefficient at all.
-- If your rows come in groups, like 5 weeks from the same store, and what happens inside a group moves together, a heteroskedasticity-robust standard error does nothing for you. A cluster-robust standard error is what repairs it, because it still assumes independent rows underneath.
-- And if you only have a handful of groups, even a cluster-robust standard error runs a little optimistic, because the correction itself has to be estimated from those few groups.
-
-A default standard error is only as good as the assumption behind it, that every row is an independent, equally spread piece of information. The moment that assumption breaks, the fix has to match the way it broke.
-
-The next lesson in this course turns to a related idea: weighting each row by how much you already know about its variance.
+You can also spot the three situations where a sandwich SE is not enough: too few clusters (where even CR1 with `df = G - 1` under-covers), severe efficiency loss (addressed next by weighted least squares in Lesson 5), and a misspecified mean shape that must be fixed before trusting any error bar.

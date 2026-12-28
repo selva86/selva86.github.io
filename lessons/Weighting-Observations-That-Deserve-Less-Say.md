@@ -1,8 +1,6 @@
 ---
 title: "Linear Regression, Properly Lesson 5: Weighted and Generalized Least Squares"
-catalog_blurb: "Why a precise average should outweigh a shaky one in your regression."
-description: "Twenty coffee shops with unequal sample sizes show how weighted least squares beats OLS, derived by hand and with lm(), and why a guessed weight is worse."
-keywords: "weighted least squares, WLS, generalized least squares, GLS, lm weights, variance of the mean, standard error, heteroskedasticity, robust regression, nlme gls, varFixed, regression weights, R"
+description: "Use inverse-variance weights in R with lm() and nlme::gls() to sharpen noisy regressions, handle correlated errors, and avoid bad-weight traps."
 post_type: "LESSON"
 curriculum_id: "4.60.5"
 webr: true
@@ -13,385 +11,544 @@ course_title: "Linear Regression, Properly"
 course_lesson: "5"
 course_total: "8"
 course_landing: "Linear-Regression-Properly-Course.html"
-course_next: "The-One-Point-Carrying-Your-Regression.html"
 course_prev: "Robust-Standard-Errors-and-When-They-Are-Not-Enough.html"
+course_next: "The-One-Point-Carrying-Your-Regression.html"
+catalog_blurb: "Give noisy points less say using weighted and generalized least squares."
+target_minutes: "12"
 ---
 
 === step === cover
 ## Weighted and Generalized Least Squares
 
-Today let's understand why some rows in a regression deserve less say than others, and how to give each one exactly the say it has earned.
+<img src="www/lesson-scenes/Weighting-Observations-That-Deserve-Less-Say.webp" alt="A balance scale tilting down toward a single amber water-sample flask despite six emerald water-sample flasks sitting on the opposite pan" class="lesson-scene-img">
 
-Twenty coffee shops each report their seating capacity, from 15 seats up to 70, against their average daily revenue, from about 267 up to about 649. But these 20 numbers were not all measured with the same care. Some shops have been open and tracking their revenue for close to a year. Others opened their doors only a few weeks ago.
+A county water engineer tracks how river nitrate levels rise with distance downstream from a farmland valley. Most monitoring stations run automated samplers all summer and log dozens of lab tests, while a remote station lost power and logged only two.
 
-::widget chart-plotter {"data": [{"x":15,"y":291.44},{"x":18,"y":267.41},{"x":21,"y":329.31},{"x":24,"y":306.68},{"x":27,"y":341.11},{"x":29,"y":356.16},{"x":32,"y":369.39},{"x":35,"y":390.44},{"x":38,"y":434.39},{"x":41,"y":437.09},{"x":44,"y":461.49},{"x":47,"y":486.29},{"x":50,"y":498.53},{"x":53,"y":497.31},{"x":56,"y":533.13},{"x":58,"y":543.59},{"x":61,"y":577.19},{"x":64,"y":599.99},{"x":67,"y":605.37},{"x":70,"y":648.51}], "geoms": ["point"], "x": "seats", "y": "avg_revenue"}
+When she fits a standard straight line through the station averages, that shaky two-test average gets the exact same vote as a steady hundred-test average. One lucky or unlucky reading tilts the entire trend line and widens its uncertainty.
 
-Revenue climbs with seating capacity across these 20 points. But some of those points rest on many more days of data than others, and a straight line fit that ignores that difference is not treating them fairly.
-
-=== step === concept
-## Twenty shops, twenty averages of very different quality
-
-Let's build these 20 shops in R so you can see exactly what each one is made of.
-
-```r
-# Build 20 coffee shops: seating capacity, days open, and average daily revenue
-set.seed(206)
-seats <- round(seq(15, 70, length.out = 20))
-days_open <- sample(c(sample(12:30, 10, TRUE), sample(200:365, 10, TRUE)))
-avg_revenue <- numeric(20)
-for (i in 1:20) {
-  avg_revenue[i] <- mean(rnorm(days_open[i], 150 + 7 * seats[i], 85))
-}
-shops <- data.frame(seats = seats, days_open = days_open, avg_revenue = round(avg_revenue, 2))
-shops
-#>    seats days_open avg_revenue
-#> 1     15        26      291.44
-#> 2     18       342      267.41
-#> 3     21        13      329.31
-#> 4     24        29      306.68
-#> 5     27       251      341.11
-#> 6     29        19      356.16
-#> 7     32        16      369.39
-#> 8     35       324      390.44
-#> 9     38        27      434.39
-#> 10    41        12      437.09
-#> 11    44       239      461.49
-#> 12    47       310      486.29
-#> 13    50       287      498.53
-#> 14    53        25      497.31
-#> 15    56       356      533.13
-#> 16    58       271      543.59
-#> 17    61        19      577.19
-#> 18    64       229      599.99
-#> 19    67        15      605.37
-#> 20    70       365      648.51
-```
-
-seats is each shop's seating capacity. avg_revenue is the mean of every daily revenue figure the shop has recorded since it opened. days_open is how many of those daily figures went into that mean, anywhere from 12 days for the newest shop to 365 days for the oldest.
-
-The `sample()` call on the second line shuffles the days_open values on purpose, so a shop's size and a shop's age have nothing to do with each other. A new, small shop is just as likely as a new, big one, and the same goes for the old shops. That is why you see a 12-day shop (row 10, 41 seats) sitting right next to shops with hundreds of days open: size and age were deliberately kept unrelated here.
-
-Each day's revenue was really drawn at random around 150 plus 7 times that shop's seats, with some noise added on top. So the true slope linking seats to revenue is 7. avg_revenue is just the average of however many of those daily draws a shop happened to record, which is exactly why a shop with only 12 days behind it is a shakier average than one with 365.
+How do you fit a trend line that gives steady station averages more say than shaky two-test guesses, without throwing away real data?
 
 === step === concept
-## Why an average from more days is a more precise number
+## Why Equal Votes Waste Precision
 
-Let's turn "shakier average" into an actual number, using only the day counts, nothing else.
+Suppose a single water lab test has random noise with standard deviation \(\sigma = 2\) mg/L (so variance \(\sigma^2 = 4\)). A station average based on \(n\) tests has variance \(\sigma^2 / n\).
 
-For any shop, the standard error of its average revenue is `SE(mean) = sigma / sqrt(days_open)`, where sigma is how much a single day's revenue varies around its true value. Take the ratio of that standard error for the shop with the fewest days, 12, against the shop with the most, 365. Sigma is the same unknown number in both, so it cancels out of the ratio completely, leaving only the two day counts.
+| Station tests (\(n\)) | Variance of mean (\(\sigma^2 / n\)) | SD of mean / SE (\(2 / \sqrt{n}\)) |
+|---|---|---|
+| 2 tests | 2.00 | 1.41 mg/L |
+| 10 tests | 0.40 | 0.63 mg/L |
+| 100 tests | 0.04 | 0.20 mg/L |
 
-```r
-# Compare the precision of the shop with the fewest days against the one with the most
-precision_ratio <- sqrt(max(shops$days_open) / min(shops$days_open))
-round(precision_ratio, 2)
-#> [1] 5.52
-```
-
-That ratio, 5.52, says the 365-day shop's average has a standard error about 5.52 times smaller than the 12-day shop's average. In other words, the 365-day average is roughly 5.5 times more precise, even though both numbers sit in the avg_revenue column looking like perfectly ordinary figures.
-
-[NOTE]
-Notice what you did not need: the actual value of sigma, how noisy a single day's revenue really is. Because sigma appears in both standard errors the same way, it cancels, and the day counts alone tell you how much more one average should be trusted than another.
-
-=== step === widget
-## What ordinary least squares does with these twenty points
-
-Ordinary least squares picks the slope and intercept that make the sum of all 20 squared residuals as small as possible. Every shop's squared residual counts exactly the same in that sum, whether its average came from 12 days or 365.
-
-Drag the sliders below and watch each shop's residual turn into a square on the plot; their total area is the sum of squares shown beside it. Every square still counts the same no matter which shop it belongs to. Press snap to least squares to see where that sum is smallest.
-
-::widget ols-fit {"points": [{"x":15,"y":291.44},{"x":18,"y":267.41},{"x":21,"y":329.31},{"x":24,"y":306.68},{"x":27,"y":341.11},{"x":29,"y":356.16},{"x":32,"y":369.39},{"x":35,"y":390.44},{"x":38,"y":434.39},{"x":41,"y":437.09},{"x":44,"y":461.49},{"x":47,"y":486.29},{"x":50,"y":498.53},{"x":53,"y":497.31},{"x":56,"y":533.13},{"x":58,"y":543.59},{"x":61,"y":577.19},{"x":64,"y":599.99},{"x":67,"y":605.37},{"x":70,"y":648.51}]}
-
-Put a number on that snap with R's own lm(), fitting the same 20 shops the same way, with every residual still weighted equally.
-
-```r
-# Fit the 20 shops with ordinary least squares, ignoring how many days each average came from
-ols <- lm(avg_revenue ~ seats, data = shops)
-summary(ols)
-#> 
-#> Call:
-#> lm(formula = avg_revenue ~ seats, data = shops)
-#> 
-#> Residuals:
-#>     Min      1Q  Median      3Q     Max 
-#> -21.258  -8.277  -2.240   7.785  25.578 
-#> 
-#> Coefficients:
-#>             Estimate Std. Error t value Pr(>|t|)    
-#> (Intercept) 166.1101     8.4029   19.77 1.18e-13 ***
-#> seats         6.6501     0.1841   36.12  < 2e-16 ***
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#> 
-#> Residual standard error: 13.71 on 18 degrees of freedom
-#> Multiple R-squared:  0.9864,	Adjusted R-squared:  0.9856 
-#> F-statistic:  1305 on 1 and 18 DF,  p-value: < 2.2e-16
-```
-
-OLS puts the slope at 6.6501 with a standard error of 0.1841. It never once looked at days_open to get there: a 12-day shop's squared residual pulled on that line exactly as hard as a 365-day shop's.
+Notice the jump from 2 tests to 100 tests: the mean variance shrinks by a factor of 50 (from 2.00 down to 0.04), and the standard error (SE) shrinks by \(\sqrt{50}\), roughly 7 times tighter.
 
 === step === concept
-## The weighted sum of squares, solved by hand
+## Inverse-Variance Weighting
 
-Give each shop a say in proportion to how precise its own average is, and OLS turns into weighted least squares.
+Take the reciprocal of those three station mean variances from the previous slide (\(\sigma = 2\), \(n = 2, 10, 100\)): \(1 / 2.00 = 0.50\), \(1 / 0.40 = 2.50\), and \(1 / 0.04 = 25.0\). Compare the shrinking uncertainty bars (`SE`) on the left with the growing precision weights on the right.
 
-A shop's precision, the reciprocal of its variance, is proportional to its own days_open, more days meaning a smaller variance and so a higher precision, exactly what the standard error ratio showed. Give each shop a weight proportional to its own precision, and days_open itself is a weight that works, because multiplying every weight by the same constant never changes which line minimizes the sum below. The unknown sigma that sits underneath every shop's variance cancels out and never needs to be found.
+<img src="www/lesson-diagrams/Weighting-Observations-That-Deserve-Less-Say/station-weights.svg" alt="Uncertainty whiskers for 2, 10, and 100 lab tests beside horizontal bars showing inverse-variance weights of 0.50, 2.50, and 25.0" class="lesson-diagram">
 
-Minimize this weighted sum of squared residuals instead of the plain one OLS uses.
+**Inverse-variance weighting** sets each point's weight to \(w_i = 1 / \text{Var}(e_i)\), where \(e_i\) is the random error of station \(i\).
 
-\[ \sum_{i=1}^{20} w_i (y_i - a - b x_i)^2 \]
-
-Here \(y_i\) is shop \(i\)'s average revenue, \(x_i\) is its seating capacity, and \(w_i\) is the weight you give it, proportional to its own days_open.
-
-Solving that minimization the same way as ordinary least squares, but with every term in the sum carrying its own weight, gives the weighted normal equations.
-
-\[ \hat{\beta} = (X^\top W X)^{-1} X^\top W y \]
-
-\(X\) is the matrix of predictors, a column of ones for the intercept and then seats, \(y\) is the column of average revenues, and \(W\) is a 20 by 20 diagonal matrix with shop \(i\)'s weight \(w_i\) on the diagonal and zero everywhere else.
-
-Solve that matrix equation directly in R, using days_open as the weight on each shop.
-
-```r
-# Solve the weighted normal equations by hand: beta_hat = inverse(X'WX) times X'Wy
-X_mat <- cbind(1, shops$seats)
-W_mat <- diag(shops$days_open)
-y_vec <- shops$avg_revenue
-beta_hand <- solve(t(X_mat) %*% W_mat %*% X_mat) %*% t(X_mat) %*% W_mat %*% y_vec
-beta_hand
-#>            [,1]
-#> [1,] 145.901745
-#> [2,]   7.065099
-```
-
-Solved by hand, the weighted intercept is 145.90 and the weighted slope is 7.065, noticeably closer to the true slope of 7 than OLS's 6.6501 was.
-
-=== step === concept
-## Confirming the hand solution with lm(weights=), and the efficiency gain over OLS
-
-Check the hand solution against R's built-in weighted regression, which takes the weights as an argument instead of a matrix you build yourself.
-
-```r
-# Fit the same weighted regression with lm(), using days_open as the weights
-wls <- lm(avg_revenue ~ seats, data = shops, weights = days_open)
-summary(wls)
-#> 
-#> Call:
-#> lm(formula = avg_revenue ~ seats, data = shops, weights = days_open)
-#> 
-#> Weighted Residuals:
-#>      Min       1Q   Median       3Q      Max 
-#> -198.986  -50.445    3.323   80.772  201.726 
-#> 
-#> Coefficients:
-#>             Estimate Std. Error t value Pr(>|t|)    
-#> (Intercept) 145.9017     5.9594   24.48 2.86e-15 ***
-#> seats         7.0651     0.1215   58.15  < 2e-16 ***
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#> 
-#> Residual standard error: 110.9 on 18 degrees of freedom
-#> Multiple R-squared:  0.9947,	Adjusted R-squared:  0.9944 
-#> F-statistic: 3381 on 1 and 18 DF,  p-value: < 2.2e-16
-```
-
-lm(weights = days_open) lands on 145.9017 and 7.0651, matching the hand solve to four decimals. But look at the slope's standard error: 0.1215, down from OLS's 0.1841. That is about a third tighter, and the slope itself, 7.0651, sits much closer to the true value of 7 than OLS's 6.6501 did.
-
-[KEY INSIGHT]
-Both OLS and WLS are unbiased for the true slope: run either one again on a fresh batch of 20 shops and both would average out to 7 over many repeats. What weighting correctly buys you is not a different thing to estimate, it is a tighter standard error, because the precisely measured shops now carry more say in the fit than the shaky ones.
-
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Weighting always shrinks the standard error mechanically, regardless of whether the weights are right. ::no
-- WLS lets the precisely measured, high-days_open shops dominate the fit, which shrinks how much the slope would wobble from one batch of shops to the next. ::ok Right. The weighted sum of squares lets the 365-day shop and the other high-days_open shops pull the line toward them far more than a 12-day shop can, because their squared residuals count for more. That is exactly what shrinks the slope's standard error.
-- WLS used more data than OLS did. ::no
-- WLS dropped the noisy, low-days_open shops from the fit. ::no None of these hold up. Weighting does not shrink the standard error automatically: a wrong guess can make it worse, not better. WLS and OLS fit the exact same 20 shops, nothing was added or dropped. What actually shrinks the standard error is that the correct weights let the already precise, high-days_open shops carry more say in the fit, so the slope wobbles less from one sample of shops to the next.
-
-=== step === widget
-## Robust regression: weighting by how wrong a point looks, not how it was measured
-
-The same move, weighting some points more than others inside a sum of squares, shows up again in robust regression, but for a completely different reason.
-
-The widget below runs on its own small built-in dataset, 14 ordinary points plus one outlier, not on the coffee shops. Think of that one outlier as a single bad day folded into a shop's own average, the kind of problem WLS was never built to catch, rather than an unequal count of days.
-
-::widget robust-weights {}
-
-All three settings, OLS, Huber and Tukey, solve the same weighted normal equations as the coffee shops' weighted fit: minimize a weighted sum of squared residuals and solve for \(\hat{\beta}\). The difference is where each weight \(w_i\) comes from. In WLS, you already knew \(w_i\) before you fit anything, it was proportional to days_open. Here, the weight is recomputed from the size of each point's own residual, the line is refit, the residuals change, and the weight is recomputed again, a cycle called iteratively reweighted least squares, until the weights stop changing.
-
-Drag the toggle to Huber or Tukey and watch the outlier's weight drop and the line snap back toward the 14 honest points.
-
-=== step === concept
-## Weighting by a guess, and why it does worse than OLS
-
-It is tempting to weight by something that merely sounds plausible instead of the real, known source of unequal precision. Seating capacity itself looks like a candidate here, maybe bigger shops are noisier for some reason. Weight by 1/seats and see what that guess actually does to the fit.
-
-```r
-# Compare OLS, the correctly weighted fit, and a fit weighted by a guess (1/seats)
-wrong <- lm(avg_revenue ~ seats, data = shops, weights = 1 / seats)
-
-data.frame(
-  model = c("OLS", "WLS (days_open)", "WLS (1/seats, a guess)"),
-  slope = round(c(coef(ols)[2], coef(wls)[2], coef(wrong)[2]), 4),
-  se    = round(c(summary(ols)$coefficients[2, 2],
-                  summary(wls)$coefficients[2, 2],
-                  summary(wrong)$coefficients[2, 2]), 4)
-)
-#>                    model  slope     se
-#> 1                    OLS 6.6501 0.1841
-#> 2        WLS (days_open) 7.0651 0.1215
-#> 3 WLS (1/seats, a guess) 6.5290 0.2194
-```
-
-The 1/seats weighting lands the slope at 6.5290, farther from the true slope of 7 than OLS's own 6.6501. And its standard error, 0.2194, is larger than OLS's 0.1841, not smaller. An invented weight made both the estimate and its reported precision worse, not merely unhelpful.
-
-[WARNING]
-A weight is only as good as the reason behind it. days_open is a real, known, named source of unequal precision: it is literally how many numbers went into each average. 1/seats is just a guess wearing the same syntax. lm() has no way to tell the two apart, so the only thing that can is checking, before you trust the result, whether the weight actually traces back to a real reason some rows are noisier than others.
-
-=== step === concept
-## Generalized least squares: the same move for correlated errors
-
-Weighted least squares assumed each shop's error was independent of every other shop's, differing only in how much it varied. Generalized least squares drops that assumption and widens the diagonal weight matrix into a full covariance matrix.
-
-\[ \hat{\beta} = (X^\top \Sigma^{-1} X)^{-1} X^\top \Sigma^{-1} y \]
-
-\(\Sigma\), capital sigma, is the covariance matrix of the 20 errors, one row and one column for every shop. When every shop's error is independent of every other shop's, and only their variances differ, \(\Sigma\) is diagonal, zero everywhere except shop \(i\)'s own variance on the diagonal, and this equation is exactly the weighted least squares you solved by hand, with \(W\) proportional to the inverse of that diagonal. GLS keeps the off-diagonal entries too, so it can also handle shops whose errors move together for some other reason, not just shops whose errors merely differ in size.
-
-Confirm that agreement directly: fit the same model with nlme's gls(), telling it that each shop's variance is proportional to 1/days_open.
-
-```r
-# Confirm the WLS numbers with nlme's more general gls(), which also allows correlated errors
-library(nlme)
-gls_fit <- gls(avg_revenue ~ seats, data = shops, weights = varFixed(~ 1 / days_open))
-summary(gls_fit)
-#> Generalized least squares fit by REML
-#>   Model: avg_revenue ~ seats 
-#>   Data: shops 
-#>        AIC      BIC    logLik
-#>   161.8904 164.5615 -77.94521
-#> 
-#> Variance function:
-#>  Structure: fixed weights
-#>  Formula: ~1/days_open 
-#> 
-#> Coefficients:
-#>                Value Std.Error  t-value p-value
-#> (Intercept) 145.9017   5.95941 24.48258       0
-#> seats         7.0651   0.12150 58.14888       0
-#> 
-#>  Correlation: 
-#>       (Intr)
-#> seats -0.944
-#> 
-#> Standardized residuals:
-#>         Min          Q1         Med          Q3         Max 
-#> -1.79495622 -0.45504340  0.02997152  0.72860309  1.81967806 
-#> 
-#> Residual standard error: 110.8582 
-#> Degrees of freedom: 20 total; 18 residual
-```
-
-Compare that to the lm(weights=) fit, to six decimals rather than the four summary() rounds to.
-
-```r
-# Compare GLS's coefficients and slope standard error against lm(weights=), to six decimals
-round(coef(gls_fit), 6)
-#> (Intercept)       seats 
-#>  145.901745    7.065099 
-round(coef(wls), 6)
-#> (Intercept)       seats 
-#>  145.901745    7.065099 
-gls_se <- unname(sqrt(diag(vcov(gls_fit)))["seats"])
-wls_se <- unname(summary(wls)$coefficients["seats", "Std. Error"])
-round(c(gls_slope_se = gls_se, wls_slope_se = wls_se), 6)
-#> gls_slope_se wls_slope_se 
-#>       0.1215       0.1215 
-```
-
-The coefficients and the slope's standard error match exactly. GLS with a diagonal, fixed-weights covariance structure is simply weighted least squares wearing a more general name.
+For group averages with equal per-test noise, \(w_i = 1 / (\sigma^2 / n_i) = n_i / \sigma^2\). Because only relative weight ratios affect the regression fit (as we will check shortly), you can drop the constant \(\sigma^2\) and use each station's test count \(n_i\) directly as the weight.
 
 === step === quiz
-## Quick check: reading a weighted fit honestly
+## Check the Variance Ratio
 
-A colleague fits a regression with invented weights and reports a smaller standard error than OLS's. What should you check before calling it an improvement?
+Station A ran 100 lab tests and Station B ran 4 lab tests, with the same single-test noise.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "advanced"}
-- Nothing. Any standard error smaller than OLS's confirms the weights helped. ::no
-- Whether the weights were entered through lm(weights=) rather than computed by hand first, since only lm()'s own argument counts as valid weighting. ::no
-- Whether the weights are actually proportional to the real, known source of unequal precision, since a wrong guess, like the 1/seats weighting on these same shops, can shrink or inflate the reported standard error without being a real improvement. ::ok Right. The 1/seats guess did exactly the opposite of helping: it left the standard error larger than OLS's own 0.1841, while also pulling the slope further from the true value of 7. A smaller reported standard error proves nothing until you have checked where the weights actually came from.
-- Whether the standard error is smaller, since a smaller standard error always means the weights were well chosen. ::no
-- Whether some data-driven rule produced the weights, the way the robust-weights widget's residual-based reweighting did, even without a known source of unequal precision. ::no None of these hold up. A smaller standard error proves nothing by itself, the 1/seats guess made the standard error larger, not smaller. Hand-solving the weights gave the identical estimator lm(weights=) gave, so how the weight is entered is not what makes it valid. What makes it valid is tracing back to a known, named source of unequal precision, and a residual's own size, the basis robust regression uses for a different problem, is not that.
+::slider-guess {"gate":true, "min":1, "max":50, "step":1, "start":10, "answer":25, "tol":0, "label":"How many times larger is Station B's mean variance than Station A's?", "unit":"x", "ok":"Spot on. Mean variance scales as 1 / n, so 100 / 4 = 25 times larger variance, and Station A earns 25 times the weight.", "no":"Compare the sample sizes directly: mean variance is sigma squared divided by n, so take the ratio 100 / 4."}
+::hint Mean variance is \(\sigma^2 / n\). Divide \((\sigma^2 / 4)\) by \((\sigma^2 / 100)\).
+::hint The \(\sigma^2\) cancels completely, leaving \(100 / 4\).
+
+=== step === concept
+## Weighted Least Squares in Plain Arithmetic
+
+Ordinary least squares (OLS) picks the line that minimizes the plain sum of squared misses, \(\sum (y_i - \hat{y}_i)^2\). Every station pays the same penalty for missing the line by 1 mg/L.
+
+Now multiply each squared miss by its weight \(w_i\):
+
+| Observation | Weight (\(w_i\)) | Miss (\(y_i - \hat{y}_i\)) | Penalty (\(w_i \times \text{miss}^2\)) |
+|---|---|---|---|
+| 100-test station | 100 | 1.0 mg/L | 100 |
+| 2-test station | 2 | 1.0 mg/L | 2 |
+
+**Weighted least squares (WLS)** minimizes \(\sum w_i (y_i - \hat{y}_i)^2\). A 1 mg/L miss at the 100-test station costs 50 times more than the same miss at the 2-test station, so the line hugs reliable data.
+
+In Lesson 4, robust sandwich standard errors corrected the *uncertainty band* around the OLS line so tests stopped being overconfident. They never moved the noisy OLS slope itself. WLS changes the fit inside the regression so noisy points stop tugging the line.
+
+=== step === concept
+## Meet the Eight Monitoring Stations
+
+Here are the engineer's eight river monitoring stations (`stations`), moving from 2 to 16 miles downstream. As distance grows, test counts fall from 100 down to 2, and station `S8` landed unusually high.
+
+The code below builds `stations` inline and fits ordinary least squares with `lm()`.
+
+```r
+# Build the 8 river monitoring stations and fit ordinary least squares
+stations <- data.frame(
+  station = c("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"),
+  miles = c(2, 4, 6, 8, 10, 12, 14, 16),
+  n_tests = c(100, 80, 60, 40, 20, 10, 4, 2),
+  nitrate = c(2.5, 3.3, 3.7, 4.5, 4.9, 5.5, 6.5, 9.4)
+)
+ols_fit <- lm(nitrate ~ miles, data = stations)
+round(summary(ols_fit)$coef, 4)
+#>             Estimate Std. Error t value Pr(>|t|)
+#> (Intercept)   1.2821     0.6110  2.0986   0.0806
+#> miles         0.4173     0.0605  6.8977   0.0005
+```
+
+OLS estimates an intercept of 1.2821 mg/L (SE 0.6110) and a slope of 0.4173 mg/L per mile (SE 0.0605). That single two-test reading at `S8` (9.4 mg/L) has full voting power and pulls the line sharply upward.
+
+=== step === concept
+## Fit Weighted Least Squares with lm()
+
+To run WLS in base R, pass the inverse-variance weights to the `weights =` argument of `lm()`. Here `n_tests` is proportional to \(1 / \text{Var}\).
+
+The dashed amber line below shows OLS tilting toward `S8`, while the solid emerald line shows WLS hugging the high-test stations. Dot area scales with `n_tests`.
+
+<img src="www/lesson-diagrams/Weighting-Observations-That-Deserve-Less-Say/ols-vs-wls-line.svg" alt="Scatterplot of 8 river monitoring stations sized by lab test count, comparing the steeper dashed amber OLS line with slope 0.42 against the steadier solid emerald WLS line with slope 0.33" class="lesson-diagram">
+
+The code below fits WLS with `weights = n_tests`.
+
+```r
+# Fit weighted least squares using n_tests as weights
+stations <- data.frame(
+  station = c("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"),
+  miles = c(2, 4, 6, 8, 10, 12, 14, 16),
+  n_tests = c(100, 80, 60, 40, 20, 10, 4, 2),
+  nitrate = c(2.5, 3.3, 3.7, 4.5, 4.9, 5.5, 6.5, 9.4)
+)
+wls_fit <- lm(nitrate ~ miles, data = stations, weights = n_tests)
+round(summary(wls_fit)$coef, 4)
+#>             Estimate Std. Error t value Pr(>|t|)
+#> (Intercept)   1.8619     0.1719 10.8300        0
+#> miles         0.3268     0.0290 11.2831        0
+```
+
+WLS shifts the slope down from 0.4173 to 0.3268 mg/L per mile and cuts its standard error more than in half (from 0.0605 to 0.0290). The intercept moves from 1.2821 (SE 0.6110) to 1.8619 (SE 0.1719).
+
+=== step === quiz
+## Predict Rescaled Weights
+
+What happens to the fitted slope and its standard error if you run this line?
+
+::predict {"correct":2, "gate":true, "code":"lm(nitrate ~ miles, data = stations, weights = 10 * n_tests)", "ok":"Right. Multiplying all weights by 10 keeps every ratio between stations identical, so the slope, intercept, and standard errors stay unchanged.", "no":"Only the relative weight ratios matter in WLS. Multiplying every penalty by 10 leaves the winning line and its standard errors in the same place."}
+- The slope stays the same, but its SE shrinks by a factor of 10.
+- Both the slope and its SE stay identical to using weights = n_tests.
+- The slope gets steeper because large stations get 10 times more say.
+::hint Both the 100-test station and the 2-test station get multiplied by 10, so their ratio is still 50 to 1.
+::hint Multiplying every term in \(\sum w_i (y_i - \hat{y}_i)^2\) by 10 does not change which line minimizes the sum.
+
+=== step === concept
+## Confirm Weight Rescaling and Weighted Sigma
+
+Let us check that rescaling rule with another constant factor, dividing every weight by 4 (the same holds for `10 * n_tests`), and comparing both the fitted table and the residual standard error (`sigma`).
+
+```r
+# Confirm rescaled weights keep coefficients and SEs identical, while sigma rescales
+stations <- data.frame(
+  station = c("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"),
+  miles = c(2, 4, 6, 8, 10, 12, 14, 16),
+  n_tests = c(100, 80, 60, 40, 20, 10, 4, 2),
+  nitrate = c(2.5, 3.3, 3.7, 4.5, 4.9, 5.5, 6.5, 9.4)
+)
+wls_fit <- lm(nitrate ~ miles, data = stations, weights = n_tests)
+wls_scaled <- lm(nitrate ~ miles, data = stations, weights = n_tests / 4)
+round(summary(wls_scaled)$coef, 4)
+round(c(sigma_n = summary(wls_fit)$sigma, sigma_n_div_4 = summary(wls_scaled)$sigma), 3)
+#>             Estimate Std. Error t value Pr(>|t|)
+#> (Intercept)   1.8619     0.1719 10.8300        0
+#> miles         0.3268     0.0290 11.2831        0
+#>       sigma_n sigma_n_div_4 
+#>         1.574         0.787 
+```
+
+Dividing every weight by 4 leaves every coefficient and SE identical to four decimal places, confirming that only relative weight ratios matter.
+
+One number does change: `summary(wls_fit)$sigma` (1.574) estimates single-test noise when `weights = n_tests` because `n_tests` cancels the `1 / n` factor in station-mean variance. Under `n_tests / 4`, `summary(wls_scaled)$sigma` rescales to 0.787 (half as large) even though coefficients and SEs stay identical, so never compare raw weighted `sigma` straight to unweighted OLS `sigma`.
 
 === step === tryit
-## Your turn: building a weight from a reported standard error
+## Try It: Fit WLS on Creek Stations
 
-Not every shop will hand you a day count. Sometimes precision is reported directly, as a standard error.
-
-Four more shops report their own average revenue and the standard error of that average, instead of a day count.
+Five side-creek stations recorded average nitrate with very unequal test counts (`creek`). Replace the blank (`____`) inside `lm()` so `wls_creek` weights each station by its sample size (`n_tests`).
 
 ```r
-# Four more shops report their average revenue and the standard error of that average directly
-newshops <- data.frame(
-  seats       = c(20, 33, 52, 65),
-  avg_revenue = c(320.27, 370.52, 513.31, 613.78),
-  se          = c(22.72, 6.34, 18.12, 4.91)
+# Fit weighted least squares on the 5 creek stations using test counts
+creek <- data.frame(
+  miles = c(1, 3, 5, 7, 9),
+  n_tests = c(80, 60, 30, 8, 2),
+  nitrate = c(2.1, 2.8, 3.3, 4.5, 6.8)
 )
-newshops
-#>   seats avg_revenue    se
-#> 1    20      320.27 22.72
-#> 2    33      370.52  6.34
-#> 3    52      513.31 18.12
-#> 4    65      613.78  4.91
+wls_creek <- lm(nitrate ~ miles, data = creek, weights = ____)
+round(coef(wls_creek), 4)
 ```
 
-A weight should be proportional to precision, the reciprocal of variance. A standard error is the square root of a variance, so the variance itself is se squared, and the weight you want is its reciprocal. Fill in the blank below in place of `____` and press Check.
-
-```r
-# Fit newshops, weighting each row by its own precision
-lm(avg_revenue ~ seats, data = newshops, weights = ____)
-```
-
-::check {"regex": "weights\\s*=\\s*(1\\s*/\\s*se\\s*(\\^|\\*\\*)\\s*2|se\\s*(\\^|\\*\\*)\\s*-\\s*2)", "gate": true, "difficulty": "intermediate", "ok": "Right: 1/se^2 is proportional to each shop's own precision, the reciprocal of its variance.", "no": "The weight should be proportional to precision, the reciprocal of variance. A standard error squared, se^2, is the variance, so the weight you want is its reciprocal, 1/se^2 (equivalently se^-2), not se alone and not se^2 on its own."}
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(wls_creek)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*wls_creek[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?lm[ \\t]*[(][ \\t]*nitrate[ \\t]*~[ \\t]*miles[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*creek[ \\t]*,[ \\t]*weights[ \\t]*=[ \\t]*(?:creek\\$)?n_tests|weights[ \\t]*=[ \\t]*(?:creek\\$)?n_tests[ \\t]*,[ \\t]*data[ \\t]*=[ \\t]*creek)[ \\t]*[)])\\s*[)]|(?:(?:stats::)?lm[ \\t]*[(][ \\t]*nitrate[ \\t]*~[ \\t]*miles[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*creek[ \\t]*,[ \\t]*weights[ \\t]*=[ \\t]*(?:creek\\$)?n_tests|weights[ \\t]*=[ \\t]*(?:creek\\$)?n_tests[ \\t]*,[ \\t]*data[ \\t]*=[ \\t]*creek)[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. WLS lowers the creek slope from 0.555 (OLS) to 0.3829 by giving the 2-test station far less pull than the 80-test station.", "no":"Pass the column holding the test counts directly to weights = inside lm(), without inverting it."}
+::hint Group mean variance is \(\sigma^2 / n\), so inverse variance is proportional to `n_tests`.
+::hint Replace `____` with `n_tests`.
 ::solution
 ```r
-# Fit newshops with weights proportional to each shop's own precision, 1/se^2
-lm(avg_revenue ~ seats, data = newshops, weights = 1 / se^2)
-#> 
-#> Call:
-#> lm(formula = avg_revenue ~ seats, data = newshops, weights = 1/se^2)
-#> 
-#> Weighted Residuals:
-#>       1       2       3       4 
-#>  1.8461 -0.7017 -0.1603  0.1879 
-#> 
-#> Coefficients:
-#>             Estimate Std. Error t value Pr(>|t|)   
-#> (Intercept)  129.645     18.069   7.175  0.01888 * 
-#> seats          7.434      0.332  22.394  0.00199 **
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#> 
-#> Residual standard error: 1.407 on 2 degrees of freedom
-#> Multiple R-squared:  0.996,	Adjusted R-squared:  0.994 
-#> F-statistic: 501.5 on 1 and 2 DF,  p-value: 0.001988
+# Fit weighted least squares on the 5 creek stations using test counts
+creek <- data.frame(
+  miles = c(1, 3, 5, 7, 9),
+  n_tests = c(80, 60, 30, 8, 2),
+  nitrate = c(2.1, 2.8, 3.3, 4.5, 6.8)
+)
+wls_creek <- lm(nitrate ~ miles, data = creek, weights = n_tests)
+round(coef(wls_creek), 4)
 ```
 
-Weighted by 1/se^2, the slope comes out at 7.434 with a standard error of 0.332, built from only four shops but still anchored by exactly the same logic as the 20-shop fit: let the precisely measured rows carry more say.
+=== step === concept
+## Proof by Simulation: Less Wobble, Not Just Smaller SE
+
+One dataset could just get lucky. To prove WLS actually produces sharper estimates, let us simulate 500 watersheds where we know the true intercept (2.0), true slope (0.30), and single-test SD (2.0).
+
+In each run, the loop fits three models: OLS (equal weights), WLS (true weights `n_sim`), and a backwards mistake (`1 / n_sim`, which trusts the noisiest stations most).
+
+Passing the 8-value vector `true_sd` to `sd =` inside `rnorm()` gives each station its own noise SD, `b_ols <- b_wls <- b_bad <- numeric(500)` allocates three 500-slot vectors, and `coef(...)[2]` grabs the estimated slope.
+
+```r
+# Compare slope stability across 500 simulated watersheds (true slope = 0.30)
+set.seed(42)
+miles_sim <- c(2, 4, 6, 8, 10, 12, 14, 16)
+n_sim <- c(100, 80, 60, 40, 20, 10, 4, 2)
+true_sd <- 2.0 / sqrt(n_sim)
+b_ols <- b_wls <- b_bad <- numeric(500)
+for (i in 1:500) {
+  y <- 2.0 + 0.30 * miles_sim + rnorm(8, sd = true_sd)
+  b_ols[i] <- coef(lm(y ~ miles_sim))[2]
+  b_wls[i] <- coef(lm(y ~ miles_sim, weights = n_sim))[2]
+  b_bad[i] <- coef(lm(y ~ miles_sim, weights = 1 / n_sim))[2]
+}
+data.frame(method = c("OLS", "WLS (n)", "Bad (1/n)"),
+           mean_slope = round(c(mean(b_ols), mean(b_wls), mean(b_bad)), 4),
+           sd_slope = round(c(sd(b_ols), sd(b_wls), sd(b_bad)), 4))
+#>      method mean_slope sd_slope
+#> 1       OLS     0.3007   0.0663
+#> 2   WLS (n)     0.3014   0.0357
+#> 3 Bad (1/n)     0.2922   0.1677
+```
+
+All three methods average right around the true slope of 0.30 (0.3007, 0.3014, and 0.2922), so none of them is systematically biased.
+
+What separates them is wobble across repeated samples. OLS slopes bounce with an SD of 0.0663, WLS cuts that nearly in half to 0.0357, and backwards weights (`1 / n`) explode to 0.1677, about 4.7 times noisier than WLS.
+
+=== step === widget
+## Compare Estimator Spread Visually
+
+Toggle between `bar` and `point` below to compare the repeated-sampling SD of the slope from those 500 simulated watersheds. Notice how true WLS cuts the wobble almost in half while backwards weights tower above OLS.
+
+::widget chart-plotter {"data":[{"x":"OLS","y":0.0663},{"x":"WLS (n)","y":0.0357},{"x":"Bad (1/n)","y":0.1677}],"geoms":["bar","point"],"x":"estimator","y":"slope_sd","code":{"bar":"ggplot(comp, aes(estimator, slope_sd)) +\n  geom_col(fill = \"#1f7a55\") +\n  labs(x = \"Method\", y = \"SD of estimated slope\")","point":"ggplot(comp, aes(estimator, slope_sd)) +\n  geom_point(size = 4, color = \"#1f7a55\") +\n  labs(x = \"Method\", y = \"SD of estimated slope\")"}}
+
+=== step === quiz
+## Fill In the Core WLS Principle
+
+Complete this summary of how inverse-variance weighting works.
+
+::fill-blank {"gate":true, "prompt":"Inverse-variance weighting sets each weight to one divided by the ___ of that point. When errors are noisier, the weight shrinks so the line pays ___ attention to shaky data. Multiplying all weights by the same constant leaves the slope ___.", "blanks":["variance","less","unchanged"], "bank":["variance","less","unchanged","mean","more","doubled"], "ok":"Exactly right. Weights equal 1 / variance, noisier points get less say, and constant rescaling leaves the fitted line unchanged.", "no":"Check each slot: inverse-variance divides 1 by variance, noisier data earns less say, and only relative weight ratios affect the slope."}
+::hint The method's name points straight to the first blank.
+::hint In our 10 * n_tests check, scaling every weight by the same factor changed nothing.
+
+=== step === concept
+## Checking Whether Your Weights Actually Worked
+
+Once you fit WLS, how do you check whether your weights actually put every station on a fair footing?
+
+Suppose station A (with SD = 1.4 mg/L) misses the line by 1.4 mg/L, and station B (with SD = 0.2 mg/L) also misses by 1.4 mg/L. Raw residuals say both misses are identical, even though station A's miss is normal (1.0 SD) and station B's is alarming (7.0 SD).
+
+<img src="www/lesson-diagrams/Weighting-Observations-That-Deserve-Less-Say/weighted-residual-scale.webp" alt="Two water-sample flasks lifted the same height above a flat baseline: the left amber flask fits inside a tall tan band, while the right emerald flask rises above a short tan band" data-caption="An equal miss is routine inside a wide-error station spread (amber) but alarming outside a tight-error station spread (emerald)." class="lesson-intuition-img">
+
+To inspect residuals on a fair common scale, multiply each raw residual \(r_i = y_i - \hat{y}_i\) by the square root of its weight: **weighted residuals** equal \(r_i \sqrt{w_i}\). Since \(w_i = 1 / \text{Var}(e_i)\), multiplying by \(\sqrt{w_i} = 1 / \text{SD}(e_i)\) puts every point onto one constant SD scale.
+
+- **Healthy WLS fit:** weighted residuals look roughly constant in spread across `x`, with any fan-shaped spread flattened out.
+- **Avoid raw scale traps:** `summary(wls_fit)$sigma` measures the scaled noise, not raw `y` error, so compare slope SEs and weighted residuals instead of comparing `sigma` values directly.
+
+=== step === concept
+## Modeled Variance Without Group Sizes
+
+Often each row is one individual reading, with no `n_tests` column to hand `lm()`. Suppose 50 individual well readings (`wells`) come from 2, 5, 10, 15, and 20 miles downstream, and error SD grows steadily with distance (`SD = 0.15 * miles`, so variance grows like `miles^2`).
+
+The helper `tapply(values, groups, sd)` splits a vector by group and computes the SD inside each group, and passing the vector `0.15 * well_miles` to `sd =` inside `rnorm()` gives each simulated well its own noise SD. Here `tapply()` reveals the funnel before and after weighting by `1 / miles^2`.
+
+```r
+# Simulate 50 individual well readings where SD grows with distance
+set.seed(123)
+well_miles <- rep(c(2, 5, 10, 15, 20), each = 10)
+well_nitrate <- round(1.5 + 0.25 * well_miles + rnorm(length(well_miles), sd = 0.15 * well_miles), 2)
+wells <- data.frame(miles = well_miles, nitrate = well_nitrate)
+ols_w <- lm(nitrate ~ miles, data = wells)
+wls_w <- lm(nitrate ~ miles, data = wells, weights = 1 / miles^2)
+round(tapply(residuals(ols_w), wells$miles, sd), 2)
+round(tapply(residuals(wls_w) * sqrt(1 / wells$miles^2), wells$miles, sd), 2)
+round(summary(ols_w)$coef, 4)
+round(summary(wls_w)$coef, 4)
+#>    2    5   10   15   20 
+#> 0.29 0.78 1.40 1.19 3.25 
+#>    2    5   10   15   20 
+#> 0.14 0.16 0.14 0.08 0.16 
+#>             Estimate Std. Error t value Pr(>|t|)
+#> (Intercept)   1.4356     0.4551  3.1543   0.0028
+#> miles         0.2608     0.0371  7.0374   0.0000
+#>             Estimate Std. Error t value Pr(>|t|)
+#> (Intercept)   1.5277     0.1190 12.8394        0
+#> miles         0.2501     0.0295  8.4822        0
+```
+
+OLS residual SD fans out more than 11-fold, from 0.29 mg/L at mile 2 to 3.25 mg/L at mile 20. After weighting by `1 / miles^2`, the weighted residual SD flattens cleanly between 0.08 and 0.16 (right around the true factor 0.15).
+
+Look at the precision gain: the intercept SE shrinks almost 4-fold (0.4551 to 0.1190), the slope SE tightens from 0.0371 to 0.0295, and the slope hits 0.2501 (true value 0.25).
+
+=== step === quiz
+## Check: Valid WLS Diagnostics
+
+Which statements accurately describe checking a weighted least squares fit? Select all that apply.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. Weighted residuals rescale every observation onto a constant SD yardstick, and WLS sigma lives on the scaled noise unit rather than the raw OLS unit.", "no":"Think about scale: raw residuals still show the original funnel even when weights are perfect, and raw WLS sigma is not directly comparable to OLS sigma."}
+- Multiply raw residuals by sqrt(weights) to check whether the funnel flattened out.
+- Raw residuals(wls_fit) should always look equally spread across x when weights are correct.
+- Comparing summary(wls_fit)$sigma straight to summary(ols_fit)$sigma is misleading because the scales differ.
+- A lower raw residual sum of squares proves OLS is more precise than WLS.
+::hint Remember our two-point miss check: a 1.4 mg/L miss means very different things at SD = 1.4 versus SD = 0.2.
+::hint OLS always minimizes the unweighted sum of squared residuals by definition, even when variance is unequal.
+
+=== step === concept
+## Generalizing Beyond Fixed Weights: nlme::gls()
+
+`lm(..., weights = ...)` only accepts fixed numbers you already know, and it assumes errors are completely independent. **Generalized least squares (GLS)**, provided by `gls()` in R's built-in recommended `nlme` package, lifts both limits.
+
+Watch one famous direction trap before writing a line of code:
+
+- `lm(..., weights = w)` expects **precision** (`1 / variance`), so `S1` (`n = 100`) gets weight 100 while `S8` (`n = 2`) gets weight 2.
+- `gls(..., weights = varFixed(~ v))` expects a formula naming what **variance** is proportional to (`variance`), so `S1` needs `1 / 100 = 0.01` (small variance) while `S8` needs `1 / 2 = 0.50` (large variance).
+
+To pass `1 / n_tests`, wrap it in `I(...)`: a good defensive habit so R's formula parser treats `/` as arithmetic instead of formula nesting. The result table lives in `summary(...)$tTable`.
+
+```r
+# Match lm() WLS using gls() with varFixed(~ I(1 / n_tests))
+library(nlme)
+stations <- data.frame(
+  station = c("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"),
+  miles = c(2, 4, 6, 8, 10, 12, 14, 16),
+  n_tests = c(100, 80, 60, 40, 20, 10, 4, 2),
+  nitrate = c(2.5, 3.3, 3.7, 4.5, 4.9, 5.5, 6.5, 9.4)
+)
+gls_ok <- gls(nitrate ~ miles, data = stations, weights = varFixed(~ I(1 / n_tests)))
+round(summary(gls_ok)$tTable, 4)
+#>              Value Std.Error t-value p-value
+#> (Intercept) 1.8619    0.1719 10.8300       0
+#> miles       0.3268    0.0290 11.2831       0
+```
+
+`varFixed(~ I(1 / n_tests))` reproduces `lm()` WLS to every single digit: slope 0.3268, SE 0.0290.
+
+=== step === concept
+## What Happens If You Flip varFixed() Backwards
+
+If you drop `1 /` and pass `varFixed(~ n_tests)`, `gls()` treats `S1` (100 tests) as having 50 times the error variance (about 7.1 times the SD) of `S8` (2 tests). Here is what happens on the same eight stations:
+
+```r
+# See what forgetting 1 / inside varFixed() does to the fit
+library(nlme)
+stations <- data.frame(
+  station = c("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"),
+  miles = c(2, 4, 6, 8, 10, 12, 14, 16),
+  n_tests = c(100, 80, 60, 40, 20, 10, 4, 2),
+  nitrate = c(2.5, 3.3, 3.7, 4.5, 4.9, 5.5, 6.5, 9.4)
+)
+gls_flip <- gls(nitrate ~ miles, data = stations, weights = varFixed(~ n_tests))
+round(summary(gls_flip)$tTable, 4)
+#>               Value Std.Error t-value p-value
+#> (Intercept) -1.1356    1.7045 -0.6662  0.5301
+#> miles        0.6231    0.1187  5.2495  0.0019
+```
+
+Forgetting the `1 /` flips the weights completely backwards, pulling the slope up to 0.6231 (SE 0.1187) because the shaky two-test station `S8` now dominates the fit.
+
+=== step === quiz
+## Match Formula Syntax to What It Means
+
+Pair each R argument with what it actually tells the model about station noise.
+
+::match {"gate":true, "prompt":"Match each weighting syntax to its true meaning.", "pairs":[["lm(..., weights = n_tests)","Higher counts mean tighter, more trusted points"],["varFixed(~ I(1 / n_tests))","Declares variance proportional to 1 / n_tests"],["varFixed(~ n_tests)","Mistake: treats large-n stations as noisier"]], "ok":"All three matched. Keeping precision (lm) and variance (nlme varFixed) straight prevents the most common WLS bug in R.", "no":"Check the direction: lm() weights by inverse variance (higher = steadier), while varFixed() specifies variance itself (higher = noisier)."}
+::hint `varFixed(~ v)` sets variance proportional to `v`, the exact reverse of `lm()`.
+::hint `I(1 / n_tests)` turns high test counts into small variance.
+
+=== step === concept
+## Letting R Estimate the Variance Pattern: varPower()
+
+With individual wells, we guessed that SD grew linearly with `miles` (so variance grew like `miles^2`). In real data, you rarely know the exact exponent ahead of time.
+
+Inside `nlme::gls()`, `varPower(form = ~ miles)` models error SD as proportional to `|miles|^delta` (variance proportional to `|miles|^(2 * delta)`) and estimates `delta` directly from the data.
+
+To read `delta` on its natural scale instead of an internal optimization scale, pull it from `modelStruct$varStruct` with `unconstrained = FALSE`.
+
+```r
+# Let gls() estimate the variance power directly from the well readings
+library(nlme)
+set.seed(123)
+well_miles <- rep(c(2, 5, 10, 15, 20), each = 10)
+well_nitrate <- round(1.5 + 0.25 * well_miles + rnorm(length(well_miles), sd = 0.15 * well_miles), 2)
+wells <- data.frame(miles = well_miles, nitrate = well_nitrate)
+gls_p <- gls(nitrate ~ miles, data = wells, weights = varPower(form = ~ miles))
+round(summary(gls_p)$tTable, 4)
+round(coef(gls_p$modelStruct$varStruct, unconstrained = FALSE), 3)
+#>              Value Std.Error t-value p-value
+#> (Intercept) 1.5273    0.1223 12.4853       0
+#> miles       0.2502    0.0291  8.5942       0
+#> power 
+#> 0.965 
+```
+
+`gls()` estimates `power = 0.965`, right beside the true exponent of 1.0 (`SD = 0.15 * miles`). Its slope (0.2502, SE 0.0291) and intercept (1.5273, SE 0.1223) match the known-weight `1 / miles^2` WLS fit almost identically (slope 0.2501, SE 0.0295; intercept 1.5277, SE 0.1190), without forcing you to guess the exponent by hand.
+
+=== step === tryit
+## Try It: Estimate the Variance Power with gls()
+
+Thirty pump readings (`pump`) have error spread that grows with `miles`. Fill in the blank (`____`) so `fit_p` lets `gls()` estimate a power variance function of `miles` using `varPower()`.
+
+```r
+# Let gls() estimate how error spread grows with distance downstream
+library(nlme)
+set.seed(55)
+p_miles <- rep(c(2, 6, 12), each = 10)
+p_nitrate <- round(1.0 + 0.30 * p_miles + rnorm(length(p_miles), sd = 0.12 * p_miles), 2)
+pump <- data.frame(miles = p_miles, nitrate = p_nitrate)
+fit_p <- gls(nitrate ~ miles, data = pump, weights = ____)
+round(coef(fit_p$modelStruct$varStruct, unconstrained = FALSE), 3)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(fit_p)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_p[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:nlme::)?gls[ \\t]*[(][ \\t]*nitrate[ \\t]*~[ \\t]*miles[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*pump[ \\t]*,[ \\t]*weights[ \\t]*=[ \\t]*(?:nlme::)?varPower[ \\t]*[(][ \\t]*(?:form[ \\t]*=[ \\t]*)?~[ \\t]*miles[ \\t]*[)]|weights[ \\t]*=[ \\t]*(?:nlme::)?varPower[ \\t]*[(][ \\t]*(?:form[ \\t]*=[ \\t]*)?~[ \\t]*miles[ \\t]*[)][ \\t]*,[ \\t]*data[ \\t]*=[ \\t]*pump)[ \\t]*[)])\\s*[)]|(?:(?:nlme::)?gls[ \\t]*[(][ \\t]*nitrate[ \\t]*~[ \\t]*miles[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*pump[ \\t]*,[ \\t]*weights[ \\t]*=[ \\t]*(?:nlme::)?varPower[ \\t]*[(][ \\t]*(?:form[ \\t]*=[ \\t]*)?~[ \\t]*miles[ \\t]*[)]|weights[ \\t]*=[ \\t]*(?:nlme::)?varPower[ \\t]*[(][ \\t]*(?:form[ \\t]*=[ \\t]*)?~[ \\t]*miles[ \\t]*[)][ \\t]*,[ \\t]*data[ \\t]*=[ \\t]*pump)[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. gls() estimates a variance power of 1.195 right from the pump data, close to the true linear spread exponent of 1.0.", "no":"Use varPower() with form = ~ miles inside the weights argument of gls()."}
+::hint Pass `varPower(...)` with a one-sided formula naming `miles`.
+::hint Replace `____` with `varPower(form = ~ miles)`.
+::solution
+```r
+# Let gls() estimate how error spread grows with distance downstream
+library(nlme)
+set.seed(55)
+p_miles <- rep(c(2, 6, 12), each = 10)
+p_nitrate <- round(1.0 + 0.30 * p_miles + rnorm(length(p_miles), sd = 0.12 * p_miles), 2)
+pump <- data.frame(miles = p_miles, nitrate = p_nitrate)
+fit_p <- gls(nitrate ~ miles, data = pump, weights = varPower(form = ~ miles))
+round(coef(fit_p$modelStruct$varStruct, unconstrained = FALSE), 3)
+```
+
+=== step === concept
+## Beyond Unequal Variance: Correlated Errors
+
+`lm(..., weights = ...)` assumes every error is independent of every other error. What if you measure **one river gauge for 30 consecutive weeks**, and a high reading this week tends to stay high next week?
+
+<img src="www/lesson-diagrams/Weighting-Observations-That-Deserve-Less-Say/correlated-readings-chain.webp" alt="Four separate emerald water-sample flasks on a top shelf with alternating heights above four amber flasks linked by a charcoal bar on a bottom shelf stepping smoothly downward" data-caption="Independent readings (emerald) jump freely each week, while linked AR(1) readings (amber) carry drift forward and act like fewer fresh clues." class="lesson-intuition-img">
+
+Those 30 rows do not give 30 fresh independent clues, so treating them as independent makes the standard error look falsely tiny. In `gls()`, `correlation = corAR1(form = ~ week)` adds AR(1) (lag-1 autocorrelation), modeling readings one week apart as sharing correlation \(\phi\) and two weeks apart as \(\phi^2\).
+
+Below, `arima.sim(list(ar = 0.70), ...)` generates correlated weekly noise with true lag-1 correlation \(\phi = 0.70\) (which `Phi = 0.776` estimates), and `as.numeric()` strips its time-series wrapper so it sits cleanly in a data frame. The call to `modelStruct$corStruct` reads back the estimated \(\phi\).
+
+```r
+# Compare independent vs AR(1) errors on 30 consecutive weekly readings
+library(nlme)
+set.seed(31)
+week <- 1:30
+err <- as.numeric(arima.sim(list(ar = 0.70), n = 30, sd = 0.4))
+gauge <- data.frame(week = week, nitrate = round(3.0 + 0.08 * week + err, 2))
+gls_ind <- gls(nitrate ~ week, data = gauge)
+gls_ar1 <- gls(nitrate ~ week, data = gauge, correlation = corAR1(form = ~ week))
+round(summary(gls_ind)$tTable, 4)
+round(summary(gls_ar1)$tTable, 4)
+round(coef(gls_ar1$modelStruct$corStruct, unconstrained = FALSE), 3)
+#>              Value Std.Error t-value p-value
+#> (Intercept) 3.1502    0.1885 16.7107   0e+00
+#> week        0.0490    0.0106  4.6120   1e-04
+#>              Value Std.Error t-value p-value
+#> (Intercept) 3.1625    0.5011  6.3115  0.0000
+#> week        0.0436    0.0267  1.6339  0.1135
+#>   Phi 
+#> 0.776 
+```
+
+The slope barely changes (0.0490 vs 0.0436 mg/L per week), yet the standard error more than doubles from 0.0106 to 0.0267 once GLS estimates `Phi = 0.776`. The verdict flips from an apparent slam-dunk trend (`p = 0.0001`) to inconclusive (`p = 0.1135`).
+
+=== step === concept
+## The Trap: When Wrong Weights Make Things Worse
+
+Weighting is not free insurance. Suppose all eight stations actually had **equal error variance** (`sigma = 1.0` mg/L everywhere), yet someone plugged in an outdated `n_tests` column anyway.
+
+The simulation below runs 500 constant-variance watersheds and compares OLS against wrongly weighting by `n_sim`.
+
+```r
+# Test wrong weights when all 8 stations actually share equal variance
+set.seed(7)
+miles_sim <- c(2, 4, 6, 8, 10, 12, 14, 16)
+n_sim <- c(100, 80, 60, 40, 20, 10, 4, 2)
+reps <- 500
+c_ols <- numeric(reps)
+c_wrong <- numeric(reps)
+
+for (i in 1:reps) {
+  y <- 2.0 + 0.30 * miles_sim + rnorm(length(miles_sim), sd = 1.0)
+  c_ols[i] <- coef(lm(y ~ miles_sim))[2]
+  c_wrong[i] <- coef(lm(y ~ miles_sim, weights = n_sim))[2]
+}
+round(c(ols_sd = sd(c_ols), wrong_w_sd = sd(c_wrong), ratio = sd(c_wrong) / sd(c_ols)), 4)
+#>     ols_sd wrong_w_sd      ratio 
+#>     0.0769     0.1253     1.6290
+```
+
+When errors truly have equal spread, OLS achieves slope SD 0.0769, while the wrong weights push slope SD up to 0.1253: **63% noisier** (ratio 1.6290). You threw away perfectly accurate information from the stations you down-weighted.
+
+Rule of thumb: use WLS or GLS only when weights come from a solid physical source (like sample sizes `n`) or a clearly modeled variance pattern. If you are guessing shaky weights from tiny counts, plain OLS with Lesson 4's robust SEs is safer.
+
+=== step === quiz
+## Order the Workflow for Unequal Variance
+
+Arrange these four steps in the order a practitioner should follow when variance looks unequal.
+
+::reorder {"gate":true, "prompt":"Drag the steps into the recommended workflow order.", "ok":"Clean workflow. Start with OLS diagnostics, pick weights for a real reason, inspect weighted residuals, and compare precision against OLS.", "no":"Inspect the OLS spread before choosing weights, and verify weighted residuals before trusting the new standard errors."}
+- Fit OLS and inspect residuals (or known sample sizes) for unequal spread
+- Choose inverse-variance weights only when you have a clear source or variance model
+- Check weighted residuals to confirm the funnel flattened out
+- Compare slope SE against OLS, and fall back to OLS plus robust SEs if weights are shaky
+::hint Always diagnose the problem on an unweighted fit first.
+::hint Verification with weighted residuals happens right after fitting WLS or GLS.
+
+=== step === concept
+## Choosing the Right Tool
+
+Match the method to what you actually know about the errors:
+
+| Scenario | R Call | What It Fixes |
+|---|---|---|
+| Variance looks unequal, but weights are shaky | OLS + robust SEs (Lesson 4) | Honest SEs without risking bad weights |
+| Known precision weights (like group counts `n`) | `lm(y ~ x, weights = n)` | Tighter slope and SE via WLS |
+| Smooth funnel, unknown exponent | `gls(y ~ x, weights = varPower(form = ~ x))` | Estimates the variance curve from data |
+| Time-ordered or correlated errors | `gls(y ~ x, correlation = corAR1(form = ~ t))` | Stops redundant repeats from shrinking SE |
+
+=== step === quiz
+## Final Decision Check
+
+A colleague has 12 weather stations and wants to compute a sample variance from just 3 noisy readings at each station, then plug `1 / s^2` straight into `lm(..., weights = ...)`. What should you advise?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Wise call. Variances estimated from 3 readings bounce wildly, so plugging them into lm() weights can make the slope noisier than plain OLS.", "no":"Sample variances from n = 3 are extremely noisy. Trusting them as exact weights can amplify random error instead of reducing it."}
+- Go ahead; any inverse-variance weights always beat OLS in precision.
+- Be cautious: variance guesses from 3 points are too noisy and can hurt the slope compared with OLS plus robust SEs.
+- Pass `s^2` directly into `lm(..., weights = s^2)` instead of `1 / s^2`.
+::hint Remember our constant-variance simulation: misspecified weights inflated the slope SD by 63%.
+::hint A variance computed from only 3 observations carries huge sampling error of its own.
 
 === step === concept
 ## References
 
-- [Fitting linear models: the weights argument](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html) - R's own documentation for lm(), the weights argument this lesson builds by hand first.
-- [nlme: Linear and Nonlinear Mixed Effects Models](https://cran.r-project.org/web/packages/nlme/nlme.pdf) - the package reference manual for gls() and varFixed(), used for the generalized least squares confirmation.
-- [vcov() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/vcov.html) - R Core Team. Extracts the variance-covariance matrix this lesson reads the GLS slope's standard error from.
-- Carroll, R.J. and Ruppert, D. (1988). Transformation and Weighting in Regression. Chapman and Hall. The standard reference on what a misspecified weight function costs an otherwise correctly weighted fit, the basis for this lesson's warning about invented weights.
-- Draper, N.R. and Smith, H. Applied Regression Analysis (3rd ed.). Wiley. The weighted least squares and generalized least squares chapters this lesson's derivation follows.
+::prose-only the sources are text, not a visual
+
+- [NIST/SEMATECH e-Handbook of Statistical Methods: Section 4.1.4.3 Weighted Least Squares Regression](https://www.itl.nist.gov/div898/handbook/pmd/section1/pmd143.htm)
+- [R stats package documentation: lm()](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html)
+- [R nlme package documentation: gls()](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/gls.html)
+- [R nlme package documentation: varPower()](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/varPower.html)
 
 === step === complete
-## The decision rule for weighting a regression
+## You Can Weight Data Honestly
 
-- Ordinary least squares treats every shop's squared residual as equally informative, no matter how many days that shop's average was built from.
-- Weighted least squares weights each squared residual by a known, named source of unequal precision, days_open here. Solving its normal equations by hand or fitting it with lm(weights=) lands on the identical slope, 7.065.
-- Both OLS and WLS are unbiased for the true slope. The gain from weighting correctly is a tighter standard error, not a different quantity to estimate, because the correctly weighted fit lets the precisely measured shops carry more say in the line.
-- Weighting by a guess instead of the real source of imprecision, 1/seats here, left both the estimate and its standard error worse than plain OLS.
-- Generalized least squares is the same move widened to a full covariance matrix, so it can also handle errors that move together across rows, not just errors with unequal variance.
+You learned how inverse-variance weighting stops noisy points from tugging a regression line, cutting repeated-sampling slope wobble when weights reflect real precision such as group sample sizes or modeled variance.
 
-So, whenever a regression's rows were not all measured with the same care, the decision is the same every time: find the real, named reason some rows are noisier than others, weight by it, and check that the standard error actually shrank before calling it an improvement.
-
-The next lesson turns to a different kind of unequal say in a regression: a single point whose own position gives it outsized leverage over the fit.
+You can fit and verify weighted least squares with `lm(..., weights = ...)`, check weighted residuals, and decide when to reach for `nlme::gls()` with `varFixed()`, `varPower()`, or `corAR1()`. You also know the warning sign: guessing bad weights can make an estimate noisier than ordinary least squares with robust standard errors.
