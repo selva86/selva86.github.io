@@ -1,323 +1,468 @@
 ---
 title: "Experimental Design and A/B Testing Lesson 1: Principles of Experimental Design"
-catalog_blurb: "The five decisions that decide whether your study can answer the question."
-description: "A retailer's checkout test, simulated four ways, shows why randomizing who gets which version, not the sample size, decides if a study can answer its question."
-keywords: "study design, randomization, confounding, A/B testing, selection bias, before-after comparison, experimental design, R"
+description: "Why random assignment, not raw sample size, determines whether a study estimates a treatment effect cleanly, with base R simulations."
+catalog_blurb: "Diagnose biased study designs and verify randomization by simulation"
 post_type: "LESSON"
 curriculum_id: "4.120.1"
-webr: true
-mathjax: false
-lesson_access: "free"
 course_id: "res-design"
 course_title: "Experimental Design and A/B Testing"
-course_lesson: "1"
-course_total: "8"
+course_lesson: 1
+course_total: 8
 course_landing: "Experimental-Design-and-A-B-Testing-Course.html"
-course_next: "Randomize-What-You-Can-Block-What-You-Cannot"
 course_prev: ""
+course_next: "Randomize-What-You-Can-Block-What-You-Cannot"
+lesson_access: "free"
+webr: true
+mathjax: false
+target_minutes: "12"
 ---
 
 === step === cover
 ## Principles of Experimental Design
 
-Today let's understand the decisions that settle whether a study can answer its question. You make all of them before you collect any data.
+<img src="www/lesson-scenes/Designing-a-Study-That-Can-Answer-the-Question.webp" alt="A tilted balance scale weighed down on the left by a tall stack of emerald transit passes beside a smartphone showing alert waves, lifted against two kraft-tan passes on the right" class="lesson-scene-img">
 
-Northfield Kitchens, an online retailer of kitchen gear, is testing a redesigned one-page checkout against its old multi-page checkout. The retailer measures one simple thing: did the visitor buy something during that visit, yes or no.
+A city transit agency launches a free text alert five minutes before each bus arrives. Anyone can opt in on their phone, and after one month (October) the agency pulls trip counts for 4,000 pass holders.
 
-Northfield Kitchens has five decisions to make before the first visitor arrives. Here they are.
+In that same-month opt-in check, Alert ON riders took **17.0 trips** and Alert OFF riders took **12.9 trips**, a gap of **+4.1 trips** per rider. Yet daily commuters rushed to opt in first. Trying to dodge opt-in by comparing October against September runs into its own snag: schools reopened in October, lifting ridership citywide.
 
-::widget process-flow {"steps":[{"title":"Unit","sub":"what you take each measurement on: a visitor, a day or a store"},{"title":"Randomize","sub":"what decides which version a unit gets, chance or something else"},{"title":"Measure","sub":"the one outcome you build the comparison on"},{"title":"How many","sub":"how many units the study includes"},{"title":"Compare","sub":"what you compare with what to estimate the effect"}]}
-
-Miss any one of these five, and the comparison Northfield Kitchens eventually runs can come back wrong, no matter how careful the analysis afterward is.
+Did the alert actually cause +4.1 extra trips, or did the study design create most of that gap before a single text went out?
 
 === step === concept
-## The five decisions every study design has to make
+## Why Four Riders Already Break the Comparison
 
-Let's fill in the five decisions for Northfield Kitchens.
+Picture a tiny bus system with just four commuters. Suppose the real effect of the text alert is **+1.5 trips per month** for everyone, and nothing else changes.
 
-::widget styled-table {"cols":["Decision","Answer for Northfield Kitchens"],"rows":[["Unit","One visitor session"],["Randomized","Which checkout version the session sees, if anything"],["Measured","Whether the visitor bought something"],["How many","6,000 visitor sessions"],["Compared","New checkout purchase rate against old checkout purchase rate"]],"title":"The five decisions, filled in","note":"The numbers come from a simulation with a known, fixed true effect, not from a real company."}
+| Rider | Usual monthly trips (hidden) | Alert choice | Alert effect received | Observed trips |
+|---|---|---|---|---|
+| Maya | 18 | ON | +1.5 | 19.5 |
+| Devon | 16 | ON | +1.5 | 17.5 |
+| Priya | 10 | OFF | 0.0 | 10.0 |
+| Sam | 12 | OFF | 0.0 | 12.0 |
 
-Before you test any design, you need one more fact, one that nobody running a real study ever gets to know: the true effect. The new checkout raises the purchase rate from 10% to 12%, a lift of 2 percentage points. The simulation has that lift built in on purpose, so you can ask every design the same question: can it recover the true 2-point lift?
+Compute both averages from the final column, which is all the agency actually sees:
 
-=== step === concept
-## Randomize every visitor and the effect shows up
+- Alert ON average: (19.5 + 17.5) / 2 = **18.5 trips**
+- Alert OFF average: (10.0 + 12.0) / 2 = **11.0 trips**
+- Observed gap: 18.5 - 11.0 = **+7.5 trips**
 
-Here's the simplest design. Northfield Kitchens takes 6,000 visitors and flips a coin for each one, independently: on heads, that visitor gets the new checkout, and on tails, the old one. Every visitor has exactly the same 50-50 chance, and one visitor's assignment says nothing about any other visitor's.
+The alert only added **+1.5 trips**. The extra **+6.0 trips** came straight from who signed up: Maya and Devon already rode more often (average 17.0) than Priya and Sam (average 11.0).
 
-That is what "randomized" means here: chance alone decides which version each visitor gets. This design is called visitor-level randomization.
-
-Press Run to simulate 3,000 visitors on each version and count how many of them buy.
-
-```r
-# Randomize every visitor independently; simulate purchases on each version
-set.seed(79)
-baseline_rate <- 0.10   # true purchase rate on the old checkout
-new_rate      <- 0.12   # true purchase rate on the new checkout, the 2-point lift
-
-n_per_version <- 3000
-old_purchases <- rbinom(1, n_per_version, baseline_rate)
-new_purchases <- rbinom(1, n_per_version, new_rate)
-
-old_pct <- round(100 * old_purchases / n_per_version, 2)
-new_pct <- round(100 * new_purchases / n_per_version, 2)
-
-c(old_purchases = old_purchases, new_purchases = new_purchases, old_pct = old_pct, new_pct = new_pct)
-#> old_purchases new_purchases       old_pct       new_pct 
-#>        317.00        377.00         10.57         12.57 
-```
-
-The old checkout converted 317 of its 3,000 visitors, 10.57%. The new checkout converted 377 of its 3,000, 12.57%. The gap between them is 2 percentage points, exactly the true lift built into the simulation.
-
-But one estimate that matches the true number does not tell Northfield Kitchens that the gap is real rather than noise. Run a two-proportion test on the same two counts to check.
-
-```r
-# Test whether the gap between the two versions is more than noise
-prop.test(c(new_purchases, old_purchases), c(n_per_version, n_per_version))
-#> 
-#> 	2-sample test for equality of proportions with continuity correction
-#> 
-#> data:  c(new_purchases, old_purchases) out of c(n_per_version, n_per_version)
-#> X-squared = 5.6719, df = 1, p-value = 0.01724
-#> alternative hypothesis: two.sided
-#> 95 percent confidence interval:
-#>  0.003489511 0.036510489
-#> sample estimates:
-#>    prop 1    prop 2 
-#> 0.1256667 0.1056667 
-```
-
-The line to read is p-value = 0.01724, below the usual 0.05 cutoff for calling a result statistically significant. The 95% confidence interval, about 0.35 to 3.65 percentage points, also contains the true 2-point lift. Chance alone decided who saw which version, so Northfield Kitchens can treat this gap as caused by the checkout change, not by who ended up in which group.
-
-Here's the same test again, drawn as a picture. The curve below shows the gaps chance would produce if the two checkouts converted at the same rate, and the shaded area is the p-value.
-
-::widget null-distribution {"tails": 2, "max": 4, "start": 2.38, "label": "observed z"}
-
-The slider starts at this test's result, a z of about 2.38, and the shaded area there is about 0.017, matching the prop.test p-value above. Drag the slider back toward zero to mimic a weaker gap, and the shaded area grows. Push it further out to mimic a bigger gap, and the shaded area shrinks toward nothing.
+When people pick their own group, that is **self-selection**. Because rider habits and alert status move together, the two effects tangle into **confounding**, and a simple average cannot pull them apart.
 
 === step === quiz
-## Quick check: what a significant result tells you
+## Spot the Baseline Gap in the Four-Rider Example
 
-The test on Northfield Kitchens's 6,000 visitors came back with p = 0.01724, below 0.05. What does that result tell you?
+Remember those four commuters before any alert exists: Maya (18 trips) and Devon (16 trips) chose Alert ON, while Priya (10 trips) and Sam (12 trips) stayed Alert OFF.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- The p-value proves the new checkout's true lift is exactly 2 percentage points. ::no
-- Because assignment to a version was decided purely by chance, a significant result here supports reading the gap as caused by the checkout change rather than by who ended up in which group. ::ok Right. Random assignment makes the two groups comparable before either one sees a checkout. So when the gap is bigger than you would expect by chance, the checkout is the most defensible explanation left.
-- Because the result was significant on 6,000 visitors, the same test would also come back significant on a random 60 of them. ::no A p-value says how surprising a gap this size would be if the checkout made no difference. It does not give the exact size of the effect. This one result also cannot tell you whether a much smaller sample would reach significance, because that depends on the sample size.
-
-=== step === concept
-## Randomize the day instead of the visitor
-
-You can also randomize something other than the visitor. Suppose Northfield Kitchens runs this test over 30 days, with about 200 visitors a day, 6,000 in total. This time it flips a coin for each day, not each visitor, to pick the checkout version.
-
-The unit you randomize is now a day, not a visitor: every visitor on a "new" day sees the new checkout, and every visitor on an "old" day sees the old one.
-
-Press Run to simulate 30 days of purchases, each day at the purchase rate of the version its coin flip picked.
-
-```r
-# Randomize by day instead of by visitor; simulate purchases for each day
-set.seed(126)
-n_days <- 30
-visitors_per_day <- 200
-
-day_version <- sample(c("old", "new"), n_days, replace = TRUE)
-day_rate <- ifelse(day_version == "new", new_rate, baseline_rate)
-day_purchases <- rbinom(n_days, visitors_per_day, day_rate)
-
-days <- data.frame(day = 1:n_days, version = day_version,
-                    rate_pct = round(100 * day_purchases / visitors_per_day, 1))
-
-old_rate_pct <- round(100 * sum(day_purchases[day_version == "old"]) / (sum(day_version == "old") * visitors_per_day), 2)
-new_rate_pct <- round(100 * sum(day_purchases[day_version == "new"]) / (sum(day_version == "new") * visitors_per_day), 2)
-
-c(days_old = sum(day_version == "old"), days_new = sum(day_version == "new"),
-  old_rate_pct = old_rate_pct, new_rate_pct = new_rate_pct)
-#>     days_old     days_new old_rate_pct new_rate_pct 
-#>        16.00        14.00        10.28        12.29 
-```
-
-The coin flips picked the old checkout for 16 days and the new one for 14. Pooled across all their visitors, the old days converted at 10.28% and the new days at 12.29%, a lift of about 2 percentage points, again close to the true lift.
-
-Plot each day's purchase rate, colored by the version it was assigned, to see how much a single day can vary.
-
-```r
-# Plot each day's own purchase rate against its assigned version
-library(ggplot2)
-ggplot(days, aes(x = day, y = rate_pct, color = version)) +
-  geom_point(size = 3) +
-  geom_hline(yintercept = 100 * baseline_rate, linetype = "dashed", color = "grey50") +
-  geom_hline(yintercept = 100 * new_rate, linetype = "dashed", color = "grey50") +
-  labs(x = "Day", y = "Purchase rate (%)", color = "Version",
-       title = "Each day's purchase rate, by the version it was assigned")
-```
-
-Individual days swing well above and below the true rate for their version, marked by the two dashed lines, because 200 visitors is not a lot to pin a rate down precisely. Pool enough days together and day-level randomization still recovers the true effect. The estimate is noisier than with visitor-level randomization, because you randomize a whole day of 200 visitors at once instead of one visitor at a time.
+::slider-guess {"gate":true, "min":0, "max":10, "step":0.5, "start":3, "answer":6, "tol":0.5, "label":"If the text alert had zero real effect (0.0 extra trips), how many more trips would Alert ON still average over Alert OFF?", "unit":" trips", "ok":"Spot on. Alert ON averages (18 + 16) / 2 = 17.0 trips and Alert OFF averages (10 + 12) / 2 = 11.0 trips, leaving a +6.0-trip phantom gap.", "no":"Compare the baseline averages without the alert: (18 + 16) / 2 minus (10 + 12) / 2."}
+::hint Average Maya (18) and Devon (16) for the Alert ON baseline, then average Priya (10) and Sam (12) for Alert OFF.
+::hint Subtract the Alert OFF baseline (11.0) from the Alert ON baseline (17.0).
 
 === step === concept
-## Let visitors opt in, and the comparison breaks
+## Why Before-After Fails Too
 
-Now try letting visitors choose, which is tempting because it is easy to build. Northfield Kitchens puts a banner on the old checkout page inviting visitors to try the new one, and 1,200 of the 6,000 visitors click it and get the new checkout. The other 4,800 see the old checkout as usual.
+To dodge opt-in bias, the agency tries a second shortcut: give the alert to everyone on Route 12 in October and compare their trips to September.
 
-The problem has nothing to do with sample size. Visitors who click a banner to try something new are already different: they are more engaged shoppers, who would have bought at a higher rate than average even on the old checkout. Say they would have bought at 14% on the old checkout, not the usual 10%.
+| Bus line | September (no alert) | October (test month) | Change |
+|---|---|---|---|
+| Route 12 (gets alert in October) | 14.0 trips | 16.9 trips | +2.9 trips |
+| Neighboring route (no alert either month) | 14.0 trips | 15.4 trips | +1.4 trips |
 
-So one number now mixes two things. The clickers get the real 2-point lift from the new checkout, which takes them from their 14% baseline to 16%. But Northfield Kitchens never sees that 14% baseline. It only sees the clickers' rate next to the non-clickers' 10%.
+Route 12 climbed by **+2.9 trips**, nearly double our assumed **+1.5-trip** alert effect. A neighboring route with no alerts at all also climbed by **+1.4 trips** because schools reopened and autumn rain drove more people onto buses.
 
-Press Run to simulate the opt-in design.
+A **before-after design** removes self-selection, yet invites **time confounding**: weather, holidays, school calendars, and fare changes move along with the calendar. You need a comparison group measured during the exact same month.
 
-```r
-# Let visitors opt in to the new checkout by clicking a banner
-set.seed(378)
-clicker_baseline <- 0.14   # clickers are more engaged shoppers than average, even before any checkout change
-clicker_rate <- clicker_baseline + (new_rate - baseline_rate)   # their rate under the new checkout: their own baseline plus the same 2-point true lift
+=== step === quiz
+## Diagnose Each Study Setup
 
-n_clickers <- 1200
-n_nonclickers <- 4800
+Match each description to the exact term it illustrates.
 
-clicker_purchases <- rbinom(1, n_clickers, clicker_rate)
-nonclicker_purchases <- rbinom(1, n_nonclickers, baseline_rate)
-
-clicker_pct <- round(100 * clicker_purchases / n_clickers, 2)
-nonclicker_pct <- round(100 * nonclicker_purchases / n_nonclickers, 2)
-naive_lift <- round(clicker_pct - nonclicker_pct, 2)
-
-c(clicker_pct = clicker_pct, nonclicker_pct = nonclicker_pct, naive_lift_points = naive_lift)
-#>       clicker_pct    nonclicker_pct naive_lift_points 
-#>             15.08              9.08              6.00 
-```
-
-The naive comparison gives a lift of 6 percentage points, three times the real 2-point lift. Of those 6 points, 2 are the checkout's real effect and the other 4 come from clickers already buying at a higher rate before they saw the new checkout. Statisticians call this a confound. A second factor, how engaged a visitor was, moved along with the thing being compared, which checkout the visitor got. The comparison cannot tell the two apart.
-
-The 4 extra points are not sampling noise of the kind a correctly randomized design shows from run to run. Running the opt-in design again with more visitors would not pull the 6 points back to the true 2, because the bias comes from who ended up in each group, not from how much data you collected. More data only makes the wrong number, 6 points, more precise.
+::match {"gate":true, "prompt":"Pair each transit study situation with its matching concept.", "pairs":[["Self-selection","Daily commuters rush to opt in to alerts while occasional riders ignore them."],["Time confounding","Alerts turn on in October, the same month school commutes and rainstorms begin."],["True treatment (alert) effect","Extra trips caused solely by receiving the alert, with everything else held equal."],["Valid comparison","Alert ON and Alert OFF riders tracked during the exact same month, assigned fairly rather than by opt-in."]],"ok":"Right. Knowing which mechanism created the gap tells you whether the estimate measures the alert or something else.", "no":"Check whether the gap comes from who chose the alert, when the alert started, or the alert itself."}
+::hint Self-selection is about people choosing their group; time confounding is about outside events changing across months.
 
 === step === concept
-## Compare before and after, and the comparison breaks again
+## Random Assignment Breaks the Tie
 
-You can also break a comparison without anyone self-selecting. Northfield Kitchens runs the old checkout for weeks 1 to 4, then switches every visitor to the new checkout for weeks 5 to 8, and compares the two periods.
+To test the alert fairly, stop letting commuters pick their own group and stop comparing two different months. Instead, flip a fair coin for each commuter pass so everyone faces the same chance of landing in Alert ON or Alert OFF during October.
 
-That sounds harmless. Every visitor in weeks 5 to 8 does get the new checkout. But a marketing campaign also runs in weeks 5 to 8, one that nobody planned around the checkout test, and it lifts the purchase rate by 3 points for every visitor, whichever checkout they see.
+<img src="www/lesson-diagrams/Designing-a-Study-That-Can-Answer-the-Question/self-select-vs-random.svg" alt="Side-by-side comparison of 12 riders under self-selection versus random assignment. Under self-selection, Alert ON gets 5 regular and 1 occasional rider (avg baseline 16.0) while Alert OFF gets 1 regular and 5 occasional riders (avg baseline 12.0), a +4.0 gap. Under random assignment, both groups get 3 regular and 3 occasional riders (avg baseline 14.0 each), a 0.0 gap." class="lesson-diagram">
 
-So the true rate in the "after" period is 15%: the new checkout's 12% plus the campaign's 3 points.
+That coin flip is **random assignment**. It works because the decision to turn alerts ON no longer depends on any trait the rider already had.
+
+As a result, random assignment balances **both** differences you recorded (like past bus rides) and **unobserved** differences you never measured (like how much a rider hates standing in the rain).
+
+The 12-rider 3/3 split above shows typical balance across many random draws, not a guarantee of an exact 50/50 split on every single small sample. With only 4 riders, chance can still hand one group both heavy riders, so balance becomes reliable only once groups reach hundreds or thousands of riders.
+
+=== step === quiz
+## What Does Random Assignment Actually Balance?
+
+Suppose the transit agency randomly assigns commuters to Alert ON or Alert OFF for the month of October. Select all items that random assignment balances on average.
+
+::multi-select {"correct":[1,2], "gate":true, "ok":"Correct. Random assignment balances both recorded and unrecorded baseline traits on average, while a same-month control group handles October weather.", "no":"Look closely at which claims confuse average balance with a tiny-sample guarantee or drop the same-month comparison."}
+- Whether a rider already commutes every weekday (recorded in pass history)
+- A rider's hidden patience for waiting at a rainy stop (never recorded anywhere)
+- Seasonal rainstorms in October if you drop the Alert OFF group and only compare October to September
+- Exact equality between Alert ON and Alert OFF baselines even when a study has just 4 riders
+::hint Random assignment breaks links with every pre-existing rider trait, whether stored in a database or not.
+::hint Coin flips only balance groups on average, and they cannot replace a same-month control group.
+
+=== step === concept
+## Four Choices to Lock Before Collecting Data
+
+Now translate random assignment and a same-month control into four concrete design choices.
+
+Writing them down before turning on a single text alert keeps you from hunting for a comparison after seeing the numbers.
+
+<img src="www/lesson-diagrams/Designing-a-Study-That-Can-Answer-the-Question/four-design-choices.svg" alt="Four connected cards showing the choices locked before data collection: 1. Experimental unit (one commuter pass, not one trip), 2. Assignment (random coin flip, not self opt-in), 3. Comparison (Alert OFF riders in the same calendar month), 4. Outcome metric (30-day bus trips counted the same way for all)." class="lesson-diagram">
+
+- **Experimental unit:** the individual person or object assigned to a group. Here, assign each **commuter pass**, not each individual trip, because flipping a coin per trip puts the same rider into both groups.
+- **Assignment mechanism:** the rule deciding who gets the alert. A random coin flip beats opt-in or "first 2,000 sign-ups."
+- **Comparison (control):** what Alert ON is measured against. Keeping Alert OFF riders in the same calendar month cancels out October rain and school schedules.
+- **Outcome metric:** one concrete number collected the same way for both groups, such as total bus trips over 30 days.
+
+Once those four choices are on paper, resist swapping the metric or the control group when early results look disappointing.
+
+=== step === quiz
+## Identify the Design Choices in the Bus Study
+
+Complete the sentence using the exact terms for the transit experiment.
+
+::fill-blank {"gate":true, "prompt":"In the bus alert study, each commuter pass is the ___, and each rider's 30-day trip count is the ___.", "blanks":["experimental unit","outcome metric"], "bank":["experimental unit","outcome metric","assignment mechanism","control group"], "ok":"Exactly right. You assign the treatment to each commuter pass and judge the effect using 30-day trips.", "no":"Think about which choice names who gets assigned and which choice names the number you record at the end."}
+::hint The assignment mechanism is the random coin flip, and the control group is the Alert OFF riders.
+
+=== step === concept
+## Generate 4,000 Baseline Commuters
+
+In real life, nobody hands you a column of hidden baseline habits. In R, we can act as nature for 4,000 commuters and start by generating each rider's usual monthly trips before any text alert exists.
+
+- `set.seed(104)` locks the random number generator so your run reproduces the exact same numbers shown here.
+- `rnorm(n, mean = 14, sd = 4)` draws each rider's usual baseline monthly trips from a Normal (bell-shaped) distribution (centered at 14, standard deviation 4).
 
 ```r
-# Compare four weeks of the old checkout against four weeks of the new one
-set.seed(83)
-campaign_lift <- 0.03   # a marketing campaign ran only in weeks 5-8, adding 3 points for every visitor
-after_rate <- new_rate + campaign_lift
-
-n_before <- 3000   # weeks 1-4, old checkout, no campaign
-n_after <- 3000    # weeks 5-8, new checkout, during the campaign
-
-before_purchases <- rbinom(1, n_before, baseline_rate)
-after_purchases <- rbinom(1, n_after, after_rate)
-
-before_pct <- round(100 * before_purchases / n_before, 2)
-after_pct <- round(100 * after_purchases / n_after, 2)
-naive_lift <- round(after_pct - before_pct, 2)
-
-c(before_pct = before_pct, after_pct = after_pct, naive_lift_points = naive_lift)
-#>        before_pct         after_pct naive_lift_points 
-#>              9.77             14.77              5.00 
+# Generate 4,000 baseline monthly trip counts
+set.seed(104)
+n <- 4000
+baseline <- rnorm(n, mean = 14, sd = 4)
+round(c(mean_base = mean(baseline), sd_base = sd(baseline)), 2)
+#> mean_base   sd_base 
+#>     14.07      3.93
 ```
 
-Plot the two periods side by side to see the gap the naive comparison reports.
+The average simulated commuter takes **14.07** usual trips per month (`mean_base`), with a standard deviation of **3.93** trips (`sd_base`). Both numbers sit close to our target 14 and 4, differing slightly because of ordinary random sampling wobble.
+
+=== step === concept
+## Simulate Opt-In Enrollment
+
+Next, rebuild the same 4,000 baselines (each interactive R box runs fresh, so we rebuild `baseline` first) and let heavier riders opt in more often.
+
+- `ifelse(baseline > 14, 0.70, 0.25)` picks a 70% opt-in chance when `baseline > 14` and a 25% chance otherwise.
+- `rbinom(n, size = 1, prob = opt_prob)` flips one weighted coin per rider (`1` for Alert ON, `0` for Alert OFF).
+- `sum(alert_self == 1)`: `alert_self == 1` returns `TRUE`/`FALSE`, which R treats as `1`/`0`, so `sum()` counts matching riders (and `== 0` counts Alert OFF).
 
 ```r
-# Plot the two periods' purchase rates side by side
-library(ggplot2)
-periods <- data.frame(period = c("Before (old checkout)", "After (new checkout)"),
-                       rate_pct = c(before_pct, after_pct))
-ggplot(periods, aes(x = period, y = rate_pct)) +
-  geom_col(fill = "#1f7a55", width = 0.5) +
-  labs(x = NULL, y = "Purchase rate (%)",
-       title = "Before vs after: the naive comparison")
+# Simulate opt-in enrollment for the same 4,000 commuters
+set.seed(104)
+n <- 4000
+baseline <- rnorm(n, mean = 14, sd = 4)
+opt_prob <- ifelse(baseline > 14, 0.70, 0.25)
+alert_self <- rbinom(n, size = 1, prob = opt_prob)
+c(alert_on = sum(alert_self == 1), alert_off = sum(alert_self == 0))
+#>  alert_on alert_off 
+#>      1871      2129
 ```
 
-The naive comparison gives a lift of 5 percentage points, 3 more than the real 2-point lift. The opt-in design had a confound, and so does this one. This time the second factor moving along with the checkout version is time, not visitor engagement. Every visitor in the "after" period got both the new checkout and the campaign, so this data alone cannot split the 5 points into "2 from the checkout" and "3 from the campaign".
+Out of 4,000 commuters, **1,871** opted in (`alert_on`) and **2,129** stayed out (`alert_off`). The total counts look fairly balanced, which hides the real problem: heavier riders packed the Alert ON group.
+
+=== step === concept
+## Measure the Opt-In Gap in R
+
+Now add the alert effect and monthly noise, compare the observed averages, and peek at the hidden baseline gap inside the exact same simulated draw. The **lift** is the extra trips Alert ON riders average compared with Alert OFF.
+
+- `1.5 * alert_self` adds `1.5` trips only when `alert_self` is `1`, and `+ rnorm(n, mean = 0, sd = 2)` adds ordinary month-to-month noise.
+- `rides_self[alert_self == 1]` uses logical subsetting to keep only Alert ON riders (and `== 0` keeps Alert OFF).
+
+```r
+# Measure the opt-in gap and the hidden baseline head start
+set.seed(104)
+n <- 4000
+baseline <- rnorm(n, mean = 14, sd = 4)
+opt_prob <- ifelse(baseline > 14, 0.70, 0.25)
+alert_self <- rbinom(n, size = 1, prob = opt_prob)
+rides_self <- baseline + 1.5 * alert_self + rnorm(n, mean = 0, sd = 2)
+on_mean <- mean(rides_self[alert_self == 1])
+off_mean <- mean(rides_self[alert_self == 0])
+base_gap <- mean(baseline[alert_self == 1]) - mean(baseline[alert_self == 0])
+est_lift <- on_mean - off_mean
+round(c(on_mean = on_mean, off_mean = off_mean,
+        base_gap = base_gap, est_lift = est_lift), 2)
+#>  on_mean off_mean base_gap est_lift 
+#>    16.98    12.91     2.78     4.07
+```
+
+Look at all four numbers side by side:
+
+- `on_mean = 16.98` and `off_mean = 12.91` match the opening transit report of **17.0** and **12.9** trips.
+- `base_gap = 2.78` reveals the hidden head start that opt-in handed Alert ON before a single text went out.
+- `est_lift = 4.07` is nearly triple the true **1.50** effect. Because `2.78 + 1.50 = 4.28`, that small **-0.21-trip** difference down to **4.07** is ordinary month-to-month random noise on this single draw.
+
+=== step === quiz
+## Check Your Reading of the Opt-In Output
+
+In the simulation you just ran, `base_gap` was `2.78` trips, the true alert effect was `+1.50` trips, and `est_lift` printed **4.07** trips.
+
+::quiz {"correct":2, "gate":true, "ok":"Right. On this single random draw, ordinary month-to-month noise pulled the observed gap down by 0.21 trips from 4.28 to 4.07.", "no":"Check the three pieces inside rides_self: baseline, the 1.5-trip alert effect, and random noise."}
+- The true alert effect secretly changed from +1.50 to +1.29 trips.
+- Ordinary month-to-month random noise pulled this single draw 0.21 trips below 4.28. ::ok Right. On this single random draw, ordinary month-to-month noise pulled the observed gap down by 0.21 trips from 4.28 to 4.07.
+- Logical subsetting dropped riders with missing trips before taking the mean.
+::hint The simulation fixed the true alert effect at exactly `1.5 * alert_self` for every Alert ON rider.
 
 === step === widget
-## Sweeping all four designs across sample size
+## More Rows Do Not Fix a Biased Design
 
-One question is still open: would the opt-in and before-after designs eventually find the true 2-point lift if Northfield Kitchens collected more data? To find out, rerun all four designs, using the same simulations, at six sample sizes from 500 visitors up to 16,000, and compare the lift each one estimates.
+A common instinct when numbers look shaky is to collect more data. To test that instinct, compare the exact same self-selection rule across four precomputed sample sizes: 200, 1,000, 4,000, and 10,000 commuters (all with `set.seed(104)`).
 
-Each point below is one simulated run of a design at one sample size.
+Toggle between **bar** and **line** view below, press Run this chart, and watch whether the orange bars or line drop toward the dashed green line at +1.5 as n climbs from 200 to 10,000.
 
-::widget facet-grid {"data":[{"x":500,"y":0.40,"facet":"Visitor-level"},{"x":500,"y":2.05,"facet":"Day-level"},{"x":500,"y":5.50,"facet":"Opt-in"},{"x":500,"y":4.40,"facet":"Before-after"},{"x":1000,"y":0.80,"facet":"Visitor-level"},{"x":1000,"y":0.51,"facet":"Day-level"},{"x":1000,"y":6.88,"facet":"Opt-in"},{"x":1000,"y":4.80,"facet":"Before-after"},{"x":2000,"y":2.90,"facet":"Visitor-level"},{"x":2000,"y":2.59,"facet":"Day-level"},{"x":2000,"y":6.56,"facet":"Opt-in"},{"x":2000,"y":6.30,"facet":"Before-after"},{"x":4000,"y":2.40,"facet":"Visitor-level"},{"x":4000,"y":1.69,"facet":"Day-level"},{"x":4000,"y":4.84,"facet":"Opt-in"},{"x":4000,"y":5.55,"facet":"Before-after"},{"x":8000,"y":2.10,"facet":"Visitor-level"},{"x":8000,"y":2.43,"facet":"Day-level"},{"x":8000,"y":6.84,"facet":"Opt-in"},{"x":8000,"y":5.75,"facet":"Before-after"},{"x":16000,"y":2.57,"facet":"Visitor-level"},{"x":16000,"y":2.22,"facet":"Day-level"},{"x":16000,"y":6.27,"facet":"Opt-in"},{"x":16000,"y":4.61,"facet":"Before-after"}],"geom":"point","x":"visitors in the study","y":"estimated lift, in points","facetVar":"design"}
+::widget chart-plotter {"data":[{"x":"n=200","y":4.56},{"x":"n=1000","y":3.94},{"x":"n=4000","y":4.07},{"x":"n=10000","y":4.47}],"geoms":["bar","line"],"x":"sample_size","y":"estimated_lift","code":{"bar":"ggplot(size_bias_df, aes(factor(sample_size, levels = c(\"n=200\", \"n=1000\", \"n=4000\", \"n=10000\")), estimated_lift)) +\n  geom_col(fill = \"#d97706\") +\n  geom_hline(yintercept = 1.5, linetype = \"dashed\", color = \"#1f7a55\") +\n  labs(x = \"Sample size\", y = \"Estimated trip lift\")","line":"ggplot(size_bias_df, aes(factor(sample_size, levels = c(\"n=200\", \"n=1000\", \"n=4000\", \"n=10000\")), estimated_lift, group = 1)) +\n  geom_line(color = \"#d97706\", linewidth = 1.1) +\n  geom_point(color = \"#d97706\", size = 2.5) +\n  geom_hline(yintercept = 1.5, linetype = \"dashed\", color = \"#1f7a55\") +\n  labs(x = \"Sample size\", y = \"Estimated trip lift\")"}}
 
-Switch to facet_wrap(~design), the small-multiples view, to see each design in its own panel, and read the Visitor-level and Day-level panels first. At 500 visitors, their estimates are noisy, ranging from 0.4 points to 2.05. By 16,000 visitors they have settled at 2.57 and 2.22, both close to the 2-point truth. More data gives a correctly randomized design a tighter answer, centred on the right number.
-
-Now read the Opt-in and Before-after panels. At every sample size from 500 to 16,000, their estimates sit well above 2 points, never dropping below 4.4. More data does not pull either design toward the truth, because the 4-point opt-in bias and the 3-point before-after bias come from who was compared and when, not from how much data you collected.
+Growing the study 50 times larger never pulls the estimate down toward **+1.5**; even at `n = 10,000`, it still sits at **4.47**. Next, we will compute 95% confidence intervals in base R to watch random noise shrink around the wrong number.
 
 === step === concept
-## Why more data cannot rescue a bad design
+## Compute a 95% Confidence Interval at n = 4,000
 
-Here are the four designs side by side.
+To measure how wide the uncertainty around a single estimate is, put Alert ON trips in `y1` and Alert OFF trips in `y0`. In R, `var()` is a group's variance (`sd^2`) and `length()` is its count.
 
-::widget styled-table {"cols":["Design","Randomized","Confounded with","Detects the 2-point truth"],"rows":[["1. Visitor-level","Yes, visitor by visitor","Nothing","Yes, about 2 points"],["2. Day-level","Yes, day by day","Nothing, just noisier","Yes, about 2 points"],["3. Opt-in","No, visitors self-selected","Visitor engagement","No, about 6 points"],["4. Before-after","No, time decided the version","The marketing campaign","No, about 5 points"]],"title":"Four designs, one true effect","note":"The Confounded with column names the second factor that moved along with the checkout version."}
+Then `sqrt(var(y1) / length(y1) + var(y0) / length(y0))` gives the two-sample standard error (SE) for the difference between two independent groups, so the 95% confidence interval spans `estimate +/- 1.96 * SE`.
 
-In designs 1 and 2, chance alone decided which visitor, or which day, got which checkout version. In designs 3 and 4, something other than chance decided it: visitor engagement in design 3 and the calendar in design 4. That factor also moved the purchase rate by itself.
+```r
+# Two-sample 95% confidence interval for one n = 4,000 opt-in draw
+set.seed(104)
+n <- 4000
+baseline <- rnorm(n, mean = 14, sd = 4)
+alert <- rbinom(n, 1, ifelse(baseline > 14, 0.70, 0.25))
+rides <- baseline + 1.5 * alert + rnorm(n, mean = 0, sd = 2)
+y1 <- rides[alert == 1]
+y0 <- rides[alert == 0]
+est <- mean(y1) - mean(y0)
+se <- sqrt(var(y1) / length(y1) + var(y0) / length(y0))
+round(c(est_lift = est, ci_low = est - 1.96 * se,
+        ci_high = est + 1.96 * se, width = 2 * 1.96 * se), 2)
+#> est_lift   ci_low  ci_high    width 
+#>     4.07     3.81     4.33     0.52
+```
 
-That explains the sample-size sweep. A design's bias comes from *how* you built the comparison. The bias is fixed when you design the study, before the first visitor arrives. Sample size controls how precisely a design estimates a number, but it cannot change which number the design estimates.
-
-Collecting more data, running a fancier test or adjusting the analysis afterward cannot fix a design that was confounded from the start. All three happen after the one decision that mattered: who got assigned to what, and how.
+At `n = 4,000`, the 95% confidence interval **[3.81, 4.33]** (width **0.52** trips) already misses the true **+1.50** effect by a wide margin.
 
 === step === quiz
-## Quick check: naming what went wrong
+## Predict What 10x More Data Does to a Biased Interval
 
-In the opt-in design, Northfield Kitchens let 1,200 visitors self-select into the new checkout by clicking a banner. Which of the five decisions went wrong?
+In the draw you just ran, `n = 4,000` opt-in riders gave **[3.81, 4.33]** trips (centered at **4.07**, width **0.52**), while the true effect is **+1.50** trips.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- How many: the design used too few visitors to detect the effect. ::no
-- Randomized: visitors were allowed to choose their own checkout version instead of being assigned one by chance. ::ok Right. The unit, the measurement and the comparison were all fine. Northfield Kitchens failed on one decision: it let the visitor, not chance, decide who got which checkout, and that let the confound in.
-- Measured: the design recorded the wrong outcome for a checkout test. ::no The sample size and the outcome definition were both fine. The sample-size sweep shows that the bias in this design holds at every n tested, from 500 visitors to 16,000. Letting visitors choose their version, instead of assigning one at random, broke the comparison. That is the "randomized" decision, not "how many" or "measured".
+Predict what happens to that interval when you expand the exact same opt-in pilot 10 times larger, from `n = 4,000` to `n = 40,000` riders.
+
+::predict {"correct":2, "gate":true, "code":"ci_half_width <- 1.96 * SE  # same opt-in pilot scaled to n = 40,000", "ok":"Right. At n = 40,000, the 95% interval narrows to roughly [4.28, 4.44], making the agency far more confident in the wrong number.", "no":"Remember the difference between noise (interval width) and bias (where the center sits)."}
+- The estimate moves close to +1.50 because 40,000 riders average out the opt-in bias.
+- The estimate stays above +4 (around +4.1 to +4.4), and the 95% confidence interval narrows tightly around that wrong value.
+- The confidence interval widens automatically so it always covers the true +1.50 effect.
+::hint Dividing by sqrt(n) shrinks the half-width of the confidence interval, not the baseline gap created by opt-in.
+
+=== step === concept
+## Confirm Across n = 400, 4,000, and 40,000
+
+Now step up by 10x increments (`400`, `4,000`, and `40,000`) to see how sample size moves both the center and width of the 95% interval while keeping `n = 4,000` anchored to the draw you just saw.
+
+- `data.frame()` builds a 5-column results table.
+- `seq_along(sizes)` counts 1 to 3 (one row per sample size).
+- `ci_table[i, -1]` fills columns 2 through 5 of row `i` (the `-1` drops column 1, `n`, leaving the estimate, interval bounds, and total width `2 * 1.96 * SE`).
+
+Resetting `set.seed(104)` for each size keeps `n = 4,000` aligned with **4.07**.
+
+```r
+# Self-selected 95% confidence intervals at n = 400, 4,000, and 40,000
+sizes <- c(400, 4000, 40000)
+ci_table <- data.frame(n = sizes, est_lift = 0, ci_low = 0, ci_high = 0, width = 0)
+for (i in seq_along(sizes)) {
+  set.seed(104)
+  baseline <- rnorm(sizes[i], mean = 14, sd = 4)
+  alert <- rbinom(sizes[i], 1, ifelse(baseline > 14, 0.70, 0.25))
+  rides <- baseline + 1.5 * alert + rnorm(sizes[i], mean = 0, sd = 2)
+  y1 <- rides[alert == 1]
+  y0 <- rides[alert == 0]
+  est <- mean(y1) - mean(y0)
+  se <- sqrt(var(y1) / length(y1) + var(y0) / length(y0))
+  ci_table[i, -1] <- round(c(est, est - 1.96 * se, est + 1.96 * se, 2 * 1.96 * se), 2)
+}
+print(ci_table, row.names = FALSE)
+#>      n est_lift ci_low ci_high width
+#>    400     4.12   3.33    4.91  1.58
+#>   4000     4.07   3.81    4.33  0.52
+#>  40000     4.36   4.28    4.44  0.17
+```
+
+Your prediction holds: as `n` grows from **400** to **4,000** to **40,000**, the interval `width` collapses from **1.58** to **0.52** to **0.17** trips (**[4.28, 4.44]** at `n = 40,000`, about `0.16` using the rounded endpoints `4.44 - 4.28`).
+
+Rather than moving toward **+1.50**, the interval tightens around roughly **+4.4**. We will measure the exact long-run opt-in average across 500 studies shortly.
+
+=== step === concept
+## Replace Opt-In With Random Assignment in Base R
+
+Now keep the **exact same 4,000 commuters** and swap only one line: replace opt-in with `sample(rep(c(0, 1), each = n / 2))`.
+
+First, `rep(c(0, 1), each = 2000)` builds a vector of 2,000 zeros and 2,000 ones. Next, `sample()` shuffles that vector into a random order, completely ignoring each rider's baseline habits. Using the same two-sample SE formula from the confidence interval table, we measure both the gap and its 95% interval.
+
+```r
+# Same 4,000 commuters, now assigned randomly instead of opting in
+set.seed(104)
+n <- 4000
+baseline <- rnorm(n, mean = 14, sd = 4)
+alert_rand <- sample(rep(c(0, 1), each = n / 2))
+rides_rand <- baseline + 1.5 * alert_rand + rnorm(n, mean = 0, sd = 2)
+
+y1 <- rides_rand[alert_rand == 1]
+y0 <- rides_rand[alert_rand == 0]
+diff_est <- mean(y1) - mean(y0)
+se_diff <- sqrt(var(y1) / length(y1) + var(y0) / length(y0))
+round(c(base_gap = mean(baseline[alert_rand == 1]) - mean(baseline[alert_rand == 0]),
+        est_lift = diff_est,
+        ci_low = diff_est - 1.96 * se_diff,
+        ci_high = diff_est + 1.96 * se_diff), 2)
+#> base_gap est_lift   ci_low  ci_high 
+#>     0.26     1.72     1.45     1.99
+```
+
+Look at the turnaround. `base_gap` dropped from **2.78** down to **0.26** (ordinary random wobble), and `est_lift` landed at **1.72** (down from 4.07) with a 95% confidence interval of **[1.45, 1.99]**, which captures the true **1.50** effect cleanly.
 
 === step === tryit
-## Your turn: make the comparison random again
+## Run Your Own Randomized Assignment
 
-Here is the opt-in design's banner-click assignment. Replace the `ifelse(clicked_banner, "new", "old")` line with a fair coin flip, so every visitor has the same chance of either checkout, regardless of `clicked_banner`.
+Replace both `____` blanks below so you:
+
+1. Assign `alert` randomly across the 2,000 commuters (half `1`, half `0`) using `sample()` and `rep()` (or a fair 50/50 coin flip).
+2. Compute `est_lift` as the Alert ON mean minus the Alert OFF mean using `mean()`.
 
 ```r
-# Northfield Kitchens let visitors opt in to the new checkout by clicking a
-# banner; 1 in 5 visitors clicked it
-n_visitors <- 6000
-clicked_banner <- rep(c(TRUE, FALSE, FALSE, FALSE, FALSE), length.out = n_visitors)
-version <- ifelse(clicked_banner, "new", "old")
-table(version)
-#> version
-#>  new  old 
-#> 1200 4800 
+# Assign 2,000 commuters randomly and estimate the alert lift
+set.seed(2026)
+n <- 2000
+baseline <- rnorm(n, mean = 14, sd = 4)
+noise <- rnorm(n, mean = 0, sd = 2)
+alert <- ____
+rides <- baseline + 1.5 * alert + noise
+est_lift <- ____
+round(est_lift, 2)
 ```
 
-You can draw by chance with `sample()` or `rbinom()`. Press Check when you have it.
-
-::check {"regex": "sample\\s*[(]|rbinom\\s*[(]", "gate": true, "difficulty": "intermediate", "ok": "Right. A fair coin flip now assigns version, not clicked_banner, so the two groups are comparable before either one sees a checkout. Visitor-level randomization had that property, and the opt-in design did not.", "no": "Replace the ifelse(clicked_banner, \"new\", \"old\") line with a random draw, such as sample(c(\"old\", \"new\"), n_visitors, replace = TRUE), so version no longer depends on clicked_banner."}
+::check {"regex": "^(?![\\s\\S]*(?:#>|(?:^|\\n)[ \\t]*> |____))(?![\\s\\S]*alert[ \\t]*\\x5B[^\\n]*\\x5D[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*rides[ \\t]*\\x5B[^\\n]*\\x5D[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*est_lift[ \\t]*\\x5B[^\\n]*\\x5D[ \\t]*(?:<-|=)(?![=]))(?=^(?:(?![ \\t]*alert[ \\t]*(?:<-|=)(?![=]))[^\\n;]*[\\n;])*[ \\t]*alert[ \\t]*(?:<-|=)(?![=])[^\\n;]*(?:[\\n;](?![ \\t]*alert[ \\t]*(?:<-|=)(?![=]))[^\\n;]*)*$)(?=^(?:(?![ \\t]*rides[ \\t]*(?:<-|=)(?![=]))[^\\n;]*[\\n;])*[ \\t]*rides[ \\t]*(?:<-|=)(?![=])[^\\n;]*(?:[\\n;](?![ \\t]*rides[ \\t]*(?:<-|=)(?![=]))[^\\n;]*)*$)(?=^(?:(?![ \\t]*est_lift[ \\t]*(?:<-|=)(?![=]))[^\\n;]*[\\n;])*[ \\t]*est_lift[ \\t]*(?:<-|=)(?![=])[^\\n;]*(?:[\\n;](?![ \\t]*est_lift[ \\t]*(?:<-|=)(?![=]))[^\\n;]*)*$)(?=[\\s\\S]*(?:^|\\n|;)[ \\t]*alert[ \\t]*(?:<-|=)(?![=])[\\s\\S]*(?:^|\\n|;)[ \\t]*rides[ \\t]*(?:<-|=)(?![=])[\\s\\S]*(?:^|\\n|;)[ \\t]*est_lift[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*alert[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?sample[ \\t]*[(][ \\t]*(?:(?:x[ \\t]*=[ \\t]*)?(?:rep[ \\t]*[(][ \\t]*(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*(?:(?:each|times)[ \\t]*=[ \\t]*)?(?:n[ \\t]*/[ \\t]*2|1000|2000[ \\t]*/[ \\t]*2)[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:(?:rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?n[ \\t]*/[ \\t]*2[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?n[ \\t]*/[ \\t]*2[ \\t]*[)]|rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?n[ \\t]*/[ \\t]*2[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?n[ \\t]*/[ \\t]*2[ \\t]*[)])|(?:rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?1000[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?1000[ \\t]*[)]|rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?1000[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?1000[ \\t]*[)])|(?:rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?2000[ \\t]*/[ \\t]*2[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?2000[ \\t]*/[ \\t]*2[ \\t]*[)]|rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?2000[ \\t]*/[ \\t]*2[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?2000[ \\t]*/[ \\t]*2[ \\t]*[)]))[ \\t]*[)])(?:[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?(?:n|2000))?(?:[ \\t]*,[ \\t]*(?:replace[ \\t]*=[ \\t]*)?(?:FALSE|F))?|(?:x[ \\t]*=[ \\t]*)?(?:rep[ \\t]*[(][ \\t]*(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*(?:(?:each|times)[ \\t]*=[ \\t]*)?(?:n[ \\t]*/[ \\t]*2|1000|2000[ \\t]*/[ \\t]*2)[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:(?:rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?n[ \\t]*/[ \\t]*2[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?n[ \\t]*/[ \\t]*2[ \\t]*[)]|rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?n[ \\t]*/[ \\t]*2[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?n[ \\t]*/[ \\t]*2[ \\t]*[)])|(?:rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?1000[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?1000[ \\t]*[)]|rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?1000[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?1000[ \\t]*[)])|(?:rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?2000[ \\t]*/[ \\t]*2[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?2000[ \\t]*/[ \\t]*2[ \\t]*[)]|rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?2000[ \\t]*/[ \\t]*2[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?2000[ \\t]*/[ \\t]*2[ \\t]*[)]))[ \\t]*[)])[ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:FALSE|F)(?:[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?(?:n|2000))?|size[ \\t]*=[ \\t]*(?:n|2000)[ \\t]*,[ \\t]*x[ \\t]*=[ \\t]*(?:rep[ \\t]*[(][ \\t]*(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*(?:(?:each|times)[ \\t]*=[ \\t]*)?(?:n[ \\t]*/[ \\t]*2|1000|2000[ \\t]*/[ \\t]*2)[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:(?:rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?n[ \\t]*/[ \\t]*2[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?n[ \\t]*/[ \\t]*2[ \\t]*[)]|rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?n[ \\t]*/[ \\t]*2[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?n[ \\t]*/[ \\t]*2[ \\t]*[)])|(?:rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?1000[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?1000[ \\t]*[)]|rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?1000[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?1000[ \\t]*[)])|(?:rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?2000[ \\t]*/[ \\t]*2[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?2000[ \\t]*/[ \\t]*2[ \\t]*[)]|rep[ \\t]*[(][ \\t]*1[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?2000[ \\t]*/[ \\t]*2[ \\t]*[)][ \\t]*,[ \\t]*rep[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*(?:times[ \\t]*=[ \\t]*)?2000[ \\t]*/[ \\t]*2[ \\t]*[)]))[ \\t]*[)])(?:[ \\t]*,[ \\t]*(?:replace[ \\t]*=[ \\t]*)?(?:FALSE|F))?|(?:x[ \\t]*=[ \\t]*)?(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?(?:n|2000)[ \\t]*,[ \\t]*(?:replace[ \\t]*=[ \\t]*)?(?:TRUE|T)(?:[ \\t]*,[ \\t]*(?:prob[ \\t]*=[ \\t]*)?c[ \\t]*[(][ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*[)])?|(?:x[ \\t]*=[ \\t]*)?(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?(?:n|2000)[ \\t]*,[ \\t]*prob[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*[)][ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:TRUE|T)|(?:x[ \\t]*=[ \\t]*)?(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?(?:n|2000)(?:[ \\t]*,[ \\t]*(?:prob[ \\t]*=[ \\t]*)?c[ \\t]*[(][ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*[)])?|(?:x[ \\t]*=[ \\t]*)?(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*prob[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*[)][ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?(?:n|2000)[ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:TRUE|T)|(?:x[ \\t]*=[ \\t]*)?(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*prob[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*[)][ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?(?:n|2000)|(?:x[ \\t]*=[ \\t]*)?(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*,[ \\t]*prob[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*[)][ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?(?:n|2000)|size[ \\t]*=[ \\t]*(?:n|2000)[ \\t]*,[ \\t]*x[ \\t]*=[ \\t]*(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:TRUE|T)(?:[ \\t]*,[ \\t]*prob[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*[)])?|size[ \\t]*=[ \\t]*(?:n|2000)[ \\t]*,[ \\t]*x[ \\t]*=[ \\t]*(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*prob[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*[)][ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:TRUE|T)|replace[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*,[ \\t]*x[ \\t]*=[ \\t]*(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*size[ \\t]*=[ \\t]*(?:n|2000)(?:[ \\t]*,[ \\t]*prob[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*[)])?|replace[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*,[ \\t]*size[ \\t]*=[ \\t]*(?:n|2000)[ \\t]*,[ \\t]*x[ \\t]*=[ \\t]*(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)(?:[ \\t]*,[ \\t]*prob[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*[)])?|prob[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*[)][ \\t]*,[ \\t]*x[ \\t]*=[ \\t]*(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*size[ \\t]*=[ \\t]*(?:n|2000)[ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:TRUE|T)|prob[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*[)][ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*,[ \\t]*x[ \\t]*=[ \\t]*(?:c[ \\t]*[(][ \\t]*(?:0[ \\t]*,[ \\t]*1|1[ \\t]*,[ \\t]*0)[ \\t]*[)]|0:1|1:0)[ \\t]*,[ \\t]*size[ \\t]*=[ \\t]*(?:n|2000))[ \\t]*[)]|(?:stats::)?rbinom[ \\t]*[(][ \\t]*(?:(?:n[ \\t]*=[ \\t]*)?(?:n|2000)[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?1[ \\t]*,[ \\t]*(?:prob[ \\t]*=[ \\t]*)?(?:0?\\.50?|1[ \\t]*/[ \\t]*2)|(?:n[ \\t]*=[ \\t]*)?(?:n|2000)[ \\t]*,[ \\t]*prob[ \\t]*=[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*size[ \\t]*=[ \\t]*1|size[ \\t]*=[ \\t]*1[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*(?:n|2000)[ \\t]*,[ \\t]*prob[ \\t]*=[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)|prob[ \\t]*=[ \\t]*(?:0?\\.50?|1[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*n[ \\t]*=[ \\t]*(?:n|2000)[ \\t]*,[ \\t]*size[ \\t]*=[ \\t]*1)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*rides[ \\t]*(?:<-|=)[ \\t]*(?:(?:baseline[ \\t]*\\+[ \\t]*(?:1\\.50?[ \\t]*\\*[ \\t]*alert|alert[ \\t]*\\*[ \\t]*1\\.50?)[ \\t]*\\+[ \\t]*noise|baseline[ \\t]*\\+[ \\t]*noise[ \\t]*\\+[ \\t]*(?:1\\.50?[ \\t]*\\*[ \\t]*alert|alert[ \\t]*\\*[ \\t]*1\\.50?)|(?:1\\.50?[ \\t]*\\*[ \\t]*alert|alert[ \\t]*\\*[ \\t]*1\\.50?)[ \\t]*\\+[ \\t]*baseline[ \\t]*\\+[ \\t]*noise)|[(][ \\t]*(?:baseline[ \\t]*\\+[ \\t]*(?:1\\.50?[ \\t]*\\*[ \\t]*alert|alert[ \\t]*\\*[ \\t]*1\\.50?)[ \\t]*\\+[ \\t]*noise|baseline[ \\t]*\\+[ \\t]*noise[ \\t]*\\+[ \\t]*(?:1\\.50?[ \\t]*\\*[ \\t]*alert|alert[ \\t]*\\*[ \\t]*1\\.50?)|(?:1\\.50?[ \\t]*\\*[ \\t]*alert|alert[ \\t]*\\*[ \\t]*1\\.50?)[ \\t]*\\+[ \\t]*baseline[ \\t]*\\+[ \\t]*noise)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*est_lift[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*rides\\x5B[ \\t]*(?:alert[ \\t]*==[ \\t]*(?:1|TRUE|T)|(?:1|TRUE|T)[ \\t]*==[ \\t]*alert)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*-[ \\t]*(?:\\n[ \\t]*)?(?:base::)?mean[ \\t]*[(][ \\t]*rides\\x5B[ \\t]*(?:alert[ \\t]*==[ \\t]*(?:0|FALSE|F)|(?:0|FALSE|F)[ \\t]*==[ \\t]*alert)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*rides\\x5B[ \\t]*(?:alert[ \\t]*==[ \\t]*(?:1|TRUE|T)|(?:1|TRUE|T)[ \\t]*==[ \\t]*alert)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*-[ \\t]*(?:\\n[ \\t]*)?(?:base::)?mean[ \\t]*[(][ \\t]*rides\\x5B[ \\t]*(?:alert[ \\t]*==[ \\t]*(?:0|FALSE|F)|(?:0|FALSE|F)[ \\t]*==[ \\t]*alert)[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate": true, "ok": "Nice work. Randomizing removes baseline bias and recovers an estimate right near the true +1.50-trip effect (1.46 with sample(rep(c(0, 1), each = n / 2))).", "no": "Assign alert with sample(rep(c(0, 1), each = n / 2)) (or sample(c(0, 1), n, replace = TRUE)) and compute mean(rides[alert == 1]) - mean(rides[alert == 0])."}
+::hint Build equal halves with rep(c(0, 1), each = n / 2), then shuffle them inside sample().
+::hint Subset rides with rides[alert == 1] and rides[alert == 0], take mean() of each, and subtract OFF from ON.
 ::solution
 ```r
-# Assign the checkout version by a fair coin flip, independent of clicked_banner
-set.seed(21)
-n_visitors <- 6000
-clicked_banner <- rep(c(TRUE, FALSE, FALSE, FALSE, FALSE), length.out = n_visitors)
-version <- sample(c("old", "new"), n_visitors, replace = TRUE)
-table(version)
-#> version
-#>  new  old 
-#> 3054 2946 
+# Assign 2,000 commuters randomly and estimate the alert lift
+set.seed(2026)
+n <- 2000
+baseline <- rnorm(n, mean = 14, sd = 4)
+noise <- rnorm(n, mean = 0, sd = 2)
+alert <- sample(rep(c(0, 1), each = n / 2))
+rides <- baseline + 1.5 * alert + noise
+est_lift <- mean(rides[alert == 1]) - mean(rides[alert == 0])
+round(est_lift, 2)
+#> [1] 1.46
 ```
 
-Now the split is close to even and has nothing to do with who clicked a banner, which is what a randomized assignment looks like.
+=== step === concept
+## Watch Bias Across 500 Opt-In Studies
+
+Earlier, our single 4,000-rider randomized study (with `set.seed(104)`) drifted from `1.50` to `1.72` because of ordinary chance. To separate chance wobble from systematic bias, repeat each design **500 times** using smaller groups of 400 so 500 loops finish fast; average bias does not depend on group size.
+
+Calling an estimator **unbiased** means its average across repeated studies equals the true effect (`1.50`). Here, `numeric(reps)` pre-allocates 500 empty slots, and `seq_len(reps)` counts from `1` to `500`.
+
+```r
+# Repeat self-selection 500 times (400 riders each) to measure average bias
+set.seed(104)
+reps <- 500
+self_base <- numeric(reps)
+self_est <- numeric(reps)
+for (i in seq_len(reps)) {
+  baseline <- rnorm(400, 14, 4)
+  alert <- rbinom(400, 1, ifelse(baseline > 14, 0.70, 0.25))
+  rides <- baseline + 1.5 * alert + rnorm(400, 0, 2)
+  self_base[i] <- mean(baseline[alert == 1]) - mean(baseline[alert == 0])
+  self_est[i] <- mean(rides[alert == 1]) - mean(rides[alert == 0])
+}
+round(c(self_base = mean(self_base), self_est = mean(self_est)), 2)
+#> self_base  self_est 
+#>      2.87      4.39
+```
+
+Across 500 opt-in studies, Alert ON starts with an average **+2.87-trip** baseline head start (`self_base`) and overshoots at **4.39** (`self_est`), almost triple the true **1.50** effect.
+
+=== step === concept
+## Compare 500 Randomized Studies
+
+Now run the exact same 500-study check, swapping only opt-in for random assignment (`sample(rep(c(0, 1), each = 200))`).
+
+```r
+# Repeat random assignment 500 times (400 riders each) to measure average bias
+set.seed(104)
+reps <- 500
+rand_base <- numeric(reps)
+rand_est <- numeric(reps)
+for (i in seq_len(reps)) {
+  baseline <- rnorm(400, 14, 4)
+  alert <- sample(rep(c(0, 1), each = 200))
+  rides <- baseline + 1.5 * alert + rnorm(400, 0, 2)
+  rand_base[i] <- mean(baseline[alert == 1]) - mean(baseline[alert == 0])
+  rand_est[i] <- mean(rides[alert == 1]) - mean(rides[alert == 0])
+}
+round(c(rand_base = mean(rand_base), rand_est = mean(rand_est)), 2)
+#> rand_base  rand_est 
+#>      0.04      1.53
+```
+
+Contrast the two 500-study averages:
+
+- **Opt-in (self-selection):** `self_base = 2.87`, `self_est = 4.39` (stubbornly biased nearly +2.9 trips high).
+- **Random assignment:** `rand_base = 0.04`, `rand_est = 1.53` (baseline gap right near zero and estimate within **0.03 trips** of the true **1.50** effect).
+
+=== step === quiz
+## Order the Core Workflow of a Fair Experiment
+
+Drag or arrange the four actions in the order you carry them out for a trustworthy study.
+
+::reorder {"gate":true, "prompt":"Put these four study actions in order from first to last.", "ok":"Clean sequence. Locking the unit, metric, and same-month control before assigning groups stops you from moving the goalposts after seeing the numbers.", "no":"Start by defining what you assign and measure, then lock the comparison, randomize, and finally read the gap."}
+- Define what counts as one experimental unit (a commuter pass) and the 30-day trip outcome.
+- Choose the same-month Alert OFF comparison group to track on that exact 30-day trip outcome.
+- Randomly assign the commuter passes to Alert ON or Alert OFF before sending any alerts.
+- After the month ends, compare average 30-day trips between the two assigned groups.
+::hint Decisions about the unit, metric, and control group happen before a single pass gets assigned.
+
+=== step === concept
+## Comparing the Three Study Designs
+
+Here is the core trade-off across all three ways the transit agency could test its text alert:
+
+| Design | What it compares | Main threat | Does more data fix the bias? |
+|---|---|---|---|
+| Self-selected (opt-in) | Riders who turn alerts ON vs OFF | Self-selection (heavier riders opt in) | No: tighter confidence interval around the wrong lift |
+| Before-after | Same route in October vs September | Time confounding (rain, school schedules) | No: weather still moves with the calendar |
+| Randomized controlled | Coin-flip Alert ON vs OFF in October | Small-sample chance wobble only | No bias to fix: average bias is zero, and more data shrinks the wobble |
+
+When strong differences remain between rider types (such as weekday commuters versus weekend riders), randomization still protects against bias on average, while tighter design techniques can shrink the leftover wobble further.
 
 === step === concept
 ## References
 
-- Fisher, R.A. (1935). The Design of Experiments. Oliver and Boyd. The original argument that randomization is what makes a comparison valid.
-- Box, G.E.P., Hunter, W.G. and Hunter, J.S. (2005). Statistics for Experimenters, 2nd edition. Wiley. Covers blocking, factorial design and confounding in depth.
-- [Trustworthy Online Controlled Experiments](https://www.cambridge.org/core/books/trustworthy-online-controlled-experiments/D97B26382EB0EB2DC2019A7A7B518F59) - Kohavi, R., Tang, D. and Xu, Y. (2020), Cambridge University Press. A/B testing practice and the design pitfalls you simulated here.
-- [Observational Studies, 2nd edition](https://doi.org/10.1007/978-1-4757-3692-2) - Rosenbaum, P.R. (2002), Springer. Why confounding in a non-randomized comparison is hard to fix with statistics alone.
-- [For Objective Causal Inference, Design Trumps Analysis](https://doi.org/10.1214/08-AOAS187) - Rubin, D.B. (2008), Annals of Applied Statistics, 2(3), 808-840. The source of the argument that design matters more than analysis.
+::prose-only the sources are text, not a visual
+
+- [NIST/SEMATECH e-Handbook of Statistical Methods, Process Improvement and Design of Experiments](https://www.itl.nist.gov/div898/handbook/pri/pri.htm)
+- [Mine Cetinkaya-Rundel and Johanna Hardin, Introduction to Modern Statistics (2nd ed.)](https://openintro-ims.netlify.app/)
+- [Ron Kohavi, Diane Tang, and Ya Xu, Trustworthy Online Controlled Experiments](https://experimentguide.com/)
+- [R Documentation: Base R sample() Function](https://stat.ethz.ch/R-manual/R-devel/library/base/html/sample.html)
 
 === step === complete
-## What a defensible study design buys you
+## Principles of Experimental Design
 
-Five decisions settle a study design before any data exists: the unit, what you randomize, what you measure, how many units you include and what you compare with what. Northfield Kitchens tested the same 2-point true lift four ways. Visitor-level and day-level randomization both recovered it, the first cleanly and the second more noisily. Letting visitors opt in and comparing before with after both missed it by a fixed amount, 4 points and 3 points, however much data either design collected.
+You can now diagnose why self-selection and before-after comparisons bake confounding bias into a result even at 10,000 or 40,000 rows, and you can lock the four core choices (experimental unit, assignment mechanism, same-month comparison, and outcome metric) before collecting data.
 
-All four designs make the same point: a study design decides, before the first visitor arrives, whether you can trust the comparison it eventually produces. No amount of data or clever analysis afterward can substitute for a sound design.
-
-Next: what to do when randomization alone will not spread some known difference evenly across groups, and how blocking fixes that.
+In base R, you verified with `sample()` and a 500-study simulation that random assignment drives the average baseline gap to 0.04 trips and recovers the true +1.50-trip effect cleanly. Next in the course, blocking builds on this foundation by grouping known sources of variation before flipping the coin so your estimates become sharper without giving up random balance.

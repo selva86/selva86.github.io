@@ -1,232 +1,494 @@
 ---
 title: "Survival and Event History Analysis Lesson 1: Censoring, Survival, and Hazard Functions"
-catalog_blurb: "Why dropping or capping unfinished subscribers both get the average time wrong."
-description: "Maya's fitness app follows 24 subscribers for 12 months. Nine have not cancelled by the end, and both naive averages of the time to cancel come out badly wrong."
-keywords: "right-censoring, censoring, survival analysis, survival function, hazard function, time-to-event data, R"
-post_type: "LESSON"
-curriculum_id: "4.140.1"
+description: "See why right-censoring biases ordinary averages, record time-to-event data as (time, event) pairs, and compute discrete hazard and survival curves in base R."
+keywords: "survival analysis, right-censoring, hazard function, survival function, risk set, time-to-event data, base R"
+mathjax: false
 webr: true
-mathjax: true
-lesson_access: "free"
+curriculum_id: "4.140.1"
+post_type: "lesson"
 course_id: "res-survival"
 course_title: "Survival and Event History Analysis"
 course_lesson: "1"
 course_total: "7"
 course_landing: "Survival-and-Event-History-Analysis-Course.html"
-course_next: "Kaplan-Meier-Curves-and-the-Log-Rank-Test"
 course_prev: ""
+course_next: "Kaplan-Meier-Curves-and-the-Log-Rank-Test"
+lesson_access: "free"
+catalog_blurb: "Handle right-censored lifetimes with risk sets, hazard rates, and survival curves."
+target_minutes: "13"
 ---
 
 === step === cover
 ## Censoring, Survival, and Hazard Functions
 
-Today let's understand what censoring means in data, and why it quietly ruins an ordinary average if you do not know it is there.
+<img src="www/lesson-scenes/What-Censoring-Does-to-Your-Data.webp" alt="Two serrated espresso grinder burr rings on parallel kraft-tan tracks: a worn amber ring stops early at a blunt stop-bar while an intact emerald ring runs into a vertical charcoal cutoff gate and continues past it as a dashed outline" class="lesson-scene-img">
 
-Maya runs Pulse, a fitness app that sells a monthly subscription. She wants to know one thing: how many months does a subscriber typically stay before cancelling? So she picks 24 subscribers who all signed up on the same day, and follows every one of them for a fixed 12-month window, writing down the month each one cancels.
+A specialty coffee roaster tracks steel espresso grinder burrs across 10 neighborhood cafes to budget annual replacements. After 12 months, 5 burrs have worn out and been replaced, 2 left the study early while still grinding cleanly, and 3 are still running fine at the 12-month cutoff.
 
-By month 12, 15 of them have cancelled, each on a known month. The other 9 are still subscribed. Maya does not know when, or even if, those 9 will ever cancel. All she knows is that each of them has lasted at least 12 months so far.
+Averaging only the 5 replaced burrs gives a lifetime of just 6.6 months, which makes the steel look far weaker than it is. Yet counting the 5 still-working burrs as if they broke on the day tracking ended cuts off every month they still have left.
 
-Here is what she has on record for all 24 subscribers.
-
-::widget styled-table {"cols": ["subscriber", "status", "month"], "rows": [[1,"cancelled",4],[2,"cancelled",12],[3,"cancelled",5],[4,"cancelled",1],[5,"cancelled",9],[6,"still subscribed","12+"],[7,"cancelled",6],[8,"cancelled",7],[9,"still subscribed","12+"],[10,"still subscribed","12+"],[11,"still subscribed","12+"],[12,"still subscribed","12+"],[13,"cancelled",2],[14,"cancelled",1],[15,"still subscribed","12+"],[16,"cancelled",6],[17,"cancelled",9],[18,"cancelled",11],[19,"still subscribed","12+"],[20,"cancelled",7],[21,"still subscribed","12+"],[22,"cancelled",12],[23,"still subscribed","12+"],[24,"cancelled",4]], "title": "The 24 Pulse subscribers at month 12", "note": "Cancelled rows show the month it happened. Still subscribed rows show 12+, since all we know is that they lasted at least 12 months."}
-
-Look at that table. Fifteen rows have a clean number for month. Nine do not, they just say 12+. So what is the average time to cancel, when 9 of your 24 numbers are not finished yet?
+How do you measure true burr lifetime honestly when half your machines have not worn out yet?
 
 === step === concept
-## Averaging only the subscribers who already cancelled
+## A Tiny Cohort: Four Grinder Burrs
 
-The simplest thing to try is to just use the subscribers whose story is finished. Keep only the 15 subscribers who have a real cancellation month on record, drop the 9 who are still subscribed, and average what is left.
+Start small with four example burrs (B1, B2, B5, and B8) pulled from the 10-burr logbook. Two wore out during the year, and two were still grinding when observation stopped.
+
+| Burr | Months watched | What happened | True lifetime |
+|---|---|---|---|
+| B1 | 2 | Replaced (worn out) | Exactly 2 months |
+| B2 | 4 | Cafe remodeled (still working) | More than 4 months |
+| B5 | 8 | Replaced (worn out) | Exactly 8 months |
+| B8 | 12 | Study ended (still working) | More than 12 months |
+
+Notice the split. For B1 and B5, you know the exact month the burr failed. For B2 and B8, you only know a lower bound: their real failure lies somewhere to the right on the timeline.
+
+Statisticians call that **right-censoring**. A right-censored record is not a missing row or a zero. It carries real evidence that the burr stayed intact for at least as many months as you watched it.
+
+=== step === quiz
+## Check: What Does a Censored Record Tell You?
+
+Burr B8 reached the 12-month cutoff still grinding cleanly. Which statement accurately describes B8's true lifetime?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Because B8 had not worn out by month 12, its true replacement month is strictly greater than 12.", "no":"B8 was still working at the 12-month cutoff, so we know it survived past 12 months, not when it will eventually wear out."}
+- B8 wore out at exactly 12 months.
+- B8 will last strictly more than 12 months.
+- B8 should be treated as a missing value with no lifetime information.
+- B8 is guaranteed to last at least 24 months.
+::hint Ask whether B8 broke during the 12 months you watched it.
+::hint Right-censoring gives you a lower bound, not an upper bound and not an exact failure date.
+
+=== step === concept
+## Recording Survival Data as (time, event) Pairs
+
+If you store only a single `months` column, B8's `12` looks identical to a burr that actually broke in month 12. Time-to-event datasets solve this by storing every unit as a **(time, event)** pair.
+
+| Burr | `time` | `event` | Plain-English meaning |
+|---|---|---|---|
+| B1 | 2 | 1 | Worn out and replaced at month 2 |
+| B2 | 4 | 0 | Right-censored at month 4 (still working) |
+| B5 | 8 | 1 | Worn out and replaced at month 8 |
+| B8 | 12 | 0 | Right-censored at month 12 (still working) |
+
+The convention is simple: `time` records how many months you observed the burr until either replacement or censoring (leaving early or reaching the end of tracking), while `event` is `1` if the replacement actually happened and `0` if the observation was right-censored.
+
+Every method in survival analysis reads those two columns together so it never confuses a still-running machine with a broken one.
+
+=== step === quiz
+## Check: Encode Four Burr Stories
+
+Match each cafe logbook note to its exact `(time, event)` pair, where `1` means the burr was replaced and `0` means it was still grinding cleanly.
+
+::match {"gate":true, "prompt":"Match each burr story to its (time, event) record.", "pairs":[["Worn out and replaced at month 5","(5, 1)"],["Cafe closed at month 6, burr intact","(6, 0)"],["Still grinding at the 12-month cutoff","(12, 0)"],["Worn out and replaced at month 8","(8, 1)"]], "ok":"Clean encoding. Replacements get event = 1, while early departures and cutoff survivors get event = 0.", "no":"Use event = 1 only when the burr actually wore out and was replaced. Any intact burr leaving observation gets event = 0."}
+::hint Check whether the burr actually failed or was still working when tracking ended.
+::hint Both an early cafe closure and the end of the 12-month study are right-censored (event = 0).
+
+=== step === concept
+## Two Naive Averages, One Direction of Bias
+
+Now that every burr is recorded as a `(time, event)` pair, step back to the full 10-burr cohort across all 10 cafes to see why ordinary averages go wrong. Five burrs failed (solid amber dots) and five were right-censored (hollow emerald rings with dashed arrows continuing into the unseen future).
+
+<img src="www/lesson-diagrams/What-Censoring-Does-to-Your-Data/burr-timeline.svg" alt="Observation timeline for ten espresso grinder burrs showing five replacements in amber at months 2, 5, 8, 8, and 10, and five right-censored burrs in emerald at months 4, 6, 12, 12, and 12 continuing past the end of observation" class="lesson-diagram">
+
+Notice why both ordinary averages pull your lifetime estimate downward:
+
+- **Dropping censored rows** deletes B2, B4, and the longest-lived survivors (B8 to B10), leaving only the five burrs that broke inside the 12-month window (`6.6` months).
+- **Treating censored times as events** keeps all 10 numbers, yet pretends B2 broke at month 4, B4 at month 6, and B8 to B10 at month 12, cutting off every remaining month after tracking stopped (`7.9` months).
+
+Let's verify both naive averages in base R next.
+
+=== step === concept
+## Testing Both Naive Averages in Base R
+
+Put the 10 `(time, event)` pairs into a base R data frame named `burrs` and compute both naive averages side by side. Filtering `burrs$time[burrs$event == 1]` drops all censored rows; calling `mean(burrs$time)` treats every censored month as a real failure (effectively capping each censored burr at its observed month).
 
 ```r
-# Average the month among the subscribers who already cancelled
+# Compare two naive averages on the 10 grinder burrs
+burrs <- data.frame(
+  burr = paste0("B", 1:10),
+  time = c(2, 4, 5, 6, 8, 8, 10, 12, 12, 12),
+  event = c(1, 0, 1, 0, 1, 1, 1, 0, 0, 0)
+)
+drop_mean <- mean(burrs$time[burrs$event == 1])
+cap_mean <- mean(burrs$time)
+c(drop_censored = drop_mean, treat_as_event = cap_mean)
+#>  drop_censored treat_as_event 
+#>            6.6            7.9 
+```
+
+Dropping censored rows averages `(2 + 5 + 8 + 8 + 10) / 5 = 6.6` months. Treating every censored burr as failed averages all 10 observed times to `7.9` months.
+
+Neither number represents the true average burr lifetime, because the three 12-month survivors and two early departures never actually broke when tracking stopped.
+
+=== step === quiz
+## Predict: True Mean vs Both Naive Averages
+
+Because the real 10-burr log hides what happens past month 12, we switch to a 500-burr simulation where we know the true uncensored average and can measure how far each shortcut misses it.
+
+Suppose you simulate 500 grinder burrs whose **true** average lifetime is 13.6 months, then stop watching every burr at month 12 (so any burr lasting past 12 months is right-censored at 12).
+
+::predict {"correct":1, "gate":true, "code":"c(drop_mean, cap_mean, true_mean)", "ok":"Exactly right. Dropping survivors removes the longest-lived burrs completely, capping them cuts off life after month 12, and both sit well below the true mean.", "no":"Think about what happens to a burr whose true lifetime is 18 months: dropping removes it altogether, while capping replaces 18 with 12."}
+- Lowest: drop_mean, middle: cap_mean, highest: true_mean
+- Lowest: cap_mean, middle: drop_mean, highest: true_mean
+- Lowest: true_mean, middle: cap_mean, highest: drop_mean
+- All three averages land within half a month of 13.6
+::hint Any burr lasting past month 12 pulls the true mean upward, above 12.
+::hint Dropping all 12-month survivors leaves only burrs that broke at or before month 12, so drop_mean must sit well below 12.
+
+=== step === concept
+## Proof by Simulation: Simulating 500 Wear-Out Lifetimes
+
+Generate 500 synthetic lifetimes so you can see the uncensored truth before any cutoff hides it. Two base R helpers do the draw:
+
+- `set.seed(42)` locks the random draw so your run produces the exact same numbers shown here.
+- `rweibull()` draws from the Weibull wear-out distribution: `shape = 2` (above 1) makes older burrs fail more often, and `scale = 15` stretches lifetimes so the average sits near 13.6 months.
+
+```r
+# Simulate 500 uncensored grinder burr lifetimes
 set.seed(42)
-true_month <- round(rexp(24, rate = 1 / 18))
-true_month[true_month == 0] <- 1
-cutoff <- 12
-month <- pmin(true_month, cutoff)
-status <- as.integer(true_month <= cutoff)
-pulse <- data.frame(subscriber = 1:24, month = month, status = status)
-
-cancelled <- pulse[pulse$status == 1, ]
-nrow(cancelled)
-#> [1] 15
-mean(cancelled$month)
-#> [1] 6.4
+true_life <- rweibull(500, shape = 2, scale = 15)
+round(head(true_life, 6), 2)
+#> [1]  4.48  3.82 16.78  6.47  9.99 12.15
+round(mean(true_life), 2)
+#> [1] 13.61
 ```
 
-`pulse` holds all 24 subscribers: `month` is the number Maya actually recorded for each one, and `status` is 1 if that number is a real cancellation and 0 if the subscriber is still subscribed. Filtering to `status == 1` keeps exactly the 15 subscribers who already have a real cancellation month, and their average month is 6.4.
-
-That is Maya's first guess: subscribers cancel after about 6.4 months, on average. It only uses the 15 subscribers with a finished number, and it says nothing at all about the other 9.
+Look at the first six lifetimes: entries 3 (`16.78`) and 6 (`12.15`) run past 12 months, and the true uncensored average across all 500 burrs is `13.61` months.
 
 === step === concept
-## Treating month 12 as everyone's cancellation month
+## Proof by Simulation: Applying the 12-Month Cutoff
 
-A different fix keeps all 24 subscribers instead of dropping any of them. For the 9 who are still subscribed, this fix treats month 12, the last month Maya actually watched them, as if it were their cancellation month.
+Now stop watching every burr at month 12 so you can see what a fixed study cutoff hides. Two base R helpers apply the cutoff across all 500 rows at once:
 
-Pulse's own `month` column already does exactly that. For the 9 still-subscribed subscribers, Maya cannot write down a cancellation month that has not happened yet, so the only honest number she has on record for them is 12, the length of time she has watched them so far. This keeps those exact same `month` numbers, just without dropping any of the 24 rows this time.
+- `pmin()` compares each burr's lifetime against `12` element by element and keeps the smaller value (unlike `min()`, which returns one overall number).
+- `as.integer()` turns `TRUE`/`FALSE` into `1` (replaced) and `0` (right-censored).
 
 ```r
-# Average the recorded month over all 24 subscribers, censored ones included
-nrow(pulse)
-#> [1] 24
-mean(pulse$month)
-#> [1] 8.5
+# Apply a 12-month study cutoff to the 500 simulated burrs
+set.seed(42)
+true_life <- rweibull(500, shape = 2, scale = 15)
+obs_time <- pmin(true_life, 12)
+obs_event <- as.integer(true_life <= 12)
+head(data.frame(
+  true_life = round(true_life, 2),
+  obs_time = round(obs_time, 2),
+  obs_event = obs_event
+), 6)
+#>   true_life obs_time obs_event
+#> 1      4.48     4.48         1
+#> 2      3.82     3.82         1
+#> 3     16.78    12.00         0
+#> 4      6.47     6.47         1
+#> 5      9.99     9.99         1
+#> 6     12.15    12.00         0
 ```
 
-All 24 subscribers average out to 8.5 months. That is Maya's second guess, higher than the first one, because it keeps all 24 numbers instead of throwing 9 of them away.
-
-=== step === widget
-## Comparing both guesses against the real average
-
-This dataset happens to be simulated for this lesson, which means there is a number Maya herself could never see: the true cancellation month for every subscriber, including the 9 who are still subscribed in her own records. Averaged over all 24 true cancellation months, the real answer is about 18.6 months.
-
-Here is how Maya's two guesses stack up against that real number.
-
-::widget chart-plotter {"data":[{"x":"Drop the 9","y":6.4},{"x":"Cap at month 12","y":8.5},{"x":"True average","y":18.6}],"geoms":["bar"],"x":"method","y":"average_month"}
-
-Both guesses land far below 18.6, but not by the same amount. Dropping the 9 still-subscribed subscribers removes exactly the 9 subscribers who, it turns out, last the longest of all 24. Every one of their true cancellation months falls past month 12, which is longer than any of the 15 who already cancelled. Capping them at month 12 is closer to the truth, 8.5 against 6.4, because it still counts all 9 of them, it just understates how long each one actually lasts.
-
-=== step === quiz
-## Quick check: why both averages come out too low
-
-Which of these correctly explains why dropping the 9 still-subscribed subscribers (6.4) comes out worse than capping them at month 12 (8.5)?
-
-::quiz {"correct": 1, "gate": true, "difficulty": "beginner"}
-- Dropping the 9 still-subscribed subscribers removes them from the average entirely, while capping their month at 12 still counts them, just at a number that is too low. ::ok Right. Dropping them throws away the 9 subscribers who, it turns out, lasted the longest. Capping them at 12 keeps all 24 rows, it just understates how long those 9 will actually last, which is why 8.5 lands closer to 18.6 than 6.4 does.
-- Method A, dropping the 9, just used a smaller sample, so it is only less precise, not biased. ::no
-- Capping at month 12 is the real mistake here. Dropping the still-subscribed subscribers is fine, since their data is incomplete anyway. ::no Both guesses are biased, not just one. Dropping the 9 removes exactly the subscribers who lasted the longest, which pulls the average down hard. Capping them at 12 is also wrong, just less so, because it still counts them, only at too low a number. A smaller sample on its own would not push an average in one direction, but removing the longest-lasting rows does exactly that.
+Look at rows 3 and 6: true lifetimes of `16.78` and `12.15` months are both clipped to `12.00` with `obs_event = 0`. Everything past month 12 vanishes from the observed record.
 
 === step === concept
-## Censoring is partial information, not missing data
+## Proof by Simulation: Known Truth vs Naive Means
 
-Those 9 still-subscribed subscribers have a name for what is happening with their data. They are called right-censored. Right-censoring means you know a subscriber lasted at least some known length of time, but you do not know exactly when, or whether, the event will happen. It is called right-censoring because the part you are missing sits to the right of what you observed, further along in time, past the point where Maya stopped watching.
-
-[KEY INSIGHT]
-A right-censored row is not an unknown value waiting to be filled in. Subscriber 6's row says "still subscribed, 12+", and that is a true fact: subscriber 6's real cancellation month is at least 12. The only thing missing is whether it is 13, 40, or never. That is a very different, much smaller gap than knowing nothing at all.
-
-Compare that to a genuinely missing value. Suppose Maya's spreadsheet had a blank cell for subscriber 6's month, because someone forgot to type it in, even though subscriber 6 had actually cancelled back in month 5. That blank cell would tell you nothing: no real fact, no lower bound, nothing to work with. Right-censoring is not that, since every one of the 9 censored rows already holds one true, usable fact.
-
-That is exactly why both of Maya's guesses went wrong. Dropping a right-censored row throws away a true fact you already have. Capping it at 12 throws away the other half of that fact, that the real number is even bigger than 12. The right way to use a right-censored row is to use the one fact it actually gives you, "at least this long", not to erase it or round it down to the cutoff.
-
-=== step === concept
-## The survival function: how many are still subscribed at month t
-
-Now put a name to the question this whole lesson has been circling: at any given month, what fraction of the original 24 subscribers are still subscribed? That fraction is called the survival function, written \(S(t)\), the fraction of the original 24 who have not cancelled by month \(t\).
-
-You can compute \(S(t)\) directly from the 24 rows, without touching the hidden true cancellation months that Maya herself can never see. At month 0, nobody has cancelled yet, so \(S(0) = 1\). By month 3, 3 subscribers have cancelled (months 1, 1 and 2), leaving 21 of 24 still subscribed, so \(S(3) = 21/24 \approx 0.875\). By month 6, 8 have cancelled (add months 4, 4, 5, 6 and 6), leaving 16 of 24, so \(S(6) = 16/24 \approx 0.667\). By month 9, 12 have cancelled (add 7, 7, 9 and 9), leaving 12 of 24, so \(S(9) = 12/24 = 0.5\). And by month 12, all 15 eventual cancellations have happened, leaving the 9 still-subscribed subscribers, so \(S(12) = 9/24 = 0.375\).
-
-Notice what that calculation never needed: the hidden true cancellation months. \(S(t)\) only ever asks about months up to 12, and 12 months is exactly as far as Maya ever watched anyone, so the recorded `month` and `status` columns are all it takes.
-
-Here is \(S(t)\) traced across the whole 12-month window.
-
-::widget chart-plotter {"data":[{"x":0,"y":1},{"x":3,"y":0.875},{"x":6,"y":0.667},{"x":9,"y":0.5},{"x":12,"y":0.375}],"geoms":["line"],"x":"month","y":"survival_fraction"}
-
-The curve only ever goes down or stays flat, because once a subscriber cancels, they do not come back, and 24 is a fixed starting point that never grows.
-
-=== step === concept
-## The hazard function, and how it rebuilds the survival function
-
-\(S(t)\) asks what fraction of the original 24 are still subscribed. The hazard function, \(h(t)\), asks a narrower question: of the subscribers who are still subscribed entering month \(t\), what statisticians call being at risk, what fraction cancel during that one month?
-
-A subscriber is at risk entering month 9 if they have not cancelled, and have not dropped out of view, before month 9. That includes anyone whose recorded month is 9 or later, whether they go on to cancel then or stay subscribed all the way to 12.
+Now count how many of the 500 burrs hit the 12-month cutoff and compare the true average against both naive shortcuts. Inside `sum(obs_event == 0)`, R counts `1` for every `TRUE`, so summing a logical test gives the exact number of matching rows.
 
 ```r
-# Compute the hazard at month 9 from how many are at risk and how many cancel
-at_risk_9 <- sum(pulse$month >= 9)
-events_9 <- sum(pulse$month == 9 & pulse$status == 1)
-h9 <- events_9 / at_risk_9
-at_risk_9
-#> [1] 14
-events_9
-#> [1] 2
-h9
-#> [1] 0.1428571
+# Count censored burrs and compare true vs naive means
+set.seed(42)
+true_life <- rweibull(500, shape = 2, scale = 15)
+obs_time <- pmin(true_life, 12)
+obs_event <- as.integer(true_life <= 12)
+censored_n <- sum(obs_event == 0)
+c(
+  true_mean = round(mean(true_life), 2),
+  cap_mean = round(mean(obs_time), 2),
+  drop_mean = round(mean(obs_time[obs_event == 1]), 2),
+  censored_n = censored_n
+)
+#>  true_mean   cap_mean  drop_mean censored_n 
+#>      13.61       9.92       7.37     276.00 
 ```
 
-14 subscribers are at risk entering month 9, and 2 of them cancel that month, so \(h(9) = 2/14 \approx 0.143\).
+More than half the burrs (`276` of `500`) were still grinding at the 12-month cutoff. Capping them at 12 gives `9.92` months, underestimating the true `13.61`-month lifetime by `3.69` months.
 
-Here is what makes \(S(t)\) and \(h(t)\) two views of one process, not two separate ideas. The fraction still subscribed past month 9 is just the fraction still subscribed past month 8, times the fraction of those who make it through month 9 without cancelling: \(S(9) = S(8) \times (1 - h(9))\).
-
-```r
-# Compute S(8) directly, then confirm S(8) times (1 - h(9)) equals S(9)
-cancelled_by_8 <- sum(pulse$month <= 8 & pulse$status == 1)
-S8 <- (24 - cancelled_by_8) / 24
-S8
-#> [1] 0.5833333
-S8 * (1 - h9)
-#> [1] 0.5
-```
-
-\(S(8) = 14/24 \approx 0.583\), the same kind of direct count used for \(S(6)\) and \(S(9)\). Multiply it by \((1 - h(9))\), about 0.857, and you get exactly 0.5, which is \(S(9)\) computed the direct way two steps ago. That is not a coincidence. A survival function is a running total built one month-by-month hazard at a time, which is why multiplying them back together reproduces it exactly.
-
-=== step === quiz
-## Quick check: reading a censored subscriber correctly
-
-A 25th subscriber joins a similar study. They have been active for 10 months when the study ends, without having cancelled. What is true about their cancellation month?
-
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Their cancellation month is at least 10, just not known exactly. ::ok Right. That 10 is a real lower bound, not the full answer and not nothing. This subscriber is right-censored at month 10, exactly like Maya's 9 still-subscribed subscribers were right-censored at month 12.
-- Nothing useful is known about this subscriber, since the study ended before they cancelled. ::no
-- Their cancellation month is exactly 10, since that is the last time they were seen. ::no Both of those miss the same fact. Saying nothing useful is known throws away the one true thing you do have, that they lasted at least 10 months. Saying their month is exactly 10 invents an ending that was never observed. The honest fact sits between the two: at least 10, no more specific than that.
+Dropping them completely is even worse: `7.37` months misses the truth by `6.24` months, nearly cutting the true burr life in half. A coffee roaster budgeting from that figure would buy almost twice as many replacement burrs as needed.
 
 === step === tryit
-## Your turn: compute a hazard and a survival value
+## Try It: Count Censored Burrs and Check the Dropped Mean
 
-Try this yourself on month 11. `pulse` is still loaded with all 24 subscribers. Fill in the two `NA` lines below: first \(h(11)\), the same way you computed \(h(9)\), then \(S(11)\), the same way you computed \(S(6)\) and \(S(9)\).
+Use the 10-burr data frame below to count how many burrs were right-censored (`event == 0`) and compute the biased mean obtained by keeping only replaced burrs (`event == 1`). Use `sum()` for `censored_n` and `mean()` with logical filtering for `drop_mean`.
 
 ```r
-# Fill in h(11) and S(11) from the same 24 Pulse subscribers
-at_risk_11 <- sum(pulse$month >= 11)
-events_11 <- sum(pulse$month == 11 & pulse$status == 1)
-h11 <- NA
-h11
-#> [1] NA
-
-cancelled_by_11 <- sum(pulse$month <= 11 & pulse$status == 1)
-S11 <- NA
-S11
-#> [1] NA
+# Fill in the two blanks for the 10-burr cohort
+burrs <- data.frame(
+  burr = paste0("B", 1:10),
+  time = c(2, 4, 5, 6, 8, 8, 10, 12, 12, 12),
+  event = c(1, 0, 1, 0, 1, 1, 1, 0, 0, 0)
+)
+censored_n <- ____
+drop_mean <- ____
+c(censored_n = censored_n, drop_mean = drop_mean)
 ```
 
-Replace the first `NA` with `events_11` divided by `at_risk_11`. Replace the second `NA` with 24 minus `cancelled_by_11`, divided by 24. Press Check when you have both.
-
-::check {"regex": "(?=[\\s\\S]*(events_11\\s*/\\s*at_risk_11|1\\s*/\\s*12))(?=[\\s\\S]*(24\\s*-\\s*cancelled_by_11|11\\s*/\\s*24))", "gate": true, "difficulty": "intermediate", "ok": "Right. h(11) is 1/12, about 0.083: only 1 of the 12 subscribers at risk entering month 11 cancels that month. S(11) is 11/24, about 0.458, by the same direct count you used for S(6) and S(9).", "no": "Replace h11's NA with events_11 / at_risk_11 (or the fraction 1/12), and S11's NA with (24 - cancelled_by_11) / 24 (or the fraction 11/24)."}
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\r?\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*censored_n[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*censored_n[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*drop_mean[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*drop_mean[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*censored_n[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:(?:(?:(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*==[ \\t]*0(?:L)?|0(?:L)?[ \\t]*==[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*!=[ \\t]*1(?:L)?|1(?:L)?[ \\t]*!=[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|![ \\t]*(?:as\\.logical[ \\t]*[(][ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*[)]|(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)|[(][ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*==[ \\t]*0(?:L)?|0(?:L)?[ \\t]*==[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*!=[ \\t]*1(?:L)?|1(?:L)?[ \\t]*!=[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|![ \\t]*(?:as\\.logical[ \\t]*[(][ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*[)]|(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)|[(][ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*[)]))[ \\t]*[)])|with[ \\t]*[(][ \\t]*burrs[ \\t]*,[ \\t]*(?:(?:(?:event[ \\t]*==[ \\t]*0(?:L)?|0(?:L)?[ \\t]*==[ \\t]*event)|(?:event[ \\t]*!=[ \\t]*1(?:L)?|1(?:L)?[ \\t]*!=[ \\t]*event)|![ \\t]*(?:as\\.logical[ \\t]*[(][ \\t]*event[ \\t]*[)]|event|[(][ \\t]*event[ \\t]*[)]))|[(][ \\t]*(?:(?:event[ \\t]*==[ \\t]*0(?:L)?|0(?:L)?[ \\t]*==[ \\t]*event)|(?:event[ \\t]*!=[ \\t]*1(?:L)?|1(?:L)?[ \\t]*!=[ \\t]*event)|![ \\t]*(?:as\\.logical[ \\t]*[(][ \\t]*event[ \\t]*[)]|event|[(][ \\t]*event[ \\t]*[)]))[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|with[ \\t]*[(][ \\t]*burrs[ \\t]*,[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*(?:(?:(?:event[ \\t]*==[ \\t]*0(?:L)?|0(?:L)?[ \\t]*==[ \\t]*event)|(?:event[ \\t]*!=[ \\t]*1(?:L)?|1(?:L)?[ \\t]*!=[ \\t]*event)|![ \\t]*(?:as\\.logical[ \\t]*[(][ \\t]*event[ \\t]*[)]|event|[(][ \\t]*event[ \\t]*[)]))|[(][ \\t]*(?:(?:event[ \\t]*==[ \\t]*0(?:L)?|0(?:L)?[ \\t]*==[ \\t]*event)|(?:event[ \\t]*!=[ \\t]*1(?:L)?|1(?:L)?[ \\t]*!=[ \\t]*event)|![ \\t]*(?:as\\.logical[ \\t]*[(][ \\t]*event[ \\t]*[)]|event|[(][ \\t]*event[ \\t]*[)]))[ \\t]*[)])[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n)))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*drop_mean[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:(?:(?:burrs\\$time|burrs\\x5B\\x5B[ \\t]*(?:\"time\"|'time')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"time\"|'time')[ \\t]*\\x5D)[ \\t]*\\x5B[ \\t]*(?:(?:(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|as\\.logical[ \\t]*[(][ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*[)])|[(][ \\t]*(?:(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|as\\.logical[ \\t]*[(][ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*[)])[ \\t]*[)])[ \\t]*\\x5D|burrs[ \\t]*\\x5B[ \\t]*(?:(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|as\\.logical[ \\t]*[(][ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*[)])[ \\t]*,[ \\t]*(?:\"time\"|'time')[ \\t]*\\x5D|burrs[ \\t]*\\x5B[ \\t]*(?:(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|as\\.logical[ \\t]*[(][ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*[)])[ \\t]*,[ \\t]*\\x5D(?:\\$time|\\x5B\\x5B[ \\t]*(?:\"time\"|'time')[ \\t]*\\x5D\\x5D)|subset[ \\t]*[(][ \\t]*burrs[ \\t]*,[ \\t]*(?:(?:event[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*event)|(?:event[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*event)|as\\.logical[ \\t]*[(][ \\t]*event[ \\t]*[)])[ \\t]*[)](?:\\$time|\\x5B\\x5B[ \\t]*(?:\"time\"|'time')[ \\t]*\\x5D\\x5D)|with[ \\t]*[(][ \\t]*burrs[ \\t]*,[ \\t]*time[ \\t]*\\x5B[ \\t]*(?:(?:event[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*event)|(?:event[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*event)|as\\.logical[ \\t]*[(][ \\t]*event[ \\t]*[)])[ \\t]*\\x5D[ \\t]*[)])|[(][ \\t]*(?:(?:burrs\\$time|burrs\\x5B\\x5B[ \\t]*(?:\"time\"|'time')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"time\"|'time')[ \\t]*\\x5D)[ \\t]*\\x5B[ \\t]*(?:(?:(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|as\\.logical[ \\t]*[(][ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*[)])|[(][ \\t]*(?:(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|as\\.logical[ \\t]*[(][ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*[)])[ \\t]*[)])[ \\t]*\\x5D|burrs[ \\t]*\\x5B[ \\t]*(?:(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|as\\.logical[ \\t]*[(][ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*[)])[ \\t]*,[ \\t]*(?:\"time\"|'time')[ \\t]*\\x5D|burrs[ \\t]*\\x5B[ \\t]*(?:(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|(?:(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D))|as\\.logical[ \\t]*[(][ \\t]*(?:burrs\\$event|burrs\\x5B\\x5B[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D\\x5D|burrs\\x5B[ \\t]*,[ \\t]*(?:\"event\"|'event')[ \\t]*\\x5D)[ \\t]*[)])[ \\t]*,[ \\t]*\\x5D(?:\\$time|\\x5B\\x5B[ \\t]*(?:\"time\"|'time')[ \\t]*\\x5D\\x5D)|subset[ \\t]*[(][ \\t]*burrs[ \\t]*,[ \\t]*(?:(?:event[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*event)|(?:event[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*event)|as\\.logical[ \\t]*[(][ \\t]*event[ \\t]*[)])[ \\t]*[)](?:\\$time|\\x5B\\x5B[ \\t]*(?:\"time\"|'time')[ \\t]*\\x5D\\x5D)|with[ \\t]*[(][ \\t]*burrs[ \\t]*,[ \\t]*time[ \\t]*\\x5B[ \\t]*(?:(?:event[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*event)|(?:event[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*event)|as\\.logical[ \\t]*[(][ \\t]*event[ \\t]*[)])[ \\t]*\\x5D[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|with[ \\t]*[(][ \\t]*burrs[ \\t]*,[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:time[ \\t]*\\x5B[ \\t]*(?:(?:event[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*event)|(?:event[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*event)|as\\.logical[ \\t]*[(][ \\t]*event[ \\t]*[)])[ \\t]*\\x5D|[(][ \\t]*time[ \\t]*\\x5B[ \\t]*(?:(?:event[ \\t]*==[ \\t]*1(?:L)?|1(?:L)?[ \\t]*==[ \\t]*event)|(?:event[ \\t]*!=[ \\t]*0(?:L)?|0(?:L)?[ \\t]*!=[ \\t]*event)|as\\.logical[ \\t]*[(][ \\t]*event[ \\t]*[)])[ \\t]*\\x5D[ \\t]*[)])[ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n)))[\\s\\S]*$","gate":true,"ok":"Spot on: censored_n is 5 and drop_mean is 6.6 months, computed straight from burrs rather than hardcoded.","no":"Compute censored_n using sum() with burrs$event == 0, and compute drop_mean using mean() on burrs$time filtered to burrs$event == 1."}
+::hint Remember TRUE counts as 1 inside sum(), so sum(burrs$event == 0) counts censored rows.
+::hint Filter burrs$time inside square brackets: burrs$time[burrs$event == 1].
 ::solution
 ```r
-# Compute h(11) and S(11) from the same 24 Pulse subscribers
-at_risk_11 <- sum(pulse$month >= 11)
-events_11 <- sum(pulse$month == 11 & pulse$status == 1)
-h11 <- events_11 / at_risk_11
-h11
-#> [1] 0.08333333
-
-cancelled_by_11 <- sum(pulse$month <= 11 & pulse$status == 1)
-S11 <- (24 - cancelled_by_11) / 24
-S11
-#> [1] 0.4583333
+# Fill in the two blanks for the 10-burr cohort
+burrs <- data.frame(
+  burr = paste0("B", 1:10),
+  time = c(2, 4, 5, 6, 8, 8, 10, 12, 12, 12),
+  event = c(1, 0, 1, 0, 1, 1, 1, 0, 0, 0)
+)
+censored_n <- sum(burrs$event == 0)
+drop_mean <- mean(burrs$time[burrs$event == 1])
+c(censored_n = censored_n, drop_mean = drop_mean)
 ```
 
-12 subscribers are at risk entering month 11, and only 1 of them cancels that month, which is why \(h(11)\) is so much smaller than \(h(9)\) was.
+=== step === concept
+## The Risk Set: Who Is Still Being Watched?
+
+Instead of trying to average incomplete times all at once, step forward **one failure month at a time**. At each failure month `t`, count which burrs are still intact and still under observation right before month `t`, and how many failed at month `t` (`events`).
+
+Months with zero failures (like 4, 6, and 12) do not get their own row because nothing broke there; censored burrs simply reduce the count at later failure months.
+
+| Failure month `t` | Burrs that already left earlier | `at_risk` | `events` |
+|---|---|---|---|
+| 2 | None | 10 | 1 (B1) |
+| 5 | B1 failed (2), B2 censored (4) | 8 | 1 (B3) |
+| 8 | B1, B3 failed; B2, B4 censored (4, 6) | 6 | 2 (B5, B6) |
+| 10 | B1, B3, B5, B6 failed; B2, B4 censored | 4 | 1 (B7) |
+
+That shrinking pool (`10`, `8`, `6`, `4`) is called the **risk set**, written `at_risk`.
+
+This is how survival analysis uses censored burrs honestly: B2 stayed in the risk set at month 2 before its cafe remodeled at month 4, and B4 stayed in the risk set at months 2 and 5 before closing at month 6. Neither is thrown away, and neither is counted as a failure.
+
+Meanwhile, B8, B9, and B10 stay intact through month 12, so month 10 holds B7, B8, B9, and B10.
+
+=== step === quiz
+## Check: Size of the Risk Set
+
+In the 10-burr cohort, 1 burr failed at month 2, 1 was censored at month 4, 1 failed at month 5, and 1 was censored at month 6. Slide to the number of burrs still in the risk set entering month 8.
+
+::slider-guess {"gate":true, "min":1, "max":10, "step":1, "start":5, "answer":6, "tol":0, "label":"Burrs at risk at month 8", "unit":" burrs", "ok":"Correct. Subtract all 4 burrs that already failed or left before month 8 (10 - 4 = 6 still at risk).", "no":"Remember that both prior failures and prior censored departures leave the risk set before month 8."}
+::hint Count how many burrs left observation strictly before month 8, whether failed or censored.
+::hint Start with 10 burrs and subtract B1 (2), B2 (4), B3 (5), and B4 (6).
+
+=== step === concept
+## Discrete Hazard: Failure Fraction Among Those at Risk
+
+Both month 2 and month 10 saw exactly **1 failure**, yet those two failures do not represent the same risk. At month 2, 1 of 10 watched burrs failed (`1 / 10 = 10%`); by month 10, 1 of only 4 remaining burrs failed (`1 / 4 = 25%`), 2.5 times as high.
+
+Dividing `events` by `at_risk` puts every failure month on a fair per-machine scale. Statisticians call that ratio the **discrete hazard**, written `h(t) = events / at_risk`.
+
+| Failure month `t` | `at_risk` | `events` | Discrete hazard `h(t)` |
+|---|---|---|---|
+| 2 | 10 | 1 | `1 / 10 = 0.1000` (10.0%) |
+| 5 | 8 | 1 | `1 / 8 = 0.1250` (12.5%) |
+| 8 | 6 | 2 | `2 / 6 = 0.3333` (33.3%) |
+| 10 | 4 | 1 | `1 / 4 = 0.2500` (25.0%) |
+
+Raw failure counts hide aging and wear-out because the pool keeps shrinking. Once you divide by `at_risk`, the later months clearly carry much higher failure risk per working burr than month 2 did.
+
+=== step === concept
+## Interactive View: Hazard Rate Across Failure Months
+
+Explore the discrete hazard `h(t)` across the four failure months below. Toggle `bar` to compare each month's discrete failure fraction directly, or switch to `line` to see how failure risk climbs from early months into the wear-out months (with a small-sample bump at month 8 where two burrs failed together).
+
+Press Run to redraw the chart in R (the widget pre-loads the four hazard rows above as `burr_hazard` and plots them with the `ggplot2` package).
+
+::widget chart-plotter {"data":[{"x":2,"y":0.1},{"x":5,"y":0.125},{"x":8,"y":0.3333},{"x":10,"y":0.25}],"geoms":["bar","line"],"x":"month","y":"hazard","code":{"bar":"ggplot(burr_hazard, aes(factor(month), hazard)) +\n  geom_col()","line":"ggplot(burr_hazard, aes(month, hazard)) +\n  geom_line()"}}
+
+Notice what is absent from this chart: months 4 and 6 have no hazard bar because zero burrs failed there. B2 and B4 simply stepped out of `at_risk` after those months without inflating `events`.
+
+=== step === quiz
+## Check: Reading Discrete Hazard Honestly
+
+Which of the following statements about discrete hazard `h(t)` and the risk set are true for our 10-burr cohort? Select all that apply.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Exactly right. Censored burrs contribute to the denominator until they leave, and a smaller risk set makes 1 failure at month 10 a much larger hazard than 1 failure at month 2.", "no":"Check both the numerator and denominator of h(t) = events / at_risk. Only actual replacements enter events, and at_risk shrinks after every failure or censoring."}
+- A burr censored at month 6 counts in at_risk at months 2 and 5, then leaves before month 8.
+- A burr censored at month 6 is added to events in month 6.
+- Month 10 has a higher hazard (0.2500) than month 2 (0.1000) even though both saw 1 failure.
+- The denominator at_risk stays fixed at 10 across every failure month.
+::hint Remember that discrete hazard is events / at_risk, computed among burrs still intact and still observed.
+::hint Two of the four statements are true; the other two either put censored burrs in the wrong place or freeze the denominator.
+
+=== step === concept
+## Step-Down Survival: Two Months by Hand
+::prose-only concrete hand calculation for months 2 and 5 before introducing the general step-down formula
+
+Discrete hazard tells you failure risk during one month. To find the chance a burr survives all the way past month 10, multiply the surviving fractions one failure month at a time, starting with months 2 and 5 by hand.
+
+At month 2, 1 of 10 burrs fails, so `9 / 10 = 0.9000` survive past month 2.
+
+At month 5, 8 burrs are still at risk (after B1 failed at month 2 and B2 was censored at month 4) and 1 fails, so `7 / 8 = 0.8750` of them continue. Multiply the two surviving fractions together: `0.9000 * (7 / 8) = 0.7875`.
+
+=== step === concept
+## Building the Step-Down Survival Function
+
+Carry that exact step-by-step multiplication across all four failure months. In general, `1 - h(t)` is the conditional survival probability at month `t`, and months with zero failures leave survival unchanged (multiplying by `1`).
+
+Multiplying `1 - h(t)` across failure months builds the **survival function** `S(t) = cumprod(1 - h)`. Here `h` is the vector of discrete hazards through month `t`, and `cumprod()` computes the running cumulative product:
+
+- Start at month 0 with `S(0) = 1.0000` (all burrs intact).
+- Month 2: `1.0000 * (1 - 1/10) = 0.9000`
+- Month 5: `0.9000 * (1 - 1/8) = 0.7875`
+- Month 8 (after B3 failed at month 5 and B4 was censored at month 6, 2 of 6 fail): `0.7875 * (1 - 2/6) = 0.5250`
+- Month 10 (after B5 and B6 failed at month 8, 1 of 4 fails): `0.5250 * (1 - 1/4) = 0.3938` (rounded from `0.39375`)
+
+=== step === concept
+## Honest Step-Down Curve vs the Naive Curve
+
+Plotting `S(t)` shows the survival probability stepping down across the 12-month window. The emerald curve drops **only** at failure months and stays flat across censored ticks (vertical marks at B2, B4, and the three survivors at month 12).
+
+<img src="www/lesson-diagrams/What-Censoring-Does-to-Your-Data/survival-step.svg" alt="Step-down survival curve S(t) dropping to 0.9000 at month 2, 0.7875 at month 5, 0.5250 at month 8, and 0.3938 at month 10, compared with a dashed naive curve ignoring early departures that stops at 0.5000" class="lesson-diagram">
+
+The dashed naive curve computes `1 - cumsum(events) / 10`, where `cumsum()` is the running cumulative sum of failures so far.
+
+Unlike the earlier naive averages (which biased downward by dropping or capping censored burrs), this shortcut biases upward. Keeping B2 and B4 in the denominator forever treats them as intact even after tracking stopped.
+
+With 5 failures total by month 10, it claims `1 - 5/10 = 50.0%` survive past month 10, overstating the honest `39.4%` by `10.6` percentage points.
+
+=== step === quiz
+## Check: Order the Survival Calculation
+
+Arrange these four steps in the exact order needed to turn `(time, event)` rows into a step-down survival curve `S(t)`.
+
+::reorder {"gate":true, "prompt":"Drag or move the steps into their true calculation order.", "ok":"You have the full recipe down: find failure months, count the shrinking risk set and events, divide for hazard, and cumulatively multiply (1 - hazard) for survival.", "no":"Think about dependencies: you cannot divide events / at_risk before counting them, and you cannot multiply 1 - hazard before computing hazard."}
+- Collect and sort the unique months where event == 1.
+- At each failure month, count at_risk (burrs still intact right before t) and events (failures at month t).
+- Compute discrete hazard as hazard = events / at_risk.
+- Multiply surviving fractions cumulatively as survival = cumprod(1 - hazard).
+::hint Which step reads the raw burrs data frame directly to decide which months get a row?
+::hint Survival S(t) needs hazard h(t) first, and hazard needs both events and at_risk.
+
+=== step === concept
+## Pulling Failure Months
+
+Now turn those four steps into base R code. Start by pulling the distinct failure months `ev_t` from `burrs` using `sort(unique(...))`, which drops duplicate failure times (month 8 appears twice) and orders the result from earliest to latest.
+
+```r
+# Extract the distinct failure months in order
+burrs <- data.frame(
+  time = c(2, 4, 5, 6, 8, 8, 10, 12, 12, 12),
+  event = c(1, 0, 1, 0, 1, 1, 1, 0, 0, 0)
+)
+ev_t <- sort(unique(burrs$time[burrs$event == 1]))
+ev_t
+#> [1]  2  5  8 10
+```
+
+That gives the four failure months `2, 5, 8, 10`.
+
+=== step === concept
+## Counting the Risk Set and Events in a Loop
+
+With `ev_t` ready, two base R helpers keep the counting loop clean: `numeric()` pre-allocates a vector of zeros to store results, and `seq_along()` generates safe loop positions `1, 2, ..., length(ev_t)`.
+
+```r
+# Build the risk set and count events at each failure month
+burrs <- data.frame(
+  time = c(2, 4, 5, 6, 8, 8, 10, 12, 12, 12),
+  event = c(1, 0, 1, 0, 1, 1, 1, 0, 0, 0)
+)
+ev_t <- sort(unique(burrs$time[burrs$event == 1]))
+at_risk <- numeric(length(ev_t))
+events <- numeric(length(ev_t))
+for (i in seq_along(ev_t)) {
+  at_risk[i] <- sum(burrs$time >= ev_t[i])
+  events[i] <- sum(burrs$time == ev_t[i] & burrs$event == 1)
+}
+data.frame(month = ev_t, at_risk, events)
+#>   month at_risk events
+#> 1     2      10      1
+#> 2     5       8      1
+#> 3     8       6      2
+#> 4    10       4      1
+```
+
+Note the same-month tie convention used to count `at_risk`: `sum(burrs$time >= ev_t[i])` uses `>=` because a burr censored in the same month as a failure was still intact when that failure happened. If a burr were censored in month 5 alongside the month 5 failure (B3), it would count in `at_risk` at month 5 and leave right after.
+
+Those four rows match the hand-built risk-set table (`at_risk`: `10, 8, 6, 4`): `at_risk` drops whenever a burr either fails or leaves early while still working, and `events` counts only actual replacements.
+
+=== step === concept
+## Computing Hazard and Survival From Those Counts
+
+With `ev_t`, `at_risk`, and `events` in hand, three short lines produce the full step-down table: `hazard` divides failures by those at risk, `cumprod(1 - hazard)` builds `survival`, and `1 - cumsum(events) / 10` computes the naive fixed-denominator curve `naive_s`.
+
+```r
+# Compute hazard, survival, and the naive curve from those counts
+ev_t <- c(2, 5, 8, 10)
+at_risk <- c(10, 8, 6, 4)
+events <- c(1, 1, 2, 1)
+hazard <- events / at_risk
+survival <- cumprod(1 - hazard)
+naive_s <- 1 - cumsum(events) / 10
+data.frame(month = ev_t, at_risk, events,
+           hazard = round(hazard, 4), survival = round(survival, 4),
+           naive_s = round(naive_s, 4))
+#>   month at_risk events hazard survival naive_s
+#> 1     2      10      1 0.1000   0.9000     0.9
+#> 2     5       8      1 0.1250   0.7875     0.8
+#> 3     8       6      2 0.3333   0.5250     0.6
+#> 4    10       4      1 0.2500   0.3938     0.5
+```
+
+Look at month 10: honest `survival` is `0.3938` while `naive_s` is `0.5000` (printed as `0.5`), a gap of `10.6` percentage points.
+
+`survival` crosses below `50%` at month 10 (dropping from `0.5250` to `0.3938`). Because B8, B9, and B10 are censored at month 12 with zero failures after month 10, it then stays flat at `0.3938` through year end.
+
+=== step === tryit
+## Try It: Compute Hazard and Survival From the Risk Set
+
+The vectors `ev_t`, `at_risk`, and `events` for the 10-burr cohort are loaded below. Fill in the two blanks to compute the discrete `hazard` vector and the step-down `survival` vector using `cumprod()`.
+
+```r
+# Fill in the two blanks using events, at_risk, and hazard
+ev_t <- c(2, 5, 8, 10)
+at_risk <- c(10, 8, 6, 4)
+events <- c(1, 1, 2, 1)
+hazard <- ____
+survival <- ____
+data.frame(month = ev_t, hazard = round(hazard, 4), survival = round(survival, 4))
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\r?\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*hazard[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*hazard[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*survival[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*survival[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*survival[ \\t]*(?:<-|=)(?![=])[^\\r\\n#;]*\\bhazard\\b(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*hazard[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*hazard[ \\t]*(?:<-|=)[ \\t]*(?:events[ \\t]*/[ \\t]*at_risk|[(][ \\t]*events[ \\t]*/[ \\t]*at_risk[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n)))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*survival[ \\t]*(?:<-|=)[ \\t]*(?:base::)?cumprod[ \\t]*[(][ \\t]*(?:(?:1(?:\\.0+)?[ \\t]*-[ \\t]*(?:(?:hazard|[(][ \\t]*hazard[ \\t]*[)])|(?:events[ \\t]*/[ \\t]*at_risk|[(][ \\t]*events[ \\t]*/[ \\t]*at_risk[ \\t]*[)]))|[(][ \\t]*1(?:\\.0+)?[ \\t]*-[ \\t]*(?:(?:hazard|[(][ \\t]*hazard[ \\t]*[)])|(?:events[ \\t]*/[ \\t]*at_risk|[(][ \\t]*events[ \\t]*/[ \\t]*at_risk[ \\t]*[)]))[ \\t]*[)])|(?:[(][ \\t]*at_risk[ \\t]*-[ \\t]*events[ \\t]*[)][ \\t]*/[ \\t]*(?:at_risk|[(][ \\t]*at_risk[ \\t]*[)])|[(][ \\t]*[(][ \\t]*at_risk[ \\t]*-[ \\t]*events[ \\t]*[)][ \\t]*/[ \\t]*(?:at_risk|[(][ \\t]*at_risk[ \\t]*[)])[ \\t]*[)]))[ \\t]*[)][ \\t]*(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n)))[\\s\\S]*$","gate":true,"ok":"Well done. You computed the exact discrete hazard and step-down survival probabilities: 0.9000, 0.7875, 0.5250, and 0.3938.","no":"Set hazard to events / at_risk, then set survival to cumprod(1 - hazard)."}
+::hint Divide failures by the number of burrs still being watched: events / at_risk.
+::hint Wrap 1 - hazard inside cumprod() to multiply the surviving fractions step by step.
+::solution
+```r
+# Fill in the two blanks using events, at_risk, and hazard
+ev_t <- c(2, 5, 8, 10)
+at_risk <- c(10, 8, 6, 4)
+events <- c(1, 1, 2, 1)
+hazard <- events / at_risk
+survival <- cumprod(1 - hazard)
+data.frame(month = ev_t, hazard = round(hazard, 4), survival = round(survival, 4))
+```
+
+=== step === quiz
+## Check: Putting the Whole Idea Together
+
+Fill in the two blanks to lock in the rule for handling still-working units in survival data.
+
+::fill-blank {"gate":true, "prompt":"A burr still grinding at month 12 is called ___, so it stays in the risk set through month 12 and leaves with event equal to ___ instead of distorting the failure count (numerator).", "blanks":["right-censored","0"], "bank":["right-censored","0","1","dropped"], "ok":"Exactly. Keeping right-censored units in the risk set with event = 0 uses every observed month honestly.", "no":"A still-working unit is not dropped and did not fail, so check its label and event indicator."}
+::hint What term describes an observation whose true failure time lies beyond the end of tracking?
+::hint Which event code marks a unit that did not experience the failure event?
 
 === step === concept
 ## References
+
 ::prose-only the sources are text, not a visual
 
-- Kaplan, E.L., and Meier, P. (1958). [Nonparametric Estimation from Incomplete Observations](https://doi.org/10.1080/01621459.1958.10501452). Journal of the American Statistical Association, 53(282), 457-481. The original paper naming right-censoring and building toward the estimator this course covers next.
-- Kleinbaum, D.G., and Klein, M. (2012). [Survival Analysis: A Self-Learning Text](https://doi.org/10.1007/978-1-4419-6646-9) (3rd ed.). Springer. A step-by-step introduction to the survival and hazard functions, aimed at readers meeting them for the first time.
-- Klein, J.P., and Moeschberger, M.L. (2003). [Survival Analysis: Techniques for Censored and Truncated Data](https://doi.org/10.1007/b97377) (2nd ed.). Springer. A fuller treatment of censoring mechanisms beyond the right-censoring covered in this lesson.
-- Cox, D.R., and Oakes, D. (1984). [Analysis of Survival Data](https://www.routledge.com/Analysis-of-Survival-Data/Cox-Oakes/p/book/9780412244902). Chapman and Hall. The classical text connecting the survival and hazard functions to the regression models this course builds toward.
-- Collett, D. (2015). [Modelling Survival Data in Medical Research](https://www.taylorfrancis.com/books/9781498731690) (3rd ed.). CRC Press. Worked medical examples of the same right-censoring this lesson introduces with a subscription dataset.
+- Therneau, T. M. [The survival Package on CRAN](https://cran.r-project.org/web/packages/survival) and [source repository](https://github.com/therneau/survival), the core R package implementing survival objects and estimators.
+- UCLA Office of Advanced Research Computing. [Introduction to Survival Analysis in R](https://stats.oarc.ucla.edu/r/seminars/intro-survival/), covering censoring, risk sets, and event-history workflows.
+- NIST/SEMATECH. [e-Handbook of Statistical Methods, Chapter 8: Assessing Product Reliability](https://www.itl.nist.gov/div898/handbook/apr/), covering time-censored and failure-censored lifetime data.
 
 === step === complete
-## What this leaves you, and what comes after it
+## You Now Handle Censored Lifetimes Honestly
 
-Here is Maya's honest answer. The real average time to cancel among her 24 subscribers is about 18.6 months, not the 6.4 months she got by dropping the still-subscribed, and not the 8.5 months she got by capping them at 12. Both guesses were wrong for the same reason: 9 of the 24 subscribers were never finished observations to begin with. They were right-censored, each one carrying a true fact, "lasted at least this long", and no fix that drops that fact or rounds it down to the cutoff can recover what it is hiding.
+You saw why right-censoring breaks ordinary averages: both dropping still-working units and capping them at their censoring time or study cutoff underestimate true duration.
 
-From now on, whenever you meet a dataset with a fixed follow-up window, a trial that ends on a date, a warranty period, any observation period with a cutoff, check for this exact pattern before you average anything: rows that end in a real event, and rows that just ran out of time. The survival function \(S(t)\) and the hazard function \(h(t)\) you built by hand in this lesson are the two tools built to handle that pattern honestly.
+By recording each unit as a `(time, event)` pair, you kept censored observations in the risk set right until they left, computed discrete hazard `h(t) = events / at_risk`, and stepped down survival with `S(t) = cumprod(1 - h)`.
 
-Here is a first look at what a full survival curve looks like, traced here across two different treatment arms, not Maya's subscribers.
-
-::widget km-curve {}
-
-That staircase shape is what the next lesson builds from scratch, one event at a time: the Kaplan-Meier estimator.
+Next, you will turn this exact step-down calculation into formal Kaplan-Meier curves with confidence intervals and compare two groups with the log-rank test.
