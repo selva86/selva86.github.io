@@ -1,12 +1,11 @@
 ---
 title: "Multivariate Time Series Lesson 1: Fitting a vector autoregression (VAR) to two related series"
-slug: "Vector-Autoregression-VAR"
-description: "Fit a VAR(2) to Canadian employment and unemployment in R, interpret its coefficient block, and test whether each series improves the forecast of the other."
-keywords: "vector autoregression, VAR model in R, VAR(2), multivariate time series, cross-lag coefficients, rolling forecast, vars package, Canada unemployment"
-mathjax: true
-webr: true
-date: "2026-09-26"
+description: "Fit a two-series vector autoregression in base R, interpret own-lag and cross-lag effects, build recursive forecasts, and benchmark MAE against AR(1)."
+catalog_blurb: "Model two linked time series together and forecast both recursively"
 post_type: "LESSON"
+webr: true
+mathjax: false
+curriculum_id: "5.110.1"
 course_id: "ts-multivariate"
 course_title: "Multivariate Time Series"
 course_lesson: "1"
@@ -14,458 +13,672 @@ course_total: "6"
 course_landing: "Multivariate-Time-Series-Course.html"
 course_prev: ""
 course_next: "Choosing-the-Lag-Order.html"
-curriculum_id: "5.110.1"
-lesson_access: "pro"
-catalog_blurb: "Forecast two related series together, and check whether each one helps predict the other."
+lesson_access: "free"
+target_minutes: "15"
 ---
 
 === step === cover
 ## Fitting a vector autoregression (VAR) to two related series
 
-Today let's learn how to forecast two related series together, using a model called a vector autoregression.
+<img src="www/lesson-scenes/Vector-Autoregression-VAR.webp" alt="A tilted stack of shipping parcels linked by two curved arrows to an overflowing tray of support envelopes" class="lesson-scene-img">
 
-Let's say you follow the Canadian economy. For every quarter from 1980Q1 to 2000Q4 you have two numbers: the unemployment rate in percent, called U, and an employment index called e. That is 84 quarters of each.
+A small online gear shop tracks two counts every week: **late shipments** leaving the warehouse and **support tickets** arriving in the inbox. During a rocky spring, support tickets suddenly jump from **15 to 29** in a single week. A forecast watching only past tickets completely missed the wave.
 
-The index e is 100 times the natural log of employment, and it climbs from 929.6 to 961.8 over these years. U starts at 7.53% in 1980Q1, peaks at 12.77% in 1982Q4 and ends at 6.87% in 2000Q4.
+The clue was sitting in the other column. One week earlier, late shipments had spiked from **12 to 23**. Even worse, when support tickets piled up, warehouse staff got pulled off the packing dock to answer emails, pushing late shipments right back up the following week.
 
-Now, you want to forecast U. The usual approach is to use the past of U itself. But employment moves at the same time as unemployment. So here is the question for this lesson: does the past of e add anything to a forecast of U, beyond what U's own past already gives?
-
-::widget chart-plotter {"geoms":["line"],"x":"quarter","y":"unemployment_rate","data":[{"x":1980,"y":7.53},{"x":1980.25,"y":7.7},{"x":1980.5,"y":7.47},{"x":1980.75,"y":7.27},{"x":1981,"y":7.37},{"x":1981.25,"y":7.13},{"x":1981.5,"y":7.4},{"x":1981.75,"y":8.33},{"x":1982,"y":8.83},{"x":1982.25,"y":10.43},{"x":1982.5,"y":12.2},{"x":1982.75,"y":12.77},{"x":1983,"y":12.43},{"x":1983.25,"y":12.23},{"x":1983.5,"y":11.7},{"x":1983.75,"y":11.2},{"x":1984,"y":11.27},{"x":1984.25,"y":11.47},{"x":1984.5,"y":11.3},{"x":1984.75,"y":11.17},{"x":1985,"y":11},{"x":1985.25,"y":10.63},{"x":1985.5,"y":10.27},{"x":1985.75,"y":10.2},{"x":1986,"y":9.67},{"x":1986.25,"y":9.6},{"x":1986.5,"y":9.6},{"x":1986.75,"y":9.5},{"x":1987,"y":9.5},{"x":1987.25,"y":9.03},{"x":1987.5,"y":8.7},{"x":1987.75,"y":8.13},{"x":1988,"y":7.87},{"x":1988.25,"y":7.67},{"x":1988.5,"y":7.8},{"x":1988.75,"y":7.73},{"x":1989,"y":7.57},{"x":1989.25,"y":7.57},{"x":1989.5,"y":7.33},{"x":1989.75,"y":7.57},{"x":1990,"y":7.63},{"x":1990.25,"y":7.6},{"x":1990.5,"y":8.17},{"x":1990.75,"y":9.2},{"x":1991,"y":10.17},{"x":1991.25,"y":10.33},{"x":1991.5,"y":10.4},{"x":1991.75,"y":10.37},{"x":1992,"y":10.6},{"x":1992.25,"y":11},{"x":1992.5,"y":11.4},{"x":1992.75,"y":11.73},{"x":1993,"y":11.07},{"x":1993.25,"y":11.67},{"x":1993.5,"y":11.47},{"x":1993.75,"y":11.3},{"x":1994,"y":10.97},{"x":1994.25,"y":10.63},{"x":1994.5,"y":10.1},{"x":1994.75,"y":9.67},{"x":1995,"y":9.53},{"x":1995.25,"y":9.47},{"x":1995.5,"y":9.5},{"x":1995.75,"y":9.27},{"x":1996,"y":9.5},{"x":1996.25,"y":9.43},{"x":1996.5,"y":9.7},{"x":1996.75,"y":9.9},{"x":1997,"y":9.43},{"x":1997.25,"y":9.3},{"x":1997.5,"y":8.87},{"x":1997.75,"y":8.77},{"x":1998,"y":8.6},{"x":1998.25,"y":8.33},{"x":1998.5,"y":8.17},{"x":1998.75,"y":8.03},{"x":1999,"y":7.9},{"x":1999.25,"y":7.87},{"x":1999.5,"y":7.53},{"x":1999.75,"y":6.93},{"x":2000,"y":6.8},{"x":2000.25,"y":6.7},{"x":2000.5,"y":6.93},{"x":2000.75,"y":6.87}]}
-
-The line above is U, quarter by quarter, from 7.53 in 1980Q1 through the peak of 12.77 in 1982Q4 to 6.87 in 2000Q4. This is the series we will forecast, first on its own and then with help from e.
+When two time series keep pushing on each other, predicting each one alone throws away half the story. What happens when we let both series predict each other together?
 
 === step === concept
-## How to predict a series from its own past with an AR(2)
+## Two series with a hidden two-way loop
 
-Before adding employment, let's build the simplest forecast of U: one that uses only U's own past. The code below loads the Canada data from the `vars` package, keeps the two series and plots them.
+Look at four consecutive weeks from the shop log before doing any math. Notice how a spike in one column shows up in the *other* column one week later:
 
-```r
-# Load the Canada data and plot employment and unemployment over time
-library(vars)
-data(Canada)
-y <- Canada[, c("e", "U")]
-plot(y, main = "Canada, 1980Q1 to 2000Q4")
-dim(y)
-#> [1] 84  2
-start(y)
-#> [1] 1980    1
-end(y)
-#> [1] 2000    4
-```
+| Week | Late shipments (`delayed`) | Support tickets (`tickets`) |
+| --- | --- | --- |
+| 17 | 12 | 26 |
+| 18 | **23** | 15 |
+| 19 | 11 | **29** |
+| 20 | **18** | 24 |
 
-`plot()` draws one panel per series, with e on top and U below. The output confirms 84 rows, from the first quarter of 1980 to the fourth quarter of 2000.
+In week 18, `delayed` nearly doubled from 12 to 23, and the very next week `tickets` jumped from 15 to 29. Then, right after tickets climbed in week 19, `delayed` rose back up from 11 to 18 in week 20.
 
-To forecast U from its own past we need its lags. A lag is the same series shifted back in time. The lag 1 of U is U one quarter earlier, and the lag 2 is U two quarters earlier.
+A single-series **AR(1)** model predicts this week's value (`t`) using only its *own* value from last week (`t - 1`). It never sees the companion series.
 
-Regressing a series on its own lags is called an autoregression, and the number of lags it uses is its order. So an AR(2) predicts U this quarter from a constant, U one quarter back and U two quarters back.
+A **vector autoregression**, written **VAR**, gets its name because it models both series together as a pair (a vector) rather than one at a time.
 
-The first two quarters do not have both lags, so 2 rows are lost and 84 - 2 = 82 rows are usable. The code below builds the lag columns for both series into a data frame called `L`, then fits one AR(2) per series with `lm()`. Each row of `L` is one quarter from 1980Q3 on: `e` and `U` are that quarter, `U.l1` and `U.l2` are U one and two quarters earlier, and `e.l1` and `e.l2` are the same for e.
-
-```r
-# Build the lag columns and fit an AR(2) to each series on its own
-n <- nrow(y)
-L <- data.frame(
-  e    = y[3:n, "e"],
-  U    = y[3:n, "U"],
-  e.l1 = y[2:(n - 1), "e"],
-  U.l1 = y[2:(n - 1), "U"],
-  e.l2 = y[1:(n - 2), "e"],
-  U.l2 = y[1:(n - 2), "U"]
-)
-nrow(L)
-#> [1] 82
-
-ar_U <- lm(U ~ U.l1 + U.l2, data = L)
-ar_e <- lm(e ~ e.l1 + e.l2, data = L)
-
-round(coef(ar_U), 3)
-#> (Intercept)        U.l1        U.l2
-#>       0.515       1.542      -0.597
-round(coef(ar_e), 3)
-#> (Intercept)        e.l1        e.l2
-#>       1.567       1.727      -0.729
-round(c(U = summary(ar_U)$sigma, e = summary(ar_e)$sigma), 3)
-#>     U     e
-#> 0.354 0.410
-```
-
-The U fit predicts U this quarter as 0.515, plus 1.542 times last quarter's U, minus 0.597 times U from two quarters back. The e fit has the same form, with its own three coefficients.
-
-The last line prints the residual standard error of each fit. It is the typical size of a residual, the gap between an actual quarter and its fitted value. It is in the units of the series: 0.354 for U and 0.410 for e. We will keep these two numbers as the baseline.
-
-Each fit uses only its own series. The U fit has no e term in it, and the e fit has no U term.
-
-=== step === widget
-## How does last quarter's change in employment relate to the change in unemployment?
-
-The AR(2) fits leave out the lags of the other series. To see whether that could matter, let's compare U with last quarter's employment.
-
-Employment trends upward through the sample, from 929.6 in 1980Q1 to 961.8 in 2000Q4. So a correlation between the levels of e and U would reflect that trend, not quarter-to-quarter movement. To look at that movement we use changes.
-
-Last quarter's change in e is e(t-1) minus e(t-2), and this quarter's change in U is U(t) minus U(t-1). One unit of e is about 1% employment growth, because e is 100 times a natural log.
-
-The chart below plots the 82 pairs: last quarter's change in e on the x axis, this quarter's change in U on the y axis.
-
-::widget chart-plotter {"geoms":["point","histogram"],"x":"employment_change_last_quarter","y":"unemployment_change","data":[{"x":0.193,"y":-0.23},{"x":0.514,"y":-0.2},{"x":1.109,"y":0.1},{"x":1.234,"y":-0.24},{"x":0.889,"y":0.27},{"x":-0.019,"y":0.93},{"x":-0.455,"y":0.5},{"x":-0.953,"y":1.6},{"x":-1.488,"y":1.77},{"x":-1.539,"y":0.57},{"x":-0.534,"y":-0.34},{"x":0.506,"y":-0.2},{"x":1.196,"y":-0.53},{"x":1.412,"y":-0.5},{"x":0.462,"y":0.07},{"x":0.138,"y":0.2},{"x":0.556,"y":-0.17},{"x":0.901,"y":-0.13},{"x":0.444,"y":-0.17},{"x":0.416,"y":-0.37},{"x":1.014,"y":-0.36},{"x":0.904,"y":-0.07},{"x":0.909,"y":-0.53},{"x":0.996,"y":-0.07},{"x":0.583,"y":0},{"x":0.236,"y":-0.1},{"x":0.444,"y":0},{"x":0.57,"y":-0.47},{"x":1.186,"y":-0.33},{"x":0.862,"y":-0.57},{"x":1.234,"y":-0.26},{"x":0.817,"y":-0.2},{"x":0.473,"y":0.13},{"x":0.246,"y":-0.07},{"x":0.74,"y":-0.16},{"x":1.063,"y":0},{"x":0.007,"y":-0.24},{"x":0.373,"y":0.24},{"x":0.402,"y":0.06},{"x":0.533,"y":-0.03},{"x":0.165,"y":0.57},{"x":-0.317,"y":1.03},{"x":-0.926,"y":0.97},{"x":-1.027,"y":0.16},{"x":0.104,"y":0.07},{"x":0.042,"y":-0.03},{"x":-0.228,"y":0.23},{"x":-0.48,"y":0.4},{"x":-0.167,"y":0.4},{"x":-0.06,"y":0.33},{"x":0.109,"y":-0.66},{"x":0.505,"y":0.6},{"x":-0.002,"y":-0.2},{"x":0.416,"y":-0.17},{"x":0.261,"y":-0.33},{"x":0.2,"y":-0.34},{"x":0.848,"y":-0.53},{"x":0.994,"y":-0.43},{"x":0.777,"y":-0.14},{"x":0.549,"y":-0.06},{"x":-0.154,"y":0.03},{"x":0.159,"y":-0.23},{"x":0.297,"y":0.23},{"x":0.288,"y":-0.07},{"x":0.249,"y":0.27},{"x":0.082,"y":0.2},{"x":0.059,"y":-0.47},{"x":0.918,"y":-0.13},{"x":0.755,"y":-0.43},{"x":0.997,"y":-0.1},{"x":0.546,"y":-0.17},{"x":0.399,"y":-0.27},{"x":0.721,"y":-0.16},{"x":0.793,"y":-0.14},{"x":0.741,"y":-0.13},{"x":0.59,"y":-0.03},{"x":0.677,"y":-0.34},{"x":0.653,"y":-0.6},{"x":0.772,"y":-0.13},{"x":0.874,"y":-0.1},{"x":0.421,"y":0.23},{"x":0.246,"y":-0.06}],"code":{"point":"ggplot(df, aes(employment_change_last_quarter, unemployment_change)) +\n  geom_point() +\n  geom_smooth(method = \"lm\", se = FALSE)"}}
-
-The chart shows r = -0.66, where r is the correlation between the two changes. A negative r means that when e rose more than usual last quarter, U tended to fall this quarter. The histogram button shows how last quarter's changes in e are spread.
-
-How does that compare with what U's own past offers? The code below builds a data frame `D` of four changes. `dU` and `de` are this quarter's changes in U and e, and `dU.l1` and `de.l1` are the same changes one quarter earlier. It then correlates this quarter's change in U with the previous change in e and with the previous change in U.
-
-```r
-# Turn the lag frame into quarter-to-quarter changes, then correlate them
-D <- data.frame(
-  dU    = L$U - L$U.l1,
-  de    = L$e - L$e.l1,
-  dU.l1 = L$U.l1 - L$U.l2,
-  de.l1 = L$e.l1 - L$e.l2
-)
-
-round(c(other_series = cor(D$de.l1, D$dU),
-        own_series   = cor(D$dU.l1, D$dU)), 3)
-#> other_series   own_series
-#>       -0.660        0.566
-```
-
-The correlation with last quarter's change in e is -0.660, and with U's own last change it is 0.566. So the previous change in e tracks the change in U more closely than U's own previous change does.
-
-=== step === widget
-## How does last quarter's change in unemployment relate to the change in employment?
-
-Now the other direction: does last quarter's change in U relate to this quarter's change in e? The chart below plots the same 82 quarters the other way around: last quarter's change in U on the x axis, this quarter's change in e on the y axis.
-
-::widget chart-plotter {"geoms":["point","histogram"],"x":"unemployment_change_last_quarter","y":"employment_change","data":[{"x":0.17,"y":0.514},{"x":-0.23,"y":1.109},{"x":-0.2,"y":1.234},{"x":0.1,"y":0.889},{"x":-0.24,"y":-0.019},{"x":0.27,"y":-0.455},{"x":0.93,"y":-0.953},{"x":0.5,"y":-1.488},{"x":1.6,"y":-1.539},{"x":1.77,"y":-0.534},{"x":0.57,"y":0.506},{"x":-0.34,"y":1.196},{"x":-0.2,"y":1.412},{"x":-0.53,"y":0.462},{"x":-0.5,"y":0.138},{"x":0.07,"y":0.556},{"x":0.2,"y":0.901},{"x":-0.17,"y":0.444},{"x":-0.13,"y":0.416},{"x":-0.17,"y":1.014},{"x":-0.37,"y":0.904},{"x":-0.36,"y":0.909},{"x":-0.07,"y":0.996},{"x":-0.53,"y":0.583},{"x":-0.07,"y":0.236},{"x":0,"y":0.444},{"x":-0.1,"y":0.57},{"x":0,"y":1.186},{"x":-0.47,"y":0.862},{"x":-0.33,"y":1.234},{"x":-0.57,"y":0.817},{"x":-0.26,"y":0.473},{"x":-0.2,"y":0.246},{"x":0.13,"y":0.74},{"x":-0.07,"y":1.063},{"x":-0.16,"y":0.007},{"x":0,"y":0.373},{"x":-0.24,"y":0.402},{"x":0.24,"y":0.533},{"x":0.06,"y":0.165},{"x":-0.03,"y":-0.317},{"x":0.57,"y":-0.926},{"x":1.03,"y":-1.027},{"x":0.97,"y":0.104},{"x":0.16,"y":0.042},{"x":0.07,"y":-0.228},{"x":-0.03,"y":-0.48},{"x":0.23,"y":-0.167},{"x":0.4,"y":-0.06},{"x":0.4,"y":0.109},{"x":0.33,"y":0.505},{"x":-0.66,"y":-0.002},{"x":0.6,"y":0.416},{"x":-0.2,"y":0.261},{"x":-0.17,"y":0.2},{"x":-0.33,"y":0.848},{"x":-0.34,"y":0.994},{"x":-0.53,"y":0.777},{"x":-0.43,"y":0.549},{"x":-0.14,"y":-0.154},{"x":-0.06,"y":0.159},{"x":0.03,"y":0.297},{"x":-0.23,"y":0.288},{"x":0.23,"y":0.249},{"x":-0.07,"y":0.082},{"x":0.27,"y":0.059},{"x":0.2,"y":0.918},{"x":-0.47,"y":0.755},{"x":-0.13,"y":0.997},{"x":-0.43,"y":0.546},{"x":-0.1,"y":0.399},{"x":-0.17,"y":0.721},{"x":-0.27,"y":0.793},{"x":-0.16,"y":0.741},{"x":-0.14,"y":0.59},{"x":-0.13,"y":0.677},{"x":-0.03,"y":0.653},{"x":-0.34,"y":0.772},{"x":-0.6,"y":0.874},{"x":-0.13,"y":0.421},{"x":-0.1,"y":0.246},{"x":0.23,"y":0.737}],"code":{"point":"ggplot(df, aes(unemployment_change_last_quarter, employment_change)) +\n  geom_point() +\n  geom_smooth(method = \"lm\", se = FALSE)"}}
-
-The chart shows r = -0.62, which is -0.618 to 3 decimals. The code below prints that correlation next to two more. One is the change in e against its own previous change, and the other is the two changes within the same quarter.
-
-```r
-# Correlate the change in e with the previous change in U and with its own previous change
-round(c(other_series = cor(D$dU.l1, D$de),
-        own_series   = cor(D$de.l1, D$de),
-        same_quarter = cor(D$dU.l1, D$de.l1)), 3)
-#> other_series   own_series same_quarter
-#>       -0.618        0.725       -0.857
-```
-
-The change in e correlates -0.618 with U's previous change and 0.725 with e's own previous change. So e's own past is the closer of the two, but both correlations are large. Whether the past of U adds anything once e's own lags are in the equation is a different question, and the coefficients of the fitted VAR show it.
-
-The third number, -0.857, is the correlation between the changes in U and in e within the same quarter. When employment growth is high, unemployment tends to fall in that same quarter. We will need this number again when we interpret the fitted coefficients.
+It turns that into a system of equations where every series is predicted from last week's values of *all* series in the group. Here we look one week back (`t - 1`, called **lag 1**), which gives a **VAR(1)** model.
 
 === step === quiz
-## Quick check: what does an AR(2) for unemployment not use?
+## Check: Why did the single-series forecast miss week 19?
 
-Think about which series the AR(2) for U has as predictors.
+In weeks 17 to 19, late shipments jumped from 12 to 23, and support tickets jumped from 15 to 29 the week after. Why does a single-series AR(1) model for tickets struggle with that jump?
 
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- The constant. An AR(2) is fitted without an intercept. ::no
-- The past of employment. The AR(2) uses U.l1 and U.l2 only, and it has no e term, although last quarter's change in e correlates -0.66 with the change in U. ::ok Yes. The lags of e are information the AR(2) never uses, and that correlation is the reason to test whether they help. The VAR adds them.
-- Anything from employment, because the two lags of U already hold all of it. ::no
-- This quarter's employment, which a VAR would add as a third predictor. ::no The AR(2) does include a constant (the 0.515 in the fit), and a forecast can only use quarters that have already happened, so this quarter's e is not available. What the AR(2) leaves out is the lags of the other series. Whether U's own lags make up for that is not something the AR(2) can show, and it is exactly what a VAR tests.
-
-=== step === concept
-## A VAR(2) as one regression per series on the lags of every series
-
-The two series move together, so a vector autoregression gives each series its own equation. Every equation has the lags of both series in it. It is called a vector autoregression because, in each quarter, the two values are stacked into one vector, (e, U). The system is a regression of that vector on its own past.
-
-A VAR(p) for k series regresses every series on p lags of all k series, plus a constant. Every series is endogenous: it is explained inside the system, as the outcome of its own equation. None is treated as a fixed input. For our 2 series with 2 lags that gives two equations, one for e and one for U:
-
-\[ e_t = c_1 + a_{11} e_{t-1} + a_{12} U_{t-1} + b_{11} e_{t-2} + b_{12} U_{t-2} + \varepsilon_{1,t} \]
-
-\[ U_t = c_2 + a_{21} e_{t-1} + a_{22} U_{t-1} + b_{21} e_{t-2} + b_{22} U_{t-2} + \varepsilon_{2,t} \]
-
-In a coefficient such as \(a_{12}\), the first subscript says which equation it belongs to (1 is e, 2 is U). The second says which series the lag belongs to. The a's multiply the lag 1 values and the b's the lag 2 values. The error term is written with epsilon because e already names employment.
-
-Stacking the two equations gives the compact form of a VAR(2). Here \(\mathbf{y}_t\) holds \(e_t\) and \(U_t\), \(\mathbf{c}\) holds the two constants, \(A_1\) holds the a coefficients and \(A_2\) holds the b coefficients:
-
-\[ \mathbf{y}_t = \mathbf{c} + A_1 \mathbf{y}_{t-1} + A_2 \mathbf{y}_{t-2} + \boldsymbol{\varepsilon}_t \]
-
-Each equation has 5 coefficients: a constant, and 2 lags of each of the 2 series. So the two equations have 10 coefficients between them, which in general is k(kp + 1) for k series and p lags.
-
-That count grows quickly: 4 series with 2 lags have 36 coefficients, and 4 series with 4 lags have 68. Here, each equation's 5 coefficients are estimated from 82 rows.
-
-Each equation is fitted by ordinary least squares (OLS), the same method `lm()` uses, one equation at a time. The code below fits the VAR(2) with `VAR()` from the `vars` package, then pulls out the coefficients of the U equation. Here `type = "const"` puts a constant in each equation.
-
-```r
-# Fit a VAR(2) to e and U and extract the coefficients of the U equation
-fit <- VAR(y, p = 2, type = "const")
-
-var_U <- coef(fit)$U[, "Estimate"]
-round(var_U, 3)
-#>   e.l1   U.l1   e.l2   U.l2  const
-#> -0.644  0.741  0.632  0.153 12.581
-```
-
-`coef(fit)$U` is a table with one row per coefficient, and we keep its `Estimate` column. The five numbers are the coefficients of the U equation: 12.581 for the constant, -0.644 on `e.l1`, 0.741 on `U.l1`, 0.632 on `e.l2` and 0.153 on `U.l2`. The names match the columns of `L`.
-
-To check that each equation is an ordinary regression, the code below refits both equations with `lm()` on the same five regressors. It then compares the coefficients.
-
-```r
-# Refit both equations with lm() and compare the coefficients
-var_e <- coef(fit)$e[, "Estimate"]
-
-lm_U <- coef(lm(U ~ e.l1 + U.l1 + e.l2 + U.l2, data = L))
-lm_e <- coef(lm(e ~ e.l1 + U.l1 + e.l2 + U.l2, data = L))
-names(lm_U)[1] <- "const"      # lm() calls the constant "(Intercept)"
-names(lm_e)[1] <- "const"
-
-c(U = max(abs(var_U - lm_U[names(var_U)])),
-  e = max(abs(var_e - lm_e[names(var_e)]))) < 1e-10
-#>    U    e
-#> TRUE TRUE
-```
-
-For both equations the largest difference between the two sets of coefficients is below 1e-10, which is numerical noise. So a VAR needs no new estimation method: it is two regressions, each with the lags of both series as predictors.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. A single-series AR(1) for tickets uses only past tickets, so week 18's jump in late shipments is invisible to it.", "no":"Think about what predictors an AR(1) model actually sees: only its own past values, not the companion series."}
+- It averages all earlier tickets equally, ignoring which week came most recently.
+- It only looks at past tickets, so it never sees week 18's jump in late shipments.
+- It drops week 18 whenever tickets fall below 20.
+::hint Compare the columns used by an AR(1) model for tickets against a VAR(1) model.
 
 === step === concept
-## How a fitted VAR(2) produces a forecast one or several quarters ahead
+## Load the 36 weeks and split train from test
 
-With the coefficients in hand, a forecast is arithmetic. To forecast 2001Q1, we put the last two observed quarters into each equation. 2000Q4 (e 961.766, U 6.87) is lag 1 and 2000Q3 (e 961.029, U 6.93) is lag 2.
-
-The code below does that by hand for the e equation with a small function. It then compares the result with `predict()` from the `vars` package.
+Let's inspect the full 36-week log in R and set up a clean **chronological split**. We train on weeks **1 to 30** and hold out weeks **31 to 36** as unseen future weeks. Never shuffle a time series before splitting, because shuffling leaks future weeks into training.
 
 ```r
-# Forecast 2001Q1 by hand from the e equation and compare with predict()
-b_e <- coef(fit)$e[, "Estimate"]
-
-forecast_e <- function(lag1, lag2) {
-  b_e["const"] + b_e["e.l1"] * lag1["e"] + b_e["U.l1"] * lag1["U"] +
-    b_e["e.l2"] * lag2["e"] + b_e["U.l2"] * lag2["U"]
-}
-
-round(y[n, ], 3)
-#>       e       U
-#> 961.766   6.870
-round(y[n - 1, ], 3)
-#>       e       U
-#> 961.029   6.930
-round(unname(forecast_e(lag1 = y[n, ], lag2 = y[n - 1, ])), 3)
-#> [1] 962.333
-
-fc   <- predict(fit, n.ahead = 4)
-fc_e <- fc$fcst$e[, "fcst"]
-fc_U <- fc$fcst$U[, "fcst"]
-round(fc_e[1], 3)
-#> [1] 962.333
-```
-
-Both routes give 962.333 for e in 2001Q1. The function uses the stored coefficients, not the rounded ones we print. A coefficient rounded to 3 decimals can be off by 0.0005. Multiplied by an e near 960, that is an error of up to 0.48 for each coefficient.
-
-The horizon h is the number of quarters ahead. A forecast for h = 2 needs e and U for 2001Q1, but those are not observed. So the 2001Q1 forecasts of both series replace the observed row as lag 1, and 2000Q4 moves to lag 2.
-
-The code below forecasts e for 2001Q2 that way. It takes the 2001Q1 forecasts of e and U from `predict()`, then prints the four-quarter forecasts for both series.
-
-```r
-# Forecast 2001Q2 by hand: the 2001Q1 forecasts become lag 1, and 2000Q4 becomes lag 2
-fc_2001Q1 <- c(e = fc_e[1], U = fc_U[1])
-round(unname(forecast_e(lag1 = fc_2001Q1, lag2 = y[n, ])), 3)
-#> [1] 962.743
-
-round(data.frame(e = fc_e, U = fc_U, row.names = paste0("2001Q", 1:4)), 3)
-#>              e     U
-#> 2001Q1 962.333 6.698
-#> 2001Q2 962.743 6.662
-#> 2001Q3 963.035 6.703
-#> 2001Q4 963.240 6.800
-```
-
-The hand value, 962.743, is the second e forecast from `predict()`. So `predict()` feeds each forecast back in as a lag, one quarter at a time, until it reaches the horizon you ask for.
-
-An AR(2) forecast is the same computation with one series: its own two lags in one equation.
-
-=== step === widget
-## How to read the coefficient block: own-lag and cross-lag coefficients
-
-The table below is the coefficient block: the coefficients of both equations side by side, with the t value of each.
-
-::widget styled-table {"title":"VAR(2) coefficients for e and U","cols":["term","e equation","e t value","U equation","U t value"],"rows":[["e.l1","1.821","11.726","-0.644","-5.569"],["U.l1","0.156","0.727","0.741","4.638"],["e.l2","-0.817","-5.305","0.632","5.512"],["U.l2","-0.084","-0.410","0.153","0.995"],["const","-4.478","-0.800","12.581","3.015"]],"formats":{},"note":"Canada, 1980Q1 to 2000Q4, 82 rows per equation. A t value is the estimate divided by its standard error."}
-
-The code below builds the same table from the fitted VAR, so you can reproduce it.
-
-```r
-# Print the coefficient block of both equations side by side
-coef_e <- coef(fit)$e
-coef_U <- coef(fit)$U
-
-coef_block <- data.frame(
-  term       = rownames(coef_e),
-  e_equation = coef_e[, "Estimate"],
-  e_t        = coef_e[, "t value"],
-  U_equation = coef_U[, "Estimate"],
-  U_t        = coef_U[, "t value"]
+# Load 36 weekly counts and inspect the training window and handoff week
+delayed <- c(
+  25, 26, 24, 21, 16, 15, 17, 26, 27, 23, 19, 23,
+  24, 25, 18, 26, 12, 23, 11, 18, 18, 14, 11, 19,
+  21, 32, 30, 34, 32, 34, 33, 30, 33, 37, 33, 32
 )
-coef_block[, -1] <- round(coef_block[, -1], 3)
-print(coef_block, row.names = FALSE)
-#>   term e_equation    e_t U_equation    U_t
-#>   e.l1      1.821 11.726     -0.644 -5.569
-#>   U.l1      0.156  0.727      0.741  4.638
-#>   e.l2     -0.817 -5.305      0.632  5.512
-#>   U.l2     -0.084 -0.410      0.153  0.995
-#>  const     -4.478 -0.800     12.581  3.015
+tickets <- c(
+  31, 30, 21, 27, 23, 21, 20, 24, 22, 27, 30, 29,
+  29, 33, 44, 27, 26, 15, 29, 24, 19, 17, 22, 20,
+  26, 36, 44, 41, 36, 45, 41, 46, 44, 39, 38, 45
+)
+
+train_delayed <- delayed[1:30]
+train_tickets <- tickets[1:30]
+
+c(
+  d_mean = round(mean(train_delayed), 1),
+  tk_mean = round(mean(train_tickets), 1),
+  d_wk30 = delayed[30],
+  tk_wk30 = tickets[30]
+)
+#>  d_mean tk_mean  d_wk30 tk_wk30
+#>    22.1    27.9    34.0    45.0
 ```
 
-1. An own-lag coefficient multiplies a lag of the equation's own series: U.l1 and U.l2 in the U equation, e.l1 and e.l2 in the e equation. A cross-lag coefficient multiplies a lag of the other series: e.l1 and e.l2 in the U equation, U.l1 and U.l2 in the e equation.
-2. A t value is the estimate divided by its standard error, which measures how much the estimate would vary from sample to sample. When its size is above about 2, the estimate can be told apart from 0.
-3. The two lags of a series belong together, so we interpret them as a pair.
-
-Start with the U equation. The cross-lag coefficients on e are -0.644 and 0.632, with t values of -5.57 and 5.51. Both are far above 2 in size. Their sum is -0.012.
-
-So raising both e lags by 1 moves the U forecast by almost nothing, while raising only last quarter's e by 1 moves it by -0.644. This is because `-0.644 * e.l1 + 0.632 * e.l2` equals `-0.644 * (e.l1 - e.l2) - 0.012 * e.l2`. The U forecast therefore changes by about -0.64 points for each unit of employment growth e(t-1) - e(t-2), with e(t-2) held fixed. One unit is about 1%.
-
-The own-lag coefficients of U changed too. In the AR(2) they were 1.542 and -0.597, and in the VAR they are 0.741 and 0.153. So U's own lags have smaller coefficients once the lags of e are in the equation.
-
-Now the e equation. The cross-lag coefficients on U are 0.156 and -0.084, with t values of 0.73 and -0.41, both below 1 in size. So the U lags give no measurable gain to the e equation.
-
-The e equation depends on e's own lags, 1.821 and -0.817 (t = 11.73 and -5.30). They add up to 1.004, so raising both e lags by 1 raises the e forecast by 1.004.
-
-But the correlation of -0.618 from earlier showed that U's previous change is strongly related to e's change. Here the U lags have no measurable effect. Why? The code below splits that correlation into two.
-
-```r
-# Split r = -0.618 into the two correlations that multiply to about the same number
-r_same_quarter <- cor(D$dU.l1, D$de.l1)
-r_own_previous <- cor(D$de.l1, D$de)
-round(c(same_quarter = r_same_quarter,
-        own_previous = r_own_previous,
-        product      = r_same_quarter * r_own_previous), 3)
-#> same_quarter own_previous      product
-#>       -0.857        0.725       -0.621
-```
-
-If U's previous change mattered for e only through e's own previous change, the correlation would be the product of these two, -0.621. The actual value is -0.618, very close to it. So e's own previous change accounts for the raw correlation. Once e's own lags are in the equation, the U lags add nothing measurable.
-
-The residual standard errors show the same pattern. The code below puts the AR(2) and VAR(2) values next to each other.
-
-```r
-# Compare residual standard errors of the AR(2) and VAR(2) fits
-sigma_ar  <- c(e = summary(ar_e)$sigma, U = summary(ar_U)$sigma)
-sigma_var <- sapply(summary(fit)$varresult, function(m) m$sigma)
-round(rbind(AR2 = sigma_ar, VAR2 = sigma_var), 3)
-#>          e     U
-#> AR2  0.410 0.354
-#> VAR2 0.402 0.300
-```
-
-For U the residual standard error falls from 0.354 to 0.300 once the e lags are added. For e it falls only from 0.410 to 0.402.
-
-One caution: e trends upward through the sample, so the usual t distribution is only an approximation here. Treat the t values as a guide to which coefficients matter, not as exact tests.
+Look closely at week 30, the final training week. Both `delayed` (`34`) and `tickets` (`45`) sit well above their 30-week averages (`22.1` and `27.9`). We will soon see how differently AR(1) and VAR(1) forecast weeks 31 to 36 from that elevated starting point.
 
 === step === concept
-## Does a VAR forecast better than one AR(2) per series?
+## Build the lag-1 training table
 
-A better fit inside the sample does not guarantee a better forecast. So we test the forecasts on quarters that were not used to fit them, with a rolling-origin comparison.
+Before R can fit a VAR(1), each row must line up **this week** (`t`) beside **last week** (`t - 1`). Starting from week 1 (`delayed = 25, tickets = 31`), pairing weeks `2:30` with weeks `1:29` copies last week's values forward into this week's row:
 
-We pick a target quarter, fit the models on the rows up to the forecast origin, forecast the target and record the error. The origin is h quarters before the target, so every forecast uses only earlier rows. We repeat this for the 24 target quarters from 1995Q1 to 2000Q4. At every origin we refit the VAR(2) and, for each series, an AR(2).
+| Training row (`week`) | `d_now` | `tk_now` | `d_lag1` | `tk_lag1` |
+| --- | --- | --- | --- | --- |
+| 2 | 26 | 30 | 25 | 31 |
+| 3 | 24 | 21 | 26 | 30 |
+| 4 | 21 | 27 | 24 | 21 |
 
-The AR(2) is fitted with `ar.ols()`, using `aic = FALSE` and `order.max = 2`. It gives the same forecasts as the `lm()` regression on lags we built earlier.
+Week 1 has no earlier week (`lag 1`) to pair with, so it enters only as a predictor for week 2 and never as a target row. That turns 30 training weeks into **29 usable rows**.
 
-The errors are summarised by the RMSE, the root mean squared error. Square each forecast error, average the squares over the 24 targets and take the square root. It is in the units of the series, and lower is better. The function below returns the RMSE by model and series for a given horizon.
+This short base R block builds `var_df` by slicing `2:30` for current values and `1:29` for lag-1 predictors:
 
 ```r
-# Roll the forecast origin through 1995Q1 to 2000Q4 and score VAR(2) against AR(2) by RMSE
-roll_errors <- function(h) {
-  targets <- 61:84
-  errors  <- matrix(NA, nrow = length(targets), ncol = 4,
-                    dimnames = list(NULL, c("VAR.e", "VAR.U", "AR.e", "AR.U")))
-  for (i in seq_along(targets)) {
-    target <- targets[i]
-    train  <- window(y, end = time(y)[target - h])
-    var_fc <- predict(VAR(train, p = 2, type = "const"), n.ahead = h)$fcst
-    ar_e   <- ar.ols(train[, "e"], aic = FALSE, order.max = 2)
-    ar_U   <- ar.ols(train[, "U"], aic = FALSE, order.max = 2)
-    forecasts <- c(var_fc$e[h, "fcst"], var_fc$U[h, "fcst"],
-                   predict(ar_e, n.ahead = h)$pred[h],
-                   predict(ar_U, n.ahead = h)$pred[h])
-    actual <- y[target, c("e", "U", "e", "U")]
-    errors[i, ] <- actual - forecasts
-  }
-  rmse <- sqrt(colMeans(errors^2))
-  data.frame(model = c("VAR(2)", "AR(2)"),
-             e = round(rmse[c("VAR.e", "AR.e")], 3),
-             U = round(rmse[c("VAR.U", "AR.U")], 3),
-             row.names = NULL)
-}
+# Pair each week (2:30) with the prior week (1:29) for both series
+delayed <- c(25, 26, 24, 21, 16, 15, 17, 26, 27, 23, 19, 23, 24, 25, 18, 26, 12, 23,
+             11, 18, 18, 14, 11, 19, 21, 32, 30, 34, 32, 34, 33, 30, 33, 37, 33, 32)
+tickets <- c(31, 30, 21, 27, 23, 21, 20, 24, 22, 27, 30, 29, 29, 33, 44, 27, 26, 15,
+             29, 24, 19, 17, 22, 20, 26, 36, 44, 41, 36, 45, 41, 46, 44, 39, 38, 45)
 
-roll_errors(1)
-#>    model     e     U
-#> 1 VAR(2) 0.320 0.226
-#> 2  AR(2) 0.305 0.263
-roll_errors(4)
-#>    model     e     U
-#> 1 VAR(2) 1.444 0.704
-#> 2  AR(2) 1.375 0.910
+var_df <- data.frame(
+  week = 2:30,
+  d_now = delayed[2:30],
+  tk_now = tickets[2:30],
+  d_lag1 = delayed[1:29],
+  tk_lag1 = tickets[1:29]
+)
+
+head(var_df, 4)
+#>   week d_now tk_now d_lag1 tk_lag1
+#> 1    2    26     30     25      31
+#> 2    3    24     21     26      30
+#> 3    4    21     27     24      21
+#> 4    5    16     23     21      27
+nrow(var_df)
+#> [1] 29
 ```
 
-Inside the loop, `train` holds the rows up to the origin. `predict()` returns forecasts for horizons 1 to h, with earlier forecasts fed back in as lags, as we did by hand. We keep the h-th one.
-
-For U the VAR has the lower RMSE at both horizons: 0.226 against 0.263 one quarter ahead, and 0.704 against 0.910 four quarters ahead. For e it is a little higher: 0.320 against 0.305, and 1.444 against 1.375. Both models make larger errors four quarters ahead than one quarter ahead, since forecasting further out is harder.
-
-These numbers support a narrow claim. Against an AR(2) on the same levels, in this one 24-quarter window, the VAR forecasts U better and e slightly worse. It is not a claim that a VAR beats every single-series model. We compared it with one AR(2) per series and nothing else.
+Look at row 1 (`week = 2`): `d_lag1` (`25`) and `tk_lag1` (`31`) match week 1's counts, ready to predict week 2's `d_now` (`26`) and `tk_now` (`30`), and `nrow(var_df)` confirms `29` usable training rows.
 
 === step === quiz
-## Quick check: why is the VAR forecast better for unemployment than for employment?
+## Check: How many training rows does a lag-1 table keep?
 
-The RMSE table shows a lower error for U and a higher one for e. Which statement accounts for that?
+If you start with 30 consecutive weeks of data and shift backward by 1 week, what does this R expression print?
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- A VAR must beat an AR on every series, so the higher RMSE for e means the VAR was fitted wrongly. ::no
-- The correlation of -0.618 between U's previous change and the change in e proves that U's past helps forecast e. ::no
-- The U equation gets e lags with t values above 5 in size, so its extra coefficients add information. The e equation gets U lags with t values below 1, so it estimates 2 more coefficients with no measurable gain. ::ok Yes. That matches the RMSE table: U goes from 0.263 to 0.226 one quarter ahead, while e goes from 0.305 to 0.320. It is one 24-quarter window, so this is evidence for this sample, not a rule.
-- Putting both series in one system biases the estimates in every equation, so the forecast for e came out worse. ::no A VAR does not have to beat an AR on every series. It helps when the lags of the other series carry information, and here they do for U but not for e. The raw correlation of -0.618 disappears in the e equation once e's own lags are there, with t values of 0.73 and -0.41. And sharing a system does not change any estimate: each equation gives the same coefficients as `lm()` on the same regressors, as the comparison showed.
+::predict {"correct":2, "gate":true, "code":"nrow(data.frame(d_now = delayed[2:30], d_lag1 = delayed[1:29]))", "ok":"Spot on. Week 1 has no prior week to serve as lag 1, so slicing 2:30 against 1:29 leaves 29 complete rows.", "no":"Count how many integers are in 2:30 (or 1:29). Week 1 cannot be a target row because there is no week 0."}
+- 30
+- 29
+- 28
+::hint Every lag you add drops one starting row from the front of the training window.
+
+=== step === concept
+## Fit both VAR(1) equations with lm()
+
+Now that `var_df` is ready, here is why a VAR is so approachable in base R: when every equation shares the exact same lag predictors, ordinary least squares (the method inside `lm()`) fits the whole system **one equation at a time**. We simply call `lm()` once for `d_now` and once for `tk_now`, both using `d_lag1 + tk_lag1`:
+
+```r
+# Fit both VAR(1) equations from the shared lag-1 table
+delayed <- c(25, 26, 24, 21, 16, 15, 17, 26, 27, 23, 19, 23, 24, 25, 18, 26, 12, 23,
+             11, 18, 18, 14, 11, 19, 21, 32, 30, 34, 32, 34, 33, 30, 33, 37, 33, 32)
+tickets <- c(31, 30, 21, 27, 23, 21, 20, 24, 22, 27, 30, 29, 29, 33, 44, 27, 26, 15,
+             29, 24, 19, 17, 22, 20, 26, 36, 44, 41, 36, 45, 41, 46, 44, 39, 38, 45)
+var_df <- data.frame(
+  d_now = delayed[2:30], tk_now = tickets[2:30],
+  d_lag1 = delayed[1:29], tk_lag1 = tickets[1:29]
+)
+
+m_d_var <- lm(d_now ~ d_lag1 + tk_lag1, data = var_df)
+m_tk_var <- lm(tk_now ~ d_lag1 + tk_lag1, data = var_df)
+
+round(coef(m_d_var), 2)
+#> (Intercept)      d_lag1     tk_lag1
+#>        2.88        0.29        0.47
+round(coef(m_tk_var), 2)
+#> (Intercept)      d_lag1     tk_lag1
+#>        2.28        0.73        0.35
+```
+
+For delayed shipments, the intercept is `2.88` with slopes `d_lag1 = 0.29` and `tk_lag1 = 0.47`; for tickets, the intercept is `2.28` with slopes `d_lag1 = 0.73` and `tk_lag1 = 0.35`.
+
+All four lag slopes are positive, so a spike in either column pushes both counts up the next week, and the cross-series slopes (`0.47` and `0.73`) are even stronger than each series' own-series slopes (`0.29` and `0.35`).
+
+In production R scripts, `vars::VAR(cbind(delayed = delayed[1:30], tickets = tickets[1:30]), p = 1, type = "const")` wraps this exact two-equation fit in one call and gives identical coefficients. Here `cbind()` joins the two vectors as named columns, `p = 1` selects one past week, and `type = "const"` includes an intercept.
+
+=== step === concept
+## Fit the two isolated AR(1) baselines
+
+To see what changes when each series ignores its companion, fit two isolated AR(1) baselines on the same `var_df` rows (`d_now ~ d_lag1` and `tk_now ~ tk_lag1`):
+
+```r
+# Fit the two isolated single-series AR(1) baselines
+delayed <- c(25, 26, 24, 21, 16, 15, 17, 26, 27, 23, 19, 23, 24, 25, 18, 26, 12, 23,
+             11, 18, 18, 14, 11, 19, 21, 32, 30, 34, 32, 34, 33, 30, 33, 37, 33, 32)
+tickets <- c(31, 30, 21, 27, 23, 21, 20, 24, 22, 27, 30, 29, 29, 33, 44, 27, 26, 15,
+             29, 24, 19, 17, 22, 20, 26, 36, 44, 41, 36, 45, 41, 46, 44, 39, 38, 45)
+var_df <- data.frame(
+  d_now = delayed[2:30], tk_now = tickets[2:30],
+  d_lag1 = delayed[1:29], tk_lag1 = tickets[1:29]
+)
+
+m_d_ar <- lm(d_now ~ d_lag1, data = var_df)
+m_tk_ar <- lm(tk_now ~ tk_lag1, data = var_df)
+
+round(coef(m_d_ar), 2)
+#> (Intercept)      d_lag1
+#>        9.27        0.59
+round(coef(m_tk_ar), 2)
+#> (Intercept)     tk_lag1
+#>        9.47        0.67
+```
+
+Both single-series baselines give larger intercepts (`9.27` and `9.47`, vs `2.88` and `2.28` in VAR(1)) and much larger slopes on each series' own lag (`0.59` for delayed shipments and `0.67` for tickets, vs `0.29` and `0.35` in VAR(1)). Next, we put those isolated AR(1) slopes side by side with our coupled VAR(1) system in one diagram to see why.
+
+=== step === quiz
+## Check: How did own-lag slopes change from AR(1) to VAR(1)?
+
+In isolated AR(1), the own-lag slopes were `0.59` for `delayed` and `0.67` for `tickets`. In the coupled VAR(1), those own-lag slopes became `0.29` for `delayed` and `0.35` for `tickets`. Which model gave smaller own-lag slopes?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Adding the companion series cut both own-lag slopes roughly in half, from 0.59 to 0.29 and from 0.67 to 0.35.", "no":"Compare the two pairs directly: 0.29 vs 0.59 for delayed shipments, and 0.35 vs 0.67 for tickets."}
+- The isolated AR(1) models.
+- The coupled VAR(1) model.
+- Both models gave the exact same own-lag slopes.
+::hint Compare 0.29 against 0.59, and 0.35 against 0.67.
+
+=== step === concept
+## Read own-lag persistence and cross-lag spillover
+
+Every slope in a VAR plays one of two distinct roles. This diagram puts the two separate AR(1) models beside our coupled VAR(1) system using the exact slopes R just fitted:
+
+<img src="www/lesson-diagrams/Vector-Autoregression-VAR/var1-feedback-loop.svg" alt="Side-by-side diagram comparing two isolated AR(1) equations with own-lag arrows (+0.59 and +0.67) against a coupled VAR(1) system with own-lag arrows (+0.29 and +0.35) and crossing spillover arrows (+0.73 and +0.47)" class="lesson-diagram">
+
+Compare the left panel (isolated AR(1)) with the right panel (coupled VAR(1)). AR(1)'s single-series slopes (`+0.59` for `delayed` and `+0.67` for `tickets`) shrink to `+0.29` and `+0.35` once the companion series enters, because part of each series' carry-over was really an effect from the companion series.
+
+- An **own-lag coefficient** measures **persistence**: how much of a series' own value carries over into next week. In the VAR(1), `delayed` carries `+0.29` of its own past and `tickets` carries `+0.35`.
+- A **cross-lag coefficient** measures **spillover**: how strongly last week's *other* series pushes this week's count (`+0.73` from `delayed` to `tickets`, and `+0.47` from `tickets` to `delayed`).
+
+=== step === concept
+## Translate cross-lag slopes into shop units
+
+Read the two cross-lag slopes (`+0.73` and `+0.47`) as 10-unit shifts from last week to next week, holding each outcome's own lag steady:
+
+| Change last week (`t - 1`) | Cross-lag slope | Predicted jump next week (`t`) |
+| --- | --- | --- |
+| 10 extra late shipments (`delayed`) | `+0.73` | **+7.3 extra tickets** |
+| 10 extra support tickets (`tickets`) | `+0.47` | **+4.7 extra late shipments** |
+
+That second row matches the shop's packing-dock crunch: when tickets pile up, pulling staff onto email pushes late shipments up the next week.
+
+Here both series are measured in weekly counts, so comparing `+0.73` and `+0.47` side by side is fair. Whenever two series use different units (such as dollars and delivery days), always read each slope in its own units before calling one effect larger than another.
+
+=== step === quiz
+## Check: Match each VAR(1) slope to its meaning
+
+Recall our two fitted equations:
+- `delayed` at week `t`: `2.88 + 0.29 * d_lag1 + 0.47 * tk_lag1`
+- `tickets` at week `t`: `2.28 + 0.73 * d_lag1 + 0.35 * tk_lag1`
+
+::match {"gate":true, "prompt":"Match each fitted slope to the role it describes.", "pairs":[["+0.29 on d_lag1 (delayed eq.)","Own-lag persistence in late shipments"],["+0.47 on tk_lag1 (delayed eq.)","Spillover from tickets to late shipments"],["+0.73 on d_lag1 (tickets eq.)","Spillover from late shipments to tickets"],["+0.35 on tk_lag1 (tickets eq.)","Own-lag persistence in support tickets"]], "ok":"Clean sweep. Own-lag slopes link a series to itself; cross-lag slopes link one series to the other.", "no":"Check which variable is on the left side of the equation. If the predictor matches the outcome, it is own-lag persistence; otherwise it is cross-lag spillover."}
+::hint Same series on both sides means own-lag persistence. Different series means cross-lag spillover.
 
 === step === tryit
-## Your turn: rebuild the 2001Q1 forecast of unemployment from its equation
+## Practice: Build lag columns and fit the tickets equation
 
-The `predict()` value for U in 2001Q1 was 6.698. Let's rebuild it from the U equation, the same computation we did by hand for e.
-
-The code below refits the VAR and stores `b_U`, the five coefficients of the U equation. Their names are `const`, `e.l1`, `U.l1`, `e.l2` and `U.l2`. It also stores the last two observed quarters: `e_lag1` and `U_lag1` for 2000Q4, and `e_lag2` and `U_lag2` for 2000Q3. Replace the `NA` with the forecast, using each coefficient by name, then run the block.
+Complete the starter code to create the lag-1 predictor columns from weeks `1:29`, fit `m_tk` predicting `tk_now` from both lag-1 columns using `lm()`, and print the rounded coefficients.
 
 ```r
-# Rebuild the 2001Q1 forecast of unemployment from the five coefficients of its equation
-library(vars)
-data(Canada)
-y <- Canada[, c("e", "U")]
-fit <- VAR(y, p = 2)
-b_U <- coef(fit)$U[, "Estimate"]
+# Fit the tickets equation using lagged delayed shipments and tickets
+delayed <- c(
+  25, 26, 24, 21, 16, 15, 17, 26, 27, 23, 19, 23,
+  24, 25, 18, 26, 12, 23, 11, 18, 18, 14, 11, 19,
+  21, 32, 30, 34, 32, 34
+)
+tickets <- c(
+  31, 30, 21, 27, 23, 21, 20, 24, 22, 27, 30, 29,
+  29, 33, 44, 27, 26, 15, 29, 24, 19, 17, 22, 20,
+  26, 36, 44, 41, 36, 45
+)
 
-n <- nrow(y)
-e_lag1 <- y[n, "e"]
-U_lag1 <- y[n, "U"]
-e_lag2 <- y[n - 1, "e"]
-U_lag2 <- y[n - 1, "U"]
+train_df <- data.frame(
+  tk_now = tickets[2:30],
+  d_lag1 = delayed[____],
+  tk_lag1 = tickets[____]
+)
 
-forecast_U <- NA
-forecast_U
+m_tk <- lm(____, data = train_df)
+round(coef(m_tk), 2)
 ```
-::check {"regex": "^(?=[\\s\\S]*const)(?=[\\s\\S]*e[.]l1)(?=[\\s\\S]*U[.]l1)(?=[\\s\\S]*e[.]l2)(?=[\\s\\S]*U[.]l2)", "gate": true, "difficulty": "intermediate", "ok": "Yes: 6.698, the same as predict(). Each coefficient multiplies the value of its own lag, and the constant has no lag to multiply.", "no": "Write the forecast from b_U by name, one term per coefficient: the constant, then e.l1 times e_lag1, U.l1 times U_lag1, e.l2 times e_lag2 and U.l2 times U_lag2, all added together."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*\\btrain_df[ \\t]*(?:<-|=)(?![=])[\\s\\S]*\\btrain_df[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\bm_tk[ \\t]*(?:<-|=)(?![=])[\\s\\S]*\\bm_tk[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\bm_tk[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\btrain_df\\b[\\s\\S]*\\btrain_df[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\btrain_df[ \\t]*(?:<-|=)[ \\t]*(?:base::)?data\\.frame[ \\t]*[(](?=(?:[^()#]|#[^\\n]*(?:\\n|$))*\\btk_now[ \\t]*=[ \\t]*tickets[ \\t]*\\x5B[ \\t]*2[ \\t]*:[ \\t]*30[ \\t]*\\x5D[ \\t]*(?:,|[)]|$|\\n|#))(?=(?:[^()#]|#[^\\n]*(?:\\n|$))*\\bd_lag1[ \\t]*=[ \\t]*delayed[ \\t]*\\x5B[ \\t]*1[ \\t]*:[ \\t]*29[ \\t]*\\x5D[ \\t]*(?:,|[)]|$|\\n|#))(?=(?:[^()#]|#[^\\n]*(?:\\n|$))*\\btk_lag1[ \\t]*=[ \\t]*tickets[ \\t]*\\x5B[ \\t]*1[ \\t]*:[ \\t]*29[ \\t]*\\x5D[ \\t]*(?:,|[)]|$|\\n|#))[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:\\btk_now[ \\t]*=[ \\t]*tickets[ \\t]*\\x5B[ \\t]*2[ \\t]*:[ \\t]*30[ \\t]*\\x5D|\\bd_lag1[ \\t]*=[ \\t]*delayed[ \\t]*\\x5B[ \\t]*1[ \\t]*:[ \\t]*29[ \\t]*\\x5D|\\btk_lag1[ \\t]*=[ \\t]*tickets[ \\t]*\\x5B[ \\t]*1[ \\t]*:[ \\t]*29[ \\t]*\\x5D)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:\\btk_now[ \\t]*=[ \\t]*tickets[ \\t]*\\x5B[ \\t]*2[ \\t]*:[ \\t]*30[ \\t]*\\x5D|\\bd_lag1[ \\t]*=[ \\t]*delayed[ \\t]*\\x5B[ \\t]*1[ \\t]*:[ \\t]*29[ \\t]*\\x5D|\\btk_lag1[ \\t]*=[ \\t]*tickets[ \\t]*\\x5B[ \\t]*1[ \\t]*:[ \\t]*29[ \\t]*\\x5D)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*,[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*(?:\\btk_now[ \\t]*=[ \\t]*tickets[ \\t]*\\x5B[ \\t]*2[ \\t]*:[ \\t]*30[ \\t]*\\x5D|\\bd_lag1[ \\t]*=[ \\t]*delayed[ \\t]*\\x5B[ \\t]*1[ \\t]*:[ \\t]*29[ \\t]*\\x5D|\\btk_lag1[ \\t]*=[ \\t]*tickets[ \\t]*\\x5B[ \\t]*1[ \\t]*:[ \\t]*29[ \\t]*\\x5D)[ \\t\\n]*(?:#[^\\n]*\\n[ \\t\\n]*)*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bm_tk[ \\t]*(?:<-|=)[ \\t]*(?:(?:stats::)?lm[ \\t]*[(][ \\t\\n]*(?:(?:formula[ \\t]*=[ \\t]*)?tk_now[ \\t]*~[ \\t]*(?:d_lag1[ \\t]*\\+[ \\t]*tk_lag1|tk_lag1[ \\t]*\\+[ \\t]*d_lag1|\\.)[ \\t]*,[ \\t\\n]*(?:data[ \\t]*=[ \\t]*)?train_df|data[ \\t]*=[ \\t]*train_df[ \\t]*,[ \\t\\n]*(?:formula[ \\t]*=[ \\t]*)?tk_now[ \\t]*~[ \\t]*(?:d_lag1[ \\t]*\\+[ \\t]*tk_lag1|tk_lag1[ \\t]*\\+[ \\t]*d_lag1|\\.))[ \\t\\n]*[)]|[(][ \\t]*(?:stats::)?lm[ \\t]*[(][ \\t\\n]*(?:(?:formula[ \\t]*=[ \\t]*)?tk_now[ \\t]*~[ \\t]*(?:d_lag1[ \\t]*\\+[ \\t]*tk_lag1|tk_lag1[ \\t]*\\+[ \\t]*d_lag1|\\.)[ \\t]*,[ \\t\\n]*(?:data[ \\t]*=[ \\t]*)?train_df|data[ \\t]*=[ \\t]*train_df[ \\t]*,[ \\t\\n]*(?:formula[ \\t]*=[ \\t]*)?tk_now[ \\t]*~[ \\t]*(?:d_lag1[ \\t]*\\+[ \\t]*tk_lag1|tk_lag1[ \\t]*\\+[ \\t]*d_lag1|\\.))[ \\t\\n]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work! Both lag-1 columns align weeks 1:29 against week 2:30 targets, and lm() recovers the rounded intercept 2.28 and slopes 0.73 and 0.35.", "no":"Slice both lag vectors with 1:29 to match tickets[2:30], then write tk_now ~ d_lag1 + tk_lag1 inside lm()."}
+::hint Because tk_now starts at week 2 and ends at week 30, each lag-1 column must start at week 1 and end at week 29.
+::hint In lm(), put the outcome (tk_now) before ~ and add both d_lag1 and tk_lag1 after ~.
 ::solution
 ```r
-# Multiply each coefficient by its lag value and add the constant
-forecast_U <- b_U["const"] + b_U["e.l1"] * e_lag1 + b_U["U.l1"] * U_lag1 +
-  b_U["e.l2"] * e_lag2 + b_U["U.l2"] * U_lag2
-round(unname(forecast_U), 3)
-#> [1] 6.698
-round(predict(fit, n.ahead = 1)$fcst$U[1, "fcst"], 3)
-#> [1] 6.698
+# Fit the tickets equation using lagged delayed shipments and tickets
+delayed <- c(
+  25, 26, 24, 21, 16, 15, 17, 26, 27, 23, 19, 23,
+  24, 25, 18, 26, 12, 23, 11, 18, 18, 14, 11, 19,
+  21, 32, 30, 34, 32, 34
+)
+tickets <- c(
+  31, 30, 21, 27, 23, 21, 20, 24, 22, 27, 30, 29,
+  29, 33, 44, 27, 26, 15, 29, 24, 19, 17, 22, 20,
+  26, 36, 44, 41, 36, 45
+)
+
+train_df <- data.frame(
+  tk_now = tickets[2:30],
+  d_lag1 = delayed[1:29],
+  tk_lag1 = tickets[1:29]
+)
+
+m_tk <- lm(tk_now ~ d_lag1 + tk_lag1, data = train_df)
+round(coef(m_tk), 2)
 ```
 
-The forecast for 2001Q1 is 6.698, a fall of about 0.17 points from the 6.87 of 2000Q4. It matches `predict()`.
+=== step === concept
+## What a VAR(2) adds to the lag table
+
+What if effects take *two* weeks to ripple through the shop? A **VAR(2)** keeps the exact same `lm()` approach and simply adds **lag 2** (`t - 2`) columns for both series.
+
+Starting from weeks 1 and 2 (`delayed = 25, 26` and `tickets = 31, 30`), target rows begin at week 3 because weeks 1 and 2 have no `lag 2` row to pair with:
+
+| Training row (`week`) | `tk_now` | `d_lag1` (`t-1`) | `tk_lag1` (`t-1`) | `d_lag2` (`t-2`) | `tk_lag2` (`t-2`) |
+| --- | --- | --- | --- | --- | --- |
+| 3 | 21 | 26 | 30 | 25 | 31 |
+| 4 | 27 | 24 | 21 | 26 | 30 |
+| 5 | 23 | 21 | 27 | 24 | 21 |
+
+That pushes target rows to `3:30`, shifts `lag 1` to `2:29`, and puts `lag 2` at `1:28`.
+
+Going from VAR(1) to VAR(2) doubles the lag slopes per equation from **2 to 4** (5 coefficients total including the intercept) and trims usable training rows from `29` to `28`.
+
+=== step === concept
+## Comparing VAR(1) and VAR(2) on 28 rows
+
+To check whether those extra lag-2 columns earn their keep on the tickets equation, notice one catch: adding almost any extra column nudges plain training fit slightly higher, even when the column is mostly noise.
+
+Instead, we compare `m_v1` and `m_v2` on the exact same 28 rows (`v2_df`) using a 0-to-1 penalized fit scale, where 1.0 explains 100% of week-to-week ticket swings and each extra predictor pays a small penalty. We extract that score from `lm()` with `summary(m)$adj.r.squared`:
+
+```r
+# Compare VAR(1) and VAR(2) on the same 28 target weeks (3:30)
+delayed <- c(25, 26, 24, 21, 16, 15, 17, 26, 27, 23, 19, 23, 24, 25, 18,
+             26, 12, 23, 11, 18, 18, 14, 11, 19, 21, 32, 30, 34, 32, 34)
+tickets <- c(31, 30, 21, 27, 23, 21, 20, 24, 22, 27, 30, 29, 29, 33, 44,
+             27, 26, 15, 29, 24, 19, 17, 22, 20, 26, 36, 44, 41, 36, 45)
+v2_df <- data.frame(
+  tk_now = tickets[3:30],
+  d_lag1 = delayed[2:29], tk_lag1 = tickets[2:29],
+  d_lag2 = delayed[1:28], tk_lag2 = tickets[1:28]
+)
+
+m_v1 <- lm(tk_now ~ d_lag1 + tk_lag1, data = v2_df)
+m_v2 <- lm(tk_now ~ d_lag1 + tk_lag1 + d_lag2 + tk_lag2, data = v2_df)
+
+c(v2_rows = nrow(v2_df), v2_coefs = length(coef(m_v2)),
+  adj_r2_v1 = round(summary(m_v1)$adj.r.squared, 3),
+  adj_r2_v2 = round(summary(m_v2)$adj.r.squared, 3))
+#>   v2_rows  v2_coefs adj_r2_v1 adj_r2_v2
+#>    28.000     5.000     0.577     0.582
+```
+
+That penalized score, **adjusted R-squared**, barely moves, from `0.577` (about 57.7% of week-to-week ticket variation) to `0.582` (about 58.2%), a gain of just half a percentage point while costing 1 training row (`v2_rows = 28`) and 2 extra parameters (`v2_coefs = 5`).
+
+On 30 weeks we stick with VAR(1), keeping the model compact rather than spending extra parameters for almost no gain. Choosing the lag order `p` (the number of past weeks, `p = 1, 2, ...`) systematically comes later in the course.
+
+=== step === quiz
+## Check: Fill in the VAR(2) trade-off
+
+Complete the sentence describing a two-series VAR(2) trained on 30 weeks of data.
+
+::fill-blank {"gate":true, "prompt":"Adding ___ columns doubles the lag slopes per equation from 2 to ___ and leaves ___ usable training rows.", "blanks":["lag 2","4","28"], "bank":["lag 2","lag 3","4","6","28","29"], "ok":"Exactly right. Each series contributes a lag-2 column, giving 4 lag slopes per equation across weeks 3 to 30 (28 rows).", "no":"Count two lag-1 columns plus two lag-2 columns, and remember weeks 1 and 2 cannot be target rows in a VAR(2)."}
+::hint Target rows start at week 3 and run through week 30.
+
+=== step === concept
+## Forecast week 31 by hand first
+
+Now that we have chosen VAR(1) over VAR(2), let's forecast the six held-out weeks 31 to 36. At the end of week 30, the shop's real counts are `delayed = 34` and `tickets = 45`.
+
+Plug those two counts into our rounded VAR(1) equations for week 31:
+
+- **Late shipments** (`delayed`): `2.88 + 0.29 * 34 + 0.47 * 45 = 33.89` (which rounds to `33.9`, as R will confirm when we code the loop).
+- **Support tickets** (`tickets`): `2.28 + 0.73 * 34 + 0.35 * 45 = ?`
+
+Hold off on running R for a moment and estimate that ticket forecast yourself on the next step.
+
+=== step === quiz
+## Check: Estimate the week 31 ticket forecast
+
+At week 30, `delayed = 34` and `tickets = 45`. Using our rounded equation `2.28 + 0.73 * 34 + 0.35 * 45`, drag the slider to your estimate for week 31's predicted support tickets (any value within 1.5 passes).
+
+::slider-guess {"gate":true, "min":20, "max":60, "step":0.5, "start":30, "answer":43.0, "tol":1.5, "label":"Predicted week 31 tickets", "unit":" tickets", "ok":"Close enough! Rounded coefficients give 42.85, and full-precision R gives 43.04 (rounded to 43.0) - both stay high because late shipments hit 34.", "no":"Estimate each piece: 0.73 times 34 is near 25, 0.35 times 45 is near 16, plus 2.28."}
+::hint Try mental rounding: 0.75 times 34 is about 25.5, and 0.33 times 45 is about 15.
+
+=== step === concept
+## Step from week 31 to week 32 without mixing lags
+
+Pretend we are standing at the end of week 30: real week 31 counts have not happened yet. In **recursive forecasting**, we feed week 31's *predicted* counts (`33.9` late shipments and `43.0` tickets) straight back in as the lag-1 inputs for week 32.
+
+Before looping across all six weeks, `unname()` strips predictor labels so they do not tag along into printed results, and we index by position: `cd[1]` is the intercept, `cd[2]` is the `d_lag1` slope, and `cd[3]` is the `tk_lag1` slope.
+
+```r
+# Prepare unname() coefficients and step from week 31 to week 32
+# Repeated setup: data and lag-1 training table
+delayed <- c(25, 26, 24, 21, 16, 15, 17, 26, 27, 23, 19, 23, 24, 25, 18,
+             26, 12, 23, 11, 18, 18, 14, 11, 19, 21, 32, 30, 34, 32, 34)
+tickets <- c(31, 30, 21, 27, 23, 21, 20, 24, 22, 27, 30, 29, 29, 33, 44,
+             27, 26, 15, 29, 24, 19, 17, 22, 20, 26, 36, 44, 41, 36, 45)
+var_df <- data.frame(
+  d_now = delayed[2:30], tk_now = tickets[2:30],
+  d_lag1 = delayed[1:29], tk_lag1 = tickets[1:29]
+)
+
+# New step: strip coefficient labels with unname()
+cd <- unname(coef(lm(d_now ~ d_lag1 + tk_lag1, data = var_df)))
+ctk <- unname(coef(lm(tk_now ~ d_lag1 + tk_lag1, data = var_df)))
+
+# Forecast week 31, then feed both predictions into week 32
+last_d <- cd[1] + cd[2] * delayed[30] + cd[3] * tickets[30]
+last_tk <- ctk[1] + ctk[2] * delayed[30] + ctk[3] * tickets[30]
+next_d <- cd[1] + cd[2] * last_d + cd[3] * last_tk
+next_tk <- ctk[1] + ctk[2] * last_d + ctk[3] * last_tk
+round(c(wk31_d = last_d, wk31_tk = last_tk, wk32_d = next_d, wk32_tk = next_tk), 1)
+#>  wk31_d wk31_tk  wk32_d wk32_tk
+#>    33.9    43.0    32.9    42.3
+```
+
+From week 31 to week 32, late shipments edge down from 33.9 to 32.9 and tickets from 43.0 to 42.3, cooling only slightly because both series keep lifting each other.
+
+Notice we compute both `next_d` and `next_tk` from the same week-31 values (`last_d` and `last_tk`). In the loop on the next step, we wait to overwrite `last_d` and `last_tk` until both updates finish; if you replaced `last_d` with `next_d` first, `next_tk` would accidentally read week 32's `delayed` (`32.9`) instead of week 31's (`33.9`).
+
+=== step === concept
+## Run the 6-week recursive forecast loop
+
+Now we prepare `pred_d` and `pred_tk` with `numeric(6)`, which creates 6 zero-filled slots for each vector to fill inside the loop. Then we repeat the simultaneous update inside `for (h in 1:6)` (where `h` counts weeks ahead: `h = 1` for week 31 through `h = 6` for week 36), starting from week 30's observed counts (`delayed[30]` and `tickets[30]`):
+
+```r
+# Generate 6-step recursive VAR(1) forecasts for weeks 31 to 36
+# Repeated setup: data, lag table, and VAR(1) slopes
+delayed <- c(25, 26, 24, 21, 16, 15, 17, 26, 27, 23, 19, 23, 24, 25, 18,
+             26, 12, 23, 11, 18, 18, 14, 11, 19, 21, 32, 30, 34, 32, 34)
+tickets <- c(31, 30, 21, 27, 23, 21, 20, 24, 22, 27, 30, 29, 29, 33, 44,
+             27, 26, 15, 29, 24, 19, 17, 22, 20, 26, 36, 44, 41, 36, 45)
+var_df <- data.frame(d_now = delayed[2:30], tk_now = tickets[2:30],
+                     d_lag1 = delayed[1:29], tk_lag1 = tickets[1:29])
+cd <- unname(coef(lm(d_now ~ d_lag1 + tk_lag1, data = var_df)))
+ctk <- unname(coef(lm(tk_now ~ d_lag1 + tk_lag1, data = var_df)))
+
+# Pre-allocate 6 forecast slots and seed week 30
+pred_d <- numeric(6)
+pred_tk <- numeric(6)
+last_d <- delayed[30]
+last_tk <- tickets[30]
+
+# Recursive 6-week loop (h = weeks ahead, 1 = week 31 to 6 = week 36)
+for (h in 1:6) {
+  next_d <- cd[1] + cd[2] * last_d + cd[3] * last_tk
+  next_tk <- ctk[1] + ctk[2] * last_d + ctk[3] * last_tk
+  pred_d[h] <- next_d
+  pred_tk[h] <- next_tk
+  last_d <- next_d
+  last_tk <- next_tk
+}
+
+# Print rounded 6-week forecast table
+data.frame(week = 31:36, pred_d = round(pred_d, 1), pred_tk = round(pred_tk, 1))
+#>   week pred_d pred_tk
+#> 1   31   33.9    43.0
+#> 2   32   32.9    42.3
+#> 3   33   32.3    41.3
+#> 4   34   31.7    40.5
+#> 5   35   31.1    39.7
+#> 6   36   30.6    39.1
+```
+
+Over those six weeks, `delayed` cools slowly from `33.9` down to `30.6` and `tickets` from `43.0` down to `39.1`. Both stay well above their 30-week averages (`22.1` delayed and `27.9` tickets) because each series keeps lifting the other inside the loop.
+
+=== step === widget
+## Explore the 6-week recursive tickets forecast
+
+Switch between **bar** (to read each week's predicted ticket volume) and **line** (to trace the gradual cool-down from `43.0` to `39.1`). Because both series stay elevated and keep lifting each other inside the loop, the VAR(1) forecast declines gently instead of snapping straight down to the 30-week mean of `27.9`.
+
+::widget chart-plotter {"data":[{"x":"Wk 31","y":43.0},{"x":"Wk 32","y":42.3},{"x":"Wk 33","y":41.3},{"x":"Wk 34","y":40.5},{"x":"Wk 35","y":39.7},{"x":"Wk 36","y":39.1}], "geoms":["bar","line"], "x":"week", "y":"tickets", "code":{"bar":"ggplot(df, aes(week, tickets)) +\n  geom_col(fill = \"#1f7a55\")", "line":"ggplot(df, aes(week, tickets, group = 1)) +\n  geom_line(color = \"#1f7a55\", linewidth = 1) +\n  geom_point(color = \"#1f7a55\", size = 2.5)"}}
+
+=== step === quiz
+## Check: Where will single-series AR(1) drift by week 36?
+
+A single-series AR(1) for tickets starts at week 30's `45` tickets too, yet ignores `delayed = 34`. Before we compare it beside VAR(1), where do you expect its 6-week recursive forecast to head?
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Good instinct. Without week 30's high delayed count to hold it up, AR(1) pulls tickets steadily down toward the 30-week mean of 27.9.", "no":"Remember what AR(1) leaves out: it sees only past tickets and no boost from late shipments, so repeated steps pull toward its long-run mean."}
+- Down toward the 30-week training mean (near 28 to 30 tickets).
+- Completely flat at 45 tickets for all six weeks.
+- Higher than VAR(1) (above 45 tickets) by week 36.
+::hint Each recursive step pulls tickets closer to their long-run average, with no push from delayed shipments.
+
+=== step === concept
+## Fit AR(1) and compare ticket forecasts
+
+A richer model has to earn its keep on **unseen future weeks**. Below we fit the single-series AR(1) baseline for `tickets` (`tk_now ~ tk_lag1`), run its 6-week recursive loop, and line up its predictions beside actual tickets and VAR(1) before checking the average weekly miss:
+
+```r
+# Fit the tickets AR(1) baseline and compare weeks 31 to 36
+# Repeated setup: data and lag-1 training table
+delayed <- c(25, 26, 24, 21, 16, 15, 17, 26, 27, 23, 19, 23, 24, 25, 18, 26, 12, 23,
+             11, 18, 18, 14, 11, 19, 21, 32, 30, 34, 32, 34, 33, 30, 33, 37, 33, 32)
+tickets <- c(31, 30, 21, 27, 23, 21, 20, 24, 22, 27, 30, 29, 29, 33, 44, 27, 26, 15,
+             29, 24, 19, 17, 22, 20, 26, 36, 44, 41, 36, 45, 41, 46, 44, 39, 38, 45)
+var_df <- data.frame(d_now = delayed[2:30], tk_now = tickets[2:30],
+                     d_lag1 = delayed[1:29], tk_lag1 = tickets[1:29])
+
+# New step: fit tickets AR(1) and forecast 6 weeks recursively
+catk <- unname(coef(lm(tk_now ~ tk_lag1, data = var_df)))
+ar_tk <- numeric(6)
+tk_last <- tickets[30]
+for (h in 1:6) {
+  ar_tk[h] <- catk[1] + catk[2] * tk_last
+  tk_last <- ar_tk[h]
+}
+
+# Compare actuals, AR(1), and VAR(1) forecasts
+var_tk <- c(43.0, 42.3, 41.3, 40.5, 39.7, 39.1)
+data.frame(week = 31:36, actual_tk = tickets[31:36],
+           ar_tk = round(ar_tk, 1), var_tk = var_tk)
+#>   week actual_tk ar_tk var_tk
+#> 1   31        41  39.7   43.0
+#> 2   32        46  36.1   42.3
+#> 3   33        44  33.7   41.3
+#> 4   34        39  32.1   40.5
+#> 5   35        38  31.0   39.7
+#> 6   36        45  30.3   39.1
+```
+
+Watch `ar_tk` slide from `39.7` down to `30.3` toward the `27.9` training mean. Meanwhile `var_tk` stays between `43.0` and `39.1`, staying much closer to the actual `38` to `46` ticket counts.
+
+=== step === concept
+## Compare AR(1) and VAR(1) for delayed shipments
+
+Now run the same single-series AR(1) benchmark for `delayed` (`d_now ~ d_lag1`) and line it up beside actual late shipments and VAR(1)'s forecast:
+
+```r
+# Fit the delayed shipments AR(1) baseline and compare weeks 31 to 36
+# Repeated setup: data and lag-1 table for delayed shipments
+delayed <- c(25, 26, 24, 21, 16, 15, 17, 26, 27, 23, 19, 23, 24, 25, 18, 26, 12, 23,
+             11, 18, 18, 14, 11, 19, 21, 32, 30, 34, 32, 34, 33, 30, 33, 37, 33, 32)
+d_df <- data.frame(d_now = delayed[2:30], d_lag1 = delayed[1:29])
+
+# New step: fit delayed AR(1) and forecast 6 weeks recursively
+cad <- unname(coef(lm(d_now ~ d_lag1, data = d_df)))
+ar_d <- numeric(6)
+d_last <- delayed[30]
+for (h in 1:6) {
+  ar_d[h] <- cad[1] + cad[2] * d_last
+  d_last <- ar_d[h]
+}
+
+# Compare actuals, AR(1), and VAR(1) forecasts
+var_d <- c(33.9, 32.9, 32.3, 31.7, 31.1, 30.6)
+data.frame(week = 31:36, actual_d = delayed[31:36],
+           ar_d = round(ar_d, 1), var_d = var_d)
+#>   week actual_d ar_d var_d
+#> 1   31       33 29.2  33.9
+#> 2   32       30 26.5  32.9
+#> 3   33       33 24.8  32.3
+#> 4   34       37 23.8  31.7
+#> 5   35       33 23.3  31.1
+#> 6   36       32 22.9  30.6
+```
+
+Just like tickets, `ar_d` drops from `29.2` down to `22.9` toward the `22.1` training mean. By contrast, `var_d` stays between `33.9` and `30.6`, closely tracking the actual `30` to `37` late shipments.
+
+=== step === concept
+## Read the 6-week holdout chart
+
+Returning to support tickets, start at the vertical dashed line after week 30, where the shaded holdout window begins. Follow the dashed amber AR(1) line sliding down to `30.3` (toward the `27.9` training mean) while the solid emerald VAR(1) line stays near `39.1`, much closer to the actual `38` to `46` ticket counts (open circles).
+
+<img src="www/lesson-diagrams/Vector-Autoregression-VAR/holdout-forecast-comparison.svg" alt="Line chart of support tickets from week 22 to 36 comparing actual holdout counts against the AR(1) forecast falling to 30.3 and the VAR(1) forecast staying near 39.1" class="lesson-diagram">
+
+=== step === quiz
+## Check: Why did VAR(1) stay near 39.1 on the holdout chart?
+
+Across weeks 31 to 36, the amber AR(1) line drops to `30.3` while the emerald VAR(1) line stays near `39.1`. What keeps VAR(1)'s ticket forecast closer to the actual `38` to `46` counts?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right. Each recursive step feeds elevated late-shipment forecasts back into the ticket equation, keeping the forecast near actuals instead of sliding toward 27.9.", "no":"Compare which inputs each model updates inside the 6-week loop. Only VAR(1) carries late shipments forward alongside tickets."}
+- It peeks at the actual held-out ticket counts from weeks 31 to 36.
+- It feeds elevated late-shipment forecasts back into the ticket equation every week.
+- It freezes the ticket forecast at week 30 so it cannot decline.
+::hint Think about the cross-series slope from delayed shipments to tickets inside the recursive loop.
+
+=== step === concept
+## How out-of-sample MAE scores a forecast
+
+The chart shows VAR(1) stays closer to actuals; next we put a single score on how much closer across the 6 held-out weeks (called **out-of-sample** evaluation because those weeks were never used to fit the models).
+
+Start with week 31 using the rounded ticket forecasts (`39.7` for AR(1) and `43.0` for VAR(1)):
+
+| Model (week 31 tickets) | Actual | Forecast | Miss ignoring sign |
+| --- | --- | --- | --- |
+| AR(1) | 41 | 39.7 | `abs(41 - 39.7) = 1.3` |
+| VAR(1) | 41 | 43.0 | `abs(41 - 43.0) = 2.0` |
+
+In week 31 alone, VAR(1) missed by `abs(41 - 43.0) = 2.0` tickets (while AR(1) happened to sit slightly closer at `1.3` tickets that single week). Averaging all six weekly absolute misses gives **MAE (Mean Absolute Error)**, computed with `mean(abs(actual - forecast))` so we judge performance across the entire holdout window instead of one week.
+
+=== step === concept
+## Score both models on weeks 31 to 36
+
+Below we plug in the six held-out counts for weeks 31 to 36 (`actual_d` for `delayed`, `actual_tk` for `tickets`). Beside them sit 3-decimal forecast vectors matching the unrounded output of our VAR(1) and AR(1) loops, so display rounding does not shift the score:
+
+```r
+# Score held-out weeks 31 to 36 using Mean Absolute Error (MAE)
+actual_d <- c(33, 30, 33, 37, 33, 32)
+ar_d <- c(29.245, 26.452, 24.811, 23.848, 23.282, 22.949)
+var_d <- c(33.891, 32.944, 32.306, 31.668, 31.104, 30.586)
+actual_tk <- c(41, 46, 44, 39, 38, 45)
+ar_tk <- c(39.680, 36.109, 33.711, 32.101, 31.021, 30.295)
+var_tk <- c(43.044, 42.274, 41.309, 40.502, 39.750, 39.071)
+
+round(c(
+  d_ar_mae = mean(abs(actual_d - ar_d)),
+  d_var_mae = mean(abs(actual_d - var_d)),
+  tk_ar_mae = mean(abs(actual_tk - ar_tk)),
+  tk_var_mae = mean(abs(actual_tk - var_tk))
+), 2)
+#>   d_ar_mae  d_var_mae  tk_ar_mae tk_var_mae
+#>       7.90       2.20       8.35       2.94
+```
+
+On the 6 held-out weeks, adding the companion series cuts **support-ticket MAE** from `8.35` down to `2.94` (a drop of `5.41` tickets per week, about **65%**). It also cuts **late-shipment MAE** from `7.90` down to `2.20` (a drop of `5.70` shipments per week, roughly **72%**).
+
+One 6-week window is encouraging evidence, not a permanent guarantee. Before trusting a model in operations, always check several forecast start weeks to confirm the cross-lag advantage holds up.
+
+=== step === quiz
+## Check: What holds true in a VAR(1) vs AR(1) benchmark?
+
+Select every statement that is true about recursive forecasting and out-of-sample evaluation.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct! Recursive loops feed predictions back in as future lags, and held-out MAE checks whether cross-lag terms truly help on unseen weeks.", "no":"Look closely at two traps: single-series AR(1) never sees the companion series, and a better training-window fit alone cannot prove future forecast accuracy."}
+- Feeding each step's predicted values back into next week's lags lets a VAR(1) forecast multiple steps ahead.
+- A single-series AR(1) for tickets still uses week 30's jump in late shipments.
+- Measuring MAE on held-out weeks 31 to 36 tests whether cross-lag terms improve unseen future accuracy.
+- A higher adjusted R-squared on the training weeks automatically guarantees a VAR(1) beats AR(1) out of sample.
+::hint Remember which inputs AR(1) excludes, and why we always reserve unseen holdout weeks.
+
+=== step === tryit
+## Practice: Compute out-of-sample MAE for both ticket forecasts
+
+Using the held-out actual ticket counts and both 6-week recursive forecasts, calculate `mae_ar` and `mae_var` with `mean()` and `abs()`.
+
+```r
+# Compute out-of-sample MAE for AR(1) and VAR(1) ticket forecasts (weeks 31-36)
+actual_tk <- c(41, 46, 44, 39, 38, 45)
+ar_pred <- c(39.68, 36.11, 33.71, 32.10, 31.02, 30.30)
+var_pred <- c(43.04, 42.27, 41.31, 40.50, 39.75, 39.07)
+
+mae_ar <- ____
+mae_var <- ____
+round(c(ar = mae_ar, var = mae_var), 2)
+```
+
+::check {"regex":"^(?![\\s\\S]*(?:#>|(?:^|\\n)[ \\t]*> |____))(?![\\s\\S]*\\bmae_ar[ \\t]*(?:<-|=)(?![=])[\\s\\S]*\\bmae_ar[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\bmae_var[ \\t]*(?:<-|=)(?![=])[\\s\\S]*\\bmae_var[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bmae_ar[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*(?:actual_tk[ \\t]*-[ \\t]*ar_pred|ar_pred[ \\t]*-[ \\t]*actual_tk)[ \\t]*[)][ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*(?:actual_tk[ \\t]*-[ \\t]*ar_pred|ar_pred[ \\t]*-[ \\t]*actual_tk)[ \\t]*[)][ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bmae_var[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*(?:actual_tk[ \\t]*-[ \\t]*var_pred|var_pred[ \\t]*-[ \\t]*actual_tk)[ \\t]*[)][ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*(?:actual_tk[ \\t]*-[ \\t]*var_pred|var_pred[ \\t]*-[ \\t]*actual_tk)[ \\t]*[)][ \\t]*(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done! You confirmed directly that AR(1) averages 8.35 tickets of error per week while VAR(1) cuts that to 2.94.", "no":"Wrap the difference between actual_tk and each forecast vector inside abs(), then take the mean()."}
+::hint Subtract ar_pred from actual_tk inside abs(), then pass that to mean().
+::hint Do the exact same pattern with var_pred for mae_var.
+::solution
+```r
+# Compute out-of-sample MAE for AR(1) and VAR(1) ticket forecasts (weeks 31-36)
+actual_tk <- c(41, 46, 44, 39, 38, 45)
+ar_pred <- c(39.68, 36.11, 33.71, 32.10, 31.02, 30.30)
+var_pred <- c(43.04, 42.27, 41.31, 40.50, 39.75, 39.07)
+
+mae_ar <- mean(abs(actual_tk - ar_pred))
+mae_var <- mean(abs(actual_tk - var_pred))
+round(c(ar = mae_ar, var = mae_var), 2)
+```
 
 === step === concept
 ## References
 
-- [VAR, SVAR and SVEC Models: Implementation Within R Package vars](https://doi.org/10.18637/jss.v027.i04) - Pfaff (2008), Journal of Statistical Software 27(4). The paper behind the `vars` package used in this lesson, covering `VAR()`, `predict()` and the other tools built around them.
-- New Introduction to Multiple Time Series Analysis - Luetkepohl (2005), Springer. The standard textbook treatment of VAR estimation, forecasting and inference.
-- [Macroeconomics and Reality](https://doi.org/10.2307/1912017) - Sims (1980), Econometrica 48(1), 1-48. The paper that brought the VAR into empirical macroeconomics.
-- [Forecasting: Principles and Practice, vector autoregressions](https://otexts.com/fpp3/VAR.html) - Hyndman and Athanasopoulos, 3rd edition, OTexts. A short introduction to VAR forecasting with worked examples.
-- Applied Time Series Econometrics - Luetkepohl and Kraetzig (2004), Cambridge University Press. The source of the Canada data used here.
+::prose-only the sources are text, not a visual
+
+- Hyndman, R. J., & Athanasopoulos, G. [Forecasting: Principles and Practice, 3rd ed., Section 12.3: Vector autoregressions](https://otexts.com/fpp3/VAR.html).
+- Penn State Eberly College of Science. [STAT 510, Lesson 11.2: Vector Autoregressive Models](https://online.stat.psu.edu/stat510/lesson/11/11.2).
+- Pfaff, B. [vars: VAR Modelling (CRAN package documentation)](https://cran.r-project.org/package=vars).
+- R Core Team. [lm: Fitting Linear Models (R stats manual)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html).
 
 === step === complete
-## Quick recap
+## Lesson complete
 
-You fitted a vector autoregression to Canada's employment and unemployment, interpreted its coefficient block, and tested its forecasts. To summarize:
+You can now turn two related time series into lagged training columns, fit a two-equation VAR(1) in base R with `lm()`, and read both own-lag persistence and cross-lag spillover slopes in context.
 
-- A VAR(p) is k regressions, one per series, each on p lags of all k series plus a constant. Ours has 2 equations with 5 coefficients each, fitted by ordinary least squares, and their coefficients match `lm()` to numerical precision.
-- An own-lag coefficient multiplies a lag of the equation's own series, and a cross-lag coefficient multiplies a lag of the other series. In the U equation the e lags are -0.644 and 0.632 (t = -5.57 and 5.51). In the e equation the U lags are 0.156 and -0.084 (t = 0.73 and -0.41).
-- A forecast puts the last p rows into each equation. A multi-quarter forecast feeds the earlier forecasts back in as lags.
-- Over the 24 quarters from 1995Q1 to 2000Q4, the one-quarter-ahead RMSE for U was 0.226 with the VAR against 0.263 with the AR(2), and for e it was 0.320 against 0.305. That is one window and one comparison, so it does not say a VAR always wins.
-
-So whenever someone asks what a VAR adds, here is the answer. It lets the past of each series enter the forecast of the others, and the coefficient block shows whether that helps. In this sample it helped for unemployment and not for employment.
+You also walked through a recursive 6-week forecast loop and verified out-of-sample MAE against single-series AR(1) benchmarks. Next, you will learn how to choose the lag order `p` systematically across candidate VAR models.

@@ -1,550 +1,652 @@
 ---
-title: "Hierarchical and Grouped Forecasting Lesson 1: Hierarchical and grouped time series"
-slug: "Hierarchical-and-Grouped-Time-Series"
-description: "Learn to tell a hierarchical time series from a grouped one, declare both with aggregate_key() in R, and see why forecasts made series by series do not add up."
-keywords: "hierarchical time series, grouped time series, aggregate_key, forecast reconciliation, hierarchical forecasting in R, fable, tsibble, tourism data"
-mathjax: false
-webr: true
+title: "Hierarchical and Grouped Forecasting: Hierarchical and grouped time series"
+description: "Distinguish nested hierarchical series from crossed grouped series, encode aggregations with a summing matrix S, and measure base forecast incoherence in R."
+catalog_blurb: "Model nested and grouped series with S and measure forecast incoherence."
 post_type: "LESSON"
+curriculum_id: "5.120.1"
 course_id: "ts-hierarchical"
 course_title: "Hierarchical and Grouped Forecasting"
-course_lesson: "1"
-course_total: "5"
+course_lesson: 1
+course_total: 5
 course_landing: "Hierarchical-and-Grouped-Forecasting-Course.html"
 course_prev: ""
-course_next: "Bottom-Up-Top-Down-and-Middle-Out"
-curriculum_id: "5.120.1"
-lesson_access: "pro"
-catalog_blurb: "How the structure of your series decides which forecasts can add up."
+course_next: "Bottom-Up-Top-Down-and-Middle-Out.html"
+lesson_access: "free"
+target_minutes: "15"
+mathjax: false
+webr: true
 ---
 
 === step === cover
 ## Hierarchical and grouped time series
 
-Today let's understand how a set of related time series is organised, and why that organisation decides how you can forecast it.
+<img src="www/lesson-scenes/Hierarchical-and-Grouped-Time-Series.webp" alt="A tilted balance scale where four smaller coffee bean bags outweigh one larger coffee bean bag, showing store forecasts failing to match the chain total" class="lesson-scene-img">
 
-Let's say you plan tourism for two Australian states, Tasmania and Western Australia. Tourism Research Australia counts the overnight trips visitors make, every quarter, from 1998 Q1 to 2016 Q4. Tasmania has 5 tourism regions and Western Australia has 5.
+Harbor Roast sells one-pound bags of coffee across four shops in two regions (North and South), sold both in-cafe and online. Every Friday the planner builds next week's forecast for each shop, each region, and the whole chain separately.
 
-The planning team wants three kinds of forecast: one for the two states together, one for each state, and one for each region.
+Monday morning the numbers clash. The four shop forecasts add up to **335 bags**, the two regional forecasts add up to **309 bags**, and the chain total forecast says **304 bags**.
 
-So the team is not forecasting one series. It is forecasting a set of series where each higher one is the sum of the lower ones.
-
-::widget process-flow {"steps":[{"title":"Total","sub":"1 series: all trips in the two states"},{"title":"State","sub":"2 series: Tasmania, Western Australia"},{"title":"Region","sub":"10 series: 5 regions in each state"}]}
-
-The widget shows the three levels, and together they hold 13 series: 1 + 2 + 10.
+Why do forecasts built from the exact same sales history fail to add up, and how do we organize those multi-level totals cleanly in R?
 
 === step === concept
-## The bottom-level series in a tidy table
+## Strictly nested hierarchies
 
-Let's start with the data, because everything in this lesson is built from it.
+Before untangling those clashing forecasts, let's map how Harbor Roast's actual sales fit together.
 
-The tourism table lives in the tsibble package. A tsibble is a data frame for time series with two extra ideas. The index is the column that holds the time, here `Quarter`. The keys are the columns that together identify one series, here `Region`, `State` and `Purpose`.
+Start with the four shops' Week 10 actual sales at Harbor Roast. **Cedar** (118 bags) and **Harbor** (79 bags) sit in the **North** region. **Maple** (55 bags) and **Pier** (55 bags) sit in the **South** region.
 
-We keep the two states and every quarter up to 2016 Q4. The call `filter_index(. ~ "2016 Q4")` does the second part: the dot stands for the start of the data, so it keeps everything up to and including 2016 Q4. Press Run.
+Because no shop sits in two regions at once, the totals nest cleanly from bottom to top: North equals `118 + 79 = 197`, South equals `55 + 55 = 110`, and Total equals `197 + 110 = 307`.
 
-```r
-# Load the packages and build the slice of 40 bottom-level series
-library(tsibble)
-library(fabletools)
-library(fable)
-library(dplyr)
+A **hierarchical time series** is a strictly nested tree where every child belongs to **exactly one** parent. Here, 1 Total, 2 regions, and 4 shops give **7 series** in all.
 
-tourism <- tsibble::tourism
-sl <- tourism |>
-  filter(State %in% c("Tasmania", "Western Australia")) |>
-  filter_index(. ~ "2016 Q4")
-
-range(sl$Quarter)
-#> <yearquarter[2]>
-#> [1] "1998 Q1" "2016 Q4"
-#> # Year starts on: January
-nrow(sl)
-#> [1] 3040
-n_keys(sl)
-#> [1] 40
-head(sl)
-#> # A tsibble: 6 x 5 [1Q]
-#> # Key:       Region, State, Purpose [1]
-#>   Quarter Region                  State             Purpose  Trips
-#>     <qtr> <chr>                   <chr>             <chr>    <dbl>
-#> 1 1998 Q1 Australia's Coral Coast Western Australia Business  26.2
-#> 2 1998 Q2 Australia's Coral Coast Western Australia Business  27.2
-#> 3 1998 Q3 Australia's Coral Coast Western Australia Business  33.7
-#> 4 1998 Q4 Australia's Coral Coast Western Australia Business  31.0
-#> 5 1999 Q1 Australia's Coral Coast Western Australia Business  28.0
-#> 6 1999 Q2 Australia's Coral Coast Western Australia Business  32.8
-```
-
-`tsibble` gives the data structure, `fabletools` gives `aggregate_key()` and `fable` gives the forecasting models, so all three are loaded.
-
-The range confirms the window: 1998 Q1 to 2016 Q4, which is 76 quarters. There are 3,040 rows and 40 keys. Each row is one quarter of one series, and 40 series times 76 quarters gives 3,040.
-
-Each series is one region and one purpose of travel, which is Business, Holiday, Other or Visiting. The first one in the output is business trips in Australia's Coral Coast, and `Trips` is the number of overnight trips, in thousands. These 40 are the bottom-level series: the finest series the data gives us.
-
-Now let's list each region with the state it sits in.
-
-```r
-# List each region with the state it sits in
-sl |>
-  as_tibble() |>
-  distinct(State, Region)
-#> # A tibble: 10 × 2
-#>    State             Region                         
-#>    <chr>             <chr>                          
-#>  1 Western Australia Australia's Coral Coast        
-#>  2 Western Australia Australia's Golden Outback     
-#>  3 Western Australia Australia's North West         
-#>  4 Western Australia Australia's South West         
-#>  5 Tasmania          East Coast                     
-#>  6 Western Australia Experience Perth               
-#>  7 Tasmania          Hobart and the South           
-#>  8 Tasmania          Launceston, Tamar and the North
-#>  9 Tasmania          North West                     
-#> 10 Tasmania          Wilderness West
-```
-
-There are 10 regions, 5 in each state, so 10 regions times 4 purposes gives the 40 series. Every region appears under one state only. That one-state-per-region property is what a hierarchy is built on.
-
-=== step === concept
-## What is a hierarchical time series?
-
-Add up the four purposes in a region and you get a series for the region. Add up the regions in a state and you get a series for the state. Add up the two states and you get one series for all the trips in the slice. Each of these sums is called an **aggregate series**.
-
-Put the sums in order and they form a **hierarchy**: a structure where every series has exactly one parent. The parent of a region is its state, the parent of a state is the total, and the total has no parent. A series below another one is its child, and each layer of the structure (total, state, region) is a level.
-
-`aggregate_key()` builds the structure. `State / Region` says that `Region` is nested inside `State`, and `Trips = sum(Trips)` says how to add the series up. `Purpose` is not named, so it is summed away. That makes the 10 region series the bottom level of this hierarchy: the finest level the structure keeps.
-
-```r
-# Nest Region inside State and sum Trips to build the 13-series hierarchy
-hier <- sl |>
-  aggregate_key(State / Region, Trips = sum(Trips))
-
-n_keys(hier)
-#> [1] 13
-```
-
-That is 13 series: 1 total, 2 states and 10 regions. Let's print all 13 for one quarter. `yearquarter("2016 Q4")` writes a quarter in a form R can compare with the `Quarter` column.
-
-```r
-# Show all 13 series in 2016 Q4
-hier_q4 <- hier |>
-  filter(Quarter == yearquarter("2016 Q4"))
-print(hier_q4, n = 13)
-#> # A tsibble: 13 x 4 [1Q]
-#> # Key:       State, Region [13]
-#>    Quarter State             Region                           Trips
-#>      <qtr> <chr*>            <chr*>                           <dbl>
-#>  1 2016 Q4 <aggregated>      <aggregated>                    3489. 
-#>  2 2016 Q4 Tasmania          <aggregated>                     833. 
-#>  3 2016 Q4 Western Australia <aggregated>                    2656. 
-#>  4 2016 Q4 Tasmania          East Coast                       106. 
-#>  5 2016 Q4 Tasmania          Hobart and the South             331. 
-#>  6 2016 Q4 Tasmania          Launceston, Tamar and the North  216. 
-#>  7 2016 Q4 Tasmania          North West                       149. 
-#>  8 2016 Q4 Tasmania          Wilderness West                   30.9
-#>  9 2016 Q4 Western Australia Australia's Coral Coast          257. 
-#> 10 2016 Q4 Western Australia Australia's Golden Outback       270. 
-#> 11 2016 Q4 Western Australia Australia's North West           316. 
-#> 12 2016 Q4 Western Australia Australia's South West          755. 
-#> 13 2016 Q4 Western Australia Experience Perth                1058. 
-```
-
-The key columns now show `<aggregated>` wherever a series covers everything under that key. The total has it in both `State` and `Region`. Tasmania has it in `Region`, because Tasmania adds up all of its regions. The `chr*` type marks the key columns that can hold `<aggregated>`.
-
-Now read the `Trips` column. Tasmania's 833 thousand trips sit above its five regions: 106, 331, 216, 149 and 30.9. The total, 3,489, is Tasmania's 833 plus Western Australia's 2,656.
-
-Let's check that in code. `is_aggregated(Region)` is TRUE on a row where `Region` is `<aggregated>`, so it picks out Tasmania's own series, and `!is_aggregated(Region)` picks out its five regions.
-
-```r
-# Check that Tasmania equals the sum of its five regions in 2016 Q4
-tas_total <- hier_q4 |>
-  filter(State == "Tasmania", is_aggregated(Region)) |>
-  pull(Trips)
-tas_regions <- hier_q4 |>
-  filter(State == "Tasmania", !is_aggregated(Region)) |>
-  pull(Trips)
-
-round(tas_regions, 1)
-#> [1] 106.1 331.0 216.4 148.6  30.9
-sum(tas_regions)
-#> [1] 832.99
-tas_total
-#> [1] 832.99
-all.equal(tas_total, sum(tas_regions))
-#> [1] TRUE
-```
-
-The five regions add up to 832.99, the same as the Tasmania series, so `all.equal()` returns TRUE. Series built with `aggregate_key()` add up exactly in every quarter, because each aggregate is defined as the sum of its children.
-
-=== step === concept
-## What is a grouped time series?
-
-Now let's cross the attributes instead of nesting them. `Purpose` does not sit inside `State`. Holiday trips exist in Tasmania and in Western Australia alike, and each state has all four purposes.
-
-When attributes cross like this, the structure is called a **grouped time series**. A bottom-level series then has two parents: one for its state and one for its purpose.
-
-We cross `State` with `Purpose` using `*`.
-
-```r
-# Cross State with Purpose to build the 15-series grouped structure
-grp <- sl |>
-  aggregate_key(State * Purpose, Trips = sum(Trips))
-
-n_keys(grp)
-#> [1] 15
-```
-
-That is 15 series: 1 total, 2 states, 4 purposes and 8 state and purpose series (2 states times 4 purposes). `Region` is summed away here, so those 8 are the bottom level. Let's count the series by which of the two keys is aggregated.
-
-```r
-# Count the series by which of the two keys is aggregated
-grp |>
-  as_tibble() |>
-  distinct(State, Purpose) |>
-  count(State_aggregated = is_aggregated(State), Purpose_aggregated = is_aggregated(Purpose))
-#> # A tibble: 4 × 3
-#>   State_aggregated Purpose_aggregated     n
-#>   <lgl>            <lgl>              <int>
-#> 1 FALSE            FALSE                  8
-#> 2 FALSE            TRUE                   2
-#> 3 TRUE             FALSE                  4
-#> 4 TRUE             TRUE                   1
-```
-
-Read the rows:
-
-- Neither key aggregated: 8 bottom-level series.
-- Only `Purpose` aggregated: 2 series, one per state.
-- Only `State` aggregated: 4 series, one per purpose.
-- Both keys aggregated: 1 series, the total.
-
-Here is the difference from a hierarchy. In a grouped structure the total can be reached two ways: by adding the 2 state series, or by adding the 4 purpose series. Let's add up the 2016 trips both ways.
-
-```r
-# Add up the 2016 trips from the state series, then from the purpose series
-trips_2016 <- grp |>
-  filter_index("2016 Q1" ~ "2016 Q4") |>
-  as_tibble()
-
-state_series <- trips_2016 |>
-  filter(!is_aggregated(State), is_aggregated(Purpose))
-purpose_series <- trips_2016 |>
-  filter(is_aggregated(State), !is_aggregated(Purpose))
-
-round(sum(state_series$Trips))
-#> [1] 13376
-round(sum(purpose_series$Trips))
-#> [1] 13376
-```
-
-Both routes reach 13,376 thousand trips for 2016. So the total series has two ways to be built.
-
-The same is true one level down. Let's take the Tasmania holiday series and find which series it is added into.
-
-```r
-# Find the two parents of the Tasmania holiday series in 2016
-tas_holiday <- trips_2016 |>
-  filter(State == "Tasmania", Purpose == "Holiday") |>
-  pull(Trips) |>
-  sum()
-tas_all_purposes <- trips_2016 |>
-  filter(State == "Tasmania", is_aggregated(Purpose)) |>
-  pull(Trips) |>
-  sum()
-all_states_holiday <- trips_2016 |>
-  filter(is_aggregated(State), Purpose == "Holiday") |>
-  pull(Trips) |>
-  sum()
-
-round(c(
-  tasmania_holiday = tas_holiday,
-  tasmania_all_purposes = tas_all_purposes,
-  all_states_holiday = all_states_holiday
-))
-#>      tasmania_holiday tasmania_all_purposes    all_states_holiday 
-#>                  1752                  3062                  5758
-```
-
-Tasmania holiday trips, 1,752 thousand, are added into two series. One is Tasmania across all purposes, at 3,062. The other is Holiday across all states, at 5,758. Those are its two parents: the Tasmania total and the Holiday total.
-
-[KEY INSIGHT]
-Count the parents of a bottom-level series. One parent means a hierarchy. Two parents means a grouped structure, because the attributes cross instead of nesting. Region nests inside State, since each region belongs to one state. Purpose nests inside nothing.
-
-=== step === widget
-## Reading a state by purpose table and its totals
-
-A two-way table lays the grouped structure out flat. The widget shows the 2016 trips, in thousands, with state down the side and purpose across the top. Press Report table to switch from the raw print to the formatted table.
-
-::widget styled-table {"cols":["State","Business","Holiday","Other","Visiting","All purposes"],"rows":[["Tasmania","457.4","1752.4","119.4","732.5","3061.7"],["Western Australia","2816.9","4005.8","514.9","2976.4","10313.9"],["All states","3274.3","5758.2","634.2","3709.0","13375.6"]],"formats":{"Business":"comma","Holiday":"comma","Other":"comma","Visiting":"comma","All purposes":"comma"},"title":"Trips by state and purpose, 2016, thousands","note":"Source: Tourism Research Australia, tourism data in the tsibble package. Each total is the sum of the unrounded values, so it can differ by 1 from the rounded cells."}
-
-The numbers come from adding up the four quarters of 2016 in the grouped structure. Each of the 8 cells inside the table is a bottom-level series. Tasmania Holiday is 1,752.
-
-The last column adds across a row, so it holds the two state series: Tasmania at 3,062 and Western Australia at 10,314. The last row adds down a column, so it holds the four purpose series: Business at 3,274, Holiday at 5,758, Other at 634 and Visiting at 3,709. The corner, 13,376, is the total series.
-
-So the margins of the table are series too: 8 cells, 2 row totals, 4 column totals and 1 corner make the 15 series. Add up the last column or add up the last row and you reach the same corner.
-
-One thing to notice in the report table. The four rounded Tasmania cells add up to 3,061, but the total says 3,062. Each total is the sum of the unrounded values, so it can differ by 1 from the rounded cells.
+<img src="www/lesson-diagrams/Hierarchical-and-Grouped-Time-Series/nested-hierarchy.svg" alt="Tree diagram showing Total 307 bags splitting into North 197 bags and South 110 bags, then Cedar 118, Harbor 79, Maple 55, and Pier 55 bags" class="lesson-diagram">
 
 === step === quiz
-## Quick check: how many parents does a Tasmania holiday series have?
+## Quick check: spotting a strict hierarchy
 
-The Tasmania, Holiday cell in the table holds 1,752 thousand trips. How many series is it added into?
+Which structure below is a strictly nested **hierarchical** time series, where every child belongs to exactly one parent?
 
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- One, the Tasmania series, because the trips belong to a state. ::no
-- Two, the Tasmania series and the Holiday series. ::ok Yes. The cell sits in the Tasmania row and in the Holiday column, so it is added into a row total and into a column total. Two parents is what makes the structure grouped.
-- Three, the Tasmania series, the Holiday series and the total. ::no The cell sits in one row and one column, so it is added into exactly two series: the row total and the column total. The grand total is not a parent. It is the parent of those two, one level further up. And stopping at the state, the way a hierarchy would, misses the Holiday column.
-
-=== step === concept
-## How to combine nesting and crossing in one structure
-
-Real data usually has both. `Region` nests inside `State`, and `Purpose` crosses with all of that.
-
-`aggregate_key()` uses two operators for this. The `/` nests, so `State / Region` puts each region under its state. The `*` crosses, so `Purpose * (State / Region)` crosses `Purpose` with the whole State and Region hierarchy. The parentheses keep the nested part together.
-
-```r
-# Nest Region in State, cross with Purpose, and count the series
-both <- sl |>
-  aggregate_key(Purpose * (State / Region), Trips = sum(Trips))
-
-n_keys(both)
-#> [1] 65
-```
-
-That is 65 series. You can predict the count before running anything. Each part of the structure has a number of nodes, where a node is one series in that part, and crossing multiplies the parts' node counts.
-
-`State / Region` has 1 total, 2 states and 10 regions, so 13 nodes. `Purpose` has 1 total and 4 purposes, so 5 nodes. Crossing gives 13 times 5, which is 65.
-
-```r
-# Predict the series counts from the node counts of each part
-state_region_nodes <- 1 + 2 + 10
-state_nodes <- 1 + 2
-purpose_nodes <- 1 + 4
-
-state_region_nodes * purpose_nodes
-#> [1] 65
-state_nodes * purpose_nodes
-#> [1] 15
-```
-
-The same rule gives 3 times 5, which is 15, for `State * Purpose`. Both match what `n_keys()` returned.
-
-In the 65-series structure the bottom level is the 40 series we started with: 10 regions times 4 purposes. Everything else, 25 series, is a sum of them.
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Right! Every city sits inside one state, and every state sits inside one country, so nothing crosses or overlaps.", "no":"Look for the structure where each lower-level unit fits inside one and only one parent above it."}
+- Country to State to City
+- Sales tracked by both Region and Sales Channel (Cafe, Online)
+- Sales tracked by both Shop and Day of Week (Mon to Sun)
+::hint Ask yourself: can the same child appear under two different parents at the level directly above it?
 
 === step === concept
-## Why forecasts made series by series do not add up
+## When dimensions cross: grouped series
 
-The data we built adds up exactly. Forecasts made one series at a time usually do not, and we can see it in the 13-series hierarchy.
+Harbor Roast also tracks the exact same 307 Week 10 bags by **Channel**: **Cafe** (walk-in bags) and **Online** (shipped bags). Notice that Channel does not live inside Region, and Region does not live inside Channel.
 
-We will forecast with ETS, which is exponential smoothing. It forecasts from a smoothed level and, when the series has them, a trend and a seasonal pattern. The three letters in a name like ETS(M,N,M) stand for the error, trend and seasonal parts: A is additive, M is multiplicative and N is none. `ETS()` picks the form for each series automatically.
+Both regions sell in Cafe and Online. That creates four bottom combinations: `North_Cafe` (83), `North_Online` (114), `South_Cafe` (61), and `South_Online` (49).
 
-The code below fits one ETS model to each of the 13 series, and prints the ones for Tasmania.
+A **grouped time series** forms when two or more dimensions **cross** each other instead of nesting. Add the same four cells by Region (North `83 + 114 = 197`, South `61 + 49 = 110`) or by Channel (`Cafe = 83 + 61 = 144`, `Online = 114 + 49 = 163`).
 
-```r
-# Fit a separate ETS model to each of the 13 series
-fit <- hier |>
-  model(ets = ETS(Trips))
+Both directions reach 307 bags, giving **9 series** in all: `1 Total + 2 regions + 2 channels + 4 region-by-channel cells = 9 series`.
 
-fit |>
-  filter(State == "Tasmania")
-#> # A mable: 6 x 3
-#> # Key:     State, Region [6]
-#>   State    Region                                   ets
-#>   <chr*>   <chr*>                               <model>
-#> 1 Tasmania East Coast                      <ETS(A,N,A)>
-#> 2 Tasmania Hobart and the South            <ETS(M,N,M)>
-#> 3 Tasmania Launceston, Tamar and the North <ETS(M,N,A)>
-#> 4 Tasmania North West                      <ETS(A,N,A)>
-#> 5 Tasmania Wilderness West                 <ETS(A,N,A)>
-#> 6 Tasmania <aggregated>                    <ETS(M,N,M)>
-```
-
-The Tasmania series itself gets ETS(M,N,M). East Coast gets ETS(A,N,A), and Launceston, Tamar and the North gets ETS(M,N,A). Different series get different forms, each with its own smoothing parameters, and nothing in the 13 fits links one series to another.
-
-Now let's forecast 4 quarters ahead, which is 2017 Q1 to 2017 Q4. The column `.mean` holds the point forecast. We add up the five regional forecasts, then round both numbers to whole thousands so each gap is the difference of the two printed numbers.
-
-```r
-# Forecast 4 quarters ahead and compare Tasmania with the sum of its five regions
-fc <- fit |>
-  forecast(h = 4) |>
-  as_tibble()
-
-tas_gap <- fc |>
-  filter(State == "Tasmania") |>
-  group_by(Quarter) |>
-  summarise(
-    tasmania = round(.mean[is_aggregated(Region)]),
-    regions_sum = round(sum(.mean[!is_aggregated(Region)]))
-  ) |>
-  mutate(gap = tasmania - regions_sum)
-
-tas_gap
-#> # A tibble: 4 × 4
-#>   Quarter tasmania regions_sum   gap
-#>     <qtr>    <dbl>       <dbl> <dbl>
-#> 1 2017 Q1     1032         999    33
-#> 2 2017 Q2      732         715    17
-#> 3 2017 Q3      512         515    -3
-#> 4 2017 Q4      725         709    16
-```
-
-In 2017 Q1 the Tasmania forecast is 1,032 thousand trips, and its five regional forecasts add up to 999. The gap is 33 thousand trips. In 2017 Q3 the gap turns to -3, so there the regions add up to more than Tasmania.
-
-The same thing happens one level up. Here is the slice total against the sum of the two state forecasts in 2017 Q1.
-
-```r
-# Compare the slice total with the sum of the two state forecasts in 2017 Q1
-slice_gap <- fc |>
-  filter(Quarter == yearquarter("2017 Q1")) |>
-  summarise(
-    slice_total = round(.mean[is_aggregated(State)]),
-    states_sum = round(sum(.mean[!is_aggregated(State) & is_aggregated(Region)]))
-  ) |>
-  mutate(gap = slice_total - states_sum)
-
-slice_gap
-#> # A tibble: 1 × 3
-#>   slice_total states_sum   gap
-#>         <dbl>      <dbl> <dbl>
-#> 1        3908       3760   148
-```
-
-The slice total is 3,908 and the two states add up to 3,760, a gap of 148.
-
-A set of forecasts is **coherent** when every aggregate forecast equals the sum of its children's forecasts. When it does not, the forecasts are **incoherent**, and these are. A planner who needs the state plan and the regional plans to agree cannot use them as they are.
-
-Adjusting the forecasts so that they add up is called **forecast reconciliation**.
-
-=== step === widget
-## How Tasmania's five regions differ
-
-Each of the five regions was fitted with its own model. The widget plots Tasmania's five regions for 16 quarters, 2013 Q1 to 2016 Q4, one dot per quarter. Switch to the facet_wrap view and press Run to get one panel per region.
-
-::widget facet-grid {"data":[{"x":2013.00,"y":125.9,"facet":"East Coast"},{"x":2013.25,"y":57.0,"facet":"East Coast"},{"x":2013.50,"y":53.8,"facet":"East Coast"},{"x":2013.75,"y":75.7,"facet":"East Coast"},{"x":2014.00,"y":119.2,"facet":"East Coast"},{"x":2014.25,"y":121.2,"facet":"East Coast"},{"x":2014.50,"y":42.5,"facet":"East Coast"},{"x":2014.75,"y":82.1,"facet":"East Coast"},{"x":2015.00,"y":135.7,"facet":"East Coast"},{"x":2015.25,"y":71.8,"facet":"East Coast"},{"x":2015.50,"y":58.0,"facet":"East Coast"},{"x":2015.75,"y":106.4,"facet":"East Coast"},{"x":2016.00,"y":172.6,"facet":"East Coast"},{"x":2016.25,"y":51.2,"facet":"East Coast"},{"x":2016.50,"y":43.9,"facet":"East Coast"},{"x":2016.75,"y":106.1,"facet":"East Coast"},{"x":2013.00,"y":384.3,"facet":"Hobart and the South"},{"x":2013.25,"y":287.8,"facet":"Hobart and the South"},{"x":2013.50,"y":183.0,"facet":"Hobart and the South"},{"x":2013.75,"y":238.5,"facet":"Hobart and the South"},{"x":2014.00,"y":364.9,"facet":"Hobart and the South"},{"x":2014.25,"y":369.9,"facet":"Hobart and the South"},{"x":2014.50,"y":183.0,"facet":"Hobart and the South"},{"x":2014.75,"y":313.8,"facet":"Hobart and the South"},{"x":2015.00,"y":445.6,"facet":"Hobart and the South"},{"x":2015.25,"y":240.7,"facet":"Hobart and the South"},{"x":2015.50,"y":179.1,"facet":"Hobart and the South"},{"x":2015.75,"y":342.7,"facet":"Hobart and the South"},{"x":2016.00,"y":406.4,"facet":"Hobart and the South"},{"x":2016.25,"y":280.5,"facet":"Hobart and the South"},{"x":2016.50,"y":270.2,"facet":"Hobart and the South"},{"x":2016.75,"y":331.0,"facet":"Hobart and the South"},{"x":2013.00,"y":254.9,"facet":"Launceston, Tamar and the North"},{"x":2013.25,"y":169.7,"facet":"Launceston, Tamar and the North"},{"x":2013.50,"y":105.8,"facet":"Launceston, Tamar and the North"},{"x":2013.75,"y":113.4,"facet":"Launceston, Tamar and the North"},{"x":2014.00,"y":217.5,"facet":"Launceston, Tamar and the North"},{"x":2014.25,"y":186.0,"facet":"Launceston, Tamar and the North"},{"x":2014.50,"y":105.0,"facet":"Launceston, Tamar and the North"},{"x":2014.75,"y":195.3,"facet":"Launceston, Tamar and the North"},{"x":2015.00,"y":236.9,"facet":"Launceston, Tamar and the North"},{"x":2015.25,"y":157.7,"facet":"Launceston, Tamar and the North"},{"x":2015.50,"y":114.5,"facet":"Launceston, Tamar and the North"},{"x":2015.75,"y":205.5,"facet":"Launceston, Tamar and the North"},{"x":2016.00,"y":199.4,"facet":"Launceston, Tamar and the North"},{"x":2016.25,"y":145.8,"facet":"Launceston, Tamar and the North"},{"x":2016.50,"y":154.8,"facet":"Launceston, Tamar and the North"},{"x":2016.75,"y":216.4,"facet":"Launceston, Tamar and the North"},{"x":2013.00,"y":144.8,"facet":"North West"},{"x":2013.25,"y":104.5,"facet":"North West"},{"x":2013.50,"y":89.0,"facet":"North West"},{"x":2013.75,"y":87.7,"facet":"North West"},{"x":2014.00,"y":131.8,"facet":"North West"},{"x":2014.25,"y":156.1,"facet":"North West"},{"x":2014.50,"y":91.0,"facet":"North West"},{"x":2014.75,"y":106.2,"facet":"North West"},{"x":2015.00,"y":167.1,"facet":"North West"},{"x":2015.25,"y":95.4,"facet":"North West"},{"x":2015.50,"y":92.6,"facet":"North West"},{"x":2015.75,"y":137.5,"facet":"North West"},{"x":2016.00,"y":174.1,"facet":"North West"},{"x":2016.25,"y":135.9,"facet":"North West"},{"x":2016.50,"y":75.4,"facet":"North West"},{"x":2016.75,"y":148.6,"facet":"North West"},{"x":2013.00,"y":53.1,"facet":"Wilderness West"},{"x":2013.25,"y":38.6,"facet":"Wilderness West"},{"x":2013.50,"y":16.7,"facet":"Wilderness West"},{"x":2013.75,"y":33.6,"facet":"Wilderness West"},{"x":2014.00,"y":63.7,"facet":"Wilderness West"},{"x":2014.25,"y":44.4,"facet":"Wilderness West"},{"x":2014.50,"y":23.3,"facet":"Wilderness West"},{"x":2014.75,"y":34.0,"facet":"Wilderness West"},{"x":2015.00,"y":75.4,"facet":"Wilderness West"},{"x":2015.25,"y":12.3,"facet":"Wilderness West"},{"x":2015.50,"y":11.3,"facet":"Wilderness West"},{"x":2015.75,"y":40.7,"facet":"Wilderness West"},{"x":2016.00,"y":58.6,"facet":"Wilderness West"},{"x":2016.25,"y":38.0,"facet":"Wilderness West"},{"x":2016.50,"y":22.0,"facet":"Wilderness West"},{"x":2016.75,"y":30.9,"facet":"Wilderness West"}],"geom":"point","x":"year","y":"trips","facetVar":"region"}
-
-The widget carries these 80 values, 16 quarters for each of the five Tasmania regions, taken from the same tourism data. The x axis is the year, so 2013.25 is 2013 Q2.
-
-In the Run output all five panels share one y axis, so the levels can be compared. Hobart and the South sits high, between 179 and 446 thousand trips. East Coast runs from 42.5 to 173, Launceston, Tamar and the North from 105 to 255, and North West from 75.4 to 174. Wilderness West sits at the bottom, between 11.3 and 75.4.
-
-The size of the seasonal swing differs too. East Coast's busiest quarter is about 4 times its quietest, 173 against 42.5. Hobart and the South's busiest is about 2.5 times its quietest, 446 against 179.
-
-So the five regions differ in level and in swing, and each gets its own model. Every model is fitted to its own series alone, and nothing makes the five regional forecasts add up to the Tasmania forecast.
+<img src="www/lesson-diagrams/Hierarchical-and-Grouped-Time-Series/grouped-crossing.svg" alt="A 2 by 2 grid crossing North and South regions with Cafe and Online channels, with arrows pointing right to region totals 197 and 110 and down to channel totals 144 and 163, both meeting at Total 307 bags" class="lesson-diagram">
 
 === step === concept
-## Which methods can each structure use to make forecasts add up?
+## Combining nested and crossed levels
 
-Reconciliation methods differ in where they start. Four are worth knowing:
+Real chains often combine both ideas at once. Harbor Roast has a nested path (**2 regions** to **4 shops**) crossed with **2 channels** (Cafe and Online), producing **8 bottom series** and **21 series** in total (`1 + 2 + 4 + 2 + 4 + 8 = 21`).
 
-1. **Bottom-up** forecasts the bottom-level series, then adds them up the structure. Every aggregate is a sum by construction, so the forecasts are coherent.
-2. **Top-down** forecasts the total, then splits it down the structure using shares, such as each region's share of its state.
-3. **Middle-out** starts at a middle level, such as the states. It forecasts that level, adds up for the levels above and splits down for the levels below.
-4. **Optimal combination** forecasts every series in the structure, then adjusts all the forecasts together so that they add up.
-
-Top-down needs shares, so let's compute some. This block finds each region's share of Tasmania's 2016 trips in the hierarchy.
-
-```r
-# Compute each region's share of Tasmania's 2016 trips
-tas_shares <- hier |>
-  filter_index("2016 Q1" ~ "2016 Q4") |>
-  as_tibble() |>
-  filter(State == "Tasmania", !is_aggregated(Region)) |>
-  group_by(Region = as.character(Region)) |>
-  summarise(trips = round(sum(Trips))) |>
-  mutate(share_pct = round(100 * trips / sum(trips), 1)) |>
-  arrange(desc(share_pct))
-
-tas_shares
-#> # A tibble: 5 × 3
-#>   Region                          trips share_pct
-#>   <chr>                           <dbl>     <dbl>
-#> 1 Hobart and the South             1288      42.1
-#> 2 Launceston, Tamar and the North   716      23.4
-#> 3 North West                        534      17.4
-#> 4 East Coast                        374      12.2
-#> 5 Wilderness West                   149       4.9
-sum(tas_shares$share_pct)
-#> [1] 100
-```
-
-The five shares add up to 100%. A top-down split of a Tasmania forecast gives each region its share and nothing is left over. That works because each region has one parent, Tasmania, so its share of that parent is the only split there is.
-
-Now the Tasmania holiday series. It has two parents, so it has two shares: one of Tasmania's trips and one of all Holiday trips. The block below uses `tas_holiday`, `tas_all_purposes` and `all_states_holiday` from the grouped structure.
-
-```r
-# Compute the two shares of the Tasmania holiday series
-round(100 * tas_holiday / tas_all_purposes, 1)
-#> [1] 57.2
-round(100 * tas_holiday / all_states_holiday, 1)
-#> [1] 30.4
-```
-
-Holiday trips are 57.2% of Tasmania and 30.4% of all Holiday trips. Both are valid shares, but they split different totals, so there is no single split. A top-down method needs a unique parent to divide.
-
-The 65-series structure is grouped as well. A bottom series such as Tasmania East Coast holiday has two parents: the East Coast series across all purposes, and the Tasmania holiday series. So top-down does not apply there either.
-
-Here is the answer in one table, with the structure on the left and the method across the top.
-
-| Structure | Bottom-up | Top-down | Middle-out | Optimal combination |
-|---|---|---|---|---|
-| Hierarchy, `State / Region` | Yes | Yes | Yes | Yes |
-| Grouped, `State * Purpose` | Yes | No | No | Yes |
-| Both, `Purpose * (State / Region)` | Yes | No | No | Yes |
-
-A No means the split needs a unique parent, and the structure does not supply one. Bottom-up and optimal combination need no split, so they work on either structure. Top-down and middle-out split a total by shares, so they need one parent per series.
+| Level | How it is formed | Series count |
+|---|---|---:|
+| Total | Whole chain (aggregate) | 1 |
+| Region | North, South | 2 |
+| Shop | Cedar, Harbor, Maple, Pier | 4 |
+| Channel | Cafe, Online | 2 |
+| Region by Channel | 2 regions x 2 channels | 4 |
+| Shop by Channel | 4 shops x 2 channels | 8 |
 
 === step === quiz
-## Quick check: why do the forecasts not add up, and what can fix them?
+## Quick check: matching structures to labels
 
-The Tasmania forecast for 2017 Q1 is 1,032 thousand trips, and its five regional forecasts add up to 999. Which explanation and fix is right?
+Match each Harbor Roast tracking setup to the label that describes it best.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- Some quarters are missing from the regional series, so their forecasts add up to less. Filling the gaps fixes it. ::no
-- An aggregate forecast always runs above the sum of its parts, so the total should be lowered by the average gap. ::no
-- The 13 series were fitted separately, each with its own ETS form and smoothing parameters, so nothing forces the forecasts to add up. Bottom-up or optimal combination can reconcile them, even for a series with two parents. ::ok Yes. Each fit uses its own series only, so the Tasmania forecast and its five regional forecasts are separate results. Bottom-up and optimal combination need no split, so a series with two parents is no obstacle.
-- The 13 series were fitted separately, so nothing forces the forecasts to add up. A top-down split fixes it on any structure, including a series with two parents. ::no Two separate ideas are mixed here. The gap does not come from missing data or from aggregates running high: the 2016 Q4 data add up exactly, and the 2017 Q3 gap is -3, the wrong sign for that. It comes from fitting 13 models with nothing shared between them. And a top-down split needs one parent per series, so it cannot handle Tasmania holiday, which has two.
+::match {"gate":true, "prompt":"Match each description on the left with its matching structural role.", "pairs":[["Region to Shop","Strictly nested hierarchy"],["Region by Cafe/Online","Crossed grouped structure"],["Weekly bags at Cedar only","Bottom-level series"],["Weekly bags across Harbor Roast","Top-level aggregate"]], "ok":"Spot on! Regions and shops nest one inside another, while regions and channels cross to form a grouped table.", "no":"Check whether items nest strictly inside one parent, cross across two axes, sit at the finest grain, or sum everything."}
+::hint A nested path uses one parent per child; a crossed table slices the same units along two separate axes.
+
+=== step === concept
+## Storing bottom series in a matrix
+
+Typing separate vectors for every total quickly gets error-prone when weeks pile up. A cleaner habit is to store only the **bottom-level series** as rows in a matrix and derive every total from them.
+
+Below, we store 10 weeks of bag sales for Harbor Roast's four shops inside `B_hier` (`rbind()` stacks vectors as rows), then call `colSums()` (which adds down each column) to recover the chain total for every week. Check the last number: Week 10 equals `307`.
+
+```r
+# Build the 4 bottom-level shop series and check weekly chain totals
+cedar  <- c(18, 22, 27, 34, 42, 52, 64, 79, 96, 118)
+harbor <- c(82, 80, 79, 81, 78, 80, 79, 82, 80, 79)
+maple  <- c(45, 44, 47, 46, 48, 49, 51, 52, 54, 55)
+pier   <- c(75, 73, 70, 68, 65, 62, 60, 58, 56, 55)
+B_hier <- rbind(Cedar = cedar, Harbor = harbor, Maple = maple, Pier = pier)
+colSums(B_hier)
+#>  [1] 220 219 223 229 233 243 254 271 286 307
+```
+
+Chain sales start at **220** bags in Week 1, dip slightly to 219 in Week 2, then climb steadily to **307** bags in Week 10. Storing just the four bottom shop rows in `B_hier` lets R compute every week's chain total in one call.
+
+=== step === quiz
+## Quick check: matrix shape and colSums
+
+Fill in the three blanks describing the `B_hier` matrix you just built.
+
+::fill-blank {"gate":true, "prompt":"The matrix B_hier has ___ rows (one per shop) and 10 columns (one per week). Calling ___ adds down each column and returns ___ bags for Week 10.", "blanks":["4","colSums(B_hier)","307"], "bank":["4","7","10","colSums(B_hier)","rowSums(B_hier)","307","220"], "ok":"Exactly right! B_hier stores the 4 shop series as rows across 10 weekly columns, so colSums(B_hier) returns 220 in Week 1 and 307 in Week 10.", "no":"Count the shop rows in B_hier (Cedar, Harbor, Maple, Pier), pick the function that sums down columns, and check the Week 10 entry at the end."}
+::hint rowSums() adds across one shop over all 10 weeks; colSums() adds down all 4 shops within each week.
+
+=== step === concept
+## Encoding every total with a summing matrix S
+
+Calling `colSums()` only builds the top total, not `North` or `South`. Writing separate addition lines by hand breaks down fast as soon as you add shops or switch to a crossed layout.
+
+Take the `North` row as a concrete example: North adds Cedar and Harbor, so its row `1, 1, 0, 0` multiplies the Week 10 counts `118, 79, 55, 55` (Cedar, Harbor, Maple, Pier) to give `1*118 + 1*79 + 0*55 + 0*55 = 197`.
+
+Each bottom shop gets a row with a single `1` in its own column (and `0`s elsewhere) to keep its own count unchanged.
+
+Stacking every row like this creates the **summing matrix** `S`, holding only `1`s and `0`s: one row per series and one column per bottom-level series. Here is a preview of three rows from Harbor Roast's 7-row nested matrix:
+
+| Series row | Cedar (118) | Harbor (79) | Maple (55) | Pier (55) | Week 10 total |
+|---|---:|---:|---:|---:|---:|
+| `Total` | 1 | 1 | 1 | 1 | 307 |
+| `North` | 1 | 1 | 0 | 0 | 197 |
+| `Cedar` | 1 | 0 | 0 | 0 | 118 |
+
+=== step === concept
+## Multiplying S %*% b in R
+
+Store the 4-element Week 10 bottom-level vector `b` in `b10` and the full 7-row matrix in `S_hier`, then multiply `S_hier %*% b10` with R's matrix-multiplication operator `%*%`.
+
+```r
+# Encode Region -> Store in summing matrix S_hier and compute Week 10 levels
+b10 <- c(Cedar = 118, Harbor = 79, Maple = 55, Pier = 55)
+S_hier <- rbind(
+  Total  = c(1, 1, 1, 1),
+  North  = c(1, 1, 0, 0),
+  South  = c(0, 0, 1, 1),
+  Cedar  = c(1, 0, 0, 0),
+  Harbor = c(0, 1, 0, 0),
+  Maple  = c(0, 0, 1, 0),
+  Pier   = c(0, 0, 0, 1)
+)
+S_hier %*% b10
+#>        [,1]
+#> Total   307
+#> North   197
+#> South   110
+#> Cedar   118
+#> Harbor   79
+#> Maple    55
+#> Pier     55
+```
+
+One matrix call produces all 7 Week 10 series at once: **Total = 307**, **North = 197**, and **South = 110**, while the four bottom shop rows (**Cedar = 118**, **Harbor = 79**, **Maple = 55**, **Pier = 55**) stay unchanged.
+
+In production R workflows, `fabletools::aggregate_key()` builds this same structure from a formula.
+
+=== step === concept
+## Summing matrix for a grouped structure
+
+The beauty of `S` is that crossed grouped layouts use the exact same `S %*% b` step (where `b` is the bottom-level vector). You only change the rows of `S` to reflect the new totals you want.
+
+Below, the bottom vector `b10` lists Harbor Roast's 4 Week 10 cells in **Region-first** order: `North_Cafe`, `North_Online`, `South_Cafe`, `South_Online`. Adding rows for `Cafe` (`c(1, 0, 1, 0)`) and `Online` (`c(0, 1, 0, 1)`) produces all 9 series cleanly.
+
+```r
+# Encode crossed Region x Channel in summing matrix S_grp for Week 10
+b10 <- c(North_Cafe = 83, North_Online = 114, South_Cafe = 61, South_Online = 49)
+S_grp <- rbind(
+  Total        = c(1, 1, 1, 1),
+  North        = c(1, 1, 0, 0),
+  South        = c(0, 0, 1, 1),
+  Cafe         = c(1, 0, 1, 0),
+  Online       = c(0, 1, 0, 1),
+  North_Cafe   = c(1, 0, 0, 0),
+  North_Online = c(0, 1, 0, 0),
+  South_Cafe   = c(0, 0, 1, 0),
+  South_Online = c(0, 0, 0, 1)
+)
+S_grp %*% b10
+#>              [,1]
+#> Total         307
+#> North         197
+#> South         110
+#> Cafe          144
+#> Online        163
+#> North_Cafe     83
+#> North_Online  114
+#> South_Cafe     61
+#> South_Online   49
+```
+
+Both groupings land on the exact same chain total: **North + South = 197 + 110 = 307** and **Cafe + Online = 144 + 163 = 307**. Only the rows of `S` changed; the multiplication step stayed identical.
 
 === step === tryit
-## Your turn: declare a structure and count its series
+## Practice: wire S when column order flips
 
-Suppose the planners drop the State level and want `Region` crossed with `Purpose` instead. First work out how many series that structure has. Then declare it on `sl` and confirm the count with `n_keys()`.
+Now the same 4 Week 10 bottom values arrive in **Channel-first** order: `North_Cafe`, `South_Cafe`, `North_Online`, `South_Online`. Notice how `South`, `Cafe`, and the four single-1 bottom rows already shifted to match that order.
+
+Fill in the `____` vectors for `North` and `Online` inside `rbind()` so `S_grp %*% b10` recovers `North = 197` and `Online = 163`.
 
 ```r
-# Declare Region crossed with Purpose on sl and count the series
-# Work out the count first: a total plus 10 regions, times a total plus 4 purposes
-# Replace the line below with your aggregate_key call, then print n_keys()
-regional <- sl
+# Complete North and Online for Channel-first column order
+b10 <- c(North_Cafe = 83, South_Cafe = 61, North_Online = 114, South_Online = 49)
+
+S_grp <- rbind(
+  Total        = c(1, 1, 1, 1),
+  North        = ____,
+  South        = c(0, 1, 0, 1),
+  Cafe         = c(1, 1, 0, 0),
+  Online       = ____,
+  North_Cafe   = c(1, 0, 0, 0),
+  South_Cafe   = c(0, 1, 0, 0),
+  North_Online = c(0, 0, 1, 0),
+  South_Online = c(0, 0, 0, 1)
+)
+
+agg10 <- S_grp %*% b10
+agg10
 ```
-::check {"regex": "aggregate_key[(][^)]*(Region\\s*[*]\\s*Purpose|Purpose\\s*[*]\\s*Region)", "gate": true, "difficulty": "intermediate", "ok": "Right: 55 series. The Region part has a total plus 10 regions, the Purpose part has a total plus 4 purposes, and crossing multiplies them: 11 times 5.", "no": "Cross the two keys with * inside aggregate_key(), as in aggregate_key(Region * Purpose, Trips = sum(Trips)), then call n_keys() on the result."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=(?:[^\"'#\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*(?:#[^\\n]*)?(?:\\n(?:[^\"'#\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*(?:#[^\\n]*)?)*$)(?=[\\s\\S]*\\bb10\\b)(?=[\\s\\S]*\\bS_grp\\b)(?=[\\s\\S]*\\bagg10\\b)(?=(?:^|[\\s\\S]*\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*S_grp[ \\t]*(?:<-|=)[ \\t]*(?:base::)?rbind\\s*[(](?=(?:(?:\\s|#[^\\n]*\\n)*(?:Total|North|South|Cafe|Online|North_Cafe|North_Online|South_Cafe|South_Online)\\s*=\\s*(?:base::)?c\\s*[(][^()#]*[)](?:\\s|#[^\\n]*\\n)*,){8}(?:\\s|#[^\\n]*\\n)*(?:Total|North|South|Cafe|Online|North_Cafe|North_Online|South_Cafe|South_Online)\\s*=\\s*(?:base::)?c\\s*[(][^()#]*[)](?:\\s|#[^\\n]*\\n)*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=(?:|(?:[^()#]|#[^\\n]*\\n|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*\\n)*Total\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*[)](?:\\s|#[^\\n]*\\n)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*\\n|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*\\n)*North\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*[)](?:\\s|#[^\\n]*\\n)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*\\n|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*\\n)*South\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*[)](?:\\s|#[^\\n]*\\n)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*\\n|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*\\n)*Cafe\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*[)](?:\\s|#[^\\n]*\\n)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*\\n|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*\\n)*Online\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*[)](?:\\s|#[^\\n]*\\n)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*\\n|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*\\n)*North_Cafe\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*[)](?:\\s|#[^\\n]*\\n)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*\\n|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*\\n)*South_Cafe\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*[)](?:\\s|#[^\\n]*\\n)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*\\n|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*\\n)*North_Online\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*[)](?:\\s|#[^\\n]*\\n)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*\\n|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*\\n)*South_Online\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*[)](?:\\s|#[^\\n]*\\n)*(?=,|[)])))(?![\\s\\S]*(?:^|\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*(b10|S_grp|agg10)[ \\t]*(?:<-|=)(?![=])(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*agg10[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\b(S_grp|b10)\\b(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?)[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*(?:North|Online)[ \\t]*(?:<-|=)(?![=])[\\s\\S]*(?:^|\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*S_grp[ \\t]*(?:<-|=)[ \\t]*(?:base::)?rbind\\s*[(])(?![\\s\\S]*(?:^|\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*S_grp[ \\t]*(?:<-|=)[ \\t]*(?:base::)?rbind\\s*[(](?:[^()#]|#[^\\n]*\\n|[(][^()#]*[)])*[)][\\s\\S]*(?:^|\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*(?:North|Online)[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;[ \\t]*(?:North|Online)[ \\t]*(?:<-|=)(?![=]))(?=(?:^|[\\s\\S]*\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*b10[ \\t]*(?:<-|=)[ \\t]*(?:base::)?c\\s*[(]\\s*North_Cafe\\s*=\\s*83\\s*,\\s*South_Cafe\\s*=\\s*61\\s*,\\s*North_Online\\s*=\\s*114\\s*,\\s*South_Online\\s*=\\s*49\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=(?:^|[\\s\\S]*\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*agg10[ \\t]*(?:<-|=)[ \\t]*(?:S_grp\\s*%\\*%\\s*b10|[(]\\s*S_grp\\s*%\\*%\\s*b10\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$","gate":true,"ok":"Nice work! Checking column order carefully gave North = 83 + 114 = 197 and Online = 114 + 49 = 163.","no":"Match each 1 or 0 to the position in b10: (1) North_Cafe, (2) South_Cafe, (3) North_Online, (4) South_Online."}
+::hint For North, pick positions 1 (North_Cafe) and 3 (North_Online): put 1 there and 0 elsewhere.
+::hint For Online, pick positions 3 (North_Online) and 4 (South_Online): `c(0, 0, 1, 1)`.
 ::solution
 ```r
-# Cross Region with Purpose and count the series
-regional <- sl |>
-  aggregate_key(Region * Purpose, Trips = sum(Trips))
+# Complete North and Online for Channel-first column order
+b10 <- c(North_Cafe = 83, South_Cafe = 61, North_Online = 114, South_Online = 49)
 
-n_keys(regional)
-#> [1] 55
+S_grp <- rbind(
+  Total        = c(1, 1, 1, 1),
+  North        = c(1, 0, 1, 0),
+  South        = c(0, 1, 0, 1),
+  Cafe         = c(1, 1, 0, 0),
+  Online       = c(0, 0, 1, 1),
+  North_Cafe   = c(1, 0, 0, 0),
+  South_Cafe   = c(0, 1, 0, 0),
+  North_Online = c(0, 0, 1, 0),
+  South_Online = c(0, 0, 0, 1)
+)
+
+agg10 <- S_grp %*% b10
+agg10
 ```
 
-The count comes from the node-count rule. Region has 1 + 10 = 11 nodes, Purpose has 1 + 4 = 5 nodes, and 11 times 5 is 55. There is no State level, so the 10 regions all sit directly under the total.
+=== step === widget
+## Watching one shop bend upward
+
+Now that `S` keeps a single week consistent, we are ready to extend it across all 10 weeks and forecast Week 11. Before we fit models, inspect **Cedar**'s 10-week sales below: it surged from 18 bags in Week 1 to 118 bags in Week 10, accelerating every week instead of climbing in a straight line.
+
+Toggle between **bar** and **line** (and press Run to draw the chart) to see how sharply Cedar bends upward, unlike Harbor, which stayed flat near 78 to 82 bags every week. That curve is about to cause Monday morning's clash.
+
+::widget chart-plotter {"data":[{"x":1,"y":18},{"x":2,"y":22},{"x":3,"y":27},{"x":4,"y":34},{"x":5,"y":42},{"x":6,"y":52},{"x":7,"y":64},{"x":8,"y":79},{"x":9,"y":96},{"x":10,"y":118}],"geoms":["bar","line"],"x":"week","y":"bags","code":{"bar":"ggplot(cedar, aes(factor(week), bags)) + geom_col()","line":"ggplot(cedar, aes(week, bags)) + geom_line() + geom_point()"}}
+
+=== step === concept
+## Build all 10 weeks at once with S_hier %*% B_hier
+
+To forecast Week 11 for every series using all 10 weeks of history, we first need the full 7-by-10 history matrix. Each column of `B_hier` is one week, so matrix multiplication runs the exact same sums across all 10 columns simultaneously: `Y_hier <- S_hier %*% B_hier`. Below, `paste0("W", week)` creates labels W1 to W10 for the columns.
+
+```r
+# Multiply S_hier by all 10 weeks of bottom shop sales at once
+week <- 1:10
+B_hier <- rbind(
+  Cedar  = c(18, 22, 27, 34, 42, 52, 64, 79, 96, 118),
+  Harbor = c(82, 80, 79, 81, 78, 80, 79, 82, 80, 79),
+  Maple  = c(45, 44, 47, 46, 48, 49, 51, 52, 54, 55),
+  Pier   = c(75, 73, 70, 68, 65, 62, 60, 58, 56, 55)
+)
+S_hier <- rbind(
+  Total = c(1, 1, 1, 1), North = c(1, 1, 0, 0), South = c(0, 0, 1, 1),
+  Cedar = c(1, 0, 0, 0), Harbor = c(0, 1, 0, 0),
+  Maple = c(0, 0, 1, 0), Pier = c(0, 0, 0, 1)
+)
+Y_hier <- S_hier %*% B_hier
+colnames(Y_hier) <- paste0("W", week)
+Y_hier
+#>         W1  W2  W3  W4  W5  W6  W7  W8  W9 W10
+#> Total  220 219 223 229 233 243 254 271 286 307
+#> North  100 102 106 115 120 132 143 161 176 197
+#> South  120 117 117 114 113 111 111 110 110 110
+#> Cedar   18  22  27  34  42  52  64  79  96 118
+#> Harbor  82  80  79  81  78  80  79  82  80  79
+#> Maple   45  44  47  46  48  49  51  52  54  55
+#> Pier    75  73  70  68  65  62  60  58  56  55
+```
+
+Check the `W10` column on the right: it matches `307, 197, 110, 118, 79, 55, 55` from `S_hier %*% b10`. Every earlier week stays aligned too, from `W1` (`220 = 100 + 120`) onward.
+
+=== step === quiz
+## Quick check: shape of Y_hier
+
+`S_hier` has 7 rows by 4 columns, and `B_hier` has 4 rows by 10 columns. What shape does `Y_hier <- S_hier %*% B_hier` produce?
+
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Right! Matrix multiplication keeps the outer dimensions: 7 series rows from S_hier by 10 week columns from B_hier.", "no":"Matrix multiplication keeps the outer dimensions: 7 rows from S_hier by 10 columns from B_hier. (You can also check the printed Y_hier table on the previous slide.)"}
+- 4 rows (shops) by 10 columns (weeks)
+- 7 rows (all series) by 4 columns (shops)
+- 7 rows (all series) by 10 columns (weeks)
+::hint Match the row labels of `S_hier` (7 series) with the column labels of `B_hier` (10 weeks).
+
+=== step === concept
+## Fit a log-linear forecast on one surging shop first
+
+With `Y_hier` holding all 10 weeks, we are ready to forecast Week 11, starting with one surging shop.
+
+Because Cedar grows by roughly a steady percentage each week (`18 -> 22` is `+22%`, `96 -> 118` is `+23%`), taking `log(cedar)` turns that curved climb into a straight line that `lm()` can fit. Calling `exp()` converts the Week 11 prediction back from log units into bags.
+
+Try that three-line workflow on **Cedar alone** first before repeating it across the whole matrix.
+
+```r
+# Fit a log-linear Week 11 forecast on Cedar alone
+week <- 1:10
+cedar <- c(18, 22, 27, 34, 42, 52, 64, 79, 96, 118)
+cedar_fit <- lm(log(cedar) ~ week)
+pred_log <- predict(cedar_fit, data.frame(week = 11))
+exp(pred_log)
+#>        1 
+#> 147.3426 
+```
+
+`exp(pred_log)` returns **147.3 bags** (147.3426 unrounded) for Cedar in Week 11. Notice the small `1` label above the value attached by `predict()`. Next, we apply that exact same three-line rule to all 7 rows of `Y_hier`.
+
+=== step === concept
+## Forecast all 7 series independently
+
+Forecasts built one series at a time without linking the levels are called **independent (base) forecasts**. Below, we wrap those exact three lines into a small reusable helper named `fit_log`.
+
+`function(y)` lets us pass any single row `y`, `as.numeric()` drops the `1` label that `predict()` attaches, and `apply(Y_hier, 1, fit_log)` runs `fit_log` across margin `1` (row by row).
+
+```r
+# Fit independent Week 11 log-linear base forecasts for all 7 nested series
+week <- 1:10
+B_hier <- rbind(
+  Cedar  = c(18, 22, 27, 34, 42, 52, 64, 79, 96, 118),
+  Harbor = c(82, 80, 79, 81, 78, 80, 79, 82, 80, 79),
+  Maple  = c(45, 44, 47, 46, 48, 49, 51, 52, 54, 55),
+  Pier   = c(75, 73, 70, 68, 65, 62, 60, 58, 56, 55)
+)
+S_hier <- rbind(Total=c(1,1,1,1), North=c(1,1,0,0), South=c(0,0,1,1),
+  Cedar=c(1,0,0,0), Harbor=c(0,1,0,0), Maple=c(0,0,1,0), Pier=c(0,0,0,1))
+Y_hier <- S_hier %*% B_hier
+fit_log <- function(y) {
+  fit <- lm(log(y) ~ week)
+  pred_log <- predict(fit, data.frame(week = 11))
+  as.numeric(exp(pred_log))
+}
+base_hier <- apply(Y_hier, 1, fit_log)
+round(base_hier, 1)
+#>  Total  North  South  Cedar Harbor  Maple   Pier 
+#>  303.5  201.5  107.3  147.3   79.5   56.1   52.3 
+```
+
+Every fit succeeds cleanly, returning **Cedar = 147.3**, **Harbor = 79.5**, **North = 201.5**, and **Total = 303.5** bags (alongside South = 107.3, Maple = 56.1, and Pier = 52.3). Notice already that `147.3 + 79.5` does not match `201.5`.
+
+=== step === quiz
+## Predict the sum of the four shops
+
+Look at the four shop base forecasts shown here: Cedar (`147.3`), Harbor (`79.5`), Maple (`56.1`), and Pier (`52.3`). Meanwhile, the independent chain Total forecast is `303.5`. What does the line below return?
+
+::predict {"correct":2, "gate":true, "code":"sum(c(147.3, 79.5, 56.1, 52.3))", "ok":"Yes! The four shops sum to 335.2 bags, roughly 32 bags above the chain Total forecast of 303.5.", "no":"Add the four shop forecasts directly: 147.3 + 79.5 is already 226.8 before adding Maple and Pier."}
+- 303.5 (matches the independent Total)
+- 335.2 (almost 32 bags above Total)
+- 308.8 (matches North plus South)
+::hint Start with North shops: 147.3 + 79.5 = 226.8, then add Maple (56.1) and Pier (52.3).
+
+=== step === concept
+## Coherent vs. incoherent forecasts
+
+::prose-only introduces coherent and incoherent notation with no visual or table
+
+In Week 11, **North**'s two shops forecast `147.3 + 79.5 = 226.8` bags, while North's own forecast is `201.5`, leaving a miss of `226.8 - 201.5 = 25.3` bags.
+
+In forecasting notation, a hat (written `_hat` here) marks a forecast. Here `y_hat` is the full vector of base forecasts (`base_hier`), and `b_hat` is its four bottom-level shop entries (`base_hier[4:7]`, after Total, North, and South).
+
+Forecasts are **coherent** when `S %*% b_hat` matches `y_hat` in every row. When they fail to match, the forecasts suffer from **incoherence**.
+
+=== step === concept
+## Measuring the coherence gap
+
+To measure how far off each row is, we subtract the base forecast from its bottom-level sum.
+
+Across all rows of `S_hier`, the **coherence gap** vector equals `S_hier %*% b_hat - y_hat` (each row's bottom-level sum minus its independent base forecast). A positive gap means that row's bottom-level sum exceeds its base forecast.
+
+| Aggregate row | Bottom-level sum minus base forecast | Coherence gap |
+|---|---|---:|
+| **Total** | `335.16 - 303.54` (unrounded) | `+31.6` |
+| **North** | `226.8 - 201.5` | `+25.3` |
+| **South** | `108.4 - 107.3` | `+1.1` |
+
+Here `Total` sums all four shops (`335.2`), `North` sums Cedar `147.3` + Harbor `79.5` = `226.8` (vs. `201.5`), and `South` sums Maple `56.1` + Pier `52.3` = `108.4` (vs. `107.3`).
+
+R subtracts the full unrounded values internally before rounding the table to one decimal (so you will see `335.2 - 303.5` print as `31.6` on the next slide).
+
+=== step === concept
+## Compute all 7 coherence gaps in R
+
+Now compute the gap table for all 7 nested series at once. Calling `as.numeric()` turns the 1-column matrix from `%*%` into a plain vector. Setting `row.names = NULL` drops duplicate row labels so the printed table stays clean.
+
+```r
+# Compare independent base forecasts against bottom-up sums (S_hier %*% b_hat)
+week <- 1:10
+B_hier <- rbind(
+  Cedar  = c(18, 22, 27, 34, 42, 52, 64, 79, 96, 118),
+  Harbor = c(82, 80, 79, 81, 78, 80, 79, 82, 80, 79),
+  Maple  = c(45, 44, 47, 46, 48, 49, 51, 52, 54, 55),
+  Pier   = c(75, 73, 70, 68, 65, 62, 60, 58, 56, 55)
+)
+S_hier <- rbind(Total=c(1,1,1,1), North=c(1,1,0,0), South=c(0,0,1,1),
+  Cedar=c(1,0,0,0), Harbor=c(0,1,0,0), Maple=c(0,0,1,0), Pier=c(0,0,0,1))
+Y_hier <- S_hier %*% B_hier
+fit_log <- function(y) {
+  fit <- lm(log(y) ~ week)
+  as.numeric(exp(predict(fit, data.frame(week = 11))))
+}
+base_hier <- apply(Y_hier, 1, fit_log)
+implied <- as.numeric(S_hier %*% base_hier[4:7])
+data.frame(series = rownames(S_hier), base = round(base_hier, 1),
+  sum_bot = round(implied, 1), gap = round(implied - base_hier, 1), row.names = NULL)
+#>   series  base sum_bot  gap
+#> 1  Total 303.5   335.2 31.6
+#> 2  North 201.5   226.8 25.3
+#> 3  South 107.3   108.4  1.1
+#> 4  Cedar 147.3   147.3  0.0
+#> 5 Harbor  79.5    79.5  0.0
+#> 6  Maple  56.1    56.1  0.0
+#> 7   Pier  52.3    52.3  0.0
+```
+
+Notice `335.2 - 303.5` prints as `31.6` rather than `31.7` because R subtracts the full unrounded values (`335.16 - 303.54`) before rounding, and all four bottom shop rows show `0.0` because each shop equals itself. That is the exact Monday-morning clash: 335 bags across shops, 309 across North plus South (`201.5 + 107.3`), and 304 at the chain total!
+
+=== step === quiz
+## Estimate the coherence gap at North
+
+In Week 11, the independent base forecasts are `Cedar = 147.3`, `Harbor = 79.5`, and `North = 201.5` bags. Slide to the coherence gap at **North** (`Cedar + Harbor - North`).
+
+::slider-guess {"gate":true, "min":0, "max":40, "step":0.5, "start":10, "answer":25.3, "tol":1.5, "label":"Estimated coherence gap at North (bags)", "unit":" bags", "ok":"Right on target! Cedar and Harbor sum to 226.8 bags, which is 25.3 bags higher than North's independent forecast of 201.5.", "no":"First add Cedar (147.3) and Harbor (79.5) to get 226.8, then subtract North (201.5)."}
+::hint Compute 147.3 + 79.5 first (226.8), then take away 201.5.
+
+=== step === concept
+## Check plain straight-line lm(y ~ week)
+
+We ran the exact same `lm(log(y) ~ week)` formula on every row of `Y_hier`, yet North missed by **25.3 bags** while South missed by only **1.1 bags**. Before assuming any identical formula causes incoherence, test plain straight-line `lm(y ~ week)` with no `log()` on every row.
+
+Below, `unname()` drops the `"Total"` label so the printed output stays clean.
+
+```r
+# Check plain straight-line OLS across the same 10 weeks (exact additivity)
+week <- 1:10
+B_hier <- rbind(
+  Cedar  = c(18, 22, 27, 34, 42, 52, 64, 79, 96, 118),
+  Harbor = c(82, 80, 79, 81, 78, 80, 79, 82, 80, 79),
+  Maple  = c(45, 44, 47, 46, 48, 49, 51, 52, 54, 55),
+  Pier   = c(75, 73, 70, 68, 65, 62, 60, 58, 56, 55)
+)
+S_hier <- rbind(Total=c(1,1,1,1), North=c(1,1,0,0), South=c(0,0,1,1),
+  Cedar=c(1,0,0,0), Harbor=c(0,1,0,0), Maple=c(0,0,1,0), Pier=c(0,0,0,1))
+Y_hier <- S_hier %*% B_hier
+fit_lin <- function(y) {
+  fit <- lm(y ~ week)
+  as.numeric(predict(fit, data.frame(week = 11)))
+}
+lin_fc <- apply(Y_hier, 1, fit_lin)
+c(sum_stores = round(sum(lin_fc[4:7]), 2), total_fc = round(unname(lin_fc["Total"]), 2),
+  gap = round(sum(lin_fc[4:7]) - unname(lin_fc["Total"]), 2))
+#> sum_stores   total_fc        gap 
+#>     301.07     301.07       0.00 
+```
+
+The four shops sum to **301.07**, matching Total (**301.07**) with **gap = 0.00**.
+
+When every series uses ordinary least squares (OLS) via `lm()` on the exact same `week` predictor, the forecasts are strictly additive. Because each aggregate equals the sum of its shops every week and OLS fits linearly in `y`, the individual intercepts and slopes add up directly across rows.
+
+=== step === concept
+## Why log() broke North by 25.3 bags
+
+Plain straight-line `lm()` left a 0.00 gap, which points straight at `log()`. Look at what happens inside **North**, where fast-growing Cedar (~`23%`/wk) sits beside flat Harbor (~`0%`/wk):
+
+- **W1 to W2:** Cedar is just `18%` of North (`18/100`), so North grows `100 -> 102` (`+2%`).
+- **W9 to W10:** Cedar reaches `60%` of North (`118/197`), so North grows `176 -> 197` (`+11.9%`).
+
+Fitting one constant percentage rate across Weeks 1 to 10 underweights that faster late-week pace, leaving North **25.3 bags** below Cedar and Harbor combined. Under `lm(log(y) ~ week)`, a region's coherence gap tracks how sharply its weekly percentage growth shifts over the 10 weeks.
+
+=== step === quiz
+## Quick check: why South's gap is so small
+
+Unlike North, **South** pairs two slow-moving shops: Maple (`+2.5%`/wk, `45 -> 55`) and Pier (`-3.6%`/wk, `75 -> 55`), keeping South's weekly growth inside a narrow `-2.6%` to `0%` band all 10 weeks. You already saw South's coherence gap is only `1.1` bags next to North's `25.3` bags. Why is South's gap so much smaller?
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Right! Because South's weekly percentage growth barely shifts over the 10 weeks, one constant-percentage curve fits South almost as well as summing Maple and Pier separately.", "no":"Compare how much each region's weekly growth rate shifts: North swings from +2% to +11.9%, while South stays inside a narrow -2.6% to 0% band."}
+- Because South's weekly percentage growth barely shifts over the 10 weeks.
+- Because South has lower total weekly sales than North.
+- Because positive and negative shop growth rates always cancel out to zero gap.
+::hint A constant-percentage curve struggles most when a region's percentage growth rate changes sharply from week to week.
+
+=== step === concept
+## Comparing North and South side by side
+
+Putting both regions side by side shows why South's gap is only **1.1 bags**: its total steps gently from `120 -> 117 -> 117 -> 114` down to flat `110 -> 110`, so one constant percentage rate fits South almost as well as fitting Maple and Pier separately.
+
+| Region | Shop growth rates | Regional weekly % growth | Total shift (W1 to W10) | Coherence gap |
+|---|---|---|---|---:|
+| **North** | Cedar ~`23%`/wk, Harbor ~`0%`/wk | `+2%` (W1 to W2) to `+11.9%` (W9 to W10) | `100` to `197` | **25.3 bags** |
+| **South** | Maple `+2.5%`/wk, Pier `-3.6%`/wk | Between `-2.6%` and `0%` a week | `120` to `110` | **1.1 bags** |
+
+=== step === concept
+## Why nonlinearity breaks additivity
+
+::prose-only states the core nonlinearity takeaway and real-world causes without a chart or table
+
+Because `log()` and `exp()` are nonlinear, fitting one constant percentage rate to a sum does not equal adding separate constant-percentage fits. Running the same formula on every row cannot keep totals aligned when `log()` and `exp()` curve the relationship.
+
+In everyday forecasting, incoherence also appears when teams use different model families, seasonal adjustments, or rounding at different levels.
+
+=== step === quiz
+## Quick check: why linear OLS stayed coherent
+
+Harbor Roast ran the exact same model formula on every row of `Y_hier`. Why did `lm(log(y) ~ week)` leave a 25.3-bag gap at North while plain `lm(y ~ week)` left a 0.00 gap?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right! log() and exp() are nonlinear, so fitting one constant percentage rate to North does not equal adding Cedar and Harbor separately.", "no":"Compare what changed between the two runs: both used the exact same week predictor on every row, and only plain lm(y ~ week) stayed additive."}
+- Plain `lm(y ~ week)` ignores Week 10, while `lm(log(y) ~ week)` uses all 10 weeks.
+- `log()` and `exp()` are nonlinear, and North's weekly growth rate changes sharply as Cedar overtakes Harbor.
+- Running the same formula on every row guarantees a 0.00 gap only when every shop has the exact same sales level.
+::hint Notice South ran `lm(log(y) ~ week)` too, yet its gap was only 1.1 bags because its growth rate barely moved.
+
+=== step === concept
+## The 9 grouped base forecasts
+
+So far we measured incoherence inside the nested Region-to-Shop tree. Here are the results from running that exact same Week 11 log-linear setup on Harbor Roast's crossed `Region x Channel` layout to see what happens when two different aggregate totals compete.
+
+The numbers below come from fitting `lm(log(y) ~ week)` separately to Harbor Roast's full 10-week `Region x Channel` history (not printed here), where `North_Online` grew fastest.
+
+| Series | Level | Week 11 forecast (bags) |
+|---|---|---:|
+| `Total` | Top aggregate | 303.54 |
+| `North` | Region | 201.54 |
+| `South` | Region | 107.29 |
+| `Cafe` | Channel | 141.71 |
+| `Online` | Channel | 182.32 |
+| `North_Cafe` | Bottom cell | 83.60 |
+| `North_Online` | Bottom cell | 146.65 |
+| `South_Cafe` | Bottom cell | 58.79 |
+| `South_Online` | Bottom cell | 50.98 |
+
+=== step === concept
+## Double incoherence: four conflicting totals
+
+Adding those 9 grouped forecasts in each natural direction produces four conflicting Week 11 chain totals.
+
+| Way to total Week 11 | Formula | Bags |
+|---|---|---:|
+| Independent Total | `Total = 303.54` | 303.5 |
+| By Region | `North + South = 201.54 + 107.29` | 308.8 |
+| By Channel | `Cafe + Online = 141.71 + 182.32` | 324.0 |
+| Four bottom cells | `83.60 + 146.65 + 58.79 + 50.98` | 340.0 |
+
+Neither the region totals (`308.8`) nor the channel totals (`324.0`) agree with each other, with `Total` (`303.5`), or with the four bottom cells (`340.02`, rounded to `340.0`).
+
+Notice that the 4-cell split sums to `340.0` rather than the 4-shop sum of `335.2`. The main driver is `North_Online`, forecast to jump from Week 10's `114` to `146.65` (`+28.6%`), faster than Cedar's Week 10 `118` to `147.3` (`+24.9%`).
+
+Next, use `S_grp` in R to compute the exact coherence gap across all 9 rows at once.
+
+=== step === tryit
+## Practice: measure the grouped coherence gap
+
+Here is the crossed `Region x Channel` summing matrix `S_grp` (Region-first order) alongside the 9 independent Week 11 log-linear base forecasts in `base_grp`.
+
+Fill in the two `____` lines below:
+- Compute `implied_grp` by multiplying `S_grp` by the 4 bottom forecasts (`base_grp[6:9]`), wrapped in `as.numeric()` so it subtracts cleanly from `base_grp`.
+- Compute `gap_grp` by subtracting `base_grp` from `implied_grp`.
+
+A positive gap means the bottom-level sum exceeds the independent base forecast.
+
+```r
+# Compute the bottom-up implied sums and coherence gap for Region x Channel
+S_grp <- rbind(
+  Total = c(1, 1, 1, 1), North = c(1, 1, 0, 0), South = c(0, 0, 1, 1),
+  Cafe  = c(1, 0, 1, 0), Online = c(0, 1, 0, 1),
+  North_Cafe = c(1, 0, 0, 0), North_Online = c(0, 1, 0, 0),
+  South_Cafe = c(0, 0, 1, 0), South_Online = c(0, 0, 0, 1)
+)
+base_grp <- c(
+  Total = 303.54, North = 201.54, South = 107.29,
+  Cafe = 141.71, Online = 182.32,
+  North_Cafe = 83.60, North_Online = 146.65,
+  South_Cafe = 58.79, South_Online = 50.98
+)
+
+implied_grp <- ____
+gap_grp <- ____
+round(gap_grp, 1)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=(?:[^\"'#\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*(?:#[^\\n]*)?(?:\\n(?:[^\"'#\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*(?:#[^\\n]*)?)*$)(?=[\\s\\S]*\\bS_grp\\b)(?=[\\s\\S]*\\bbase_grp\\b)(?=[\\s\\S]*\\bimplied_grp\\b)(?=[\\s\\S]*\\bgap_grp\\b)(?=(?:^|[\\s\\S]*\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*S_grp[ \\t]*(?:<-|=)[ \\t]*(?:base::)?rbind\\s*[(](?=(?:(?:\\s|#[^\\n]*)*(?:Total|North|South|Cafe|Online|(?:North|South)_(?:Cafe|Online))\\s*=\\s*(?:base::)?c\\s*[(][^()#]*[)](?:\\s|#[^\\n]*)*,){8}(?:\\s|#[^\\n]*)*(?:Total|North|South|Cafe|Online|(?:North|South)_(?:Cafe|Online))\\s*=\\s*(?:base::)?c\\s*[(][^()#]*[)](?:\\s|#[^\\n]*)*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=(?:|(?:[^()#]|#[^\\n]*|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*)*Total\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*[)](?:\\s|#[^\\n]*)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*)*North\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*[)](?:\\s|#[^\\n]*)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*)*South\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*[)](?:\\s|#[^\\n]*)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*)*Cafe\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*[)](?:\\s|#[^\\n]*)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*)*Online\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*[)](?:\\s|#[^\\n]*)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*)*North_Cafe\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*[)](?:\\s|#[^\\n]*)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*)*North_Online\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*[)](?:\\s|#[^\\n]*)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*)*South_Cafe\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*[)](?:\\s|#[^\\n]*)*(?=,|[)]))(?=(?:|(?:[^()#]|#[^\\n]*|[(][^()#]*[)])*,)(?:\\s|#[^\\n]*)*South_Online\\s*=\\s*(?:base::)?c\\s*[(]\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:0(?:\\.0+|L)?|FALSE|F)\\s*,\\s*(?:1(?:\\.0+|L)?|TRUE|T)\\s*[)](?:\\s|#[^\\n]*)*(?=,|[)])))(?![\\s\\S]*(?:^|\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*(S_grp|base_grp|implied_grp|gap_grp)[ \\t]*(?:<-|=)(?![=])(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*implied_grp[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\b(S_grp|base_grp)\\b(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?)[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*gap_grp[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\b(implied_grp|base_grp)\\b(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?)[ \\t]*\\3[ \\t]*(?:<-|=)(?![=]))(?=(?:^|[\\s\\S]*\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*base_grp[ \\t]*(?:<-|=)[ \\t]*(?:base::)?c\\s*[(]\\s*Total\\s*=\\s*303\\.54\\s*,\\s*North\\s*=\\s*201\\.54\\s*,\\s*South\\s*=\\s*107\\.29\\s*,\\s*Cafe\\s*=\\s*141\\.71\\s*,\\s*Online\\s*=\\s*182\\.32\\s*,\\s*North_Cafe\\s*=\\s*83\\.60?\\s*,\\s*North_Online\\s*=\\s*146\\.65\\s*,\\s*South_Cafe\\s*=\\s*58\\.79\\s*,\\s*South_Online\\s*=\\s*50\\.98\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=(?:^|[\\s\\S]*\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*implied_grp[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?(?:c|as\\.(?:numeric|double|vector)|drop|unname)\\s*[(]\\s*)?(?:[(]\\s*)?S_grp\\s*%\\*%\\s*(?:base_grp\\s*\\x5B\\s*(?:6L?\\s*:\\s*9L?|-\\s*1L?\\s*:\\s*-\\s*5L?|-\\s*(?:[(]\\s*1L?\\s*:\\s*5L?\\s*[)]|(?:base::)?c\\s*[(]\\s*(?:1L?\\s*:\\s*5L?|1L?\\s*,\\s*2L?\\s*,\\s*3L?\\s*,\\s*4L?\\s*,\\s*5L?)\\s*[)])|6L?\\s*:\\s*(?:base::)?length\\s*[(]\\s*base_grp\\s*[)]|(?:base::)?c\\s*[(]\\s*(?:6L?\\s*:\\s*9L?|6L?\\s*,\\s*7L?\\s*,\\s*8L?\\s*,\\s*9L?|(?:\"North_Cafe\"|'North_Cafe')\\s*,\\s*(?:\"North_Online\"|'North_Online')\\s*,\\s*(?:\"South_Cafe\"|'South_Cafe')\\s*,\\s*(?:\"South_Online\"|'South_Online'))\\s*[)])\\s*\\x5D|(?:utils::)?tail\\s*[(]\\s*(?:x\\s*=\\s*)?base_grp\\s*,\\s*(?:n\\s*=\\s*)?4L?\\s*[)]))(?=(?:^|[\\s\\S]*\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*implied_grp[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?(?:c|as\\.(?:numeric|double|vector)|drop|unname)\\s*[(]\\s*(?:[(]\\s*S_grp\\s*%\\*%\\s*(?:base_grp\\s*\\x5B[^\\x5D]+\\x5D|(?:utils::)?tail\\s*[(][^)]+[)])\\s*[)](?:\\s*\\x5B\\s*,\\s*1L?\\s*\\x5D)?|S_grp\\s*%\\*%\\s*(?:base_grp\\s*\\x5B[^\\x5D]+\\x5D|(?:utils::)?tail\\s*[(][^)]+[)]))\\s*[)]|(?:[(]\\s*S_grp\\s*%\\*%\\s*(?:base_grp\\s*\\x5B[^\\x5D]+\\x5D|(?:utils::)?tail\\s*[(][^)]+[)])\\s*[)](?:\\s*\\x5B\\s*,\\s*1L?\\s*\\x5D)?|S_grp\\s*%\\*%\\s*(?:base_grp\\s*\\x5B[^\\x5D]+\\x5D|(?:utils::)?tail\\s*[(][^)]+[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=(?:^|[\\s\\S]*\\n)(?:(?:[^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*;)?[ \\t]*gap_grp[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?(?:c|as\\.(?:numeric|double|vector)|drop|unname)\\s*)?[(]\\s*(?:(?:base::)?(?:c|as\\.(?:numeric|double|vector)|drop|unname)\\s*[(]\\s*implied_grp\\s*[)]|implied_grp)\\s*-\\s*(?:(?:base::)?(?:c|as\\.(?:numeric|double|vector)|drop|unname)\\s*[(]\\s*base_grp\\s*[)]|base_grp)\\s*[)]|(?:(?:base::)?(?:c|as\\.(?:numeric|double|vector)|drop|unname)\\s*[(]\\s*implied_grp\\s*[)]|implied_grp)\\s*-\\s*(?:(?:base::)?(?:c|as\\.(?:numeric|double|vector)|drop|unname)\\s*[(]\\s*base_grp\\s*[)]|base_grp))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$","gate":true,"ok":"Exact match! Total misses by 36.5 bags, North by 28.7, and Online by 15.3, while all four bottom cells sit at 0.0.","no":"Use R matrix multiplication on S_grp and base_grp[6:9], then subtract base_grp from implied_grp (implied_grp - base_grp)."}
+::hint Wrap the product with `as.numeric(S_grp %*% base_grp[6:9])` so `implied_grp` matches the named vector cleanly.
+::hint On the second line, write `gap_grp <- implied_grp - base_grp`.
+::solution
+```r
+# Compute the bottom-up implied sums and coherence gap for Region x Channel
+S_grp <- rbind(
+  Total = c(1, 1, 1, 1), North = c(1, 1, 0, 0), South = c(0, 0, 1, 1),
+  Cafe  = c(1, 0, 1, 0), Online = c(0, 1, 0, 1),
+  North_Cafe = c(1, 0, 0, 0), North_Online = c(0, 1, 0, 0),
+  South_Cafe = c(0, 0, 1, 0), South_Online = c(0, 0, 0, 1)
+)
+base_grp <- c(
+  Total = 303.54, North = 201.54, South = 107.29,
+  Cafe = 141.71, Online = 182.32,
+  North_Cafe = 83.60, North_Online = 146.65,
+  South_Cafe = 58.79, South_Online = 50.98
+)
+
+implied_grp <- as.numeric(S_grp %*% base_grp[6:9])
+gap_grp <- implied_grp - base_grp
+round(gap_grp, 1)
+```
+
+=== step === quiz
+## Final check: select all true statements
+
+Select every statement that is **true** about hierarchical and grouped time series.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Great job! Crossed dimensions create grouped structures, and S times b produces every level at once; identical nonlinear models and crossed base sums still disagree.", "no":"Re-check Harbor Roast's log-linear example (same formula, 31.6-bag gap) and the crossed Region and Channel totals (324.0 vs 308.8)."}
+- Crossing Channel with Region creates a grouped structure, not a strictly nested hierarchy.
+- Using the exact same model formula on every series always guarantees coherent forecasts.
+- Multiplying the summing matrix S by the bottom vector produces all aggregate and bottom rows in one step.
+- In Harbor Roast's grouped base forecasts, Cafe plus Online are guaranteed to equal North plus South.
+::hint Remember what happened when every row ran `lm(log(y) ~ week)`: did the gap stay zero?
 
 === step === concept
 ## References
 
-- [Forecasting: Principles and Practice, 3rd edition, chapter 11](https://otexts.com/fpp3/hierarchical.html) - Hyndman and Athanasopoulos (2021), OTexts. The chapter on hierarchical and grouped time series.
-- [Hierarchical forecasts for Australian domestic tourism](https://doi.org/10.1016/j.ijforecast.2008.07.004) - Athanasopoulos, Ahmed and Hyndman (2009), International Journal of Forecasting 25(1), 146-166. A hierarchical forecasting study of Australian domestic tourism.
-- [Optimal combination forecasts for hierarchical time series](https://doi.org/10.1016/j.csda.2011.03.006) - Hyndman, Ahmed, Athanasopoulos and Shang (2011), Computational Statistics and Data Analysis 55(9), 2579-2589.
-- [Optimal forecast reconciliation for hierarchical and grouped time series through trace minimization](https://doi.org/10.1080/01621459.2018.1448825) - Wickramasuriya, Athanasopoulos and Hyndman (2019), Journal of the American Statistical Association 114(526), 804-819.
-- [aggregate_key() reference page](https://fabletools.tidyverts.org/reference/aggregate_key.html) - the fabletools documentation.
+::prose-only the sources are text, not a visual
+
+- Hyndman, R. J., & Athanasopoulos, G. (2021). [Forecasting: Principles and Practice (3rd ed.), Chapter 11: Forecasting hierarchical and grouped time series](https://otexts.com/fpp3/hierarchical.html).
+- Hyndman, R. J., & Athanasopoulos, G. (2021). [Section 11.1: Hierarchical and grouped time series](https://otexts.com/fpp3/hts.html).
+- Tidyverts team. [fabletools aggregate_key() documentation](https://fabletools.tidyverts.org/reference/aggregate_key.html).
+- R Core Team. [lm(): Fitting Linear Models](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html).
 
 === step === complete
-## Quick recap
+## Wrapping up
 
-You started from 40 bottom-level series, built a hierarchy, a grouped structure and a combination of both from them, and then saw what forecasting does to a hierarchy. To summarize:
+You can now tell a strictly nested hierarchy (one parent per child) apart from a crossed grouped structure (two dimensions slicing the same bottom units).
 
-- Count the parents of a bottom-level series. One parent means a hierarchy. Two parents means a grouped structure, where the attributes cross instead of nesting.
-- `aggregate_key()` declares the structure. The `/` nests and the `*` crosses, and the series count is the product of each part's node count: 13 for `State / Region`, 5 for `Purpose`, so 65 series together.
-- Series built by aggregation add up exactly: Tasmania's 833 thousand trips in 2016 Q4 equal the sum of its five regions.
-- Forecasts made series by series do not. ETS fitted to each of the 13 series gave 1,032 for Tasmania in 2017 Q1 and 999 for its regions, a gap of 33, so the forecasts are incoherent. Adjusting them to add up is forecast reconciliation.
-- The structure decides the method. Bottom-up and optimal combination work on a hierarchy and on a grouped structure. Top-down and middle-out split a total by shares, so they need one parent per series.
+You can also encode either layout as a `0`/`1` summing matrix `S`, multiply `S %*% b` to build every level in base R, and compute `S %*% b_hat - y_hat` to expose the exact coherence gap across independent base forecasts.
 
-So with any set of related series, count the parents of a bottom series first: that count tells you which reconciliation methods you can use.
+In the next lesson, **Bottom-Up, Top-Down, and Middle-Out**, you will turn these incoherent base forecasts into one consistent set of numbers using simple reconciliation rules.

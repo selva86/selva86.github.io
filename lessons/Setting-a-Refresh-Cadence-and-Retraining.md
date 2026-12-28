@@ -1,263 +1,861 @@
 ---
-title: "Production Forecasting Lesson 1: Choosing how often to refit a forecast model"
-catalog_blurb: "How to set a refit cadence from measured drift, not habit."
-description: "Simulate a forecast refit too often, too rarely, and on a fixed schedule, then derive a numeric refit trigger from the model's own noise, not the calendar."
-keywords: "model retraining, refit cadence, retraining trigger, forecast monitoring, concept drift, trailing moving average, mean absolute error, production forecasting, R"
+title: "Production Forecasting: Choosing how often to refit a forecast model"
+description: "Compare fixed and error-triggered forecast refit policies in base R, and derive a trailing-window threshold from baseline residual noise."
+keywords: "forecast retraining, refresh cadence, drift trigger, production forecasting, base R, MAE threshold"
 post_type: "LESSON"
 curriculum_id: "5.160.1"
 webr: true
 mathjax: false
-lesson_access: "pro"
 course_id: "ts-production"
 course_title: "Production Forecasting"
-course_lesson: "1"
-course_total: "6"
+course_lesson: 1
+course_total: 6
 course_landing: "Production-Forecasting-Course.html"
-course_next: "Monitoring-Forecast-Accuracy-Over-Time.html"
 course_prev: ""
+course_next: "Monitoring-Forecast-Accuracy-Over-Time.html"
+lesson_access: "free"
+target_minutes: "17"
+catalog_blurb: "Compare refit schedules and build a noise-calibrated drift trigger in R."
 ---
 
 === step === cover
 ## Choosing how often to refit a forecast model
 
-Today let's understand how often a forecast model should be refit, and what goes wrong on either side of the right answer.
+<img src="www/lesson-scenes/Setting-a-Refresh-Cadence-and-Retraining.webp" alt="Three short kraft shipping box stacks on the left step up to three taller stacks on the right while a flat emerald guide bar stays stuck at the old low height, leaving the upper amber boxes above it" class="lesson-scene-img">
 
-Highgate Paper Co. is a wholesale paper products supplier. Its retail stationery customers place orders every week, and Highgate forecasts next week's order volume to plan production and shipping. Here are its last 100 weeks of orders, in cases a week. For the first 60 weeks, demand holds steady around 300 cases. Then, at week 61, a regional retail chain starts placing standing weekly orders, and the level steps up to 390 cases and stays there.
+PawsBox ships weekly kibble boxes to subscribers, averaging about 500 boxes a week for over a year. You leave last year's forecast running on autopilot because weekly orders bounce gently around 500.
 
-::widget chart-plotter {"data":[{"x":1,"y":313},{"x":2,"y":297},{"x":3,"y":307},{"x":4,"y":306},{"x":5,"y":286},{"x":6,"y":294},{"x":7,"y":307},{"x":8,"y":287},{"x":9,"y":294},{"x":10,"y":305},{"x":11,"y":286},{"x":12,"y":288},{"x":13,"y":303},{"x":14,"y":304},{"x":15,"y":313},{"x":16,"y":294},{"x":17,"y":314},{"x":18,"y":295},{"x":19,"y":308},{"x":20,"y":285},{"x":21,"y":310},{"x":22,"y":289},{"x":23,"y":312},{"x":24,"y":311},{"x":25,"y":293},{"x":26,"y":291},{"x":27,"y":314},{"x":28,"y":301},{"x":29,"y":312},{"x":30,"y":308},{"x":31,"y":297},{"x":32,"y":297},{"x":33,"y":292},{"x":34,"y":286},{"x":35,"y":293},{"x":36,"y":290},{"x":37,"y":308},{"x":38,"y":314},{"x":39,"y":304},{"x":40,"y":310},{"x":41,"y":306},{"x":42,"y":313},{"x":43,"y":298},{"x":44,"y":291},{"x":45,"y":310},{"x":46,"y":307},{"x":47,"y":302},{"x":48,"y":288},{"x":49,"y":294},{"x":50,"y":285},{"x":51,"y":308},{"x":52,"y":308},{"x":53,"y":300},{"x":54,"y":301},{"x":55,"y":285},{"x":56,"y":292},{"x":57,"y":290},{"x":58,"y":307},{"x":59,"y":301},{"x":60,"y":287},{"x":61,"y":375},{"x":62,"y":395},{"x":63,"y":375},{"x":64,"y":397},{"x":65,"y":384},{"x":66,"y":393},{"x":67,"y":393},{"x":68,"y":389},{"x":69,"y":395},{"x":70,"y":395},{"x":71,"y":376},{"x":72,"y":381},{"x":73,"y":387},{"x":74,"y":402},{"x":75,"y":383},{"x":76,"y":402},{"x":77,"y":389},{"x":78,"y":378},{"x":79,"y":377},{"x":80,"y":375},{"x":81,"y":385},{"x":82,"y":376},{"x":83,"y":383},{"x":84,"y":381},{"x":85,"y":396},{"x":86,"y":399},{"x":87,"y":399},{"x":88,"y":393},{"x":89,"y":403},{"x":90,"y":404},{"x":91,"y":383},{"x":92,"y":385},{"x":93,"y":396},{"x":94,"y":378},{"x":95,"y":400},{"x":96,"y":398},{"x":97,"y":403},{"x":98,"y":391},{"x":99,"y":389},{"x":100,"y":384}],"geoms":["line"],"x":"week","y":"orders","code":{"line":"ggplot(highgate, aes(week, orders)) +\n  geom_line()"}}
+Then in week 61, a local vet chain starts recommending PawsBox to new puppy owners, lifting demand to roughly 560 boxes a week. If you refit the model every Monday it chases random weekly bumps; if you wait for a quarterly review, the warehouse runs short for weeks.
 
-Highgate's forecast comes from a model, and like any forecasting model, it has to be refit now and then: re-estimated on the latest orders. Refit it too often, and you risk chasing noise instead of a real pattern. Refit it too rarely, and you risk missing that the level actually moved, the way it does at week 61 above. This lesson works out, from Highgate's own 100 weeks, how often is actually often enough.
-
-=== step === concept
-## The two ways a refit schedule goes wrong
-::prose-only the numbers arrive from step 3 onward; this step only names the two failure modes
-
-Refit means re-estimating a forecasting model's parameters on new data. For Highgate's order forecasts, that means recomputing whatever the model uses to predict next week's orders, using the most recent weeks of actual orders.
-
-A refit schedule can fail two different ways. Refit too often, and ordinary week-to-week noise pushes the forecast around, even on weeks when nothing about the real level of demand has changed. Refit too rarely, and the forecast keeps repeating an old level long after the real level has moved, the way Highgate's does at week 61.
-
-Both failures cost real forecast accuracy, and the cost can be measured directly in Highgate's own numbers.
+How do you decide when to refit a forecast model so it ignores normal noise yet reacts quickly when demand truly shifts?
 
 === step === concept
-## A model that refits every week
+## The two-sided cost of refit timing
 
-Start with the model Highgate actually uses: the trailing 8-week average. Each week, it looks back over the last 8 weeks of orders, averages them, and uses that average as the forecast for the next week. Refitting this model just means recomputing that average once a new week of orders comes in.
+Refitting a production forecast is never free, and skipping a refit is never free either. Every scheduling rule balances a **two-sided cost**.
 
-Build the full 100-week series from the same fixed formula every time, then compute the trailing 8-week average for every week it can be computed, week 8 onward.
+<img src="www/lesson-diagrams/Setting-a-Refresh-Cadence-and-Retraining/two-sided-cost.svg" alt="Three side-by-side panels comparing refitting every week with noisy jitter, error-triggered refitting that jumps once after week 61, and never refitting which leaves a wide stale-model gap" class="lesson-diagram">
+
+In the diagram, the left panel bounces around chasing noise, the middle panel jumps cleanly once after week 61, and the right panel leaves a wide gap.
+
+- **Refit too often:** each weekly update chases random ups and downs, raising error during calm periods and burning compute and review time on constant model churn.
+- **Refit too rarely:** after a permanent **level shift** (like PawsBox jumping from 500 to 560 boxes), a frozen model repeats the old forecast and carries steady **stale-model bias**.
+
+Instead of picking a date on a calendar, you can watch the model's own recent error and refit only when errors climb clearly past normal noise.
+
+=== step === concept
+## Simulating 100 weeks of PawsBox shipments
+
+To test refit schedules fairly, you need a 100-week shipment history where you know the exact moment demand shifts.
+
+Here `set.seed(42)` locks the random draws so you get the same numbers every run, and `rnorm(count, mean, sd)` draws `count` bell-curve values centered at `mean` with spread `sd`. `paste(..., collapse = ", ")` then joins values into one comma-separated line.
 
 ```r
-# Build Highgate's 100-week order series and the trailing 8-week average
-seed <- 7
-noise <- numeric(100)
-for (i in 1:100) {
-  seed <- (seed * 48271) %% 2147483647
-  noise[i] <- (seed %% 31) - 15
-}
-base_level <- c(rep(300, 60), rep(390, 40))
-orders <- base_level + noise
+# Simulate 100 weeks of PawsBox box shipments with a +60 shift at week 61
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
 
-roll <- rep(NA, 100)
-for (t in 8:100) {
-  roll[t] <- mean(orders[(t - 7):t])
-}
-
-forecast_55_61 <- round(roll[55:61], 2)
-names(forecast_55_61) <- 55:61
-forecast_55_61
-#>     55     56     57     58     59     60     61 
-#> 296.12 296.62 296.12 298.88 298.00 295.38 304.75 
+# Peek at the first 5 calm weeks and the weeks around the shift
+c(wk1_5 = paste(demand[1:5], collapse = ", "),
+  wk59_63 = paste(demand[59:63], collapse = ", "))
+#>                     wk1_5                   wk59_63 
+#> "527, 489, 507, 513, 508" "440, 506, 553, 564, 572"
 ```
 
-Look at weeks 55 through 61. For most of those weeks the forecast sits in the 295 to 299 range, close to the true pre-shift level of 300. By week 61, the first post-shift week, it has barely moved, 304.75, because the 8-week window behind it, weeks 54 through 61, still mostly holds pre-shift orders. The forecast looks accurate here, but only because nothing has changed yet as far as it can tell.
+The first five calm weeks (`wk1_5`) hover gently around `500` boxes, while week 59 (`440` boxes) shows pure random luck producing a steep one-week drop right before the real jump. Weeks 61, 62, and 63 (`553`, `564`, `572`) climb together and stay high.
 
-=== step === concept
-## How much weekly refitting moves when nothing has changed
-
-Weekly refitting sounds safe: new data in, forecast updated, repeat. But even across the 39 weeks from 22 to 60, where the true level of demand never moves from 300, the trailing average itself keeps moving a little every week. That happens because it is built from 8 noisy weeks, and no 8-week window of noisy orders averages to exactly the same number as the window before it.
-
-Measure that week-to-week movement directly, over weeks 22 to 60.
-
-```r
-# How much the weekly-refit forecast moves, week to week, over the stable weeks 22-60
-change_stable <- diff(roll[21:60])
-round(c(max = max(abs(change_stable)), mean = mean(abs(change_stable))), 2)
-#>  max mean 
-#>  3.5  1.4 
-```
-
-The forecast never moves by more than 3.5 cases from one week to the next in this stretch, and it moves by 1.4 cases on average. That is the cost of refitting every week: even with nothing really changing, the forecast still wobbles by a case or two, purely from which 8 weeks of noise happen to sit in the window. Call this the noise floor. Every refit schedule has to live with some version of it.
-
-=== step === concept
-## A model that is never refit again
-
-Now go to the opposite extreme. Fit the trailing average once, on weeks 45 through 60, and then freeze it: never recompute it again, no matter what orders come in afterward.
-
-To compare the frozen model against weekly refitting, measure each one's mean absolute error: for each week in the stretch being scored, take the forecast's miss from the actual orders, drop its sign so a miss of 10 counts the same whether it was too high or too low, then average those misses. The result stays in cases a week, the same unit as the orders themselves.
-
-```r
-# Fit the trailing average once on weeks 45-60, then compare weekly refitting against freezing it
-frozen_level <- mean(orders[45:60])
-mae <- function(actual, forecast) mean(abs(actual - forecast))
-weekly_mae <- mae(orders[61:100], roll[60:99])
-frozen_mae <- mae(orders[61:100], frozen_level)
-round(c(frozen_level = frozen_level, weekly_mae = weekly_mae, frozen_mae = frozen_mae), 2)
-#> frozen_level   weekly_mae   frozen_mae 
-#>       297.81        17.53        91.36 
-```
-
-The frozen forecast is 297.81 cases, a perfectly reasonable number for the stable weeks it was fit on. See what that fixed number costs against weekly refitting over weeks 61 to 100, the 40 weeks after the real step to 390.
-
-::widget chart-plotter {"data":[{"x":45,"y":310,"fill":"Actual"},{"x":46,"y":307,"fill":"Actual"},{"x":47,"y":302,"fill":"Actual"},{"x":48,"y":288,"fill":"Actual"},{"x":49,"y":294,"fill":"Actual"},{"x":50,"y":285,"fill":"Actual"},{"x":51,"y":308,"fill":"Actual"},{"x":52,"y":308,"fill":"Actual"},{"x":53,"y":300,"fill":"Actual"},{"x":54,"y":301,"fill":"Actual"},{"x":55,"y":285,"fill":"Actual"},{"x":56,"y":292,"fill":"Actual"},{"x":57,"y":290,"fill":"Actual"},{"x":58,"y":307,"fill":"Actual"},{"x":59,"y":301,"fill":"Actual"},{"x":60,"y":287,"fill":"Actual"},{"x":61,"y":375,"fill":"Actual"},{"x":62,"y":395,"fill":"Actual"},{"x":63,"y":375,"fill":"Actual"},{"x":64,"y":397,"fill":"Actual"},{"x":65,"y":384,"fill":"Actual"},{"x":66,"y":393,"fill":"Actual"},{"x":67,"y":393,"fill":"Actual"},{"x":68,"y":389,"fill":"Actual"},{"x":69,"y":395,"fill":"Actual"},{"x":70,"y":395,"fill":"Actual"},{"x":71,"y":376,"fill":"Actual"},{"x":72,"y":381,"fill":"Actual"},{"x":73,"y":387,"fill":"Actual"},{"x":74,"y":402,"fill":"Actual"},{"x":75,"y":383,"fill":"Actual"},{"x":76,"y":402,"fill":"Actual"},{"x":77,"y":389,"fill":"Actual"},{"x":78,"y":378,"fill":"Actual"},{"x":79,"y":377,"fill":"Actual"},{"x":80,"y":375,"fill":"Actual"},{"x":81,"y":385,"fill":"Actual"},{"x":82,"y":376,"fill":"Actual"},{"x":83,"y":383,"fill":"Actual"},{"x":84,"y":381,"fill":"Actual"},{"x":85,"y":396,"fill":"Actual"},{"x":86,"y":399,"fill":"Actual"},{"x":87,"y":399,"fill":"Actual"},{"x":88,"y":393,"fill":"Actual"},{"x":89,"y":403,"fill":"Actual"},{"x":90,"y":404,"fill":"Actual"},{"x":91,"y":383,"fill":"Actual"},{"x":92,"y":385,"fill":"Actual"},{"x":93,"y":396,"fill":"Actual"},{"x":94,"y":378,"fill":"Actual"},{"x":95,"y":400,"fill":"Actual"},{"x":96,"y":398,"fill":"Actual"},{"x":97,"y":403,"fill":"Actual"},{"x":98,"y":391,"fill":"Actual"},{"x":99,"y":389,"fill":"Actual"},{"x":100,"y":384,"fill":"Actual"},{"x":61,"y":297.81,"fill":"Frozen forecast"},{"x":62,"y":297.81,"fill":"Frozen forecast"},{"x":63,"y":297.81,"fill":"Frozen forecast"},{"x":64,"y":297.81,"fill":"Frozen forecast"},{"x":65,"y":297.81,"fill":"Frozen forecast"},{"x":66,"y":297.81,"fill":"Frozen forecast"},{"x":67,"y":297.81,"fill":"Frozen forecast"},{"x":68,"y":297.81,"fill":"Frozen forecast"},{"x":69,"y":297.81,"fill":"Frozen forecast"},{"x":70,"y":297.81,"fill":"Frozen forecast"},{"x":71,"y":297.81,"fill":"Frozen forecast"},{"x":72,"y":297.81,"fill":"Frozen forecast"},{"x":73,"y":297.81,"fill":"Frozen forecast"},{"x":74,"y":297.81,"fill":"Frozen forecast"},{"x":75,"y":297.81,"fill":"Frozen forecast"},{"x":76,"y":297.81,"fill":"Frozen forecast"},{"x":77,"y":297.81,"fill":"Frozen forecast"},{"x":78,"y":297.81,"fill":"Frozen forecast"},{"x":79,"y":297.81,"fill":"Frozen forecast"},{"x":80,"y":297.81,"fill":"Frozen forecast"},{"x":81,"y":297.81,"fill":"Frozen forecast"},{"x":82,"y":297.81,"fill":"Frozen forecast"},{"x":83,"y":297.81,"fill":"Frozen forecast"},{"x":84,"y":297.81,"fill":"Frozen forecast"},{"x":85,"y":297.81,"fill":"Frozen forecast"},{"x":86,"y":297.81,"fill":"Frozen forecast"},{"x":87,"y":297.81,"fill":"Frozen forecast"},{"x":88,"y":297.81,"fill":"Frozen forecast"},{"x":89,"y":297.81,"fill":"Frozen forecast"},{"x":90,"y":297.81,"fill":"Frozen forecast"},{"x":91,"y":297.81,"fill":"Frozen forecast"},{"x":92,"y":297.81,"fill":"Frozen forecast"},{"x":93,"y":297.81,"fill":"Frozen forecast"},{"x":94,"y":297.81,"fill":"Frozen forecast"},{"x":95,"y":297.81,"fill":"Frozen forecast"},{"x":96,"y":297.81,"fill":"Frozen forecast"},{"x":97,"y":297.81,"fill":"Frozen forecast"},{"x":98,"y":297.81,"fill":"Frozen forecast"},{"x":99,"y":297.81,"fill":"Frozen forecast"},{"x":100,"y":297.81,"fill":"Frozen forecast"}],"geoms":["line"],"x":"week","y":"orders","code":{"line":"ggplot(highgate_45_100, aes(week, orders, color = series)) +\n  geom_line()"}}
-
-Weekly refitting's mean absolute error over those 40 weeks is 17.53 cases. The frozen model's is 91.36, more than 5 times worse. The frozen forecast has no way to reflect that the chain started ordering at week 61, so it just keeps repeating 297.81 forever, while actual orders sit near 390. The gap between the flat line and the real data in the chart above is the entire cost of never refitting again.
+That contrast between one weird week and a lasting shift is the core test any refit rule has to pass.
 
 === step === quiz
-## Quick check: the two failure modes
+## Spot the real shift
 
-Weekly refitting moved the forecast by at most 3.5 cases during the 39 weeks when nothing changed, and cost a mean absolute error of 17.53 over the 40 weeks after the real step. The frozen model never moved at all, and cost 91.36 over that same stretch. What does this pair of numbers actually show?
+Think about the two-sided cost and the simulated PawsBox weeks (`440` in week 59, then `553`, `564`, `572` in weeks 61 to 63).
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Weekly refitting pays a small, steady noise cost in exchange for catching the real change at week 61 quickly, while freezing the model avoids that noise cost but misses the real change entirely. ::ok Exactly. The 3.5-case noise floor from refitting every week is a small price next to the 91.36 error of never refitting again. Each schedule has a real cost; they are just costs of very different sizes.
-- The model needs more historical data before it can be trusted, so neither schedule is reliable yet. ::no
-- Refitting every week is always the wrong choice since it reacts to noise. ::no
-- Freezing the model is the safer choice, since 91.36 is still a finite error and the forecast never moves unpredictably. ::no Freezing is not safer here: 91.36 is more than 5 times weekly refitting's 17.53, and the "unpredictability" of weekly refitting tops out at 3.5 cases a week. "Refitting every week is always wrong" does not hold either, since in this comparison it clearly wins on accuracy; the real question is not every-week against never, but what cadence sits between them.
+::multi-select {"correct":[1,3], "gate":true, "ok":"Right. Weekly refits chase calm noise while frozen models eat persistent bias after week 61.", "no":"Check the difference between a single random week and a lasting baseline shift, and remember extra refits can hurt calm accuracy."}
+- Refitting every week chases random week-to-week bumps and creates unnecessary model churn.
+- A single dip to 440 boxes in week 59 proves that baseline demand permanently dropped.
+- Leaving a model frozen after week 61 produces steady stale-model bias when demand jumps to 560.
+- Refitting more often always lowers forecast error during calm, stable weeks.
+::hint A lasting shift keeps demand elevated across multiple weeks in a row, unlike a lone spike or dip.
+::hint Extra refits on a short recent window react to random noise even when the true average has not moved.
 
 === step === concept
-## A fixed, in-between schedule is still a guess
+## Setting a baseline before watching for drift
 
-Both extremes have now been measured: refit every week, or never again. A compromise seems obvious. Refit every 8 weeks instead, using the trailing average computed at that moment, and hold that number fixed until the next scheduled refit.
+Before calling any error "unusually high," you need to measure how big normal errors look. In production, you lock in a **baseline period** of calm weeks (here, weeks 1 to 20) where the model is known to fit well.
+
+Suppose four calm weeks miss the forecast by `-12`, `+18`, `-24`, and `+10` boxes. If you average signed errors, misses cancel toward zero; taking `abs()` turns them into `12`, `18`, `24`, and `10`, giving a mean absolute error (**MAE**) of `16` boxes.
+
+The initial forecast model is simply the **flat average of weeks 1 to 20** (`mean(demand[1:20])`). The block below computes that baseline forecast and summarizes its absolute errors.
 
 ```r
-# Refit every 8 weeks, holding each refit's level fixed for the following 8 weeks
-fixed8 <- rep(NA, 100)
-refit_points <- seq(8, 96, by = 8)
-for (t in refit_points) {
-  level <- roll[t]
-  for (w in (t + 1):min(t + 8, 100)) fixed8[w] <- level
-}
-fixed8_mae <- mae(orders[61:100], fixed8[61:100])
-fixed8_mae_first8 <- mae(orders[61:68], fixed8[61:68])
-round(c(fixed8_mae = fixed8_mae, fixed8_mae_first8 = fixed8_mae_first8), 2)
-#>        fixed8_mae fixed8_mae_first8 
-#>             24.22             68.88 
+# Fit the baseline forecast on weeks 1:20 and measure normal error size
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+
+base_fit <- mean(demand[1:20])
+base_err <- abs(demand[1:20] - base_fit)
+
+round(c(base_fit = base_fit,
+        mean_err = mean(base_err),
+        sd_err = sd(base_err)), 2)
+#> base_fit mean_err   sd_err 
+#>   503.75    19.85    16.53
 ```
 
-::widget styled-table {"cols":["Refit schedule","MAE, weeks 61-100"],"rows":[["Every week","17.53"],["Every 8 weeks","24.22"],["Never again","91.36"]],"title":"Three fixed schedules, one series","note":"Mean absolute error in cases a week, weeks 61-100 only."}
-
-24.22 lands between weekly refitting's 17.53 and freezing's 91.36, which looks like a reasonable middle ground, until you see where that error actually comes from. The first 8 weeks right after the shift alone cost a mean absolute error of 68.88, almost as bad as freezing completely. That is the lag built into any fixed schedule: whatever just changed has to wait out the rest of the current 8-week block before the next scheduled refit even looks at it. A fixed interval cannot tell a quiet week apart from the one week that actually matters.
-
-=== step === concept
-## How to tell a real change from noise
-
-The trailing average's own week-to-week change stays under 3.5 cases through the 39 stable weeks from 22 to 60. Extend that same measurement past the real shift at week 61, and watch what happens to it.
-
-```r
-# Extend the week-to-week change through the real shift at week 61, weeks 60-69
-change_22_70 <- diff(roll[21:70])
-names(change_22_70) <- 22:70
-round(change_22_70[as.character(60:69)], 2)
-#>    60    61    62    63    64    65    66    67    68    69 
-#> -2.62  9.38 11.75 11.25 13.12 11.75 10.75 11.50 12.75  2.50 
-```
-
-::widget chart-plotter {"data":[{"x":22,"y":-1.875},{"x":23,"y":-0.125},{"x":24,"y":2.125},{"x":25,"y":-2.625},{"x":26,"y":-0.5},{"x":27,"y":0.75},{"x":28,"y":2},{"x":29,"y":0.25},{"x":30,"y":2.375},{"x":31,"y":-1.875},{"x":32,"y":-1.75},{"x":33,"y":-0.125},{"x":34,"y":-0.625},{"x":35,"y":-2.625},{"x":36,"y":-1.375},{"x":37,"y":-0.5},{"x":38,"y":0.75},{"x":39,"y":0.875},{"x":40,"y":1.625},{"x":41,"y":1.75},{"x":42,"y":3.375},{"x":43,"y":0.625},{"x":44,"y":0.125},{"x":45,"y":0.25},{"x":46,"y":-0.875},{"x":47,"y":-0.25},{"x":48,"y":-2.75},{"x":49,"y":-1.5},{"x":50,"y":-3.5},{"x":51,"y":1.25},{"x":52,"y":2.125},{"x":53,"y":-1.25},{"x":54,"y":-0.75},{"x":55,"y":-2.125},{"x":56,"y":0.5},{"x":57,"y":-0.5},{"x":58,"y":2.75},{"x":59,"y":-0.875},{"x":60,"y":-2.625},{"x":61,"y":9.375},{"x":62,"y":11.75},{"x":63,"y":11.25},{"x":64,"y":13.125},{"x":65,"y":11.75},{"x":66,"y":10.75},{"x":67,"y":11.5},{"x":68,"y":12.75},{"x":69,"y":2.5},{"x":70,"y":0}],"geoms":["line"],"x":"week","y":"change","code":{"line":"ggplot(highgate_change, aes(week, change)) +\n  geom_line()"}}
-
-Through week 60, the week-to-week change in the forecast stays inside that same narrow band, never past 3.5 in either direction. Then, for seven straight weeks, 62 through 68, it jumps to between 10.75 and 13.12, more than 3 times anything seen in the stable weeks, as the real step from 300 to 390 works its way through the 8-week window one week at a time. These two regimes do not overlap at all. That gap, between how much the forecast moves on ordinary noise and how much it moves when the real level actually changes, is exactly the signal a refit schedule should be using.
-
-=== step === concept
-## Turning that signal into a refit rule
-
-The trailing average's week-to-week change never passes 3.5 cases while nothing real is happening, but jumps past 9 once a real change is working through the window. That is a clean separation, so set a refit trigger just above the noise ceiling. Keep using whatever level is currently adopted as the forecast, and only refit, adopting the newly computed trailing average as the forecast going forward, when it differs from the level currently in use by more than 4 cases.
-
-```r
-# Refit only when the trailing average moves by more than 4 cases from the level now in use
-adopted_level <- roll[8]
-n_updates <- 0
-update_weeks <- integer(0)
-trigger_forecast <- rep(NA, 100)
-for (t in 8:99) {
-  if (abs(roll[t] - adopted_level) > 4) {
-    adopted_level <- roll[t]
-    n_updates <- n_updates + 1
-    update_weeks <- c(update_weeks, t)
-  }
-  trigger_forecast[t + 1] <- adopted_level
-}
-trigger_mae <- mae(orders[61:100], trigger_forecast[61:100])
-
-cat("Number of refits (weeks 8-99):", n_updates, "\n")
-cat("Trigger-rule MAE, weeks 61-100:", round(trigger_mae, 2), "\n")
-update_weeks
-sum(update_weeks >= 61 & update_weeks <= 68)
-#> Number of refits (weeks 8-99): 18 
-#> Trigger-rule MAE, weeks 61-100: 17.55 
-#>  [1] 12 15 19 35 42 49 55 61 62 63 64 65 66 67 68 82 88 90
-#> [1] 8
-```
-
-::widget styled-table {"cols":["Refit policy","Refits performed","MAE, weeks 61-100"],"rows":[["Every week","92","17.53"],["Every 8 weeks","12","24.22"],["Never again","0","91.36"],["Only when the level moves more than 4","18","17.55"]],"title":"Four policies, one series","note":"Refits counted over weeks 8-99; MAE over weeks 61-100, the 40 weeks after the real step."}
-
-18 refits, against 92 for weekly refitting, land at almost the same accuracy: a mean absolute error of 17.55 against weekly's 17.53. That is a fifth of the refits for essentially the same result.
-
-Honestly, not every one of those 18 refits was actually catching a real change. Only 8 of them, the last line of the output above, fall inside the shift itself, weeks 61 through 68. The other 10 happened during otherwise quiet weeks, where ordinary noise alone pushed the trailing average just past the 4-case threshold. That is the price of setting the threshold this close to the noise ceiling: it occasionally fires on noise, but it still refits far less often than a weekly schedule while matching its accuracy.
-
-=== step === concept
-## What the threshold rule misses, and the backstop for it
-
-A trigger built from how fast the trailing average normally moves has one honest gap. A real change that moves the level slowly enough never pushes the week-to-week change past 4 in a single week, and a pure threshold rule would never refit for it at all, no matter how far the level eventually drifts.
-
-The fix is a backstop on top of the threshold, not instead of it.
-
-::widget process-flow {"steps":[{"title":"Compute the trailing average for the current week","sub":"the mean of the last 8 weeks of orders"},{"title":"Compare it to the level currently in use","sub":"the level the forecast has been running on since the last refit"},{"title":"Refit now if the change exceeds the threshold","sub":"adopt the new average as the forecast level going forward"},{"title":"Otherwise wait","sub":"but refit anyway once a maximum interval passes with no trigger"}]}
-
-Refit the moment the threshold fires. But also set a maximum interval, for example 13 weeks, and refit anyway once that many weeks have passed with no trigger, even if nothing has crossed the threshold. A fast change gets caught by the threshold. A slow one still gets caught, just later, by the backstop.
+In this baseline, a typical calm week misses the forecast of `503.75` boxes by `19.85` boxes on average, with a spread (`sd_err`) of `16.53` boxes.
 
 === step === quiz
-## Quick check: choosing a cadence policy
+## Predict the error size
 
-Weekly refitting costs 92 refits for a mean absolute error of 17.53. Refitting every 8 weeks costs 12 refits for 24.22. Never refitting again costs 0 refits for 91.36. And refitting only when the level moves by more than 4 costs 18 refits for 17.55, plus a maximum-interval backstop for drift too slow to trigger it. Which approach should Highgate actually adopt?
+Before smoothing week-to-week errors into a rule, check how `abs()` changes the average error of four calm weeks.
 
-::quiz {"correct": 1, "gate": true, "difficulty": "advanced"}
-- Refit only when the level moves past a threshold set just above the normal noise ceiling, with a maximum-interval backstop for drift too slow to trigger it; it matches weekly refitting's accuracy at a fifth of the refits, and the backstop covers what the threshold alone would miss. ::ok Exactly right. The threshold rule's 17.55 nearly matches weekly refitting's 17.53 at a fifth of the refits, and the maximum-interval backstop is what catches a change too slow to ever cross the threshold on its own.
-- Refit every single week, since more refits can only help. ::no
-- Keep whatever cadence the team already uses. ::no
-- The threshold rule alone catches every real change, so no backstop is needed. ::no Refitting every week does not even win here: it costs almost 5 times the refits of the threshold rule for a nearly identical mean absolute error, 17.53 against 17.55. Keeping a schedule out of habit ignores both the noise ceiling and the real shift already measured in Highgate's own numbers. And the threshold rule alone cannot catch a change that drifts too slowly to ever move the trailing average by more than 4 cases in a single week, which is exactly why a maximum-interval backstop belongs on top of it.
+::predict {"correct":2, "gate":true, "code":"signed <- c(-20, 20, -15, 15)\nmean(abs(signed))", "ok":"Exact. Taking abs() turns the four misses into 20, 20, 15, and 15, whose average is 17.5 boxes.", "no":"Remember abs() makes every error positive before mean() averages them, so opposite signs cannot cancel."}
+- 0 boxes
+- 17.5 boxes
+- 20 boxes
+- 70 boxes
+::hint First replace every negative sign with a positive value: 20, 20, 15, and 15.
+::hint Add the four positive errors (70) and divide by 4.
+
+=== step === concept
+## Smoothing single-week luck with a trailing window
+
+Week 59 dropped to `440` boxes, which is `63.75` boxes below the `503.75` forecast. If you triggered a refit off a single week's error, that lone bad week would set off a false alarm.
+
+Averaging the most recent **trailing window** of `w = 4` weeks solves this. Weeks 56 to 58 missed by only `2.25`, `10.25`, and `1.75` boxes, so averaging them with week 59's `63.75` gives `(2.25 + 10.25 + 1.75 + 63.75) / 4 = 19.5` boxes.
+
+<img src="www/lesson-diagrams/Setting-a-Refresh-Cadence-and-Retraining/trailing-window-trigger.svg" alt="Line chart of PawsBox trailing 4-week MAE from week 56 to week 66 showing week 59 staying calm at 19.5 while week 63 crosses 45.0 past the 44.6 dashed threshold" class="lesson-diagram">
+
+Notice how calm week 59 looks once averaged with weeks 56 to 58: the 4-week error stays at `19.5` boxes. When the real shift arrives in week 61, the average climbs through `29.2` (week 61) and `43.9` (week 62) and crosses the dashed `44.6` threshold at `45.0` in week 63.
+
+Next, check how averaging shrinks spread so you can derive that `44.6` line.
+
+=== step === concept
+## How averaging shrinks spread
+
+To place that 44.6 threshold fairly above normal 4-week noise, first check how much averaging shrinks the spread inside weeks 1 to 20.
+
+Compare PawsBox's calm single-week errors with the averages of 4-week trailing windows inside the same baseline (`weeks 1 to 20`). Across 20 weeks, there are `20 - 4 + 1 = 17` overlapping 4-week windows: weeks `1:4`, `2:5`, and so on through `17:20`.
+
+Single-week absolute errors bounce with a spread (`sd_err`) of `16.53` boxes. Let's compute the spread of all 17 four-week averages and compare the two side by side.
+
+```r
+# --- Setup: PawsBox demand + baseline errors ---
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+base_fit <- mean(demand[1:20])
+base_err <- abs(demand[1:20] - base_fit)
+
+# --- New step: compare single-week spread to trailing 4-week spread ---
+w <- 4
+roll4 <- numeric(17)  # 17 zero slots for windows 1:4 through 17:20
+for (i in 1:17) {
+  roll4[i] <- mean(base_err[i:(i + w - 1)])
+}
+round(c(single_sd = sd(base_err), roll4_sd = sd(roll4)), 2)
+#> single_sd  roll4_sd 
+#>     16.53      8.67
+```
+
+Averaging 4 weeks in a row cuts the spread roughly in half, from `16.53` down to `8.67` boxes, because random highs and lows partly cancel out.
+
+That smaller spread is estimated by the **standard error** of a `w`-week average, `sd_err / sqrt(w)`, because random misses cancel partially at a square-root rate. With `w = 4`, dividing by `sqrt(w) = 2` shrinks `16.53` (unrounded) to `8.26` (close to `8.67`), rather than dividing by `w = 4` to `4.13`.
+
+=== step === concept
+## Deriving the numeric drift trigger
+
+To stay quiet during normal noise, set the **drift trigger** `k` standard errors above the baseline average error (`mean_err`). Starting with `k = 3` gives a classic cutoff of 3 standard errors that most random calm windows stay under:
+
+- `se_err = sd_err / sqrt(w)`
+- `threshold = mean_err + k * se_err`
+
+With `w = 4` and `k = 3`, `sqrt(4) = 2` cuts PawsBox's unrounded `sd_err` (`16.5296`, shown as `16.53`) in half to `8.2648` (`8.26` rounded). Adding `3 * 8.2648` to `mean_err` (`19.85`) gives `44.64`.
+
+```r
+# --- Setup: PawsBox demand + baseline errors ---
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+base_fit <- mean(demand[1:20])
+base_err <- abs(demand[1:20] - base_fit)
+
+# --- New step: compute standard error and drift trigger ---
+w <- 4
+k <- 3
+se_err <- sd(base_err) / sqrt(w)
+threshold <- mean(base_err) + k * se_err
+round(c(se_err = se_err, threshold = threshold), 2)
+#>    se_err threshold 
+#>      8.26     44.64
+```
+
+The standard error formula (`8.26`) lands close to the observed 4-week spread (`8.67`) and sets PawsBox's drift trigger at `44.64` boxes.
+
+=== step === quiz
+## Estimate the threshold
+
+Practice the formula on a clean set of numbers: a calm baseline has `mean_err = 16` boxes and `sd_err = 12` boxes. You watch a trailing window of `w = 4` weeks and pick `k = 3`.
+
+::slider-guess {"gate":true, "min":16, "max":52, "step":1, "start":24, "answer":34, "tol":2, "label":"What is the drift trigger threshold (mean_err + k times se_err)?", "unit":" boxes", "ok":"Spot on. The standard error is 12 / sqrt(4) = 6 boxes, so 16 + 3 times 6 = 34 boxes.", "no":"First shrink sd_err by dividing by sqrt(4) = 2, then multiply that standard error by 3 and add it to 16."}
+::hint Because w = 4, sqrt(w) is 2. Divide sd_err (12) by 2 to get the standard error.
+::hint Multiply that standard error (6) by k (3), then add it to mean_err (16).
+
+=== step === concept
+## Test the threshold across weeks 21 to 63
+
+Now check PawsBox's `44.64` threshold against the worst calm window (weeks 21 to 60), week 60, and the first shift weeks (61 to 63). In the loop below, `numeric(100)` pre-allocates 100 zero slots for trailing averages, and `(t - w + 1):t` picks the `w`-week trailing slice ending at week `t`.
+
+```r
+# --- Setup: PawsBox demand + baseline threshold ---
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+base_fit <- mean(demand[1:20])
+base_err <- abs(demand[1:20] - base_fit)
+w <- 4
+k <- 3
+threshold <- mean(base_err) + k * (sd(base_err) / sqrt(w))
+
+# --- New step: score trailing 4-week errors across weeks 21:63 ---
+ae_frozen <- abs(demand - base_fit)
+trail <- numeric(100)  # pre-allocates 100 zero slots
+for (t in 21:63) {
+  trail[t] <- mean(ae_frozen[(t - w + 1):t])
+}
+round(c(threshold = threshold, calm_max = max(trail[21:60]),
+        w60 = trail[60], w61 = trail[61], w62 = trail[62], w63 = trail[63]), 2)
+#> threshold  calm_max       w60       w61       w62       w63 
+#>     44.64     35.38     19.50     29.25     43.88     45.00
+```
+
+Every calm 4-week window stays at or below `35.38` boxes (`calm_max`), comfortably under `44.64`. Week 60 (the last calm week) sits at `19.50`, then the shifted weeks climb sharply: `29.25` in week 61, `43.88` in week 62 (still just under the line), and `45.00` in week 63, tripping the alarm on the 3rd shifted week.
+
+=== step === widget
+## Explore the trailing error jump
+
+Inspect PawsBox's trailing 4-week MAE from week 57 through week 66 if the model stays frozen. Press **Run this chart** to draw the dashed `44.6` threshold line, then toggle between `line` (tracing the ramp after W60) and `bar` (comparing each week's height against `44.6`).
+
+::widget chart-plotter {"data":[{"x":"W57","y":5.9},{"x":"W58","y":4.0},{"x":"W59","y":19.5},{"x":"W60","y":19.5},{"x":"W61","y":29.2},{"x":"W62","y":43.9},{"x":"W63","y":45.0},{"x":"W64","y":65.5},{"x":"W65","y":63.5},{"x":"W66","y":69.0}],"geoms":["bar","line"],"x":"week","y":"mae","code":{"bar":"ggplot(df, aes(week, mae)) +\n  geom_col() +\n  geom_hline(yintercept = 44.6, linetype = \"dashed\")","line":"ggplot(df, aes(week, mae, group = 1)) +\n  geom_line() +\n  geom_point() +\n  geom_hline(yintercept = 44.6, linetype = \"dashed\")"}}
+
+Notice how sharply the error separates normal noise (`W57` to `W60`, all under `20` boxes) from the shift (`W63` onward, all above `44.6`).
 
 === step === tryit
-## Your turn: refit or hold?
+## Code the drift trigger in R
 
-Highgate's threshold was 4 cases: refit whenever the trailing average moves by more than that from one week to the next. Suppose another series inside Highgate shows these week-to-week changes in its own trailing average: 1.1, -2.4, 3.0, 9.8, -0.6, 11.2. Using the same rule, find which of these six weeks call for a refit.
+Replace the two `____` blanks below to compute `se_err` (using `sd()` and `sqrt()`) and `threshold` (using `mean()`, `k`, and `se_err`) from `base_err`, `w`, and `k`.
 
 ```r
-# Weekly changes in the forecast level, and the refit threshold
-changes <- c(1.1, -2.4, 3.0, 9.8, -0.6, 11.2)
-threshold <- 4
+# Compute the trailing-window standard error and drift trigger threshold
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+base_fit <- mean(demand[1:20])
+base_err <- abs(demand[1:20] - base_fit)
+w <- 4
+k <- 3
 
-# Write the comparison that flags which weeks call for a refit, then wrap it in which()
-
+se_err <- ____
+threshold <- ____
+c(se_err = round(se_err, 2), threshold = round(threshold, 2))
 ```
-::check {"regex": "abs[(]\\s*changes\\s*[)]\\s*>\\s*threshold", "gate": true, "difficulty": "intermediate", "ok": "Exactly. abs(changes) > threshold flags entries 4 and 6, the two changes bigger than 4 in either direction, 9.8 and 11.2. Those are the two weeks that call for a refit; the rest sit inside the ordinary noise band.", "no": "Compare the absolute size of each change against the threshold: abs(changes) > threshold. Wrap that comparison in which() to see which positions it flags."}
+
+::check {"regex":"^(?![\\s\\S]*(?:#>|____|(?:^|\\r?\\n)[ \\t]*> ))(?=[\\s\\S]*\\bse_err\\b)(?=[\\s\\S]*\\bthreshold\\b)(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*se_err[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*se_err[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*threshold[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*threshold[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*threshold[ \\t]*(?:<-|=)(?![=])[^\\r\\n#;]*\\bse_err\\b(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*se_err[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*se_err[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:stats::)?sd[ \\t]*[(][ \\t]*base_err[ \\t]*[)]|[(][ \\t]*(?:stats::)?sd[ \\t]*[(][ \\t]*base_err[ \\t]*[)][ \\t]*[)])[ \\t]*/[ \\t]*(?:(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:w|4)[ \\t]*[)]|[(][ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:w|4)[ \\t]*[)][ \\t]*[)])|[(][ \\t]*(?:(?:stats::)?sd[ \\t]*[(][ \\t]*base_err[ \\t]*[)]|[(][ \\t]*(?:stats::)?sd[ \\t]*[(][ \\t]*base_err[ \\t]*[)][ \\t]*[)])[ \\t]*/[ \\t]*(?:(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:w|4)[ \\t]*[)]|[(][ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:w|4)[ \\t]*[)][ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n)))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*threshold[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*base_err[ \\t]*[)]|[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*base_err[ \\t]*[)][ \\t]*[)])[ \\t]*\\+[ \\t]*(?:(?:(?:k|[(][ \\t]*k[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:se_err|[(][ \\t]*se_err[ \\t]*[)])|(?:se_err|[(][ \\t]*se_err[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:k|[(][ \\t]*k[ \\t]*[)]))|[(][ \\t]*(?:(?:k|[(][ \\t]*k[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:se_err|[(][ \\t]*se_err[ \\t]*[)])|(?:se_err|[(][ \\t]*se_err[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:k|[(][ \\t]*k[ \\t]*[)]))[ \\t]*[)])|(?:(?:(?:k|[(][ \\t]*k[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:se_err|[(][ \\t]*se_err[ \\t]*[)])|(?:se_err|[(][ \\t]*se_err[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:k|[(][ \\t]*k[ \\t]*[)]))|[(][ \\t]*(?:(?:k|[(][ \\t]*k[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:se_err|[(][ \\t]*se_err[ \\t]*[)])|(?:se_err|[(][ \\t]*se_err[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:k|[(][ \\t]*k[ \\t]*[)]))[ \\t]*[)])[ \\t]*\\+[ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*base_err[ \\t]*[)]|[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*base_err[ \\t]*[)][ \\t]*[)]))|[(][ \\t]*(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*base_err[ \\t]*[)]|[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*base_err[ \\t]*[)][ \\t]*[)])[ \\t]*\\+[ \\t]*(?:(?:(?:k|[(][ \\t]*k[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:se_err|[(][ \\t]*se_err[ \\t]*[)])|(?:se_err|[(][ \\t]*se_err[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:k|[(][ \\t]*k[ \\t]*[)]))|[(][ \\t]*(?:(?:k|[(][ \\t]*k[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:se_err|[(][ \\t]*se_err[ \\t]*[)])|(?:se_err|[(][ \\t]*se_err[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:k|[(][ \\t]*k[ \\t]*[)]))[ \\t]*[)])|(?:(?:(?:k|[(][ \\t]*k[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:se_err|[(][ \\t]*se_err[ \\t]*[)])|(?:se_err|[(][ \\t]*se_err[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:k|[(][ \\t]*k[ \\t]*[)]))|[(][ \\t]*(?:(?:k|[(][ \\t]*k[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:se_err|[(][ \\t]*se_err[ \\t]*[)])|(?:se_err|[(][ \\t]*se_err[ \\t]*[)])[ \\t]*\\*[ \\t]*(?:k|[(][ \\t]*k[ \\t]*[)]))[ \\t]*[)])[ \\t]*\\+[ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*base_err[ \\t]*[)]|[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*base_err[ \\t]*[)][ \\t]*[)]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n)))[\\s\\S]*$", "gate":true, "ok":"Clean work. Your code derives se_err = 8.26 and threshold = 44.64 directly from the baseline residuals.", "no":"Check both formulas: divide sd(base_err) by sqrt(w) for se_err, then add k times se_err to mean(base_err) for threshold."}
+::hint For se_err, divide the standard deviation of base_err by the square root of the window size w.
+::hint For threshold, start with mean(base_err) and add k multiplied by se_err.
 ::solution
 ```r
-# Flag every week where the change's absolute size exceeds the threshold
-flags <- abs(changes) > threshold
-which(flags)
-#> [1] 4 6
+# Compute the trailing-window standard error and drift trigger threshold
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+base_fit <- mean(demand[1:20])
+base_err <- abs(demand[1:20] - base_fit)
+w <- 4
+k <- 3
+
+se_err <- sd(base_err) / sqrt(w)
+threshold <- mean(base_err) + k * se_err
+c(se_err = round(se_err, 2), threshold = round(threshold, 2))
 ```
+
+=== step === concept
+## Building the four refit policies
+
+Now compare four scheduling rules over the 80 evaluation weeks (weeks 21 to 100). To keep the comparison strictly fair, every policy uses the exact same refit recipe whenever it updates: the average of the last 4 observed weeks. Only **when** it refits changes.
+
+- **Never refit:** keep the week-20 baseline fit (`503.75`) frozen for all 80 weeks.
+- **Every week:** refit after every single week using the last 4 weeks (`80` total refits).
+- **Quarterly (every 13 weeks):** refit on a fixed calendar after weeks `33, 46, 59, 72, 85, 98` (starting 13 weeks after week 20, `6` total refits).
+- **Error-triggered:** check the trailing 4-week MAE after each week, and refit only when it crosses `threshold` after a 4-week **cooldown** following the previous refit.
+
+Without that 4-week cooldown, week 64's trailing window still holds weeks 61 to 63's old pre-refit errors and triggers again immediately.
+
+For each week `t`, always predict week `t` **before** seeing `demand[t]`, so no policy ever peeks into the future.
+
+=== step === quiz
+## Match each policy to its tradeoff
+
+Pair each refit policy with the tradeoff it creates on PawsBox shipments.
+
+::match {"gate":true, "prompt":"Match each refit policy on the left with its main behavior on the right:", "pairs":[["Never refit","Zero churn, but carries heavy stale-model bias after week 61"],["Every week","Tracks shifts fast, but chases calm noise with 80 refits"],["Quarterly calendar","Predictable schedule, but waits blindly if a shift hits mid-quarter"],["Error-triggered","Stays quiet on normal noise, then refits once errors cross threshold"]], "ok":"All four matched. Each policy trades off forecast error, reaction speed, and refit churn differently.", "no":"Think about what happens to each rule during calm weeks and right after week 61."}
+::hint Compare which policies react to calendar dates, which react to every bump, and which react only to sustained errors.
+::hint A calendar rule can refit right before a shift and then wait nearly a full quarter to notice it.
+
+=== step === concept
+## Run Never-refit and Every-week policies
+
+Start with the two extremes on PawsBox weeks 21 to 100. Split MAE into calm weeks (`21:60`) and shifted weeks (`61:100`) so both sides of the cost are visible at once.
+
+For `p_every`, `demand[(t - 4):(t - 1)]` takes the 4 weeks strictly before week `t`, avoiding peeking at the value being forecast. Because `p_never` and `p_every` store weeks 21 to 100 in slots `1:80`, slots `1:40` align with calm weeks `21:60` and `41:80` with shifted weeks `61:100`.
+
+```r
+# Score Never-refit and Every-week policies on weeks 21:100
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+base_fit <- mean(demand[1:20])
+
+p_never <- rep(base_fit, 80)  # repeats baseline 80 times
+p_every <- numeric(80)
+for (i in 1:80) {
+  t <- 20 + i
+  p_every[i] <- mean(demand[(t - 4):(t - 1)])
+}
+
+data.frame(
+  policy = c("Never refit", "Every week"),
+  mae = round(c(mean(abs(demand[21:100] - p_never)), mean(abs(demand[21:100] - p_every))), 1),
+  calm_mae = round(c(mean(abs(demand[21:60] - p_never[1:40])), mean(abs(demand[21:60] - p_every[1:40]))), 1),
+  shift_mae = round(c(mean(abs(demand[61:100] - p_never[41:80])), mean(abs(demand[61:100] - p_every[41:80]))), 1),
+  refits = c(0, 80)
+)
+#>        policy  mae calm_mae shift_mae refits
+#> 1 Never refit 37.6     16.6      58.6      0
+#> 2  Every week 19.8     19.1      20.4     80
+```
+
+Across all 80 weeks, overall `mae` strongly favors **every week** (`19.8` vs `37.6`), yet both extremes hurt on one side. During calm weeks, refitting **every week** scores `19.1` MAE vs `16.6` for never refitting, because chasing noise hurts. From week 61 onward (weeks 61 to 100), **never refitting** gets crushed at `58.6` MAE vs `20.4`.
+
+=== step === concept
+## Add Quarterly cadence and compare all three
+
+Now add a fixed **Quarterly** calendar schedule. The modulo operator `%%` returns a remainder, so `(t - 20) %% 13 == 0` fires every 13th week after week 20 (weeks `33, 46, 59, 72, 85, 98`).
+
+Inside the same `for (i in 1:80)` loop, `mean(demand[(t - 3):t])` uses the 4 weeks through `t` *after* week `t` finishes, ready for week `t + 1`.
+
+```r
+# --- Setup: PawsBox demand + baseline fit ---
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+base_fit <- mean(demand[1:20])
+
+# --- New step: Quarterly (every 13w) on weeks 21:100 ---
+p_q <- numeric(80)
+fit_q <- base_fit
+q_refits <- 0
+for (i in 1:80) {
+  t <- 20 + i
+  p_q[i] <- fit_q
+  if ((t - 20) %% 13 == 0) {
+    fit_q <- mean(demand[(t - 3):t])
+    q_refits <- q_refits + 1
+  }
+}
+data.frame(
+  policy = "Quarterly (13w)",
+  mae = round(mean(abs(demand[21:100] - p_q)), 1),
+  calm_mae = round(mean(abs(demand[21:60] - p_q[1:40])), 1),
+  shift_mae = round(mean(abs(demand[61:100] - p_q[41:80])), 1),
+  refits = q_refits
+)
+#>            policy  mae calm_mae shift_mae refits
+#> 1 Quarterly (13w) 26.5     18.5      34.5      6
+```
+
+Compare all three policies side by side:
+
+| Policy | Overall MAE | Calm MAE (21-60) | Shift MAE (61-100) | Total refits |
+| --- | ---: | ---: | ---: | ---: |
+| Never refit | 37.6 | 16.6 | 58.6 | 0 |
+| Every week | 19.8 | 19.1 | 20.4 | 80 |
+| Quarterly (13w) | 26.5 | 18.5 | 34.5 | 6 |
+
+In calm weeks, `calm_mae` stays lowest for **Never refit** (`16.6`), with **Quarterly** at `18.5` and **Every week** worst at `19.1`. After the shift, `shift_mae` flips: `58.6` (Never) vs `20.4` (Every week) vs `34.5` (Quarterly, stuck stale after refitting at week 59 until week 72).
+
+=== step === concept
+## Adding the error-triggered policy
+
+Now add the fourth policy using the `threshold` (`44.64`) derived from weeks 1 to 20. Inside the loop, record each week's error after predicting it, and refit only when at least `w = 4` weeks have passed since the last refit and the trailing 4-week MAE exceeds `threshold`.
+
+Unlike `numeric(100)`, which pre-allocates 100 zero slots indexed by week `t`, `trig_weeks <- integer(0)` starts at length 0 because you do not know in advance how many refits will fire. `c(base_err, numeric(80))` packs the 20 baseline errors ahead of 80 zero slots for weeks 21 to 100.
+
+```r
+# --- Setup: PawsBox demand + baseline threshold ---
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+base_fit <- mean(demand[1:20])
+base_err <- abs(demand[1:20] - base_fit)
+w <- 4
+threshold <- mean(base_err) + 3 * (sd(base_err) / sqrt(w))
+
+# --- New step: adaptive error-triggered refit policy on weeks 21:100 ---
+fit_tr <- base_fit
+p_tr <- numeric(100)
+trig_weeks <- integer(0)
+ae_tr <- c(base_err, numeric(80))
+last_refit <- 0
+
+for (t in 21:100) {
+  p_tr[t] <- fit_tr
+  ae_tr[t] <- abs(demand[t] - fit_tr)
+  # && requires both cooldown passed and window error > threshold
+  if (t - last_refit >= w && mean(ae_tr[(t - w + 1):t]) > threshold) {
+    fit_tr <- mean(demand[(t - w + 1):t])
+    trig_weeks <- c(trig_weeks, t)
+    last_refit <- t
+  }
+}
+
+e_tr <- abs(demand[21:100] - p_tr[21:100])
+round(c(mae = mean(e_tr), calm = mean(e_tr[1:40]), shift = mean(e_tr[41:80]),
+        refits = length(trig_weeks), week = trig_weeks, new_fit = fit_tr), 1)
+#>     mae    calm   shift  refits    week new_fit 
+#>    19.3    16.6    21.9     1.0    63.0   548.8
+```
+
+Because `e_tr` stores the 80 evaluation errors for weeks 21 to 100, `e_tr[1:40]` covers calm weeks 21 to 60 and `e_tr[41:80]` covers shifted weeks 61 to 100.
+
+Across all 80 evaluation weeks, the error-triggered policy achieves `mae = 19.3` (`calm = 16.6`, `shift = 21.9`) with `refits = 1.0` firing once at `week = 63.0`. Its updated forecast `new_fit = 548.8` sits slightly below `560` because the 4-week window (`demand[60:63]`) still includes one calm week (`506`).
+
+=== step === quiz
+## Why the triggered policy kept both sides low
+
+With threshold `44.64` and a 4-week cooldown, why did the error-triggered policy stay at `16.6` calm MAE while cutting shifted MAE from `58.6` down to `21.9`?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Every calm trailing window stayed under 44.64 so the fit never chased noise, then one refit at week 63 adapted to the shift.", "no":"Look at refits = 1.0 and week = 63.0: the policy stayed frozen through all calm weeks, then updated once after week 61."}
+- It refit every week during calm periods and switched to a frozen model after week 61.
+- No calm 4-week window crossed 44.64, so it stayed frozen until the shift tripped a single refit at week 63.
+- It lowered the threshold to 16.6 after week 61 so every single bump triggered an update.
+- It skipped the 4-week cooldown and refit repeatedly at weeks 63, 64, and 65.
+::hint Check refits = 1.0 and week = 63.0 in the output above.
+::hint Matching Never-refit during calm weeks means the model did not change at all before week 61.
+
+=== step === concept
+## Comparing all four refit policies
+
+Put all four scheduling rules side by side across the 80 evaluation weeks (weeks 21 to 100):
+
+| Policy | Overall MAE | Calm MAE (21-60) | Shift MAE (61-100) | Total refits |
+| --- | ---: | ---: | ---: | ---: |
+| Never refit | 37.6 | 16.6 | 58.6 | 0 |
+| Every week | 19.8 | 19.1 | 20.4 | 80 |
+| Quarterly (13w) | 26.5 | 18.5 | 34.5 | 6 |
+| Error-triggered (k = 3) | 19.3 | 16.6 | 21.9 | 1 |
+
+The error-triggered policy achieves the **lowest overall MAE** (`19.3`) with just **1 refit**, matching the frozen model's calm accuracy (`16.6`) while cutting shifted error nearly down to Every week's `20.4` without 80 noisy updates.
+
+Fixed schedules force a compromise: Every week pays churn and noise during calm stretches, while Quarterly waits blindly after refitting at week 59 until week 72. Watching recent error avoids both traps on this history.
+
+=== step === quiz
+## Trace the triggered policy
+
+Place the four steps of a weekly error-triggered monitoring loop in their exact order so the model never peeks at week `t`.
+
+::reorder {"gate":true, "prompt":"Drag or use arrows to order one week of the error-triggered loop:", "ok":"Exact order. Forecasting first prevents peeking into the future, and the cooldown check prevents back-to-back refits on the same noisy week.", "no":"Start with making the prediction before seeing the actual shipment count, then measure error, average the window, and decide whether to refit."}
+- Forecast week t using the current model fit.
+- Observe actual demand for week t and record its absolute error.
+- Average the last w absolute errors and compare the mean to threshold.
+- Refit on the last w weeks only if the average exceeds threshold and cooldown has passed.
+::hint You cannot compute week t's error until you have both the forecast and the actual demand.
+::hint Refitting happens last, preparing the updated model for week t + 1.
+
+=== step === concept
+## Three small helpers for scoring a trigger
+
+So far we tested `k = 3`; before comparing `k = 1` through `k = 4`, look at three small base R helpers that score each run cleanly.
+
+First, `which()` returns the **positions** where a test is `TRUE`, not the values themselves. Trace it on three example trigger weeks, `rt <- c(43, 61, 65)`:
+
+```r
+# Trace which() step by step on three example trigger weeks
+rt <- c(43, 61, 65)
+which(rt > 60)
+#> [1] 2 3
+which(rt > 60)[1]
+#> [1] 2
+rt[which(rt > 60)[1]]
+#> [1] 61
+```
+
+`which(rt > 60)` finds positions `2` and `3`, `[1]` keeps the first matching position (`2`), and `rt[2]` looks up the week stored there (`61`).
+
+- `sum(condition)` counts `TRUE` entries (`TRUE` is `1`, `FALSE` is `0`), so `sum(rt <= 60)` counts `1` calm-week false alarm in `c(43, 61, 65)`.
+- `out <- data.frame()` starts an empty table, and `rbind(out, data.frame(...))` stacks one new summary row onto it for each `k`.
+- As in the first simulation block, `paste(rt, collapse = ", ")` joins the trigger weeks in `rt` with commas.
+
+=== step === concept
+## Wrapping the loop in a reusable function
+
+So far we wrote the error-triggered loop inline for one cutoff (`k = 3`). To test several values of `k` without copying the whole loop four times, wrap it in `function(k, demand, w = 4)`.
+
+In R, a function gives a block of code a name and **automatically returns its last expression** (here, the one-row summary table). Setting `w = 4` as a default means `run_trigger(3, demand)` uses a 4-week window automatically, and looping `for (t in 21:100)` indexes both `demand[t]` and `p_tr[t]` by week number directly.
+
+```r
+# --- Setup: PawsBox demand ---
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+
+# --- New step: wrap the error-triggered loop in run_trigger() ---
+run_trigger <- function(k, demand, w = 4) {
+  base_fit <- mean(demand[1:20])
+  base_err <- abs(demand[1:20] - base_fit)
+  thr <- mean(base_err) + k * (sd(base_err) / sqrt(w))
+  fit_tr <- base_fit
+  p_tr <- numeric(100)
+  trig <- integer(0)
+  ae_tr <- c(base_err, numeric(80))
+  last_refit <- 0
+  for (t in 21:100) {
+    p_tr[t] <- fit_tr
+    ae_tr[t] <- abs(demand[t] - fit_tr)
+    if (t - last_refit >= w && mean(ae_tr[(t - w + 1):t]) > thr) {
+      fit_tr <- mean(demand[(t - w + 1):t])
+      trig <- c(trig, t)
+      last_refit <- t
+    }
+  }
+  data.frame(k = k, thr = round(thr, 1),
+             mae = round(mean(abs(demand[21:100] - p_tr[21:100])), 1),
+             refits = length(trig), false_alarms = sum(trig <= 60),
+             first_shift_wk = trig[which(trig > 60)[1]],
+             refit_wks = paste(trig, collapse = ", "))
+}
+run_trigger(3, demand)
+#>   k  thr  mae refits false_alarms first_shift_wk refit_wks
+#> 1 3 44.6 19.3      1            0             63        63
+```
+
+Calling `run_trigger(3, demand)` reproduces the exact `k = 3` result: threshold `44.6`, `mae = 19.3`, `refits = 1`, `false_alarms = 0`, and `first_shift_wk = 63`.
+
+=== step === concept
+## Tuning k: comparing cutoffs from 1 to 4
+
+Choosing `k = 3` worked cleanly, so check what happens if you make the trigger twitchier (`k = 1` or `2`) or stricter (`k = 4`) on the same PawsBox history.
+
+With `run_trigger()` in the setup block, the sweep loop calls it once for each `k` from `1` to `4` and stacks the summary rows into `out` with `rbind()`.
+
+```r
+# --- Setup: PawsBox demand + run_trigger() ---
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+
+run_trigger <- function(k, demand, w = 4) {
+  base_fit <- mean(demand[1:20])
+  base_err <- abs(demand[1:20] - base_fit)
+  thr <- mean(base_err) + k * (sd(base_err) / sqrt(w))
+  fit_tr <- base_fit
+  p_tr <- numeric(100)
+  trig <- integer(0)
+  ae_tr <- c(base_err, numeric(80))
+  last_refit <- 0
+  for (t in 21:100) {
+    p_tr[t] <- fit_tr
+    ae_tr[t] <- abs(demand[t] - fit_tr)
+    if (t - last_refit >= w && mean(ae_tr[(t - w + 1):t]) > thr) {
+      fit_tr <- mean(demand[(t - w + 1):t])
+      trig <- c(trig, t)
+      last_refit <- t
+    }
+  }
+  data.frame(k = k, thr = round(thr, 1),
+             mae = round(mean(abs(demand[21:100] - p_tr[21:100])), 1),
+             refits = length(trig), false_alarms = sum(trig <= 60),
+             first_shift_wk = trig[which(trig > 60)[1]],
+             refit_wks = paste(trig, collapse = ", "))
+}
+
+# --- New step: sweep k = 1 to 4 ---
+out <- data.frame()
+for (k in 1:4) {
+  out <- rbind(out, run_trigger(k, demand))
+}
+out
+#>   k  thr  mae refits false_alarms first_shift_wk                  refit_wks
+#> 1 1 28.1 21.2      7            4             61 21, 25, 39, 43, 61, 65, 98
+#> 2 2 36.4 19.2      2            0             62                     62, 66
+#> 3 3 44.6 19.3      1            0             63                         63
+#> 4 4 52.9 18.5      1            0             64                         64
+```
+
+With `k = 1`, the trigger sets off **4 false alarms** during calm weeks and racks up `7` refits. At `k = 2`, both refits occur after the shift (week 62 and a catch-up refit at week 66, because week 62's 4-week window still held calm weeks 59 to 60, `440` and `506`), leaving `0` false alarms.
+
+At `k = 3`, it scores `19.3` MAE with just `1` refit at week `63`. On this single seed, `k = 4` waits one extra week (`first_shift_wk = 64` instead of `63`), which flushes week 60 (`506`) out of the 4-week window and nudges MAE down to `18.5`.
+
+=== step === tryit
+## Test a drift trigger for alarms and delay
+
+Complete the two `____` blanks below to count how many calm-week trailing windows (`21:60`) exceed `threshold` and find which position in `shift_trail` (`61:66`) crosses `threshold` first. To keep this coding check short and focused on `sum()` and `which(...)[1]`, it runs directly on the frozen model's errors (`ae_frozen`) rather than the adaptive refit loop.
+
+```r
+# Count false alarms during calm weeks and find the first shift hit
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+base_fit <- mean(demand[1:20])
+base_err <- abs(demand[1:20] - base_fit)
+ae_frozen <- abs(demand - base_fit)
+w <- 4
+threshold <- mean(base_err) + 3 * (sd(base_err) / sqrt(w))
+
+calm_trail <- numeric(40)
+for (i in 1:40) {
+  t <- 20 + i
+  calm_trail[i] <- mean(ae_frozen[(t - w + 1):t])
+}
+shift_trail <- numeric(6)
+for (i in 1:6) {
+  t <- 60 + i
+  shift_trail[i] <- mean(ae_frozen[(t - w + 1):t])
+}
+
+calm_alarms <- sum(____)
+first_hit <- which(____)[1]
+c(calm_alarms = calm_alarms, first_shift_week = 60 + first_hit)
+```
+
+::check {"regex":"^(?![\\s\\S]*(?:#>|____|(?:^|\\r?\\n)[ \\t]*> ))(?=[\\s\\S]*\\bcalm_alarms\\b)(?=[\\s\\S]*\\bfirst_hit\\b)(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*calm_alarms[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*calm_alarms[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*first_hit[ \\t]*(?:<-|=)(?![=])(?:[^\\r\\n#]*;|[^\\r\\n]*\\r?\\n(?:[\\s\\S]*\\r?\\n)?(?:[^#\\r\\n]*;)?)[ \\t]*first_hit[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*calm_alarms[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:(?:calm_trail[ \\t]*>=?[ \\t]*threshold|threshold[ \\t]*<=?[ \\t]*calm_trail)|[(][ \\t]*(?:calm_trail[ \\t]*>=?[ \\t]*threshold|threshold[ \\t]*<=?[ \\t]*calm_trail)[ \\t]*[)])(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|[(][ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*(?:(?:calm_trail[ \\t]*>=?[ \\t]*threshold|threshold[ \\t]*<=?[ \\t]*calm_trail)|[(][ \\t]*(?:calm_trail[ \\t]*>=?[ \\t]*threshold|threshold[ \\t]*<=?[ \\t]*calm_trail)[ \\t]*[)])(?:,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n)))(?=[\\s\\S]*(?:^|\\r?\\n)(?:[^#\\r\\n]*;)?[ \\t]*first_hit[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?which[ \\t]*[(][ \\t]*(?:(?:shift_trail[ \\t]*>=?[ \\t]*threshold|threshold[ \\t]*<=?[ \\t]*shift_trail)|[(][ \\t]*(?:shift_trail[ \\t]*>=?[ \\t]*threshold|threshold[ \\t]*<=?[ \\t]*shift_trail)[ \\t]*[)])[ \\t]*[)][ \\t]*\\x5B[ \\t]*1L?[ \\t]*\\x5D|[(][ \\t]*(?:base::)?which[ \\t]*[(][ \\t]*(?:(?:shift_trail[ \\t]*>=?[ \\t]*threshold|threshold[ \\t]*<=?[ \\t]*shift_trail)|[(][ \\t]*(?:shift_trail[ \\t]*>=?[ \\t]*threshold|threshold[ \\t]*<=?[ \\t]*shift_trail)[ \\t]*[)])[ \\t]*[)][ \\t]*\\x5B[ \\t]*1L?[ \\t]*\\x5D[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\r\\n]*)?(?:$|\\r?\\n)))[\\s\\S]*$", "gate":true, "ok":"Verified. Zero false alarms across all 40 calm weeks, and the shift is caught at week 63 (index 3).", "no":"Use the greater-than comparison against threshold inside sum() for calm_trail and inside which(...)[1] for shift_trail."}
+::hint Inside sum(), test which entries of calm_trail are greater than threshold.
+::hint Inside which(...)[1], test which entries of shift_trail are greater than threshold.
+::solution
+```r
+# Count false alarms during calm weeks and find the first shift hit
+set.seed(42)
+demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+base_fit <- mean(demand[1:20])
+base_err <- abs(demand[1:20] - base_fit)
+ae_frozen <- abs(demand - base_fit)
+w <- 4
+threshold <- mean(base_err) + 3 * (sd(base_err) / sqrt(w))
+
+calm_trail <- numeric(40)
+for (i in 1:40) {
+  t <- 20 + i
+  calm_trail[i] <- mean(ae_frozen[(t - w + 1):t])
+}
+shift_trail <- numeric(6)
+for (i in 1:6) {
+  t <- 60 + i
+  shift_trail[i] <- mean(ae_frozen[(t - w + 1):t])
+}
+
+calm_alarms <- sum(calm_trail > threshold)
+first_hit <- which(shift_trail > threshold)[1]
+c(calm_alarms = calm_alarms, first_shift_week = 60 + first_hit)
+```
+
+=== step === concept
+## Tracking false alarms and delay on one run
+
+On seed 42, k = 3 had zero false alarms and k = 4 looked best, but one lucky seed proves very little.
+
+Before running `250` random futures, wrap one 100-week simulation (`w = 4`) into a small helper `score_run(k, w = 4)` that returns calm **false alarms** (`fa`, any trigger at or before week `60`) and post-shift **delay** (`t - 60` for the first trigger after week `60`).
+
+Unlike `run_trigger()`, `score_run()` skips storing weekly predictions (`p_tr`) because we only measure alarms and delay, and it draws a fresh `demand` inside so each of the 250 random futures gets its own shipment series.
+
+Starting `delay <- NA` lets `is.na(delay)` lock in only the first post-shift trigger while keeping a clean missing value if a run never fires after week 60.
+
+```r
+# --- New step: wrap one false-alarm and delay run in score_run() ---
+score_run <- function(k, w = 4) {
+  demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+  base_fit <- mean(demand[1:20])
+  base_err <- abs(demand[1:20] - base_fit)
+  thr <- mean(base_err) + k * (sd(base_err) / sqrt(w))
+  ae <- c(base_err, numeric(80))
+  last_refit <- 0
+  fit <- base_fit
+  fa <- 0
+  delay <- NA
+  for (t in 21:100) {
+    ae[t] <- abs(demand[t] - fit)
+    if (t - last_refit >= w && mean(ae[(t - w + 1):t]) > thr) {
+      if (t <= 60) fa <- fa + 1
+      if (t > 60 && is.na(delay)) delay <- t - 60
+      fit <- mean(demand[(t - w + 1):t])
+      last_refit <- t
+    }
+  }
+  c(false_alarms = fa, delay = delay)
+}
+
+set.seed(99)
+score_run(3)
+#> false_alarms        delay 
+#>            0            3
+```
+
+On this single simulated history (`set.seed(99)`), `k = 3` triggers `0` false alarms during calm weeks `21:60` and catches the week-61 shift with a delay of `3` weeks (at week `63`).
+
+=== step === concept
+## Running 250 random futures for k = 3
+
+One simulated history is not enough to judge `k = 3`. Repeat `score_run(3)` 250 times (`for (r in 1:250)`) to see its typical false-alarm count and shift-detection delay. Repeating a random simulation many times like this is a **Monte Carlo** check.
+
+Inside the loop, `res <- score_run(3)` saves both numbers so `res[1]` fills `fas[r]` and `res[2]` fills `dels[r]`. Then `mean(fas == 0)` gives the share of runs with zero false alarms (`TRUE = 1`, `FALSE = 0`), and `na.rm = TRUE` skips any run that never fired after week 60.
+
+```r
+# --- Setup: reuse score_run() from the previous slide ---
+score_run <- function(k, w = 4) {
+  demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+  base_fit <- mean(demand[1:20])
+  base_err <- abs(demand[1:20] - base_fit)
+  thr <- mean(base_err) + k * (sd(base_err) / sqrt(w))
+  ae <- c(base_err, numeric(80))
+  last_refit <- 0
+  fit <- base_fit
+  fa <- 0
+  delay <- NA
+  for (t in 21:100) {
+    ae[t] <- abs(demand[t] - fit)
+    if (t - last_refit >= w && mean(ae[(t - w + 1):t]) > thr) {
+      if (t <= 60) fa <- fa + 1
+      if (t > 60 && is.na(delay)) delay <- t - 60
+      fit <- mean(demand[(t - w + 1):t])
+      last_refit <- t
+    }
+  }
+  c(false_alarms = fa, delay = delay)
+}
+
+# --- New step: repeat score_run(3) 250 times ---
+set.seed(99)
+fas <- numeric(250)
+dels <- numeric(250)
+for (r in 1:250) {
+  res <- score_run(3)
+  fas[r] <- res[1]
+  dels[r] <- res[2]
+}
+c(avg_false_40wk = round(mean(fas), 2),
+  pct_zero_false = round(100 * mean(fas == 0), 1),
+  avg_delay_wk = round(mean(dels, na.rm = TRUE), 1))
+#> avg_false_40wk pct_zero_false   avg_delay_wk 
+#>           0.74          66.40           2.30
+```
+
+At `k = 3`, runs average `0.74` false alarms across 40 calm weeks (`0.74 / 40 = 1.85%`, under `2%` per week), `66.4%` of runs stay completely quiet before week 61, and the shift is caught in `2.3` weeks on average.
+
+=== step === quiz
+## Quick check: reading the k = 3 simulation
+
+In 250 simulated futures (40 calm monitoring weeks from week 21 to 60), `k = 3` returned `avg_false_40wk = 0.74`, `pct_zero_false = 66.4%`, and `avg_delay_wk = 2.3`. What does `pct_zero_false = 66.4%` mean?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exact. Across 250 simulated 40-week calm stretches, roughly two-thirds stayed quiet while about one-third still raised at least one false alarm.", "no":"Remember pct_zero_false measures the share of 40-week calm runs with zero false alarms, not a per-week rate or a missed-shift rate."}
+- Every individual calm week has a 66.4% chance of firing a false alarm.
+- Roughly 2 in 3 simulated 40-week calm runs had zero false alarms, while about 1 in 3 still saw at least one.
+- About 66.4% of real week-61 shifts went completely undetected by the trigger.
+- Setting k = 3 guarantees zero false alarms during calm periods.
+::hint Check what fas == 0 tests: a single run having zero false alarms across all 40 calm weeks.
+::hint If 66.4% of runs had zero false alarms, the remaining 33.6% (about 1 in 3) had one or more.
+
+=== step === concept
+## Comparing k = 1 to 4 across 250 futures
+
+Now wrap that exact 250-run loop inside `for (k in 1:4)` to compare all four strictness dials side by side. Resetting `set.seed(99)` inside the `k` loop hands every `k` the exact same 250 random histories, and `mc <- rbind(...)` stacks one summary row per `k`.
+
+```r
+# --- Setup: reuse score_run() ---
+score_run <- function(k, w = 4) {
+  demand <- round(c(rnorm(60, 500, 20), rnorm(40, 560, 20)))
+  base_fit <- mean(demand[1:20])
+  base_err <- abs(demand[1:20] - base_fit)
+  thr <- mean(base_err) + k * (sd(base_err) / sqrt(w))
+  ae <- c(base_err, numeric(80))
+  last_refit <- 0
+  fit <- base_fit
+  fa <- 0
+  delay <- NA
+  for (t in 21:100) {
+    ae[t] <- abs(demand[t] - fit)
+    if (t - last_refit >= w && mean(ae[(t - w + 1):t]) > thr) {
+      if (t <= 60) fa <- fa + 1
+      if (t > 60 && is.na(delay)) delay <- t - 60
+      fit <- mean(demand[(t - w + 1):t])
+      last_refit <- t
+    }
+  }
+  c(false_alarms = fa, delay = delay)
+}
+
+# --- New step: compare k = 1 to 4 across 250 identical futures ---
+mc <- data.frame()
+for (k in 1:4) {
+  set.seed(99)  # identical 250 histories for every k
+  fas <- numeric(250)
+  dels <- numeric(250)
+  for (r in 1:250) {
+    res <- score_run(k)
+    fas[r] <- res[1]
+    dels[r] <- res[2]
+  }
+  mc <- rbind(mc, data.frame(
+    k = k, avg_false_40wk = round(mean(fas), 2),
+    pct_zero_false = round(100 * mean(fas == 0), 1),
+    avg_delay_wk = round(mean(dels, na.rm = TRUE), 1)
+  ))
+}
+mc
+#>   k avg_false_40wk pct_zero_false avg_delay_wk
+#> 1 1           4.15            7.2          1.8
+#> 2 2           1.78           38.8          1.9
+#> 3 3           0.74           66.4          2.3
+#> 4 4           0.28           85.6          2.6
+```
+
+At `k = 1`, nearly every run raises false alarms (`4.15` false alarms per 40 calm weeks; only `7.2%` stay quiet; `1.8`-week delay). Moving to `k = 3` cuts false alarms to `0.74` (`66.4%` quiet, `2.3` weeks), and `k = 4` lowers them further to `0.28` (`85.6%` quiet) while average delay edges up to `2.6` weeks.
+
+=== step === concept
+## Why k = 3 still triggers occasional false alarms
+
+At `k = 3`, calm runs still average `0.74` false alarms per 40 weeks, leaving `66.4%` of runs completely quiet. Two effects explain why that rate is not literally zero:
+
+- **Small baseline window (20 weeks):** Estimating `mean_err` and `sd_err` from just 20 baseline weeks occasionally underestimates the true error spread on a given run, placing the threshold slightly low.
+- **Multiple looks (40 overlapping windows):** Checking a trailing 4-week window every single week from week 21 to 60 gives random calm-period noise 40 separate chances to poke above the line.
+
+Raising `k` to `4` pushes zero-false-alarm runs up to `85.6%`, at the cost of a small jump in detection delay from `2.3` to `2.6` weeks.
+
+=== step === quiz
+## Summarize the k tradeoff
+
+Complete the sentence using the Monte Carlo results you just saw.
+
+::fill-blank {"gate":true, "prompt":"Raising k from 1 to 4 (k = 1: 4.15 false alarms, 1.8 wk delay; k = 4: 0.28 false alarms, 2.6 wk delay) makes the drift trigger ___ to fire, which cuts false alarms during calm weeks but slightly increases detection ___ after a real shift.", "blanks":["harder","delay"], "bank":["harder","delay","faster","bias","churn","noise"], "ok":"Exactly right. A higher k buys fewer false alarms at the small cost of waiting slightly longer after a genuine shift.", "no":"Compare k = 1 (4.15 false alarms, 1.8 wk delay) against k = 4 (0.28 false alarms, 2.6 wk delay)."}
+::hint Going from k = 1 to k = 4 pushes the threshold line higher, so calm noise crosses it less often.
+::hint Moving from 1.8 weeks to 2.6 weeks means a slightly longer wait before catching the real shift.
+
+=== step === quiz
+## When should you refit?
+
+Your subscription forecast averages `15` boxes of absolute error per week (`sd = 12`) over a calm baseline. Using `w = 4` and `k = 3`, one holiday promo week misses by `55` boxes, lifting the 4-week trailing average error to `25` boxes. What should your trigger policy do?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. With w = 4 and k = 3, the threshold is 15 + 3 times (12 / 2) = 33 boxes. Wait because 25 stays comfortably below 33.", "no":"Compute threshold = 15 + 3 times (12 / sqrt(4)) = 33 boxes, then compare the 4-week average error (25) against 33."}
+- Refit immediately because a single week missed by 55 boxes.
+- Wait and keep the current model because the 4-week average of 25 stays below the 33-box threshold.
+- Switch to refitting every week for the rest of the year.
+- Lower k to 1 so single-week holiday spikes always trigger a refit.
+::hint Calculate se_err = 12 / sqrt(4), then plug it into 15 + 3 times se_err.
+::hint The trailing-window trigger compares the 4-week average (25), not the lone 55-box week, against the threshold.
 
 === step === concept
 ## References
 
-- [Forecasting: Principles and Practice, 3rd edition](https://otexts.com/fpp3/) - Hyndman, R.J. and Athanasopoulos, G. Chapters on exponential smoothing and time-series cross-validation.
-- [Designing Machine Learning Systems](https://github.com/chiphuyen/dmls-book) - Huyen, C. (2022), O'Reilly. Chapter on continual learning and retraining triggers versus fixed schedules.
-- [Hidden Technical Debt in Machine Learning Systems](https://proceedings.neurips.cc/paper/2015/hash/86df7dcfd896fcaf2674f757a2463eba-Abstract.html) - Sculley, D. and collaborators (2015), NeurIPS.
-- [A Survey on Concept Drift Adaptation](https://doi.org/10.1145/2523813) - Gama, J., Zliobaite, I., Bifet, A., Pechenizkiy, M., and Bouchachia, A. (2014), ACM Computing Surveys, 46(4).
+::prose-only the sources are text, not a visual
+
+- Hyndman, R. J., and Athanasopoulos, G. [Forecasting: Principles and Practice, 3rd ed., Forecast Accuracy](https://otexts.com/fpp3/accuracy.html) - MAE and residual-based error metrics.
+- Hyndman, R. J., and Athanasopoulos, G. [Forecasting: Principles and Practice, 3rd ed., Time Series Cross-Validation](https://otexts.com/fpp3/tscv.html) - evaluating forecasts without peeking into future observations.
+- NIST/SEMATECH [e-Handbook of Statistical Methods, Control Charts](https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc31.htm) - the logic behind setting k-sigma limits from baseline process noise.
+- R Core Team [R Stats Package Reference: The Normal Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Normal.html) - documentation for rnorm and simulation helpers used here.
 
 === step === complete
-## What you can do now
+## Ready to set a refresh rule
 
-By the end of this lesson, you can set a forecast model's refit cadence from its own measured noise, instead of from habit.
+You simulated a 100-week shipment series with a week-61 level shift and compared four refit policies side by side on MAE and refit count.
 
-Weekly refitting cost a mean absolute error of 17.53 over the 40 weeks after Highgate's real shift, against 91.36 for never refitting again and 24.22 for a fixed every-8-week compromise that still lagged badly right after the shift. Measuring how far the forecast normally moves on pure noise, 3.5 cases at most, against how far it moves on a real change, past 9, gave a refit trigger that matched weekly refitting's accuracy, 17.55, using a fifth of the refits weekly refitting needed.
+You also derived the trailing-window drift trigger (`mean_err + k * sd_err / sqrt(w)`) from baseline absolute errors. Across 250 random runs, you verified how `k` trades off calm-period false alarms against detection delay.
 
-That trigger is not perfect on its own: a slow enough drift could still slip past it, which is why it runs alongside a maximum-interval backstop rather than alone.
+From here, monitoring forecast accuracy over time extends this single threshold into ongoing control charts and dedicated drift detectors.
