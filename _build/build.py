@@ -2025,7 +2025,7 @@ def build_post(
     # heading matches the browser-tab title. Skip if a body H1 already exists
     # (legacy posts) so we never emit two, and skip LESSON pages (the
     # step-player owns the visible title; a content H1 there is unvalidated).
-    if '<h1' not in content and meta.get('post_type', '').strip() != 'LESSON':
+    if '<h1' not in content and str(meta.get('post_type', '')).strip().upper() != 'LESSON':
         h1_html = '<h1>%s</h1>' % _esc_html(title)
         lead_for_h1 = re.search(r'<p class="lead"[^>]*>', content)
         if lead_for_h1:
@@ -2180,7 +2180,7 @@ def build_post(
                     end = bl_match.end()
                     content = content[:end] + '\n' + chips_html + content[end:]
     content_with_breadcrumb = breadcrumb_html + '\n' + content
-    if meta.get('post_type', '').strip() != 'LESSON':   # lessons render in the full-screen player; the static Continue-Reading cross-link is dead weight under the overlay
+    if str(meta.get('post_type', '')).strip().upper() != 'LESSON':   # lessons render in the full-screen player; the static Continue-Reading cross-link is dead weight under the overlay
         content_with_breadcrumb = content_with_breadcrumb + '\n' + continue_reading_html
     if related_html:
         content_with_breadcrumb = content_with_breadcrumb + '\n' + related_html
@@ -2224,7 +2224,7 @@ def build_post(
     # (which replaces engagement.js) - including webr:false static hubs, where
     # the layer runs in grading-less mode (hints, progress, XP, no auto-grade).
     # engagement.css loads on EX pages too - it styles the hub meta strip.
-    post_type = meta.get('post_type', '').strip()
+    post_type = str(meta.get('post_type', '')).strip().upper()
     _is_ex = post_type == 'EX'
     _is_lesson = post_type == 'LESSON'
     _webr_on = webr or _is_lesson  # lessons always need runnable R + the editor
