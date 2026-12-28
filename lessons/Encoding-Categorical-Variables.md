@@ -1,249 +1,541 @@
 ---
 title: "Feature Engineering Lesson 1: Encoding Categorical Variables"
-catalog_blurb: "Turn category columns into numbers a model can use, without inventing fake order."
-description: "Encode categorical variables in R: one-hot and dummy coding for nominal data, ordinal coding for ordered levels, and how to handle high-cardinality columns."
-keywords: "encoding categorical variables, one-hot encoding, dummy variables, ordinal encoding, high cardinality, label encoding, model.matrix, feature engineering, R"
+description: "Learn why numbering nominal categories 1, 2, 3 misleads lm(), how to build dummy, one-hot, and ordinal encodings in base R, and how to handle high-cardinality columns with train-only lumping and frequency encoding."
 post_type: "LESSON"
+catalog_blurb: "Turn text categories into honest numeric columns without fake order."
 curriculum_id: "6.60.1"
-webr: true
-mathjax: true
-lesson_access: "pro"
 course_id: "ds-feature-engineering"
 course_title: "Feature Engineering in R"
 course_lesson: "1"
 course_total: "7"
 course_landing: "R-Feature-Engineering-Course.html"
-course_next: "Target-Encoding-Without-Leakage.html"
 course_prev: ""
+course_next: "Target-Encoding-Without-Leakage.html"
+lesson_access: "free"
+target_minutes: "16"
+webr: true
+mathjax: false
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 7
 ## Encoding Categorical Variables
 
-Maya runs a small used-car listing site. She wants to predict a car's resale price from its details, and her data describes each car with words: transmission is `manual` or `automatic`, the body is `sedan`, `hatchback`, or `SUV`, the condition runs `poor` to `excellent`, and the brand is one of dozens of makes. A model, though, only does arithmetic. It cannot multiply the word "automatic" by anything.
+<img src="www/lesson-scenes/Encoding-Categorical-Variables.webp" alt="Three e-bikes mounted at unequal heights on vertical pegs with a straight rigid rod between the outer two bikes missing the low middle commuter bike" class="lesson-scene-img">
 
-Encoding is how we hand a model those words as numbers, and doing it carelessly teaches the model things that are not true. By the end of this lesson you will be able to:
+A city e-bike workshop wants `lm()` to predict each repair bill from the bike's `frame_type`: cargo, commuter, or folding.
 
-- Explain why numbering categories `1, 2, 3` can mislead a model
-- One-hot, dummy, and ordinal encode variables in R, and read the result
-- Pick an encoding for a column with hundreds of categories, and say what it costs
+Linear models only multiply numbers, so someone numbered the three frame types `1`, `2`, and `3` alphabetically. Shop bills average `$200` for cargo, `$90` for commuter, and `$130` for folding, yet the fitted line predicts `$140` for a commuter bike, off by `$50`!
 
-**Prerequisites:** you can run R and read its output, and you know what a model, a feature, and a train/test split are (from [Train, Validation, Test, and Data Leakage](Train-Validation-Test-and-Data-Leakage.html)).
-
-There is no single right encoding, only the right one for the *kind* of category. Here is the whole map; we spend the lesson earning it.
-
-::widget process-flow {"steps":[{"title":"Nominal: one-hot","sub":"no real order (manual vs automatic, sedan vs SUV) becomes one 0/1 column per category"},{"title":"Ordinal: ranked integers","sub":"a real order (poor up to excellent) becomes 1, 2, 3, 4"},{"title":"High-cardinality: lump or encode","sub":"hundreds of levels (every car brand) need a smaller, smarter code"}]}
+How do you turn text categories into numbers a model can use without inventing a fake order or exploding your table with dozens of empty columns?
 
 === step === concept
-::eyebrow Why encode at all
-## A model only multiplies numbers
+## Why Numbering Categories 1, 2, 3 Breaks lm()
 
-Picture the simplest price model Maya could fit, a straight-line one. It predicts a car's price by multiplying each feature by a learned weight and adding them up:
+Start with nine repair bills from the workshop log, three for each frame type. `factor()` sorts text levels alphabetically (`"cargo"` = `1`, `"commuter"` = `2`, `"folding"` = `3`), and `as.numeric()` turns those levels into their integer codes.
 
-\[ \hat{y} \;=\; \beta_0 + \beta_1 x_1 + \beta_2 x_2 + \dots + \beta_p x_p. \]
-
-Here \(\hat{y}\) is the predicted price, each \(x_j\) is one feature (a number), each \(\beta_j\) is the weight the model learns for it, and \(\beta_0\) is the **intercept**, a baseline constant that belongs to no feature. The whole machine is multiplication and addition. So every \(x_j\) has to *be* a number. The word "automatic" has no value to multiply, and the same is true of every tree, boosting, or neural model underneath: somewhere they all reduce a row to numbers.
-
-Each lesson runs in a fresh R session, so let us build Maya's listings right here and look at what we are dealing with.
+Run the block below to inspect the fitted intercept and slope with `coef()`, and compute each frame type's true average with `tapply(values, groups, function)` (splits `cost` by `frame_type` and applies `mean`).
 
 ```r
-# Maya's used-car listings (price in $1000s). Built inline so the page is self-contained.
-cars <- data.frame(
-  body         = c("hatchback", "sedan", "SUV", "sedan", "SUV", "hatchback", "sedan", "SUV"),
-  transmission = c("manual", "automatic", "automatic", "manual", "automatic", "manual", "automatic", "automatic"),
-  condition    = c("good", "excellent", "fair", "good", "poor", "excellent", "good", "fair"),
-  brand        = c("Toyota", "Ford", "Toyota", "Honda", "Kia", "Toyota", "BMW", "Ford"),
-  price        = c(11.5, 16.0, 23.5, 12.0, 19.0, 13.5, 18.0, 21.0),
-  stringsAsFactors = FALSE
+# Fit a straight line through alphabetical 1, 2, 3 frame codes
+bikes <- data.frame(
+  frame_type = c("cargo", "cargo", "cargo",
+                 "commuter", "commuter", "commuter",
+                 "folding", "folding", "folding"),
+  cost = c(195, 200, 205, 85, 90, 95, 125, 130, 135)
 )
-
-# Which columns are numbers, and which are words a model cannot read yet?
-sapply(cars, class)
-#>          body  transmission     condition         brand         price
-#>   "character"   "character"   "character"   "character"     "numeric"
+bikes$frame_code <- as.numeric(factor(bikes$frame_type))
+bad_fit <- lm(cost ~ frame_code, data = bikes)
+round(coef(bad_fit), 1)
+tapply(bikes$cost, bikes$frame_type, mean)
+round(predict(bad_fit, data.frame(frame_code = 1:3)), 1)
+#> (Intercept)  frame_code 
+#>         210         -35 
+#>    cargo commuter  folding 
+#>      200       90      130 
+#>   1   2   3 
+#> 175 140 105 
 ```
 
-Four of the five columns are text. Encoding is the job of turning those four into numbers, and the next steps are about doing it without lying to the model.
+The model learns `(Intercept) = 210` and one slope, `-35`, forcing every step from `1` to `2` and `2` to `3` to drop by `$35`.
 
-=== step === concept
-::eyebrow The tempting shortcut
-## Numbering categories invents an order
+Comparing the true shop averages (`$200`, `$90`, `$130`) against the predictions shows the damage: cargo (`1`) gets `210 - 35 = $175` (off by `-$25`), commuter (`2`) gets `210 - 70 = $140` (off by `+$50`), and folding (`3`) gets `210 - 105 = $105` (off by `-$25`).
 
-The fastest fix looks obvious: just hand each category a number. Let `hatchback = 1`, `sedan = 2`, `SUV = 3`, and feed that one column to the model. This is called **label** or **integer encoding**, and for a column with no inherent order it is a trap.
+=== step === widget
+## Nominal Categories Have No Natural Order
 
-Look at what the model now believes. It will treat that column as an ordinary number, so it reads `SUV (3)` as three times `hatchback (1)`, and `sedan (2)` as sitting exactly halfway between them. You invented an order (hatchback before sedan before SUV) and an even spacing (each step worth the same) that the body styles never had. A body style is a name, not a rank.
+Frame types are **nominal** categories: distinct labels with no natural order or spacing. Switch between `bar` and `line` below to see what a single numeric code asks the model to believe.
 
-[WARNING]
-Label-encoding a *nominal* (unordered) category feeds a fake ranking straight into the model. A linear model takes it literally; even tree models will only ever split it in that arbitrary numeric order. Reserve integer codes for categories that genuinely have an order, which is the next part of this lesson.
+::widget chart-plotter {"data":[{"x":"cargo","y":200},{"x":"commuter","y":90},{"x":"folding","y":130}], "geoms":["bar","line"], "x":"frame_type", "y":"avg_cost", "code":{"bar":"ggplot(repair, aes(x = frame_type, y = avg_cost)) +\n  geom_col(fill = \"#1f7a55\") +\n  ylim(0, 224)", "line":"ggplot(repair, aes(x = frame_type, y = avg_cost, group = 1)) +\n  geom_line(linewidth = 1) +\n  geom_point(size = 3) +\n  ylim(0, 224)"}}
 
-::widget table-transform {"code":"df %>% mutate(body_code = match(body, c(\"hatchback\", \"sedan\", \"SUV\")))","caption":"Numbering categories is fast, but it tells the model SUV is 3 times a hatchback and a sedan sits halfway between, an order and spacing the data never had.","before":{"cols":["body"],"rows":[["hatchback"],["sedan"],["SUV"],["hatchback"]]},"after":{"cols":["body","body_code"],"rows":[["hatchback",1],["sedan",2],["SUV",3],["hatchback",1]]}}
+In `bar` mode, each bike type stands on its own. Toggling to `line` draws a path across them strictly in alphabetical order, pretending commuter sits halfway between cargo and folding.
 
 === step === quiz
-::eyebrow Check yourself
-## What goes wrong here?
+## Quick Prediction: Rename One Label
 
-Maya encodes `brand` as `Toyota = 1, Ford = 2, Honda = 3, Kia = 4, BMW = 5` and puts that single column into a linear price model. Brand has no natural order. What has she accidentally told the model?
+Suppose someone renames `"cargo"` to `"z_cargo"` without touching a single repair bill. Alphabetical order is now `commuter = 1`, `folding = 2`, `z_cargo = 3`, with averages `$90`, `$130`, and `$200`. What happens to the straight-line model?
 
-::quiz {"correct":2,"gate":true,"difficulty":"beginner"}
-- Nothing wrong: the model just needs numbers, and any consistent numbering works ::no The opposite is the danger. The model will use the column eagerly and trust the fake numeric order baked into it.
-- That BMW (5) is five times Toyota (1), and the brands sit in evenly spaced rank order ::ok Right. The model reads the codes as real quantities, so it assumes an ordering and equal spacing across brands that simply is not there. Nominal categories must not be integer-coded.
-- That the brands are unrelated to price, so the column will be ignored ::no The opposite is the risk. Brand is a strong price signal, so the model uses the column eagerly and trusts the fake numeric order baked into it.
+::predict {"correct":2, "gate":true, "code":"lm(c(90, 130, 200) ~ c(1, 2, 3))", "ok":"Spot on. The slope flips from -35 to +55, and predictions jump to $85, $140, and $195 even though no bike changed.", "no":"Look at the new y values as the code rises from 1 to 3: 90, then 130, then 200. A straight line through them must tilt upward."}
+- The predictions stay $175, $140, and $105 because the repair bills did not change.
+- The slope flips positive and the predictions shift to match the new alphabetical order.
+- `lm()` notices the labels changed and ignores `frame_code`.
+::hint Compare the old sequence (200, 90, 130) with the new sequence (90, 130, 200).
+::hint A single number code lets spelling decide which direction the slope points.
 
 === step === concept
-::eyebrow The honest fix for nominal data
-## One-hot and dummy encoding
+## Binary Switch Columns With a Reference Level: Dummy Coding
 
-If a category has no order, give the model no order. **One-hot encoding** replaces one categorical column with several 0/1 columns, one per category, each answering a yes/no question: "is this car a sedan?", "is it an SUV?". Formally, for a feature with levels \(c_1, c_2, \dots, c_k\), one-hot creates \(k\) indicator columns
+To stop spelling from inventing a slope, replace the single `1, 2, 3` column with separate `0` or `1` switch columns. For three frame types, keep two switches and treat the leftover category as the baseline:
 
-\[ x_j \;=\; \mathbf{1}[\,\text{level} = c_j\,], \qquad j = 1, \dots, k, \]
+| `frame_type` | `commuter` | `folding` |
+|---|---|---|
+| `cargo` | `0` | `0` |
+| `commuter` | `1` | `0` |
+| `folding` | `0` | `1` |
 
-where \(\mathbf{1}[\cdot]\) is 1 when the row is level \(c_j\) and 0 otherwise, and \(k\) is the number of categories. No category is larger than another; each just gets its own switch.
+This is **dummy encoding**: a category with `k` levels gets `k - 1` binary columns. The omitted level (`cargo`, coded as `0, 0`) is the **reference level**. Every other category now gets its own independent jump away from cargo instead of sharing one forced slope.
 
-There is one subtlety. The \(k\) indicator columns always sum to 1 for every row (a car is exactly one body style, so \(\sum_{j} x_j = 1\)). That makes the last column perfectly predictable from the others, which is redundant and, for a linear model with an intercept, breaks the fit (the columns are perfectly collinear). The cure is **dummy encoding**: keep only \(k-1\) columns and let the dropped category be the **baseline** (or reference). Every other column's weight is then read as a difference *from that baseline*. Leaving all \(k\) columns in is the classic mistake known as the **dummy-variable trap**.
+=== step === concept
+## Reading model.matrix() and lm() Dummies
 
-::widget table-transform {"code":"model.matrix(~ body - 1, data = df)","caption":"One-hot: each body style becomes its own 0/1 column. No style is treated as bigger than another. Dummy encoding keeps one fewer column and calls the dropped style the baseline.","before":{"cols":["body"],"rows":[["hatchback"],["sedan"],["SUV"],["sedan"]]},"after":{"cols":["body","is_hatchback","is_sedan","is_SUV"],"rows":[["hatchback",1,0,0],["sedan",0,1,0],["SUV",0,0,1],["sedan",0,1,0]]}}
+R builds dummy columns for you automatically inside `lm()`. You can inspect that exact numeric grid with `model.matrix()` (which translates a formula like `~ frame_type` into the matrix of numbers handed to the model).
+
+```r
+# Inspect the k - 1 dummy matrix and fitted coefficients
+bikes <- data.frame(
+  frame_type = c("cargo", "cargo", "cargo",
+                 "commuter", "commuter", "commuter",
+                 "folding", "folding", "folding"),
+  cost = c(195, 200, 205, 85, 90, 95, 125, 130, 135)
+)
+X_dummy <- model.matrix(~ frame_type, data = bikes)
+X_dummy[c(1, 4, 7), ]
+good_fit <- lm(cost ~ frame_type, data = bikes)
+round(coef(good_fit), 1)
+#>   (Intercept) frame_typecommuter frame_typefolding
+#> 1           1                  0                 0
+#> 4           1                  1                 0
+#> 7           1                  0                 1
+#>        (Intercept) frame_typecommuter  frame_typefolding 
+#>                200               -110                -70 
+```
+
+Rows 1, 4, and 7 show one bike of each type. Notice the `(Intercept)` column of all `1`s (which multiplies the baseline `$200` intercept for every row), plus two dummy columns: `frame_typecommuter` and `frame_typefolding`. Because `cargo` comes first alphabetically, R leaves it out as the reference level.
+
+Read the coefficients as exact comparisons to `cargo`:
+
+- `(Intercept) = 200`: when both dummies are `0`, the predicted bill for a cargo bike is `$200`.
+- `frame_typecommuter = -110`: commuter bikes average `$110` less than cargo (`200 - 110 = $90`).
+- `frame_typefolding = -70`: folding bikes average `$70` less than cargo (`200 - 70 = $130`).
+
+Every single group now hits its true shop average with zero fake spacing error.
+
+=== step === quiz
+## Check: Reading Dummy Coefficients
+
+Use the workshop model above where `cargo` is the reference level, `(Intercept)` is `200`, `frame_typecommuter` is `-110`, and `frame_typefolding` is `-70`.
+
+::fill-blank {"gate":true, "prompt":"A commuter bike has frame_typecommuter = 1 and frame_typefolding = 0, so lm() predicts ___ dollars. Setting both dummy columns to ___ recovers the $200 cargo average.", "blanks":["90","0"], "bank":["90","0","140","1","130"], "ok":"Exact. 200 + (-110) = 90, and setting both dummy columns to 0 leaves only the $200 intercept.", "no":"Start at the 200 intercept, then add -110 for commuter or -70 for folding."}
+::hint For a commuter bike, add -110 once to the 200 intercept.
+::hint A cargo bike is the reference level, so both switch columns are turned off.
+
+=== step === concept
+## One-Hot Encoding Without an Intercept
+
+Dummy coding works cleanly when `lm()` has an intercept, yet sometimes you want each category's average directly without a reference level by keeping all `k` binary columns:
+
+| `frame_type` | `frame_typecargo` | `frame_typecommuter` | `frame_typefolding` |
+|---|---|---|---|
+| `cargo` | `1` | `0` | `0` |
+| `commuter` | `0` | `1` | `0` |
+| `folding` | `0` | `0` | `1` |
+
+That is **one-hot encoding**. In `model.matrix()` and `lm()`, writing `0 +` removes the `(Intercept)` column so each frame type stands on its own; the next slide shows what breaks if you keep both the intercept and all three columns.
+
+```r
+# Build k one-hot columns and fit lm() without an intercept
+bikes <- data.frame(
+  frame_type = c("cargo", "cargo", "cargo",
+                 "commuter", "commuter", "commuter",
+                 "folding", "folding", "folding"),
+  cost = c(195, 200, 205, 85, 90, 95, 125, 130, 135)
+)
+X_oh <- model.matrix(~ 0 + frame_type, data = bikes)
+X_oh[c(1, 4, 7), ]
+round(coef(lm(cost ~ 0 + frame_type, data = bikes)), 1)
+#>   frame_typecargo frame_typecommuter frame_typefolding
+#> 1               1                  0                 0
+#> 4               0                  1                 0
+#> 7               0                  0                 1
+#>    frame_typecargo frame_typecommuter  frame_typefolding 
+#>                200                 90                130 
+```
+
+Without an intercept (`cost ~ 0 + frame_type`), each coefficient reads directly as its group mean: `$200`, `$90`, and `$130`.
+
+=== step === concept
+## The Dummy-Variable Trap
+
+By default, `lm()` includes an intercept column of all `1`s whenever `0 +` is omitted. Watch what happens when you pass all three one-hot columns into `lm()` with that default intercept still turned on.
+
+```r
+# Feed all three one-hot columns into lm() with a default intercept
+bikes <- data.frame(
+  frame_type = c("cargo", "cargo", "cargo",
+                 "commuter", "commuter", "commuter",
+                 "folding", "folding", "folding"),
+  cost = c(195, 200, 205, 85, 90, 95, 125, 130, 135)
+)
+X_oh <- model.matrix(~ 0 + frame_type, data = bikes)
+trap_df <- data.frame(cost = bikes$cost, X_oh)
+round(coef(lm(cost ~ frame_typecargo + frame_typecommuter + frame_typefolding, data = trap_df)), 1)
+#>        (Intercept)    frame_typecargo frame_typecommuter  frame_typefolding 
+#>                130                 70                -40                 NA 
+```
+
+That triggers the **dummy-variable trap**. In every single row, `frame_typecargo + frame_typecommuter + frame_typefolding = 1`, which duplicates the intercept column. Once R knows two switches, the third is locked, so `lm()` prints `NA` for `frame_typefolding` and treats it as the baseline (`130`, with cargo `+70` and commuter `-40`).
+
+Use dummy (`k - 1`) encoding when `lm()` includes an intercept. Use one-hot (`k`) encoding when you drop the intercept with `0 +`, or when feeding models that inspect each column separately (like decision trees).
+
+=== step === concept
+## Three Ways to Code frame_type Side by Side
+
+Now that you have seen each approach in R, compare all three representations of the same three bikes on one view.
+
+<img src="www/lesson-diagrams/Encoding-Categorical-Variables/nominal-encodings.svg" alt="Three side-by-side tables comparing naive integer coding (1, 2, 3), dummy coding (k minus 1 equals 2 columns with cargo as reference), and one-hot coding (k equals 3 columns whose row sum always equals 1)" class="lesson-diagram">
+
+Notice the column math: naive integer uses `1` column but fakes order; dummy uses `k - 1 = 2` columns so the columns do not duplicate the intercept; one-hot uses all `k = 3` columns and only stays non-redundant when no intercept is present.
+
+=== step === quiz
+## Match Each Encoding to Its Behavior
+
+Pair each nominal encoding approach with what it actually does inside a linear model.
+
+::match {"gate":true, "prompt":"Match each encoding strategy on the left to its exact behavior on the right.", "pairs":[["Naive integer (1, 2, 3)","Invents a fake order and equal spacing across groups"],["Dummy coding (k - 1 cols)","Default in lm(); measures each level against a reference"],["One-hot coding (k cols)","Gives every level a 0/1 column; redundant with an intercept"]], "ok":"Clean match. Keep naive integers away from nominal columns, use dummy coding with an intercept, and drop the intercept when using one-hot coding.", "no":"Think about how many columns each method outputs and whether an intercept column already carries one category."}
+::hint Which approach creates an exact row sum of 1?
+::hint Which approach lets alphabetical order dictate a single slope?
+
+=== step === concept
+## When Order Is Real: Ordinal Encoding
+
+Not every text column is unordered. The workshop also records `wear_grade`: `"light"`, `"moderate"`, and `"heavy"`. Here the physical progression is real, so replacing them with `1`, `2`, and `3` is **ordinal encoding**, as long as you set the order explicitly.
+
+```r
+# Alphabetical default scrambles wear_grade, so set levels explicitly
+wear_df <- data.frame(
+  wear_grade = c("light", "light", "moderate", "moderate", "heavy", "heavy"),
+  cost = c(60, 70, 100, 110, 140, 150)
+)
+as.numeric(factor(wear_df$wear_grade))
+wear_df$wear_num <- as.numeric(factor(wear_df$wear_grade, levels = c("light", "moderate", "heavy")))
+wear_df$wear_num
+round(coef(lm(cost ~ wear_num, data = wear_df)), 1)
+#> [1] 2 2 3 3 1 1
+#> [1] 1 1 2 2 3 3
+#> (Intercept)    wear_num 
+#>          25          40 
+```
+
+Look at the first output line: `2 2 3 3 1 1`. Alphabetical order puts `"heavy"` first (`h` before `l` before `m`), quietly turning `"heavy"` into `1`, `"light"` into `2`, and `"moderate"` into `3`.
+
+Passing `levels = c("light", "moderate", "heavy")` fixes the sequence to `1, 1, 2, 2, 3, 3`. The linear model now reads cleanly: from `(Intercept) = 25`, each step in wear adds `$40` (`25 + 40 = $65` light, `25 + 80 = $105` moderate, `25 + 120 = $145` heavy).
+
+One quick caution: ordinal numbers assume equal spacing between steps. If `"heavy"` jumped `$120` instead of `$40`, dummy columns would fit better.
+
+=== step === quiz
+## Spot the Alphabetical Trap
+
+What does this one-line R expression print?
+
+::predict {"correct":2, "gate":true, "code":"wear <- c(\"light\", \"moderate\", \"heavy\"); as.numeric(factor(wear))", "ok":"Right! Alphabetical levels are heavy (1), light (2), moderate (3), so the vector comes back as 2, 3, 1.", "no":"Sort the three strings alphabetically first: heavy, light, moderate become 1, 2, 3."}
+- `1 2 3`
+- `2 3 1`
+- `3 2 1`
+::hint Look at the first letter of each word: h, l, m.
+::hint `factor()` does not know that light comes before heavy unless you pass `levels =`.
 
 === step === tryit
-::eyebrow In R
-## Build the columns yourself
+## Your Turn: Build Both Encodings in Base R
 
-Good news: in R you rarely one-hot by hand, because `lm()`, `glm()`, and friends turn a `factor` into dummy columns automatically (they keep \(k-1\) and use the first level as the baseline). But it pays to see the columns explicitly with `model.matrix()`.
+Create two honest numeric encodings from the six rows below:
 
-The formula `~ body` gives you the **dummy** columns (R drops the baseline and adds an intercept). Adding `- 1` removes the intercept, which forces R to keep **all** the columns, the full **one-hot** set. Fill in the blank so this produces one column per body style.
+1. `X_oh`: a one-hot matrix (`k = 3` columns, no intercept) from `frame_type` using `model.matrix()`.
+2. `wear_num`: an ordinal integer vector (`light = 1`, `moderate = 2`, `heavy = 3`) using `as.numeric(factor(...))`.
+
+Replace both `____` blanks and run the code to verify the column names (via `colnames()`) and the integer scores.
 
 ```r
-cars$body <- factor(cars$body, levels = c("hatchback", "sedan", "SUV"))
+# Build one-hot columns for frame_type and ordinal scores for wear_grade
+frame_type <- c("cargo", "commuter", "folding", "cargo", "commuter", "folding")
+wear_grade <- c("heavy", "light", "moderate", "moderate", "light", "heavy")
 
-# Drop the intercept so every level gets its own 0/1 column (one-hot)
-onehot <- model.matrix(~ body ____, data = cars)
-head(onehot)
+X_oh <- model.matrix(____)
+wear_num <- as.numeric(factor(wear_grade, levels = ____))
+
+colnames(X_oh)
+wear_num
 ```
-::check {"regex":"-\\s*1","gate":true,"difficulty":"intermediate","ok":"That is one-hot: bodyhatchback, bodysedan, bodySUV, one 0/1 column per level. Without the - 1, R drops one level as the baseline and gives you the k - 1 dummy columns instead.","no":"Subtract the intercept with - 1, so write ~ body - 1. That keeps all three level columns instead of dropping one as a baseline."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n|;)[ \\t]*(frame_type|wear_grade|X_oh|wear_num)[ \\t]*(?:<-|=)(?![=])[\\s\\S]*(?:^|\\n|;)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n|;)[ \\t]*X_oh[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bframe_type\\b[\\s\\S]*(?:^|\\n|;)[ \\t]*frame_type[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n|;)[ \\t]*wear_num[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bwear_grade\\b[\\s\\S]*(?:^|\\n|;)[ \\t]*wear_grade[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n|;)[ \\t]*X_oh[ \\t]*(?:<-|=)[ \\t]*(?:(?:stats::)?model\\.matrix[ \\t]*[(][ \\t]*~[ \\t]*(?:0[ \\t]*\\+[ \\t]*(?:frame_type|(?:base::)?factor[ \\t]*[(][ \\t]*frame_type[ \\t]*[)])|(?:frame_type|(?:base::)?factor[ \\t]*[(][ \\t]*frame_type[ \\t]*[)])[ \\t]*\\+[ \\t]*0|(?:frame_type|(?:base::)?factor[ \\t]*[(][ \\t]*frame_type[ \\t]*[)])[ \\t]*-[ \\t]*1|-[ \\t]*1[ \\t]*\\+[ \\t]*(?:frame_type|(?:base::)?factor[ \\t]*[(][ \\t]*frame_type[ \\t]*[)]))[ \\t]*[)]|[(][ \\t]*(?:(?:stats::)?model\\.matrix[ \\t]*[(][ \\t]*~[ \\t]*(?:0[ \\t]*\\+[ \\t]*(?:frame_type|(?:base::)?factor[ \\t]*[(][ \\t]*frame_type[ \\t]*[)])|(?:frame_type|(?:base::)?factor[ \\t]*[(][ \\t]*frame_type[ \\t]*[)])[ \\t]*\\+[ \\t]*0|(?:frame_type|(?:base::)?factor[ \\t]*[(][ \\t]*frame_type[ \\t]*[)])[ \\t]*-[ \\t]*1|-[ \\t]*1[ \\t]*\\+[ \\t]*(?:frame_type|(?:base::)?factor[ \\t]*[(][ \\t]*frame_type[ \\t]*[)]))[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n|;)[ \\t]*wear_num[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?(?:as\\.numeric|as\\.integer)[ \\t]*[(][ \\t]*(?:base::)?factor[ \\t]*[(][ \\t]*wear_grade[ \\t]*,[ \\t]*levels[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*(?:\"light\"|'light')[ \\t]*,[ \\t]*(?:\"moderate\"|'moderate')[ \\t]*,[ \\t]*(?:\"heavy\"|'heavy')[ \\t]*[)](?:[ \\t]*,[ \\t]*ordered[ \\t]*=[ \\t]*(?:TRUE|FALSE|T|F))?[ \\t]*[)][ \\t]*[)]|[(][ \\t]*(?:(?:base::)?(?:as\\.numeric|as\\.integer)[ \\t]*[(][ \\t]*(?:base::)?factor[ \\t]*[(][ \\t]*wear_grade[ \\t]*,[ \\t]*levels[ \\t]*=[ \\t]*c[ \\t]*[(][ \\t]*(?:\"light\"|'light')[ \\t]*,[ \\t]*(?:\"moderate\"|'moderate')[ \\t]*,[ \\t]*(?:\"heavy\"|'heavy')[ \\t]*[)](?:[ \\t]*,[ \\t]*ordered[ \\t]*=[ \\t]*(?:TRUE|FALSE|T|F))?[ \\t]*[)][ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. You built three clean one-hot columns (no intercept) and mapped wear_grade to 3, 1, 2, 2, 1, 3 in true physical order.", "no":"Use ~ 0 + frame_type inside model.matrix() to drop the intercept, and pass c(\"light\", \"moderate\", \"heavy\") to levels =."}
+::hint For one-hot coding, remove the intercept with ~ 0 + frame_type.
+::hint List wear levels from lowest to highest: c("light", "moderate", "heavy").
 ::solution
 ```r
-cars$body <- factor(cars$body, levels = c("hatchback", "sedan", "SUV"))
+# Build one-hot columns for frame_type and ordinal scores for wear_grade
+frame_type <- c("cargo", "commuter", "folding", "cargo", "commuter", "folding")
+wear_grade <- c("heavy", "light", "moderate", "moderate", "light", "heavy")
 
-onehot <- model.matrix(~ body - 1, data = cars)
-head(onehot)
-#>   bodyhatchback bodysedan bodySUV
-#> 1             1         0       0
-#> 2             0         1       0
-#> 3             0         0       1
-#> 4             0         1       0
-#> 5             0         0       1
-#> 6             1         0       0
+X_oh <- model.matrix(~ 0 + frame_type)
+wear_num <- as.numeric(factor(wear_grade, levels = c("light", "moderate", "heavy")))
+
+colnames(X_oh)
+wear_num
 ```
 
 === step === concept
-::eyebrow When order is real
-## Ordinal encoding: keep the ranking
+## The High-Cardinality Column Explosion
 
-Sometimes a category *does* have an order, and throwing it away would lose real information. Maya's `condition` runs `poor`, `fair`, `good`, `excellent`. An excellent car really is worth more than a poor one, in that order. One-hot encoding would scatter that ranking across four unrelated 0/1 columns and make the model relearn the obvious.
+Dummy coding works cleanly when a column has `3` levels. Now look at the workshop's third text column, `part_brand`, a **high-cardinality** column (one with many unique categories).
 
-For a genuinely ordered category, **ordinal encoding** is the honest move: map the levels to ranked integers in their true order. In R you state the order once with an *ordered* factor, then convert to integers.
+To see how well a model generalizes to tomorrow's repair bills, we hold back part of the log as a test split and fit the model only on the training tickets. Across `120` training tickets, three common suppliers (`Bosch`, `Shimano`, `Tektro`) cover most repairs, while `57` niche brands appear once or twice each: `60` unique values in total.
 
-```r
-# State the real order; "ordered = TRUE" records that poor < fair < good < excellent
-cars$condition <- factor(cars$condition,
-                         levels  = c("poor", "fair", "good", "excellent"),
-                         ordered = TRUE)
+| Supplier group | Unique brands | Dummy columns added | Appearance pattern |
+|---|---|---|---|
+| Common (`Bosch`, `Shimano`, `Tektro`) | `3` | `2` (one serves as reference) | Most of `120` rows |
+| Niche brands | `57` | `57` | `1` or `2` rows each |
+| Total `part_brand` | `60` | `59` | Mostly zeros per row |
 
-cars$condition_rank <- as.integer(cars$condition)
-head(data.frame(condition = cars$condition, rank = cars$condition_rank), 5)
-#>   condition rank
-#> 1      good    3
-#> 2 excellent    4
-#> 3      fair    2
-#> 4      good    3
-#> 5      poor    1
-```
-
-[KEY INSIGHT]
-Integer codes carry one extra assumption: **equal spacing**. Writing `poor, fair, good, excellent` as `1, 2, 3, 4` tells the model the jump from poor to fair is worth exactly as much as the jump from good to excellent. If that is roughly true, ordinal encoding is compact and powerful. If the gaps are uneven, keep the order but let the model find the spacing (one-hot the levels, or use an ordered factor with a method that does not assume even steps).
+Dummy coding `part_brand` adds `59` mostly-zero columns to just `120` rows. That causes two real problems: weights for `1`-row brands simply memorize one noisy invoice (**overfitting**), and any brand-new supplier arriving in tomorrow's repair ticket does not exist in the training columns at all.
 
 === step === quiz
-::eyebrow Check yourself
-## Which column may be integer-coded?
+## Quick Check: Column Count
 
-Maya has two columns left to encode: `brand` (Toyota, Ford, Honda, ...) and a survey field `satisfaction` (`low`, `medium`, `high`). Which one is a fair candidate for ordinal (integer) encoding, and why?
+Before choosing a fix, check the size of the explosion. If a new workshop log has `45` unique `part_brand` values, how many binary columns does standard dummy coding (`model.matrix(~ part_brand)`) add?
 
-::quiz {"correct":2,"gate":true,"difficulty":"intermediate"}
-- `brand`, because there are too many makes to one-hot, so ranking them is the only option ::no Assigning an order to an unordered category (`brand`) is exactly the label-encoding trap. Only genuinely ranked categories earn integer codes.
-- `satisfaction`, because low, medium, high have a genuine order to preserve ::ok Right. `satisfaction` is ordinal: the levels rank naturally, so `1, 2, 3` keeps real information (as long as the steps are roughly even). `brand` is nominal and must not be integer-coded.
-- Both, since any column can be turned into numbers once you assign an order ::no Assigning an order to `brand` is exactly the label-encoding trap. Only `satisfaction` has a real order to preserve.
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Correct. Standard dummy coding keeps k - 1 columns (45 - 1 = 44) and puts the 45th brand into the intercept.", "no":"Remember the dummy rule: keep one level out as the reference so the columns do not duplicate the intercept."}
+- 44 columns
+- 45 columns
+- 46 columns
+::hint Count the total levels k, then subtract the one reference level.
 
 === step === concept
-::eyebrow When categories explode
-## High cardinality: too many levels
+## Rare-Level Lumping Fit Only on Train
 
-One-hot encoding is honest, but it has a cost: it adds one column per category. For `transmission` (2 levels) or `body` (3) that is nothing. For a real `brand` or `model` column with 200 distinct makes, one-hot creates 200 sparse columns, most of them almost always 0. That bloats the model, invites overfitting, and creates a nasty production bug: a brand that appears only in the test set (or in next month's data) has no column to land in, so the encoding breaks on data it has never seen.
-
-When a column is **high-cardinality**, you shrink it before encoding. Two simple, leak-safe options:
+The simplest fix is **rare-level lumping**: keep only common brands and merge every rare supplier into `"Other"`. Here we use a 12-row training split and a 4-row test split (where `"Magura"` never appeared in training). Notice `names()` pulls the text labels off `table()`, and `%in%` checks whether each value appears in a list of kept brands.
 
 ```r
-library(dplyr)
-library(forcats)
-
-cars$brand <- factor(cars$brand)
-
-# 1. Lump the rare levels together: keep the most common, fold the tail into "Other"
-cars$brand_lumped <- fct_lump_n(cars$brand, n = 2)   # keep the 2 most common brands
-table(cars$brand_lumped)
-#>
-#>   Ford Toyota  Other
-#>      2      3      3
+# Keep brands seen at least twice in train, map rare and unseen to Other
+train_brand <- c("Bosch", "Bosch", "Bosch", "Bosch",
+                 "Shimano", "Shimano", "Shimano",
+                 "Tektro", "Tektro", "Kona", "Bafang", "Nuvinci")
+test_brand <- c("Bosch", "Shimano", "Kona", "Magura")
+counts <- table(train_brand)
+keep <- names(counts[counts >= 2])
+train_lump <- ifelse(train_brand %in% keep, train_brand, "Other")
+test_lump <- ifelse(test_brand %in% keep, test_brand, "Other")
+keep
+table(train_lump)
+test_lump
+#> [1] "Bosch"   "Shimano" "Tektro" 
+#> train_lump
+#>   Bosch   Other Shimano  Tektro 
+#>       4       3       3       2 
+#> [1] "Bosch"   "Shimano" "Other"   "Other"  
 ```
+
+Three brands meet the threshold (`>= 2`): `Bosch`, `Shimano`, and `Tektro`.
+
+The training table collapses from `6` unique brands down to `4` tidy levels (`4` Bosch, `3` Other, `3` Shimano, `2` Tektro). On the test split, rare `"Kona"` and brand-new `"Magura"` both map safely into `"Other"` instead of crashing or creating unknown columns.
+
+=== step === concept
+## Why Counting on Combined Data Leaks
+
+Always compute `counts` and `keep` on the training split alone. Suppose a future test batch happens to include two extra `"Kona"` tickets while training only saw `"Kona"` once. Watch what happens with a threshold of `>= 3`.
 
 ```r
-# 2. Frequency encoding: replace each brand with how often it appears (one numeric column)
-cars %>%
-  add_count(brand, name = "brand_freq") %>%
-  select(brand, brand_freq) %>%
-  head(4)
-#>    brand brand_freq
-#> 1 Toyota          3
-#> 2   Ford          2
-#> 3 Toyota          3
-#> 4  Honda          1
+# Compare train-only counts against combined train + test counts
+train_brand <- c("Bosch", "Bosch", "Bosch", "Bosch",
+                 "Shimano", "Shimano", "Shimano",
+                 "Tektro", "Tektro", "Kona", "Bafang", "Nuvinci")
+future_brand <- c("Bosch", "Kona", "Kona", "Magura")
+tr_counts <- table(train_brand)
+all_counts <- table(c(train_brand, future_brand))
+names(tr_counts[tr_counts >= 3])
+names(all_counts[all_counts >= 3])
+#> [1] "Bosch"   "Shimano"
+#> [1] "Bosch"   "Kona"    "Shimano"
 ```
 
-Each choice buys something and costs something:
+Counting on training data keeps only `"Bosch"` and `"Shimano"`. Counting across training plus test combined promotes `"Kona"` to `3` and gives it its own column.
 
-| Strategy | What it does | The cost |
+That peeks at future test rows to decide the shape of your training features: a quiet form of **data leakage**. Save `keep` from the training split and apply that fixed list to the test split and any future repair logs.
+
+=== step === quiz
+## Order the Leak-Free Lumping Workflow
+
+Arrange these four steps in the exact order that prevents test-set leakage when lumping rare categories.
+
+::reorder {"gate":true, "prompt":"Drag the steps from first (top) to last (bottom).", "ok":"Locked in. Splitting first guarantees the test set never influences which brands survive.", "no":"Think about when the test set must be set aside before any counting happens."}
+- Split the repair log into training and test sets
+- Count part_brand frequencies on the training set only
+- Save the brands meeting your minimum count threshold
+- Replace all other brands in both training and test with Other
+::hint You must isolate test rows before computing any table counts.
+::hint Saving the kept list happens before transforming either split.
+
+=== step === concept
+## Frequency Encoding: Mapping Brands to Training Counts
+
+Instead of dropping rare brands into `"Other"`, you can score every brand by how many times it appeared in training:
+
+| Brand | Training count |
+|---|---|
+| `Bosch` | `4` |
+| `Shimano` | `3` |
+| `Kona` | `1` |
+| `Magura` (unseen) | `0` |
+
+That lookup is **frequency encoding**, and it collapses `60` (or `6,000`) brands into one numeric column. Unlike alphabetical `1, 2, 3` codes, a training count reflects a real, spelling-independent property (how common the brand is). Renaming a supplier will not scramble its score, and it helps most when common and rare brands differ in cost.
+
+=== step === concept
+## Building Frequency Counts in Base R
+
+Now build that lookup in base R so unseen test brands become `0`. Below, `match()` finds each brand's position in `counts`, `as.numeric()` strips table labels into numbers, and `is.na()` flags unseen test brands so they become `0` (`train_freq` skips `is.na()` because every training brand is already in `counts`).
+
+```r
+# Map each brand to its training count, assign 0 to unseen test brands
+train_brand <- c("Bosch", "Bosch", "Bosch", "Bosch",
+                 "Shimano", "Shimano", "Shimano",
+                 "Tektro", "Tektro", "Kona", "Bafang", "Nuvinci")
+test_brand <- c("Bosch", "Shimano", "Kona", "Magura")
+counts <- table(train_brand)
+tr_idx <- match(train_brand, names(counts))
+train_freq <- as.numeric(counts[tr_idx])
+te_idx <- match(test_brand, names(counts))
+test_freq <- ifelse(is.na(te_idx), 0, as.numeric(counts[te_idx]))
+head(train_freq, 6)
+data.frame(brand = test_brand, freq = test_freq)
+#> [1] 4 4 4 4 3 3
+#>     brand freq
+#> 1   Bosch    4
+#> 2 Shimano    3
+#> 3    Kona    1
+#> 4  Magura    0
+```
+
+Here `head()` shows the first six training values (`4 4 4 4 3 3`: four Bosch tickets followed by two Shimano tickets). On the test split, `Bosch`, `Shimano`, and `Kona` pull `4`, `3`, and `1`, while unseen `Magura` returns `NA` from `match()` and becomes `0`.
+
+=== step === concept
+## Scaling Training Counts Into Shares
+
+Raw counts grow with dataset size: `4` out of `12` rows means something very different from `4` out of `12,000`. Dividing `test_freq` by `length(train_brand)` (the number of training rows, `12`) rescales the counts into shares between `0` and `1`.
+
+```r
+# Convert raw training counts into shares between 0 and 1
+train_brand <- c("Bosch", "Bosch", "Bosch", "Bosch",
+                 "Shimano", "Shimano", "Shimano",
+                 "Tektro", "Tektro", "Kona", "Bafang", "Nuvinci")
+test_brand <- c("Bosch", "Shimano", "Kona", "Magura")
+counts <- table(train_brand)
+te_idx <- match(test_brand, names(counts))
+test_freq <- ifelse(is.na(te_idx), 0, as.numeric(counts[te_idx]))
+share <- round(test_freq / length(train_brand), 3)
+data.frame(brand = test_brand, freq = test_freq, share = share)
+#>     brand freq share
+#> 1   Bosch    4 0.333
+#> 2 Shimano    3 0.250
+#> 3    Kona    1 0.083
+#> 4  Magura    0 0.000
+```
+
+Each share is the brand's fraction of the `12` training rows: `Bosch: 4 / 12 = 0.333`, `Shimano: 3 / 12 = 0.250`, `Kona: 1 / 12 = 0.083`, and unseen `Magura: 0 / 12 = 0.000`. Shares stay comparable when training sets have different sizes.
+
+=== step === tryit
+## Your Turn: Train-Only Frequency Encoding
+
+Complete the two `____` blanks below so `test_brand` gets encoded strictly from `train_brand` counts, turning unseen `"Rohloff"` into `0`.
+
+```r
+# Encode test_brand using counts from train_brand only (unseen -> 0)
+train_brand <- c("Bosch", "Bosch", "Bosch", "Shimano", "Shimano", "Tektro")
+test_brand <- c("Bosch", "Tektro", "Rohloff")
+
+counts <- table(____)
+te_idx <- match(test_brand, names(counts))
+test_freq <- ifelse(____, 0, as.numeric(counts[te_idx]))
+test_freq
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n|;)[ \\t]*(train_brand|test_brand|counts|te_idx|test_freq)[ \\t]*(?:<-|=)(?![=])[\\s\\S]*(?:^|\\n|;)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n|;)[ \\t]*counts[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\btrain_brand\\b[\\s\\S]*(?:^|\\n|;)[ \\t]*train_brand[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n|;)[ \\t]*te_idx[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bcounts\\b[\\s\\S]*(?:^|\\n|;)[ \\t]*counts[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n|;)[ \\t]*test_freq[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bte_idx\\b[\\s\\S]*(?:^|\\n|;)[ \\t]*te_idx[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n|;)[ \\t]*counts[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?table[ \\t]*[(][ \\t]*train_brand[ \\t]*[)]|[(][ \\t]*(?:(?:base::)?table[ \\t]*[(][ \\t]*train_brand[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n|;)[ \\t]*te_idx[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?match[ \\t]*[(][ \\t]*test_brand[ \\t]*,[ \\t]*(?:base::)?names[ \\t]*[(][ \\t]*counts[ \\t]*[)][ \\t]*[)]|[(][ \\t]*(?:(?:base::)?match[ \\t]*[(][ \\t]*test_brand[ \\t]*,[ \\t]*(?:base::)?names[ \\t]*[(][ \\t]*counts[ \\t]*[)][ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n|;)[ \\t]*test_freq[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*(?:te_idx|counts\\x5B[ \\t]*te_idx[ \\t]*\\x5D)[ \\t]*[)][ \\t]*,[ \\t]*0(?:L|\\.0+)?[ \\t]*,[ \\t]*(?:(?:base::)?(?:as\\.numeric|unname)[ \\t]*[(][ \\t]*counts\\x5B[ \\t]*te_idx[ \\t]*\\x5D[ \\t]*[)]|counts\\x5B[ \\t]*te_idx[ \\t]*\\x5D)[ \\t]*[)]|[(][ \\t]*(?:(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*(?:te_idx|counts\\x5B[ \\t]*te_idx[ \\t]*\\x5D)[ \\t]*[)][ \\t]*,[ \\t]*0(?:L|\\.0+)?[ \\t]*,[ \\t]*(?:(?:base::)?(?:as\\.numeric|unname)[ \\t]*[(][ \\t]*counts\\x5B[ \\t]*te_idx[ \\t]*\\x5D[ \\t]*[)]|counts\\x5B[ \\t]*te_idx[ \\t]*\\x5D)[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. Using train_brand counts with is.na(te_idx) cleanly encodes Bosch as 3, Tektro as 1, and unseen Rohloff as 0 without leaking test rows.", "no":"Count train_brand (not test_brand), and test whether te_idx is missing with is.na(te_idx)."}
+::hint Compute counts using table(train_brand).
+::hint Check missing matches inside ifelse() with is.na(te_idx).
+::solution
+```r
+# Encode test_brand using counts from train_brand only (unseen -> 0)
+train_brand <- c("Bosch", "Bosch", "Bosch", "Shimano", "Shimano", "Tektro")
+test_brand <- c("Bosch", "Tektro", "Rohloff")
+
+counts <- table(train_brand)
+te_idx <- match(test_brand, names(counts))
+test_freq <- ifelse(is.na(te_idx), 0, as.numeric(counts[te_idx]))
+test_freq
+```
+
+=== step === concept
+## Three High-Cardinality Strategies Side by Side
+
+Every compact encoding saves columns by discarding detail. Follow the three branches from `part_brand` in the diagram below: dummy coding explodes to `59` mostly-zero columns, rare-level lumping keeps the `3` common brands plus `"Other"`, and frequency encoding collapses everything into `1` count (or share) column.
+
+<img src="www/lesson-diagrams/Encoding-Categorical-Variables/high-cardinality-strategies.svg" alt="Flow diagram showing part_brand with 60 unique suppliers splitting into 59 sparse dummy columns, 4 compact lumped levels including Other, or 1 numeric frequency column" class="lesson-diagram">
+
+| Strategy | Columns added | Unseen test brand | Main information lost |
+|---|---|---|---|
+| Dummy / one-hot | `k - 1` or `k` | Fails unless handled | None (keeps every level separate) |
+| Rare-level lumping | `kept` (dummy) or `kept + 1` (one-hot) | Maps to `"Other"` | Mixes pricey and cheap rare brands together |
+| Frequency encoding | `1` | Maps to `0` | Equal-count brands collide to one number |
+
+In our 12-row example, keeping `3` brands plus `"Other"` creates `4` total levels, which becomes `3` dummy columns (`k - 1`) or `4` one-hot columns (`k`).
+
+=== step === concept
+## What Lumping and Frequency Coding Cannot See
+
+See both losses directly in our 12-row training split, where `Kona`, `Bafang`, and `Nuvinci` each appeared exactly once:
+
+| Brand | Training count | Example repair item |
 |---|---|---|
-| One-hot every level | one 0/1 column per category | hundreds of sparse columns; breaks on unseen levels |
-| Lump rare levels | keep the top few, fold the rest into "Other" | loses detail inside "Other" |
-| Frequency encoding | replace level by how common it is | two equally common brands collide on the same number |
-| Target encoding *(next lesson)* | replace level by its average outcome | strongest, but leaks the answer if done carelessly |
+| `Kona` | `1` | `$12` frame bolts |
+| `Bafang` | `1` | `$240` motor controller |
+| `Nuvinci` | `1` | `$240` hub assembly |
 
-The most powerful high-cardinality method, **target encoding**, replaces each category with the average price of cars in that category. It is also the easiest to get wrong, because it peeks at the answer. That leak, and how to encode out-of-fold so it cannot happen, is the whole of Lesson 2.
+Frequency encoding gives all three the exact same number (`1`), and rare-level lumping drops all three into the same `"Other"` bucket, even though their repair bills differ twentyfold.
+
+Both methods look only at how often a brand appears, never at the repair bill `cost`. A different approach, **target encoding**, summarizes each brand by its average outcome (computed on held-out slices of the training data so it does not leak), keeping one compact column without throwing away price differences.
 
 === step === quiz
-::eyebrow Check yourself
-## Match the column to its encoding
+## Final Diagnostic Check
 
-Maya is finalizing her pipeline. For three columns, which encoding fits each best: `transmission` (manual / automatic), `condition` (poor to excellent), and `model` (180 distinct values)?
+Which statements about encoding categorical variables are true? Select all that apply.
 
-::quiz {"correct":3,"gate":true,"difficulty":"intermediate"}
-- One-hot all three, since one-hot is always the safe default ::no One-hot throws away the real order in `condition` and explodes `model` into 180 sparse columns. Match the method to the kind of category.
-- Integer-code all three from 1 upward, to keep the pipeline simple ::no Integer-coding `transmission` and `model` invents an order they do not have. Only `condition` is genuinely ordered.
-- One-hot (or dummy) `transmission`, ordinal-encode `condition`, and lump or target-encode `model` ::ok Exactly. Match the method to the kind of category: nominal and small to one-hot, genuinely ordered to integers, high-cardinality to lumping or a learned encoding.
+::multi-select {"correct":[1,2,4], "gate":true, "ok":"All three correct. Numbering unordered levels fakes order, full one-hot plus an intercept is redundant, and lumping thresholds must be learned on train only.", "no":"Check option 3 again: what happens when two different brands both appear once in training?"}
+- Numbering unordered categories 1, 2, 3 forces a linear model to assume an order and equal spacing.
+- Keeping all k one-hot columns alongside an intercept creates exact redundancy (the dummy-variable trap).
+- Frequency encoding always gives two different brands two different numbers.
+- Rare-level lumping should choose which categories to keep using training data only.
+::hint Remember Kona, Bafang, and Nuvinci in our training split.
+::hint Three of these four statements are true.
 
 === step === concept
-::eyebrow Go deeper
 ## References
 
-Authoritative places to take this further:
+::prose-only the sources are text, not a visual
 
-- [Kuhn and Johnson, Feature Engineering and Selection (free book)](http://www.feat.engineering/) - the definitive practitioner treatment of encoding categorical predictors and what each method costs.
-- [Kuhn and Silge, Tidy Modeling with R, recipes chapter](https://www.tmwr.org/recipes) - how to encode inside a modeling pipeline so the recipe learns on train and applies to test.
-- [recipes: step_dummy() reference](https://recipes.tidymodels.org/reference/step_dummy.html) - the tidymodels step that one-hot and dummy encodes a factor.
-- [forcats: fct_lump() reference](https://forcats.tidyverse.org/reference/fct_lump.html) - collapsing rare levels of a high-cardinality factor into "Other".
+- [R Documentation: model.matrix](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/model.matrix.html)
+- [R Documentation: factor](https://stat.ethz.ch/R-manual/R-devel/library/base/html/factor.html)
+- [An Introduction to Statistical Learning (2nd ed.), Section 3.3.1: Qualitative Predictors](https://www.statlearning.com/)
+- [Feature Engineering and Selection, Chapter 5: Encoding Categorical Predictors](https://bookdown.org/max/FES/encoding-categorical-predictors.html)
 
 === step === complete
-## Lesson 1 complete
+## You Can Now Encode Categories Honestly
 
-You can now read a column's *kind* and encode it honestly: one-hot or dummy encode nominal categories so the model invents no order, ordinal-encode genuinely ranked categories while remembering the equal-spacing assumption you buy, and shrink a high-cardinality column by lumping rare levels or frequency-encoding instead of exploding it into hundreds of sparse columns. Maya's word-columns are now numbers a model can actually use.
+You can now explain why numbering unordered categories `1, 2, 3` warps a linear model, build and interpret dummy (`k - 1`), one-hot (`k`), and ordinal encodings in base R, and avoid the dummy-variable trap by dropping one level to serve as the reference when an intercept is present.
 
-Next, Lesson 2: Target Encoding Without Leakage. You will meet the most powerful way to encode a high-cardinality column, replacing each category with its average outcome, and the subtle leak that makes it dangerous. You will learn to do it out-of-fold, so the encoding never sees the rows it scores.
+You also diagnosed the high-cardinality column explosion, walked through rare-level lumping, and built frequency encoding, so you know exactly what price information both methods trade away. In the next lesson, you will build target encoding without leakage to keep price differences inside one compact column.
