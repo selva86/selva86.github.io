@@ -1,547 +1,652 @@
 ---
 title: "Imbalanced Classification Lesson 1: Beyond Binary: Multiclass Classification"
-catalog_blurb: "How to classify into three or more classes and score it fairly."
-description: "Classify into three or more classes in R: one-vs-rest and one-vs-one, native multiclass models, the K-by-K confusion matrix, and macro, micro and weighted F1."
-keywords: "multiclass classification, one-vs-rest, one-vs-one, multinomial logistic regression, macro F1, micro average, weighted average, confusion matrix, per-class precision recall, R"
+description: "Extend binary logistic regression to three or more classes with One-vs-Rest and One-vs-One, decode K x K confusion matrices, and catch rare-class failures with macro, weighted, and micro F1."
+catalog_blurb: "Classify multiple classes with One-vs-Rest and score rare classes fairly"
 post_type: "LESSON"
 curriculum_id: "6.80.1"
-webr: true
-mathjax: true
-lesson_access: "pro"
 course_id: "ds-imbalanced-classification"
 course_title: "Imbalanced Classification in R"
 course_lesson: "1"
 course_total: "6"
 course_landing: "R-Imbalanced-Classification-Course.html"
-course_next: "Class-Imbalance-and-Resampling.html"
 course_prev: ""
+course_next: "Class-Imbalance-and-Resampling.html"
+lesson_access: "free"
+webr: true
+mathjax: false
+target_minutes: "15"
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 6
 ## Beyond Binary: Multiclass Classification
 
-Every classifier you have met so far answers a yes-or-no question: sick or healthy, spam or not, churn or stay. It draws one boundary and picks a side. But most real problems have more than two answers.
+<img src="www/lesson-scenes/Beyond-Binary-Multiclass-Classification.webp" alt="A compact recycling sorting chute with a hinged diverter gate misrouting an orange food tray into an overflowing tan jug bin while the orange tray bin sits nearly empty beside a tidy green bottle bin" class="lesson-scene-img">
 
-Meena is a botanist. Each iris she pulls from a field tray must be labelled as one of THREE species: *setosa*, *versicolor*, or *virginica*. The flower in her hand has a petal 4.7 cm long and 1.4 cm wide. That is not a yes-or-no question; it is a one-of-three question, and the tools built for two classes do not obviously apply.
+A regional recycling plant sorts plastic items off a moving conveyor belt using optical **gloss** and **density** sensors. Each item belongs to one of three resin types: clear **PET** bottles, opaque **HDPE** jugs, or rarer **PP** food trays, which make up just 10% of the belt.
 
-This lesson is how you get from a two-class classifier to a many-class one, and how the scorecard changes when there are more than two classes to keep track of.
+On a 200-item audit, the plant's automated sorter posts **86% overall accuracy**. Yet recycled bales keep failing inspection and getting rejected for plastic contamination.
 
-By the end you will be able to:
-
-- Turn a K-class problem into binary sub-problems with **one-vs-rest** and **one-vs-one**, and count how many models each needs
-- Fit a natively multiclass model in R and read its per-class predictions
-- Read a **K-by-K confusion matrix** and compute per-class precision, recall and F1
-- Collapse those into one score with **macro**, **micro** and **weighted** averaging, and know which to trust when a class is rare
-- Extend the **ROC curve** and **AUC** past two classes
-
-**Prerequisites:** you can run R and read its output, and you have met a binary classifier that outputs a probability score, the confusion matrix, and precision, recall and ROC/AUC (the [Reading a Classifier](Reading-a-Classifier.html) lesson).
-
-The panel below is a single classifier separating two classes: the atom every idea in this lesson is built from. Drag the slider to watch it carve the boundary.
-
-::widget decision-region {"labels":{"c0":"class A","c1":"class B"},"seed":7}
+How can a sorter get 86% of items right and still contaminate bales, and how do you turn binary logistic regression into a model for three or more classes?
 
 === step === concept
-::eyebrow The jump
-## From two answers to many
+## Meet the 200-Item Conveyor-Belt Audit
 
-A binary classifier's whole job is to split the world in two. It produces one score (a probability that the answer is "yes") and you compare that score to a threshold. One number, one boundary, two possible verdicts.
+Binary logistic regression expects a two-value target (`0` or `1`). Here every item carries one of **K = 3** mutually exclusive resin labels: `PET`, `HDPE`, or `PP`.
 
-Meena's problem breaks that in a small but important way. She does not need a yes-or-no; she needs to pick exactly ONE label out of a fixed set. With \(K\) possible classes (here \(K = 3\)), a **multiclass classifier** takes an input and returns one of the \(K\) labels.
+The plot below shows all 200 audited items measured on **optical gloss** (0 to 100 gloss units, GU) and **density** (`g/cm3`).
 
-[NOTE]
-This lesson is about **single-label** multiclass: each flower is exactly one species, never two at once. That is different from *multi-label* problems (a news article tagged both "sports" and "politics"), which need different tools. Everything here assumes one true label per item.
+<img src="www/lesson-diagrams/Beyond-Binary-Multiclass-Classification/conveyor-resin-map.svg" alt="Scatter plot of 200 conveyor-belt plastic items by optical gloss and density, showing 100 PET bottles, 80 HDPE jugs, and 20 rare PP trays overlapping HDPE and sitting below PET" class="lesson-diagram">
 
-Two honest questions follow, and the rest of the lesson answers them in order:
-
-- **How do we train a classifier that can choose among three species, when the classifiers we know only say yes or no?**
-- **How do we grade it, when "accuracy" is now spread across three classes that may not be equally easy or equally common?**
+Notice where the 20 rare **PP** trays sit: tucked directly inside **HDPE**'s zone and just below **PET**.
 
 === step === concept
-::eyebrow Why it is not automatic
-## Most classifiers can only say yes or no
+## Recreate the Audit in Base R
 
-Here is the obstacle. Many of the most useful classifiers are **binary at heart**. Logistic regression fits a single S-curve and reads off one probability. A support vector machine finds a single separating boundary. Both were designed to divide the world into exactly two groups; neither has any built-in notion of a third class.
-
-So to handle Meena's three species we have two routes, and this lesson walks both:
-
-- **Decompose** the one three-class problem into several two-class problems that a binary classifier CAN solve, then combine their answers. Two standard recipes do this: **one-vs-rest** and **one-vs-one**.
-- **Use a model that is natively multiclass** and skip decomposition entirely. Decision trees, random forests, k-nearest-neighbours, naive Bayes and multinomial logistic regression all predict across many classes directly.
-
-[KEY INSIGHT]
-"Multiclass" is not one algorithm. It is either a wrapper that stitches binary classifiers together, or a model that was multiclass all along. Knowing which you are using tells you how many models are really being trained under the hood.
-
-We start with the wrappers, because they show exactly what "handle three classes" has to mean.
-
-=== step === concept
-::eyebrow Strategy one
-## One-vs-rest: one classifier per class
-
-The first recipe is **one-vs-rest** (also called one-vs-all). The idea is almost too simple: to sort flowers into three species, train three separate yes-or-no classifiers.
-
-- Classifier 1: *is this setosa, or not?* (setosa = yes, the other two = no)
-- Classifier 2: *is this versicolor, or not?*
-- Classifier 3: *is this virginica, or not?*
-
-Each is an ordinary binary classifier, trained on ALL the flowers, with the labels rewritten to "this class" versus "everything else". To classify a new flower you run all three; each returns a score (its confidence that the flower is its class). You then predict the class whose classifier is most confident, the **argmax** of the scores:
-
-\[ \hat{y} = \arg\max_{k \in \{1,\dots,K\}} \; s_k(x) \]
-
-Here \(s_k(x)\) is the score classifier \(k\) gives to flower \(x\), and \(\arg\max_k\) means "the class \(k\) with the largest score". For \(K\) classes, one-vs-rest trains exactly \(K\) classifiers.
-
-Every one of those classifiers faces the same shape of task: peel ONE class away from all the others. The panel below is that task made visible, one class (blue) against the rest (orange).
-
-::widget decision-region {"labels":{"c0":"this class","c1":"the rest"},"seed":11}
-
-=== step === concept
-::eyebrow In R
-## One-vs-rest, built by hand
-
-Let us build it on Meena's flowers. R ships with the `iris` dataset: 150 flowers, 50 of each species, each with petal and sepal measurements. We will use petal length and width as the features. There is no external file to load; `iris` is always available.
-
-First, the three "one class vs the rest" logistic regressions:
+Let's recreate those exact 200 items in base R and inspect one typical item from each resin (rows 58, 111, and 191). Here `rnorm(n, mean, sd)` creates simulated normal draws with mean and SD, while `pmax()` and `pmin()` inside `data.frame()` clamp values element-by-element (unlike `max()` and `min()`, which collapse a vector to one number).
 
 ```r
-species <- levels(iris$Species)          # "setosa" "versicolor" "virginica"
-
-# One-vs-rest: one logistic regression per species (that species = 1, the other two = 0).
-ovr <- lapply(species, function(sp) {
-  target <- as.integer(iris$Species == sp)
-  glm(target ~ Petal.Length + Petal.Width, data = iris, family = binomial)
-})
-names(ovr) <- species
-
-# Every model scores every flower; line the three score columns up side by side.
-scores <- sapply(ovr, function(m) predict(m, type = "response"))
-round(head(scores, 5), 2)
-#>   setosa versicolor virginica
-#> 1      1       0.21         0
-#> 2      1       0.21         0
-#> 3      1       0.19         0
-#> 4      1       0.24         0
-#> 5      1       0.21         0
+# Simulate a 200-item conveyor-belt audit of three plastic resins
+set.seed(42)
+n_pet <- 100
+n_hdpe <- 80
+n_pp <- 20
+resin <- c(rep("PET", n_pet), rep("HDPE", n_hdpe), rep("PP", n_pp))
+gloss <- c(rnorm(n_pet, 72, 16), rnorm(n_hdpe, 42, 15), rnorm(n_pp, 54, 14))
+density <- c(rnorm(n_pet, 1.35, 0.22), rnorm(n_hdpe, 0.97, 0.14), rnorm(n_pp, 0.92, 0.12))
+# keep gloss in [5, 99] and density >= 0.70
+df <- data.frame(
+  gloss = round(pmax(5, pmin(99, gloss)), 1),
+  density = round(pmax(0.70, density), 2),
+  resin = factor(resin, levels = c("PET", "HDPE", "PP"))
+)
+table(df$resin)
+#> 
+#>  PET HDPE   PP 
+#>  100   80   20
+df[c(58, 111, 191), ]
+#>     gloss density resin
+#> 58   73.4    1.36   PET
+#> 111  41.6    0.96  HDPE
+#> 191  56.9    0.96    PP
 ```
 
-The first five flowers are all setosa, and sure enough the setosa classifier is fully confident (1.00) while the other two are near zero. Now predict each flower as the argmax of its three scores, and measure how often that matches the truth:
+`PP` makes up only 20 of 200 items (10%). Row `58` (`PET`, high gloss `73.4` and dense `1.36 g/cm3`) sits apart, while rows `111` (`HDPE`) and `191` (`PP`) both landed at `0.96 g/cm3`, reflecting how closely `PP`'s density mean (`0.92`) overlaps `HDPE`'s (`0.97`).
+
+Keep that overlap in mind as we build the classifier.
+
+=== step === concept
+## One-vs-Rest: Three Binary Questions
+
+You already know how to fit a binary classifier with `glm(..., family = binomial)`. To handle `K = 3` classes, split the problem into three yes/no columns, one per resin:
+
+| Item row | True resin | `is_PET` | `is_HDPE` | `is_PP` |
+| --- | --- | --- | --- | --- |
+| 58 | PET | 1 | 0 | 0 |
+| 111 | HDPE | 0 | 1 | 0 |
+| 191 | PP | 0 | 0 | 1 |
+
+This strategy is called **One-vs-Rest (OvR)** (sometimes called One-vs-All). For `K` classes, you train `K` binary classifiers: each model treats one class as `1` and lumps every other class together as `0` ("the rest").
+
+Run just the first binary model (`PET` vs. not `PET`) and look at the predicted probability for our three typical items. Notice that `df$resin == "PET"` produces `TRUE` or `FALSE`, and `as.integer()` turns those logical values into `1` and `0` for `glm()`.
 
 ```r
-# Predict = the species whose one-vs-rest model is most confident.
-ovr_pred <- factor(species[max.col(scores, ties.method = "first")], levels = species)
-mean(ovr_pred == iris$Species)
-#> [1] 0.96
+# Fit the first One-vs-Rest binary model: PET (1) vs not PET (0)
+set.seed(42)
+resin <- c(rep("PET", 100), rep("HDPE", 80), rep("PP", 20))
+gloss <- c(rnorm(100, 72, 16), rnorm(80, 42, 15), rnorm(20, 54, 14))
+density <- c(rnorm(100, 1.35, 0.22), rnorm(80, 0.97, 0.14), rnorm(20, 0.92, 0.12))
+df <- data.frame(
+  gloss = round(pmax(5, pmin(99, gloss)), 1),
+  density = round(pmax(0.70, density), 2),
+  resin = factor(resin, levels = c("PET", "HDPE", "PP"))
+)
+is_pet <- as.integer(df$resin == "PET")
+m_pet <- glm(is_pet ~ gloss + density, data = df, family = binomial)
+p_pet <- predict(m_pet, type = "response")
+round(p_pet[c(58, 111, 191)], 3)
+#>    58   111   191 
+#> 0.998 0.005 0.042
 ```
 
-**96% correct** from three ordinary logistic regressions and an argmax. That is one-vs-rest in full: no special multiclass algorithm, just \(K\) binary models and a "pick the most confident" rule.
-
-[NOTE]
-Setosa is perfectly separable from the other two species by its petals, so its logistic regression cannot settle on finite coefficients and R prints a harmless "fitted probabilities numerically 0 or 1" warning. It does not change the scores or the prediction; it is just R telling you those two groups are cleanly split.
+Item 58 (a clear `PET` bottle) scores `0.998`. Items 111 (`HDPE`) and 191 (`PP`) both sit firmly in the "not PET" group at `0.005` and `0.042`.
 
 === step === quiz
-::eyebrow Check yourself
-## How many one-vs-rest models?
+## Quick Check: Coding Binary Targets
 
-A bank wants to sort each loan application into one of **four** risk bands: low, medium, high, or reject. Using one-vs-rest with logistic regression, how many separate binary classifiers must it train?
+Check how One-vs-Rest recodes a three-class label into a binary target for one model.
 
-::quiz {"correct":2,"gate":true,"difficulty":"beginner"}
-- 1, because logistic regression is already one model ::no Plain logistic regression is binary; it cannot output four bands on its own. One-vs-rest is exactly the wrapper that fixes that, and it needs more than one model.
-- 4, one "this band vs the rest" classifier per band ::ok Right. One-vs-rest trains one binary classifier per class, so K classes need K classifiers: here four, one per risk band, each asking "this band, or not?"
-- 6, one classifier for every pair of bands ::no That is the count for one-vs-ONE (every pair of classes), not one-vs-rest. One-vs-rest trains one model per class (4 here), not one per pair.
+::fill-blank {"gate":true, "prompt":"In One-vs-Rest with K = 3 classes, you train ___ binary classifiers. For the PP model, every PET and HDPE item is coded as ___ and every PP item is coded as ___.", "blanks":["3","0","1"], "bank":["3","6","0","1","2"], "ok":"Right. OvR trains K = 3 binary models, and the PP model codes PP as 1 against all other resins coded as 0.", "no":"Count one model per class (K), then remember the target class is coded 1 and the remaining classes are coded 0."}
+::hint You need one yes/no question for each of the three resins: PET, HDPE, and PP.
+::hint In the PP model, "yes, this item is PP" maps to 1 and "not PP" maps to 0.
 
 === step === concept
-::eyebrow Strategy two
-## One-vs-one: let every pair vote
+## Fit All Three OvR Models
 
-The second recipe attacks the problem from the other side. Instead of "each class against everyone", **one-vs-one** trains a classifier for every PAIR of classes:
+Now loop over `classes <- levels(df$resin)` to train all three binary `glm()` models and store their predicted probabilities in a 200-by-3 matrix called `probs` (each interactive block rebuilds `df` at the top so it runs standalone).
 
-- setosa vs versicolor
-- setosa vs virginica
-- versicolor vs virginica
+Look closely at two rows from that matrix (`item_148`, an `HDPE` jug, and `item_188`, a `PP` tray) and check their row sums.
 
-Each classifier is trained only on the flowers of its two species and only ever chooses between those two. To classify a new flower you run all the pairwise classifiers, each casts one vote for a species, and the species with the most votes wins.
+In the code below, `dimnames` labels the rows `item_1` through `item_200` (using `paste0()` and `seq_len(nrow(df))`) and labels the columns with `classes`.
 
-For \(K\) classes the number of pairs is
+```r
+# Fit all three One-vs-Rest models and inspect two rows and their sums
+set.seed(42) # same 200-item audit from Slide 3
+resin <- c(rep("PET", 100), rep("HDPE", 80), rep("PP", 20))
+gloss <- c(rnorm(100, 72, 16), rnorm(80, 42, 15), rnorm(20, 54, 14))
+density <- c(rnorm(100, 1.35, 0.22), rnorm(80, 0.97, 0.14), rnorm(20, 0.92, 0.12))
+df <- data.frame(
+  gloss = round(pmax(5, pmin(99, gloss)), 1),
+  density = round(pmax(0.70, density), 2),
+  resin = factor(resin, levels = c("PET", "HDPE", "PP"))
+)
 
-\[ \binom{K}{2} = \frac{K(K-1)}{2}, \]
+# --- New step: fit all 3 OvR models and inspect 2 items ---
+classes <- levels(df$resin)
+probs <- matrix(0, nrow(df), 3, dimnames = list(paste0("item_", seq_len(nrow(df))), classes))
+for (k in classes) {
+  y_bin <- as.integer(df$resin == k)
+  fit <- glm(y_bin ~ gloss + density, data = df, family = binomial)
+  probs[, k] <- predict(fit, type = "response")
+}
+round(probs[c(148, 188), ], 3)
+#>            PET  HDPE    PP
+#> item_148 0.000 0.979 0.321
+#> item_188 0.132 0.397 0.141
+round(rowSums(probs[c(148, 188), ]), 3)
+#> item_148 item_188 
+#>    1.300    0.671
+```
 
-which for \(K = 3\) is 3, but grows quickly: 10 classes need \(\tfrac{10 \cdot 9}{2} = 45\) pairwise classifiers. The flow below is the whole procedure.
-
-::widget process-flow {"steps":[{"title":"Pair up","sub":"one classifier for every pair of classes"},{"title":"Each votes","sub":"every classifier picks one of its two classes"},{"title":"Tally","sub":"count the votes each class received"},{"title":"Majority wins","sub":"the class with the most votes is the prediction"}]}
+**The rows do not sum to 1.** Item 148 sums to `1.300` and item 188 sums to `0.671` (the rounded row values `0.132 + 0.397 + 0.141 = 0.670` differ from `0.671` only by rounding), because three independent binary models never coordinate with one another.
 
 === step === concept
-::eyebrow In R
-## One-vs-one, built by hand
+## Pick the Winning Class from OvR Scores
 
-The same flowers, the other recipe. First enumerate the pairs, then train one logistic regression per pair on just that pair's rows:
+Because raw OvR scores can stay below `0.50`, applying a fixed `0.50` cutoff fails on `item_188`: its highest score is only `0.397` (`HDPE`), so none of the three models would claim it.
 
-```r
-pairs <- combn(species, 2)     # every pair of species, as columns
-pairs
-#>      [,1]         [,2]        [,3]
-#> [1,] "setosa"     "setosa"    "versicolor"
-#> [2,] "versicolor" "virginica" "virginica"
-
-# One binary classifier per pair; each votes for one of its two species on every flower.
-vote <- sapply(seq_len(ncol(pairs)), function(j) {
-  pr  <- pairs[, j]
-  sub <- iris[iris$Species %in% pr, ]
-  y   <- factor(sub$Species, levels = pr)
-  fit <- glm(y ~ Petal.Length + Petal.Width, data = sub, family = binomial)
-  p   <- predict(fit, newdata = iris, type = "response")   # P(second species of the pair)
-  ifelse(p >= 0.5, pr[2], pr[1])
-})
-colnames(vote) <- apply(pairs, 2, paste, collapse = "_vs_")
-head(vote, 3)
-#>   setosa_vs_versicolor setosa_vs_virginica versicolor_vs_virginica
-#> 1 "setosa"             "setosa"            "versicolor"
-#> 2 "setosa"             "setosa"            "versicolor"
-#> 3 "setosa"             "setosa"            "versicolor"
-```
-
-For each of the first three flowers (all setosa), the two classifiers that involve setosa both vote "setosa", so setosa gets 2 votes and wins. Take the majority vote for every flower and score it:
+Instead, pick the highest-scoring column in every row with `max.col()` and wrap it in `factor(..., levels = classes)` so `table()` keeps `PET, HDPE, PP` order instead of alphabetical order.
 
 ```r
-# The prediction is the species with the most votes across the 3 classifiers.
-ovo_pred <- apply(vote, 1, function(v) names(which.max(table(factor(v, levels = species)))))
-mean(ovo_pred == iris$Species)
-#> [1] 0.96
+# Refit OvR scores and assign each row to its highest-scoring class
+set.seed(42) # same 200-item audit from Slide 3
+resin <- c(rep("PET", 100), rep("HDPE", 80), rep("PP", 20))
+gloss <- c(rnorm(100, 72, 16), rnorm(80, 42, 15), rnorm(20, 54, 14))
+density <- c(rnorm(100, 1.35, 0.22), rnorm(80, 0.97, 0.14), rnorm(20, 0.92, 0.12))
+df <- data.frame(
+  gloss = round(pmax(5, pmin(99, gloss)), 1),
+  density = round(pmax(0.70, density), 2),
+  resin = factor(resin, levels = c("PET", "HDPE", "PP"))
+)
+classes <- levels(df$resin)
+probs <- matrix(0, nrow(df), 3, dimnames = list(paste0("item_", seq_len(nrow(df))), classes))
+for (k in classes) {
+  y_bin <- as.integer(df$resin == k)
+  fit <- glm(y_bin ~ gloss + density, data = df, family = binomial)
+  probs[, k] <- predict(fit, type = "response")
+}
+
+# --- New step: pick each row's top class with max.col() ---
+pred <- factor(classes[max.col(probs, ties.method = "first")], levels = classes)
+table(pred)
+#> pred
+#>  PET HDPE   PP 
+#>  104   94    2
 ```
 
-Also **96%**. On this easy, balanced problem one-vs-rest and one-vs-one land in the same place. They differ most when classes are hard to separate or very uneven in size, which is exactly where the rest of this course lives.
+- `max.col(probs, ties.method = "first")` returns the column index (`1`, `2`, or `3`) with the largest score in each row.
+- `ties.method = "first"` keeps tie-breaking deterministic instead of random.
+- For a single row vector, `which.max()` does the same job.
+
+Notice the red flag in `table(pred)`: out of 200 items, only **2** are predicted as `PP` (out of 20 actual `PP` trays)!
 
 === step === tryit
-::eyebrow Your turn
-## Count the pairwise classifiers
+## Try It: Complete the OvR Loop and Predict Classes
 
-A handwriting recognizer sorts each scanned digit into one of **10** classes (0 through 9). With one-vs-one it trains one classifier for every pair of digits. Fill in the formula for the number of pairwise classifiers, then run it.
+Fill in the two `____` blanks to build a `0`/`1` target for class `k` and predict each row's top resin. Compare `df$resin` to `k` inside `as.integer(...)`, and pass `probs` to `max.col()` inside `classes[...]`.
 
 ```r
-K <- 10                    # ten digit classes
-# one-vs-one trains one classifier per PAIR of classes:
-n_ovo <- ____
-n_ovo
+# Complete the One-vs-Rest loop and pick each row's winning class
+set.seed(42)
+resin <- c(rep("PET", 100), rep("HDPE", 80), rep("PP", 20))
+gloss <- c(rnorm(100, 72, 16), rnorm(80, 42, 15), rnorm(20, 54, 14))
+density <- c(rnorm(100, 1.35, 0.22), rnorm(80, 0.97, 0.14), rnorm(20, 0.92, 0.12))
+df <- data.frame(
+  gloss = round(pmax(5, pmin(99, gloss)), 1),
+  density = round(pmax(0.70, density), 2),
+  resin = factor(resin, levels = c("PET", "HDPE", "PP"))
+)
+classes <- levels(df$resin)
+probs <- matrix(0, nrow = nrow(df), ncol = 3, dimnames = list(NULL, classes))
+for (k in classes) {
+  y_bin <- as.integer(____)
+  fit <- glm(y_bin ~ gloss + density, data = df, family = binomial)
+  probs[, k] <- predict(fit, type = "response")
+}
+pred <- classes[____]
+table(pred)
 ```
-::check {"regex":"K\\s*\\*\\s*\\(\\s*K\\s*-\\s*1\\s*\\)\\s*/\\s*2|choose\\s*\\(\\s*K\\s*,\\s*2\\s*\\)","gate":true,"difficulty":"beginner","ok":"Right: K(K-1)/2 = (10 x 9)/2 = 45 pairwise classifiers. One-vs-one trains far more models than one-vs-rest (which would train just 10), but each sees only two classes' data.","no":"Every pair of K classes: K*(K-1)/2 (or choose(K, 2)). For K = 10 that is 45."}
+
+::check {"regex":"^(?=[\\s\\S]*y_bin)(?=[\\s\\S]*pred)(?=[\\s\\S]*probs)(?=[\\s\\S]*classes)(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*y_bin[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*y_bin[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pred[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*pred[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*y_bin[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?(?:as\\.integer|as\\.numeric)[ \\t]*[(][ \\t]*(?:(?:df\\$resin|df[ \\t]*\\x5B\\x5B[ \\t]*[\"']resin[\"'][ \\t]*\\x5D\\x5D|df[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"']resin[\"'][ \\t]*\\x5D|resin)[ \\t]*==[ \\t]*k|k[ \\t]*==[ \\t]*(?:df\\$resin|df[ \\t]*\\x5B\\x5B[ \\t]*[\"']resin[\"'][ \\t]*\\x5D\\x5D|df[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"']resin[\"'][ \\t]*\\x5D|resin))[ \\t]*[)]|(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:(?:df\\$resin|df[ \\t]*\\x5B\\x5B[ \\t]*[\"']resin[\"'][ \\t]*\\x5D\\x5D|df[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"']resin[\"'][ \\t]*\\x5D|resin)[ \\t]*==[ \\t]*k|k[ \\t]*==[ \\t]*(?:df\\$resin|df[ \\t]*\\x5B\\x5B[ \\t]*[\"']resin[\"'][ \\t]*\\x5D\\x5D|df[ \\t]*\\x5B[ \\t]*,[ \\t]*[\"']resin[\"'][ \\t]*\\x5D|resin))[ \\t]*,[ \\t]*1L?[ \\t]*,[ \\t]*0L?[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pred[ \\t]*(?:<-|=)[ \\t]*(?:(?:classes[ \\t]*\\x5B[ \\t]*(?:(?:base::)?max\\.col[ \\t]*[(][ \\t]*probs(?:[ \\t]*,[ \\t]*(?:ties\\.method[ \\t]*=[ \\t]*)?[\"'](?:first|last|random)[\"'])?[ \\t]*[)]|(?:base::)?apply[ \\t]*[(][ \\t]*probs[ \\t]*,[ \\t]*1L?[ \\t]*,[ \\t]*(?:base::)?which\\.max[ \\t]*[)])[ \\t]*\\x5D|(?:base::)?factor[ \\t]*[(][ \\t]*classes[ \\t]*\\x5B[ \\t]*(?:(?:base::)?max\\.col[ \\t]*[(][ \\t]*probs(?:[ \\t]*,[ \\t]*(?:ties\\.method[ \\t]*=[ \\t]*)?[\"'](?:first|last|random)[\"'])?[ \\t]*[)]|(?:base::)?apply[ \\t]*[(][ \\t]*probs[ \\t]*,[ \\t]*1L?[ \\t]*,[ \\t]*(?:base::)?which\\.max[ \\t]*[)])[ \\t]*\\x5D[ \\t]*,[ \\t]*levels[ \\t]*=[ \\t]*classes[ \\t]*[)])|[(][ \\t]*classes[ \\t]*\\x5B[ \\t]*(?:(?:base::)?max\\.col[ \\t]*[(][ \\t]*probs(?:[ \\t]*,[ \\t]*(?:ties\\.method[ \\t]*=[ \\t]*)?[\"'](?:first|last|random)[\"'])?[ \\t]*[)]|(?:base::)?apply[ \\t]*[(][ \\t]*probs[ \\t]*,[ \\t]*1L?[ \\t]*,[ \\t]*(?:base::)?which\\.max[ \\t]*[)])[ \\t]*\\x5D[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. You trained all three One-vs-Rest logistic models and picked the top-scoring resin per row.", "no":"Check both blanks: compare df$resin to k inside as.integer(), and pass probs to max.col() inside classes[...]."}
+::hint Inside `as.integer(...)`, test whether `df$resin` equals the current loop class `k` using `==`.
+::hint Inside `classes[...]`, pass the probability matrix `probs` to `max.col()` so each row gets its winning column index.
 ::solution
 ```r
-K <- 10
-n_ovo <- K * (K - 1) / 2
-n_ovo
-#> [1] 45
+# Complete the One-vs-Rest loop and pick each row's winning class
+set.seed(42)
+resin <- c(rep("PET", 100), rep("HDPE", 80), rep("PP", 20))
+gloss <- c(rnorm(100, 72, 16), rnorm(80, 42, 15), rnorm(20, 54, 14))
+density <- c(rnorm(100, 1.35, 0.22), rnorm(80, 0.97, 0.14), rnorm(20, 0.92, 0.12))
+df <- data.frame(
+  gloss = round(pmax(5, pmin(99, gloss)), 1),
+  density = round(pmax(0.70, density), 2),
+  resin = factor(resin, levels = c("PET", "HDPE", "PP"))
+)
+classes <- levels(df$resin)
+probs <- matrix(0, nrow = nrow(df), ncol = 3, dimnames = list(NULL, classes))
+for (k in classes) {
+  y_bin <- as.integer(df$resin == k)
+  fit <- glm(y_bin ~ gloss + density, data = df, family = binomial)
+  probs[, k] <- predict(fit, type = "response")
+}
+pred <- classes[max.col(probs)]
+table(pred)
 ```
 
 === step === concept
-::eyebrow Which decomposition
-## One-vs-rest or one-vs-one?
+## Normalizing Raw OvR Scores to Sum to 1
 
-Both recipes work; they trade off differently.
+Before exploring a second multiclass strategy, fix one loose end in the OvR matrix: raw rows did not sum to 1, so rescaling them makes them readable as probability shares (though it will not change which class wins).
 
-| | One-vs-rest | One-vs-one |
-|---|---|---|
-| Number of models (K classes) | K | K(K-1)/2 |
-| Data per model | all rows | only the two classes' rows |
-| For 3 classes | 3 models | 3 models |
-| For 10 classes | 10 models | 45 models |
-| Each model's job | one class vs a big mixed "rest" | a clean two-class split |
+Compare `item_148` and `item_188` before and after dividing each row by its raw total:
 
-One-vs-rest trains fewer models, so it is the common default. One-vs-one trains many more, but each is smaller and often easier (telling setosa from virginica is cleaner than telling setosa from "versicolor-and-virginica lumped together"), and each trains on less data. That makes one-vs-one attractive when the base classifier scales badly with the number of rows, or when the classes are hard to separate.
+| Item | Raw (PET, HDPE, PP) | Row total | Normalized (PET, HDPE, PP) |
+| --- | --- | --- | --- |
+| `item_148` | 0.000, 0.979, 0.321 | 1.300 | 0.000, 0.753, 0.247 |
+| `item_188` | 0.132, 0.397, 0.141 | 0.671 | 0.197, 0.592, 0.211 |
 
-[NOTE]
-You rarely write either wrapper by hand in practice. Libraries like `caret` and `tidymodels` apply one-vs-rest or one-vs-one for you when you hand a binary engine a multiclass target. Building them here, once, is so you know exactly what those libraries are doing under the hood.
+This step is called **row normalization** (`probs / rowSums(probs)`). Because every score in a row is positive (strictly above 0 before rounding) and gets divided by the same positive total, the order never changes and the winning class stays identical.
 
 === step === concept
-::eyebrow The shortcut
-## Some models never needed a wrapper
+## Run Row Normalization in Base R
 
-Decomposition exists to rescue binary-only classifiers. But several models are **natively multiclass**: they handle any number of classes directly, with no wrapper at all.
-
-- **Decision trees and random forests** split on features and can hold as many class labels in their leaves as you like.
-- **k-nearest-neighbours** looks at a new point's closest neighbours and takes a majority vote among whatever classes appear.
-- **Naive Bayes** computes a probability for each class and picks the largest.
-- **Multinomial logistic regression** is the direct generalization of the logistic regression you already know: instead of one probability it outputs a probability for every class, and they sum to 1.
-
-When a natively multiclass model fits your problem, reach for it first: one model, one fit, per-class probabilities for free. We will use multinomial logistic regression, because it is the natural next step from the binary logistic regression already in your toolkit.
-
-=== step === concept
-::eyebrow In R
-## A native multiclass model
-
-`multinom` from the `nnet` package fits multinomial logistic regression: one model, all three species at once. It predicts a class directly and, like its binary cousin, a probability for each class.
+Take Slide 6's raw OvR scores for `item_148` and `item_188`, run row normalization in base R, and confirm both totals reach 1 while the winning class stays identical.
 
 ```r
-library(nnet)
-multi <- multinom(Species ~ Petal.Length + Petal.Width, data = iris, trace = FALSE)
-
-# A probability for EVERY species (each row sums to 1).
-round(head(predict(multi, type = "probs"), 3), 3)
-#>   setosa versicolor virginica
-#> 1      1          0         0
-#> 2      1          0         0
-#> 3      1          0         0
+# Normalize Slide 6's raw OvR scores for items 148 and 188 (6-decimal precision)
+classes <- c("PET", "HDPE", "PP")
+raw_two <- matrix(
+  c(0.000032, 0.979395, 0.320884,
+    0.131868, 0.397407, 0.141478),
+  nrow = 2, byrow = TRUE,
+  dimnames = list(c("item_148", "item_188"), classes)
+)
+round(rowSums(raw_two), 3)
+#> item_148 item_188 
+#>    1.300    0.671
+norm_two <- raw_two / rowSums(raw_two)
+round(norm_two, 3)
+#>            PET  HDPE    PP
+#> item_148 0.000 0.753 0.247
+#> item_188 0.197 0.592 0.211
+rowSums(norm_two)
+#> item_148 item_188 
+#>        1        1
+identical(classes[max.col(raw_two)], classes[max.col(norm_two)])
+#> [1] TRUE
 ```
 
-The first three flowers are setosa with probability essentially 1. Ask for the single best label instead of the probabilities and you get a predicted species per flower:
+R stores matrices column by column, so dividing by a 2-value vector repeats it across every column: row 1 divides by 1.300 and row 2 by 0.671. Now `item_148`'s total shrinks to `1`, `item_188`'s stretches to `1`, and both still pick `HDPE`.
 
-```r
-pred <- predict(multi)     # the most probable species for each flower
-head(pred, 3)
-#> [1] setosa setosa setosa
-#> Levels: setosa versicolor virginica
-```
+Note that dividing by `rowSums()` is a simple rescaling for display, not a guarantee of perfectly calibrated probabilities (probabilities whose values match true observed rates, such as 70% meaning the item truly belongs to that class 7 out of 10 times).
 
-One model, no wrapper, a full probability distribution over the three species. Now we grade it.
+=== step === quiz
+## Predict the Normalized Output
+
+Look at this single item's raw One-vs-Rest scores (which sum to `0.67`), then predict what `round(p / sum(p), 2)` returns.
+
+::predict {"correct":2, "gate":true, "code":"p <- c(PET = 0.13, HDPE = 0.40, PP = 0.14)\nround(p / sum(p), 2)", "ok":"Correct. Dividing by 0.67 scales every score up proportionally so they sum to 1.00, while HDPE stays the clear winner.", "no":"Divide each entry by sum(p) = 0.67: all three numbers grow by the same factor, so they sum to 1.00 and keep the same ranking."}
+- PET = 0.13, HDPE = 0.40, PP = 0.14 (unchanged)
+- PET = 0.19, HDPE = 0.60, PP = 0.21 (sum = 1.00, winner still HDPE)
+- PET = 0.24, HDPE = 0.25, PP = 0.51 (winner flips to PP)
+- PET = 0.00, HDPE = 1.00, PP = 0.00 (winner takes all)
+::hint First add the three raw scores: 0.13 + 0.40 + 0.14 = 0.67.
+::hint Dividing every positive number by the same positive total (0.67) cannot reverse which class is largest.
 
 === step === concept
-::eyebrow The scorecard grows
-## The confusion matrix goes K-by-K
+## One-vs-One: Head-to-Head Pairs
 
-With two classes the confusion matrix was 2-by-2. With three species it becomes **3-by-3**: one row per predicted species, one column per actual species. The diagonal counts correct predictions; every off-diagonal cell is a specific confusion (predicted this, was really that).
+Instead of pitting one class against all others lumped together, **One-vs-One (OvO)** trains one binary classifier for every unique **pair** of classes. With 100 `PET`, 80 `HDPE`, and 20 `PP` items, that means three head-to-head models: `PET` vs. `HDPE` (180 rows), `PET` vs. `PP` (120 rows), and `HDPE` vs. `PP` (100 rows).
+
+Each model only sees rows from its two classes. On a new item, every pair casts one vote for its winner, and the class with the most votes wins.
+
+In the diagram below, compare the bottom bars to see how OvO's model count explodes past OvR once `K` reaches 5 and 10.
+
+<img src="www/lesson-diagrams/Beyond-Binary-Multiclass-Classification/ovr-vs-ovo.svg" alt="Side-by-side diagram comparing One-vs-Rest with K binary models on all 200 rows against One-vs-One with K times K minus 1 divided by 2 pairwise models on class pairs, plus model count bars for K equals 3, 5, and 10" class="lesson-diagram">
+
+=== step === concept
+## Counting Pairwise Models as K Grows
+
+In general, `K` classes need **K(K - 1) / 2** pairwise models: each of the `K` classes pairs with the `K - 1` others, and dividing by 2 avoids double-counting each pair (so `PET` vs. `HDPE` is not counted again as `HDPE` vs. `PET`).
+
+Use `combn()` in base R to list the pairs and check how fast the model count grows. The second argument `2` in `combn(classes, 2)` picks 2 classes per pair.
 
 ```r
-cm <- table(predicted = pred, actual = iris$Species)
+# List all One-vs-One class pairs and compare model counts as K grows
+classes <- c("PET", "HDPE", "PP")
+combn(classes, 2)
+#>      [,1]   [,2]  [,3]  
+#> [1,] "PET"  "PET" "HDPE"
+#> [2,] "HDPE" "PP"  "PP"
+k_vals <- c(3, 5, 10)
+data.frame(K = k_vals, OvR_models = k_vals, OvO_models = k_vals * (k_vals - 1) / 2)
+#>    K OvR_models OvO_models
+#> 1  3          3          3
+#> 2  5          5         10
+#> 3 10         10         45
+```
+
+Each column of `combn(classes, 2)` is one head-to-head binary model: `PET` vs. `HDPE` (180 rows), `PET` vs. `PP` (120 rows), and `HDPE` vs. `PP` (100 rows).
+
+In the count table, `K = 3` ties at 3 models each, `K = 5` doubles the workload from 5 OvR models to 10 OvO models, and `K = 10` jumps from 10 to 45.
+
+=== step === quiz
+## Check the Pairwise Count
+
+Imagine the recycling plant expands from 3 resin streams to `K = 6` plastic grades.
+
+::slider-guess {"gate":true, "min":3, "max":30, "step":1, "start":6, "answer":15, "tol":0, "label":"One-vs-One binary models needed when K = 6", "unit":"", "ok":"Spot on. 6 x (6 - 1) / 2 = 30 / 2 = 15 pairwise models, compared with just 6 models for One-vs-Rest.", "no":"Plug K = 6 into the pair formula: K(K - 1) / 2 = 6 x 5 / 2."}
+::hint Use the formula `K * (K - 1) / 2`, where each of the 6 grades pairs with the 5 other grades and division by 2 avoids double-counting.
+::hint Multiply 6 by 5, then divide by 2.
+
+=== step === concept
+## OvR vs. OvO Side by Side
+
+Now that you have seen both strategies, compare their trade-offs directly:
+
+| Property | One-vs-Rest (OvR) | One-vs-One (OvO) |
+| --- | --- | --- |
+| Binary models trained | `K` | `K * (K - 1) / 2` |
+| Models when `K = 10` | `10` | `45` |
+| Rows per model | All rows (every class) | Only the 2 classes in the pair |
+| How a winner is picked | Highest score (`max.col()`) | Most pair votes |
+| Subtle catch | Raw rows need not sum to 1 | Votes can tie (e.g., 1-1-1 cycle: PET beats HDPE, HDPE beats PP, PP beats PET) |
+
+Neither strategy automatically rescues a rare class on its own. After one quick OvR/OvO recap, we will open OvR's 3 x 3 confusion matrix to check its accuracy and see which items landed in each bin.
+
+=== step === quiz
+## Match Each Concept to Its Role
+
+Connect each multiclass building block to what it does.
+
+::match {"gate":true, "prompt":"Match each term or helper on the left with its exact description on the right.", "pairs":[["One-vs-Rest (OvR)","Trains K binary models on all rows"],["One-vs-One (OvO)","Trains K(K-1)/2 models on class pairs"],["Row-normalizing OvR scores","Divides each row by its sum so scores total 1"],["max.col(probs)","Returns the column index of each row's largest score"]], "ok":"Every piece matches cleanly. You are ready to diagnose the 3 x 3 confusion matrix.", "no":"Look closely at how many models each strategy builds (K vs K(K-1)/2) and what each helper operates on (rows vs sums)."}
+::hint OvR always builds one model per class, while OvO builds one model per unordered pair.
+::hint Row normalization fixes row totals to 1; `max.col()` finds the winning column index.
+
+=== step === concept
+## Open the 3 x 3 Confusion Matrix
+
+Now let's open the OvR model's 3 x 3 confusion matrix to see why 86% accuracy missed the failing `PP` stream.
+
+In a `K x K` confusion matrix, put the **actual** labels on the **rows** and the **predicted** labels on the **columns** (passing `factor(..., levels = classes)` guarantees every resin appears in the same order on both axes, even if a class were never predicted):
+
+```r
+# Build the 3 x 3 confusion matrix and overall accuracy for the OvR model
+set.seed(42) # same 200-item audit from Slide 3
+resin <- c(rep("PET", 100), rep("HDPE", 80), rep("PP", 20))
+gloss <- c(rnorm(100, 72, 16), rnorm(80, 42, 15), rnorm(20, 54, 14))
+density <- c(rnorm(100, 1.35, 0.22), rnorm(80, 0.97, 0.14), rnorm(20, 0.92, 0.12))
+df <- data.frame(
+  gloss = round(pmax(5, pmin(99, gloss)), 1),
+  density = round(pmax(0.70, density), 2),
+  resin = factor(resin, levels = c("PET", "HDPE", "PP"))
+)
+classes <- levels(df$resin)
+probs <- matrix(0, nrow(df), 3, dimnames = list(NULL, classes))
+for (k in classes) {
+  y_bin <- as.integer(df$resin == k)
+  fit <- glm(y_bin ~ gloss + density, data = df, family = binomial)
+  probs[, k] <- predict(fit, type = "response")
+}
+pred <- factor(classes[max.col(probs, ties.method = "first")], levels = classes)
+
+# --- New step: build the 3 x 3 confusion matrix ---
+cm <- table(Actual = df$resin, Predicted = pred)
 cm
-#>             actual
-#> predicted    setosa versicolor virginica
-#>   setosa         50          0         0
-#>   versicolor      0         47         3
-#>   virginica       0          3        47
+#>       Predicted
+#> Actual PET HDPE PP
+#>   PET   96    3  1
+#>   HDPE   5   75  0
+#>   PP     3   16  1
+round(sum(diag(cm)) / sum(cm), 3)
+#> [1] 0.86
+round(max(probs[, "PP"]), 3)
+#> [1] 0.412
 ```
 
-Read it slowly. All 50 setosa flowers are caught perfectly (setosa is never confused with anything; its petals are unmistakable). The model's only mistakes sit in the versicolor/virginica block: **3** true virginica were called versicolor, and **3** true versicolor were called virginica. That is the entire story of this model's errors, and no single accuracy number would have told you WHERE they are.
-
-[KEY INSIGHT]
-The diagonal is your correct predictions; the off-diagonal tells you which classes the model mixes up. In a K-class problem the interesting information is almost always in specific off-diagonal cells, not in one overall score.
-
-=== step === quiz
-::eyebrow Check yourself
-## Where are the mistakes?
-
-From the 3-by-3 matrix above, which statement is true of this model?
-
-::quiz {"correct":3,"gate":true,"difficulty":"beginner"}
-- It confuses setosa with virginica most often ::no Look at the setosa row and column: every setosa is classified correctly and nothing else is called setosa. Setosa is never confused with anything.
-- Its errors are spread evenly across all three species ::no The errors are not spread out; the setosa row and column are error-free. All six mistakes sit in one place.
-- Setosa is perfectly classified; the only confusions are between versicolor and virginica ::ok Exactly. The setosa row and column are clean (50 correct, 0 errors), and all six mistakes are versicolor-virginica swaps. Those two species overlap in petal size, which is precisely what the off-diagonal cells reveal.
+Overall accuracy is **86.0%** (`172/200`), yet the bottom `PP` row sends `3` trays to `PET`, `16` to `HDPE`, and catches only `1` of `20`. Notice the final printed line: the highest raw `PP` probability across all 200 items is just `0.412`. Let's see why `PP` loses 19 of 20 trays next.
 
 === step === concept
-::eyebrow Per class
-## Precision, recall and F1, one class at a time
+## Why Rare PP Loses Under max.col()
 
-Precision, recall and F1 were defined for a positive class versus a negative one. With three species there is no single "positive" class, so we compute them **once per class**, each time treating that class as positive and lumping the other two as negative, exactly the one-vs-rest view again.
+In the `PP` row (**3** predicted `PET`, **16** predicted `HDPE`, **1** predicted `PP`), raw `PP` probability peaks at just `0.412`.
 
-For class \(k\), read three counts off the matrix: \(TP_k\) (predicted \(k\) and truly \(k\), the diagonal cell), \(FP_k\) (predicted \(k\) but truly another class, the rest of row \(k\)), and \(FN_k\) (truly \(k\) but predicted another class, the rest of column \(k\)). Then
+`PP` makes up only 10% of the belt and overlaps `HDPE` on gloss and density. That keeps its fitted probabilities low, so `HDPE` or `PET` outscores `PP` in `max.col()` on 19 of the 20 real `PP` trays, sending 16 trays straight into `HDPE` bales.
 
-\[ \text{precision}_k = \frac{TP_k}{TP_k + FP_k}, \qquad \text{recall}_k = \frac{TP_k}{TP_k + FN_k}, \qquad F_{1,k} = 2\cdot\frac{\text{precision}_k \cdot \text{recall}_k}{\text{precision}_k + \text{recall}_k}. \]
+| Strategy | Overall accuracy | Real PP trays caught | Ties |
+| --- | --- | --- | --- |
+| **OvR** | 86% (172/200) | 1 of 20 | 0 |
+| **OvO** | 86% (172/200) | 1 of 20 | 0 |
 
-In code, one function that collapses the K-by-K matrix to the 2-by-2 view for class \(k\):
+Fitting OvO separately on the same 200-item audit hits the exact same headline as OvR: changing the splitting strategy alone does not rescue rare `PP`.
+
+=== step === quiz
+## Read the Confusion Matrix
+
+Use the `3 x 3` confusion matrix from our audit (**Actual** on rows, **Predicted** on columns):
+
+| Actual \ Predicted | PET | HDPE | PP |
+| --- | --- | --- | --- |
+| **PET** | 96 | 3 | 1 |
+| **HDPE** | 5 | 75 | 0 |
+| **PP** | 3 | 16 | 1 |
+
+How many **false negatives (FN)** (actual PP predicted as any other class) does the `PP` class have?
+
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Correct. False negatives for PP are all actual PP trays routed to other bins: 3 sent to PET + 16 sent to HDPE = 19.", "no":"Look along the Actual = PP row and add every off-diagonal cell (items that were truly PP but predicted as something else)."}
+- 1 (correct PP predictions)
+- 2 (total items predicted as PP)
+- 19 (actual PP trays misrouted into PET or HDPE)
+- 20 (total actual PP trays on the belt)
+::hint False negatives for a class sit in its **row**, excluding the diagonal cell.
+::hint In the PP row, subtract the diagonal count (1) from the row total (20).
+
+=== step === concept
+## Per-Class Precision, Recall, and F1 in Base R
+
+With `Actual` on rows and `Predicted` on columns, six short matrix lines give `TP`, `FP`, `FN`, and per-class scores for **any** `K x K` confusion matrix:
+
+- **True positives** (`tp`): `diag(cm)` (items on the main diagonal).
+- **False positives** (`fp`): `colSums(cm) - tp` (everything else predicted as class `k`).
+- **False negatives** (`fn`): `rowSums(cm) - tp` (everything else that truly was class `k`).
+- **Precision** divides `tp` by the predicted column total `colSums(cm)`; **recall** divides `tp` by the actual row total `rowSums(cm)`.
+
+Notice the `ifelse(... == 0, 0, ...)` guard below: on another batch, a rare class might receive zero predictions (`colSums == 0`), and that guard returns `0` cleanly instead of `NaN`.
 
 ```r
-per_class <- function(cm, k) {
-  tp <- cm[k, k]
-  fp <- sum(cm[k, ]) - tp        # predicted k, actually something else
-  fn <- sum(cm[, k]) - tp        # actually k, predicted something else
-  precision <- tp / (tp + fp)
-  recall    <- tp / (tp + fn)
-  f1        <- 2 * precision * recall / (precision + recall)
-  c(precision = precision, recall = recall, f1 = f1)
-}
-per <- t(sapply(seq_len(nrow(cm)), function(k) per_class(cm, k)))
-rownames(per) <- rownames(cm)
-round(per, 3)
-#>            precision recall  f1
-#> setosa          1.00   1.00 1.00
-#> versicolor      0.94   0.94 0.94
-#> virginica       0.94   0.94 0.94
+# Compute per-class TP, FP, FN, Precision, Recall, and F1 from cm
+cm <- matrix(
+  c(96, 5, 3, 3, 75, 16, 1, 0, 1), # entered column by column
+  nrow = 3,
+  dimnames = list(Actual = c("PET", "HDPE", "PP"),
+                  Predicted = c("PET", "HDPE", "PP"))
+)
+tp <- diag(cm)
+fp <- colSums(cm) - tp
+fn <- rowSums(cm) - tp
+prec <- ifelse(colSums(cm) == 0, 0, tp / colSums(cm))
+rec <- ifelse(rowSums(cm) == 0, 0, tp / rowSums(cm))
+f1 <- ifelse(prec + rec == 0, 0, 2 * prec * rec / (prec + rec))
+data.frame(TP = tp, FP = fp, FN = fn,
+           Precision = round(prec, 3), Recall = round(rec, 3), F1 = round(f1, 3))
+#>      TP FP FN Precision Recall    F1
+#> PET  96  8  4     0.923  0.960 0.941
+#> HDPE 75 19  5     0.798  0.938 0.862
+#> PP    1  1 19     0.500  0.050 0.091
 ```
 
-Now every species has its own scorecard. Setosa is flawless (1.00 across the board); versicolor and virginica each score 0.94, because each loses 3 flowers to the other. This per-class table is the honest picture of a multiclass model, and it is what we summarize next.
+`PP` gets `0.500` precision (1 of the 2 items placed in the `PP` bin really was `PP`), yet its recall collapses to **0.050** (only 1 of 20 real trays caught), pulling its F1 down to **0.091**.
 
 === step === tryit
-::eyebrow Your turn
-## Recall for one class, by hand
+## Try It: Compute Per-Class Recall and Macro F1
 
-Per-class recall works on ANY K-class confusion matrix. Here is a fruit sorter's 3-by-3 matrix (rows = predicted, columns = actual). Compute the **recall for oranges**: of all the truly-orange fruit, the fraction the sorter caught. Fill in the blank.
+To turn those three per-class F1 scores into one headline number before we compare averaging methods next, compute per-class **recall** from `tp` and `cm` using `rowSums()`, and unweighted **macro F1** (the plain average of the three class F1 scores) using `mean()`. Fill in the two `____` blanks below.
 
 ```r
-fruit <- matrix(c(30, 2, 1,
-                   3, 24, 4,
-                   0, 5, 21),
-                nrow = 3, byrow = TRUE,
-                dimnames = list(pred   = c("apple", "orange", "lemon"),
-                                actual = c("apple", "orange", "lemon")))
-tp_orange     <- fruit["orange", "orange"]   # oranges correctly called orange = 24
-actual_orange <- sum(fruit[, "orange"])      # every truly-orange fruit (the orange COLUMN)
-recall_orange <- ____
-round(recall_orange, 3)
+# Compute per-class recall and unweighted macro F1
+cm <- matrix(
+  c(96, 5, 3, 3, 75, 16, 1, 0, 1),
+  nrow = 3,
+  dimnames = list(Actual = c("PET", "HDPE", "PP"),
+                  Predicted = c("PET", "HDPE", "PP"))
+)
+tp <- diag(cm)
+prec <- tp / colSums(cm)
+rec <- ____
+f1 <- 2 * prec * rec / (prec + rec)
+macro_f1 <- ____
+round(c(rec, macro_f1 = macro_f1), 3)
 ```
-::check {"regex":"tp_orange\\s*/\\s*actual_orange","gate":true,"difficulty":"beginner","ok":"Right: recall = 24 / 31 = 0.774. Recall for a class is its diagonal cell divided by the sum of its actual COLUMN, however many classes there are.","no":"Recall is (correctly caught) / (all truly that class). Here that is tp_orange / actual_orange."}
+
+::check {"regex":"^(?=[\\s\\S]*rec)(?=[\\s\\S]*macro_f1)(?=[\\s\\S]*rowSums)(?=[\\s\\S]*f1)(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*rec[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*rec[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*macro_f1[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*macro_f1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*macro_f1[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bf1\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*f1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*rec[ \\t]*(?:<-|=)[ \\t]*(?:(?:tp|(?:base::)?diag[ \\t]*[(][ \\t]*cm[ \\t]*[)])[ \\t]*/[ \\t]*(?:base::)?rowSums[ \\t]*[(][ \\t]*cm[ \\t]*[)]|[(][ \\t]*(?:tp|(?:base::)?diag[ \\t]*[(][ \\t]*cm[ \\t]*[)])[ \\t]*/[ \\t]*(?:base::)?rowSums[ \\t]*[(][ \\t]*cm[ \\t]*[)][ \\t]*[)]|(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:(?:base::)?rowSums[ \\t]*[(][ \\t]*cm[ \\t]*[)][ \\t]*==[ \\t]*0L?[ \\t]*,[ \\t]*0L?[ \\t]*,[ \\t]*(?:tp|(?:base::)?diag[ \\t]*[(][ \\t]*cm[ \\t]*[)])[ \\t]*/[ \\t]*(?:base::)?rowSums[ \\t]*[(][ \\t]*cm[ \\t]*[)]|(?:base::)?rowSums[ \\t]*[(][ \\t]*cm[ \\t]*[)][ \\t]*!=[ \\t]*0L?[ \\t]*,[ \\t]*(?:tp|(?:base::)?diag[ \\t]*[(][ \\t]*cm[ \\t]*[)])[ \\t]*/[ \\t]*(?:base::)?rowSums[ \\t]*[(][ \\t]*cm[ \\t]*[)][ \\t]*,[ \\t]*0L?)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*macro_f1[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*f1(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|(?:base::)?sum[ \\t]*[(][ \\t]*f1(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*/[ \\t]*(?:(?:base::)?length[ \\t]*[(][ \\t]*f1[ \\t]*[)]|(?:base::)?nrow[ \\t]*[(][ \\t]*cm[ \\t]*[)]|3L?)|[(][ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*f1(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|(?:base::)?sum[ \\t]*[(][ \\t]*f1(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*/[ \\t]*(?:(?:base::)?length[ \\t]*[(][ \\t]*f1[ \\t]*[)]|(?:base::)?nrow[ \\t]*[(][ \\t]*cm[ \\t]*[)]|3L?))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Exact match. PP recall is 0.050 and macro F1 drops to 0.631, immediately exposing the broken rare class.", "no":"Remember: recall divides tp by actual row totals (rowSums(cm)), and macro F1 takes the equal-weight mean() of f1."}
+::hint Recall asks "of all actual items in a row, how many did we catch?" Divide `tp` by `rowSums(cm)`.
+::hint Macro F1 gives every class an equal 1/3 weight using `mean(f1)`.
 ::solution
 ```r
-fruit <- matrix(c(30, 2, 1,
-                   3, 24, 4,
-                   0, 5, 21),
-                nrow = 3, byrow = TRUE,
-                dimnames = list(pred   = c("apple", "orange", "lemon"),
-                                actual = c("apple", "orange", "lemon")))
-tp_orange     <- fruit["orange", "orange"]
-actual_orange <- sum(fruit[, "orange"])
-recall_orange <- tp_orange / actual_orange
-round(recall_orange, 3)
-#> [1] 0.774
+# Compute per-class recall and unweighted macro F1
+cm <- matrix(
+  c(96, 5, 3, 3, 75, 16, 1, 0, 1),
+  nrow = 3,
+  dimnames = list(Actual = c("PET", "HDPE", "PP"),
+                  Predicted = c("PET", "HDPE", "PP"))
+)
+tp <- diag(cm)
+prec <- tp / colSums(cm)
+rec <- tp / rowSums(cm)
+f1 <- 2 * prec * rec / (prec + rec)
+macro_f1 <- mean(f1)
+round(c(rec, macro_f1 = macro_f1), 3)
 ```
 
 === step === concept
-::eyebrow One number, three ways
-## Macro, micro and weighted averaging
+## Macro vs. Weighted F1
 
-Sometimes you must report ONE number, not a per-class table. There are three standard ways to average per-class scores into a single figure, and on an uneven problem they can disagree sharply.
+You just saw unweighted **macro F1** drop to `0.631`. Now compare it against **weighted F1**, a second way to average `PET = 0.941`, `HDPE = 0.862`, and `PP = 0.091`:
 
-- **Macro** average: the plain mean of the per-class scores. Every class counts equally, no matter how rare. \[ \text{macro-}F_1 = \frac{1}{K}\sum_{k=1}^{K} F_{1,k} \]
-- **Weighted** average: the mean weighted by each class's **support** \(n_k\) (how many true examples it has). \[ \text{weighted-}F_1 = \sum_{k=1}^{K} \frac{n_k}{N}\, F_{1,k} \]
-- **Micro** average: pool the counts across all classes first, then compute one score. For single-label multiclass, micro-F1 equals plain **accuracy**.
-
-On balanced iris all three land near 0.96 and the choice would not matter. To see them split apart we need an uneven problem. Here is a support-ticket router, deliberately imbalanced: "technical" tickets are common, "account" tickets are rare.
+- **Macro F1** gives every class an **equal vote**: `(0.941 + 0.862 + 0.091) / 3 = 0.631`. A broken rare class pulls the headline down sharply.
+- **Weighted F1** weights each class F1 by its share of the data. Each class's **support** is its raw actual count (`100` PET, `80` HDPE, `20` PP), giving class weights of `100/200 = 0.50`, `80/200 = 0.40`, and `20/200 = 0.10`.
+- Multiplying and summing gives `0.50 * 0.941 + 0.40 * 0.862 + 0.10 * 0.091 = 0.824` (0.825 using unrounded F1 values): large classes mute the PP collapse.
 
 ```r
-# rows = predicted, columns = actual
-tickets <- matrix(c(540,  60,  20,
-                     40, 120,  15,
-                     20,  20,  15),
-                  nrow = 3, byrow = TRUE,
-                  dimnames = list(pred   = c("technical", "billing", "account"),
-                                  actual = c("technical", "billing", "account")))
-
-prf <- function(cm, k) {
-  tp <- cm[k, k]; fp <- sum(cm[k, ]) - tp; fn <- sum(cm[, k]) - tp
-  prec <- tp / (tp + fp); rec <- tp / (tp + fn)
-  c(f1 = 2 * prec * rec / (prec + rec), support = sum(cm[, k]),
-    tp = tp, fp = fp, fn = fn)
-}
-stats <- t(sapply(1:3, function(k) prf(tickets, k)))
-rownames(stats) <- rownames(tickets)
-round(stats[, c("f1", "support")], 3)
-#>              f1 support
-#> technical 0.885     600
-#> billing   0.640     200
-#> account   0.286      50
+# Compute macro and weighted F1 from per-class F1 scores and support
+labs <- c("PET", "HDPE", "PP")
+cm <- matrix(c(96, 5, 3, 3, 75, 16, 1, 0, 1), nrow = 3,
+             dimnames = list(Actual = labs, Predicted = labs))
+tp <- diag(cm)
+prec <- tp / colSums(cm)
+rec <- tp / rowSums(cm)
+f1 <- 2 * prec * rec / (prec + rec)
+support <- rowSums(cm)
+macro_f1 <- mean(f1)
+weighted_f1 <- sum(f1 * (support / sum(cm)))
+round(c(macro = macro_f1, weighted = weighted_f1), 3)
+#>    macro weighted 
+#>    0.631    0.825
 ```
 
-The rare "account" class has a dismal F1 of 0.29, while common "technical" scores 0.89. Watch what each average does with that spread:
-
-```r
-macro    <- mean(stats[, "f1"])                                              # every class equal
-weighted <- sum(stats[, "f1"] * stats[, "support"]) / sum(stats[, "support"])
-micro    <- sum(stats[, "tp"]) / (sum(stats[, "tp"]) + sum(stats[, "fp"]))   # = accuracy
-round(c(macro = macro, micro = micro, weighted = weighted), 3)
-#>    macro    micro weighted
-#>    0.604    0.794    0.792
-```
-
-Macro is **0.60**; micro and weighted are both about **0.79**. That gap is the whole point of the next step.
+Weighted F1 (`0.825`) stays reassuring because `PET` and `HDPE` make up 90% of the belt. Macro F1 (`0.631`) drops sharply because `PP` gets a full one-third vote.
 
 === step === concept
-::eyebrow The lesson of the gap
-## Which average, and why it matters
+## Micro F1 and Why It Equals Accuracy
 
-That gap is not a quirk; it is the two averages answering different questions.
+A third summary, **Micro F1**, pools all `TP`, `FP`, and `FN` across classes before computing precision and recall.
 
-| Average | Question it answers | Who dominates it |
-|---|---|---|
-| Macro | "How well does the model do on a TYPICAL class?" | every class equally, so a rare class can sink it |
-| Micro / accuracy | "How well does the model do on a TYPICAL prediction?" | the frequent classes, because they supply most rows |
-| Weighted | a compromise: per-class scores weighted by class size | the frequent classes, but less brutally than micro |
+In single-label multiclass, every row has exactly one true label and one prediction. Each error adds one `FP` to the wrong class and one `FN` to the true class: sending one real `PP` tray into the `HDPE` bin adds +1 to `HDPE`'s `FP` and +1 to `PP`'s `FN`. That means `sum(fp)` always equals `sum(fn)`.
 
-On the ticket router, micro (0.79) looks healthy because the common "technical" class is handled well and it makes up most of the traffic. Macro (0.60) is far grimmer, because it refuses to let "technical" drown out the fact that the rare "account" class is barely working (F1 0.29).
+```r
+# Print pooled TP, FP, FN sums and compare all four summary scores
+labs <- c("PET", "HDPE", "PP")
+cm <- matrix(c(96, 5, 3, 3, 75, 16, 1, 0, 1), nrow = 3,
+             dimnames = list(Actual = labs, Predicted = labs))
+tp <- diag(cm)
+fp <- colSums(cm) - tp
+fn <- rowSums(cm) - tp
+c(sum_tp = sum(tp), sum_fp = sum(fp), sum_fn = sum(fn))
+#> sum_tp sum_fp sum_fn 
+#>    172     28     28
+micro_p <- sum(tp) / sum(tp + fp)
+micro_r <- sum(tp) / sum(tp + fn)
+micro_f1 <- 2 * micro_p * micro_r / (micro_p + micro_r)
+# macro_f1 (0.631) and weighted_f1 (0.825) from the previous slide
+round(c(macro = 0.631, weighted = 0.825,
+        micro = micro_f1, accuracy = sum(tp) / sum(cm)), 3)
+#>    macro weighted    micro accuracy 
+#>    0.631    0.825    0.860    0.860
+```
 
-[KEY INSIGHT]
-When classes are imbalanced and the rare class is the one you care about (fraud, disease, a rare support category), report the **macro** average. Micro and accuracy will flatter a model that is quietly failing on the minority class, the exact trap this whole course is about.
+With `sum(tp) = 172` and `sum(fp) = sum(fn) = 28`, both micro precision and micro recall equal `172 / (172 + 28) = 172 / 200 = 0.860`, so **micro precision = micro recall = micro F1 = overall accuracy** (`0.860`).
 
-That is the bridge into the rest of this course: multiclass metrics are where imbalance first bites, and macro averaging is the tool that makes it visible.
+That solves the plant's mystery: **micro F1** (`0.860`) and **weighted F1** (`0.825`) both looked reassuring because 90% of the belt is `PET` and `HDPE`. **Macro F1** (`0.631`) dropped nearly 23 percentage points below accuracy and flagged the failing `PP` stream immediately.
+
+=== step === widget
+## Compare Every Score Side by Side
+
+Switch between **bar** and **point** views to compare each resin's F1 score against the three summary metrics, then click **Run** to rebuild the same plot in R with `ggplot2`.
+
+::widget chart-plotter {"data":[{"x":"PET","y":0.941},{"x":"HDPE","y":0.862},{"x":"PP","y":0.091},{"x":"Macro","y":0.631},{"x":"Weighted","y":0.825},{"x":"Micro","y":0.86}],"geoms":["bar","point"],"x":"metric","y":"score","code":{"bar":"ggplot(scores, aes(x = metric, y = score)) +\n  geom_col(fill = \"#1f7a55\") +\n  scale_x_discrete(limits = c(\"PET\", \"HDPE\", \"PP\", \"Macro\", \"Weighted\", \"Micro\")) +\n  scale_y_continuous(limits = c(0, 1)) +\n  labs(x = \"Metric\", y = \"Score (0 to 1)\")","point":"ggplot(scores, aes(x = metric, y = score)) +\n  geom_point(size = 4, color = \"#1f7a55\") +\n  scale_x_discrete(limits = c(\"PET\", \"HDPE\", \"PP\", \"Macro\", \"Weighted\", \"Micro\")) +\n  scale_y_continuous(limits = c(0, 1)) +\n  labs(x = \"Metric\", y = \"Score (0 to 1)\")"}}
+
+Notice how far **Macro** (`0.631`) sinks relative to **Weighted** (`0.825`) and **Micro** (`0.860`), even though only one resin failed.
 
 === step === quiz
-::eyebrow Check yourself
-## The rare class that matters
+## Diagnose the Rejected Bales
 
-A hospital model sorts scans into four categories; one, a rare aggressive tumour, appears in only 2% of scans and is the one that must not be missed. The model reports 95% accuracy. Which single number would best expose whether it actually handles the rare tumour?
+Select **every true statement** about our 200-item audit (`PET = 100`, `HDPE = 80`, `PP = 20`; accuracy = `0.860`, macro F1 = `0.631`, weighted F1 = `0.825`, `PP` F1 = `0.091`).
 
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- The macro-averaged F1, which weights all four categories equally so the rare tumour cannot be hidden by the common ones ::ok Right. Macro averaging gives the rare tumour the same weight as every other category, so a poor F1 on it drags the macro score down and makes the failure visible. Accuracy and micro are dominated by the 98% of common scans and would stay high.
-- The overall accuracy, since 95% is already a high number ::no Accuracy is exactly the trap here: with the tumour at 2%, a model that misses every tumour still scores about 98% accuracy. A high accuracy tells you nothing about the rare class.
-- The micro-averaged F1, because pooling all classes gives the fairest overall view ::no Micro pools every prediction, so the common categories dominate it just as they dominate accuracy (in fact micro-F1 equals accuracy here). It would stay high while the rare tumour fails.
-
-=== step === concept
-::eyebrow The curve, extended
-## ROC and AUC beyond two classes
-
-The ROC curve and its AUC were built for two classes: sweep a threshold on the positive class's score and trace true-positive rate against false-positive rate. With more than two classes there is no single positive class, so we use the one-vs-rest trick one more time: pick a class, treat it as positive and the rest as negative, and draw ITS ROC curve from its predicted probabilities. Each class gets its own curve and its own AUC.
-
-The panel below is one such one-vs-rest ROC (one class against the rest) with a draggable threshold, the binary building block again. Every class in a multiclass model gets one of these.
-
-::widget roc-curve {}
-
-To make it concrete, take versicolor as the positive class and use the multinomial model's versicolor probabilities:
-
-```r
-score_versi  <- predict(multi, type = "probs")[, "versicolor"]   # P(versicolor) per flower
-actual_versi <- as.integer(iris$Species == "versicolor")         # 1 if truly versicolor
-
-thr <- seq(0, 1, by = 0.01)
-roc <- t(sapply(thr, function(t) {
-  flag <- score_versi >= t
-  c(FPR = sum(flag & actual_versi == 0) / sum(actual_versi == 0),
-    TPR = sum(flag & actual_versi == 1) / sum(actual_versi == 1))
-}))
-o   <- order(roc[, "FPR"])
-auc <- sum(diff(roc[o, "FPR"]) * (head(roc[o, "TPR"], -1) + tail(roc[o, "TPR"], -1)) / 2)
-round(auc, 3)
-#> [1] 0.993
-```
-
-Versicolor's one-vs-rest AUC is **0.993**: the model ranks versicolor flowers above non-versicolor ones almost perfectly. Do this for each class and you have three AUCs, which you summarize the same way as F1: **macro-AUC** (the plain mean, every class equal) or **micro-AUC** (pool all the one-vs-rest scores first). The macro/micro choice carries exactly the same warning as before.
+::multi-select {"correct":[1,2], "gate":true, "ok":"Correct. Macro F1 catches the rare-class collapse because each class gets a 1/3 share, while micro F1 always equals accuracy in single-label multiclass.", "no":"Re-check both rules: macro averages classes equally (1/3 each), weighted weights by class share (10% for PP), and micro equals overall accuracy."}
+- Macro F1 (0.631) sits far below accuracy because PP gets one-third of the average despite being 10% of items.
+- In single-label multiclass classification, micro F1 always equals overall accuracy.
+- Weighted F1 (0.825) gives PP the same influence as PET.
+- An 86% micro F1 proves all three plastic bins are performing well.
+::hint Check whether "weighted" means equal weight or weight proportional to each class's row total.
+::hint Remember that micro F1 pools every item into one total, just like overall accuracy.
 
 === step === quiz
-::eyebrow Check yourself
-## What a macro-AUC hides
+## Put the Multiclass Workflow in Order
 
-A five-class model reports a **macro-AUC of about 0.94**. Digging in, four classes have one-vs-rest AUCs near 0.99, but the fifth, rarest class has a one-vs-rest AUC of just **0.75**. What does the 0.94 tell you?
+Arrange the four steps for building and auditing a One-vs-Rest classifier from top (first) to bottom (last).
 
-::quiz {"correct":2,"gate":true,"difficulty":"intermediate"}
-- The model ranks every class well, since 0.94 is close to 1 ::no A single averaged number never guarantees that every class is good. Here one class sits at 0.75, which the average quietly absorbs.
-- The headline number is an average that hides one weak class; you only see the 0.75 by reading the per-class AUCs ::ok Right. Even macro averaging, which is kinder to rare classes than micro, still collapses five numbers into one, and a strong-vs-weak spread disappears into the mean. Per-class metrics are the only way to catch it.
-- The 0.75 must be a mistake, because it is far below the macro-AUC ::no There is nothing contradictory: an average of four 0.99s and one 0.75 is about 0.94. The low class is real, and the average is doing exactly what averages do.
-
-=== step === concept
-::eyebrow Putting it together
-## Choosing your approach
-
-You now have every piece. A quick guide for a new K-class problem:
-
-| Decision | Rule of thumb |
-|---|---|
-| Model type | If a natively multiclass model fits (tree, forest, kNN, multinomial), use it: one fit, per-class probabilities for free. |
-| If your base learner is binary-only | Wrap it. One-vs-rest is the solid default (K models); reach for one-vs-one when the learner scales badly with data, or classes barely separate. |
-| Reading results | Always look at the K-by-K confusion matrix and per-class precision/recall/F1 first, never a lone accuracy number. |
-| One headline number | Report **macro** when a rare class matters (the usual case in this course); micro or accuracy only when every class is equally common and equally important. |
-
-[NOTE]
-None of this made the classes any more balanced; it only made the imbalance VISIBLE. The next lessons tackle the imbalance itself: resampling a rare class, moving the decision threshold, and calibrating probabilities, so the model does not just get graded fairly but actually gets better at the class you care about.
+::reorder {"gate":true, "prompt":"Drag each step into the order you run it.", "ok":"Right. Fit K binary models, pick each row's top score, tabulate the K x K matrix, then read macro F1 alongside accuracy.", "no":"Start by fitting the binary models, then convert probabilities into predicted labels before building and scoring the confusion matrix."}
+- Fit one binary glm(..., family = binomial) model for each class against all other classes.
+- Collect predicted probabilities into a matrix and pick each row's winning class with max.col().
+- Tabulate Actual rows against Predicted columns to build the K x K confusion matrix.
+- Compute per-class precision, recall, and F1, then compare macro F1 against accuracy.
+::hint You cannot build a confusion matrix until you have turned predicted probabilities into class labels.
+::hint Per-class F1 and macro F1 are calculated from the counts inside the confusion matrix.
 
 === step === concept
-::eyebrow Go deeper
 ## References
 
-A few authoritative places to take this further:
+::prose-only the sources are text, not a visual
 
-- [An Introduction to Statistical Learning, ch. 4 (free PDF)](https://www.statlearning.com/) - multinomial logistic regression and multiclass classification, with R labs.
-- [scikit-learn User Guide: Multiclass and multioutput algorithms](https://scikit-learn.org/stable/modules/multiclass.html) - the clearest reference on one-vs-rest and one-vs-one, with framework-agnostic explanations.
-- [scikit-learn: Precision, recall and F-measures (averaging)](https://scikit-learn.org/stable/modules/model_evaluation.html#precision-recall-and-f-measures) - exactly how macro, micro and weighted averaging are defined and when each applies.
-- [nnet reference manual (CRAN)](https://cran.r-project.org/web/packages/nnet/nnet.pdf) - the R package used here to fit multinomial logistic regression.
-- [yardstick: multiclass averaging (tidymodels)](https://yardstick.tidymodels.org/articles/multiclass.html) - how the standard R metrics package computes macro/micro/weighted metrics for real projects.
+- James, G., Witten, D., Hastie, T., and Tibshirani, R. (2021). [An Introduction to Statistical Learning: with Applications in R, 2nd ed.](https://www.statlearning.com/) Springer.
+- Sokolova, M., and Lapalme, G. (2009). [A systematic analysis of performance measures for classification tasks.](https://doi.org/10.1016/j.ipm.2009.03.002) *Information Processing & Management*.
+- R Core Team. [max.col: Find Maximum Position in Matrix (base package).](https://stat.ethz.ch/R-manual/R-devel/library/base/html/maxCol.html)
+- scikit-learn developers. [Multiclass and multioutput algorithms (One-vs-Rest and One-vs-One).](https://scikit-learn.org/stable/modules/multiclass.html)
 
 === step === complete
-## Lesson 1 complete
+## You Can Now Extend Binary Models and Spot Hidden Class Failures
 
-You can now take a classifier past two classes. When a model is **natively multiclass** (a tree, a forest, k-nearest-neighbours, multinomial logistic regression) it predicts across all classes directly. When your base learner is binary-only, you wrap it: **one-vs-rest** trains K "class vs the rest" models and predicts the argmax; **one-vs-one** trains K(K-1)/2 pairwise models and takes a majority vote. You grade the result with a **K-by-K confusion matrix**, read **per-class** precision, recall and F1 off it, and collapse those into one number with **macro**, **micro** or **weighted** averaging, knowing that macro is the one that refuses to let a common class hide a failing rare one. You extended the **ROC curve** and **AUC** the same way, one one-vs-rest curve per class.
+You built a three-class One-vs-Rest classifier from scratch with binary `glm()` models, compared OvR (`K` models) against One-vs-One (`K(K-1)/2` models), and saw why raw OvR rows do not sum to 1 until normalized.
 
-On Meena's three iris species, one-vs-rest, one-vs-one and a native multinomial model all reached 96% accuracy, and the per-class table showed exactly where the model slips: versicolor and virginica, never setosa.
+You also turned a `3 x 3` confusion matrix into per-class precision, recall, and F1, plus macro (`0.631`), weighted (`0.825`), and micro (`0.860`) F1, proving why macro F1 catches the failing rare `PP` tray stream that overall accuracy hides.
 
-Next, Lesson 2: **Class Imbalance and Resampling.** You have seen how imbalance distorts the SCORE; now you will learn to fight it in TRAINING, undersampling, oversampling and SMOTE, applied without leaking into your evaluation.
+Next in this course (**Class Imbalance and Resampling**), you will learn how to rescue a rare class instead of only catching it.
