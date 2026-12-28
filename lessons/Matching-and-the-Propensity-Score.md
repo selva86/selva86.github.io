@@ -1,244 +1,601 @@
 ---
 title: "Causal Inference for Decisions Lesson 1: Matching and the Propensity Score"
-catalog_blurb: "Fairly compare treated and untreated groups when you could not randomize."
-description: "When people choose their own treatment, a naive group comparison is confounded. Estimate a propensity score, match on it, and recover the real effect in R."
-keywords: "propensity score, matching, causal inference, confounding, potential outcomes, standardized mean difference, observational study, ATT, glm, R"
+description: "Estimate causal effects from observational data with propensity-score matching, SMD balance checks, and matched ATT in base R."
+catalog_blurb: "Match treated units to look-alikes using propensity scores in R."
 post_type: "LESSON"
 curriculum_id: "6.180.1"
-webr: true
-mathjax: true
-lesson_access: "pro"
 course_id: "ds-causal-decisions"
 course_title: "Causal Inference for Decisions"
 course_lesson: "1"
 course_total: "11"
 course_landing: "R-Causal-Decisions-Course.html"
-course_next: "Inverse-Probability-Weighting-and-Doubly-Robust.html"
 course_prev: ""
+course_next: "Inverse-Probability-Weighting-and-Doubly-Robust.html"
+webr: true
+mathjax: false
+lesson_access: "free"
+target_minutes: "14"
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 11
 ## Matching and the Propensity Score
 
-A hospital offers an optional cardiac-rehab program to patients recovering from a heart attack. Three months later, the patients who enrolled walk **52 metres** further in six minutes than the patients who did not. A press release writes itself: rehab adds 52 metres. Except it did not. The patients who signed up were fitter and more motivated to begin with, so they would have recovered better even with no program at all. Part of that 52-metre gap is the rehab; part is just who chose to enroll.
+<img src="www/lesson-scenes/Matching-and-the-Propensity-Score.webp" alt="A tilted balance scale holding a small snug insulated cottage on the higher left pan opposite a tall older drafty house with rising heat lines on the lower right pan, illustrating an uneven comparison" class="lesson-scene-img">
 
-This is the central problem of learning from data you did not get to randomize. When people pick their own treatment, the treated and untreated groups differ for reasons that have nothing to do with the treatment. This lesson gives you the first and most intuitive tool for fixing it: estimate how likely each person was to be treated (their **propensity score**), pair each treated person with an untreated look-alike, and compare only fair matches. Toggle the panel below to feel the whole idea in miniature: two groups that start out mismatched, snapped into alignment.
+GreenPeak Electric offered an optional attic-insulation rebate through its mobile app. When winter heating bills arrived, homes that claimed the rebate paid about $48 less per month than homes that did not ($212 compared with $260).
 
-By the end of this lesson you will be able to:
+The marketing team wants to advertise "$48 a month in savings." Then an analyst checks the building records and notices a catch: the rebate homes are noticeably newer and smaller than the rest of the neighborhood.
 
-- Explain why a naive difference between a treated and an untreated group is biased when people self-select
-- State what a causal effect actually is, using potential outcomes, and split the naive gap into a real effect plus selection bias
-- Estimate a propensity score with `glm`, match on it, and recover an effect a raw comparison gets badly wrong
-- Read the standardized mean difference to check that matching worked, and name what matching still cannot fix
-
-**Prerequisites:** you can fit a logistic regression with `glm(..., family = binomial)` and read its predicted probabilities, and you know why a randomized experiment removes confounding.
-
-::widget matching-overlap {}
+When customers choose for themselves instead of being randomly assigned, how can we tell how much the rebate actually saved?
 
 === step === concept
-::eyebrow The trap
-## You cannot just compare the two groups
+## Why a Raw Comparison Lies
 
-Let us build the hospital's data so the trap is impossible to wave away. Four hundred patients; each has a **baseline** fitness at discharge (metres walked in six minutes) and either enrolled in rehab or did not. We plant a **true** rehab effect of exactly **25 metres**, so we know the honest answer and can watch the naive comparison miss it. Crucially, fitter patients (higher baseline) are both more likely to enroll AND recover more on their own, which is the confounding.
+Start with six fictional homes before writing any code. Three claimed the rebate and three did not:
 
-```r
-set.seed(2024)
-n <- 400
-baseline <- round(rnorm(n, 350, 70))                                 # 6-min walk at discharge, metres
-rehab    <- rbinom(n, 1, plogis(0.15 + 1.1 * (baseline - 350) / 70)) # 1 = enrolled in rehab
-improve  <- round(40 + 25 * rehab + 0.45 * (baseline - 350) + rnorm(n, 0, 25))  # 3-month gain, metres
-study    <- data.frame(baseline, rehab, improve)
-
-table(study$rehab)                                    # how many enrolled
-#>
-#>   0   1
-#> 189 211
-round(tapply(study$improve, study$rehab, mean), 1)    # mean gain in each group
-#>    0    1
-#> 26.4 78.5
-```
-
-The enrolled group gained **78.5 m** on average, the others **26.4 m**. Subtract, and you get the headline.
-
-```r
-naive <- mean(study$improve[study$rehab == 1]) - mean(study$improve[study$rehab == 0])
-round(naive, 1)
-#> [1] 52.1
-```
-
-A 52.1-metre gap, more than double the 25 metres we actually built in. Why is it so inflated? Because we are not comparing rehab against no-rehab. We are comparing *the kind of patient who enrolls* against *the kind who does not*, and those two kinds of patient were different before rehab entered the picture. The next step draws exactly why that ruins the comparison.
-
-=== step === widget
-::eyebrow The mechanism
-## Confounding, drawn
-
-A picture makes the problem precise. Call the treatment **X** (enrolled in rehab), the outcome **Y** (three-month gain), and baseline fitness **Z**. In our study, baseline fitness is a **confounder**: it points an arrow at X (fitter patients enroll more) and an arrow at Y (fitter patients recover more), while X also affects Y (rehab genuinely helps). Because Z feeds both X and Y, some of the X-to-Y association you observe is really Z leaking through a side route, the **backdoor path** X ← Z → Y.
-
-Switch the widget to **confounder** and read the verdict: when a variable causes both the treatment and the outcome, you must **control for it**, or the effect you read off is wrong. (The other two shapes, collider and mediator, are traps in the opposite direction, and later lessons return to them. For now, baseline fitness is a clean confounder.)
-
-Matching is one way to "control for Z": instead of comparing all treated to all controls, we will compare treated and control patients who have the *same* baseline fitness, closing the backdoor.
-
-::widget causal-dag {}
-
-=== step === concept
-::eyebrow What we are really after
-## The comparison you wish you had
-
-To say the naive gap is "wrong" we need to say what "right" would be. The clean way is **potential outcomes**. For each patient \(i\), imagine two parallel worlds: \(Y_i(1)\) is the gain they would record if they enrolled in rehab, and \(Y_i(0)\) is the gain the *same* patient would record if they did not. That patient's true rehab effect is the difference between their own two worlds,
-
-\[ \tau_i = Y_i(1) - Y_i(0). \]
-
-Here is the catch that defines the whole field, the **fundamental problem of causal inference**: a patient either enrolls or does not, so you only ever observe *one* of \(Y_i(1)\) and \(Y_i(0)\). The other is a counterfactual you can never measure.
-
-| Patient | Enrolled? | Gain if enrolled, \(Y(1)\) | Gain if not, \(Y(0)\) | Effect \(\tau_i\) |
+| Home | Rebate | Age (yrs) | Size (sq ft) | Winter bill ($) |
 |---|---|---|---|---|
-| Anaya | yes | **74 m** (observed) | ? never seen | ? |
-| Ben | no | ? never seen | **22 m** (observed) | ? |
+| H1 | Yes | 10 | 1,400 | 120 |
+| H2 | Yes | 14 | 1,600 | 125 |
+| H3 | Yes | 34 | 2,400 | 205 |
+| H4 | No | 12 | 1,500 | 145 |
+| H5 | No | 34 | 2,400 | 235 |
+| H6 | No | 48 | 2,900 | 280 |
 
-Since we cannot get an individual's two worlds, we aim for an average. The **average treatment effect on the treated** (ATT) is what rehab did, on average, for the patients who actually took it, with \(T = 1\) meaning treated:
+The three rebate homes average $150 per month (average age 19.3 yrs, size 1,800 sq ft). The three non-rebate homes average $220 per month (average age 31.3 yrs, size 2,267 sq ft). Subtracting rebate minus non-rebate gives **-$70 per month** (here, a negative number means a lower bill, so apparent savings).
 
-\[ \mathrm{ATT} = E\big[\,Y(1) - Y(0) \mid T = 1\,\big]. \]
+That $70 gap is misleading because of **self-selection**: customers decided on their own whether to enroll. Home age and size are **confounders**, variables that affect both who takes the rebate and how large the winter bill is. Mixing the rebate's real effect with those starting differences creates **selection bias**.
 
-Now watch what the naive difference of observed group means actually equals. Adding and subtracting the term \(E[Y(0)\mid T=1]\) (how the treated *would* have done untreated) splits it cleanly:
+=== step === concept
+## Compare Like With Like
 
-\[ \underbrace{E[Y \mid T{=}1] - E[Y \mid T{=}0]}_{\text{naive 52.1 m}} = \underbrace{E[Y(1){-}Y(0)\mid T{=}1]}_{\text{ATT, the real effect}} + \underbrace{E[Y(0)\mid T{=}1] - E[Y(0)\mid T{=}0]}_{\text{selection bias}}. \]
+Instead of pooling all six homes into two raw averages, pair each rebate home with the non-rebate home that looks most like it in age and size:
 
-The second term is the whole trouble: it asks whether the treated and control groups would have differed *even with no treatment*. In our study they would, because the treated started fitter, so \(E[Y(0)\mid T{=}1] > E[Y(0)\mid T{=}0]\) and the bias is positive. That extra 27 metres of "bias" is exactly what pushed 25 up to 52. Kill the selection bias and the naive number collapses back onto the ATT.
+<img src="www/lesson-diagrams/Matching-and-the-Propensity-Score/tiny-matching.svg" alt="Six-home matching diagram pairing H1 and H2 to H4 and H3 to H5, leaving H6 unmatched, reducing the gap from -70 to -25 dollars per month" class="lesson-diagram">
+
+- H1 (10 yrs, 1,400 sq ft, $120) pairs with H4 (12 yrs, 1,500 sq ft, $145): gap **-$25**.
+- H2 (14 yrs, 1,600 sq ft, $125) also pairs with H4 (12 yrs, 1,500 sq ft, $145): gap **-$20**.
+- H3 (34 yrs, 2,400 sq ft, $205) pairs with its exact twin H5 (34 yrs, 2,400 sq ft, $235): gap **-$30**.
+
+Averaging those three pairs gives `(-25 + -20 + -30) / 3 = -$25` per month, not -$70. That workflow is **matching**: pairing each treated unit (a rebate home) with a similar untreated look-alike (a non-rebate home) before comparing outcomes (winter bills).
+
+=== step === concept
+## Three Design Choices Inside Matching
+
+Look back at those six homes (H1 and H2 paired with H4, H3 paired with H5, and H6 left unmatched). Three design choices made that -$25 estimate fair:
+
+- **Matching with replacement:** reusing H4 for both H1 and H2 lets each rebate home pair with its closest look-alike.
+- **Leaving out unmatched outliers:** dropping the huge 48-year-old house H6 is healthy because no rebate home resembles it.
+- **Average treatment effect on the treated (ATT):** averaging the H1, H2, and H3 pairs estimates the effect for homes like the ones that actually took the rebate, not giant old homes like H6.
 
 === step === quiz
-::eyebrow Check yourself
-## Why the 52 metres is not the effect
+## Quick Check: Spot the Bias
 
-In our data the enrolled patients had a mean baseline of **381 m** versus **322 m** for the others, and the raw outcome gap was **52.1 m** against a true effect of **25 m**. Which statement correctly explains the gap?
+In the six-home example, the raw difference was -$70 per month, while matching gave -$25 per month. What caused most of that extra -$45 gap?
 
-::quiz {"correct":2,"gate":true,"difficulty":"intermediate"}
-- The 52.1 m gap is rehab's causal effect; the program simply works very well ::no More data shrinks variance, not bias. Confounding is systematic: a bigger sample estimates the same biased 52 m more precisely. You need to adjust for baseline, not collect more of it.
-- The enrolled patients started fitter and would have improved more even without rehab, so part of the 52 m is that baseline head start, not the program ::ok Exactly. The naive difference equals the real effect plus a selection-bias term. Here the treated group's higher baseline makes E[Y(0)|T=1] larger than E[Y(0)|T=0], inflating 25 up to 52.
-- The gap would shrink to 25 m if we simply collected more patients ::no More data shrinks variance, not bias. Confounding is systematic: a bigger sample estimates the same biased 52 m more precisely. You need to adjust for baseline, not collect more of it.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right. H6 is 48 years old and 2,900 sq ft with a $280 bill and no rebate twin, so pooling it into the raw average inflated the non-rebate baseline.", "no":"Look back at the six-home table: H1 and H2 only differed from H4 by 2 years and 100 sq ft, while H6 had no look-alike among rebate homes."}
+- Reusing H4 artificially shrank the savings estimate by $45.
+- H6 is much older and larger with a $280 bill, dragging up the raw non-rebate average.
+- Matching changed the rebate homes' actual winter bills.
+::hint Compare the average age and size of H1, H2, and H3 (19.3 yrs, 1,800 sq ft) with H4, H5, and H6 (31.3 yrs, 2,267 sq ft).
+::hint Dropping H6 from the comparison only happens when you pair each rebate home with its closest look-alike.
 
 === step === concept
-::eyebrow The key idea
-## The propensity score
+## Meet the Simulated Utility Cohort
 
-Matching patient to patient on baseline fitness works when you have one confounder. Real studies have dozens (age, prior surgeries, medication, distance from the clinic), and you cannot find an exact twin across all of them. Rosenbaum and Rubin's insight was to collapse every confounder into a single number: the **propensity score**, the probability that a patient with covariates \(x\) ends up treated,
+Now scale up from six homes to 800 simulated GreenPeak Electric homes. Simulating gives us an answer key: the true rebate effect is built in at **-$25 per month** ($25 lower winter bills).
 
-\[ e(x) = P(T = 1 \mid X = x). \]
+Each row tracks four columns:
 
-You already know how to estimate a probability from predictors: a logistic regression. Fit the treatment (not the outcome) on the confounders, and read off each patient's fitted probability of enrolling.
+- `home_age`: age in years.
+- `sqft_k`: floor area in thousands of square feet, so `1.84` means 1,840 sq ft.
+- `rebate`: `1` if the home claimed the rebate, `0` if not (we call non-rebate homes the **control** group).
+- `bill`: winter heating bill in dollars per month.
+
+To generate realistic inputs, `set.seed(42)` locks the random draws so everyone gets the exact same 800 homes, `rnorm()` draws random values around a mean and standard deviation, and `pmax()` (floor) and `pmin()` (ceiling) clip extreme draws to sensible house bounds.
 
 ```r
-ps_model <- glm(rehab ~ baseline, family = binomial, data = study)
-study$ps <- predict(ps_model, type = "response")   # each patient's chance of enrolling
-head(round(study[, c("baseline", "rehab", "ps")], 3))
-#>   baseline rehab    ps
-#> 1      419     0 0.757
-#> 2      383     1 0.642
-#> 3      342     0 0.489
-#> 4      335     0 0.462
-#> 5      431     1 0.789
-#> 6      440     1 0.812
+# Generate age and size for 800 simulated homes
+set.seed(42) # keep random draws repeatable
+n <- 800
+home_age <- round(pmin(pmax(rnorm(n, 28, 12), 3), 58))         # clip age to 3-58 yrs
+sqft_k   <- round(pmin(pmax(rnorm(n, 2.0, 0.5), 0.9), 3.5), 2) # clip size to 900-3,500 sq ft
+head(data.frame(home_age = home_age, sqft_k = sqft_k), 4)
+#>   home_age sqft_k
+#> 1       44   2.34
+#> 2       21   2.36
+#> 3       32   2.11
+#> 4       36   1.90
 ```
 
-Read row 1: a very fit patient (419 m) had a 0.76 chance of enrolling but happened not to, an unusually good control to compare a treated patient against. The magic is the **balancing property**: among patients who share the same propensity score, the treated and the untreated have, on average, the same distribution of the original confounders. So comparing a treated and a control patient with equal scores is like comparing two people plucked from the same mini-randomized experiment. One number stands in for the whole tangle of confounders.
+Those first four homes stay fixed when we add rebate enrollment and bills next: row 1 is 44 years old and 2,340 sq ft, and row 3 is 32 years old and 2,110 sq ft.
 
 === step === concept
-::eyebrow Putting it to work
-## Match on the score, and the imbalance collapses
+## How Self-Selection Enters the Data
 
-The simplest recipe is **nearest-neighbour matching**: walk through each treated patient, and pair them with the control whose propensity score is closest. That throws away nothing about the treated group (so the estimate targets the ATT) and reuses the controls that actually resemble treated patients. It only works where the two groups **overlap**, the region of "common support" where both treated and control patients exist; a treated patient so extreme that no control comes close cannot be matched honestly, and you should not pretend otherwise.
+Next, we turn `home_age` and `sqft_k` into enrollment decisions and winter bills. First, `z_age` and `z_sqft` measure how many standard deviations above or below the average each home sits.
 
-How do you *check* that matching balanced a confounder? Compare its group means on a scale that ignores units, the **standardized mean difference** (SMD). For a covariate with treated mean \(\bar{X}_t\), control mean \(\bar{X}_c\), and group variances \(s_t^2, s_c^2\),
+Then two functions run in order inside the `rebate` line:
 
-\[ d = \frac{\bar{X}_t - \bar{X}_c}{\sqrt{\tfrac{1}{2}\left(s_t^2 + s_c^2\right)}}. \]
+- `plogis(...)` turns the linear score `-0.2 - 0.75 * z_age - 0.65 * z_sqft` into an enrollment probability between `0` and `1`.
+- `rbinom(n, 1, ...)` flips a weighted `0` or `1` coin for each home at that probability.
 
-It is the gap in means measured in standard deviations. A common rule of thumb: \(|d| < 0.1\) is good balance, meaning the groups are close enough on that covariate to compare fairly. Toggle the widget between **before** and **after** matching: the mismatched treated and control piles slide into alignment, and the SMD printed underneath drops from badly imbalanced toward zero.
+Finally, `bill` starts at `110`, adds age and size costs, subtracts `25 * rebate` (our built-in -$25/mo answer key), and adds random winter bill variation via `rnorm(n, 0, 18)`.
 
-::widget matching-overlap {}
+```r
+# Simulate 800 homes with self-selection into an optional insulation rebate
+set.seed(42)
+n <- 800
+home_age <- round(pmin(pmax(rnorm(n, 28, 12), 3), 58))        # clip age to 3-58 yrs
+sqft_k   <- round(pmin(pmax(rnorm(n, 2.0, 0.5), 0.9), 3.5), 2) # clip size to 900-3,500 sq ft
+z_age    <- (home_age - 28) / 12                               # standardized age
+z_sqft   <- (sqft_k - 2.0) / 0.5                               # standardized size
+rebate   <- rbinom(n, 1, plogis(-0.2 - 0.75 * z_age - 0.65 * z_sqft))
+bill     <- round(110 + 1.8 * home_age + 45 * sqft_k - 25 * rebate + rnorm(n, 0, 18), 1)
+homes    <- data.frame(home_age = home_age, sqft_k = sqft_k, rebate = rebate, bill = bill)
+
+head(homes, 4)
+#>   home_age sqft_k rebate  bill
+#> 1       44   2.34      0 299.0
+#> 2       21   2.36      0 249.0
+#> 3       32   2.11      1 206.5
+#> 4       36   1.90      0 224.2
+```
+
+Row 1 is a 44-year-old, 2,340 sq ft control home (`rebate = 0`) paying $299.0, while row 3 is a 32-year-old, 2,110 sq ft rebate home (`rebate = 1`) paying $206.5. Because `z_age` and `z_sqft` carry negative weights inside `plogis()`, newer and smaller homes enroll more often.
+
+=== step === quiz
+## Quick Check: Self-Selection Direction
+
+In this simulation, enrollment probability uses `plogis(-0.2 - 0.75 * z_age - 0.65 * z_sqft)`. Which type of home gets a **higher** enrollment probability?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Newer, smaller homes have negative z_age and z_sqft, so multiplying by -0.75 and -0.65 adds positive points inside plogis() and raises enrollment probability.", "no":"Plug in the signs: a negative z-score times a negative weight turns positive, raising the score inside plogis()."}
+- Older, larger homes (positive `z_age` and `z_sqft`).
+- Newer, smaller homes (negative `z_age` and `z_sqft`).
+- Every home gets the same probability regardless of age or size.
+::hint A newer or smaller home sits below the average, so its `z_age` and `z_sqft` are negative.
+::hint Multiplying two negative numbers produces a positive number inside `plogis()`.
+
+=== step === concept
+## Measure the Naive Imbalance
+
+Before fitting any model, compare group counts, average traits, and average winter bills in the simulated cohort. In `sum(homes$rebate == 1)`, the test `== 1` returns `TRUE` or `FALSE` for every home, and `sum()` counts each `TRUE` as 1 and each `FALSE` as 0.
+
+```r
+# Rebuild the cohort and inspect group counts, starting traits, and raw bill gap
+set.seed(42); n <- 800
+home_age <- round(pmin(pmax(rnorm(n, 28, 12), 3), 58))
+sqft_k   <- round(pmin(pmax(rnorm(n, 2.0, 0.5), 0.9), 3.5), 2)
+z_age    <- (home_age - 28) / 12
+z_sqft   <- (sqft_k - 2.0) / 0.5
+rebate   <- rbinom(n, 1, plogis(-0.2 - 0.75 * z_age - 0.65 * z_sqft))
+bill     <- round(110 + 1.8 * home_age + 45 * sqft_k - 25 * rebate + rnorm(n, 0, 18), 1)
+homes    <- data.frame(home_age = home_age, sqft_k = sqft_k, rebate = rebate, bill = bill)
+
+c(rebate_n = sum(homes$rebate == 1), control_n = sum(homes$rebate == 0))
+#>  rebate_n control_n 
+#>       359       441 
+round(c(
+  age_rebate   = mean(homes$home_age[homes$rebate == 1]),
+  age_control  = mean(homes$home_age[homes$rebate == 0]),
+  sqft_rebate  = mean(homes$sqft_k[homes$rebate == 1]),
+  sqft_control = mean(homes$sqft_k[homes$rebate == 0]),
+  bill_rebate  = mean(homes$bill[homes$rebate == 1]),
+  bill_control = mean(homes$bill[homes$rebate == 0]),
+  naive_diff   = mean(homes$bill[homes$rebate == 1]) - mean(homes$bill[homes$rebate == 0])
+), 2)
+#>   age_rebate  age_control  sqft_rebate sqft_control  bill_rebate bill_control 
+#>        24.24        30.08         1.84         2.13       212.19       260.10 
+#>   naive_diff 
+#>       -47.91 
+```
+
+The simulation produces `359` rebate homes and `441` control homes. Rebate homes average `24.24` years old and `1,840` sq ft, compared with `30.08` years and `2,130` sq ft for control homes. Their raw bill gap is **-$47.91** (`$212.19` minus `$260.10`), nearly double the true -$25 effect.
+
+=== step === concept
+## Why Matching on Many Columns Breaks Down
+
+::prose-only this step builds intuition for why exact multi-column matching runs out of twins before introducing the propensity score
+
+To strip out the selection bias inside that -$47.91 raw gap, we want to match each rebate home to a similar control home in our 800-home cohort, just like we did with H1 to H6.
+
+With only `home_age` and `sqft_k`, finding a close twin in 800 homes still sounds manageable. Even if you only add ten yes-or-no traits (such as metal roof, heat pump, smart thermostat, double-pane windows, finished attic, and five neighborhood indicators), you get `2^10 = 1,024` combinations, more buckets than our entire 800-home dataset. Exact twins vanish fast.
+
+=== step === concept
+## One Score Balances Multiple Columns
+
+::prose-only this step explains the propensity score and its balancing property with a concrete 20-home count example
+
+Instead of matching across 1,024 separate buckets, a **propensity score** compresses all observed pre-treatment characteristics (everything measured before the winter bill arrives) into one number between 0 and 1: the predicted probability that a home enrolls in the rebate.
+
+Imagine 10 older-smaller homes and 10 younger-larger homes that all share a 40% enrollment probability. Roughly 4 of each type enroll, and 6 of each type do not.
+
+Both the rebate group (4 vs 4) and the control group (6 vs 6) end up with the exact same 50/50 mix. That is the **balancing property** of the propensity score: at any shared enrollment probability, older/younger and bigger/smaller homes appear at the same rate in both groups on average, keeping all underlying columns lined up together.
+
+=== step === quiz
+## Quick Check: What a Propensity Score Measures
+
+Fill in the blanks to lock in what a propensity score summarizes.
+
+::fill-blank {"gate":true, "prompt":"A propensity score is a home's predicted ___ of taking the rebate given its observed ___, allowing us to balance many columns using a single number.", "blanks":["probability","characteristics"], "bank":["probability","characteristics","winter bill","group counts","future savings"], "ok":"Spot on. The propensity score models treatment assignment from pre-treatment characteristics, never from the outcome.", "no":"Remember what a propensity score predicts: enrollment status from features measured before the bill arrives."}
+::hint It always lies between 0 and 1 because it describes how likely enrollment is.
+::hint Never put the outcome (winter bill) inside the propensity score model.
+
+=== step === concept
+## Estimate Propensity Scores in R
+
+Because the propensity score is a probability between 0 and 1, logistic regression fits it naturally with `glm(..., family = binomial)`. Put `rebate` on the left of `~` and the pre-treatment confounders (`home_age + sqft_k`) on the right.
+
+Leave `bill` out of this model: matching on the outcome would erase the very savings you want to measure, because pairing must rely only on who tends to enroll, never on how the winter bill turned out. Calling `predict(..., type = "response")` turns the model's log-odds into probabilities.
+
+```r
+# Estimate each home's propensity score (never include the outcome bill)
+set.seed(42); n <- 800
+home_age <- round(pmin(pmax(rnorm(n, 28, 12), 3), 58))
+sqft_k   <- round(pmin(pmax(rnorm(n, 2.0, 0.5), 0.9), 3.5), 2)
+rebate   <- rbinom(n, 1, plogis(-0.2 - 0.75 * (home_age - 28) / 12 - 0.65 * (sqft_k - 2.0) / 0.5))
+bill     <- round(110 + 1.8 * home_age + 45 * sqft_k - 25 * rebate + rnorm(n, 0, 18), 1)
+homes    <- data.frame(home_age = home_age, sqft_k = sqft_k, rebate = rebate, bill = bill)
+
+ps_fit   <- glm(rebate ~ home_age + sqft_k, data = homes, family = binomial)
+homes$ps <- predict(ps_fit, type = "response")
+round(head(homes, 4), 3)
+#>   home_age sqft_k rebate  bill    ps
+#> 1       44   2.34      0 299.0 0.178
+#> 2       21   2.36      0 249.0 0.403
+#> 3       32   2.11      1 206.5 0.351
+#> 4       36   1.90      0 224.2 0.369
+round(rbind(
+  rebate  = range(homes$ps[homes$rebate == 1]),
+  control = range(homes$ps[homes$rebate == 0])
+), 2)
+#>         [,1] [,2]
+#> rebate  0.09 0.90
+#> control 0.04 0.86
+```
+
+Look at row 3 and row 4: home 3 took the rebate (`ps = 0.351`) and home 4 did not (`ps = 0.369`). Their scores sit just `0.018` apart, and the two groups overlap widely across almost the full range (`0.09` to `0.90` versus `0.04` to `0.86`), so almost every rebate home has control neighbors with nearby scores.
+
+=== step === quiz
+## Predict: Probabilities vs Log-Odds
+
+What does `predict(ps_fit, type = "response")` return compared with leaving `type` out?
+
+::predict {"correct":1, "gate":true, "code":"range(predict(ps_fit, type = \"response\"))", "ok":"Correct. Setting type = \"response\" converts log-odds into enrollment probabilities guaranteed to stay between 0 and 1.", "no":"By default, predict() on a binomial glm returns raw log-odds (which can be negative or larger than 1). Adding type = \"response\" maps them onto the 0 to 1 probability scale."}
+- Probabilities between 0 and 1 (here, 0.04 to 0.90).
+- Raw log-odds, which can be negative or larger than 1.
+- Binary 0 and 1 group labels predicted for each home.
+::hint In R's binomial glm(), the default `type = "link"` stays on the log-odds scale.
+::hint Propensity scores must be probabilities between 0 and 1.
 
 === step === tryit
-::eyebrow In R
-## Recover the real effect
+## Try It: Estimate Propensity Scores
 
-Now do it on our study. The propensity score `study$ps` already exists from two steps ago. Pair each treated patient with the nearest-propensity control by filling in the function that returns the index of the smallest distance, then average the paired differences to estimate the ATT.
+Complete the two blanks below to fit `ps_fit` with `glm()` (using `home_age` and `sqft_k` inside `homes`, with `family = binomial`) and extract enrollment probabilities into `ps` with `predict()`.
 
 ```r
-trt  <- which(study$rehab == 1)
-ctrl <- which(study$rehab == 0)
-# pair each treated patient with the control closest in propensity score
-match_id <- sapply(trt, function(i) ctrl[which.____(abs(study$ps[ctrl] - study$ps[i]))])
-att <- mean(study$improve[trt] - study$improve[match_id])
-round(att, 1)
+# Fit a logistic model for rebate using home_age and sqft_k, then predict probabilities
+set.seed(42); n <- 800
+home_age <- round(pmin(pmax(rnorm(n, 28, 12), 3), 58))
+sqft_k   <- round(pmin(pmax(rnorm(n, 2.0, 0.5), 0.9), 3.5), 2)
+rebate   <- rbinom(n, 1, plogis(-0.2 - 0.75 * (home_age - 28) / 12 - 0.65 * (sqft_k - 2.0) / 0.5))
+bill     <- round(110 + 1.8 * home_age + 45 * sqft_k - 25 * rebate + rnorm(n, 0, 18), 1)
+homes    <- data.frame(home_age = home_age, sqft_k = sqft_k, rebate = rebate, bill = bill)
+
+ps_fit <- ____
+ps     <- ____
+round(range(ps), 2)
 ```
-::check {"regex":"which\\.min","gate":true,"difficulty":"intermediate","ok":"That is it. which.min returns the index of the nearest control, and the matched difference lands near the true 25 m, not the naive 52 m.","no":"You want the index of the SMALLEST distance: which.min(abs(...)). which.max would pick the worst possible match."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ps_fit[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*ps_fit[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ps[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*ps[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ps[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bps_fit\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*ps_fit[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ps_fit[ \\t]*(?:<-|=)[ \\t]*(?:(?:stats::)?glm[ \\t]*[(][ \\t]*(?:(?:formula[ \\t]*=[ \\t]*)?rebate[ \\t]*~[ \\t]*(?:home_age[ \\t]*\\+[ \\t]*sqft_k|sqft_k[ \\t]*\\+[ \\t]*home_age)[ \\t]*,[ \\t]*data[ \\t]*=[ \\t]*homes[ \\t]*,[ \\t]*family[ \\t]*=[ \\t]*(?:[\"']binomial[\"']|binomial(?:[ \\t]*[(][ \\t]*(?:link[ \\t]*=[ \\t]*[\"']logit[\"']|[\"']logit[\"'])?[ \\t]*[)])?)|(?:formula[ \\t]*=[ \\t]*)?rebate[ \\t]*~[ \\t]*(?:home_age[ \\t]*\\+[ \\t]*sqft_k|sqft_k[ \\t]*\\+[ \\t]*home_age)[ \\t]*,[ \\t]*family[ \\t]*=[ \\t]*(?:[\"']binomial[\"']|binomial(?:[ \\t]*[(][ \\t]*(?:link[ \\t]*=[ \\t]*[\"']logit[\"']|[\"']logit[\"'])?[ \\t]*[)])?)[ \\t]*,[ \\t]*data[ \\t]*=[ \\t]*homes|(?:formula[ \\t]*=[ \\t]*)?rebate[ \\t]*~[ \\t]*(?:home_age[ \\t]*\\+[ \\t]*sqft_k|sqft_k[ \\t]*\\+[ \\t]*home_age)[ \\t]*,[ \\t]*family[ \\t]*=[ \\t]*(?:[\"']binomial[\"']|binomial(?:[ \\t]*[(][ \\t]*(?:link[ \\t]*=[ \\t]*[\"']logit[\"']|[\"']logit[\"'])?[ \\t]*[)])?))[ \\t]*[)]|[(][ \\t]*(?:(?:stats::)?glm[ \\t]*[(][ \\t]*(?:(?:formula[ \\t]*=[ \\t]*)?rebate[ \\t]*~[ \\t]*(?:home_age[ \\t]*\\+[ \\t]*sqft_k|sqft_k[ \\t]*\\+[ \\t]*home_age)[ \\t]*,[ \\t]*data[ \\t]*=[ \\t]*homes[ \\t]*,[ \\t]*family[ \\t]*=[ \\t]*(?:[\"']binomial[\"']|binomial(?:[ \\t]*[(][ \\t]*(?:link[ \\t]*=[ \\t]*[\"']logit[\"']|[\"']logit[\"'])?[ \\t]*[)])?)|(?:formula[ \\t]*=[ \\t]*)?rebate[ \\t]*~[ \\t]*(?:home_age[ \\t]*\\+[ \\t]*sqft_k|sqft_k[ \\t]*\\+[ \\t]*home_age)[ \\t]*,[ \\t]*family[ \\t]*=[ \\t]*(?:[\"']binomial[\"']|binomial(?:[ \\t]*[(][ \\t]*(?:link[ \\t]*=[ \\t]*[\"']logit[\"']|[\"']logit[\"'])?[ \\t]*[)])?)[ \\t]*,[ \\t]*data[ \\t]*=[ \\t]*homes|(?:formula[ \\t]*=[ \\t]*)?rebate[ \\t]*~[ \\t]*(?:home_age[ \\t]*\\+[ \\t]*sqft_k|sqft_k[ \\t]*\\+[ \\t]*home_age)[ \\t]*,[ \\t]*family[ \\t]*=[ \\t]*(?:[\"']binomial[\"']|binomial(?:[ \\t]*[(][ \\t]*(?:link[ \\t]*=[ \\t]*[\"']logit[\"']|[\"']logit[\"'])?[ \\t]*[)])?))[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ps[ \\t]*(?:<-|=)[ \\t]*(?:(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?ps_fit[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"']response[\"']|type[ \\t]*=[ \\t]*[\"']response[\"'][ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?ps_fit|(?:object[ \\t]*=[ \\t]*)?ps_fit[ \\t]*,[ \\t]*newdata[ \\t]*=[ \\t]*homes[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"']response[\"']|(?:object[ \\t]*=[ \\t]*)?ps_fit[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"']response[\"'][ \\t]*,[ \\t]*newdata[ \\t]*=[ \\t]*homes|newdata[ \\t]*=[ \\t]*homes[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?ps_fit[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"']response[\"']|type[ \\t]*=[ \\t]*[\"']response[\"'][ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?ps_fit[ \\t]*,[ \\t]*newdata[ \\t]*=[ \\t]*homes|newdata[ \\t]*=[ \\t]*homes[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"']response[\"'][ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?ps_fit|type[ \\t]*=[ \\t]*[\"']response[\"'][ \\t]*,[ \\t]*newdata[ \\t]*=[ \\t]*homes[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?ps_fit)[ \\t]*[)]|[(][ \\t]*(?:(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?ps_fit[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"']response[\"']|type[ \\t]*=[ \\t]*[\"']response[\"'][ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?ps_fit|(?:object[ \\t]*=[ \\t]*)?ps_fit[ \\t]*,[ \\t]*newdata[ \\t]*=[ \\t]*homes[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"']response[\"']|(?:object[ \\t]*=[ \\t]*)?ps_fit[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"']response[\"'][ \\t]*,[ \\t]*newdata[ \\t]*=[ \\t]*homes|newdata[ \\t]*=[ \\t]*homes[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?ps_fit[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"']response[\"']|type[ \\t]*=[ \\t]*[\"']response[\"'][ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?ps_fit[ \\t]*,[ \\t]*newdata[ \\t]*=[ \\t]*homes|newdata[ \\t]*=[ \\t]*homes[ \\t]*,[ \\t]*type[ \\t]*=[ \\t]*[\"']response[\"'][ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?ps_fit|type[ \\t]*=[ \\t]*[\"']response[\"'][ \\t]*,[ \\t]*newdata[ \\t]*=[ \\t]*homes[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?ps_fit)[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work! You fit a binomial logistic model on the two confounders (leaving bill out) and extracted probabilities from 0.04 to 0.90.", "no":"Check both blanks: fit rebate ~ home_age + sqft_k with data = homes and family = binomial (do not include bill), then call predict(ps_fit, type = \"response\")."}
+::hint Use `glm(rebate ~ home_age + sqft_k, data = homes, family = binomial)` for the first blank.
+::hint For the second blank, call `predict(ps_fit, type = "response")`.
 ::solution
 ```r
-trt  <- which(study$rehab == 1)
-ctrl <- which(study$rehab == 0)
-match_id <- sapply(trt, function(i) ctrl[which.min(abs(study$ps[ctrl] - study$ps[i]))])
+# Fit a logistic model for rebate using home_age and sqft_k, then predict probabilities
+set.seed(42); n <- 800
+home_age <- round(pmin(pmax(rnorm(n, 28, 12), 3), 58))
+sqft_k   <- round(pmin(pmax(rnorm(n, 2.0, 0.5), 0.9), 3.5), 2)
+rebate   <- rbinom(n, 1, plogis(-0.2 - 0.75 * (home_age - 28) / 12 - 0.65 * (sqft_k - 2.0) / 0.5))
+bill     <- round(110 + 1.8 * home_age + 45 * sqft_k - 25 * rebate + rnorm(n, 0, 18), 1)
+homes    <- data.frame(home_age = home_age, sqft_k = sqft_k, rebate = rebate, bill = bill)
 
-att   <- mean(study$improve[trt] - study$improve[match_id])
-naive <- mean(study$improve[trt]) - mean(study$improve[ctrl])
-round(c(true = 25, naive = naive, matched = att), 1)
-#>    true   naive matched
-#>    25.0    52.1    27.0
-
-# did matching actually balance baseline fitness?
-smd <- function(a, b) (mean(a) - mean(b)) / sqrt((var(a) + var(b)) / 2)
-round(c(before = smd(study$baseline[trt], study$baseline[ctrl]),
-        after  = smd(study$baseline[trt], study$baseline[match_id])), 2)
-#> before  after
-#>   0.93   0.04
+ps_fit <- glm(rebate ~ home_age + sqft_k, data = homes, family = binomial)
+ps     <- predict(ps_fit, type = "response")
+round(range(ps), 2)
+#> [1] 0.04 0.90
 ```
+
+=== step === concept
+## How 1:1 Nearest-Neighbor Matching Works
+
+Now we turn those propensity scores into pairs using **1:1 nearest-neighbor matching** (with replacement). First, `which()` saves the row positions of rebate homes in `trt` and control homes in `ctrl`.
+
+To match one rebate home, compute the score gap from that home to every control home. Trace that lookup on the first four homes from earlier, where `ctrl = c(1, 2, 4)` and rebate home row `3` has `ps[3] = 0.351`, using `dists <- abs(ps[ctrl] - ps[3])`:
+
+| Position in `ctrl` | Row in `homes` | Control `ps` | `dists` (gap from `0.351`) |
+|---|---|---|---|
+| 1 | 1 | 0.178 | 0.173 |
+| 2 | 2 | 0.403 | 0.052 |
+| 3 | 4 | 0.369 | 0.018 |
+
+The smallest gap sits at position `3`, so `which.min(dists)` returns `3`, not row `4`. Wrapping it in `ctrl[which.min(dists)]` reads `ctrl[3]` and maps that match back to row `4` (`ps = 0.369`).
+
+Allowing replacement lets a strong control twin be reused when two rebate homes have similar scores, so row order does not decide who claims a popular control. On exact propensity-score ties, `which.min()` picks the first matching row.
+
+=== step === concept
+## Match All 359 Rebate Homes in R
+
+Now wrap that single-home lookup in a `for` loop across all 359 rebate homes. Here `matched_ctrl <- integer(length(trt))` creates one integer slot (starting at 0) per rebate home, `seq_along(trt)` loops `i` from `1` to `length(trt)`, and `trt[i]` picks each rebate home's row in `homes`:
+
+```r
+# Match each rebate home to the closest no-rebate home by propensity score
+set.seed(42); n <- 800
+home_age <- round(pmin(pmax(rnorm(n, 28, 12), 3), 58))
+sqft_k   <- round(pmin(pmax(rnorm(n, 2.0, 0.5), 0.9), 3.5), 2)
+rebate   <- rbinom(n, 1, plogis(-0.2 - 0.75 * (home_age - 28) / 12 - 0.65 * (sqft_k - 2.0) / 0.5))
+bill     <- round(110 + 1.8 * home_age + 45 * sqft_k - 25 * rebate + rnorm(n, 0, 18), 1)
+homes    <- data.frame(home_age = home_age, sqft_k = sqft_k, rebate = rebate, bill = bill)
+ps       <- predict(glm(rebate ~ home_age + sqft_k, data = homes, family = binomial), type = "response")
+
+trt          <- which(homes$rebate == 1)
+ctrl         <- which(homes$rebate == 0)
+matched_ctrl <- integer(length(trt))
+for (i in seq_along(trt)) {
+  dists <- abs(ps[ctrl] - ps[trt[i]])
+  matched_ctrl[i] <- ctrl[which.min(dists)]
+}
+c(treated_pairs = length(trt), unique_controls = length(unique(matched_ctrl)),
+  mean_ps_gap = round(mean(abs(ps[trt] - ps[matched_ctrl])), 4),
+  max_ps_gap = round(max(abs(ps[trt] - ps[matched_ctrl])), 4))
+#>   treated_pairs unique_controls     mean_ps_gap      max_ps_gap 
+#>        359.0000        188.0000          0.0024          0.0424 
+```
+
+All 359 rebate homes pair up with 188 distinct control homes (out of 441). The average score gap is tiny (`0.0024`), and even the single worst pair is only `0.0424` apart because the two groups have good overlap (also called common support).
 
 === step === quiz
-::eyebrow Check yourself
-## Reading the balance number
+## Quick Check: Row-Index Mapping
 
-After matching, the standardized mean difference on baseline fitness fell from 0.93 to 0.04. What can you legitimately conclude?
+In the matching loop, why do we write `ctrl[which.min(dists)]` instead of bare `which.min(dists)`?
 
-::quiz {"correct":2,"gate":true,"difficulty":"intermediate"}
-- The matched estimate is now guaranteed to be unbiased ::no Balance is on the *confounders*, not the *outcome*. The groups being comparable is exactly what lets the remaining outcome difference (27 m) be read as rehab's effect, not evidence of no effect.
-- Baseline fitness is now well balanced between the groups, so it can no longer explain the outcome gap, though only for the covariates you actually measured ::ok Right. SMD 0.04 means the groups are matched on baseline, so it is no longer confounding the comparison. But matching can only balance what you measured; unmeasured confounders are untouched.
-- Balance near zero means the two groups are identical, so rehab must have no effect ::no Balance is on the *confounders*, not the *outcome*. The groups being comparable is exactly what lets the remaining outcome difference (27 m) be read as rehab's effect, not evidence of no effect.
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Spot on. which.min(dists) returns the position inside ctrl, so ctrl[...] maps that position back to the matching row number in homes.", "no":"Look back at the 3-row trace: which.min(dists) returned position 3 inside ctrl, while the matched control home actually sat in row 4 of homes."}
+- `which.min(dists)` returns the position inside `ctrl`, so `ctrl[...]` maps it back to the row number in `homes`.
+- Bare `which.min(dists)` returns the smallest distance value instead of a position.
+- `ctrl[...]` sorts the propensity scores from lowest to highest before matching.
+::hint In the trace where `ctrl = c(1, 2, 4)`, the closest score sat at position `3` of `ctrl`.
+::hint You need the row number inside `homes` (`4`), not the position inside `ctrl` (`3`).
 
 === step === concept
-::eyebrow The honest limits
-## What matching cannot do
+## Put Every Covariate on One Scale: SMD
 
-Matching bought us a fair comparison on baseline fitness. It is not a truth machine, and two assumptions do the heavy lifting.
+Matching on the propensity score is a means to an end: our real check is whether every **covariate** (each pre-treatment column, here `home_age` and `sqft_k`) actually lined up between the two groups.
 
-[WARNING]
-Matching only balances confounders you **measured**. It leans on **no unmeasured confounding** (also called ignorability): the assumption that, once you match on the recorded covariates, treated and control patients are comparable. If motivated patients enroll for reasons you never wrote down, that imbalance survives matching and quietly biases the result. There is no statistical test for it; it is an argument you must make from domain knowledge.
+Before matching, rebate homes are 5.84 years younger (gap -5.84 yrs; 24.24 vs 30.08 yrs) and 0.29 thousand sq ft smaller (gap -0.29 k sq ft; 1.84 vs 2.13 k sq ft) than control homes.
 
-The second assumption is **overlap** (positivity): every kind of patient must have some real chance of being in either group. A treated patient whose propensity score is 0.99, with no control anywhere near, has no honest match, and forcing one invents a comparison the data cannot support. Always inspect the score distributions before trusting the estimate.
+Those two gaps look 20 times apart only because years and thousands of sq ft are different units. Dividing each gap by its column's spread puts both on one unit-free scale:
 
-In practice you would not hand-roll the loop above. The **MatchIt** package does the propensity model, the matching, and the balance diagnostics in a couple of lines (this needs a full R install, so read it, do not run it here):
+| Covariate | Raw gap (rebate minus control) | Pooled SD | SMD |
+|---|---|---|---|
+| `home_age` | -5.84 yrs | 11.07 yrs | -0.527 |
+| `sqft_k` | -0.29 k sq ft | 0.48 k sq ft | -0.603 |
 
-```r-static
-library(MatchIt)
-m <- matchit(rehab ~ baseline, data = study, method = "nearest")
-summary(m)                       # standardized mean differences, before and after
-matched_data <- match.data(m)    # the paired sample, ready for an outcome model
+Note: Table SMDs come from unrounded values (`-5.837 / 11.072 = -0.527` and `-0.287 / 0.476 = -0.603`).
+
+Let `a` hold the treated values and `b` hold the control values. Here `var()` computes variance (the squared standard deviation), and `sqrt((var(a) + var(b)) / 2)` is the **pooled standard deviation**, blending the spread of both groups. The **Standardized Mean Difference (SMD)** is `(mean(a) - mean(b)) / sqrt((var(a) + var(b)) / 2)`.
+
+With treated values in `a`, a negative SMD means the rebate group sits lower. A common rule of thumb says balance looks good when every covariate's absolute SMD (`|SMD|`) sits **below 0.10**.
+
+=== step === concept
+## Check Balance Before and After Matching
+
+Now define `smd()` in base R and compare every covariate plus the propensity score before and after matching:
+
+<img src="www/lesson-diagrams/Matching-and-the-Propensity-Score/smd-balance.svg" alt="Covariate balance Love plot showing absolute standardized mean differences dropping from 0.527, 0.603, and 0.815 before matching to 0.008, 0.014, and 0.003 after matching, well below the 0.10 balance target" class="lesson-diagram">
+
+```r
+# Check Standardized Mean Difference (SMD) before and after matching
+set.seed(42); n <- 800
+home_age <- round(pmin(pmax(rnorm(n, 28, 12), 3), 58))
+sqft_k   <- round(pmin(pmax(rnorm(n, 2.0, 0.5), 0.9), 3.5), 2)
+rebate   <- rbinom(n, 1, plogis(-0.2 - 0.75 * (home_age - 28) / 12 - 0.65 * (sqft_k - 2.0) / 0.5))
+bill     <- round(110 + 1.8 * home_age + 45 * sqft_k - 25 * rebate + rnorm(n, 0, 18), 1)
+ps       <- predict(glm(rebate ~ home_age + sqft_k, family = binomial), type = "response")
+trt <- which(rebate == 1); ctrl <- which(rebate == 0)
+matched_ctrl <- integer(length(trt))
+for (i in seq_along(trt)) matched_ctrl[i] <- ctrl[which.min(abs(ps[ctrl] - ps[trt[i]]))]
+
+smd <- function(a, b) (mean(a) - mean(b)) / sqrt((var(a) + var(b)) / 2)
+round(data.frame(
+  before = c(age = smd(home_age[trt], home_age[ctrl]),
+             sqft = smd(sqft_k[trt], sqft_k[ctrl]),
+             ps = smd(ps[trt], ps[ctrl])),
+  after  = c(age = smd(home_age[trt], home_age[matched_ctrl]),
+             sqft = smd(sqft_k[trt], sqft_k[matched_ctrl]),
+             ps = smd(ps[trt], ps[matched_ctrl]))
+), 3)
+#>      before  after
+#> age  -0.527  0.008
+#> sqft -0.603 -0.014
+#> ps    0.815  0.003
 ```
 
-One more sanity check worth knowing: matching is not the only adjustment. Regressing the outcome on treatment *and* the confounder, `lm(improve ~ rehab + baseline)`, recovers a rehab coefficient of **25.6 m** here, agreeing with matching. When two different adjustments land in the same place, you can trust the answer more. When they disagree, something (often overlap or an unmeasured confounder) deserves a closer look.
+The table keeps each sign: negative for `home_age` and `sqft_k` (younger, smaller rebate homes), positive for `ps` at `0.815` (higher enrollment probability), and `-0.014` for `sqft_k` after matching. The chart plots absolute magnitudes `|SMD|` against the `0.10` target.
+
+Every imbalance collapsed: `home_age` moved from `-0.527` to `0.008`, `sqft_k` moved from `-0.603` to `-0.014`, and `ps` moved from `0.815` to `0.003`.
+
+=== step === quiz
+## Estimate the Size of an Imbalance
+
+Suppose rebate homes average `1.8` thousand sq ft, non-rebate homes average `2.1` thousand sq ft, and the pooled standard deviation `sqrt((var(a) + var(b)) / 2)` is `0.5`. Slide to the magnitude `|SMD|`.
+
+::slider-guess {"gate":true, "min":0, "max":1.2, "step":0.05, "start":0.2, "answer":0.6, "tol":0.05, "label":"Absolute Standardized Mean Difference (|SMD|)", "unit":"", "ok":"Right on! |1.8 - 2.1| / 0.5 = 0.60, six times larger than the 0.10 balance target.", "no":"Subtract the two averages (1.8 and 2.1), drop the minus sign, and divide by the pooled SD of 0.5."}
+::hint The numerator is `|1.8 - 2.1| = 0.3`.
+::hint Now divide `0.3` by `0.5`.
+
+=== step === widget
+## Explore Overlap Before and After Matching
+
+Numbers like SMD summarize balance, but plotting both groups side by side lets you see their overlap directly.
+
+Toggle this separate 600-unit demo simulation between **Before matching** and **After matching**. Watch the mirrored propensity-score histograms line up as the SMD drops from `0.75` to `0.01` (or run the short base-R example inside the widget to see the same effect in code).
+
+::widget matching-overlap {}
 
 === step === concept
-::eyebrow Go deeper
+## Compute the Matched ATT
+
+Once balance checks pass (`|SMD| < 0.10`), you can finally look at the winter bills. Subtract each matched non-rebate bill from its paired rebate bill and average across all 359 pairs to get the matched **average treatment effect on the treated (ATT)**.
+
+```r
+# Compare true effect, naive difference, and matched ATT
+set.seed(42); n <- 800
+home_age <- round(pmin(pmax(rnorm(n, 28, 12), 3), 58))
+sqft_k   <- round(pmin(pmax(rnorm(n, 2.0, 0.5), 0.9), 3.5), 2)
+rebate   <- rbinom(n, 1, plogis(-0.2 - 0.75 * (home_age - 28) / 12 - 0.65 * (sqft_k - 2.0) / 0.5))
+bill     <- round(110 + 1.8 * home_age + 45 * sqft_k - 25 * rebate + rnorm(n, 0, 18), 1)
+ps       <- predict(glm(rebate ~ home_age + sqft_k, family = binomial), type = "response")
+trt <- which(rebate == 1); ctrl <- which(rebate == 0)
+matched_ctrl <- integer(length(trt))
+for (i in seq_along(trt)) matched_ctrl[i] <- ctrl[which.min(abs(ps[ctrl] - ps[trt[i]]))]
+
+naive <- mean(bill[trt]) - mean(bill[ctrl])
+att   <- mean(bill[trt] - bill[matched_ctrl])
+round(c(true_effect = -25, naive = naive, matched_att = att), 2)
+#> true_effect       naive matched_att 
+#>      -25.00      -47.91      -23.42 
+```
+
+The raw gap claimed **-$47.91** per month, almost twice the truth. Matching brings the estimate straight back to **-$23.42**, right next to the built-in **-$25.00** effect.
+
+In real-world R projects outside the browser, packages like `MatchIt` automate the matching and balance check in three lines (note: shown for reference only, not runnable here):
+
+```r-static
+# Illustrative only (MatchIt is not installed in interactive R)
+library(MatchIt)
+m <- matchit(rebate ~ home_age + sqft_k, data = homes, method = "nearest", replace = TRUE)
+summary(m)
+```
+
+=== step === tryit
+## Try It: Verify Balance and Compute ATT
+
+Fill both blanks using `smd()` and `mean()` with `trt` and `matched_ctrl` (not the unmatched `ctrl` indices) to compute the after-matching SMD for `home_age` and the matched ATT for `bill`.
+
+```r
+# Compute the after-matching SMD for home_age and the matched ATT for bill
+set.seed(42); n <- 800
+home_age <- round(pmin(pmax(rnorm(n, 28, 12), 3), 58))
+sqft_k   <- round(pmin(pmax(rnorm(n, 2.0, 0.5), 0.9), 3.5), 2)
+rebate   <- rbinom(n, 1, plogis(-0.2 - 0.75 * (home_age - 28) / 12 - 0.65 * (sqft_k - 2.0) / 0.5))
+bill     <- round(110 + 1.8 * home_age + 45 * sqft_k - 25 * rebate + rnorm(n, 0, 18), 1)
+ps       <- predict(glm(rebate ~ home_age + sqft_k, family = binomial), type = "response")
+trt <- which(rebate == 1); ctrl <- which(rebate == 0)
+matched_ctrl <- integer(length(trt))
+for (i in seq_along(trt)) matched_ctrl[i] <- ctrl[which.min(abs(ps[ctrl] - ps[trt[i]]))]
+smd <- function(a, b) (mean(a) - mean(b)) / sqrt((var(a) + var(b)) / 2)
+
+smd_age_after <- ____
+att           <- ____
+round(c(smd_age_after = smd_age_after, att = att), 3)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*smd_age_after[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*smd_age_after[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*att[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*att[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*smd_age_after[ \\t]*(?:<-|=)[ \\t]*(?:smd[ \\t]*[(][ \\t]*(?:(?:a[ \\t]*=[ \\t]*)?home_age\\x5B[ \\t]*trt[ \\t]*\\x5D[ \\t]*,[ \\t]*(?:b[ \\t]*=[ \\t]*)?home_age\\x5B[ \\t]*matched_ctrl[ \\t]*\\x5D|b[ \\t]*=[ \\t]*home_age\\x5B[ \\t]*matched_ctrl[ \\t]*\\x5D[ \\t]*,[ \\t]*a[ \\t]*=[ \\t]*home_age\\x5B[ \\t]*trt[ \\t]*\\x5D)[ \\t]*[)]|[(][ \\t]*(?:smd[ \\t]*[(][ \\t]*(?:(?:a[ \\t]*=[ \\t]*)?home_age\\x5B[ \\t]*trt[ \\t]*\\x5D[ \\t]*,[ \\t]*(?:b[ \\t]*=[ \\t]*)?home_age\\x5B[ \\t]*matched_ctrl[ \\t]*\\x5D|b[ \\t]*=[ \\t]*home_age\\x5B[ \\t]*matched_ctrl[ \\t]*\\x5D[ \\t]*,[ \\t]*a[ \\t]*=[ \\t]*home_age\\x5B[ \\t]*trt[ \\t]*\\x5D)[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*att[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*bill\\x5B[ \\t]*trt[ \\t]*\\x5D[ \\t]*-[ \\t]*bill\\x5B[ \\t]*matched_ctrl[ \\t]*\\x5D[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*bill\\x5B[ \\t]*trt[ \\t]*\\x5D[ \\t]*[)][ \\t]*-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*bill\\x5B[ \\t]*matched_ctrl[ \\t]*\\x5D[ \\t]*[)])|[(][ \\t]*(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*bill\\x5B[ \\t]*trt[ \\t]*\\x5D[ \\t]*-[ \\t]*bill\\x5B[ \\t]*matched_ctrl[ \\t]*\\x5D[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*bill\\x5B[ \\t]*trt[ \\t]*\\x5D[ \\t]*[)][ \\t]*-[ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*bill\\x5B[ \\t]*matched_ctrl[ \\t]*\\x5D[ \\t]*[)]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done! Balance on home_age is 0.008 (far below 0.10) and the matched ATT is -23.425, right near the true -25 effect.", "no":"Put treated indices first and use matched_ctrl for both lines: smd(home_age[trt], home_age[matched_ctrl]) and mean(bill[trt] - bill[matched_ctrl])."}
+::hint For `smd_age_after`, pass treated first: `smd(home_age[trt], home_age[matched_ctrl])`.
+::hint For `att`, subtract `bill[matched_ctrl]` from `bill[trt]` inside `mean()`.
+::solution
+```r
+# Compute the after-matching SMD for home_age and the matched ATT for bill
+set.seed(42); n <- 800
+home_age <- round(pmin(pmax(rnorm(n, 28, 12), 3), 58))
+sqft_k   <- round(pmin(pmax(rnorm(n, 2.0, 0.5), 0.9), 3.5), 2)
+rebate   <- rbinom(n, 1, plogis(-0.2 - 0.75 * (home_age - 28) / 12 - 0.65 * (sqft_k - 2.0) / 0.5))
+bill     <- round(110 + 1.8 * home_age + 45 * sqft_k - 25 * rebate + rnorm(n, 0, 18), 1)
+ps       <- predict(glm(rebate ~ home_age + sqft_k, family = binomial), type = "response")
+trt <- which(rebate == 1); ctrl <- which(rebate == 0)
+matched_ctrl <- integer(length(trt))
+for (i in seq_along(trt)) matched_ctrl[i] <- ctrl[which.min(abs(ps[ctrl] - ps[trt[i]]))]
+smd <- function(a, b) (mean(a) - mean(b)) / sqrt((var(a) + var(b)) / 2)
+
+smd_age_after <- smd(home_age[trt], home_age[matched_ctrl])
+att           <- mean(bill[trt] - bill[matched_ctrl])
+round(c(smd_age_after = smd_age_after, att = att), 3)
+#> smd_age_after           att 
+#>         0.008       -23.425 
+```
+
+=== step === concept
+## What Matching Cannot Fix
+
+Even after matching brings the estimate back to -$23.42, propensity-score matching has one hard limit: it can balance **only the confounders you actually measured**.
+
+Suppose a second simulation adds an unrecorded trait, `sealed` windows (`1` = tight modern seals, `0` = drafty single-pane), that encourages sign-up and cuts winter bills by $50. Because GreenPeak Electric never recorded it, `glm()` cannot see it.
+
+```r
+# Add an unrecorded confounder (sealed windows) that drives signup and bills
+set.seed(42); n <- 800
+home_age <- round(pmin(pmax(rnorm(n, 28, 12), 3), 58))
+sqft_k   <- round(pmin(pmax(rnorm(n, 2.0, 0.5), 0.9), 3.5), 2)
+sealed   <- rbinom(n, 1, 0.5)
+p_signup <- plogis(-0.9 - 0.75 * (home_age - 28) / 12 - 0.65 * (sqft_k - 2.0) / 0.5 + 1.6 * sealed)
+rebate   <- rbinom(n, 1, p_signup)
+bill     <- round(135 + 1.8 * home_age + 45 * sqft_k - 50 * sealed - 25 * rebate + rnorm(n, 0, 18), 1)
+ps       <- predict(glm(rebate ~ home_age + sqft_k, family = binomial), type = "response")
+trt <- which(rebate == 1); ctrl <- which(rebate == 0)
+matched_ctrl <- integer(length(trt))
+for (i in seq_along(trt)) matched_ctrl[i] <- ctrl[which.min(abs(ps[ctrl] - ps[trt[i]]))]
+smd <- function(a, b) (mean(a) - mean(b)) / sqrt((var(a) + var(b)) / 2)
+
+round(c(smd_age = smd(home_age[trt], home_age[matched_ctrl]),
+        smd_sqft = smd(sqft_k[trt], sqft_k[matched_ctrl]),
+        smd_sealed = smd(sealed[trt], sealed[matched_ctrl]),
+        att = mean(bill[trt] - bill[matched_ctrl]), true_eff = -25), 3)
+#>    smd_age   smd_sqft smd_sealed        att   true_eff 
+#>      0.047     -0.057      0.644    -39.064    -25.000 
+```
+
+Both observed SMDs look completely healthy (`0.047` and `-0.057`, both under `0.10`). Yet behind the scenes, `smd_sealed` sits at **0.644**, and the matched ATT reports **-$39.064** instead of **-$25.000**. Always ask what confounders might be missing from your dataset before calling a matched estimate causal.
+
+=== step === quiz
+## Quick Check: What Matching Supports
+
+Select every statement that is **true** about propensity-score matching.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct! Matching balances observed confounders (checked via SMD) across one summary score, but it cannot remove hidden confounders and must never include the outcome inside the propensity model.", "no":"Careful: matching only balances variables you actually put in the model, and the outcome bill must stay out of glm()."}
+- One propensity score can balance several observed confounders at once.
+- Passing |SMD| below 0.10 on observed columns proves no unmeasured confounders exist.
+- Adding the outcome bill to the glm() formula breaks the matching design.
+- Matching with replacement forces you to ignore every covariate balance check.
+::hint Remember the `sealed` windows demo: `smd_age` and `smd_sqft` were both below `0.10`, yet ATT was still biased.
+::hint Check both statements about how the propensity score is built and what it balances.
+
+=== step === quiz
+## Put the Matching Workflow in Order
+
+Arrange the five steps of propensity-score matching from first to last.
+
+::reorder {"gate":true, "prompt":"Order the steps from start to finish:", "ok":"Exactly right. Measure confounders, model enrollment, match look-alikes, verify balance, and only then compare outcomes.", "no":"Think about order: you cannot check balance before matching, and you should not look at the matched outcome gap before confirming balance."}
+- Choose pre-treatment confounders (never the outcome).
+- Estimate each unit's propensity score with `glm(..., family = binomial)` and `predict(..., type = "response")`.
+- Pair each treated unit with its closest untreated look-alike by propensity score.
+- Check covariate balance with SMD (`|SMD| < 0.10`).
+- Compute the matched ATT across the paired outcomes.
+::hint The outcome column is only used in the very last step.
+::hint Balance checks happen after pairing and before reporting the treatment effect.
+
+=== step === concept
 ## References
 
-Five authoritative places to take this further:
+::prose-only the sources are text, not a visual
 
-- [Austin (2011), An Introduction to Propensity Score Methods (PMC)](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3144483/) - the clearest applied primer; walks through matching, weighting, stratification, and adjustment.
-- [Stuart (2010), Matching Methods for Causal Inference: A Review](https://doi.org/10.1214/09-STS313) - the authoritative survey of where nearest-neighbour matching sits among the alternatives.
-- [MatchIt: Getting Started (Ho, Imai, King and Stuart)](https://kosukeimai.github.io/MatchIt/) - the R package that runs everything in this lesson, plus balance diagnostics, in a few lines.
-- [Hernan and Robins, Causal Inference: What If (free PDF)](https://www.hsph.harvard.edu/miguel-hernan/causal-inference-book/) - the rigorous treatment of confounding, exchangeability, and positivity, the assumptions matching leans on.
-- [Cunningham, Causal Inference: The Mixtape - Matching and Subclassification](https://mixtape.scunning.com/05-matching_and_subclassification) - a friendly, worked companion with code.
+- Rosenbaum, P. R., and Rubin, D. B. (1983). [The central role of the propensity score in observational studies for causal effects](https://doi.org/10.1093/biomet/70.1.41). *Biometrika*, 70(1), 41-55.
+- Stuart, E. A. (2010). [Matching Methods for Causal Inference: A Review and a Look Forward](https://pmc.ncbi.nlm.nih.gov/articles/PMC2943670/). *Statistical Science*, 25(1), 1-21.
+- Ho, D. E., Imai, K., King, G., and Stuart, E. A. (2011). [MatchIt: Nonparametric Preprocessing for Parametric Causal Inference](https://www.jstatsoft.org/article/view/v042i08). *Journal of Statistical Software*, 42(8), 1-28.
+- Hernan, M. A., and Robins, J. M. (2024). [Causal Inference: What If](https://miguelhernan.org/whatifbook). Chapman and Hall/CRC.
 
 === step === complete
-## Lesson 1 complete
+## You Can Match Like With Like
 
-You saw a 52-metre headline dissolve into 25 metres of real effect once you stopped comparing the kind of patient who enrolls with the kind who does not. You defined a causal effect with potential outcomes, split the naive gap into the ATT plus selection bias, estimated a propensity score with `glm`, matched treated patients to their control look-alikes, and confirmed with the standardized mean difference that baseline fitness was finally balanced.
+You can now spot self-selection bias in observational data, compress multiple pre-treatment confounders into one propensity score with `glm(..., family = binomial)`, pair treated units with closest untreated look-alikes in base R, check covariate balance with SMD (`|SMD| < 0.10`), and compute the matched ATT while staying alert for unmeasured confounders.
 
-Next, Lesson 2: Inverse-Probability Weighting and Doubly-Robust estimation. Instead of discarding unmatched controls, you will *reweight* every patient by their propensity to rebuild a pseudo-randomized sample, meet the overlap requirement in a sharper form, and learn the doubly-robust estimator that still works if either the propensity model or the outcome model is right, a genuine second chance at an unbiased answer.
+In the next lesson, you will keep every unit in the sample instead of leaving unmatched control homes out by using inverse probability weighting and doubly robust estimators.

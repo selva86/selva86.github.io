@@ -1,253 +1,358 @@
 ---
 title: "Experimentation Lesson 1: Designing Experiments for Power"
-catalog_blurb: "Work out how many users your A/B test needs before you launch it."
-description: "Statistical power from scratch: the two errors an A/B test can make, the effect size, alpha and n tradeoff, and computing sample size in R before you launch."
-keywords: "statistical power, sample size calculation, power analysis in R, power.prop.test, type II error, effect size, minimum detectable effect, A/B testing, Cohen's d, underpowered experiment"
+description: "Size an A/B test before launch by balancing Type I error, Type II error, statistical power, and minimum detectable lift in base R."
+catalog_blurb: "Balance false alarms, missed wins, and sample size before launching."
 post_type: "LESSON"
 curriculum_id: "6.170.1"
-webr: true
-mathjax: true
-lesson_access: "pro"
 course_id: "ds-experimentation"
 course_title: "Experimentation"
 course_lesson: "1"
 course_total: "7"
 course_landing: "R-Experimentation-Course.html"
-course_next: "Variance-Reduction-with-CUPED.html"
 course_prev: ""
+course_next: "Variance-Reduction-with-CUPED.html"
+webr: true
+mathjax: false
+lesson_access: "free"
+target_minutes: "13"
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 7
 ## Designing Experiments for Power
+<img src="www/lesson-scenes/Designing-Experiments-for-Power.webp" alt="A magnifying lens hovering over a small stack of four library hold books, three kraft tan books beneath one deep emerald green book with a small amber bookmark." class="lesson-scene-img">
 
-Meera runs growth at an online shoe store. The checkout page gets about 6,000 visitors a week, and 4.0% of them complete a purchase. Her team has built a one-page checkout they believe will lift that to 4.6%. A 0.6 percentage-point lift sounds tiny, but across 312,000 visitors a year at an $85 average order, it is worth about $160,000 a year.
+A city library app sends a plain email whenever a requested book reaches the hold shelf. Normally, 30% of readers pick up their book within five days.
 
-Before Meera splits any traffic, one question decides whether the test is worth running at all: **how many visitors does it need?** Too few, and the test will fail to notice a redesign that genuinely works. This lesson is about answering that question before a single visitor is randomized.
+In a two-week pilot, 200 readers got the plain email (60 pickups, 30%) and 200 got a friendlier reminder with a shelf map (70 pickups, 35%). The comparison came back at `p = 0.29`, so the team nearly scrapped the new reminder.
 
-By the end you will be able to:
-
-- Name the two ways an A/B test can be wrong, and say what statistical power means
-- Estimate a design's power by simulating the experiment before running it
-- Compute the sample size a test needs, and the smallest lift your traffic can detect
-- Re-plan a test when the expected effect shrinks, using the effect/alpha/n tradeoff
-
-**Prerequisites:** you have met the A/B test and the p-value ([A/B Testing and Experiment Design](AB-Testing-and-Experiment-Design.html), [Reading an Experiment](Reading-an-Experiment.html)), and you can write a short function in base R ([Comparing groups with t-tests](Comparing-Groups-with-t-tests.html) covers the two-sample test we will be sizing).
-
-::widget power-curve {}
+Did the friendly reminder actually fail, or was a 400-reader pilot simply too small to see a real gain?
 
 === step === concept
-::eyebrow The two errors
-## A test can be wrong in two directions
+## Two Mistakes Any A/B Test Can Make
 
-Here is the experiment Meera plans to run. Half of checkout visitors see the old page, half see the new one-page design. After some number of weeks she compares the two conversion rates with a significance test and reads the p-value: below 0.05, declare the redesign a winner; above, do not ship it.
+Before you launch a test, you do not know whether the new reminder truly helps. That leaves two possible worlds and two possible decisions, giving four outcomes.
 
-That verdict can go wrong in exactly two ways, because there are two possible worlds and two possible verdicts:
+<img src="www/lesson-diagrams/Designing-Experiments-for-Power/error-matrix.svg" alt="A 2 by 2 grid comparing true reality against the test decision. When there is no real lift, shipping the reminder is a Type I error (alpha). When there is a real lift, keeping the plain email is a Type II error (beta), and shipping the reminder is statistical power (1 minus beta)." class="lesson-diagram">
 
-|  | Test says significant | Test says not significant |
-|---|---|---|
-| **The redesign truly lifts conversion** | Correct detection, probability \(1-\beta\) (the power) | **Miss** (Type II error), probability \(\beta\) |
-| **The redesign does nothing** | **False winner** (Type I error), probability \(\alpha\) | Correct |
+- A **Type I error** is a false alarm: there is no real lift, yet random noise pushes `p < 0.05` and you ship a dud. Its rate is called **alpha**.
+- A **Type II error** is a missed win: the reminder truly helps, yet noise leaves `p >= 0.05` and you throw away a real gain. Its rate is called **beta**.
+- **Statistical power** (`1 - beta`) is the probability of catching a real lift when it truly exists. Product teams usually aim for at least 80% power before launch.
 
-The first error you already know. \(\alpha\) (alpha) is the false-alarm rate you chose when you set the significance level: if the redesign does nothing, a 0.05 test hands Meera a false winner 5% of the time. The interactive below is that familiar machinery: the bell curve is what the test statistic does when nothing is going on, and the shaded tail is the p-value. Drag the observed statistic and watch when the verdict flips.
-
-The second error is the one this lesson exists for. Suppose the one-page checkout genuinely lifts conversion from 4.0% to 4.6%, and the test still comes back not significant, just because too few visitors passed through. Meera scraps a $160,000-a-year improvement and never learns she was holding it. That is a **Type II error**, a miss, and its probability is written \(\beta\) (beta).
-
-**Statistical power** is the flip side of the miss: \(\text{power} = 1 - \beta\), the probability the test detects the lift, assuming the lift is real and of a specific size. The working convention is to design for at least 80% power, the same way 0.05 is the convention for \(\alpha\). In short: alpha protects you from shipping junk; power protects you from throwing away gold.
-
-::widget null-distribution {"tails":2,"start":2.0,"label":"observed z"}
+The fourth outcome is simply keeping the plain email when there is no real lift.
 
 === step === quiz
-::eyebrow Check yourself
-## What does 80% power mean?
+## Spot the Mistake
 
-Meera reports that her checkout test, as designed, has 80% power. Which reading of that sentence is correct?
+Suppose the new reminder truly lifts library pickups from 30% to 35%. Your pilot returns `p = 0.29`, so the team keeps the plain email.
 
-::quiz {"correct":2,"gate":true,"difficulty":"beginner"}
-- There is an 80% chance the one-page checkout really is better
-- If the redesign truly lifts conversion from 4.0% to 4.6%, the test has an 80% chance of coming back significant ::ok Exactly. Power is conditional: assume a specific true lift, then ask how often this design detects it. Assume a different lift and the power changes too.
-- The test will only declare a false winner 20% of the time ::no Neither A nor C is what power means. Power is conditional: assume the lift is real and a specific size (4.0% to 4.6% here), then power is the chance the test detects it. It is not the probability the redesign is truly better (A), and its complement is the miss rate beta = 20%, not the false-winner rate alpha, which stays fixed at 5% (C).
+Which outcome from the grid just happened?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right! A real lift existed (30% to 35%), yet the test failed to catch it and the team kept the old email. That missed win is a Type II error (beta).", "no":"Ask two questions: did a real lift exist in this scenario, and what decision did the team make?"}
+- Type I error (a false alarm)
+- Type II error (a missed win)
+- Statistical power (a caught win)
+- Correctly kept the plain email
+::hint The prompt tells you the true lift really exists: pickups jumped from 30% to 35%.
+::hint A Type I error ships a dud; a Type II error kills a real improvement.
 
 === step === concept
-::eyebrow Feel it
-## Run the experiment 2,000 times before running it once
+## How Alpha Sets the False-Alarm Rate
 
-Power sounds abstract until you simulate it, and nothing stops us from simulating: `rbinom()` can generate fake visitors with any true conversion rate we like. So let us build a world where the redesign **definitely works**, exactly the 4.0% to 4.6% lift Meera hopes for, and run the whole experiment 2,000 times at 500 visitors per arm. `prop.test()` is the standard two-proportion significance test; we record its p-value each time and count how often the test notices the lift that we know is there.
+Start by checking the error teams already cap in advance: false alarms (`alpha`).
+
+When teams set `alpha = 0.05`, they are choosing a false-alarm budget in advance. If the new reminder actually does nothing (both groups sit at 30%), roughly 5% of tests will still cross `p < 0.05` by pure luck.
+
+Run 500 fake **A/A tests (both groups identical at 30%)** below with `n = 200` readers **per arm (per group)**. We pass `correct = FALSE` so `prop.test()` leaves off its default small-sample tweak and matches the formula inside `power.prop.test()`, which we will use shortly to skip the loop.
 
 ```r
-set.seed(42)
-p_control <- 0.040   # the old checkout's true conversion rate
-p_new     <- 0.046   # the new one truly lifts it, by construction
-n         <- 500     # visitors per arm
-
-one_test <- function() {
-  buys_a <- rbinom(1, n, p_control)   # control arm: how many of the n buy
-  buys_b <- rbinom(1, n, p_new)       # variant arm
-  prop.test(c(buys_b, buys_a), c(n, n))$p.value
+# Simulate 500 A/A tests where both reminders truly get 30% pickups
+set.seed(42)         # reproducible random draws
+n <- 200
+null_p <- numeric(500) # empty slot for 500 p-values
+for (i in 1:500) {
+  ctrl <- rbinom(1, n, 0.30)
+  trt  <- rbinom(1, n, 0.30)
+  null_p[i] <- prop.test(c(ctrl, trt), c(n, n), correct = FALSE)$p.value # extracts just the p-value from prop.test()
 }
-
-pvals <- replicate(2000, one_test())
-mean(pvals < 0.05)    # how often did the test detect the real lift?
-#> [1] 0.0655
+mean(null_p < 0.05)
+#> [1] 0.05
 ```
 
-Read that number slowly. In a world where the redesign genuinely earns $160,000 a year, a 500-per-arm test catches it about 7 times in 100. The other 93 experiments end not significant, and in most companies that means the winning checkout gets quietly scrapped. The test was doomed before it started, and nobody would ever know.
+Because R counts `TRUE` as 1 and `FALSE` as 0, `mean(null_p < 0.05)` gives the fraction of the 500 runs that fell below 0.05. Exactly 25 of those 500 no-difference tests (`0.05`, or 5%) triggered a false alarm (right on 5% with this seed; another seed wobbles slightly).
 
-[KEY INSIGHT]
-Power is a property of the design, not of the data. You can, and should, compute it before collecting anything: simulate the experiment you plan to run, under the effect you hope is there, and count how often it succeeds. That fraction is the power.
+=== step === quiz
+## Predict the False-Alarm Rate
+
+Using the exact same 500 simulated A/A p-values (`null_p`) from the step above, suppose the team loosens its decision cutoff from `0.05` to `0.10`.
+
+What should `mean(null_p < 0.10)` print?
+
+::predict {"correct":2, "gate":true, "code":"mean(null_p < 0.10)", "ok":"Yes! With no real effect, p-values spread evenly between 0 and 1, so loosening alpha to 0.10 roughly doubles false alarms to about 10% (here 46 of 500, or 0.092).", "no":"Remember how alpha works under no real lift: raising the cutoff lets more lucky spikes pass as significant."}
+- Still about 0.05 (sample size did not change)
+- About 0.10 (roughly double the false alarms)
+- About 0.025 (roughly half the false alarms)
+- About 0.50 (a coin flip)
+::hint Under no real difference, a p-value is just as likely to land between 0.05 and 0.10 as between 0.00 and 0.05.
+::hint A looser cutoff makes it easier, not harder, for pure noise to trigger a ship decision.
+
+=== step === quiz
+## Guess the Pilot Power First
+
+False alarms only cover the no-lift world. Now suppose the new reminder truly lifts pickups from 30% to 35%: before we simulate it, guess how often a 200-per-arm pilot actually catches that gain.
+
+::slider-guess {"gate":true, "min":0, "max":100, "step":1, "start":50, "answer":19, "tol":5, "label":"Estimated power (%) for n = 200 per arm (30% vs 35%, alpha = 0.05)", "unit":"%", "ok":"Great intuition! At 200 readers per arm, the test only catches a 5-point lift about 19% of the time (18.6% exact).", "no":"A 200-per-arm sample wobbles widely around 30%, so far less than half of real +5-point runs clear the cutoff."}
+::hint Most teams guess 50%, yet a 200-per-arm test is far worse than a coin flip.
+::hint Think about how wide a 200-person sample wobbles around 30% compared to a +5 percentage-point lift.
 
 === step === concept
-::eyebrow The levers
-## Effect size, alpha, and n: the three levers
+## Estimate Power by Simulating the Real Lift
 
-Why did 500 visitors per arm fail so badly? Because the signal was small relative to the noise. Let us name the pieces properly.
+Now test that guess directly. Flip the simulation so control stays at `0.30`, treatment moves to the real lift `0.35`, and count how many of 500 pilots beat `p < 0.05`.
 
-The **effect size** is how big the true difference is. In raw form it is just the lift, 0.046 minus 0.040. The standardized form divides by the spread of the data: \(d = \dfrac{\mu_B - \mu_A}{\sigma}\), where \(\mu_A\) and \(\mu_B\) (mu) are the two group means and \(\sigma\) (sigma) is the standard deviation of the metric, the typical visitor-to-visitor wobble. Measuring the gap in units of wobble is what makes \(d\) comparable across metrics; Cohen's much-quoted benchmarks call 0.2 small, 0.5 medium and 0.8 large.
+```r
+# Simulate 500 tests when the new reminder truly lifts pickups to 35%
+set.seed(42)
+n <- 200
+alt_p <- numeric(500)
+for (i in 1:500) {
+  ctrl <- rbinom(1, n, 0.30)
+  trt  <- rbinom(1, n, 0.35)
+  alt_p[i] <- prop.test(c(ctrl, trt), c(n, n), correct = FALSE)$p.value
+}
+c(caught = mean(alt_p < 0.05), missed = mean(alt_p >= 0.05))
+#> caught missed 
+#>  0.192  0.808
+```
 
-For a two-arm test with \(n\) subjects in each arm, the normal approximation gives power in one line:
+With only 200 readers per arm, the pilot caught a genuine 5-point gain just **19.2%** of the time (the exact formula gives 18.6%; our 500-run simulation landed slightly higher by random luck). The other **80.8%** of the time, the team threw away a better reminder.
 
-\[ \text{power} \;\approx\; \Phi\!\left( d\sqrt{\tfrac{n}{2}} \;-\; z_{\alpha/2} \right) \]
+=== step === quiz
+## Connect Power and Beta
 
-Every symbol in words: \(\Phi\) (Phi) is the standard normal's cumulative curve, the bell-curve lookup table that converts a z-score into a probability. \(z_{\alpha/2}\) is the bar a two-sided test must clear, about 1.96 when \(\alpha = 0.05\). And \(d\sqrt{n/2}\) is the expected daylight between the arms, measured in standard errors. Power rises when the daylight beats the bar more often.
+Complete the rule for any experiment whose true lift really exists.
 
-The formula is the tradeoff. Three levers move power up: a bigger true effect \(d\), more visitors \(n\), or a laxer \(\alpha\) (rarely acceptable, it buys detection by inflating false winners). Notice that \(d\) is multiplied by \(\sqrt{n}\): the square root is why small effects get expensive so fast, and it is coming back in two steps.
+::fill-blank {"gate":true, "prompt":"If a planned test has 20% statistical power, its Type II error rate (beta) is ___%, meaning it will miss the real lift in roughly ___ out of every 5 identical runs.", "blanks":["80","4"], "bank":["80","4","20","1","5"], "ok":"Spot on! Power and beta always add to 100%, so 20% power leaves 80% missed wins (4 out of every 5 runs).", "no":"Remember that power equals 1 - beta, so the two rates must sum to 100%."}
+::hint Subtract power (20%) from 100% to find beta.
+::hint What is 80% of 5 runs?
 
-Drag through the effect sizes below and read the curve: power versus sample size, with the marker on the \(n\) that buys 80% power. The interactive computes real numbers and hands you the matching base R call, `power.t.test()`, which speaks standardized \(d\) for a means test. Meera's conversion test uses raw proportions instead; the next step sizes it with the sister function.
+=== step === concept
+## Why Small Samples Bury a Real Lift
 
-::widget power-curve {}
+Why did our 200-per-arm pilot miss four times out of five? With a small sample, random luck creates a wide spread in the observed difference between reminders.
+
+<img src="www/lesson-diagrams/Designing-Experiments-for-Power/sampling-overlap.svg" alt="Two stacked panels showing sampling distributions of the observed lift in percentage points. At n = 200 per arm, wide curves overlap heavily and the alpha = 0.05 cutoff sits at +9.2 percentage points, leaving only 18.6% power and 81.4% beta. At n = 1,377 per arm, narrow curves separate, the cutoff moves down to +3.5 percentage points, power rises to 80.0%, and beta drops to 20.0%." class="lesson-diagram">
+
+- At **n = 200 per arm** (top panel), random noise is so wide that an observed shift must pass **+9.2 percentage points** or drop below **-9.2** to clear `prop.test()`'s default **two-sided** `p < 0.05` (which checks for extreme moves in either direction). Because a true +5-point lift sits well inside that -9.2 to +9.2 band, most runs fall short.
+- At **n = 1,377 per arm** (bottom panel, the exact 80%-power sample size we will calculate shortly), noise shrinks so the cutoff drops to **+3.5 percentage points** (or **-3.5**). Now 80% of real +5-point runs clear the bar cleanly.
+
+Our pilot observed +5 points (`70/200 - 60/200`) and got `p = 0.29` because a 200-per-arm sample is too noisy to tell whether the reminder failed or truly lifted pickups by +5 points.
 
 === step === tryit
-::eyebrow In R
-## Size Meera's test in one line
+## Simulate a Larger Library Test
 
-Base R answers the planning question directly for conversion rates. `power.prop.test()` links five quantities, the two rates, the significance level, the power, and \(n\) per arm, and solves for whichever one you leave out. Give it Meera's baseline, the hoped-for rate, and 80% power; leave `n` out and leave the significance level at its default, `sig.level = 0.05`. Fill in the three blanks.
+Test what happens when the library collects far more readers before deciding (300 simulated pilots run fast in the browser, and `n = 1400` sits just above `1,377`). Fill in the two `____` blanks below to raise `n` from `200` to `1400` per arm and compute `power_est` as the share of 300 simulated pilots where `pvals < 0.05`.
 
 ```r
-# Baseline 4.0%; the team expects 4.6%. How many visitors per arm
-# does an 80%-power test at the usual 5% significance level need?
-power.prop.test(p1 = ____, p2 = ____, power = ____)
+# Raise n from 200 to 1400 and estimate power across 300 simulated pilots
+set.seed(123)
+n <- ____
+pvals <- numeric(300)
+for (i in 1:300) {
+  ctrl <- rbinom(1, n, 0.30)
+  trt  <- rbinom(1, n, 0.35)
+  pvals[i] <- prop.test(c(ctrl, trt), c(n, n), correct = FALSE)$p.value
+}
+power_est <- mean(pvals < ____)
+power_est
 ```
-::check {"regex":"p1\\s*=\\s*0\\.040?\\b[\\s\\S]*p2\\s*=\\s*0\\.046[\\s\\S]*power\\s*=\\s*0?\\.80?\\b","gate":true,"difficulty":"intermediate","ok":"n = 17942.67 per arm. Nearly 18,000 visitors per ARM, about 36,000 in total, to reliably see a lift worth 160,000 dollars a year. Undersized tests are how real improvements die.","no":"Three blanks: the baseline p1 = 0.040, the hoped-for p2 = 0.046, and power = 0.80. The significance level can stay at its default, sig.level = 0.05."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*n[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*n[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*power_est[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*power_est[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*power_est[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bpvals\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*pvals[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)[^#\\n]*\\bfor[ \\t]*[(][\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*n[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*power_est[ \\t]*(?:<-|=)[\\s\\S]*(?:^|\\n)[^#\\n]*\\bfor[ \\t]*[(])(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*n[ \\t]*(?:<-|=)[ \\t]*(?:(?:1400(?:\\.0+)?L?|1\\.4e\\+?0?3)(?![0-9.])|[(][ \\t]*(?:(?:1400(?:\\.0+)?L?|1\\.4e\\+?0?3)(?![0-9.]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pvals[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?numeric[ \\t]*[(][ \\t]*300(?:\\.0+)?L?(?![0-9.])[ \\t]*[)]|[(][ \\t]*(?:(?:base::)?numeric[ \\t]*[(][ \\t]*300(?:\\.0+)?L?(?![0-9.])[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bfor[ \\t]*[(][^)#\\n]*\\bin[ \\t]+(?:1L?[ \\t]*:[ \\t]*300(?:\\.0+)?L?(?![0-9.])|seq_len[ \\t]*[(][ \\t]*300(?:\\.0+)?L?(?![0-9.])[ \\t]*[)])[ \\t]*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\brbinom[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?1L?[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?n[ \\t]*,[ \\t]*(?:prob[ \\t]*=[ \\t]*)?0?\\.30*(?![0-9.])[ \\t]*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\brbinom[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?1L?[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?n[ \\t]*,[ \\t]*(?:prob[ \\t]*=[ \\t]*)?0?\\.350*(?![0-9.])[ \\t]*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\bprop\\.test[ \\t]*[(])(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*power_est[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:(?:pvals[ \\t]*<[ \\t]*(?:0?\\.050*|5e-0?2)(?![0-9.])|(?:0?\\.050*|5e-0?2)(?![0-9.])[ \\t]*>[ \\t]*pvals)|[(][ \\t]*(?:pvals[ \\t]*<[ \\t]*(?:0?\\.050*|5e-0?2)(?![0-9.])|(?:0?\\.050*|5e-0?2)(?![0-9.])[ \\t]*>[ \\t]*pvals)[ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|(?:base::)?sum[ \\t]*[(][ \\t]*(?:(?:pvals[ \\t]*<[ \\t]*(?:0?\\.050*|5e-0?2)(?![0-9.])|(?:0?\\.050*|5e-0?2)(?![0-9.])[ \\t]*>[ \\t]*pvals)|[(][ \\t]*(?:pvals[ \\t]*<[ \\t]*(?:0?\\.050*|5e-0?2)(?![0-9.])|(?:0?\\.050*|5e-0?2)(?![0-9.])[ \\t]*>[ \\t]*pvals)[ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*/[ \\t]*(?:300(?:\\.0+)?L?(?![0-9.])|length[ \\t]*[(][ \\t]*pvals[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:(?:pvals[ \\t]*<[ \\t]*(?:0?\\.050*|5e-0?2)(?![0-9.])|(?:0?\\.050*|5e-0?2)(?![0-9.])[ \\t]*>[ \\t]*pvals)|[(][ \\t]*(?:pvals[ \\t]*<[ \\t]*(?:0?\\.050*|5e-0?2)(?![0-9.])|(?:0?\\.050*|5e-0?2)(?![0-9.])[ \\t]*>[ \\t]*pvals)[ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|(?:base::)?sum[ \\t]*[(][ \\t]*(?:(?:pvals[ \\t]*<[ \\t]*(?:0?\\.050*|5e-0?2)(?![0-9.])|(?:0?\\.050*|5e-0?2)(?![0-9.])[ \\t]*>[ \\t]*pvals)|[(][ \\t]*(?:pvals[ \\t]*<[ \\t]*(?:0?\\.050*|5e-0?2)(?![0-9.])|(?:0?\\.050*|5e-0?2)(?![0-9.])[ \\t]*>[ \\t]*pvals)[ \\t]*[)])(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*/[ \\t]*(?:300(?:\\.0+)?L?(?![0-9.])|length[ \\t]*[(][ \\t]*pvals[ \\t]*[)])))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work! With 1,400 readers per arm, 236 of 300 simulated pilots caught the lift (0.787, right beside the exact formula value of 0.807).", "no":"Set n <- 1400 at the top and use mean(pvals < 0.05) for power_est after the for loop."}
+::hint Replace the first ____ with 1400 (no comma inside R numbers).
+::hint Replace the second ____ with the significance threshold 0.05.
 ::solution
 ```r
-power.prop.test(p1 = 0.040, p2 = 0.046, power = 0.80)
-#>      Two-sample comparison of proportions power calculation
-#>
-#>               n = 17942.67
-#>              p1 = 0.04
-#>              p2 = 0.046
-#>       sig.level = 0.05
-#>           power = 0.8
-#>     alternative = two.sided
-#>
-#> NOTE: n is number in *each* group
+# Raise n from 200 to 1400 and estimate power across 300 simulated pilots
+set.seed(123)
+n <- 1400
+pvals <- numeric(300)
+for (i in 1:300) {
+  ctrl <- rbinom(1, n, 0.30)
+  trt  <- rbinom(1, n, 0.35)
+  pvals[i] <- prop.test(c(ctrl, trt), c(n, n), correct = FALSE)$p.value
+}
+power_est <- mean(pvals < 0.05)
+power_est
+#> [1] 0.7866667
 ```
 
 === step === concept
-::eyebrow Flip the question
-## The smallest lift your traffic can detect
+## Solve for Sample Size With power.prop.test()
 
-So the answer is 17,943 visitors per arm. Meera's checkout sees about 6,000 visitors a week, split evenly that is 3,000 per arm per week, so 80% power arrives in week six. But most teams plan the other way around: the calendar is fixed first. Suppose Meera is only given four weeks, which buys 12,000 visitors per arm. Now flip the question: what is the smallest lift a four-week test can reliably see? Leave `p2` out and give `n` instead:
+Guessing `n` inside a loop takes time. Base R's `power.prop.test()` solves the same two-group proportion math in one line.
 
-```r
-# Four weeks of traffic: 12,000 visitors per arm. What lift is detectable?
-power.prop.test(n = 12000, p1 = 0.040, power = 0.80)
-#>      Two-sample comparison of proportions power calculation
-#>
-#>               n = 12000
-#>              p1 = 0.04
-#>              p2 = 0.04741861
-#>       sig.level = 0.05
-#>           power = 0.8
-#>     alternative = two.sided
-#>
-#> NOTE: n is number in *each* group
-```
-
-That `p2` is the **minimum detectable effect**, the MDE: with 12,000 per arm, only lifts to about 4.74% or beyond (0.74 percentage points) get detected 80% of the time. The 0.6pp lift Meera actually expects sits below that line, so the four-week test is underpowered before it starts. Her honest options: run six weeks, or accept lower power and say so out loud.
+Five inputs link together: `n`, the two rates (`p1` and `p2`), `sig.level` (alpha), and `power`. Supply the known values and leave out the single parameter you want R to solve for (because `sig.level` defaults to 0.05, pass `sig.level = NULL` explicitly if you ever want to solve for alpha).
 
 ```r
-n_needed <- ceiling(power.prop.test(p1 = 0.040, p2 = 0.046, power = 0.80)$n)
-c(per_arm = n_needed, weeks = ceiling(n_needed / 3000))
-#> per_arm   weeks
-#>   17943       6
+# Solve for the sample size per arm to hit 80% power (30% vs 35%)
+plan80 <- power.prop.test(p1 = 0.30, p2 = 0.35, sig.level = 0.05, power = 0.80)
+c(exact_n = plan80$n, per_arm = ceiling(plan80$n), total = 2 * ceiling(plan80$n))
+#>  exact_n  per_arm    total 
+#> 1376.299 1377.000 2754.000
 ```
 
-The same algebra, rearranged for \(n\), explains why the MDE is so unforgiving:
+Watch two common traps right here. First, always round **up** with `ceiling()` so you never dip below 80% power. Second, `n` is **per arm**, so the library needs `2 * 1377 = 2754` readers total (about 14 weeks at the pilot's pace of 200 per arm every two weeks).
 
-\[ n \;\approx\; \frac{2\,\left(z_{\alpha/2} + z_{\beta}\right)^2}{d^2} \]
+=== step === tryit
+## Size a 90% Power Test
 
-where \(z_{\beta}\) is the normal score matching your target power, about 0.84 for 80%. Everything on top is a constant once you fix \(\alpha\) and the power, so \(n\) moves with \(1/d^2\): **halve the effect and you need four times the visitors**. That inverse square is the single most useful planning fact in experimentation.
+Suppose the library director wants even fewer missed wins: **90% power** (only a 10% chance of missing a real gain from 30% to 35% at `alpha = 0.05`). Fill in the two `____` blanks to solve with `power.prop.test()` and round **up** into `n_per_arm`.
+
+```r
+# Find sample size per arm for 90% power (30% vs 35%, alpha = 0.05)
+plan90 <- power.prop.test(p1 = 0.30, p2 = 0.35, sig.level = 0.05, power = ____)
+n_per_arm <- ____(plan90$n)
+n_per_arm
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*plan90[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*plan90[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*n_per_arm[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*n_per_arm[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*n_per_arm[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bplan90\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*plan90[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*plan90[ \\t]*(?:<-|=)[ \\t]*(?:(?:stats::)?power\\.prop\\.test[ \\t]*[(](?:(?=(?:[ \\t]*|(?:[^#,\\n)]*(?:[,\\n]|#[^\\n]*\\n))+[ \\t]*)\\bp1[ \\t]*=[ \\t]*0?\\.30*(?![0-9.]))(?=(?:[ \\t]*|(?:[^#,\\n)]*(?:[,\\n]|#[^\\n]*\\n))+[ \\t]*)\\bp2[ \\t]*=[ \\t]*0?\\.350*(?![0-9.]))|(?=(?:[ \\t]*|(?:[^#,\\n)]*(?:[,\\n]|#[^\\n]*\\n))+[ \\t]*)\\bp1[ \\t]*=[ \\t]*0?\\.350*(?![0-9.]))(?=(?:[ \\t]*|(?:[^#,\\n)]*(?:[,\\n]|#[^\\n]*\\n))+[ \\t]*)\\bp2[ \\t]*=[ \\t]*0?\\.30*(?![0-9.])))(?=(?:[ \\t]*|(?:[^#,\\n)]*(?:[,\\n]|#[^\\n]*\\n))+[ \\t]*)\\bpower[ \\t]*=[ \\t]*0?\\.90*(?![0-9.]))(?!(?:[ \\t]*|(?:[^#,\\n)]*(?:[,\\n]|#[^\\n]*\\n))+[ \\t]*)\\bsig[a-z.]*[ \\t]*=(?![ \\t]*(?:0?\\.050*|5e-0?2)(?![0-9.])))(?!(?:[ \\t]*|(?:[^#,\\n)]*(?:[,\\n]|#[^\\n]*\\n))+[ \\t]*)\\bpow[a-z.]*[ \\t]*=(?![ \\t]*0?\\.90*(?![0-9.])))(?!(?:[ \\t]*|(?:[^#,\\n)]*(?:[,\\n]|#[^\\n]*\\n))+[ \\t]*)\\bn[ \\t]*=(?![ \\t]*NULL\\b))(?!(?:[ \\t]*|(?:[^#,\\n)]*(?:[,\\n]|#[^\\n]*\\n))+[ \\t]*)\\ba[a-z.]*[ \\t]*=[ \\t]*[\\x22\\x27]o)(?!(?:[ \\t]*|(?:[^#,\\n)]*(?:[,\\n]|#[^\\n]*\\n))+[ \\t]*)\\bp1[ \\t]*=(?!(?:[ \\t]*0?\\.30*(?![0-9.])|[ \\t]*0?\\.350*(?![0-9.]))))(?!(?:[ \\t]*|(?:[^#,\\n)]*(?:[,\\n]|#[^\\n]*\\n))+[ \\t]*)\\bp2[ \\t]*=(?!(?:[ \\t]*0?\\.30*(?![0-9.])|[ \\t]*0?\\.350*(?![0-9.]))))(?:[^#,\\n)]*(?:[,\\n]|#[^\\n]*\\n))*[^#,\\n)]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*n_per_arm[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?ceiling[ \\t]*[(][ \\t]*plan90\\$n[ \\t]*[)]|[(][ \\t]*(?:(?:base::)?ceiling[ \\t]*[(][ \\t]*plan90\\$n[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Exact! Moving from 80% to 90% power raises the requirement from 1,377 to 1,842 readers per arm (3,684 total).", "no":"Pass power = 0.90 to power.prop.test() (leaving n out) and wrap plan90$n in ceiling() to round up."}
+::hint Ninety percent power is written as the decimal 0.90.
+::hint Use ceiling() rather than round() or floor() so power stays at or above 90%.
+::solution
+```r
+# Find sample size per arm for 90% power (30% vs 35%, alpha = 0.05)
+plan90 <- power.prop.test(p1 = 0.30, p2 = 0.35, sig.level = 0.05, power = 0.90)
+n_per_arm <- ceiling(plan90$n)
+n_per_arm
+#> [1] 1842
+```
+
+=== step === concept
+## Minimum Detectable Effect When Traffic Is Fixed
+
+Often you cannot wait 14 weeks for an 80%-power test. Instead, traffic is fixed, and you ask a different question: given my budget `n`, what is the smallest real lift I can reliably catch?
+
+That smallest catchable lift is the **minimum detectable effect (MDE)**. Pass `n`, `p1`, `sig.level`, and `power`, and leave `p2` out:
+
+```r
+# Solve for the smallest p2 each budget can catch with 80% power
+mde_pilot <- power.prop.test(n = 200, p1 = 0.30, sig.level = 0.05, power = 0.80)
+mde_sprint <- power.prop.test(n = 1000, p1 = 0.30, sig.level = 0.05, power = 0.80)
+round(c(pilot_p2 = mde_pilot$p2, sprint_p2 = mde_sprint$p2), 3)
+#>  pilot_p2 sprint_p2 
+#>     0.435     0.359
+```
+
+Look how honest that check is:
+- The 200-per-arm pilot could only spot a **+13.5 percentage-point jump** (30% to 43.5%) with 80% power. No polite reminder moves pickups that much.
+- A larger 1,000-per-arm run lowers the MDE to **+5.9 percentage points** (30% to 35.9%), much closer to reality.
 
 === step === quiz
-::eyebrow Check yourself
-## The test came back not significant
+## Match Each Knob to Its Role
 
-Impatient, the team runs the checkout test for only two weeks: 6,000 visitors per arm, which gives about 37% power against the expected 0.6pp lift. The result: p = 0.21. What is the right conclusion?
+Match each input in `power.prop.test()` to what it represents when you plan a test.
 
-::quiz {"correct":2,"gate":true,"difficulty":"intermediate"}
-- The redesign does not work; kill it and move on
-- The result is inconclusive: at 37% power the test would miss a real 0.6pp lift most of the time, so p = 0.21 neither confirms nor rules out the lift ::ok Right. A non-significant result from an underpowered test is an absence of evidence, not evidence of absence. The honest move is to keep the test running toward the planned sample size, not to conclude.
-- Relax the significance level to 0.10 so the same data can clear the bar ::no Two traps here. Killing the redesign (A) reads a non-significant result from a 37%-power test as proof it fails, but that is absence of evidence, not evidence of absence. Relaxing the bar to 0.10 after seeing the data (C) inflates exactly the false-winner rate alpha was fixed in advance to control. The honest move is to keep running toward the planned sample size.
+::match {"gate":true, "prompt":"Pair each function argument with its plain-English meaning.", "pairs":[["sig.level","False-alarm budget (alpha)"],["power","Chance to catch a real lift (1 - beta)"],["n","Sample size in each arm, not total"],["p2 (omitted)","Solves for minimum detectable rate"]],"ok":"Clean sweep! Knowing all four roles lets you solve for either required sample size or your budget's MDE.", "no":"Look at each argument name carefully: n is per group, sig.level is alpha, and omitting p2 solves for MDE."}
+::hint sig.level controls Type I errors; power is 1 minus Type II errors.
+::hint In power.prop.test(), n is the count per arm, so you double it for total traffic.
 
 === step === concept
-::eyebrow When formulas break
-## Skewed metrics: size the test by simulation
+## Smaller Lifts Cost Four Times as Much Traffic
 
-`power.prop.test()` fits Meera's primary metric because a conversion is a clean yes or no. Her secondary metric is not so tidy: **revenue per visitor**. Roughly 96 visitors in 100 spend exactly zero, and the rest spread out into a long tail of $40 orders, $90 orders, an occasional $400 one. A closed-form recipe like `power.t.test()` wants a bell-ish metric whose standard deviation you can name in advance. For a spike at zero plus a tail, any \(\sigma\) you plug in is a guess.
+Now that you know each argument's role, watch how fast the tradeoffs move your plan, starting with target lift.
 
-The honest tool is the one you already own from three steps ago: simulate the metric, run the fake experiment many times, count detections. Here is realistic fake revenue (a coin flip for who buys, a long-tailed lognormal for what they spend), a true 15% revenue lift, and one week of traffic at 3,000 per arm:
+Halving the lift you want to detect hits sample size hard. Run the loop below to see how required `n` per arm climbs as the target lift shrinks from `+10` to `+5` to `+2.5` percentage points (all at 80% power and `alpha = 0.05`).
 
 ```r
-set.seed(7)
-sim_revenue <- function(n, lift = 1) {
-  buys  <- rbinom(n, 1, 0.04)                            # who completes checkout
-  buys * rlnorm(n, meanlog = 4.3, sdlog = 0.5) * lift    # what they spend
+# Required n per arm for 80% power as the target lift halves
+lifts <- c(0.40, 0.35, 0.325) # target p2 rates
+n_needed <- numeric(length(lifts))
+for (i in seq_along(lifts)) { # loop over positions 1, 2, 3
+  n_needed[i] <- ceiling(power.prop.test(p1 = 0.30, p2 = lifts[i], sig.level = 0.05, power = 0.80)$n)
 }
-
-week <- sim_revenue(10000)
-c(share_zero = mean(week == 0), mean_spend = round(mean(week), 2))
-#> share_zero mean_spend
-#>     0.9576     3.5800
-
-one_ab <- function(n) {
-  t.test(sim_revenue(n, lift = 1.15), sim_revenue(n))$p.value
-}
-pvals <- replicate(500, one_ab(3000))
-mean(pvals < 0.05)   # power for a true 15% revenue lift, 3,000 per arm
-#> [1] 0.188
+names(n_needed) <- paste0("+", (lifts - 0.30) * 100, " pp")
+n_needed
+#>  +10 pp   +5 pp +2.5 pp 
+#>     356    1377    5395
 ```
 
-About 19 detections in 100. One week of traffic is nowhere near enough to see even a 15% revenue lift, and no formula had to be trusted to learn that. The same recipe sizes any design you can simulate: unequal splits, capped or log-transformed metrics, medians instead of means.
+Notice the **square-law cost**: cut the target lift in half (`+10` to `+5`, then `+5` to `+2.5` points), and the required sample roughly **quadruples** (`356` to `1,377` to `5,395` readers per arm).
 
-[WARNING]
-Everything in this lesson assumes one metric, two arms, and ONE look at the data when the planned sample size is reached. Checking the p-value every morning and stopping the moment it dips under 0.05 quietly multiplies your false winners. That failure, called peeking, and its cousins are exactly where Lesson 3 goes.
-
-=== step === quiz
-::eyebrow Check yourself
-## Re-plan when the effect shrinks
-
-Meera sized the test at roughly 18,000 per arm for the expected 0.6pp lift. A week before launch, the product team walks it back: a 0.3pp lift is more realistic. Roughly how many visitors per arm does 80% power need now?
-
-::quiz {"correct":2,"gate":true,"difficulty":"intermediate"}
-- About 36,000: half the effect needs twice the visitors
-- About 70,000: half the effect needs four times the visitors ::ok Right, n scales with 1 over d squared. The exact call, power.prop.test with p2 = 0.043, asks for 69,379 per arm, about 23 weeks of Meera's traffic. Numbers like that are why the next lesson is about shrinking the variance instead.
-- Still about 18,000: alpha and power have not changed, so n stays put ::no The required n depends on the effect size too, and it is the strongest lever of the three. Halving the true lift does not double the sample, it quadruples it: n scales with 1 over d squared, so 0.3pp needs about 70,000 per arm, not 36,000 (A) and certainly not the same 18,000 (C).
+Random error shrinks by a factor of the square root of the sample-size jump (quadrupling `n` cuts noise in half), so halving the target lift takes roughly four times the readers.
 
 === step === concept
-::eyebrow Go deeper
+## Tightening Alpha Lowers Power
+
+What happens when traffic stays fixed at `n = 200` (`30%` vs `35%`) and you change your false-alarm budget (`alpha`) instead? Run the loop below across three `alpha` choices to see.
+
+```r
+# Power of the n = 200 pilot across three alpha choices
+alphas <- c(0.01, 0.05, 0.10)
+pwr <- numeric(length(alphas))
+for (i in seq_along(alphas)) {
+  pwr[i] <- round(power.prop.test(n = 200, p1 = 0.30, p2 = 0.35, sig.level = alphas[i])$power, 3)
+}
+names(pwr) <- paste0("alpha_", alphas)
+pwr
+#> alpha_0.01 alpha_0.05  alpha_0.1 
+#>      0.065      0.186      0.282
+```
+
+- At `alpha = 0.01`, power drops to **6.5%** (`0.065`): a stricter p-value bar blocks false alarms, but also blocks real wins in a small pilot.
+- At `alpha = 0.05`, power sits at **18.6%** (`0.186`): fewer than one in five real wins clear the bar.
+- At `alpha = 0.10`, power rises to **28.2%** (`0.282`), still low, while doubling the false-alarm budget to 10%.
+
+Notice that `alpha` and power move in the **same direction**: tighten `alpha` and power drops; loosen `alpha` and power rises.
+
+=== step === widget
+## Watch Power Climb With Sample Size
+
+Loosening `alpha` barely rescued a 200-per-arm pilot, so keep `alpha = 0.05` and watch the third lever, sample size `n`, climb in the chart below. Every point comes directly from `power.prop.test(p1 = 0.30, p2 = 0.35, sig.level = 0.05)` across sample sizes from `200` to `2,000` readers per arm.
+
+Switch between **line** and **bar** below. On **line**, watch power climb steeply from **18.6%** at `n = 200`, cross **80%** near `n = 1,400` (`80.7%`), and flatten toward **90%** near `n = 1,842` (`89.3%` at `1,800`, `92.2%` at `2,000`).
+
+Switch to **bar** to compare every labeled sample size side by side, then click **Run this chart** to render the exact ggplot2 plot in R.
+
+::widget chart-plotter {"data":[{"x":200,"y":18.6},{"x":400,"y":32.6},{"x":600,"y":45.6},{"x":800,"y":57.0},{"x":1000,"y":66.6},{"x":1200,"y":74.4},{"x":1400,"y":80.7},{"x":1600,"y":85.6},{"x":1800,"y":89.3},{"x":2000,"y":92.2}],"geoms":["line","bar"],"x":"n_per_arm","y":"power_pct"}
+
+=== step === quiz
+## Predict Which Changes Raise Power
+
+Holding everything else constant, select **every** change that increases a planned experiment's statistical power before launch.
+
+::multi-select {"correct":[1,3,4], "gate":true, "ok":"All three right! More data shrinks noise, a larger target lift sits farther from zero, and a looser alpha lowers the bar to declare a win (at the cost of more false alarms).", "no":"Ask whether each change makes it easier or harder for a true lift to cross the significance cutoff."}
+- Increase `n` from 200 to 800 readers per arm
+- Tighten `alpha` from 0.05 to 0.01
+- Target a larger lift (0.30 to 0.40 instead of 0.30 to 0.35)
+- Loosen `alpha` from 0.05 to 0.10
+- Cut `n` in half to finish the test sooner
+::hint Tightening alpha makes the cutoff harder to cross, which lowers power.
+::hint More readers per arm means narrower noise around the estimated lift.
+
+=== step === quiz
+## Order the Pre-Launch Power Plan
+
+Put these four planning steps in order before you send the new reminder to a single reader.
+
+::reorder {"gate":true, "prompt":"Drag the steps from first (top) to last (bottom).", "ok":"Locked in! Setting the effect, error budgets, sample size, and test duration before launch keeps you from running an underpowered pilot and misreading a noisy result.", "no":"Think chronologically: you cannot solve for n until you define the lift and error budgets, and you cannot estimate test duration until you know twice n."}
+- Pick the baseline pickup rate (`p1`) and the target rate for the smallest lift worth shipping (`p2`).
+- Choose your false-alarm rate (`alpha`) and target power (often 0.80).
+- Run `power.prop.test()` to solve for `n` per arm, then round up with `ceiling()`.
+- Compare `2 * n` against weekly traffic to set the launch duration.
+::hint Start by deciding what change actually matters to the library.
+::hint Duration comes last because it multiplies your per-arm sample size by two.
+
+=== step === concept
 ## References
 
-A few authoritative places to take this further:
+::prose-only the sources are text, not a visual
 
-- [Cohen (1988), Statistical Power Analysis for the Behavioral Sciences](https://doi.org/10.4324/9780203771587) - the book that defined effect size \(d\) and the 0.2 / 0.5 / 0.8 benchmarks quoted everywhere.
-- [Kohavi, Tang and Xu (2020), Trustworthy Online Controlled Experiments](https://experimentguide.com/) - the industry A/B-testing playbook; its statistics chapters cover power, MDE and traffic planning in production settings.
-- [R manual: power.prop.test](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/power.prop.test.html) - the exact function you used here, with `power.t.test` documented one page over.
-- [Button et al. (2013), Power failure, Nature Reviews Neuroscience](https://doi.org/10.1038/nrn3475) - what chronic underpowering did to an entire research field, and why significant results from small studies overstate effects.
+- [power.prop.test: Power Calculations for Two Samples Test for Proportions](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/power.prop.test.html) (official R `stats` manual)
+- [prop.test: Test of Equal or Given Proportions](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/prop.test.html) (official R `stats` manual)
+- [NIST Engineering Statistics Handbook: Sample Sizes Required for Testing Proportions](https://www.itl.nist.gov/div898/handbook/prc/section2/prc242.htm) section 7.2.4.2 (one-sample proportion formula; two-sample tests extend the same variance logic)
 
 === step === complete
-## Lesson 1 complete
+## You Can Size an Experiment Before Launch
 
-You now plan an experiment the way it should be planned: decide the effect worth detecting, fix alpha and the target power, and let the arithmetic tell you the sample size, before any traffic is split. You also know the two failure modes cold: a 500-per-arm test that misses a $160,000 lift 93 times in 100, and a non-significant result that means nothing because the test never had the power to speak.
+You can now tell a false alarm (`alpha`) apart from a missed win (`beta`), measure power (`1 - beta`) with a plain base R simulation loop, and solve for required sample size per arm or minimum detectable lift with `power.prop.test()`.
 
-The sting in the numbers was that inverse square: at Meera's traffic, six weeks for 0.6pp and about 23 weeks for 0.3pp. Next, Lesson 2: Variance Reduction with CUPED. The fourth lever is \(\sigma\) itself, and pre-experiment data you already have can shrink it, cutting those weeks down with zero extra visitors and zero bias.
+Before you launch your next A/B test, check the MDE or sample size first, round `n` up with `ceiling()`, and remember that halving the target lift takes roughly four times as much data.
