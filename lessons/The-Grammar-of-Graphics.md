@@ -1,220 +1,443 @@
 ---
 title: "ggplot2 Lesson 1: The Grammar of Graphics"
-catalog_blurb: "The idea behind ggplot2 that lets you build almost any chart."
-description: "The grammar of graphics behind ggplot2: build a chart from data, aesthetic mappings and geoms, one layer at a time, and learn to read ggplot code as a language."
-keywords: "ggplot2, grammar of graphics, aesthetic mapping, aes, geom, ggplot layers, data visualization in R, ggplot2 tutorial, build a plot in R"
+description: "Learn how ggplot2 builds charts from composable layers of data, aesthetic mappings, and geometric shapes, and why a fixed color belongs outside aes()."
+catalog_blurb: "Build layered charts and separate data mappings from fixed colors."
 post_type: "LESSON"
-curriculum_id: "2.4.1"
-webr: true
-lesson_access: "pro"
 course_id: "da-ggplot"
 course_title: "Data Visualization with ggplot2"
 course_lesson: "1"
 course_total: "4"
 course_landing: "ggplot2-Course.html"
-course_next: "Scatter-and-Line-Charts-in-ggplot2.html"
 course_prev: ""
+course_next: "Scatter-and-Line-Charts-in-ggplot2.html"
+curriculum_id: "2.4.1"
+lesson_access: "free"
+track: "da"
+webr: true
+mathjax: false
+target_minutes: "13"
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 4
 ## The Grammar of Graphics
-Maya runs a small neighbourhood bakery, and by now she can wrangle her till data and summarise it: last week she pulled seven rows, one per day, each with the **foot traffic** (people who walked in) and the **revenue** (dollars taken). But a column of seven numbers does not show her what is going on. The moment she draws it, the story jumps out: busier days take more money, and Saturday towers over the rest.
 
-That picture below is a `ggplot`. By the end of this lesson you will understand the small set of rules, the *grammar*, that builds it, and every other chart in this course.
+<img src="www/lesson-scenes/The-Grammar-of-Graphics.webp" alt="Three stacked geometric chart layers separating an empty coordinate grid, scattered emerald and amber dots, and interchangeable bar and line shape tiles" class="lesson-scene-img">
 
-By the end you will be able to:
+Suppose you run a small electric commuter ferry across a harbor and log each crossing: how many passengers rode, how much battery energy the trip used (kWh), and whether the water was calm or choppy.
 
-- Name the three core parts of every ggplot: the **data**, the **aesthetic mappings**, and the **geoms**
-- Build a plot in R by stacking `ggplot(data)` + `aes()` + a geom, one layer at a time with `+`
-- Read ggplot code as a sentence, and swap one word to get a different chart
+One morning the captain asks for blue dots comparing passenger load with battery draw. You run a plotting command using R's color name "steelblue" for blue dots, and every dot turns coral-red with a strange legend box labeled steelblue.
 
-**Prerequisites:** you can run R and load a package with `library()`, and you have a data frame in hand (you built one in the [dplyr](Data-Wrangling-dplyr-Course.html) and [EDA](EDA-Course.html) sections). Every plotting term is defined as it appears.
-
-::widget chart-plotter {"data":[{"x":110,"y":340},{"x":125,"y":380},{"x":130,"y":400},{"x":150,"y":455},{"x":185,"y":560},{"x":240,"y":720},{"x":205,"y":610}],"geoms":["point"],"x":"foot_traffic","y":"revenue","code":{"point":"ggplot(bakery, aes(foot_traffic, revenue)) +\n  geom_point()"}}
+An hour later the dock supervisor asks for the same crossings as a line chart, and the finance clerk asks for bars. How can one plotting system swap chart shapes in a single line and keep fixed colors from turning into fake legend groups?
 
 === step === concept
-::eyebrow The big idea
-## Why "grammar"?
+## Meet the Ferry Crossing Log
 
-English has a handful of grammar rules, a subject, a verb, an object, and from them you build endless different sentences. The **grammar of graphics** is the same idea for charts: a small set of parts that combine to describe almost any plot you can imagine. ggplot2 is R's implementation of it, which is why a scatterplot, a line chart and a bar chart all read almost the same in code.
-
-Three parts do most of the work, and you assemble them in **layers**, stacked one on top of the next with a `+`:
-
-- **Data** - the data frame you want to picture (Maya's week).
-- **Aesthetic mappings** - rules that connect a *column* to a *visual channel*: which column goes on the x axis, which on the y axis, which controls colour.
-- **Geoms** - the geometric objects that actually draw the data: points, lines, bars.
-
-Hold those three in mind; the rest of the lesson adds them one at a time.
-
-::widget process-flow {"steps":[{"title":"Data","sub":"the data frame you want to picture (the bakery week)"},{"title":"Aesthetic mapping","sub":"connect a column to a visual channel: x, y, colour, size"},{"title":"Geom","sub":"the shape that draws it: points, lines, bars"}]}
-
-=== step === concept
-::eyebrow Layer 1
-## Start with the data
-
-Every plot is built on a data frame, so that is where the grammar starts. Each lesson runs in a fresh R session, so let us build Maya's trading week right here (run this once):
+Before drawing any chart, look at the 8 harbor crossings you recorded in one small data frame named `ferry`. Run the block below to inspect every row and column.
 
 ```r
-library(ggplot2)
-bakery <- data.frame(
-  day          = c("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
-  day_num      = 1:7,
-  foot_traffic = c(110, 125, 130, 150, 185, 240, 205),  # people in the door
-  revenue      = c(340, 380, 400, 455, 560, 720, 610),  # dollars taken
-  day_type     = c("weekday", "weekday", "weekday", "weekday", "weekday",
-                   "weekend", "weekend")
+# Build and print the 8-row harbor ferry crossing log
+ferry <- data.frame(
+  crossing   = 1:8,
+  passengers = c(12, 18, 24, 32, 38, 46, 52, 60),
+  kwh        = c(24, 34, 29, 41, 35, 48, 41, 54),
+  sea        = c("Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy")
 )
-bakery
-#>   day day_num foot_traffic revenue day_type
-#> 1 Mon       1          110     340  weekday
-#> 2 Tue       2          125     380  weekday
-#> 3 Wed       3          130     400  weekday
-#> 4 Thu       4          150     455  weekday
-#> 5 Fri       5          185     560  weekday
-#> 6 Sat       6          240     720  weekend
-#> 7 Sun       7          205     610  weekend
+
+ferry
+#>   crossing passengers kwh    sea
+#> 1        1         12  24   Calm
+#> 2        2         18  34 Choppy
+#> 3        3         24  29   Calm
+#> 4        4         32  41 Choppy
+#> 5        5         38  35   Calm
+#> 6        6         46  48 Choppy
+#> 7        7         52  41   Calm
+#> 8        8         60  54 Choppy
 ```
 
-The first layer is just the data. Hand it to `ggplot()` and you get a blank canvas: ggplot now knows your data, but you have not told it *what* to map or *how* to draw, so there is nothing on the panel yet.
+Each row is one 20-minute trip: `crossing` numbers the trips from 1 to 8, `passengers` counts riders, `kwh` measures battery draw, and `sea` records `"Calm"` or `"Choppy"` water.
 
-```r
-ggplot(bakery)   # a blank canvas: data is known, nothing is mapped or drawn
-```
+Notice something curious in rows 2 and 3. Crossing 2 carried only 18 passengers yet burned 34 kWh in choppy water, while Crossing 3 carried 24 passengers and burned just 29 kWh in calm water.
 
-That empty grey panel is the foundation every later layer paints onto.
-
-=== step === concept
-::eyebrow Layer 2
-## The aesthetic mapping
-
-Here is the heart of the grammar. An **aesthetic mapping** is a rule that connects one **column** of your data to one **visual channel** of the plot: x position, y position, colour, size, or shape. You write it inside `aes()`.
-
-Maya wants foot traffic along the bottom and revenue up the side, so she maps `foot_traffic` to `x` and `revenue` to `y`:
-
-```r
-ggplot(bakery, aes(x = foot_traffic, y = revenue))
-```
-
-Run it and something changes: the axes now read 110 to 240 across and 340 to 720 up, scaled to her actual numbers. But there are still **no dots**. That is the key idea to hold onto: the mapping says *what goes where*, not *how to draw it*. You have set the stage; nothing has stepped onto it yet.
-
-[NOTE]
-"Aesthetic" here does not mean "pretty." In the grammar of graphics it means a visual property the eye can read, a position, a colour, a size, that a data column can be mapped onto.
-
-=== step === concept
-::eyebrow Layer 3
-## The geom draws it
-
-To actually draw the marks you add a **geom**, short for *geometric object*: the shape that turns mapped data into something you can see. `geom_point()` draws one point per row, placed at that row's (x, y). You add it to the mapping with a `+`:
-
-```r
-ggplot(bakery, aes(x = foot_traffic, y = revenue)) +
-  geom_point(size = 3, colour = "steelblue")
-```
-
-Now the seven days appear, climbing from lower-left to upper-right, exactly the scatter from the cover. Data, then a mapping, then a geom: that is a complete plot.
-
-The `+` is not arithmetic, it **adds a layer**, and you can keep stacking. Add a straight-line trend as a second layer on the very same data and mapping:
-
-```r
-ggplot(bakery, aes(x = foot_traffic, y = revenue)) +
-  geom_point(size = 3, colour = "steelblue") +
-  geom_smooth(method = "lm", se = FALSE)   # second layer: a straight-line ("lm") trend, no shaded error band ("se = FALSE")
-```
-
-[KEY INSIGHT]
-Every ggplot is `ggplot(data, aes(...))` with one or more geoms added by `+`. Reading it back: "take this data, map these columns to these channels, and draw them with these geoms." Master that one sentence and you can read any ggplot.
-
-::widget chart-plotter {"data":[{"x":110,"y":340},{"x":125,"y":380},{"x":130,"y":400},{"x":150,"y":455},{"x":185,"y":560},{"x":240,"y":720},{"x":205,"y":610}],"geoms":["point"],"x":"foot_traffic","y":"revenue","code":{"point":"ggplot(bakery, aes(foot_traffic, revenue)) +\n  geom_point()"}}
+In `ggplot2`, you build a chart one layer at a time, starting with `ggplot(ferry, aes(x = passengers, y = kwh))`. The `ggplot()` call names the data table, and `aes()` (short for aesthetic mapping) links column names to the `x` and `y` axes.
 
 === step === quiz
-::eyebrow Check yourself
-## Axes, but no dots
+## What Does ggplot() Draw Alone?
 
-Maya runs `ggplot(bakery, aes(x = foot_traffic, y = revenue))` and sees a panel with correctly scaled axes, but not a single point on it. What did she forget?
+Predict what R draws when you run this single line on `ferry`.
 
-::quiz {"correct":1,"gate":true,"difficulty":"beginner"}
-- She has not added a geom yet: the mapping sets up the axes, but a geom like `geom_point()` is what draws the marks ::ok Exactly. Data plus a mapping builds the stage; the geom is the layer that actually draws. Add `+ geom_point()` and the dots appear.
-- Her data frame is empty, so there is nothing to plot ::no The axes scaled to 110-240 and 340-720, which they could only do by reading real values from `bakery`. The data is there; the missing piece is the geom that draws it.
-- The aesthetic mapping is wrong and needs `colour` as well as `x` and `y` ::no `aes(x, y)` is a perfectly complete mapping for a scatter. Colour is optional. What is missing is a geom, the layer that turns the mapping into marks.
-
-=== step === widget
-::eyebrow The grammar's payoff
-## Same recipe, swap one part
-
-Because a plot is just parts in layers, you can change **one** part and get a different chart from the very same data. Below is Maya's revenue across the seven days, with the same data and the same x/y mapping every time. Only the **geom** changes. Click between them and watch the ggplot code change by exactly one verb: `geom_line()`, `geom_col()`, `geom_point()`.
-
-::widget chart-plotter {"data":[{"x":1,"y":340},{"x":2,"y":380},{"x":3,"y":400},{"x":4,"y":455},{"x":5,"y":560},{"x":6,"y":720},{"x":7,"y":610}],"geoms":["line","bar","point"],"x":"day","y":"revenue","code":{"line":"ggplot(bakery, aes(day_num, revenue)) +\n  geom_line()","bar":"ggplot(bakery, aes(day, revenue)) +\n  geom_col()","point":"ggplot(bakery, aes(day_num, revenue)) +\n  geom_point()"}}
-
-A line traces the trend across the week, bars compare the days side by side, points mark each value. Same grammar, three answers to three different questions, one word apart.
+::predict {"correct":2, "gate":true, "code":"ggplot(ferry, aes(x = passengers, y = kwh))", "ok":"Right! Without a shape layer, ggplot() draws the coordinate grid and labeled axes with no dots inside.", "no":"ggplot() alone only sets up the data and axis mappings. It needs a shape layer to draw marks."}
+- A scatter plot with 8 dots
+- An empty coordinate grid with labeled axes and no dots
+- A bar chart of total kWh per crossing
+- An error saying no shape was chosen
+::hint Think about which layer tells ggplot2 whether to draw dots, lines, or bars.
 
 === step === concept
-::eyebrow A common trap
-## Mapping a column vs setting a constant
+## Layer 1: An Empty Canvas With Axes
 
-There is one distinction that trips up almost everyone, and it is worth getting straight now. Putting something **inside** `aes()` *maps* it to a column; putting it **outside** `aes()`, directly in the geom, *sets* it to one fixed value.
-
-Map colour to a column and ggplot gives each group its own colour and a legend to match. Here Maya colours by `day_type`, and the two weekend days light up apart from the five weekdays:
+Start with only the first layer and run it. Note that we load `ggplot2` quietly with `suppressPackageStartupMessages(library(ggplot2))` inside each runnable block so startup notes do not clutter your output.
 
 ```r
-ggplot(bakery, aes(x = foot_traffic, y = revenue, colour = day_type)) +
-  geom_point(size = 3)
+# Draw only Layer 1 (data + axis mapping) with no shape layer yet
+suppressPackageStartupMessages(library(ggplot2))
+
+ferry <- data.frame(
+  crossing   = 1:8,
+  passengers = c(12, 18, 24, 32, 38, 46, 52, 60),
+  kwh        = c(24, 34, 29, 41, 35, 48, 41, 54),
+  sea        = c("Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy")
+)
+
+ggplot(ferry, aes(x = passengers, y = kwh))
 ```
 
-Set colour as a constant instead, outside `aes()`, and every point is the same fixed colour with no legend, because nothing was mapped:
+`ggplot2` builds a coordinate box with `passengers` on the horizontal axis, `kwh` on the vertical axis, grid lines, and tick marks, but **zero dots**.
+
+That empty grid is not a bug. `ggplot()` only sets up the canvas and scales; nothing appears inside the box until you add a geometric shape layer.
+
+=== step === concept
+## Layer 2: Add Shapes With `geom_*()`
+
+Now attach `geom_point()` with `+` (part of the `geom_*()` family, where `*` stands for a shape name like `point`, `line`, or `col`) so `ggplot2` draws one dot for each of the 8 crossings. Run the block to see the scatter plot appear.
 
 ```r
-ggplot(bakery, aes(x = foot_traffic, y = revenue)) +
-  geom_point(size = 3, colour = "steelblue")
-```
+# Add Layer 2 (geom_point) to turn the empty canvas into a scatter plot
+suppressPackageStartupMessages(library(ggplot2))
 
-[KEY INSIGHT]
-Inside `aes()` = mapped to data (varies by column, earns a legend). Outside `aes()` = a constant you set by hand (one fixed value for every mark). "Does this depend on the data?" decides which side of `aes()` it goes.
+ferry <- data.frame(
+  crossing   = 1:8,
+  passengers = c(12, 18, 24, 32, 38, 46, 52, 60),
+  kwh        = c(24, 34, 29, 41, 35, 48, 41, 54),
+  sea        = c("Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy")
+)
 
-::widget chart-plotter {"data":[{"x":110,"y":340,"fill":"weekday"},{"x":125,"y":380,"fill":"weekday"},{"x":130,"y":400,"fill":"weekday"},{"x":150,"y":455,"fill":"weekday"},{"x":185,"y":560,"fill":"weekday"},{"x":240,"y":720,"fill":"weekend"},{"x":205,"y":610,"fill":"weekend"}],"geoms":["point"],"x":"foot_traffic","y":"revenue","code":{"point":"ggplot(bakery, aes(foot_traffic, revenue, colour = day_type)) +\n  geom_point()"}}
-
-=== step === quiz
-::eyebrow Check yourself
-## Inside or outside aes()?
-
-Maya wants **every** dot drawn in the same fixed blue, no grouping, no legend. Where should `colour = "steelblue"` go?
-
-::quiz {"correct":2,"gate":true,"difficulty":"intermediate"}
-- Inside `aes()`, as `aes(x = foot_traffic, y = revenue, colour = "steelblue")` ::no That *maps* colour to the literal text "steelblue" as if it were a category, so ggplot picks its own colour for that one group and adds a legend, not at all what she wanted. Anything inside `aes()` is treated as data to map.
-- Outside `aes()`, in the geom: `geom_point(colour = "steelblue")` ::ok Right. A constant you want applied to every mark goes in the geom, outside `aes()`. It is set, not mapped, so there is no legend and all points share the one fixed colour.
-- It does not matter; both put the points in steelblue ::no They give genuinely different results. Outside `aes()` sets one fixed colour for all points; inside `aes()` maps colour to data and triggers a legend with a colour ggplot chooses. The placement is the whole point.
-
-=== step === tryit
-::eyebrow Your turn
-## Finish the plot
-
-You have the mapping; add the layer that draws the marks. Complete this scatter of Maya's revenue against foot traffic with the geom that draws one point per row.
-
-```r
-ggplot(bakery, aes(x = foot_traffic, y = revenue)) +
-  ____
-```
-::check {"regex":"geom_point","gate":true,"difficulty":"beginner","ok":"That is a complete ggplot: data, a mapping, and a geom to draw it. The seven days appear as points.","no":"Add the points geom: geom_point(). It draws one point per row at its (x, y)."}
-::solution
-```r
-ggplot(bakery, aes(x = foot_traffic, y = revenue)) +
+ggplot(ferry, aes(x = passengers, y = kwh)) +
   geom_point()
 ```
 
+The 8 dots climb upward from 12 passengers and 24 kWh to 60 passengers and 54 kWh, though three lighter crossings (18, 32, and 46 passengers) still sit higher than the busier crossing right after them.
+
+Notice two helpful details. First, `geom_point()` automatically inherits `ferry` and `aes(x = passengers, y = kwh)` from `ggplot()`, so you do not repeat them.
+
+Second, always keep `+` at the **end** of the line before pressing Enter. If `+` starts the next line, R thinks the first line is already finished and draws only the empty canvas (then errors on the orphaned `+`).
+
 === step === concept
-::eyebrow Go deeper
+## Same Data, Three Shapes
+
+Here is the dock supervisor and clerk request from the opening problem. Instead of plotting `passengers`, put `crossing` (1 through 8) on the horizontal axis so each trip sits in order, then compare three shape layers:
+
+- `geom_col()` draws one bar per crossing using the height column `kwh`.
+- `geom_point()` places one dot per crossing.
+- `geom_line()` connects the crossings in order left to right.
+
+=== step === quiz
+## Match Each Function to Its Job
+
+Match each `ggplot2` building block on the left with what it draws or sets up.
+
+::match {"gate":true, "prompt":"Pair each function with its role in the chart:", "pairs":[["ggplot(ferry, aes(...))","Sets up the data and coordinate axes"],["geom_point()","Draws one dot per crossing"],["geom_line()","Connects crossings in order left to right"],["geom_col()","Draws bars whose heights come from a column"]], "ok":"All four matched! You can now pick the right geom layer for dots, trends, or direct bar heights.", "no":"Look at the word after geom_ for a clue: point draws dots, line connects them, and col draws columns (bars)."}
+::hint geom_col() stands for column, meaning bar heights come directly from your y values.
+
+=== step === widget
+## Explore All Three Shapes Live
+
+Toggle between `bar`, `point`, and `line` and watch the same zig-zag pattern: choppy crossings 2, 4, and 6 each spike higher than the calm trip right after them, and trip 8 peaks at 54 kWh.
+
+The preview adds a correlation label (r = 0.88, trend strength) on `point` and subtle bar tinting; press **Run this chart** for default `ggplot2` styling.
+
+::widget chart-plotter {"data":[{"x":1,"y":24},{"x":2,"y":34},{"x":3,"y":29},{"x":4,"y":41},{"x":5,"y":35},{"x":6,"y":48},{"x":7,"y":41},{"x":8,"y":54}],"geoms":["bar","point","line"],"x":"crossing","y":"kwh","code":{"bar":"ggplot(ferry, aes(factor(crossing), kwh)) +\n  geom_col()","point":"ggplot(ferry, aes(crossing, kwh)) +\n  geom_point()","line":"ggplot(ferry, aes(crossing, kwh)) +\n  geom_line()"}}
+
+Changing only that single `geom_*()` line switches the entire chart type while `ferry` and the `kwh` mapping stay untouched.
+
+Notice two small shortcuts in the widget code: `aes(crossing, kwh)` drops `x =` and `y =` because `ggplot2` reads the first two arguments by position, and the bar version wraps `crossing` in `factor(crossing)` so trip numbers 1 to 8 act as separate bar labels.
+
+=== step === concept
+## Layer 3: Clear Labels With `labs()`
+
+Returning to `passengers` on the horizontal axis, raw column names such as `kwh` work while exploring, but a captain glancing at the chart needs a clear title and real units. Attach `labs()` with `+` to set the title and axis labels.
+
+```r
+# Add Layer 3 (labs) for a readable title and axis units
+suppressPackageStartupMessages(library(ggplot2))
+
+ferry <- data.frame(
+  crossing   = 1:8,
+  passengers = c(12, 18, 24, 32, 38, 46, 52, 60),
+  kwh        = c(24, 34, 29, 41, 35, 48, 41, 54),
+  sea        = c("Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy")
+)
+
+ggplot(ferry, aes(x = passengers, y = kwh)) +
+  geom_point() +
+  labs(
+    title = "Battery draw rises with passenger load",
+    x = "Passengers per crossing",
+    y = "Battery draw (kWh)"
+  )
+```
+
+Every `+` sits at the end of its line, so R reads all three layers as one chart, displaying the custom title and axis units ("Passengers per crossing" and "Battery draw (kWh)") instead of raw column names. Look at the dots again: the upward trend is clear, yet a few crossings still sit noticeably higher than their neighbors.
+
+=== step === concept
+## The Grammar of Graphics: Three Core Layers
+
+You just built a complete `ggplot2` chart by stacking three separate building blocks with `+` (layer addition, which combines plot pieces rather than adding numbers):
+
+<img src="www/lesson-diagrams/The-Grammar-of-Graphics/three-core-layers.svg" alt="Diagram showing three stacked ggplot2 layers joined with plus signs: data and aesthetic mapping, geometric shape, and human-readable labels, pointing to an 8-point ferry scatter plot" class="lesson-diagram">
+
+1. `ggplot(ferry, aes(x = passengers, y = kwh))` sets the data frame and maps columns to the `x` and `y` axes.
+2. `geom_point()` chooses the geometric shape to draw (or `geom_line()` and `geom_col()` for lines or bars).
+3. `labs(title = ..., x = ..., y = ...)` sets the chart title and readable axis labels.
+
+This layered recipe is called the **Grammar of Graphics**. Because data, shapes, and labels stay separate, switching from dots to bars only replaces the middle layer.
+
+=== step === quiz
+## Put the Chart Layers in Order
+
+Drag these three lines into the order `ggplot2` expects when building a labeled scatter plot, from first line (base canvas) to last line (labels).
+
+::reorder {"gate":true, "prompt":"Order the three core layers from base canvas to labels:", "ok":"Exactly right: start with data and aes(), add the geom_point() shape layer, and finish with labs() labels.", "no":"Start with ggplot() to set up the data and axes, then add the shape layer, then finish with human-readable labels."}
+- ggplot(ferry, aes(x = passengers, y = kwh)) +
+- geom_point() +
+- labs(x = "Passengers", y = "Battery draw (kWh)")
+::hint Look for the line that names the table and axes with ggplot() first.
+::hint Labels go last so raw column names get replaced after the shape layer is attached.
+
+=== step === tryit
+## Build the Full Three-Layer Chart
+
+Replace the two `____` blanks below to finish a labeled scatter plot of `passengers` versus `kwh`.
+
+1. Put the scatter-dot shape layer in the first blank.
+2. Put any short quoted title text in the second blank (for example, `"Harbor ferry battery draw"`).
+
+```r
+# Complete the scatter layer and add a chart title
+suppressPackageStartupMessages(library(ggplot2))
+
+ferry <- data.frame(
+  crossing   = 1:8,
+  passengers = c(12, 18, 24, 32, 38, 46, 52, 60),
+  kwh        = c(24, 34, 29, 41, 35, 48, 41, 54),
+  sea        = c("Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy")
+)
+
+ggplot(ferry, aes(x = passengers, y = kwh)) +
+  ____ +
+  labs(title = ____, x = "Passengers", y = "Battery draw (kWh)")
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:ggplot2::)?ggplot[ \\t]*[(][ \\t]*(?:data[ \\t]*=[ \\t]*)?ferry[ \\t]*,[ \\t]*(?:mapping[ \\t]*=[ \\t]*)?(?:aes[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?passengers[ \\t]*,[ \\t]*(?:y[ \\t]*=[ \\t]*)?kwh[ \\t]*[)]|aes[ \\t]*[(][ \\t]*y[ \\t]*=[ \\t]*kwh[ \\t]*,[ \\t]*x[ \\t]*=[ \\t]*passengers[ \\t]*[)])[ \\t]*[)][ \\t]*[+][ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)*(?:(?:ggplot2::)?geom_point[ \\t]*[(](?:[^)\"']|\"[^\"]*\"|'[^']*')*[)][ \\t]*[+][ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)*(?:ggplot2::)?labs[ \\t]*[(](?=[ \\t\\n]*title[ \\t]*=[ \\t]*(?:[\"][ \\t]*[^\"\\s][^\"]*[\"]|'[ \\t]*[^'\\s][^']*')|(?:[^)\"',]|\"[^\"]*\"|'[^']*'|,[ \\t\\n]*(?!title[ \\t]*=))*,[ \\t\\n]*title[ \\t]*=[ \\t]*(?:[\"][ \\t]*[^\"\\s][^\"]*[\"]|'[ \\t]*[^'\\s][^']*'))(?:[^)\"']|\"[^\"]*\"|'[^']*')*[)]|(?:ggplot2::)?labs[ \\t]*[(](?=[ \\t\\n]*title[ \\t]*=[ \\t]*(?:[\"][ \\t]*[^\"\\s][^\"]*[\"]|'[ \\t]*[^'\\s][^']*')|(?:[^)\"',]|\"[^\"]*\"|'[^']*'|,[ \\t\\n]*(?!title[ \\t]*=))*,[ \\t\\n]*title[ \\t]*=[ \\t]*(?:[\"][ \\t]*[^\"\\s][^\"]*[\"]|'[ \\t]*[^'\\s][^']*'))(?:[^)\"']|\"[^\"]*\"|'[^']*')*[)][ \\t]*[+][ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)*(?:ggplot2::)?geom_point[ \\t]*[(](?:[^)\"']|\"[^\"]*\"|'[^']*')*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work! You built a complete three-layer chart: data and axes, scatter shape, and clear labels.", "no":"Use geom_point() in the first blank, keep the + at the end of each line, and wrap your title in quotes."}
+::hint The shape function for dots is geom_point() with empty parentheses.
+::hint Wrap your title text in double quotes (or single quotes), keeping it non-empty.
+::solution
+```r
+# Complete three-layer scatter plot with title and axis labels
+suppressPackageStartupMessages(library(ggplot2))
+
+ferry <- data.frame(
+  crossing   = 1:8,
+  passengers = c(12, 18, 24, 32, 38, 46, 52, 60),
+  kwh        = c(24, 34, 29, 41, 35, 48, 41, 54),
+  sea        = c("Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy")
+)
+
+ggplot(ferry, aes(x = passengers, y = kwh)) +
+  geom_point() +
+  labs(title = "Harbor ferry battery draw", x = "Passengers", y = "Battery draw (kWh)")
+```
+
+=== step === concept
+## Mapping a Column to Color
+
+Why did Crossing 2 (18 passengers, 34 kWh) sit above Crossing 3 (24 passengers, 29 kWh)? The `sea` column holds `"Calm"` and `"Choppy"`.
+
+Put `color = sea` **inside** `aes()` and run the chart to reveal which crossings faced choppy water.
+
+```r
+# Map the sea column to dot color inside aes()
+suppressPackageStartupMessages(library(ggplot2))
+
+ferry <- data.frame(
+  crossing   = 1:8,
+  passengers = c(12, 18, 24, 32, 38, 46, 52, 60),
+  kwh        = c(24, 34, 29, 41, 35, 48, 41, 54),
+  sea        = c("Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy")
+)
+
+ggplot(ferry, aes(x = passengers, y = kwh, color = sea)) +
+  geom_point() +
+  labs(
+    title = "Choppy crossings draw more battery power",
+    x = "Passengers per crossing",
+    y = "Battery draw (kWh)"
+  )
+```
+
+At a given passenger load, every "Choppy" dot sits higher (averaging 44.25 kWh across those 4 trips) than the "Calm" band (averaging 32.25 kWh). Putting a **column name** inside `aes()` is called **aesthetic mapping**: `ggplot2` lets color vary from row to row and builds the legend automatically.
+
+You can also write `aes()` directly inside a geom layer such as `geom_point(aes(color = sea))` and it works the exact same way.
+
+=== step === concept
+## Setting a Fixed Color Outside `aes()`
+
+Now suppose you want the captain's simpler chart: every dot painted one fixed color, `"steelblue"`, with no legend. To apply a fixed color to every row, move `color = "steelblue"` **outside** `aes()`, directly inside `geom_point()`. Each `geom_*()` layer draws its own shapes and controls its own fixed appearance, rather than `ggplot()`. Run the working version below.
+
+```r
+# Set a fixed steelblue color outside aes() on every dot
+suppressPackageStartupMessages(library(ggplot2))
+
+ferry <- data.frame(
+  crossing   = 1:8,
+  passengers = c(12, 18, 24, 32, 38, 46, 52, 60),
+  kwh        = c(24, 34, 29, 41, 35, 48, 41, 54),
+  sea        = c("Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy")
+)
+
+ggplot(ferry, aes(x = passengers, y = kwh)) +
+  geom_point(color = "steelblue") +
+  labs(
+    title = "Battery draw vs passengers",
+    x = "Passengers per crossing",
+    y = "Battery draw (kWh)"
+  )
+```
+
+All 8 dots turn steelblue and no legend appears. This is called **setting** a fixed property. Ask one question whenever you type `color =`: *is this a column from my table, or a fixed value I picked?* Column name goes inside `aes()`; fixed value goes outside `aes()`.
+
+=== step === quiz
+## Mapping vs Setting Rule
+
+Fill in both function names to capture the exact placement rule.
+
+::fill-blank {"gate":true, "prompt":"Place a column name inside ___ so colors vary across rows with a legend; place a quoted color name directly inside ___ so every dot shares one fixed color.", "blanks":["aes()","geom_point()"], "bank":["aes()","geom_point()","labs()","data.frame()"], "ok":"Spot on! Column names map inside aes(), while fixed paint colors sit directly inside geom_point().", "no":"Remember: mapping a column to color uses aes(), and setting a constant color goes straight into the geom layer."}
+::hint Which function stands for aesthetic mapping and reads column names?
+::hint Fixed visual properties go outside aes(), directly inside the shape layer.
+
+=== step === concept
+## Why `aes(color = "steelblue")` Turns Red
+
+Now run the exact mistake from the opening harbor story so you can see it happen with your own eyes.
+
+```r
+# Bug demo: putting a quoted color name inside aes()
+suppressPackageStartupMessages(library(ggplot2))
+
+ferry <- data.frame(
+  crossing   = 1:8,
+  passengers = c(12, 18, 24, 32, 38, 46, 52, 60),
+  kwh        = c(24, 34, 29, 41, 35, 48, 41, 54),
+  sea        = c("Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy")
+)
+
+ggplot(ferry, aes(x = passengers, y = kwh, color = "steelblue")) +
+  geom_point() +
+  labs(
+    title = "Why is every dot coral-red?",
+    x = "Passengers per crossing",
+    y = "Battery draw (kWh)"
+  )
+```
+
+Three things happen in sequence when `"steelblue"` sits inside `aes()`:
+
+1. `ggplot2` does not read `"steelblue"` as an R color name. It treats it like a constant data value, as if `ferry` had an extra column holding `"steelblue"` in all 8 rows.
+2. Seeing 1 category in that hidden column, it adds a legend labeled `steelblue` (under the default legend title `colour`).
+3. It assigns that single category the **first color of its default discrete palette**, which is coral-red.
+
+Whenever a fixed color turns coral-red and prints a weird legend, check for a quoted color trapped inside `aes()`.
+
+=== step === concept
+## Side-by-Side: Mapping, Setting, and the Bug
+
+Now that you have run all three versions, compare them side by side in one glance.
+
+<img src="www/lesson-diagrams/The-Grammar-of-Graphics/mapping-vs-setting.svg" alt="Three-panel diagram comparing aesthetic mapping inside aes with sea values and a legend, fixed setting outside aes with steelblue dots and no legend, and the bug of putting quoted steelblue inside aes which draws coral-red dots and a steelblue legend" class="lesson-diagram">
+
+Putting the `sea` column inside `aes()` splits the dots by group and builds a real legend, while placing `"steelblue"` outside `aes()` inside `geom_point()` paints every dot blue with no legend. Putting a quoted color name like `"steelblue"` inside `aes()` triggers the trap on the right: coral-red dots and a fake `steelblue` legend.
+
+=== step === quiz
+## Spot the Valid Fixed-Color Calls
+
+Select every layer below that paints all 8 dots **one fixed color** with **no legend**.
+
+::multi-select {"correct":[1,4], "gate":true, "ok":"Correct! Both geom_point(color = \"steelblue\") and geom_point(color = \"darkgreen\") set a fixed color outside aes().", "no":"Check whether color = sits inside aes(). Anything inside aes() maps data and creates a legend instead of setting a fixed color."}
+- `geom_point(color = "steelblue")`
+- `geom_point(aes(color = "steelblue"))`
+- `geom_point(aes(color = sea))`
+- `geom_point(color = "darkgreen")`
+::hint Look for options that do NOT contain aes().
+::hint Mapping a column like sea gives 2 colors and a legend, not 1 fixed color.
+
+=== step === tryit
+## Fix the Harbor Chart
+
+The captain still wants every dot in fixed steelblue with no legend. Fill the `____` blank inside the shape layer so the chart sets `"steelblue"` directly instead of trapping it inside `aes()`.
+
+```r
+# Set a fixed steelblue color on every dot with no legend
+suppressPackageStartupMessages(library(ggplot2))
+
+ferry <- data.frame(
+  crossing   = 1:8,
+  passengers = c(12, 18, 24, 32, 38, 46, 52, 60),
+  kwh        = c(24, 34, 29, 41, 35, 48, 41, 54),
+  sea        = c("Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy")
+)
+
+ggplot(ferry, aes(x = passengers, y = kwh)) +
+  geom_point(____) +
+  labs(title = "Battery draw vs passengers", x = "Passengers", y = "Battery draw (kWh)")
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*\\baes[ \\t]*[(](?:[^)\"',]|\"[^\"]*\"|'[^']*'|,[ \\t\\n]*(?!colou?r[ \\t]*=))*,[ \\t\\n]*colou?r[ \\t]*=)(?![\\s\\S]*\\baes[ \\t]*[(][ \\t\\n]*colou?r[ \\t]*=)(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:ggplot2::)?ggplot[ \\t]*[(][ \\t]*(?:data[ \\t]*=[ \\t]*)?ferry[ \\t]*,[ \\t]*(?:mapping[ \\t]*=[ \\t]*)?(?:aes[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?passengers[ \\t]*,[ \\t]*(?:y[ \\t]*=[ \\t]*)?kwh[ \\t]*[)]|aes[ \\t]*[(][ \\t]*y[ \\t]*=[ \\t]*kwh[ \\t]*,[ \\t]*x[ \\t]*=[ \\t]*passengers[ \\t]*[)])[ \\t]*[)][ \\t]*[+][ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)*(?:(?:ggplot2::)?geom_point[ \\t]*[(](?!(?:[^)\"'a]|a(?!es[ \\t]*[(])|\"[^\"]*\"|'[^']*')*\\baes[ \\t]*[(])(?=[ \\t\\n]*colou?r[ \\t]*=[ \\t]*(?:\"steelblue\"|'steelblue')|(?:[^)\"',]|\"[^\"]*\"|'[^']*'|,[ \\t\\n]*(?!colou?r[ \\t]*=))*,[ \\t\\n]*colou?r[ \\t]*=[ \\t]*(?:\"steelblue\"|'steelblue'))(?:[^)\"']|\"[^\"]*\"|'[^']*')*[)](?:[ \\t]*[+][ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)*(?:ggplot2::)?labs[ \\t]*[(](?:[^)\"']|\"[^\"]*\"|'[^']*')*[)])?|(?:ggplot2::)?labs[ \\t]*[(](?:[^)\"']|\"[^\"]*\"|'[^']*')*[)][ \\t]*[+][ \\t]*(?:(?:#[^\\n]*)?\\n[ \\t]*)*(?:ggplot2::)?geom_point[ \\t]*[(](?!(?:[^)\"'a]|a(?!es[ \\t]*[(])|\"[^\"]*\"|'[^']*')*\\baes[ \\t]*[(])(?=[ \\t\\n]*colou?r[ \\t]*=[ \\t]*(?:\"steelblue\"|'steelblue')|(?:[^)\"',]|\"[^\"]*\"|'[^']*'|,[ \\t\\n]*(?!colou?r[ \\t]*=))*,[ \\t\\n]*colou?r[ \\t]*=[ \\t]*(?:\"steelblue\"|'steelblue'))(?:[^)\"']|\"[^\"]*\"|'[^']*')*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Fixed! Placing color = \"steelblue\" directly inside geom_point() paints every dot blue with no legend.", "no":"Set color = \"steelblue\" directly inside geom_point() without wrapping it in aes(), and keep color out of ggplot(..., aes(...))."}
+::hint Pass the color argument directly to geom_point(), using quotes around steelblue.
+::hint Do not wrap color = "steelblue" in aes(); in ggplot2, British colour also works alongside color.
+::solution
+```r
+# Fixed scatter plot with steelblue dots and no legend
+suppressPackageStartupMessages(library(ggplot2))
+
+ferry <- data.frame(
+  crossing   = 1:8,
+  passengers = c(12, 18, 24, 32, 38, 46, 52, 60),
+  kwh        = c(24, 34, 29, 41, 35, 48, 41, 54),
+  sea        = c("Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy", "Calm", "Choppy")
+)
+
+ggplot(ferry, aes(x = passengers, y = kwh)) +
+  geom_point(color = "steelblue") +
+  labs(title = "Battery draw vs passengers", x = "Passengers", y = "Battery draw (kWh)")
+```
+
+=== step === concept
+## Putting the Pieces Together
+
+Every chart in `ggplot2` uses this same layered mental model. Keep this compact summary handy as you add more layers later.
+
+| Goal | What to write | Result |
+|---|---|---|
+| Base canvas and axes | `ggplot(ferry, aes(x = passengers, y = kwh))` | Empty grid scaled to both columns |
+| Swap chart shape | `+ geom_point()`, `geom_line()`, or `geom_col()` | Dots, connected line, or bars on the same data |
+| Add title and units | `+ labs(title = "...", x = "...", y = "...")` | Human-readable labels |
+| Map a column to color | `aes(..., color = sea)` | One color per group plus a legend |
+| Set a fixed color | `geom_point(color = "steelblue")` | Same color on every row, no legend |
+| Trap to avoid | `aes(color = "steelblue")` | Coral-red dots and a fake `steelblue` legend |
+
+One grammar solves every request from the harbor log: swap a single `geom_*()` layer to change shapes, and place columns inside `aes()` while fixed colors stay outside `aes()`.
+
+=== step === concept
 ## References
 
-A few authoritative places to take this further:
+::prose-only the sources are text, not a visual
 
-- [ggplot2: Elegant Graphics for Data Analysis (3rd ed, free online)](https://ggplot2-book.org/) - the canonical book; its opening chapters lay out the grammar you just met, by the package's author.
-- [Wickham (2010), A Layered Grammar of Graphics](https://vita.had.co.nz/papers/layered-grammar.html) - the paper that defines the layered grammar ggplot2 implements; short and very readable.
-- [R for Data Science (2e): Data visualisation](https://r4ds.hadley.nz/data-visualize) - the gentlest hands-on tour of `ggplot()`, `aes()` and geoms, with exercises.
-- [ggplot2 package documentation](https://ggplot2.tidyverse.org/) - the reference for every geom, aesthetic and scale, plus the one-page cheatsheet.
+- Hadley Wickham (2010), [A Layered Grammar of Graphics](https://vita.had.co.nz/papers/layered-grammar.html) (original paper introducing layered chart composition).
+- Hadley Wickham, Mine Cetinkaya-Rundel, and Garrett Grolemund, [R for Data Science (2e): Data Visualization](https://r4ds.hadley.nz/data-visualize.html) (worked introduction to `ggplot2` layers and aesthetic mappings).
+- `ggplot2` documentation, [Function Reference](https://ggplot2.tidyverse.org/reference/) (authoritative docs for `ggplot()`, `aes()`, `geom_*()`, and `labs()`).
+- `ggplot2` documentation, [Aesthetic Specifications](https://ggplot2.tidyverse.org/articles/ggplot2-specs.html) (details on mapping versus setting colors and other visual properties).
 
 === step === complete
-## Lesson 1 complete
+## Complete
 
-You can now read a ggplot as a sentence. Every chart in this course is the same three parts in layers: the **data**, the **aesthetic mappings** that connect columns to visual channels inside `aes()`, and the **geoms** added with `+` that draw the marks. You built one up layer by layer, watched the same data become a line, bars and points by swapping a single geom, and learned the trap that catches beginners, mapping inside `aes()` versus setting a constant outside it.
-
-Next, Lesson 2: Scatter and line charts in ggplot2. You will take `geom_point()` and `geom_line()` further, map a third variable to colour and size, and add a trend line that summarises the whole cloud, the workhorses you will reach for most.
+You can now build a `ggplot2` chart from its three core layers (`ggplot(data, aes(...))`, a `geom_*()` shape layer, and `labs()`) joined with `+`. You also know how to keep column mappings inside `aes()` and fixed colors outside `aes()`, avoiding the coral-red `aes(color = "steelblue")` bug.

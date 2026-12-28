@@ -1,247 +1,473 @@
 ---
 title: "Interactive Dashboards Lesson 1: Interactive Charts & Maps"
-catalog_blurb: "Add interactive charts and maps your readers can explore."
-description: "Make R charts interactive with ggplotly and plotly (hover, zoom) and put your data on a leaflet map with markers and popups, plus when to keep a chart static."
-keywords: "plotly in R, ggplotly, interactive charts in R, leaflet R maps, addCircleMarkers, interactive ggplot, htmlwidgets, hover tooltip, interactive visualization R"
+description: "Turn static ggplot2 charts and station coordinate tables into interactive plotly hover charts and leaflet maps in R, and know when static charts are better."
+catalog_blurb: "Build interactive hover charts and clickable street maps in R."
 post_type: "LESSON"
 curriculum_id: "2.8.1"
-webr: true
-lesson_access: "pro"
 course_id: "da-dashboards"
 course_title: "Interactive Dashboards in R"
 course_lesson: "1"
 course_total: "3"
 course_landing: "Dashboards-Course.html"
-course_next: "Quarto-Dashboards-and-Linked-Views.html"
 course_prev: ""
+course_next: "Quarto-Dashboards-and-Linked-Views.html"
+lesson_access: "free"
+track: "da"
+webr: true
+mathjax: false
+target_minutes: "13"
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 3
 ## Interactive Charts & Maps
-Maya's one neighbourhood bakery, the shop whose Q1 numbers you turned into a report table earlier in this track, did so well that she opened five more. She now runs **six** coffee-and-pastry shops across the city, and a printed bar chart no longer keeps up with her questions. *Which shop is that tall bar again? What exactly did the quiet one take last month? Where are they on the map?*
 
-A static chart is a photograph: it shows the shape and then stops answering. An **interactive** chart is a conversation. You hover a point and it tells you which shop and the exact dollars; you drag a box around a crowded corner and it zooms in; you pan a map and the streets move under your shops. Move the **Area** filter on the dashboard below and watch every number and chart answer at once. That responsiveness is what this lesson builds, one chart and one map at a time.
+<img src="www/lesson-scenes/Interactive-Charts-and-Maps-in-R.webp" alt="Editorial spot vignette showing a tilted static scatter-plot card with muted dots, one highlighted amber dot linked to a floating emerald hover callout bubble, and a folded street map tile with an emerald map pin" class="lesson-scene-img">
 
-By the end of this lesson you will be able to:
+Every Monday morning, your city bike-share operations team checks six downtown docking stations to plan the rebalancing truck route. Two stations sit near 90% full, while another down by the water has plenty of empty docks.
 
-- Say what interactivity actually adds to a chart, and when it helps versus when it hurts
-- Turn an ordinary ggplot into an interactive **plotly** chart with one line, `ggplotly()`
-- Put your data on a **leaflet** map: a street basemap with a marker and a popup for every row
-- Choose between an interactive and a static chart by where it has to live
+You drop a static chart into the morning email, and two quick questions come back. Which stations are those two high dots, and how many rides do they handle? And where on the street grid should the driver go first?
 
-**Prerequisites:** you can run R and load a package with `library()`, and you have built a ggplot (data, then `aes()`, then a `geom`) in the [ggplot2 course](ggplot2-Course.html). Every new term is defined as it appears.
-
-::widget dashboard-layout {"filterLabel":"Area","views":{"All":{"boxes":[["Revenue","$227K"],["Customers/day","1,015"],["Shops","6"]],"line":[{"x":1,"y":188},{"x":2,"y":201},{"x":3,"y":210},{"x":4,"y":219},{"x":5,"y":238},{"x":6,"y":255}],"bar":[{"x":"Riverside","y":42},{"x":"Old Town","y":53},{"x":"Market Sq","y":21},{"x":"University","y":47},{"x":"Harbour","y":28},{"x":"Garden Gate","y":36}]},"North":{"boxes":[["Revenue","$136K"],["Customers/day","610"],["Shops","3"]],"line":[{"x":1,"y":108},{"x":2,"y":116},{"x":3,"y":121},{"x":4,"y":128},{"x":5,"y":140},{"x":6,"y":151}],"bar":[{"x":"Old Town","y":53},{"x":"University","y":47},{"x":"Garden Gate","y":36}]},"South":{"boxes":[["Revenue","$91K"],["Customers/day","405"],["Shops","3"]],"line":[{"x":1,"y":80},{"x":2,"y":85},{"x":3,"y":89},{"x":4,"y":91},{"x":5,"y":98},{"x":6,"y":104}],"bar":[{"x":"Riverside","y":42},{"x":"Market Sq","y":21},{"x":"Harbour","y":28}]}}}
+How do you turn a flat R chart and a table of coordinates into charts and maps readers can hover, zoom, and click themselves, while still knowing when a plain static image is the better choice?
 
 === step === concept
-::eyebrow Why bother
-## What interactivity actually buys you
+## Start with the station table
 
-A good static chart answers the big-picture question well: *do busier shops make more money?* Maya can read that off a scatter in a second. But the moment she asks a **pointed** question, a static picture goes quiet. Three things interactivity adds, each fixing a real limit of a printed chart:
+Before drawing any interactive view, put the six downtown stations into one clean data frame called `stations`. Each row holds a station name, its district, its north-south latitude (`lat`), its east-west longitude (`lng`), its daily ride count (`daily_rides`), and its average dock fill percentage (`avg_fill`, where 91 means almost full).
 
-- **Hover** reveals the exact value and the identity behind a mark. Instead of "that dot is around forty-something thousand," she hovers and reads `Old Town: 240 customers/day, $53,000`. The label was always in the data; hover just surfaces it on demand instead of cluttering the page.
-- **Zoom and pan** let her explore density. When ten shops pile into one corner of a scatter, she drags a box around them and the chart zooms in so she can tell them apart.
-- **A live map** lets her drag and zoom the city itself, instead of squinting at a fixed image.
-
-First, the data. Each lesson runs in a fresh R session, so we build Maya's six shops right here (run this once):
+Run the block below to create and print the table.
 
 ```r
-shops <- data.frame(
-  name      = c("Riverside", "Old Town", "Market Square", "University", "Harbour", "Garden Gate"),
-  area      = c("South", "North", "South", "North", "South", "North"),
-  lon       = c(-73.985, -73.972, -73.991, -73.962, -73.951, -73.978),  # longitude
-  lat       = c(40.748, 40.761, 40.722, 40.735, 40.715, 40.770),        # latitude
-  customers = c(180, 240, 95, 210, 130, 160),                           # average customers per day
-  revenue   = c(42000, 53000, 21000, 47000, 28000, 36000)               # revenue last month, dollars
+# Build the six-station downtown bike-share table
+stations <- data.frame(
+  station = c("Canal", "Depot", "Market", "Park", "Pier", "Plaza"),
+  district = c("West", "Central", "West", "River", "River", "Central"),
+  lat = c(45.5189, 45.5234, 45.5122, 45.5298, 45.5105, 45.5262),
+  lng = c(-122.6815, -122.6742, -122.6765, -122.6645, -122.6680, -122.6690),
+  daily_rides = c(640, 890, 510, 460, 380, 720),
+  avg_fill = c(82, 91, 64, 47, 35, 88)
 )
-shops
-#>            name  area     lon    lat customers revenue
-#> 1     Riverside South -73.985 40.748       180   42000
-#> 2      Old Town North -73.972 40.761       240   53000
-#> 3 Market Square South -73.991 40.722        95   21000
-#> 4    University North -73.962 40.735       210   47000
-#> 5       Harbour South -73.951 40.715       130   28000
-#> 6   Garden Gate North -73.978 40.770       160   36000
+
+print(stations)
+#>   station district     lat       lng daily_rides avg_fill
+#> 1   Canal     West 45.5189 -122.6815         640       82
+#> 2   Depot  Central 45.5234 -122.6742         890       91
+#> 3  Market     West 45.5122 -122.6765         510       64
+#> 4    Park    River 45.5298 -122.6645         460       47
+#> 5    Pier    River 45.5105 -122.6680         380       35
+#> 6   Plaza  Central 45.5262 -122.6690         720       88
 ```
 
-Everything we draw, the chart and the map, comes from this one frame. Start with the plain static chart Maya already knows how to make: customers across the bottom, revenue up the side, one point per shop. It answers the big question (busier shops do take more) but it cannot tell you *which* dot is which:
-
-```r
-library(ggplot2)
-p <- ggplot(shops, aes(x = customers, y = revenue)) +
-  geom_point(size = 3, colour = "steelblue") +
-  labs(x = "customers per day", y = "revenue ($)")
-p
-```
-
-That `p` is our starting point. In the next step we make it talk back.
+Depot stands out at 890 daily rides and 91% full, followed by Plaza at 720 rides and 88% full. Pier sits at the opposite end with 380 rides and 35% full.
 
 === step === concept
-::eyebrow The one-line upgrade
-## ggplotly(): wrap a ggplot, get hover for free
+## Explore the base ggplot first
 
-Here is the happy surprise: you do not rebuild your chart to make it interactive. You **wrap** the ggplot you already have. The **plotly** package gives you `ggplotly()`, which takes a finished ggplot and redraws it as an **htmlwidget**, a small self-contained interactive chart, built in JavaScript, that R writes into a web page. Same data, same `aes()` mappings, same geom; now it responds to the mouse.
+An interactive chart using R's `plotly` package usually starts as an ordinary static `ggplot2` object. Toggle between bars and points below to watch the bars switch to colored dots while `station` stays along the bottom and Depot stays tallest at 890 daily rides, then click **Run this chart** to render the live `ggplot2` plot.
 
-`ggplotly()` reads the mappings you already declared. Because you mapped `customers` to x and `revenue` to y, those are exactly what shows up when you hover a point. The tooltip (the little label that appears under the cursor) is built straight from your `aes()`:
+::widget chart-plotter {"data":[{"x":"Canal","y":640,"fill":"West"},{"x":"Depot","y":890,"fill":"Central"},{"x":"Market","y":510,"fill":"West"},{"x":"Park","y":460,"fill":"River"},{"x":"Pier","y":380,"fill":"River"},{"x":"Plaza","y":720,"fill":"Central"}],"geoms":["bar","point"],"x":"station","y":"daily_rides","code":{"bar":"ggplot(stations, aes(station, daily_rides, fill = district)) +\n  geom_col() +\n  labs(x = NULL, y = \"Daily rides\", fill = \"District\") +\n  theme_minimal()","point":"ggplot(stations, aes(station, daily_rides, color = district)) +\n  geom_point(size = 4) +\n  labs(x = NULL, y = \"Daily rides\", color = \"District\") +\n  theme_minimal()"}}
 
-```r-static
-library(plotly)
-
-# p is the ggplot from the previous step
-ggplotly(p)
-```
-
-That single line turns the static scatter into the interactive one pictured below. Hover any point to read the exact numbers; the in-browser R session here cannot draw a live plotly widget, so the chart-plotter below stands in for the experience, showing the same scatter, the Pearson correlation, and the ggplot code underneath:
-
-::widget chart-plotter {"data":[{"x":180,"y":42},{"x":240,"y":53},{"x":95,"y":21},{"x":210,"y":47},{"x":130,"y":28},{"x":160,"y":36}],"geoms":["point"],"x":"customers","y":"revenue_k","code":{"point":"ggplot(shops, aes(customers, revenue)) +\n  geom_point()"}}
-
-[KEY INSIGHT]
-`ggplotly()` is the fast path: keep building charts the ggplot way you already know, then add one wrap to ship them interactive. You learn no new chart grammar.
-
-There is also a from-scratch path, `plot_ly()`, which builds a plotly chart directly without a ggplot. It maps columns with a **formula**, the little `~column` syntax that means "use this column from the data," and gives finer control over the tooltip:
-
-```r-static
-library(plotly)
-
-plot_ly(shops, x = ~customers, y = ~revenue, type = "scatter", mode = "markers",
-        text = ~name, hoverinfo = "text+x+y")   # show the shop name on hover
-```
-
-Reach for `ggplotly()` when you already have a ggplot (almost always); reach for `plot_ly()` when you want hover behaviour ggplot cannot express.
+Both views above keep station names along the bottom because `station` is on the x-axis. When we switch next to a scatter plot of `daily_rides` versus `avg_fill`, both axes are numbers, so there are no station names at all unless you label every dot or attach a hover tooltip.
 
 === step === quiz
-::eyebrow Check yourself
-## What does ggplotly() do?
+## Warm up tooltip text with paste0()
 
-You spent ten minutes perfecting a ggplot called `p`, its colours, labels and theme. Now you want it interactive, so you call `ggplotly(p)`. What happens to your work?
+Before building tooltips for every row, predict what this single `paste0()` call produces. Remember that `paste0()` glues pieces together with zero spaces added between them.
 
-::quiz {"correct":1,"gate":true,"difficulty":"beginner"}
-- It reuses your existing ggplot, the same data, aes mappings and geoms, and redraws it as an interactive htmlwidget ::ok Right. ggplotly() wraps the chart you already built. Your aes() mappings become the hover tooltips; you do not rewrite anything in a new system.
-- It throws your ggplot away and you must rebuild the chart from scratch with new plotly functions ::no That is the plot_ly() path, the from-scratch alternative. ggplotly() exists precisely so you do NOT rebuild: it converts the ggplot you already have.
-- It exports your ggplot as a smaller static PNG image ::no ggplotly() makes the chart interactive (an htmlwidget you can hover and zoom), not a static image. A PNG is the opposite of what it produces.
-
-=== step === tryit
-::eyebrow Your turn
-## Build the chart you will make interactive
-
-Before you can wrap a chart in `ggplotly()`, you need the chart. Maya wants revenue compared shop by shop, drawn as **horizontal bars** sorted from biggest to smallest. The `aes()` and `coord_flip()` are done; you just need the geom.
-
-The trap: `geom_bar()` **counts rows** by default, but Maya's `revenue` is already a value she wants drawn as the bar's height. The geom that draws a bar from a value you supply is `geom_col()`. Fill in the blank.
-
-```r
-library(ggplot2)
-ggplot(shops, aes(x = reorder(name, revenue), y = revenue)) +
-  ____ +
-  coord_flip() +
-  labs(x = NULL, y = "revenue last month ($)")
-```
-::check {"regex":"geom_col","gate":true,"difficulty":"beginner","ok":"Exactly. geom_col() draws a bar whose height is the revenue value you mapped to y. (geom_bar() would instead count how many rows each shop has, which is just 1 apiece.) reorder() sorted the bars, and this is the chart you would hand to ggplotly() to let Maya hover each bar.","no":"You want each bar's height to be the revenue value, not a row count. That geom is geom_col(). Type geom_col() in the blank."}
-::solution
-```r
-library(ggplot2)
-ggplot(shops, aes(x = reorder(name, revenue), y = revenue)) +
-  geom_col(fill = "steelblue") +
-  coord_flip() +
-  labs(x = NULL, y = "revenue last month ($)")
-```
+::predict {"correct":2, "gate":true, "code":"paste0(\"Depot\", \": \", 890, \" rides (\", 91, \"% full)\")", "ok":"Exact match. paste0() keeps only the spaces inside your quoted text, so Depot: 890 rides (91% full) comes out cleanly.", "no":"Look closely at the quoted separator strings. paste0() adds no automatic spaces between its arguments."}
+- "Depot : 890 rides ( 91 % full)"
+- "Depot: 890 rides (91% full)"
+- "Depot:890rides(91%full)"
+::hint Check whether the spaces after the colon and around rides are inside the quotation marks.
+::hint Remember paste0() differs from paste(): it inserts nothing between arguments.
 
 === step === concept
-::eyebrow Now the map
-## A map is just points placed by longitude and latitude
+## Build a Custom Tooltip String
 
-Maya's other question is *where*. Strip the streets away and a map is nothing more than your rows placed on a grid: **longitude** (how far east or west, the `lon` column) across the bottom, **latitude** (how far north or south, the `lat` column) up the side. You can preview that arrangement with a plotting tool you already own, a plain ggplot scatter of `lon` against `lat`:
+If you make a `ggplot2` scatter plot interactive without custom hover text, the default popup prints raw variable names like `daily_rides: 890` and `avg_fill: 91`. Readers want one clean, human-readable note per dot.
 
-::widget chart-plotter {"data":[{"x":-73.985,"y":40.748},{"x":-73.972,"y":40.761},{"x":-73.991,"y":40.722},{"x":-73.962,"y":40.735},{"x":-73.951,"y":40.715},{"x":-73.978,"y":40.770}],"geoms":["point"],"x":"lon","y":"lat","code":{"point":"ggplot(shops, aes(lon, lat)) +\n  geom_point()"}}
-
-That scatter already shows the real shape of Maya's chain, spread across town rather than strung along one road (the weak correlation just confirms the shops do not line up along a single street). What it lacks is the **streets**. That is the one thing a mapping package adds: it drapes these same points over a real city map you can pan and zoom.
-
-The package for that is **leaflet**, and it builds a map as a short pipeline, joined by the pipe `|>` (which feeds the result on its left into the next function), one layer at a time, the same way ggplot stacks geoms with `+`:
-
-```r-static
-library(leaflet)
-
-leaflet(shops) |>                                   # start a map from the data
-  addTiles() |>                                     # lay down the street basemap
-  addCircleMarkers(lng = ~lon, lat = ~lat,          # one circle per shop, by coordinate
-                   popup = ~name)                    # click a circle to see its name
-```
-
-Three new pieces, each one layer of the pipeline:
-
-- `leaflet(shops)` starts an empty map fed by the data frame.
-- `addTiles()` lays down the **basemap**: the street map itself, drawn from free **map tiles** (small square images, here from OpenStreetMap) that load and stitch together as you pan and zoom.
-- `addCircleMarkers()` drops one circle **marker** at each row's position. `lng = ~lon` and `lat = ~lat` use the `~column` formula from before to say "read longitude from the `lon` column, latitude from `lat`." `popup = ~name` makes each circle show its shop name when clicked.
-
-Like plotly, a leaflet map is an htmlwidget, so it shows up in a browser or a knitted report, not in the plain console here. Run the snippet in your own R and Maya's six shops appear on a draggable city map.
-
-=== step === tryit
-::eyebrow Your turn
-## Drop a marker for every shop
-
-Here is Maya's map, missing one layer. The basemap is down; now add the layer that places **one circle per shop** at its coordinates, reading position from the `lon` and `lat` columns with the `~column` formula. Fill in the blank with the layer that adds those markers.
+Build a `tip` column with `paste0()` and place the HTML line-break tag `<br>` between the station name and the stats. Run the block below to inspect the first two strings.
 
 ```r
-# leaflet is loaded; shops has lon and lat columns
-leaflet(shops) |>
-  addTiles() |>
-  ____(lng = ~lon, lat = ~lat, popup = ~name)
+# Build custom hover text strings for each station
+stations <- data.frame(
+  station = c("Canal", "Depot", "Market", "Park", "Pier", "Plaza"),
+  district = c("West", "Central", "West", "River", "River", "Central"),
+  daily_rides = c(640, 890, 510, 460, 380, 720),
+  avg_fill = c(82, 91, 64, 47, 35, 88)
+)
+
+stations$tip <- paste0(
+  stations$station, "<br>",
+  stations$daily_rides, " rides/day, ",
+  stations$avg_fill, "% full"
+)
+
+print(stations$tip[1:2])
+#> [1] "Canal<br>640 rides/day, 82% full" "Depot<br>890 rides/day, 91% full"
 ```
-::check {"regex":"add(Circle)?Markers","gate":true,"difficulty":"intermediate","ok":"Yes. addCircleMarkers() (or addMarkers() for the classic pin) places one marker per row at the lng/lat you point it to. The ~lon formula pulls the longitude column, and popup = ~name shows the shop name when the circle is clicked.","no":"You need the layer that adds a marker for each row. Use addCircleMarkers() (a circle per shop) or addMarkers() (a pin). Type addCircleMarkers in the blank."}
-::solution
+
+In R's console, `<br>` appears as literal text, and once `plotly` renders the tooltip in a browser it becomes a line break.
+
+=== step === concept
+## Attach the Tooltip Column to ggplot
+
+With `stations$tip` ready, pass `text = tip` inside `aes()` when building the scatter plot object `p`. Because this block runs on its own, it rebuilds `stations` and `stations$tip` first.
+
+```r
+# Attach custom hover text to a ggplot2 scatter plot
+suppressPackageStartupMessages(library(ggplot2))
+
+stations <- data.frame(
+  station = c("Canal", "Depot", "Market", "Park", "Pier", "Plaza"),
+  district = c("West", "Central", "West", "River", "River", "Central"),
+  daily_rides = c(640, 890, 510, 460, 380, 720),
+  avg_fill = c(82, 91, 64, 47, 35, 88)
+)
+
+stations$tip <- paste0(
+  stations$station, "<br>",
+  stations$daily_rides, " rides/day, ",
+  stations$avg_fill, "% full"
+)
+
+p <- ggplot(stations, aes(x = daily_rides, y = avg_fill, color = district, text = tip)) +
+  geom_point(size = 4) +
+  labs(x = "Daily rides", y = "Average dock fill (%)", color = "District") +
+  theme_minimal()
+
+suppressWarnings(print(p))
+```
+
+In the plot, the two busy Central dots sit high at the top right, with no station names on them yet.
+
+Static `ggplot2` does not draw a `text` aesthetic and prints a harmless `Ignoring unknown aesthetics: text` note if you print `p` normally. Wrapping the static preview in `suppressWarnings(print(p))` hides that note while keeping `text = tip` stored inside `p` for `plotly`.
+
+=== step === concept
+## Turn p interactive with ggplotly()
+
+Once `p` holds `text = tip`, one call to `ggplotly()` from the `plotly` package converts the chart into an **HTML widget**: a self-contained browser graphic where readers can hover any dot, drag a box to zoom in, pan across the axes, or double-click to reset.
+
+Passing `tooltip = "text"` tells `plotly` to show only your custom `tip` string instead of raw column names.
+
+<img src="www/lesson-diagrams/Interactive-Charts-and-Maps-in-R/ggplotly-anatomy.svg" alt="Diagram contrasting a silent static ggplot2 scatter plot p on the left with an interactive plotly widget on the right showing a zoom box around Plaza and Depot, a compact Zoom Pan PNG modebar, and a dark hover tooltip card displaying Depot with 890 rides/day and 91% full" class="lesson-diagram">
+
+The code block below is non-runnable here because `plotly` builds an interactive HTML widget that renders in RStudio's Viewer pane or an HTML report (such as a Quarto page), not inside the plain interactive R plot pane on this page.
+
 ```r-static
-library(leaflet)
-leaflet(shops) |>
-  addTiles() |>
-  addCircleMarkers(lng = ~lon, lat = ~lat, popup = ~name)
+# Run in RStudio or a Quarto HTML page to render the interactive chart
+library(plotly)
+
+ggplotly(p, tooltip = "text")
 ```
+
+Keep `p` and `stations$tip` built in ordinary `ggplot2` and base R so you can test the data and layout anywhere, then wrap `p` with `ggplotly(p, tooltip = "text")` at the very end when publishing to HTML.
 
 === step === quiz
-::eyebrow Check yourself
-## When NOT to make it interactive
+## Wire up the custom tooltip
 
-Maya's accountant asks for the revenue chart inside a **printed PDF** report that goes to the bank, the kind that gets printed on paper. Maya is tempted to drop in her shiny new `ggplotly()` chart. What should she actually send?
+Fill in the three missing pieces that turn a static `ggplot2` object `p` into a `plotly` hover chart using your custom `tip` column.
 
-::quiz {"correct":2,"gate":true,"difficulty":"intermediate"}
-- The ggplotly() chart: interactive is always the better, more modern choice ::no Interactive is not automatically better; it is better only where someone can interact. Hover and zoom do nothing on paper, and the htmlwidget needs a browser to even render.
-- A static ggplot saved as an image: an interactive htmlwidget needs a browser, so its hover and zoom are useless (and invisible) in a printed PDF ::ok Exactly. plotly and leaflet are htmlwidgets that live in a browser. For print, a clean static ggplot is the right tool; match the chart to where it will be read.
-- Either one, since a PDF can show the hover tooltips when printed ::no A printed page is frozen, there is no cursor to hover and no browser running the widget. The interactivity is simply lost, so a static chart is the honest choice.
+::fill-blank {"gate":true, "prompt":"Inside aes(), map ___ = tip, then call ggplotly(p, ___ = \"text\") from the ___ package.", "blanks":["text","tooltip","plotly"], "bank":["text","tooltip","plotly","hover","ggplot2","label"], "ok":"Nice work. aes(text = tip) stores the formatted string on the ggplot object, and plotly::ggplotly(p, tooltip = \"text\") tells the widget to display only that string on hover.", "no":"Match each slot to its role: the aes() key that holds custom hover text, the ggplotly() argument that picks what hovers, and the package that provides ggplotly()."}
+::hint The aes() mapping and the quoted value inside ggplotly() share the same word.
+::hint ggplot2 builds the static plot object p; plotly turns p into an interactive hover chart.
+
+=== step === tryit
+## Build a tooltip-ready station chart
+
+Complete the `____` blanks below to build `stations$tip` with each station name, a `<br>` line break, its daily rides, and its average fill percentage, then map the `tip` column to the `text` aesthetic inside `aes()` so `p` is ready for `ggplotly(p, tooltip = "text")` in RStudio.
+
+Run your code to print all six formatted tooltip strings before checking your answer.
+
+```r
+# Build a custom tooltip and tooltip-ready ggplot object
+suppressPackageStartupMessages(library(ggplot2))
+
+stations <- data.frame(
+  station = c("Canal", "Depot", "Market", "Park", "Pier", "Plaza"),
+  district = c("West", "Central", "West", "River", "River", "Central"),
+  daily_rides = c(640, 890, 510, 460, 380, 720),
+  avg_fill = c(82, 91, 64, 47, 35, 88)
+)
+
+stations$tip <- paste0(
+  ____, "<br>",
+  ____, " rides/day, ",
+  ____, "% full"
+)
+
+p <- ggplot(stations, aes(daily_rides, avg_fill, color = district, ____ = ____)) +
+  geom_point(size = 4)
+
+print(stations$tip)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n|;)[ \\t]*stations\\$tip[ \\t]*(?:<-|=)(?![=])[\\s\\S]*?(?:^|\\n|;)[ \\t]*stations\\$tip[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n|;)[ \\t]*p[ \\t]*(?:<-|=)(?![=])[\\s\\S]*?(?:^|\\n|;)[ \\t]*p[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n|;)[ \\t]*stations\\$tip[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?paste0[ \\t]*[(]\\s*stations\\$station\\s*,\\s*(?:\"<br>\"|'<br>')\\s*,\\s*stations\\$daily_rides\\s*,\\s*(?:\"[^\"\\n]*rides/day[^\"\\n]*\"|'[^'\\n]*rides/day[^'\\n]*')(?:\\s*,\\s*(?:\"[^\"\\n]*\"|'[^'\\n]*'))?\\s*,\\s*stations\\$avg_fill\\s*,\\s*(?:\"[^\"\\n]*% full[^\"\\n]*\"|'[^'\\n]*% full[^'\\n]*')\\s*[)]|(?:base::)?paste[ \\t]*[(]\\s*stations\\$station\\s*,\\s*(?:\"<br>\"|'<br>')\\s*,\\s*stations\\$daily_rides\\s*,\\s*(?:\"[^\"\\n]*rides/day[^\"\\n]*\"|'[^'\\n]*rides/day[^'\\n]*')(?:\\s*,\\s*(?:\"[^\"\\n]*\"|'[^'\\n]*'))?\\s*,\\s*stations\\$avg_fill\\s*,\\s*(?:\"[^\"\\n]*% full[^\"\\n]*\"|'[^'\\n]*% full[^'\\n]*')\\s*,\\s*sep\\s*=\\s*(?:\"\"|'')\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n|;)[ \\t]*p[ \\t]*(?:<-|=)[ \\t]*(?:(?:ggplot2::)?ggplot[ \\t]*[(]\\s*(?:data\\s*=\\s*)?stations\\s*,\\s*(?:mapping\\s*=\\s*)?aes[ \\t]*[(](?=[^)]*\\b(?:x\\s*=\\s*)?daily_rides\\b)(?=[^)]*\\b(?:y\\s*=\\s*)?avg_fill\\b)(?![^)]*\\bx\\s*=\\s*avg_fill\\b)(?![^)]*\\by\\s*=\\s*daily_rides\\b)(?![\\s]*avg_fill\\s*,(?:[^)]*,)?\\s*daily_rides\\b)(?![^)]*,\\s*avg_fill\\s*,(?:[^)]*,)?\\s*daily_rides\\b)(?=[^)]*\\bcolou?r\\s*=\\s*district\\b)(?=[^)]*\\btext\\s*=\\s*(?:stations\\$)?tip\\b)[^)]*[)]\\s*[)]|stations\\s*\\|>\\s*(?:ggplot2::)?ggplot[ \\t]*[(]\\s*(?:mapping\\s*=\\s*)?aes[ \\t]*[(](?=[^)]*\\b(?:x\\s*=\\s*)?daily_rides\\b)(?=[^)]*\\b(?:y\\s*=\\s*)?avg_fill\\b)(?![^)]*\\bx\\s*=\\s*avg_fill\\b)(?![^)]*\\by\\s*=\\s*daily_rides\\b)(?![\\s]*avg_fill\\s*,(?:[^)]*,)?\\s*daily_rides\\b)(?![^)]*,\\s*avg_fill\\s*,(?:[^)]*,)?\\s*daily_rides\\b)(?=[^)]*\\bcolou?r\\s*=\\s*district\\b)(?=[^)]*\\btext\\s*=\\s*(?:stations\\$)?tip\\b)[^)]*[)]\\s*[)])\\s*\\+\\s*(?:ggplot2::)?geom_point[ \\t]*[(][^)]*[)][^\\n;]*[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n|;)[ \\t]*(?:base::)?print[ \\t]*[(][ \\t]*stations\\$tip[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Every tooltip string is formatted cleanly and p carries text = tip for ggplotly(p, tooltip = \"text\").", "no":"Make sure stations$tip joins stations$station, the HTML line-break tag, stations$daily_rides, and stations$avg_fill with paste0(), and map text = tip inside aes()."}
+::hint Use column vectors with stations$ inside paste0(): stations$station, stations$daily_rides, and stations$avg_fill.
+::hint Inside aes(), ggplot2 reads column names directly without stations$, so write text = tip.
+::solution
+```r
+# Build a custom tooltip and tooltip-ready ggplot object
+suppressPackageStartupMessages(library(ggplot2))
+
+stations <- data.frame(
+  station = c("Canal", "Depot", "Market", "Park", "Pier", "Plaza"),
+  district = c("West", "Central", "West", "River", "River", "Central"),
+  daily_rides = c(640, 890, 510, 460, 380, 720),
+  avg_fill = c(82, 91, 64, 47, 35, 88)
+)
+
+stations$tip <- paste0(
+  stations$station, "<br>",
+  stations$daily_rides, " rides/day, ",
+  stations$avg_fill, "% full"
+)
+
+p <- ggplot(stations, aes(daily_rides, avg_fill, color = district, text = tip)) +
+  geom_point(size = 4)
+
+print(stations$tip)
+#> [1] "Canal<br>640 rides/day, 82% full"  "Depot<br>890 rides/day, 91% full"
+#> [3] "Market<br>510 rides/day, 64% full" "Park<br>460 rides/day, 47% full"
+#> [5] "Pier<br>380 rides/day, 35% full"   "Plaza<br>720 rides/day, 88% full"
+```
 
 === step === concept
-::eyebrow Choosing well
-## Interactive or static? Pick by destination
+## Stack Three leaflet Layers
 
-Interactivity is a tool, not an upgrade you always apply. The right question is never "can I make this interactive?" but "**where will this chart be read, and by whom?**" Match the chart to its home:
+A scatter plot answers which stations are full, not where the truck has to drive. To place each dock on real streets, R uses the `leaflet` package, which stacks three simple layers with the pipe operator `|>`:
 
-| Where it lives | Best choice | Why |
+- `leaflet(stations)` creates an empty interactive map connected to your `stations` data frame.
+- `addTiles()` draws the street map background (with pan and zoom buttons built in).
+- `addCircleMarkers(...)` places one circle at each station's east-west longitude (`lng`) and north-south latitude (`lat`), scales its circle size in pixels (`radius`), and attaches a click card (`popup`).
+
+<img src="www/lesson-diagrams/Interactive-Charts-and-Maps-in-R/leaflet-layers.svg" alt="Diagram showing three piped leaflet layers on the left (addTiles street grid, addCircleMarkers scaled dots, and popup HTML click card) combined on the right into an interactive downtown street map beside a river with all six bike-share stations and Depot popup open" class="lesson-diagram">
+
+=== step === concept
+## Put the leaflet Map Together
+
+The tilde symbol `~` before a column name (such as `lng = ~lng` or `popup = ~popup`) is a **formula reference**: `lng = ~lng` tells `leaflet` that the argument `lng` reads the column `lng` straight from the `stations` table passed into `leaflet(stations)`.
+
+Like `plotly`, `leaflet` builds a browser HTML widget that renders in RStudio's Viewer pane or an HTML report (such as a Quarto page), not inside the plain interactive R plot pane here. You will verify the coordinates and build `stations$popup` on the next slides before running this block in RStudio.
+
+```r-static
+# Run in RStudio or a Quarto HTML page (after building stations$popup)
+library(leaflet)
+
+leaflet(stations) |>
+  addTiles() |>
+  addCircleMarkers(
+    lng = ~lng,
+    lat = ~lat,
+    radius = ~daily_rides / 60,
+    popup = ~popup
+  )
+```
+
+Notice why `daily_rides` is divided by `60`: `radius` is measured in screen pixels. Passing Depot's 890 daily rides raw would paint an enormous circle over the entire city, while `890 / 60` gives a readable 14.8-pixel dot.
+
+=== step === quiz
+## Match each leaflet piece to its job
+
+Connect each `leaflet` function or argument on the left to what it adds or controls on the right.
+
+::match {"gate":true, "prompt":"Match each leaflet piece to its role on the map.", "pairs":[["addTiles()","Draws the street grid and river background"],["~lng","Tells leaflet to read the lng column from stations"],["radius","Controls circle marker size in screen pixels"],["popup","Sets the HTML card that opens when clicked"]], "ok":"All four paired cleanly. Tiles supply the streets, ~ links arguments to columns, radius sets pixel size, and popup defines the click card.", "no":"Look at which item draws the background, which uses the formula prefix to point at a column, which sizes a circle, and which opens on click."}
+::hint Remember the tilde (~) is a formula reference pointing to a column in stations.
+::hint addTiles() comes before addCircleMarkers() so the dots sit on top of the street map.
+
+=== step === concept
+## Check lat and lng before mapping
+
+The most common `leaflet` bug happens before the map even draws: swapped latitude and longitude, or a stray decimal typo. Globally, **latitude** (`lat`) measures north-south position and must sit inside `-90` to `90`. **Longitude** (`lng`) measures east-west position and must sit inside `-180` to `180`.
+
+If you accidentally pass Canal's longitude (`-122.6815`) as `lat`, it falls outside `-90` to `90`, and your dots vanish or land in the wrong place. Always check `range()` (which returns the minimum and maximum values) and `all()` (which returns `TRUE` only if every row passes the test) in ordinary runnable R before plotting.
+
+```r
+# Audit latitude and longitude bounds before passing data to leaflet
+stations <- data.frame(
+  station = c("Canal", "Depot", "Market", "Park", "Pier", "Plaza"),
+  lat = c(45.5189, 45.5234, 45.5122, 45.5298, 45.5105, 45.5262),
+  lng = c(-122.6815, -122.6742, -122.6765, -122.6645, -122.6680, -122.6690)
+)
+
+print(range(stations$lat))
+#> [1] 45.5105 45.5298
+print(range(stations$lng))
+#> [1] -122.6815 -122.6645
+
+print(all(stations$lat >= -90 & stations$lat <= 90))
+#> [1] TRUE
+print(all(stations$lng >= -180 & stations$lng <= 180))
+#> [1] TRUE
+```
+
+Both `all()` checks return `TRUE`, and the two tight ranges span roughly two kilometers downtown. If you ever see a negative value near `-122` inside `range(stations$lat)`, you know immediately that `lat` and `lng` were swapped.
+
+=== step === concept
+## Build HTML popups for leaflet
+
+Just like tooltips in `plotly`, `leaflet` popups accept small HTML tags inside `paste0()`. Wrap the station name in `<b>` and `</b>` to make it bold, and use `<br>` between lines so the click card reads cleanly instead of running onto one long line.
+
+Run the block below to build `stations$popup` and inspect the first two strings before sending them to `leaflet`.
+
+```r
+# Build HTML popup strings for leaflet click cards
+stations <- data.frame(
+  station = c("Canal", "Depot", "Market", "Park", "Pier", "Plaza"),
+  daily_rides = c(640, 890, 510, 460, 380, 720),
+  avg_fill = c(82, 91, 64, 47, 35, 88)
+)
+
+stations$popup <- paste0(
+  "<b>", stations$station, "</b><br>",
+  stations$daily_rides, " rides/day<br>",
+  stations$avg_fill, "% full"
+)
+
+print(stations$popup[1:2])
+#> [1] "<b>Canal</b><br>640 rides/day<br>82% full"
+#> [2] "<b>Depot</b><br>890 rides/day<br>91% full"
+```
+
+In R's console, `<b>`, `</b>`, and `<br>` appear as raw tags. Inside a browser popup card, those tags turn into bold station names and clean line breaks.
+
+=== step === tryit
+## Prepare coordinates and popups for leaflet
+
+Before sending an afternoon rebalancing table called `run` into `leaflet(run)`, fill in the `____` blanks below to verify longitude bounds in `lng_ok` (using `-180` and `180`, mirroring the `lat_ok` line right above it). Then build `run$popup` with bold station names, a `<br>` line break, and the fill percentage.
+
+Run the block to confirm both checks print `TRUE` and every popup string formats cleanly.
+
+```r
+# Audit coordinates and build HTML popups for leaflet
+run <- data.frame(
+  station = c("Canal", "Depot", "Park", "Pier"),
+  lat = c(45.5189, 45.5234, 45.5298, 45.5105),
+  lng = c(-122.6815, -122.6742, -122.6645, -122.6680),
+  avg_fill = c(82, 91, 47, 35)
+)
+
+lat_ok <- all(run$lat >= -90 & run$lat <= 90)
+lng_ok <- ____
+run$popup <- paste0("<b>", ____, "</b><br>", ____, "% full")
+
+print(lat_ok)
+print(lng_ok)
+print(run$popup)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n|;)[ \\t]*lng_ok[ \\t]*(?:<-|=)(?![=])[\\s\\S]*?(?:^|\\n|;)[ \\t]*lng_ok[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n|;)[ \\t]*run\\$popup[ \\t]*(?:<-|=)(?![=])[\\s\\S]*?(?:^|\\n|;)[ \\t]*run\\$popup[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n|;)[ \\t]*lng_ok[ \\t]*(?:<-|=)[ \\t]*(?:base::)?all[ \\t]*[(][ \\t]*(?:(?:(?:(?:run\\$lng[ \\t]*>=[ \\t]*-180(?![\\d.])|-180[ \\t]*<=[ \\t]*run\\$lng\\b)|[(][ \\t]*(?:run\\$lng[ \\t]*>=[ \\t]*-180(?![\\d.])|-180[ \\t]*<=[ \\t]*run\\$lng\\b)[ \\t]*[)])[ \\t]*&[ \\t]*(?:(?:run\\$lng[ \\t]*<=[ \\t]*180(?![\\d.])|180[ \\t]*>=[ \\t]*run\\$lng\\b)|[(][ \\t]*(?:run\\$lng[ \\t]*<=[ \\t]*180(?![\\d.])|180[ \\t]*>=[ \\t]*run\\$lng\\b)[ \\t]*[)])|(?:(?:run\\$lng[ \\t]*<=[ \\t]*180(?![\\d.])|180[ \\t]*>=[ \\t]*run\\$lng\\b)|[(][ \\t]*(?:run\\$lng[ \\t]*<=[ \\t]*180(?![\\d.])|180[ \\t]*>=[ \\t]*run\\$lng\\b)[ \\t]*[)])[ \\t]*&[ \\t]*(?:(?:run\\$lng[ \\t]*>=[ \\t]*-180(?![\\d.])|-180[ \\t]*<=[ \\t]*run\\$lng\\b)|[(][ \\t]*(?:run\\$lng[ \\t]*>=[ \\t]*-180(?![\\d.])|-180[ \\t]*<=[ \\t]*run\\$lng\\b)[ \\t]*[)]))|[(][ \\t]*(?:(?:(?:run\\$lng[ \\t]*>=[ \\t]*-180(?![\\d.])|-180[ \\t]*<=[ \\t]*run\\$lng\\b)|[(][ \\t]*(?:run\\$lng[ \\t]*>=[ \\t]*-180(?![\\d.])|-180[ \\t]*<=[ \\t]*run\\$lng\\b)[ \\t]*[)])[ \\t]*&[ \\t]*(?:(?:run\\$lng[ \\t]*<=[ \\t]*180(?![\\d.])|180[ \\t]*>=[ \\t]*run\\$lng\\b)|[(][ \\t]*(?:run\\$lng[ \\t]*<=[ \\t]*180(?![\\d.])|180[ \\t]*>=[ \\t]*run\\$lng\\b)[ \\t]*[)])|(?:(?:run\\$lng[ \\t]*<=[ \\t]*180(?![\\d.])|180[ \\t]*>=[ \\t]*run\\$lng\\b)|[(][ \\t]*(?:run\\$lng[ \\t]*<=[ \\t]*180(?![\\d.])|180[ \\t]*>=[ \\t]*run\\$lng\\b)[ \\t]*[)])[ \\t]*&[ \\t]*(?:(?:run\\$lng[ \\t]*>=[ \\t]*-180(?![\\d.])|-180[ \\t]*<=[ \\t]*run\\$lng\\b)|[(][ \\t]*(?:run\\$lng[ \\t]*>=[ \\t]*-180(?![\\d.])|-180[ \\t]*<=[ \\t]*run\\$lng\\b)[ \\t]*[)]))[ \\t]*[)])[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n|;)[ \\t]*run\\$popup[ \\t]*(?:<-|=)[ \\t]*(?:base::)?paste0[ \\t]*[(]\\s*(?:\"<b>\"|'<b>')\\s*,\\s*run\\$station\\s*,\\s*(?:(?:\"</b><br>\"|'</b><br>')|(?:\"</b>\"|'</b>')\\s*,\\s*(?:\"<br>\"|'<br>'))\\s*,\\s*run\\$avg_fill\\s*,\\s*(?:\"% full\"|'% full')\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n|;)[ \\t]*(?:base::)?print[ \\t]*[(][ \\t]*lng_ok[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n|;)[ \\t]*(?:base::)?print[ \\t]*[(][ \\t]*run\\$popup[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Both coordinate bounds pass and every station has a bold two-line HTML popup ready for leaflet(run).", "no":"Mirror the lat_ok line using run$lng with -180 and 180 (joined by `&`), and pass run$station then run$avg_fill inside paste0()."}
+::hint Mirror the lat_ok line using run$lng with the valid east-west longitude bounds (-180 and 180).
+::hint Put run$station between `"<b>"` and `"</b><br>"`, and run$avg_fill right before `"% full"`.
+::solution
+```r
+# Audit coordinates and build HTML popups for leaflet
+run <- data.frame(
+  station = c("Canal", "Depot", "Park", "Pier"),
+  lat = c(45.5189, 45.5234, 45.5298, 45.5105),
+  lng = c(-122.6815, -122.6742, -122.6645, -122.6680),
+  avg_fill = c(82, 91, 47, 35)
+)
+
+lat_ok <- all(run$lat >= -90 & run$lat <= 90)
+lng_ok <- all(run$lng >= -180 & run$lng <= 180)
+run$popup <- paste0("<b>", run$station, "</b><br>", run$avg_fill, "% full")
+
+print(lat_ok)
+#> [1] TRUE
+print(lng_ok)
+#> [1] TRUE
+print(run$popup)
+#> [1] "<b>Canal</b><br>82% full" "<b>Depot</b><br>91% full"
+#> [3] "<b>Park</b><br>47% full"  "<b>Pier</b><br>35% full"
+```
+
+=== step === concept
+## Check Marker Radius Size
+
+Before drawing the markers, check how big each circle will appear on screen. Divide `daily_rides` by `60`, round to one decimal place, and print `stations[, c("station", "radius")]` (selecting `station` and `radius`) so you can read the pixel sizes straight from the console.
+
+```r
+# Check scaled circle marker radii in screen pixels
+stations <- data.frame(
+  station = c("Canal", "Depot", "Market", "Park", "Pier", "Plaza"),
+  daily_rides = c(640, 890, 510, 460, 380, 720)
+)
+
+stations$radius <- round(stations$daily_rides / 60, 1)
+print(stations[, c("station", "radius")])
+#>   station radius
+#> 1   Canal   10.7
+#> 2   Depot   14.8
+#> 3  Market    8.5
+#> 4    Park    7.7
+#> 5    Pier    6.3
+#> 6   Plaza   12.0
+```
+
+The printed sizes run from 6.3 px for Pier up to 14.8 px for Depot, keeping small stations clickable without letting Depot swallow nearby streets. You can pass `radius = ~radius` (or `radius = ~daily_rides / 60`) inside `addCircleMarkers()`.
+
+=== step === quiz
+## Estimate a new dock's marker radius
+
+A new bike dock handles `540` daily rides. If your `leaflet` map scales each marker with `radius = ~daily_rides / 60`, about how many pixels is that dock's radius?
+
+::slider-guess {"gate":true, "min":2, "max":16, "step":0.1, "start":5, "answer":9, "tol":0.5, "label":"Estimated marker radius for 540 daily rides", "unit":" px", "ok":"Spot on: 540 / 60 = 9.0 px, right in the middle of the station marker range.", "no":"Divide 540 daily rides by 60 (think 54 / 6) to find the pixel radius."}
+::hint Both 540 and 60 end in zero, so dividing both by 10 turns the problem into 54 / 6.
+::hint 54 / 6 = 9, so 540 / 60 = 9.0 px.
+
+=== step === quiz
+## Put the leaflet workflow in order
+
+Arrange these four steps from the first safety check to the final marker layer on the map.
+
+::reorder {"gate":true, "prompt":"Drag the four steps into the order you build and verify a leaflet map.", "ok":"Clean order. Auditing coordinates and HTML strings first saves you from debugging blank maps or messy popups inside the browser widget.", "no":"Start by verifying your coordinate table and formatting the popup strings, then build the base map tiles before adding circle markers on top."}
+- Verify lat sits in -90 to 90 and lng sits in -180 to 180
+- Build bold HTML popup strings with paste0()
+- Start the map widget with leaflet(stations) and addTiles()
+- Add addCircleMarkers() using ~ formulas and scaled radius
+::hint Check your raw numbers before creating the map object.
+::hint Street tiles must go down underneath the circle markers.
+
+=== step === concept
+## When a static chart beats interactive
+
+Interactive widgets are not always an upgrade. Before wrapping every chart in `ggplotly()` or `leaflet()`, weigh what happens once the report leaves your R session.
+
+| Question | Static ggplot2 (PNG / PDF) | Interactive plotly or leaflet |
 |---|---|---|
-| A web page, an HTML report, a Quarto dashboard | Interactive (plotly / leaflet) | Hover and zoom work; the reader can explore |
-| A printed PDF, a slide, a paper, a journal | Static ggplot | No cursor, no browser, so interactivity is lost |
-| A dataset with thousands of points or markers | Static, or interactive with care | Thousands of markers can slow the browser; cluster them or summarise first |
-| Anywhere accessibility matters | Never hide essential facts behind hover alone | Hover is invisible to keyboard, screen-reader and touch users |
+| Best delivery format | Printed memos, PDF reports, slide decks, email snapshots | HTML web pages, interactive reports, data exploration |
+| Reader effort | Zero hovering; key labels stay visible immediately | Reader must hover or click dots to reveal exact values |
+| Reliability and size | Tiny file; works offline and never loses labels | Larger HTML file; leaflet street tiles need internet |
+| Single takeaway | Ideal: label Depot (91%) directly on the bar | Overkill: hiding one key number behind hover adds friction |
 
-Two more honest limits worth carrying:
+A screenshot of a `leaflet` map pasted into an email loses its clickable popups, and a printed PDF turns every hover tooltip silent. Keep a chart static when the reader needs one clear answer at a glance, and add interactivity when different readers want to inspect different points.
 
-- **File size.** An htmlwidget embeds its own JavaScript, so an interactive HTML file is heavier than a static PNG. Fine for one dashboard; think twice before putting fifty on one page.
-- **Performance.** A leaflet map with thousands of markers, or a plotly chart with huge traces, can lag. The fix is to thin the data first: cluster nearby markers, or aggregate before you plot.
+=== step === quiz
+## Pick the jobs that fit interactive widgets
 
-[NOTE]
-The skill is not "always interactive" or "always static." It is reading the situation: an explorable web dashboard for Maya at her desk, a clean static chart for the bank's printed report. Same data, different destination, different tool.
+Select every task below where `ggplotly()` or `leaflet` is the better choice than a static PNG image.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Right. Both tasks run in a web browser and let readers explore many stations or overlapping points on demand.", "no":"Look for tasks delivered in a browser where readers need to click, hover, or zoom across many points, not static PDFs or single-number memos."}
+- An HTML operations page where staff click any of 80 bike stations to check its dock fill and rides
+- A one-page printed board memo calling out a single broken station
+- A browser report letting analysts zoom into a crowded cluster of scatter-plot points
+- A PDF appendix emailed to a vendor who will view it offline
+::hint Printed pages and offline PDFs cannot respond to hover or clicks.
+::hint Many stations or crowded dots benefit most from clicking and zooming.
 
 === step === concept
-::eyebrow Go deeper
 ## References
 
-A few authoritative places to take this further:
+::prose-only the sources are text, not a visual
 
-- [Interactive web-based data visualization with R, plotly, and shiny (the plotly-R book)](https://plotly-r.com/) - Carson Sievert's free book, the definitive guide to `ggplotly()`, `plot_ly()` and tooltips.
-- [plotly for R: the official getting-started reference](https://plotly.com/r/) - worked examples for every chart type, the canonical docs for the package you used here.
-- [leaflet for R: the official documentation](https://rstudio.github.io/leaflet/) - tiles, markers, popups and `~` formulas, with a gallery, from the team that maintains the package.
-- [htmlwidgets for R](https://www.htmlwidgets.org/) - the framework underneath both plotly and leaflet; read this to understand why they render to HTML, not the console.
+- [Interactive web-based data visualization with R, plotly, and shiny (Carson Sievert)](https://plotly-r.com/)
+- [Leaflet for R documentation (Posit / RStudio)](https://rstudio.github.io/leaflet/)
+- [ggplot2: Elegant Graphics for Data Analysis (3e)](https://ggplot2-book.org/)
+- [htmlwidgets for R](https://www.htmlwidgets.org/)
 
 === step === complete
-## Lesson 1 complete
+## You made your charts explorable
 
-You can now make a chart talk back. You saw exactly what interactivity adds (hover for the precise value and identity, zoom and pan to explore), turned a plain ggplot interactive with a single `ggplotly()` wrap, met the from-scratch `plot_ly()` and its `~column` formula, and put Maya's six shops on a **leaflet** map with `addTiles()` and `addCircleMarkers()`. Just as important, you learned to stop and ask *where will this be read?*, sending an explorable chart to the web and a clean static one to print.
+You can now take a static `ggplot2` chart, attach a formatted `text` column with `paste0()` and `<br>`, and convert it with `plotly::ggplotly(p, tooltip = "text")`, while keeping a static labeled chart whenever the reader needs one takeaway offline or in print.
 
-Next, Lesson 2: **Quarto dashboards and linked views**. A single interactive chart is one tile; a dashboard arranges many of them into a layout, and **links** them so that selecting a shop in one view filters every other view at once, the responsiveness you felt on this lesson's cover, built for real.
+You also built and audited the pieces for a three-layer `leaflet` map: verified `lat` and `lng` ranges, bold multi-line HTML `popup` strings, and scaled `radius` formulas ready to pass with `~` inside `addCircleMarkers()`.

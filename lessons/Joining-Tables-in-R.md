@@ -1,278 +1,619 @@
 ---
 title: "Joining Data Lesson 1: Joining Tables"
-catalog_blurb: "Bring related tables together, since real data rarely lives in one place."
-description: "Combine two keyed tables in R with dplyr joins: the mutating inner, left, right and full joins, the filtering semi and anti joins, and non-equi join_by."
-keywords: "dplyr joins, inner_join, left_join, right_join, full_join, semi_join, anti_join, join_by, non-equi join, joining tables in R"
 post_type: "LESSON"
-curriculum_id: "2.2.1"
-webr: true
-lesson_access: "pro"
 course_id: "da-joins"
 course_title: "Joining and Reshaping Data in R"
 course_lesson: "1"
 course_total: "3"
 course_landing: "Join-Reshape-Course.html"
-course_next: "Pivoting-Long-and-Wide-in-R.html"
 course_prev: ""
+course_next: "Pivoting-Long-and-Wide-in-R.html"
+curriculum_id: "2.2.1"
+lesson_access: "free"
+track: "da"
+difficulty: "beginner"
+webr: true
+mathjax: false
+target_minutes: "14"
+catalog_blurb: "Combine keyed tables, audit mismatches, and prevent duplicate row explosions."
+description: "Learn dplyr mutating joins, filtering joins, join_by() range matching, and duplicate-key guards using neighborhood tool-rental tables in interactive R."
 ---
 
 === step === cover
-::eyebrow Lesson 1 of 3
 ## Joining Tables
-You can already wrangle a single table: filter it, add columns, summarise it. But real data almost never arrives in one table. Maya's bakery keeps the week's **sales** in one place (what rang up at the till) and a **product catalogue** in another (each item's price and shelf). To answer something as simple as "how much revenue came from pastries?", she first has to stitch the two together.
 
-That stitching is a **join**, and it is the whole of this lesson. Below are Maya's two tables. The key that links them is `item`, the column they share. Click through the join types and watch which rows survive.
+<img src="www/lesson-scenes/Joining-Tables-in-R.webp" alt="Three emerald row cards with circle, triangle, and square keys on the left: the circle matches one tan card, the triangle forks into two stacked amber cards, and the square points to an empty dashed outline" class="lesson-scene-img">
 
-By the end of this lesson you will be able to:
+A neighborhood tool-rental shop logged 4 checkouts this week totaling $100 in rental fees. The manager wants each borrower's name attached from the members list so everyone gets an accurate receipt.
 
-- Combine two tables with the mutating joins (`inner`, `left`, `right`, `full`) and predict what happens to unmatched rows
-- Keep or drop rows by whether a match exists, with the filtering joins (`semi`, `anti`)
-- Match on a range instead of an exact key with a non-equi join (`join_by()`)
+After someone stitched the two lists together, the summary still had 4 rows, yet total fees jumped from $100 to $115. One borrower appeared twice in the members list and got billed twice for a $40 saw rental, while a $25 walk-in checkout vanished because that ID was missing from the members list.
 
-**Prerequisites:** you can run R, and you know the dplyr verbs and the pipe from [The dplyr Verbs](The-dplyr-Verbs.html). A [tibble](Importing-and-Tidy-Data-in-R.html) and `NA` (a missing value) are all you need besides.
-
-::widget join-diagram {"left":{"cols":["item","units"],"rows":[["Sourdough",20],["Bagel",38],["Croissant",15],["Pretzel",12]]},"right":{"cols":["item","price"],"rows":[["Sourdough",4.5],["Bagel",1.5],["Croissant",4],["Muffin",3]]},"key":"item","op":"inner"}
+How do you combine two tables in R so unmatched rows stay visible and duplicate IDs cannot silently inflate your totals?
 
 === step === concept
-::eyebrow The key, and the first join
-## inner_join keeps only the matches
+## Meet the Two Tables and Their Shared Key
 
-Every join needs a **key**: a column whose values identify the same thing in both tables. Here the key is `item`. Wherever the same item appears in both tables, a join can line the two rows up side by side.
+In R, related data usually lives in separate tables instead of one giant spreadsheet. Here are the shop's weekly `loans` and `members` tables, linked by a shared **key** column (`member_id`) whose values identify matching rows across both tables.
 
-Let us build Maya's two tables. Each lesson runs in a fresh R session, so we make the data right here, then never touch the disk again:
+Run the block below to build and print both tables. We start with clean unique IDs in `members` before adding the duplicate borrower back later to trace the $115 bug. Notice that `M104` appears only in `loans`, and `M105` appears only in `members`.
 
 ```r
-library(dplyr)    # the join verbs and the pipe
-library(tibble)   # tibble()
+# Build the tool-rental loans and members tables inline
+suppressPackageStartupMessages(library(dplyr))
 
-# What Maya's till rang up this week, one row per sale:
-sales <- tibble(
-  item  = c("Sourdough", "Bagel", "Croissant", "Pretzel"),
-  units = c(20, 38, 15, 12)
+loans <- tibble(
+  loan_id = 1:4,
+  member_id = c("M101", "M102", "M103", "M104"),
+  tool = c("Drill", "Saw", "Ladder", "Sander"),
+  fee = c(20, 40, 15, 25)
+)
+members <- tibble(
+  member_id = c("M101", "M102", "M103", "M105"),
+  name = c("Ana", "Ben", "Cleo", "Dev"),
+  tier = c("Basic", "Pro", "Basic", "Pro")
 )
 
-# Maya's standing catalogue: a price and a shelf for each item:
-products <- tibble(
-  item     = c("Sourdough", "Bagel", "Croissant", "Muffin"),
-  price    = c(4.5, 1.5, 4.0, 3.0),
-  category = c("Bread", "Bread", "Pastry", "Pastry")
-)
+loans
+members
+#> # A tibble: 4 × 4
+#>   loan_id member_id tool     fee
+#>     <int> <chr>     <chr>  <dbl>
+#> 1       1 M101      Drill     20
+#> 2       2 M102      Saw       40
+#> 3       3 M103      Ladder    15
+#> 4       4 M104      Sander    25
+#> # A tibble: 4 × 3
+#>   member_id name  tier
+#>   <chr>     <chr> <chr>
+#> 1 M101      Ana   Basic
+#> 2 M102      Ben   Pro
+#> 3 M103      Cleo  Basic
+#> 4 M105      Dev   Pro
 ```
 
-Look closely and you will spot two odd ones out. **Pretzel** was a one-off special Maya tried, so it sold but is not in the catalogue. **Muffin** is in the catalogue but did not sell this week. Three items, Sourdough, Bagel and Croissant, appear in both. Those three are the **matches**.
-
-The simplest join, `inner_join()`, keeps only the matches. It walks the left table (`sales`), and for every row whose key is also in the right table (`products`), it glues the two rows together; rows with no match on the other side are dropped.
-
-```r
-inner_join(sales, products, by = "item")
-#> # A tibble: 3 x 4
-#>   item      units price category
-#>   <chr>     <dbl> <dbl> <chr>
-#> 1 Sourdough    20   4.5 Bread
-#> 2 Bagel        38   1.5 Bread
-#> 3 Croissant    15   4   Pastry
-```
-
-Three rows, four columns: the two from `sales` plus the two new ones from `products`. Pretzel and Muffin both vanished, because neither had a partner on the other side. The `by = "item"` argument names the key; leave it out and dplyr guesses it from the column names the two tables share (and tells you which it picked).
-
-::widget join-diagram {"left":{"cols":["item","units"],"rows":[["Sourdough",20],["Bagel",38],["Croissant",15],["Pretzel",12]]},"right":{"cols":["item","price"],"rows":[["Sourdough",4.5],["Bagel",1.5],["Croissant",4],["Muffin",3]]},"key":"item","op":"inner"}
-
-=== step === concept
-::eyebrow Keep everything on one side
-## left_join keeps every left row
-
-`inner_join` silently dropped a real sale. That is usually not what you want: if you are building Maya's receipt report, losing the Pretzel sale would hide revenue. The fix is `left_join()`.
-
-A `left_join()` keeps **every row of the left table**, matched or not. Where a left row finds a partner on the right, its new columns are filled in; where it finds none, those columns are filled with `NA`, R's marker for a missing value.
-
-```r
-left_join(sales, products, by = "item")
-#> # A tibble: 4 x 4
-#>   item      units price category
-#>   <chr>     <dbl> <dbl> <chr>
-#> 1 Sourdough    20   4.5 Bread
-#> 2 Bagel        38   1.5 Bread
-#> 3 Croissant    15   4   Pastry
-#> 4 Pretzel      12  NA   NA
-```
-
-Now all four sales are present. Pretzel kept its `units` but has `NA` for `price` and `category`, because the catalogue had nothing to offer it. This is the everyday workhorse: "take my table, and look up some extra columns for it, keeping all my rows no matter what."
-
-[KEY INSIGHT]
-A `left_join` never loses a left row and never adds one (as long as each key matches at most one right row). It only ever widens the table with looked-up columns, leaving `NA` where the lookup came up empty.
-
-::widget join-diagram {"left":{"cols":["item","units"],"rows":[["Sourdough",20],["Bagel",38],["Croissant",15],["Pretzel",12]]},"right":{"cols":["item","price"],"rows":[["Sourdough",4.5],["Bagel",1.5],["Croissant",4],["Muffin",3]]},"key":"item","op":"left"}
+The four loans total `$20 + $40 + $15 + $25 = $100`. Keeping `M104` visible matters because someone still rented that sander for `$25`.
 
 === step === quiz
-::eyebrow Check yourself
-## Which join keeps the special?
+## Spot the Unmatched Keys
 
-Maya's weekly receipt report must list **every sale**, including the Pretzel special that is not in her catalogue, with price and category filled in wherever she has them. Which call does that?
+The `loans` table has IDs `M101`, `M102`, `M103`, and `M104`. The `members` table has IDs `M101`, `M102`, `M103`, and `M105`.
 
-::quiz {"correct":1,"gate":true,"difficulty":"beginner"}
-- `left_join(sales, products, by = "item")` ::ok Right. `left_join` keeps every LEFT row, all four sales including Pretzel, and fills `price` and `category` with `NA` where there is no catalogue match.
-- `inner_join(sales, products, by = "item")` ::no `inner_join` keeps only items in BOTH tables, so it silently DROPS the Pretzel sale. Maya's report would be missing a sale she actually made.
-- `right_join(sales, products, by = "item")` ::no `right_join` keeps every CATALOGUE row, so it would ADD the unsold Muffin and still drop the Pretzel sale, wrong on both counts.
+Which statement accurately describes the two unmatched IDs?
 
-=== step === concept
-::eyebrow The other two directions
-## right_join, full_join, and how to choose
-
-`left_join` keeps all of the left table. Its mirror image, `right_join()`, keeps all of the **right** table instead, dropping unmatched left rows. And `full_join()` keeps **everything from both** sides, padding with `NA` wherever a row had no partner.
-
-```r
-right_join(sales, products, by = "item")   # every CATALOGUE row; Muffin never sold
-#> # A tibble: 4 x 4
-#>   item      units price category
-#> 1 Sourdough    20   4.5 Bread
-#> 2 Bagel        38   1.5 Bread
-#> 3 Croissant    15   4   Pastry
-#> 4 Muffin       NA   3   Pastry
-
-full_join(sales, products, by = "item")    # everything from BOTH sides
-#> # A tibble: 5 x 4
-#>   item      units price category
-#> 1 Sourdough    20   4.5 Bread
-#> 2 Bagel        38   1.5 Bread
-#> 3 Croissant    15   4   Pastry
-#> 4 Pretzel      12  NA   NA
-#> 5 Muffin       NA   3   Pastry
-```
-
-These four, `inner`, `left`, `right` and `full`, are the **mutating joins**: they all combine columns from both tables, differing only in which unmatched rows they keep. Switch between them in the widget and watch the row count move: 3 (inner), 4 (left), 4 (right), 5 (full).
-
-A simple way to choose:
-
-- Only rows present in **both** tables? `inner_join`.
-- Keep every row of **your** table, fill gaps with `NA`? `left_join`, the default reach.
-- Keep every row of the **lookup** table? `right_join`, or just swap the arguments and use `left_join`.
-- Keep **everything** from both? `full_join`.
-
-[WARNING]
-Joins multiply rows when a key is not unique. If the right table had two rows for `Bagel`, every `Bagel` sale would match both and the result would gain a row. Before a join, check your key is unique on at least one side, for example with `count(products, item)` and looking for any count above 1.
-
-::widget join-diagram {"left":{"cols":["item","units"],"rows":[["Sourdough",20],["Bagel",38],["Croissant",15],["Pretzel",12]]},"right":{"cols":["item","price"],"rows":[["Sourdough",4.5],["Bagel",1.5],["Croissant",4],["Muffin",3]]},"key":"item","op":"full"}
-
-=== step === tryit
-::eyebrow Your turn
-## Attach the catalogue to every sale
-
-Maya wants `price` and `category` next to **every** sale, Pretzel included, with `NA` where the catalogue has no entry. Fill in the join verb that keeps all the left (sales) rows, then check it.
-
-```r
-sales %>%
-  ____(products, by = "item")
-#> all 4 sales, Pretzel with NA price and category
-```
-::check {"regex":"left_join","gate":true,"difficulty":"beginner","ok":"Exactly: left_join keeps all four sales and looks up price and category, leaving NA for the uncatalogued Pretzel.","no":"You want every sale kept, so use the left table in full: left_join(products, by = \"item\")."}
-::solution
-```r
-sales %>%
-  left_join(products, by = "item")
-```
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right! M104 is only in loans (a borrower missing from the roster), and M105 is only in members (Dev had no checkout this week).", "no":"Compare the two lists directly: M101, M102, and M103 appear in both tables, leaving one unique ID on each side."}
+- Both `M104` and `M105` appear in `loans`, and neither appears in `members`.
+- `M104` appears only in `loans`, while `M105` appears only in `members`.
+- `M105` appears only in `loans`, while `M104` appears only in `members`.
+- Only `M104` is unmatched; `M105` matches Ben in `loans`.
+::hint Check whether M104 shows up in the members ID list (`M101`, `M102`, `M103`, `M105`).
+::hint Check whether M105 shows up in the loans ID list (`M101`, `M102`, `M103`, `M104`).
 
 === step === concept
-::eyebrow Filter, do not widen
-## semi_join and anti_join keep rows, add no columns
+## Keep Every Loan With left_join()
 
-The four mutating joins all add columns. Sometimes you do not want extra columns at all, you only want to **filter** one table by whether a match exists in another. That is what the two **filtering joins** do, and they return the left table's columns unchanged.
+First, we want to attach `name` and `tier` from `members` onto `loans` without losing `M104`. A **mutating join** attaches new columns from a second (right) table onto a first (left) table wherever their keys match. Your safest everyday default is `left_join()`, which keeps every row from the left table and fills unmatched right-side cells with `NA`.
 
-- `semi_join(x, y)` keeps the rows of `x` that **have** a match in `y`.
-- `anti_join(x, y)` keeps the rows of `x` that have **no** match in `y`.
+Inside `by = join_by(member_id)`, `join_by()` is `dplyr`'s helper that names which column connects the two tables. Run the join below to add `name` and `tier` onto every checkout.
 
 ```r
-# which sales are items we actually stock? (left columns only, no price added)
-semi_join(sales, products, by = "item")
-#> # A tibble: 3 x 2
-#>   item      units
-#> 1 Sourdough    20
-#> 2 Bagel        38
-#> 3 Croissant    15
+# Attach member details while keeping all 4 loan rows
+suppressPackageStartupMessages(library(dplyr))
 
-# which sales are NOT in the catalogue? the odd ones out
-anti_join(sales, products, by = "item")
-#> # A tibble: 1 x 2
-#>   item    units
-#> 1 Pretzel    12
-```
-
-`semi_join` gave the three stocked sales; `anti_join` gave the single Pretzel. Notice neither added `price` or `category`: a filtering join answers "which rows?", never "with what extra data?". `anti_join` is the fastest way to find the mismatches in a dataset, the keys on one side that the other side has never heard of.
-
-::widget join-diagram {"left":{"cols":["item","units"],"rows":[["Sourdough",20],["Bagel",38],["Croissant",15],["Pretzel",12]]},"right":{"cols":["item","price"],"rows":[["Sourdough",4.5],["Bagel",1.5],["Croissant",4],["Muffin",3]]},"key":"item","op":"semi"}
-
-=== step === quiz
-::eyebrow Check yourself
-## Find the unsold items
-
-Maya wants the **catalogue items that did NOT sell at all** this week, so she can plan a promotion. Which one call returns exactly those?
-
-::quiz {"correct":1,"gate":true,"difficulty":"intermediate"}
-- `anti_join(products, sales, by = "item")` ::ok Right. `anti_join` keeps LEFT rows with no match. With `products` on the left, that is the catalogue items no sale touched, the unsold Muffin.
-- `anti_join(sales, products, by = "item")` ::no Same verb, tables swapped: this returns SALES with no catalogue entry (the Pretzel), the opposite of what she asked. In a join, which table is on the left decides the answer.
-- `semi_join(products, sales, by = "item")` ::no `semi_join` keeps the matches, so this gives the catalogue items that DID sell, not the unsold ones.
-
-=== step === concept
-::eyebrow When the key is a range
-## Non-equi joins with join_by()
-
-Every join so far matched a key to an **equal** key: `item == item`. But sometimes the thing that links two tables is not equality. Maya gives a volume discount by band: 1 to 9 loaves is "single", 10 to 23 is "dozen", 24 and up is "bulk". The band a sale falls into depends on whether its `units` lands **between** a band's low and high bounds, not on any equal key.
-
-For that you reach for `join_by()`, which lets a join condition be an inequality. Match each sale to the one band whose `lo..hi` range contains its `units`:
-
-```r
-# a discount band keyed by a RANGE of units, not a single value:
-tiers <- tibble(
-  tier = c("single", "dozen", "bulk"),
-  lo   = c(1, 10, 24),
-  hi   = c(9, 23, 999)
+loans <- tibble(
+  loan_id = 1:4,
+  member_id = c("M101", "M102", "M103", "M104"),
+  tool = c("Drill", "Saw", "Ladder", "Sander"),
+  fee = c(20, 40, 15, 25)
+)
+members <- tibble(
+  member_id = c("M101", "M102", "M103", "M105"),
+  name = c("Ana", "Ben", "Cleo", "Dev"),
+  tier = c("Basic", "Pro", "Basic", "Pro")
 )
 
-# keep each sale; attach the band whose lo <= units <= hi:
-left_join(sales, tiers, join_by(units >= lo, units <= hi))
-#> # A tibble: 4 x 5
-#>   item      units tier     lo    hi
-#> 1 Sourdough    20 dozen    10    23
-#> 2 Bagel        38 bulk     24   999
-#> 3 Croissant    15 dozen    10    23
-#> 4 Pretzel      12 dozen    10    23
+left_join(loans, members, by = join_by(member_id))
+#> # A tibble: 4 × 6
+#>   loan_id member_id tool     fee name  tier
+#>     <int> <chr>     <chr>  <dbl> <chr> <chr>
+#> 1       1 M101      Drill     20 Ana   Basic
+#> 2       2 M102      Saw       40 Ben   Pro
+#> 3       3 M103      Ladder    15 Cleo  Basic
+#> 4       4 M104      Sander    25 <NA>  <NA>
 ```
 
-Each sale picked up exactly the band it belongs to. The two conditions inside `join_by()` are read together with AND: a row matches a band only when `units >= lo` and `units <= hi` are both true. (The shorthand `join_by(between(units, lo, hi))` says the same thing.) The same idea powers a **rolling** join, matching to the nearest earlier value, which `join_by()` writes with `closest()`, handy for "the price in effect on the day of each sale".
+All 4 loans survive and the fees still add up to `$100`. Row 4 shows `<NA>` for `name` and `tier`, making the missing member record impossible to miss, while `M105` (Dev, who did not rent anything) stays out.
 
-::widget table-transform {"code":"left_join(sales, tiers, join_by(between(units, lo, hi)))","caption":"A non-equi join: each sale matched to the discount band whose lo..hi range contains its units. The new tier column is filled by a range test, not an equal key.","before":{"cols":["item","units"],"rows":[["Sourdough",20],["Bagel",38],["Croissant",15],["Pretzel",12]]},"after":{"cols":["item","units","tier"],"rows":[["Sourdough",20,"dozen"],["Bagel",38,"bulk"],["Croissant",15,"dozen"],["Pretzel",12,"dozen"]]}}
+=== step === quiz
+## Predict the Left Join Row Count
+
+`loans` has 4 unique IDs (`M101`, `M102`, `M103`, `M104`). `members` has 4 unique IDs (`M101`, `M102`, `M103`, `M105`).
+
+What number does this expression print?
+
+::predict {"correct":2, "gate":true, "code":"left_join(loans, members, by = join_by(member_id)) |> nrow()", "ok":"Correct! left_join() keeps every row of the left table (loans), filling NA where M104 has no match and leaving out M105 from members.", "no":"Think about which table controls the rows in a left_join(): only rows from loans are kept, and none of the IDs repeat."}
+- 3 (only matching IDs `M101` to `M103`)
+- 4 (all rows from `loans`, including `M104`)
+- 5 (all rows from `loans` plus `M105`)
+::hint `left_join()` protects the left table (`loans`), never dropping `M104`.
+::hint `M105` appears only on the right (`members`), so `left_join()` does not add a row for Dev.
+
+=== step === concept
+## Compare All Four Mutating Joins
+
+`left_join()` keeps every loan, while three sibling joins handle cases where you want only matched rows or unmatched members like Dev too. Every mutating join adds columns from the right table onto the left table; the only difference is which unmatched rows survive:
+
+<img src="www/lesson-diagrams/Joining-Tables-in-R/four-mutating-joins.svg" alt="Four side-by-side output tables showing left_join with 4 rows and NA for M104, inner_join with 3 matched rows, right_join with 4 rows and NA for M105, and full_join with 5 rows including both M104 and M105" class="lesson-diagram">
+
+- `left_join(loans, members)`: keeps every row from `loans` (left).
+- `inner_join(loans, members)`: keeps only rows whose key appears in both tables.
+- `right_join(loans, members)`: keeps every row from `members` (right).
+- `full_join(loans, members)`: keeps every row from both tables, filling gaps with `NA`.
+
+=== step === concept
+## See the Other Three Joins in R
+
+Notice how switching only the join verb changes both the rows kept and the money in your report. Run the block below to compare `inner_join()`, `right_join()`, and `full_join()` on the exact same `loans` and `members` tables.
+
+```r
+# Compare inner, right, and full joins on the same two tables
+suppressPackageStartupMessages(library(dplyr))
+
+loans <- tibble(
+  loan_id = 1:4,
+  member_id = c("M101", "M102", "M103", "M104"),
+  tool = c("Drill", "Saw", "Ladder", "Sander"),
+  fee = c(20, 40, 15, 25)
+)
+members <- tibble(
+  member_id = c("M101", "M102", "M103", "M105"),
+  name = c("Ana", "Ben", "Cleo", "Dev"),
+  tier = c("Basic", "Pro", "Basic", "Pro")
+)
+
+inner_join(loans, members, by = join_by(member_id))
+right_join(loans, members, by = join_by(member_id))
+full_join(loans, members, by = join_by(member_id))
+#> # A tibble: 3 × 6
+#>   loan_id member_id tool     fee name  tier
+#>     <int> <chr>     <chr>  <dbl> <chr> <chr>
+#> 1       1 M101      Drill     20 Ana   Basic
+#> 2       2 M102      Saw       40 Ben   Pro
+#> 3       3 M103      Ladder    15 Cleo  Basic
+#> # A tibble: 4 × 6
+#>   loan_id member_id tool     fee name  tier
+#>     <int> <chr>     <chr>  <dbl> <chr> <chr>
+#> 1       1 M101      Drill     20 Ana   Basic
+#> 2       2 M102      Saw       40 Ben   Pro
+#> 3       3 M103      Ladder    15 Cleo  Basic
+#> 4      NA M105      <NA>      NA Dev   Pro
+#> # A tibble: 5 × 6
+#>   loan_id member_id tool     fee name  tier
+#>     <int> <chr>     <chr>  <dbl> <chr> <chr>
+#> 1       1 M101      Drill     20 Ana   Basic
+#> 2       2 M102      Saw       40 Ben   Pro
+#> 3       3 M103      Ladder    15 Cleo  Basic
+#> 4       4 M104      Sander    25 <NA>  <NA>
+#> 5      NA M105      <NA>      NA Dev   Pro
+```
+
+Look closely at `inner_join()`: it quietly drops `M104`, shrinking total fees from `$100` to `$75` without printing any warning. In both `right_join()` and `full_join()`, Dev's `M105` row shows `NA` for `loan_id`, `tool`, and `fee`, while `right_join()` drops `M104` and `full_join()` keeps all 5 rows so you can inspect every gap at once.
+
+=== step === quiz
+## Match Each Mutating Join to Its Goal
+
+Pair each `dplyr` mutating join with the exact question it answers for `loans` (left) and `members` (right).
+
+::match {"gate":true, "prompt":"Match each mutating join to what it keeps.", "pairs":[["left_join(loans, members)","Keep all 4 loans and fill missing member info with NA"],["inner_join(loans, members)","Keep only the 3 IDs found in both tables"],["right_join(loans, members)","Keep all 4 members, even Dev with zero loans"],["full_join(loans, members)","Keep all 5 IDs across both tables so nothing disappears"]], "ok":"Spot on! You choose the mutating join based on which unmatched rows you cannot afford to lose.", "no":"Focus on the side name: left keeps loans, right keeps members, inner keeps only the overlap, and full keeps both sides."}
+::hint "left" and "right" name the side whose unmatched rows stay in the result.
+::hint `inner_join()` drops unmatched rows from both sides; `full_join()` keeps them from both sides.
+
+=== step === concept
+## Filter Without Adding Columns: semi_join() and anti_join()
+
+Sometimes you do not want new columns at all. You just want to check which rows in `loans` have a match in `members`, or which ones are missing a match.
+
+A **filtering join** keeps or removes rows from the left table based on whether their key exists in the right table, while leaving the columns completely unchanged:
+
+- `semi_join(x, y)`: keeps rows in `x` (left table) that **have** a match in `y` (right table).
+- `anti_join(x, y)`: keeps rows in `x` (left table) that have **no** match in `y` (right table).
+
+Run both below to audit `loans` against `members`.
+
+```r
+# Filter loans by match status without adding member columns
+suppressPackageStartupMessages(library(dplyr))
+
+loans <- tibble(
+  loan_id = 1:4,
+  member_id = c("M101", "M102", "M103", "M104"),
+  tool = c("Drill", "Saw", "Ladder", "Sander"),
+  fee = c(20, 40, 15, 25)
+)
+members <- tibble(
+  member_id = c("M101", "M102", "M103", "M105"),
+  name = c("Ana", "Ben", "Cleo", "Dev"),
+  tier = c("Basic", "Pro", "Basic", "Pro")
+)
+
+semi_join(loans, members, by = join_by(member_id))
+anti_join(loans, members, by = join_by(member_id))
+#> # A tibble: 3 × 4
+#>   loan_id member_id tool     fee
+#>     <int> <chr>     <chr>  <dbl>
+#> 1       1 M101      Drill     20
+#> 2       2 M102      Saw       40
+#> 3       3 M103      Ladder    15
+#> # A tibble: 1 × 4
+#>   loan_id member_id tool     fee
+#>     <int> <chr>     <chr>  <dbl>
+#> 1       4 M104      Sander    25
+```
+
+Notice there are still only 4 columns, never `name` or `tier`. `semi_join()` kept the 3 matched loans (`M101` to `M103`), while one line of `anti_join()` immediately hands the shop manager the exact missing-ID checkout (`M104`, Sander, `$25`).
+
+=== step === widget
+## Explore Every Join Type Live
+
+Click through all six join modes on the tool-rental tables below. Start on `left`, switch to `inner` to watch `M104` disappear, try `right` and `full` to see `M105` arrive with `NA` loan fields, and then compare `semi` and `anti` to watch the extra right-side columns vanish.
+
+::widget join-diagram {"left":{"cols":["member_id","tool","fee"],"rows":[["M101","Drill",20],["M102","Saw",40],["M103","Ladder",15],["M104","Sander",25]]},"right":{"cols":["member_id","name","tier"],"rows":[["M101","Ana","Basic"],["M102","Ben","Pro"],["M103","Cleo","Basic"],["M105","Dev","Pro"]]},"key":"member_id","op":"left"}
+
+Notice that when you flip between `inner` and `semi`, both return 3 rows, yet `semi` never attaches `name` or `tier`.
+
+=== step === quiz
+## Check Your Filtering Join Intuition
+
+Remember the keys: `loans` holds `M101` to `M104`, and `members` holds `M101`, `M102`, `M103`, and `M105`.
+
+Select every statement that is true.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Nice work! Both semi_join() and anti_join() return only columns from the first (left) table, and flipping table order flips which unmatched ID appears.", "no":"Remember two rules: filtering joins never add columns from the right table, and they always keep rows from the FIRST table passed in."}
+- `anti_join(loans, members, by = join_by(member_id))` returns only `M104` and keeps only the columns from `loans`.
+- `semi_join(loans, members, by = join_by(member_id))` adds the `name` and `tier` columns to the 3 matching loans.
+- `semi_join(loans, members, by = join_by(member_id))` keeps 3 rows from `loans` without adding any columns from `members`.
+- `anti_join(members, loans, by = join_by(member_id))` returns `M104`.
+::hint Check whether `semi_join()` is a mutating join (adds columns) or a filtering join (keeps only left columns).
+::hint When `members` is the first argument, `anti_join()` returns rows in `members` that are missing from `loans` (that is `M105`, not `M104`).
 
 === step === tryit
-::eyebrow Your turn
-## Finish the range match
+## Audit Unmatched Loans in R
 
-Put each sale in its discount band. The first condition, `units >= lo`, is written for you; add the second so a sale matches a band only when its `units` is also at or below the band's `hi`. Fill in the blank, then check it.
+Use `anti_join()` and `join_by()` to save every loan whose `member_id` does not appear in `members` into `missing_members`. Fill in the two `____` blanks and run the code to verify you get 1 row (`M104`).
 
 ```r
-sales %>%
-  left_join(tiers, join_by(units >= lo, ____))
-#> each sale gains its tier: dozen, bulk, dozen, dozen
+# Find loans whose member_id is missing from members
+suppressPackageStartupMessages(library(dplyr))
+
+loans <- tibble(
+  loan_id = 1:4,
+  member_id = c("M101", "M102", "M103", "M104"),
+  tool = c("Drill", "Saw", "Ladder", "Sander"),
+  fee = c(20, 40, 15, 25)
+)
+members <- tibble(
+  member_id = c("M101", "M102", "M103", "M105"),
+  name = c("Ana", "Ben", "Cleo", "Dev"),
+  tier = c("Basic", "Pro", "Basic", "Pro")
+)
+
+missing_members <- ____(loans, members, by = join_by(____))
+missing_members
 ```
-::check {"regex":"units\\s*<=\\s*hi","gate":true,"difficulty":"intermediate","ok":"That is the upper bound: units <= hi. With both conditions ANDed, each sale lands in the one band whose range contains it.","no":"You need the high end of the band too: units <= hi (a sale matches only when units is at or below the band's hi)."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*missing_members[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*missing_members[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*missing_members[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:dplyr::)?anti_join[ \\t]*[(][\\s]*(?:x[ \\t]*=[ \\t]*)?loans[\\s]*,[\\s]*(?:y[ \\t]*=[ \\t]*)?members[\\s]*,[\\s]*(?:by[ \\t]*=[ \\t]*)?(?:dplyr::)?join_by[ \\t]*[(][ \\t]*member_id[ \\t]*[)][\\s]*[)]|loans[\\s]*(?:\\|>|%>%)[\\s]*(?:dplyr::)?anti_join[ \\t]*[(][\\s]*(?:y[ \\t]*=[ \\t]*)?members[\\s]*,[\\s]*(?:by[ \\t]*=[ \\t]*)?(?:dplyr::)?join_by[ \\t]*[(][ \\t]*member_id[ \\t]*[)][\\s]*[)]|(?:dplyr::)?anti_join[ \\t]*[(][\\s]*(?:x[ \\t]*=[ \\t]*)?loans[\\s]*,[\\s]*(?:y[ \\t]*=[ \\t]*)?members[\\s]*,[\\s]*(?:by[ \\t]*=[ \\t]*)?(?:dplyr::)?join_by[ \\t]*[(][ \\t]*member_id[ \\t]*==[ \\t]*member_id[ \\t]*[)][\\s]*[)]|loans[\\s]*(?:\\|>|%>%)[\\s]*(?:dplyr::)?anti_join[ \\t]*[(][\\s]*(?:y[ \\t]*=[ \\t]*)?members[\\s]*,[\\s]*(?:by[ \\t]*=[ \\t]*)?(?:dplyr::)?join_by[ \\t]*[(][ \\t]*member_id[ \\t]*==[ \\t]*member_id[ \\t]*[)][\\s]*[)])|[(][ \\t]*(?:(?:(?:dplyr::)?anti_join[ \\t]*[(][\\s]*(?:x[ \\t]*=[ \\t]*)?loans[\\s]*,[\\s]*(?:y[ \\t]*=[ \\t]*)?members[\\s]*,[\\s]*(?:by[ \\t]*=[ \\t]*)?(?:dplyr::)?join_by[ \\t]*[(][ \\t]*member_id[ \\t]*[)][\\s]*[)]|loans[\\s]*(?:\\|>|%>%)[\\s]*(?:dplyr::)?anti_join[ \\t]*[(][\\s]*(?:y[ \\t]*=[ \\t]*)?members[\\s]*,[\\s]*(?:by[ \\t]*=[ \\t]*)?(?:dplyr::)?join_by[ \\t]*[(][ \\t]*member_id[ \\t]*[)][\\s]*[)]|(?:dplyr::)?anti_join[ \\t]*[(][\\s]*(?:x[ \\t]*=[ \\t]*)?loans[\\s]*,[\\s]*(?:y[ \\t]*=[ \\t]*)?members[\\s]*,[\\s]*(?:by[ \\t]*=[ \\t]*)?(?:dplyr::)?join_by[ \\t]*[(][ \\t]*member_id[ \\t]*==[ \\t]*member_id[ \\t]*[)][\\s]*[)]|loans[\\s]*(?:\\|>|%>%)[\\s]*(?:dplyr::)?anti_join[ \\t]*[(][\\s]*(?:y[ \\t]*=[ \\t]*)?members[\\s]*,[\\s]*(?:by[ \\t]*=[ \\t]*)?(?:dplyr::)?join_by[ \\t]*[(][ \\t]*member_id[ \\t]*==[ \\t]*member_id[ \\t]*[)][\\s]*[)]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Clean audit! anti_join() returns only M104 (Sander, $25) with the original 4 loan columns.", "no":"Use anti_join(loans, members, by = join_by(member_id)) so loans stays on the left and unmatched rows are returned."}
+::hint The first blank is the filtering join verb that keeps rows with NO match in the second table.
+::hint The second blank is the shared key column name found in both tables: `member_id`.
 ::solution
 ```r
-sales %>%
-  left_join(tiers, join_by(units >= lo, units <= hi))
+# Find loans whose member_id is missing from members
+suppressPackageStartupMessages(library(dplyr))
+
+loans <- tibble(
+  loan_id = 1:4,
+  member_id = c("M101", "M102", "M103", "M104"),
+  tool = c("Drill", "Saw", "Ladder", "Sander"),
+  fee = c(20, 40, 15, 25)
+)
+members <- tibble(
+  member_id = c("M101", "M102", "M103", "M105"),
+  name = c("Ana", "Ben", "Cleo", "Dev"),
+  tier = c("Basic", "Pro", "Basic", "Pro")
+)
+
+missing_members <- anti_join(loans, members, by = join_by(member_id))
+missing_members
+#> # A tibble: 1 × 4
+#>   loan_id member_id tool     fee
+#>     <int> <chr>     <chr>  <dbl>
+#> 1       4 M104      Sander    25
 ```
 
 === step === concept
-::eyebrow Go deeper
+## When Key Columns Have Different Names
+
+So far both tables called the key column `member_id`. Exports from different systems rarely match names. Suppose the billing sheet `payers` stores the exact same member codes under `cust_id` instead of `member_id`.
+
+Inside `join_by()`, write the left column first, then `==`, then the right column: `join_by(member_id == cust_id)`. Here `==` means "pair this left column with that right column," and the output keeps the left table's column name (`member_id`).
+
+```r
+# Match member_id in loans to cust_id in payers
+suppressPackageStartupMessages(library(dplyr))
+
+loans <- tibble(
+  loan_id = 1:4,
+  member_id = c("M101", "M102", "M103", "M104"),
+  tool = c("Drill", "Saw", "Ladder", "Sander"),
+  fee = c(20, 40, 15, 25)
+)
+payers <- tibble(
+  cust_id = c("M101", "M102", "M103", "M105"),
+  email_ok = c(TRUE, TRUE, FALSE, TRUE)
+)
+
+left_join(loans, payers, by = join_by(member_id == cust_id))
+#> # A tibble: 4 × 5
+#>   loan_id member_id tool     fee email_ok
+#>     <int> <chr>     <chr>  <dbl> <lgl>
+#> 1       1 M101      Drill     20 TRUE
+#> 2       2 M102      Saw       40 TRUE
+#> 3       3 M103      Ladder    15 FALSE
+#> 4       4 M104      Sander    25 NA
+```
+
+In the output, `member_id` survives rather than `cust_id`, `email_ok` attaches `TRUE`, `TRUE`, and `FALSE` for `M101` to `M103`, and `M104` stays `NA` because it has no match in `payers`.
+
+If two tables need more than one key column to make a unique match, separate them with commas inside the same call, such as `join_by(shop_id, member_id)`.
+
+=== step === quiz
+## Complete the Different-Name Key Rule
+
+Pick the join verb and comparison symbol to keep every row of `loans` while linking its `member_id` column to `cust_id` in `payers`.
+
+::fill-blank {"gate":true, "prompt":"To keep all rows of loans and match member_id to cust_id in payers, write ___(loans, payers, by = join_by(member_id ___ cust_id)).", "blanks":["left_join","=="], "bank":["left_join","inner_join","==","<-","anti_join","="], "ok":"Exactly right! left_join() keeps every loan row, and == links the left key name to the right key name inside join_by().", "no":"Use the join that preserves every row from the first table (loans), and use the double-equals pairing symbol inside join_by()."}
+::hint Which mutating join keeps all rows of the first table (`loans`)?
+::hint Inside `join_by()`, pairing two different column names uses `==`, not `=` or `<-`.
+
+=== step === concept
+## The Silent Bug: Duplicate-Key Row Explosion
+
+Now let us solve the `$115` mystery from the opening page. Suppose Ben (`M102`) appears twice in `members`: once with his old `"Basic"` tier and once after renewing to `"Pro"`. That copies his `$40` saw rental into two rows.
+
+When a key appears **more than once** in the right table, every matching row on the left gets copied once for each duplicate match, a **row explosion** (duplicate-key row multiplication).
+
+<img src="www/lesson-diagrams/Joining-Tables-in-R/duplicate-key-explosion.svg" alt="Side-by-side comparison showing unique keys producing 4 rows totaling $100 on the left, while duplicate M102 in members_dup forks Ben's $40 loan into two rows so left_join gives 5 rows ($140) and inner_join hides at 4 rows ($115)" class="lesson-diagram">
+
+In plain English, `left_join()` keeps `M104` (`$25`) and doubles `M102` (`$40`), hitting `5` rows (`$140`). Meanwhile, `inner_join()` drops `M104` (`-$25`) and doubles `M102` (`+$40`), so those two errors cancel in the row count and hide at `4` rows (`$115`).
+
+=== step === concept
+## Watch Duplicate Keys Inflate Fees in R
+
+Run the block below with `members_dup` (where Ben's `M102` appears twice as `"Basic"` and `"Pro"`) to watch both `left_join()` and `inner_join()` double his `$40` saw rental.
+
+```r
+# Duplicate M102 inflates fees in both left_join and inner_join
+suppressPackageStartupMessages(library(dplyr))
+
+loans <- tibble(
+  loan_id = 1:4,
+  member_id = c("M101", "M102", "M103", "M104"),
+  tool = c("Drill", "Saw", "Ladder", "Sander"),
+  fee = c(20, 40, 15, 25)
+)
+members_dup <- tibble(
+  member_id = c("M101", "M102", "M102", "M103"),
+  name = c("Ana", "Ben", "Ben", "Cleo"),
+  tier = c("Basic", "Basic", "Pro", "Basic")
+)
+
+left_bad <- left_join(loans, members_dup, by = join_by(member_id))
+inner_bad <- inner_join(loans, members_dup, by = join_by(member_id))
+c(left_rows = nrow(left_bad), left_total = sum(left_bad$fee))
+c(inner_rows = nrow(inner_bad), inner_total = sum(inner_bad$fee))
+#>  left_rows left_total
+#>          5        140
+#>  inner_rows inner_total
+#>           4         115
+```
+
+Neither call throws an error. The output prints `left_rows = 5` and `left_total = 140` (`$40` extra), alongside `inner_rows = 4` and `inner_total = 115` (`$15` of phantom revenue hidden inside the same 4-row count as `loans`).
+
+=== step === quiz
+## Estimate the Inflated Fee Total
+
+Suppose `loans` still has its four checkouts: `M101` (`$20`), `M102` (`$40`), `M103` (`$15`), and `M104` (`$25`), totaling `$100`.
+
+Now a messy export contains `M102` **3 times** (and `M101`, `M103`, `M104` once each). Slide to the exact value of `sum(fee)` after running `left_join()`.
+
+::slider-guess {"gate":true, "min":100, "max":240, "step":5, "start":100, "answer":180, "tol":0, "label":"Total fee after left_join() when M102 repeats 3 times", "unit":" dollars", "ok":"Nailed it! M102's $40 loan is copied 3 times ($120), plus $20 + $15 + $25 = $180, adding $80 of phantom revenue.", "no":"Count how many EXTRA copies of M102 ($40) get added beyond the original $100 total."}
+::hint The original 4 loans already sum to $100, which includes M102 once.
+::hint Repeating M102 three times adds two extra copies of $40 (`+$80`) to $100.
+
+=== step === concept
+## Audit Duplicate Keys With count()
+
+Before joining two tables, audit the right table's keys first with `count(member_id) |> filter(n > 1)`. Any row returned is a duplicate key waiting to multiply matches.
+
+```r
+# Audit duplicate member_id values before running a join
+suppressPackageStartupMessages(library(dplyr))
+
+members_dup <- tibble(
+  member_id = c("M101", "M102", "M102", "M103"),
+  name = c("Ana", "Ben", "Ben", "Cleo"),
+  tier = c("Basic", "Basic", "Pro", "Basic")
+)
+
+members_dup |> count(member_id) |> filter(n > 1)
+#> # A tibble: 1 × 2
+#>   member_id     n
+#>   <chr>     <int>
+#> 1 M102          2
+```
+
+The single output row flags `M102` with `n = 2`, meaning Ben's ID appears twice in `members_dup` and would double his saw rental in a join. When a right table has unique keys, this audit returns 0 rows.
+
+=== step === concept
+## Block Duplicate Keys With relationship
+
+An audit catches duplicates today, while `relationship = "many-to-one"` blocks duplicates that sneak in next week. Loans-to-members is `"many-to-one"` because one member can make many checkouts over time, while each member should appear once in `members`.
+
+Below, `tryCatch(..., error = function(e) cat(conditionMessage(e), "\n", sep = ""))` is demo-only scaffolding so this block prints the error cleanly without halting. In your own scripts, omit `tryCatch(...)` and call `left_join(..., relationship = "many-to-one")` directly so R stops loudly on bad data.
+
+```r
+# Guard the join with relationship = "many-to-one"
+suppressPackageStartupMessages(library(dplyr))
+
+loans <- tibble(
+  loan_id = 1:4,
+  member_id = c("M101", "M102", "M103", "M104"),
+  tool = c("Drill", "Saw", "Ladder", "Sander"),
+  fee = c(20, 40, 15, 25)
+)
+members_dup <- tibble(
+  member_id = c("M101", "M102", "M102", "M103"),
+  name = c("Ana", "Ben", "Ben", "Cleo"),
+  tier = c("Basic", "Basic", "Pro", "Basic")
+)
+
+tryCatch(
+  left_join(loans, members_dup, by = join_by(member_id), relationship = "many-to-one"),
+  error = function(e) cat(conditionMessage(e), "\n", sep = "")
+)
+#> Each row in `x` must match at most 1 row in `y`.
+#> ℹ Row 2 of `x` matches multiple rows in `y`.
+```
+
+Row 2 of `x` (`loans`) is Ben's `M102` saw rental. Passing `relationship = "many-to-one"` turns a silent `$40` double-count into an immediate alarm.
+
+=== step === quiz
+## Order Your Join Safety Workflow
+
+Arrange these four actions from first to last when enriching `loans` with member details.
+
+::reorder {"gate":true, "prompt":"Put these four steps in the safest order.", "ok":"Solid habit! Recording your baseline, checking key uniqueness, guarding the join, and verifying the output catches both dropped and multiplied rows.", "no":"Think before, during, and after: record your starting numbers and check keys before running the join, then confirm the result at the end."}
+- Record the starting row count and fee total of `loans`
+- Check `members` for duplicate `member_id` values with `count()`
+- Run `left_join()` with `relationship = "many-to-one"`
+- Confirm the joined row count and fee total still match, and inspect `NA` rows
+::hint You need the starting total before you can compare the joined output against it.
+::hint Auditing keys in `members` happens before calling `left_join()`.
+
+=== step === concept
+## Match Date Ranges With Non-Equi join_by()
+
+Not every join links exact equals. Suppose the shop switches daily rates by season: Spring (Apr 1 to May 31) is `$12`, Summer (Jun 1 to Aug 31) is `$18`, and Fall (Sep 1 to Oct 31) is `$14`. Each checkout only stores a single `loan_date`, so there is no exact `==` key to match against `start_date` and `end_date`.
+
+A **non-equi join** matches rows using inequalities such as `>=` and `<=` inside `join_by()`. Wrapping date text with `as.Date()` turns strings into real calendar dates so R compares them in true calendar order.
+
+```r
+# Match each checkout date into its inclusive seasonal rate window
+suppressPackageStartupMessages(library(dplyr))
+
+checkouts <- tibble(
+  loan_id = 1:4,
+  tool = c("Drill", "Saw", "Ladder", "Sander"),
+  loan_date = as.Date(c("2026-04-15", "2026-06-01", "2026-09-12", "2026-11-05"))
+)
+rates <- tibble(
+  season = c("Spring", "Summer", "Fall"),
+  start_date = as.Date(c("2026-04-01", "2026-06-01", "2026-09-01")),
+  end_date = as.Date(c("2026-05-31", "2026-08-31", "2026-10-31")),
+  daily_rate = c(12, 18, 14)
+)
+
+left_join(
+  checkouts,
+  rates,
+  by = join_by(loan_date >= start_date, loan_date <= end_date)
+)
+#> # A tibble: 4 × 7
+#>   loan_id tool   loan_date  season start_date end_date   daily_rate
+#>     <int> <chr>  <date>     <chr>  <date>     <date>          <dbl>
+#> 1       1 Drill  2026-04-15 Spring 2026-04-01 2026-05-31         12
+#> 2       2 Saw    2026-06-01 Summer 2026-06-01 2026-08-31         18
+#> 3       3 Ladder 2026-09-12 Fall   2026-09-01 2026-10-31         14
+#> 4       4 Sander 2026-11-05 <NA>   NA         NA                 NA
+```
+
+Two details stand out: `2026-06-01` lands cleanly in `Summer` because `>=` and `<=` include boundary days, and `2026-11-05` stays visible with `NA` so the manager sees that Winter rates are missing from `rates`. Non-equi joins also keep `start_date` and `end_date` in the result so you can visually verify every matched window.
+
+=== step === tryit
+## Write a Range Join in R
+
+Complete the two `____` conditions inside `join_by()` so each checkout date in `checkouts` matches the seasonal window in `rates` where `loan_date` falls on or after `start_date` and on or before `end_date`. Run the code to check all 4 rows.
+
+```r
+# Attach seasonal daily rates using an inclusive date-range join
+suppressPackageStartupMessages(library(dplyr))
+
+checkouts <- tibble(
+  loan_id = 1:4,
+  tool = c("Drill", "Saw", "Ladder", "Sander"),
+  loan_date = as.Date(c("2026-04-15", "2026-06-01", "2026-09-12", "2026-11-05"))
+)
+rates <- tibble(
+  season = c("Spring", "Summer", "Fall"),
+  start_date = as.Date(c("2026-04-01", "2026-06-01", "2026-09-01")),
+  end_date = as.Date(c("2026-05-31", "2026-08-31", "2026-10-31")),
+  daily_rate = c(12, 18, 14)
+)
+
+priced_loans <- left_join(
+  checkouts,
+  rates,
+  by = join_by(____, ____)
+)
+priced_loans
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*priced_loans[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*priced_loans[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*priced_loans[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:dplyr::)?left_join[ \\t]*[(][\\s]*(?:x[ \\t]*=[ \\t]*)?checkouts[\\s]*,[\\s]*(?:y[ \\t]*=[ \\t]*)?rates[\\s]*,[\\s]*(?:by[ \\t]*=[ \\t]*)?(?:dplyr::)?join_by[ \\t]*[(][\\s]*(?:(?:loan_date[ \\t]*>=[ \\t]*start_date|start_date[ \\t]*<=[ \\t]*loan_date)[\\s]*,[\\s]*(?:loan_date[ \\t]*<=[ \\t]*end_date|end_date[ \\t]*>=[ \\t]*loan_date)|(?:loan_date[ \\t]*<=[ \\t]*end_date|end_date[ \\t]*>=[ \\t]*loan_date)[\\s]*,[\\s]*(?:loan_date[ \\t]*>=[ \\t]*start_date|start_date[ \\t]*<=[ \\t]*loan_date))[\\s]*[)](?:[\\s]*,[\\s]*relationship[ \\t]*=[ \\t]*(?:\"many-to-one\"|'many-to-one'))?[\\s]*[)]|checkouts[\\s]*(?:\\|>|%>%)[\\s]*(?:dplyr::)?left_join[ \\t]*[(][\\s]*(?:y[ \\t]*=[ \\t]*)?rates[\\s]*,[\\s]*(?:by[ \\t]*=[ \\t]*)?(?:dplyr::)?join_by[ \\t]*[(][\\s]*(?:(?:loan_date[ \\t]*>=[ \\t]*start_date|start_date[ \\t]*<=[ \\t]*loan_date)[\\s]*,[\\s]*(?:loan_date[ \\t]*<=[ \\t]*end_date|end_date[ \\t]*>=[ \\t]*loan_date)|(?:loan_date[ \\t]*<=[ \\t]*end_date|end_date[ \\t]*>=[ \\t]*loan_date)[\\s]*,[\\s]*(?:loan_date[ \\t]*>=[ \\t]*start_date|start_date[ \\t]*<=[ \\t]*loan_date))[\\s]*[)](?:[\\s]*,[\\s]*relationship[ \\t]*=[ \\t]*(?:\"many-to-one\"|'many-to-one'))?[\\s]*[)])|[(][ \\t]*(?:(?:(?:dplyr::)?left_join[ \\t]*[(][\\s]*(?:x[ \\t]*=[ \\t]*)?checkouts[\\s]*,[\\s]*(?:y[ \\t]*=[ \\t]*)?rates[\\s]*,[\\s]*(?:by[ \\t]*=[ \\t]*)?(?:dplyr::)?join_by[ \\t]*[(][\\s]*(?:(?:loan_date[ \\t]*>=[ \\t]*start_date|start_date[ \\t]*<=[ \\t]*loan_date)[\\s]*,[\\s]*(?:loan_date[ \\t]*<=[ \\t]*end_date|end_date[ \\t]*>=[ \\t]*loan_date)|(?:loan_date[ \\t]*<=[ \\t]*end_date|end_date[ \\t]*>=[ \\t]*loan_date)[\\s]*,[\\s]*(?:loan_date[ \\t]*>=[ \\t]*start_date|start_date[ \\t]*<=[ \\t]*loan_date))[\\s]*[)](?:[\\s]*,[\\s]*relationship[ \\t]*=[ \\t]*(?:\"many-to-one\"|'many-to-one'))?[\\s]*[)]|checkouts[\\s]*(?:\\|>|%>%)[\\s]*(?:dplyr::)?left_join[ \\t]*[(][\\s]*(?:y[ \\t]*=[ \\t]*)?rates[\\s]*,[\\s]*(?:by[ \\t]*=[ \\t]*)?(?:dplyr::)?join_by[ \\t]*[(][\\s]*(?:(?:loan_date[ \\t]*>=[ \\t]*start_date|start_date[ \\t]*<=[ \\t]*loan_date)[\\s]*,[\\s]*(?:loan_date[ \\t]*<=[ \\t]*end_date|end_date[ \\t]*>=[ \\t]*loan_date)|(?:loan_date[ \\t]*<=[ \\t]*end_date|end_date[ \\t]*>=[ \\t]*loan_date)[\\s]*,[\\s]*(?:loan_date[ \\t]*>=[ \\t]*start_date|start_date[ \\t]*<=[ \\t]*loan_date))[\\s]*[)](?:[\\s]*,[\\s]*relationship[ \\t]*=[ \\t]*(?:\"many-to-one\"|'many-to-one'))?[\\s]*[)]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Great range join! 2026-06-01 matches Summer inclusively, and 2026-11-05 stays visible with NA so no checkout disappears.", "no":"Use inclusive inequalities (on or after start_date, and on or before end_date) comparing loan_date to both boundaries."}
+::hint Remember to include boundary days by using `>=` and `<=` rather than `>` and `<`.
+::hint Put the two inequalities inside `join_by()`: `loan_date >= start_date` and `loan_date <= end_date`.
+::solution
+```r
+# Attach seasonal daily rates using an inclusive date-range join
+suppressPackageStartupMessages(library(dplyr))
+
+checkouts <- tibble(
+  loan_id = 1:4,
+  tool = c("Drill", "Saw", "Ladder", "Sander"),
+  loan_date = as.Date(c("2026-04-15", "2026-06-01", "2026-09-12", "2026-11-05"))
+)
+rates <- tibble(
+  season = c("Spring", "Summer", "Fall"),
+  start_date = as.Date(c("2026-04-01", "2026-06-01", "2026-09-01")),
+  end_date = as.Date(c("2026-05-31", "2026-08-31", "2026-10-31")),
+  daily_rate = c(12, 18, 14)
+)
+
+priced_loans <- left_join(
+  checkouts,
+  rates,
+  by = join_by(loan_date >= start_date, loan_date <= end_date)
+)
+priced_loans
+#> # A tibble: 4 × 7
+#>   loan_id tool   loan_date  season start_date end_date   daily_rate
+#>     <int> <chr>  <date>     <chr>  <date>     <date>          <dbl>
+#> 1       1 Drill  2026-04-15 Spring 2026-04-01 2026-05-31         12
+#> 2       2 Saw    2026-06-01 Summer 2026-06-01 2026-08-31         18
+#> 3       3 Ladder 2026-09-12 Fall   2026-09-01 2026-10-31         14
+#> 4       4 Sander 2026-11-05 <NA>   NA         NA                 NA
+```
+
+=== step === concept
 ## References
 
-A few authoritative places to take this further:
+::prose-only the sources are text, not a visual
 
-- [R for Data Science (2e), Joins](https://r4ds.hadley.nz/joins) - the canonical, free chapter on keys, mutating joins and filtering joins.
-- [dplyr: mutating joins (inner, left, right, full)](https://dplyr.tidyverse.org/reference/mutate-joins.html) - every argument, with the `NA` and duplicate-key behaviour spelled out.
-- [dplyr: filtering joins (semi and anti)](https://dplyr.tidyverse.org/reference/filter-joins.html) - the keep-or-drop joins that add no columns.
-- [dplyr: join_by()](https://dplyr.tidyverse.org/reference/join_by.html) - specifying keys, including non-equi and rolling (`closest`) matches.
+- [dplyr Two-Table Verbs Documentation](https://dplyr.tidyverse.org/articles/two-table.html): overview of mutating joins, filtering joins, and matching rules in R.
+- [dplyr join_by Reference](https://dplyr.tidyverse.org/reference/join_by.html): syntax for equality keys, renamed keys, and inequality range matching.
+- [dplyr mutate-joins Reference](https://dplyr.tidyverse.org/reference/mutate-joins.html): details on `left_join()`, `inner_join()`, `right_join()`, `full_join()`, and `relationship` checks.
+- [R for Data Science (2e): Joins](https://r4ds.hadley.nz/joins.html): worked examples covering key validation, duplicate rows, and non-equi joins.
 
 === step === complete
-## Lesson 1 complete
+## Lesson Complete
 
-You can now combine two tables in R. You learned the **key** that links them, the four **mutating joins** (`inner` keeps only matches, `left` and `right` keep one whole side with `NA` for the gaps, `full` keeps both), the two **filtering joins** (`semi` keeps matched rows, `anti` keeps unmatched ones, neither adding columns), and the **non-equi join** with `join_by()` for matching on a range. The guiding question is always the same: which rows do I want to keep, and do I need extra columns or just a filter?
+You combined keyed tables with `left_join()`, `inner_join()`, `right_join()`, and `full_join()`, and audited unmatched rows without adding extra columns using `semi_join()` and `anti_join()`.
 
-Next, Lesson 2: Pivoting long and wide. A single table can still be the wrong **shape**, with a variable smeared across many columns or many rows. You will reshape it with `pivot_longer()` and `pivot_wider()`, the move that makes data ready for every dplyr verb, ggplot and model.
+You also linked differently named key columns with `join_by(member_id == cust_id)`, stopped silent duplicate-key row explosion using `count()` and `relationship = "many-to-one"`, and matched dates into seasonal windows with inclusive non-equi `join_by()` inequalities.
