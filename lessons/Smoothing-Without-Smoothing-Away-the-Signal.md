@@ -21,9 +21,9 @@ mathjax: false
 ## Nonparametric Smoothing and Splines
 <img src="www/lesson-scenes/Smoothing-Without-Smoothing-Away-the-Signal-v2.webp" alt="A twin-peaked skyline of stacked emerald and kraft-tan bicycle wheels sliced flat across the middle by a rigid charcoal ruler plank while a smooth amber curve traces over both rush-hour peaks and dips into the midday valley" class="lesson-scene-img">
 
-A city bike-share team counts rentals every 15 minutes from 6:00 AM to 9:00 PM. Commuters surge around 8:00 AM and 5:30 PM, quiet down at lunch, and drop off after dark.
+A city bike-share team counts rentals across the day from early morning to late evening. Commuters surge during the morning and evening rushes, quiet down at lunch, and drop off after dark.
 
-When an analyst fits a straight line `lm(rides ~ hour)`, the line stays nearly flat near 125 rentals all day. It misses the 8:00 AM count of 193 by 64 rides, misses the 5:30 PM surge of 239 by 118 rides, and over-predicts 9:00 PM's 51 rides by 67.
+A straight-line model slices almost flat across the middle near 125 rentals all day. It misses the evening rush by more than 100 rides and over-predicts quiet late-evening hours by dozens more.
 
 How do you fit a curve that follows real bends like both rush-hour peaks without chasing random spikes in the counts?
 

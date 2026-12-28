@@ -22,11 +22,11 @@ target_minutes: "15"
 
 <img src="www/lesson-scenes/Support-Vector-Machines-Maximum-Margin.webp" alt="Overhead three-quarter view of a tan ceramic tile sorting bench with a wide central divider lane separating three cracked amber tiles behind the left curb from three solid emerald tiles behind the right curb, with charcoal stoppers touching the nearest edge tiles" class="lesson-scene-img">
 
-A ceramic floor-tile factory runs an automated tap-test station before packing. Each tile produces two numbers, both scaled 1 to 6: ring pitch in kHz and ring decay in ms. Solid tiles ring high and long; cracked tiles sound dull and die out fast.
+A ceramic floor-tile factory runs an automated tap-test station before packing. Solid tiles ring high and long; cracked tiles sound dull and die out fast.
 
-Eight calibration tiles split cleanly, so dozens of straight rules score 8 out of 8. Yet `pitch = 3.2` passes within **0.20 kHz** of a cracked tile, so +0.3 kHz of pitch jitter ships a cracked tile as pass. On the shared 1-to-6 scale, a tilted rule stays **1.41 units** clear, over seven times wider.
+On eight calibration tiles, dozens of straight dividing lines score a perfect 8 out of 8. Yet one rule hugs a cracked tile so closely that a tiny bit of sensor jitter lets a defective tile slip through, while a tilted boundary keeps more than seven times as much breathing room.
 
-When every separating rule gets 100% training accuracy, how do you pick the straight boundary with the widest empty clearance, and what happens when one freak noisy tile lands on the wrong side?
+When many straight boundaries all score 100% on training data, how do you pick the one with the widest safety margin, and what happens when a noisy tile crosses the line?
 
 === step === concept
 ## Meet the Eight Ceramic Tiles

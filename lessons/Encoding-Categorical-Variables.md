@@ -22,11 +22,11 @@ mathjax: false
 
 <img src="www/lesson-scenes/Encoding-Categorical-Variables.webp" alt="Three e-bikes mounted at unequal heights on vertical pegs with a straight rigid rod between the outer two bikes missing the low middle commuter bike" class="lesson-scene-img">
 
-A city e-bike workshop wants `lm()` to predict each repair bill from the bike's `frame_type`: cargo, commuter, or folding.
+A city e-bike workshop wants a linear model to predict repair bills from each bike's frame style: cargo, commuter, or folding.
 
-Linear models only multiply numbers, so someone numbered the three frame types `1`, `2`, and `3` alphabetically. Shop bills average `$200` for cargo, `$90` for commuter, and `$130` for folding, yet the fitted line predicts `$140` for a commuter bike, off by `$50`!
+Because regression equations only multiply numbers, someone labels the three styles 1, 2, and 3 alphabetically. Commuter repairs actually average $90 (the cheapest of the three), yet forcing them into the middle slot makes the line predict $140, off by $50.
 
-How do you turn text categories into numbers a model can use without inventing a fake order or exploding your table with dozens of empty columns?
+How do you turn text categories into numbers a model can use without inventing a fake order or exploding your table with empty columns?
 
 === step === concept
 ## Why Numbering Categories 1, 2, 3 Breaks lm()

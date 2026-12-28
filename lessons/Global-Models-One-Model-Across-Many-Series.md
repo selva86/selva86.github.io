@@ -22,9 +22,9 @@ target_minutes: "20"
 
 <img src="www/lesson-scenes/Global-Models-One-Model-Across-Many-Series.webp" alt="Four aligned emerald bike-dock arches grouped on one shared charcoal-framed base beside one lone tilted tan arch balanced on an amber wedge" class="lesson-scene-img">
 
-CityLoop just opened 24 neighborhood bike-share docks across town, spanning roughly a 12x spread from quiet side streets (~15 rides/day) to busy commuter hubs (~180 rides/day). Each dock has only 28 days of noisy daily counts, and vans need tomorrow's forecast for every dock.
+CityLoop just opened 24 neighborhood bike-share docks across town, ranging from quiet side streets (~15 rides a day) to busy commuter hubs (~180 rides a day). Each dock has only four weeks of noisy daily counts, and vans need tomorrow's forecast for every station.
 
-You fit a separate linear model to each dock. Because each dock only has 21 usable training rows once last week's lags are built, random noise swings yesterday's ride (`lag1`) weights from `0.002` to `0.446` across docks, leaving forecasts off by about 19% on average.
+Fitting a separate model to each dock leaves too few days per station: random noise makes estimated weights swing wildly from dock to dock, leaving forecasts off by nearly 20%.
 
 How can 24 short-history docks share what they know about daily and weekly riding patterns without drowning quiet side streets under busy commuter hubs?
 

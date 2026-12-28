@@ -22,11 +22,13 @@ catalog_blurb: "Separate portfolio-wide feature importance from exact per-case c
 
 <img src="www/lesson-scenes/Global-vs-Local-Explanations.webp" alt="A tabletop balance scale tilted sharply down on the right, where a tiny stack of amber overdue envelopes outweighs a sturdy emerald-awning bakery storefront on the left" class="lesson-scene-img">
 
-A neighborhood credit union scores 120 small-business equipment loans from 0 (lowest risk) to 100 (highest risk) using four facts: annual revenue, years operating, debt ratio, and recent late invoices.
+A neighborhood credit union scores 120 small-business equipment loans from 0 to 100 using four facts: annual revenue, years operating, debt ratio, and recent late invoices.
 
-Across all 120 applicants, the average predicted risk score is **42**. Annual revenue and years operating top the importance list, while late invoices rank dead last because **110 of 120 applicants (92%)** have 0 or 1.
+Across the whole portfolio, annual revenue and years operating top the importance list. Late invoices rank dead last because over 90% of applicants rarely pay late.
 
-Then a **9-year-old bakery** with strong revenue gets flagged at **78**, a **+36-point jump** above average, driven by **6 recent late invoices** worth **+30** points alone. How can the dead-last global feature dominate one specific score?
+Then an established bakery with strong revenue gets flagged at a high risk score of 78 (versus a 42 portfolio average), driven almost entirely by a handful of recent late invoices.
+
+How can the least important feature across the portfolio dominate one specific loan's score?
 
 === step === concept
 ## Two Different Questions About a Model

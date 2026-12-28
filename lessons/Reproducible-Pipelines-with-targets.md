@@ -23,9 +23,9 @@ target_minutes: "15"
 
 <img src="www/lesson-scenes/Reproducible-Pipelines-with-targets.webp" alt="Curved bakery conveyor track connecting four locked green station tiles to one active amber stamp tile at the end" class="lesson-scene-img">
 
-A regional bakery-supply distributor runs a weekly demand forecast split across five scripts: `load_data` (1 min), `clean_data` (2 min), `build_features` (14 min), `fit_model` (18 min), and `build_summary` (0.5 min). Together, a full run takes **35.5 minutes**.
+A regional bakery-supply distributor runs a five-step weekly demand forecast: loading data, cleaning it, building features, fitting the model, and formatting the summary. Running all five steps from scratch takes about **35 minutes**.
 
-On Thursday afternoon, a manager asks to change one rounding format inside `build_summary`, so rerunning everything wastes 35 minutes on four unchanged steps. Or, if you had edited `build_features` on Wednesday without rerunning Tuesday's `fit_model`, running only `build_summary` silently ships a summary built from Tuesday's stale model.
+Changing one rounding format in the final summary should take seconds, not 35 wasted minutes rerunning four unchanged steps. Yet skipping earlier steps by hand is risky too: edit the feature step without refitting the model, and you silently ship a report built from stale numbers.
 
 How do you rerun only the steps that genuinely need updating, without ever shipping a forecast built from stale inputs?
 

@@ -22,11 +22,13 @@ catalog_blurb: "Spot spillover bias and quantify how shared pools distort A/B te
 
 <img src="www/lesson-scenes/SUTVA-and-the-No-Interference-Assumption.webp" alt="One pickleball paddle inside a single emerald court slot beside a tan coupon tag pulling an amber gate shut in front of a second waiting paddle" class="lesson-scene-img">
 
-Clearview Courts runs an app where 200 local players book Saturday morning indoor pickleball courts. Only 40 courts open each Saturday at 8:00 AM, and they fill up fast.
+Clearview Courts runs an app where 200 local players compete for just 40 Saturday morning indoor pickleball courts.
 
-Last month, the team tested a \$5 early-bird coupon by randomly giving it to half the players (100 coupon, 100 no coupon). The A/B test looked like a runaway win: coupon players booked 33 courts (33%), while control players booked only 7 courts (7%), a +26 percentage point lift.
+Last month, the team gave a \$5 early-bird coupon to a random half of its players. The A/B test looked like a runaway win: coupon holders booked **33%** of the time, compared with just **7%** for players without a coupon.
 
-Yet when everyone got the \$5 coupon the next Saturday, bookings stayed stuck at 40 courts (20%), matching the pre-test baseline. How could a +26 percentage point A/B win create zero extra bookings at full rollout?
+Yet when everyone received the coupon the following Saturday, total bookings stayed stuck at the exact same 40 courts.
+
+How could a huge A/B test lift create zero extra bookings at full rollout?
 
 === step === concept
 ## One Court, Two Players

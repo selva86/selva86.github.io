@@ -22,11 +22,11 @@ target_minutes: "11"
 
 <img src="www/lesson-scenes/Moving-Averages-and-Classical-Decomposition.webp" alt="A coastal passenger ferry gliding along a calm, steady upward-sloping track through repeating emerald and amber waves that grow taller from left to right" class="lesson-scene-img">
 
-Every autumn at Bayview Ferry, the board panics when ridership drops. In 2025, summer bookings hit 57,000 riders, then fell to 34,000 in the fall.
+Every autumn at Bayview Ferry, the board panics when ridership drops sharply after the summer rush.
 
-Comparing one quarter to the quarter right before it hides real growth behind the weather. Back in 2022, winter carried 12,000 riders and summer carried 30,000, a gap of 18,000. Three years later in 2025, winter carried 23,000 and summer carried 57,000, widening that summer-minus-winter gap to 34,000 riders.
+Comparing one season straight to the last hides steady growth behind the weather. Worse, the gap between quiet winters and busy summers nearly doubled in three years, swelling from 18,000 riders to 34,000 as total traffic climbed.
 
-How can we strip away those widening seasonal swings to see whether Bayview Ferry is truly growing?
+How can you strip away those widening seasonal swings to see whether Bayview Ferry is truly growing?
 
 === step === widget
 ## Seeing the ferry ridership series
