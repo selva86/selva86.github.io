@@ -24,11 +24,13 @@ catalog_blurb: "Compare competing estimators by bias, variance, and total square
 
 <img src="www/lesson-scenes/Bias-Variance-and-the-Cost-of-an-Estimator.webp" alt="A concentric calibration target comparing two sets of droplets: five amber droplets scattered widely around the center bullseye, and five emerald droplets clustered tightly slightly off-center with dashed lines pointing to the bullseye." class="lesson-scene-img">
 
-A commercial greenhouse checks drip emitters by testing 5 emitters per batch and measuring flow rate in milliliters per minute (mL/min). Across the line, the true spread (variance) of flow rates is `4`.
+A commercial greenhouse checks drip-irrigation emitters in small batches of 5 to monitor how consistently water flows. Across the whole production line, the true spread (variance) of flow rates is 4.
 
-Two technicians estimate that spread from the same 5 readings. One divides the total squared gap from the batch average by `4` (R's `var()`, right on average). The other divides by `6`, which averages about `2.7`.
+Two technicians estimate that spread from the exact same 5 readings. One uses the standard textbook rule that hits 4 on average. The other uses a slightly shrunk rule that consistently underestimates the true spread.
 
-Across thousands of batches, the rule that aims low cuts total squared error by a third. **How can an estimator that misses low on average still beat one that hits the mark on average?**
+Yet across thousands of batches, the rule that aims low cuts total estimation error by a third.
+
+How can an estimator that misses low on average still beat one that hits the mark on average?
 
 === step === concept
 ## One Batch Gives Only One Guess

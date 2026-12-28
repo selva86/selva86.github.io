@@ -22,11 +22,13 @@ target_minutes: "12"
 
 <img src="www/lesson-scenes/Metric-Taxonomy-Input-Output-Leading-Lagging.webp" alt="Editorial illustration of an hourglass filled with oversized amber coffee beans on top funneling down to a small cluster of green beans surviving at the bottom" class="lesson-scene-img">
 
-**BeanPost** sells a monthly specialty coffee subscription. One spring, to win more new customers, the team bumped its welcome offer from **10% off** the first box to **50% off** on separate 10,000-email launch lists.
+**BeanPost** sells a monthly specialty coffee subscription. To win more new customers, the team bumped its first-box welcome offer from **10% off** to **50% off**.
 
-Within two weeks, **first-box trial orders** jumped from **400** to **750**, nearly double. The weekly dashboard looked green, so the team kept running the bigger discount.
+Within two weeks, trial orders nearly doubled from **400** to **750**, so the weekly dashboard flashed green and the team kept the steeper discount running.
 
-Six months later, **6-month renewal** (share still paying full price at month 6) fell from **55%** to **24%**. Out of 750 bargain signups, only **180** stayed, fewer than the **220** from the 10% offer. Why did a dashboard full of rising numbers hide a shrinking subscriber base?
+Six months later, renewal rates collapsed by more than half, leaving fewer paying subscribers than the smaller discount had earned.
+
+Why did a dashboard full of rising numbers hide a shrinking subscriber base?
 
 === step === concept
 ## Axis 1: What You Control vs What Happens

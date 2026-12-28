@@ -22,11 +22,13 @@ target_minutes: "15"
 
 <img src="www/lesson-scenes/Robust-Regression-M-Estimators.webp" alt="Two neat emerald solar panels resting level on a timber trestle frame while one oversized cracked amber panel with a spark tilts sharply upward on the right, bending the rail out of alignment" class="lesson-scene-img">
 
-A city solar-maintenance crew tracks monthly electricity output (`kwh`) against panel area (`sqm`) across 15 residential roofs. Normal roofs produce roughly `20 + 15 * sqm` kWh per month.
+A city solar-maintenance crew tracks monthly electricity output against panel area across 15 residential roofs. Normal panels add roughly 15 kWh a month for every extra square meter.
 
-On Roof #15 (24 sqm, normally about 380 kWh), a faulty inverter log recorded 1,180 kWh: a reading 800 kWh too high.
+On one roof, a faulty inverter records an output 800 kWh too high. That single bad reading drags an ordinary regression slope from 15 up to 35 kWh per square meter, inflating quotes for every homeowner.
 
-That one bad row drags `lm()`'s slope from 15.0 up to 35.0 kWh/sqm, over-promising quotes to normal homeowners, while silently deleting rows breaks the crew's audit trail. How do you fit an honest line while keeping every row visible in the record?
+Silently deleting bad rows breaks the crew's audit trail, yet leaving that reading untreated ruins the fit.
+
+How do you fit an honest line that resists extreme readings while keeping every row visible in the record?
 
 === step === concept
 ## Meet the 15 Solar Roofs

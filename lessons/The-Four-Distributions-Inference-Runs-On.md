@@ -24,12 +24,11 @@ keywords: "normal distribution, t distribution, standard error, z-score, degrees
 
 <img src="www/lesson-scenes/The-Four-Distributions-Inference-Runs-On.svg" alt="Minimalist flat illustration of a kraft crate holding four emerald olive oil bottles, a single bottle resting on a slate balance scale, and a small glass cylinder filled with ochre oil" class="lesson-scene-img">
 
-A bottling line fills olive oil bottles to a target of `500` mL. Individual bottles never hit `500` mL on the nose: one reads `496` mL, another reads `505` mL.
+A bottling line fills olive oil bottles to a target of 500 mL, though individual bottles bounce a few milliliters above or below the mark.
 
-This morning, a 4-bottle tasting crate averages `502` mL. That raises two practical questions:
+This morning, a 4-bottle tasting crate averages 502 mL. That tiny 2 mL bump looks harmless at first glance, yet averages wobble far less than single bottles, and a brand-new filler nozzle has no past spread record to lean on.
 
-- Is that `2` mL bump ordinary bounce, or a clue that the filler drifted high?
-- What changes when a brand-new nozzle has no historical spread record to lean on?
+How can you tell whether a 2 mL shift in a small crate is ordinary bounce or a real machine drift, even when the true spread is unknown?
 
 === step === quiz
 

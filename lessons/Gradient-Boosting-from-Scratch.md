@@ -21,9 +21,9 @@ catalog_blurb: "Build residual-fitting stumps in base R and tune step size."
 ## Gradient Boosting from Scratch
 <img src="www/lesson-scenes/Gradient-Boosting-from-Scratch.webp" alt="A balance beam tilted down on the left under an oversized overflowing waffle cone, opposite a small empty waffle cone under a bright amber sun on the right, showing how one flat average forecast over-prepares on cool days and runs short on hot days." class="lesson-scene-img">
 
-You run a small gelato kiosk on a waterfront boardwalk. Every morning at 11 AM you check the thermometer and decide how many waffle cones to make for the afternoon: guess too low and you sell out by 3 PM, guess too high and unsold gelato goes to waste.
+You run a small gelato kiosk on a waterfront boardwalk. Every morning you check the thermometer and decide how many cones to prep: guess too low and you sell out early, guess too high and unsold gelato goes to waste.
 
-A flat 50-cone daily average leaves 30 unsold on a 14 C morning (20 sold) and runs 50 short on a 33 C afternoon (100 sold). Across six logged days, even one cold-vs-hot split (predicting 30 on cooler days or 90 on hot days) still misses every day by 10 cones.
+Guessing a flat 50 cones every day wastes dozens on chilly mornings and leaves you 50 short on hot afternoons. Even a single cold-versus-hot split still misses every logged day by 10 cones.
 
 How do you stack a sequence of tiny, simple rules so each new rule fixes what the earlier ones still got wrong?
 

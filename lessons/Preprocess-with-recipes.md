@@ -22,11 +22,11 @@ target_minutes: "16"
 
 <img src="www/lesson-scenes/Preprocess-with-recipes.webp" alt="A drafting caliper and dashed vertical divider gate separate two small rental crates and a dashed missing slot on the left from an oversized amber crate on the right that tilts the measuring bar out of level." class="lesson-scene-img">
 
-A regional tool-rental depot rents heavy excavators, lifts, and generators to contractors. Before approving a booking, the depot manager wants to flag rentals likely to trigger a security-deposit claim.
+A regional tool-rental depot rents heavy excavators, lifts, and generators to contractors. Before approving a booking, the manager wants to flag rentals likely to trigger a security-deposit claim.
 
-In past bookings, `fleet_value` spans `$30k` to `$170k`, `late_returns` runs `0` to `12` (one missing), and `plan_tier` holds text like `"basic"` or `"pro"`. Averaging before splitting off future rentals lets one unseen `$340k` test booking pull the average from `$100k` to `$140k`, flipping a `$110k` past rental from above to below average.
+Raw booking logs arrive messy: equipment values span tens of thousands of dollars, late-return counts contain missing gaps, and plan tiers arrive as text labels. Worse, scaling the whole dataset before holding out test bookings lets one massive future rental shift the training average and distort past records.
 
-How do you clean messy raw data so unseen future rentals are transformed fairly, without leaking test information back into training?
+How do you package every cleaning step so future rentals are transformed fairly without leaking test information back into training?
 
 === step === concept
 ## Meet the Five Training Rentals

@@ -23,9 +23,9 @@ mathjax: false
 
 <img src="www/lesson-scenes/OLS-Regression-from-Scratch.webp" alt="A single emerald bound booklet resting beside a stack of blank kraft paper on the left, contrasted against a tall stack of emerald bound booklets beside a mechanical stopwatch with an amber time wedge on the right" class="lesson-scene-img">
 
-Maya runs a neighborhood print shop that binds 20-page booklets, and rush customers always ask how long their order will take before she presses Start. Yesterday she timed six completed jobs: a 1-booklet order took **3.0 minutes**, while a 7-booklet order took **6.5 minutes**.
+Maya runs a neighborhood print shop that binds booklets, and rush customers always ask how long their order will take before she presses Start. Across six timed jobs, a 1-booklet order took **3 minutes** while a 7-booklet order took **6.5 minutes**.
 
-Her old habit is quoting the average job time, **4.6 minutes**, for every order, which misses both jobs by more than 1.5 minutes. A coworker suggests a quick rule instead: 1 minute of setup plus 1 minute per booklet, predicting **2.0 minutes** for 1 booklet and **8.0 minutes** for 7 booklets, missing both ends by a full minute or more.
+Quoting her flat average (**4.6 minutes**) misses both ends by over a minute and a half. A coworker's quick guess of 1 minute setup plus 1 minute per booklet still misses both ends by a full minute or more.
 
 How do you find the single straight line that fits all six timed jobs best, and be sure no other line can beat it?
 

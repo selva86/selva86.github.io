@@ -22,11 +22,13 @@ target_minutes: "32"
 
 <img src="www/lesson-scenes/What-Makes-Time-Series-Different.webp" alt="A flat commuter ferry crossing calm emerald water toward a rising boardwalk pier where one ochre plank has been lifted out of sequence" class="lesson-scene-img">
 
-Maya coordinates the Harbor Ferry, counting daily midday riders. Over 60 straight days, her log averages `419.5` riders (SD `35.6`). Treating those 60 counts as independent draws gives a tight 95% confidence interval of `410.5` to `428.5`.
+Maya coordinates the Harbor Ferry and logs daily midday riders for 60 straight days. Treating those 60 counts as ordinary independent rows gives her a reassuringly tight 95% confidence interval for average ridership.
 
-Next, she checks a simple rule for predicting daily ridership (averaging the closest known neighboring days in time) by randomly holding out 12 days to test on. The rule misses by just `17` riders on average.
+Next, she tests a simple forecasting rule by randomly holding out 12 days from the log; on that random split, predictions miss by just 17 riders on average.
 
-Yet across repeated 60-day logs, nearly half of her 95% confidence intervals miss the true average, and when she forecasts future days ahead, her prediction error roughly doubles. Why did two textbook checks fail on one simple column of daily rider counts?
+Yet across repeated 60-day logs, nearly half of her 95% intervals miss the true average, and when she forecasts genuinely future days, her error roughly doubles.
+
+Why did two textbook checks fail on one simple column of daily rider counts?
 
 === step === concept
 ## Why time order changes everything

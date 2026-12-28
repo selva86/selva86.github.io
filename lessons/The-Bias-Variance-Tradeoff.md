@@ -22,11 +22,13 @@ mathjax: false
 
 <img src="www/lesson-scenes/The-Bias-Variance-Tradeoff.webp" alt="A greenhouse planter with a curved emerald foliage mound crossed by a flat charcoal straight line and a wildly zig-zagging amber curve chasing water droplets" class="lesson-scene-img">
 
-A commercial tomato greenhouse logs peak afternoon temperature and daily water uptake (in liters) for 20 past days. Plants drink slowly on cool days, drink much more around 24 C, and slow down again when afternoon heat partially closes their leaves.
+A commercial tomato greenhouse tracks peak afternoon temperature and daily water uptake to plan irrigation. Plants drink slowly on cool days, peak on warm afternoons, and slow down again when extreme heat closes their leaves.
 
-A straight line ignores that curve and misses by nearly 5 L on average. So an analyst bends the model into a steep degree-16 curve that weaves close to almost every past reading, dropping past-day error all the way down to 1.35 L.
+A flat straight line misses that arch by nearly 5 liters on average. So an analyst fits a super-flexible curve that weaves right through past readings, slashing past-day error down to about 1.4 liters.
 
-When 20 fresh days arrive next month, that steep curve misses by 4.97 L on average, slightly worse than the plain straight line (4.91 L) and far worse than a simple smooth arc (3.68 L). Why did a model that looked nearly perfect on past days fail so badly on new ones?
+Yet on next month's fresh days, that flexible curve misses by roughly 5 liters again, even worse than the plain straight line and far worse than a simple smooth arch.
+
+Why can a model that looks nearly spotless on past days fail so badly on new ones?
 
 === step === concept
 ## Meet the Greenhouse Data
