@@ -5,7 +5,7 @@ keywords: "survival analysis, right-censoring, hazard function, survival functio
 mathjax: false
 webr: true
 curriculum_id: "4.140.1"
-post_type: "lesson"
+post_type: "LESSON"
 course_id: "res-survival"
 course_title: "Survival and Event History Analysis"
 course_lesson: "1"

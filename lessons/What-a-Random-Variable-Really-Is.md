@@ -5,7 +5,7 @@ keywords: "random variable, expectation, expected value, variance, standard devi
 mathjax: false
 webr: true
 curriculum_id: "4.10.1"
-post_type: "lesson"
+post_type: "LESSON"
 course_id: "res-probability"
 course_title: "Probability and Estimation, from the ground up"
 course_lesson: "1"

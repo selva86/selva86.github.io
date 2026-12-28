@@ -5,7 +5,7 @@ keywords: "grouped data regression, clustered data, mixed effects models, naive 
 mathjax: false
 webr: true
 curriculum_id: "4.90.1"
-post_type: "lesson"
+post_type: "LESSON"
 course_id: "res-mixed"
 course_title: "Mixed Effects and Longitudinal Models"
 course_lesson: "1"
