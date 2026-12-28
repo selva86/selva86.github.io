@@ -60,9 +60,9 @@ That `26.5%` assumes all 6 tests are completely independent, which is not quite 
 === step === concept
 ## Why Shared Stations Lower 26.5% to About 18%
 
-::prose-only concise 3-afternoon contrast explaining why shared stations cluster false alarms and naming family-wise error inflation
-
 In our warehouse, the 6 pairwise t-tests reuse the same 4 stations. If one station draws slow orders by chance, it can trigger 3 false alarms on that single afternoon (one against each of the other 3 stations).
+
+<img src="www/lesson-diagrams/Comparing-Several-Groups-at-Once/clustered-alarms.webp" alt="Two stacked charcoal shelves each holding three kraft-tan boxes with emerald tape: top shelf has one amber spark over every box, bottom shelf puts all three amber sparks over only the rightmost box" data-caption="Clustering three false alarms on one afternoon (bottom) leaves two clean afternoons, whereas spreading one per afternoon (top) leaves none clean." class="lesson-intuition-img">
 
 Compare two patterns for 3 false alarms across 3 afternoons: 1 alarm on each afternoon leaves **0** alarm-free afternoons, whereas 3 alarms clustered on 1 afternoon leaves **2** alarm-free afternoons.
 
@@ -371,6 +371,8 @@ We found `SS_between = 168` and `SS_within = 96`. Why can we not divide 168 by 9
 ## Degrees of Freedom
 
 A raw sum of squares grows simply when you add more groups or more orders. With `N = 16` total orders across `k = 4` stations, see how many gaps can actually move freely before the means lock the rest in place:
+
+<img src="www/lesson-diagrams/Comparing-Several-Groups-at-Once/degrees-of-freedom.webp" alt="A level charcoal balance beam on a centered triangular fulcrum holding three solid kraft-tan boxes with emerald tape and one dashed ochre-amber box marked with a small charcoal padlock" data-caption="Once three solid gaps are placed freely on the beam, the fourth dashed gap is locked to keep everything balanced at zero." class="lesson-intuition-img">
 
 - **Between stations:** around the grand mean `50`, once three station gaps are `-4`, `-1`, and `0`, the fourth must be `+5` so they balance to zero, leaving `k - 1 = 3` free pieces.
 - **Within stations:** inside each station, knowing 3 orders and the station mean locks in the 4th order, leaving `3 * 4 = N - k = 12` free pieces across all four stations.

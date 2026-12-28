@@ -85,6 +85,8 @@ Before measuring how tightly those estimates bunch up, check the sign and formul
 
 Bias only checks where the estimates *center*. It says nothing about how wildly they bounce from one batch to the next.
 
+<img src="www/lesson-diagrams/Bias-Variance-and-the-Cost-of-an-Estimator/same-center-different-spread.webp" alt="Two equal-width kraft-tan balance beams aligned on one dashed vertical centerline: the top beam holds four emerald droplets clustered tightly beside the center fulcrum, and the bottom beam holds four amber droplets paired far out at both ends." data-caption="Both sets balance on the exact same center, yet moving estimates farther outward inflates estimator variance dramatically." class="lesson-intuition-img">
+
 Imagine two tiny toy rules estimating a true variance of `4`, each producing four equally likely outcomes:
 
 - **Rule X:** `3, 3, 5, 5` (average `4`, so bias is `0`)
@@ -197,6 +199,8 @@ Predict what this short R snippet prints when `ests` holds four equally likely e
 ## How a Small Bias Can Buy a Lower MSE
 
 Here is the mechanism behind the greenhouse puzzle. Shortly, you will see that dividing by `6` applies this exact scaling trick.
+
+<img src="www/lesson-diagrams/Bias-Variance-and-the-Cost-of-an-Estimator/shrinkage-squeezes-spread.webp" alt="Two parallel kraft-tan rails attached to a left vertical anchor post, with a vertical dashed target line near the middle. Four widely spaced amber droplets centered on the target line connect via dashed charcoal arrows down to four closer-bunched emerald droplets shifted slightly left toward the post." data-caption="Pulling every estimate toward zero shifts the center only slightly left while squeezing the overall spread sharply tighter." class="lesson-intuition-img">
 
 Suppose you start with an unbiased estimator `U` of `true_var = 4` whose variance is `8.00`, giving `MSE = 0 + 8.00 = 8.00`. (You will confirm in R shortly that `var()` on `n = 5` normally distributed batches has variance about `8.00`.)
 

@@ -361,6 +361,8 @@ A correlation of **0.886** indicates a strong positive linear link: farther apar
 
 Now combine that **33.44** sq ft/min link with the partial slopes from `full_fit`. In the code below, `b_sqft * size_slope` converts the extra floor area tied to one extra walk minute into dollars per minute:
 
+<img src="www/lesson-diagrams/What-Holding-Other-Variables-Constant-Really-Means/slope-flip-tradeoff.webp" alt="A small emerald studio beside a charcoal rail track sits level with a horizontal dashed baseline, while farther along a gently downward-sloping emerald path a tall kraft-tan apartment block lifts a blank amber price tag high above the baseline" data-caption="The downward emerald path pulls rent lower, yet the taller kraft-tan building lifts the amber price tag far above the dashed baseline." class="lesson-intuition-img">
+
 ```r
 # Decompose the simple walk_min slope into partial effect plus hidden size link
 listings <- data.frame(

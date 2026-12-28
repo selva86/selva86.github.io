@@ -264,6 +264,8 @@ round(test_rmse, 1)
 
 Local regression slides a window and fits a fresh model at each location. A **smoothing spline** (`smooth.spline()`) takes a second route: it builds one continuous flexible curve across the whole range of `hour`.
 
+<img src="www/lesson-diagrams/Smoothing-Without-Smoothing-Away-the-Signal/spline-df-flexibility.webp" alt="Five alternating emerald and kraft-tan bicycle wheels in a twin-peak wave crossed by a straight charcoal rod, a smooth amber curve, and a dashed emerald curve hugging every wheel rim" data-caption="Low df stays straight (charcoal), moderate df curves smoothly (amber), and high df bends tightly around every wheel (emerald dashes)." class="lesson-intuition-img">
+
 Its flexibility knob is `df` (**degrees of freedom**). Think of `df` as a flexibility budget ranging from `df = 2` (a straight line: an intercept and a slope) up toward the 43 unique training hours, where the curve bends tightly enough to nearly connect every point.
 
 Note three key differences from `loess()` before you run it:
@@ -417,6 +419,8 @@ round(rmse(test$rides, preds), 1)
 ## What Happens Outside the Training Hours?
 
 Earlier we kept 6:00 AM and 9:00 PM inside `train` so every test row stayed inside the training range. Compare what `loess()` and `smooth.spline()` return at both boundary anchors (6:00 AM, 9:00 PM) and one hour past each edge (5:00 AM, 10:00 PM):
+
+<img src="www/lesson-diagrams/Smoothing-Without-Smoothing-Away-the-Signal/boundary-extrapolation.webp" alt="Twin-bump arch of emerald and kraft-tan bicycle wheels between two dashed charcoal boundary posts above a ground line, with an emerald curve stopping at the posts and an amber curve shooting straight outside and below the right ground line" data-caption="Past the dashed boundary posts, loess stops (emerald dots), while smooth.spline runs straight along each slope and plunges below zero (amber)." class="lesson-intuition-img">
 
 ```r
 # Compare loess() and smooth.spline() at boundary and out-of-range hours

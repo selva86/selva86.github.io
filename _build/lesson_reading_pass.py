@@ -724,6 +724,38 @@ def transform_diagrams(soup, step):
         fig.append(bar)
         fig.append(img)
 
+    for img in list(step.find_all("img", class_="lesson-intuition-img")):
+        if img.find_parent(class_="lrp-intuition-fig"):
+            continue
+        cap = (img.get("data-caption") or "").strip()
+        parent = img.parent
+        parent_p = (
+            parent
+            if (
+                parent is not None
+                and parent.name == "p"
+                and len(
+                    [
+                        c
+                        for c in parent.contents
+                        if not (isinstance(c, NavigableString) and not str(c).strip())
+                    ]
+                )
+                == 1
+            )
+            else None
+        )
+        fig = soup.new_tag("figure", **{"class": "lrp-intuition-fig"})
+        anchor = parent_p if parent_p is not None else img
+        anchor.insert_before(fig)
+        fig.append(img.extract())
+        if parent_p is not None:
+            parent_p.decompose()
+        if cap:
+            fc = soup.new_tag("figcaption")
+            fc.string = cap
+            fig.append(fc)
+
 
 # ---------------------------------------------------------------------------
 # 7. Interactive R Code Blocks: split #> expected output out of .webr-editor
@@ -985,25 +1017,31 @@ def tag_paragraphs_and_archetype(soup, step, stype):
 
     # Tag action cues right before a visual/interactive block
     for idx, el in enumerate(direct_els):
-        if el.name == "p" and idx + 1 < len(direct_els) and _is_visual_el(direct_els[idx + 1]):
-            txt = el.get_text(" ", strip=True)
-            wc = _plain_word_count(txt)
-            next_cls = set(direct_els[idx + 1].get("class") or [])
-            if wc <= 34 and (
-                _CUE_START_RE.match(txt)
-                or (txt.endswith(":") and next_cls & {"webr-container", "lesson-widget", "lrp-diagram-frame"})
-            ):
-                el["class"] = [c for c in (el.get("class") or []) if c != "lrp-lead"] + ["lrp-cue"]
+        if el.name == "p" and idx + 1 < len(direct_els):
+            nxt_el = direct_els[idx + 1]
+            next_cls = set(nxt_el.get("class") or [])
+            if _is_visual_el(nxt_el) or "lrp-intuition-fig" in next_cls:
+                txt = el.get_text(" ", strip=True)
+                wc = _plain_word_count(txt)
+                if wc <= 34 and (
+                    _CUE_START_RE.match(txt)
+                    or (txt.endswith(":") and next_cls & {"webr-container", "lesson-widget", "lrp-diagram-frame", "lrp-intuition-fig"})
+                ):
+                    el["class"] = [c for c in (el.get("class") or []) if c != "lrp-lead"] + ["lrp-cue"]
 
     # Tag quiet side-notes and post-visual takeaways on concept/widget steps
     if stype in ("concept", "widget"):
         last_vis_idx = -1
         for idx, el in enumerate(direct_els):
-            if _is_visual_el(el):
+            if _is_visual_el(el) or "lrp-intuition-fig" in (el.get("class") or []):
                 last_vis_idx = idx
         if last_vis_idx != -1 and last_vis_idx < len(direct_els) - 1:
             trailing_ps = [el for el in direct_els[last_vis_idx + 1 :] if el.name == "p"]
-            if trailing_ps and len(trailing_ps) == len(direct_els[last_vis_idx + 1 :]):
+            last_is_intuition = "lrp-intuition-fig" in (direct_els[last_vis_idx].get("class") or [])
+            allow_takeaway = (not last_is_intuition) or (
+                len(trailing_ps) <= 2 and sum(_plain_word_count(p.get_text(" ", strip=True)) for p in trailing_ps) <= 65
+            )
+            if allow_takeaway and trailing_ps and len(trailing_ps) == len(direct_els[last_vis_idx + 1 :]):
                 takeaway_ps = []
                 note_ps = []
                 for p in trailing_ps:
@@ -1043,7 +1081,7 @@ def tag_paragraphs_and_archetype(soup, step, stype):
         scls.append("lrp-step-code")
     elif step.find("div", class_="lesson-widget"):
         scls.append("lrp-step-widget")
-    elif step.find("figure", class_="lrp-diagram-frame"):
+    elif step.find("figure", class_=["lrp-diagram-frame", "lrp-intuition-fig"]):
         scls.append("lrp-step-diagram")
     elif step.find("figure", class_="lrp-eq-plate"):
         scls.append("lrp-step-math")
@@ -2367,6 +2405,40 @@ html.dark .lrp-table thead th { background: #101722; }
   box-shadow: none !important;
   cursor: zoom-in;
 }
+.lrp-intuition-fig {
+  margin: 18px auto 20px;
+  padding: 4px 0 0;
+  text-align: center;
+  max-width: 460px;
+  background: transparent;
+  border: 0;
+}
+.lrp-intuition-fig img.lesson-intuition-img {
+  display: block;
+  margin: 0 auto !important;
+  max-height: 215px;
+  width: auto !important;
+  max-width: 100%;
+  height: auto;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+html.dark .lrp-intuition-fig img.lesson-intuition-img {
+  background: #f8fafc;
+  padding: 12px 16px;
+  border-radius: 10px;
+}
+.lrp-intuition-fig figcaption {
+  margin: 10px auto 0;
+  max-width: 48ch;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--lrp-mut);
+  font-style: italic;
+}
+@media (max-width: 640px) {
+  .lrp-intuition-fig img.lesson-intuition-img { max-height: 175px; }
+}
 .lrp-zoom-btn {
   appearance: none;
   display: inline-flex;
@@ -3354,6 +3426,7 @@ LRP_RUNTIME_JS = r"""
         var isVisual = el.classList.contains('webr-container') ||
           el.classList.contains('lrp-table-wrap') ||
           el.classList.contains('lrp-diagram-frame') ||
+          el.classList.contains('lrp-intuition-fig') ||
           el.classList.contains('lrp-eq-plate') ||
           el.classList.contains('lrp-compare-grid') ||
           el.classList.contains('lrp-spec-grid') ||

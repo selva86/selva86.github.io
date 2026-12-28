@@ -104,6 +104,8 @@ Now that Sam's morning tube count is defined as a discrete random variable, how 
 
 It is tempting to feed the four possible tube counts `c(0, 1, 2, 5)` straight into `mean()`. That gives `2.0`, because `mean()` treats every value as equally likely, yet a `0`-tube morning happens `40%` of the time while a `5`-tube blowout happens only `10%` of the time.
 
+<img src="www/lesson-diagrams/What-a-Random-Variable-Really-Is/weighted-balance.webp" alt="A horizontal charcoal plank balanced level on an off-center left-third fulcrum, holding stacks of four emerald, three emerald, and two tan coiled bike inner tubes on the left and one amber tube far out on the right tip" data-caption="Heavy probability weights near zero pull the balance point left to 1.2 tubes, far below the unweighted midpoint." class="lesson-intuition-img">
+
 Below, `sum(tube_p) = 1` confirms the probabilities add to 1. In R, `tubes * tube_p` multiplies matching positions element by element, so `sum()` adds `0*0.4 + 1*0.3 + 2*0.2 + 5*0.1 = 1.2`.
 
 ```r

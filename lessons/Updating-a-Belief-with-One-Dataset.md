@@ -77,9 +77,9 @@ Match each Beta prior to the belief it represents before any new seeds are plant
 === step === concept
 ## Adding Data: The Conjugate Update
 
-::prose-only introduces the binomial count model and conjugate Beta-Binomial addition rule before running the R block on the next slide
-
 When you plant `n` new coated seeds and count `k` sprouts (so `n - k` fail to sprout), each seed is an independent yes-or-no trial with the same unknown rate `p`. Those counts follow a binomial model.
+
+<img src="www/lesson-diagrams/Updating-a-Belief-with-One-Dataset/conjugate-tray-merge.webp" alt="A 2-by-5 kraft prior tray with 8 emerald sprouts and 2 amber seeds and a 1-by-5 pilot tray with 5 emerald sprouts snapping together via charcoal arrows into one unified 3-by-5 tray holding 13 sprouts and 2 amber seeds" data-caption="Prior counts (8 sprouts, 2 amber duds) and 5 new sprouts snap straight into one combined Beta(13, 2) tray." class="lesson-intuition-img">
 
 Combining a Beta prior with binomial count data yields a **conjugate update** (a Beta-Binomial update): the updated curve, called the **posterior**, is still a Beta distribution. You never need calculus to find it, just add the observed counts directly to the prior pseudo-counts:
 
@@ -270,9 +270,9 @@ list(prob = round(prob_above_75, 3), ci = round(ci_95, 3))
 === step === concept
 ## Prior Strength vs Sample Size: The Tug-of-War
 
-::prose-only concrete weighted-average check and formula defining data pull weight without needing a separate visual
-
 Leave the bell pepper tray for a moment and return to Mara's 50-seed tomato trial (`47` sprouts, `3` duds, raw rate `0.94`), starting from her modest `Beta(8, 2)` prior (strength `10`, mean `0.80`).
+
+<img src="www/lesson-diagrams/Updating-a-Belief-with-One-Dataset/prior-data-lever.webp" alt="A level horizontal charcoal lever resting on an off-center amber fulcrum, balancing 1 small kraft tray with 4 emerald sprouts and 1 amber seed on the long left arm against a vertical stack of 5 sprouting kraft trays on the short right arm" data-caption="The amber balance point sits close to the 5-tray dataset because 50 new seeds outweigh 10 prior seeds five to one." class="lesson-intuition-img">
 
 Because `10` prior seeds at `0.80` represent `8` sprouts and `50` new seeds at `0.94` represent `47` sprouts, the ratio `(8 + 47) / 60` splits into a weighted average:
 
