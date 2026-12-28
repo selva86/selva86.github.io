@@ -188,9 +188,9 @@ Every number in `back_p` matches its starting `p`, so we can model freely on log
 === step === concept
 ## Why Log-Odds Always Maps Between 0 and 1
 
-::prose-only concise algebraic guarantee and extreme-value check showing why exp(log_odds) / (1 + exp(log_odds)) never reaches 0 or 1
-
 Why can `exp(log_odds) / (1 + exp(log_odds))` never breach `0` or `1`?
+
+<img src="www/lesson-diagrams/Logistic-Regression-from-the-Odds-Up/bounded-fraction.webp" alt="Three stacked horizontal flanged pipes spanning between left and right charcoal walls, moving from a short leaking kraft-tan section with a long intact emerald section, to an equal split, to a long tan section with a narrow emerald end-cap" data-caption="Because the leaking tan share stays positive and the intact emerald piece never vanishes, the fraction stays strictly between 0 and 1." class="lesson-intuition-img">
 
 Because `exp(log_odds)` is always a positive number for any finite `log_odds`, dividing a positive number by `1` plus itself is always greater than `0` and less than `1`.
 
@@ -373,6 +373,8 @@ Every `prob` matches `manual` to the last decimal: `-1.742` turns into `0.149`, 
 ## Why Odds Ratio Is Not a Probability Multiplier
 
 Now that `predict(..., type = "response")` gives bounded probabilities, check the most common mistake with logistic regression: reading the 10-year odds ratio (`2.97`) as "a 10-year-older pipe is 2.97 times as probable to leak." Let us compare **odds** and **probability** across ages 40, 50, 60, and 70.
+
+<img src="www/lesson-diagrams/Logistic-Regression-from-the-Odds-Up/shrinking-probability-gains.webp" alt="Four equal-height vertical cutaway standpipes with emerald collars framed between charcoal floor and ceiling rails, filled with flat ochre-amber liquid rising in shrinking jumps toward the top rail" data-caption="Each decade multiplies the odds by 2.97, yet the amber leak probability climbs in smaller steps as it crowds the ceiling." class="lesson-intuition-img">
 
 ```r
 # Compare decade-by-decade odds ratios against actual probability gains

@@ -47,6 +47,8 @@ To compare all three fairly, we need two things for every study: an **effect siz
 
 Imagine two depots that both gain **+4 orders per hour** after adding bright-strip guides. At a steady depot where shift speed barely moves (`SD = 4`), a +4 gain shifts output by one full standard deviation. At a noisy depot where shifts bounce wildly (`SD = 16`), that same +4 gain is only a quarter of a standard deviation.
 
+<img src="www/lesson-diagrams/Effect-Sizes-on-a-Common-Scale/same-gap-different-spread.webp" alt="Two stacked charcoal warehouse tracks: the top holds two narrow, separated emerald bell mounds spanned by a short amber spacer bar, and the bottom holds two wide, overlapping kraft-tan bell mounds with peaks aligned under the same amber spacer bar" data-caption="An identical amber gap cleanly separates steady emerald shifts, yet leaves noisy kraft-tan shifts overlapping heavily because their spread is wider." class="lesson-intuition-img">
+
 ```r
 # Divide the same +4 orders/hr gap by two different spreads
 gap <- 4

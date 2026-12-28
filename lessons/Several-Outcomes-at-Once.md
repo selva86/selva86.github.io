@@ -42,6 +42,8 @@ Before looking at all 40 cells, compare four matched cells sitting right around 
 
 Look across each matched pair. Cell 25 holds virtually the same energy as Cell 1 (`50.8` vs `50.7` Wh), yet it runs **1.8 C cooler**. Cell 28 holds slightly more energy than Cell 20 (`51.5` vs `51.4` Wh), yet it runs **1.0 C cooler**.
 
+<img src="www/lesson-diagrams/Several-Outcomes-at-Once/thickness-drift.webp" alt="Two kraft-tan battery cells inside a shallow lab tray: a slim left cell with a small lightning bolt and a thick right cell with a larger bolt flanked by amber heat waves" data-caption="Inside the same tan recipe, thicker cells store more charge and radiate more amber heat, stretching both columns together." class="lesson-intuition-img">
+
 Inside each batch, cell-to-cell thickness varies a lot: thicker cells store more energy **and** run hotter together. That shared drift masks the recipe improvement whenever you stare at one column alone.
 
 === step === concept
@@ -281,6 +283,8 @@ summary(fit, test = "Wilks")
 Back to our Standard and Revised battery cells: `manova()` proved *that* they differ (`p = 6.69e-08`), yet it stopped short of naming **which combination** of `energy` and `heat` drives the gap.
 
 In our simulation, hidden cell thickness `z` moves `energy` by `2.5` Wh and `heat` by `2.0` C (`2.5 * z` and `2.0 * z`, written as `z_a` and `z_b` in our data setup). Because `2.5 / 2.0 = 1.25`, subtracting `1.25 * heat` from `energy` cancels that shared drift.
+
+<img src="www/lesson-diagrams/Several-Outcomes-at-Once/heat-drift-removed.webp" alt="Two equal-height stacks under a dashed horizontal line on a lab tray: a short kraft-tan cell on a tall amber riser with heat waves beside a tall emerald cell on a short amber riser" data-caption="At equal total energy, removing the amber heat blocks leaves a tall emerald cell and a short tan cell." class="lesson-intuition-img">
 
 | Cell | Recipe | Energy (Wh) | Heat (C) | `energy - 1.25 * heat` |
 | --- | --- | --- | --- | --- |

@@ -249,6 +249,8 @@ c(censored_n = censored_n, drop_mean = drop_mean)
 
 Instead of trying to average incomplete times all at once, step forward **one failure month at a time**. At each failure month `t`, count which burrs are still intact and still under observation right before month `t`, and how many failed at month `t` (`events`).
 
+<img src="www/lesson-diagrams/What-Censoring-Does-to-Your-Data/risk-set-exit.webp" alt="Two intact emerald grinder burr rings stay inside a kraft-tan lane heading toward a vertical charcoal gate, while one intact emerald ring lifts above on a dashed arc and one worn amber ring stops below at a blunt bar." data-caption="Both worn amber failures and intact emerald departures leave the lane before the next gate, shrinking the risk set." class="lesson-intuition-img">
+
 Months with zero failures (like 4, 6, and 12) do not get their own row because nothing broke there; censored burrs simply reduce the count at later failure months.
 
 | Failure month `t` | Burrs that already left earlier | `at_risk` | `events` |

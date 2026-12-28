@@ -165,6 +165,8 @@ The outcome (battery range in kilometers) is a **continuous** number (a numeric 
 
 What happens if you accidentally pass `paired = TRUE` on two separate groups of bikes? You invent fake pairs out of whatever vector order the values happen to sit in.
 
+<img src="www/lesson-diagrams/Choosing-the-Right-Test/fake-pairing.webp" alt="Three pairs of tan and emerald battery packs clamped with amber brackets on a workshop rail: short tan with tall emerald, equal pair, and tall tan with short emerald" data-caption="Forcing unrelated tan and emerald packs into pairs by position creates bogus gaps that flip direction when one row is reversed." class="lesson-intuition-img">
+
 Watch what happens on two unrelated 6-bike range samples when we keep `set_b` fixed and reverse the order of `set_a` with `rev()`. Adding `$p.value` extracts just the p-value from each `t.test()` result.
 
 ```r
@@ -405,6 +407,8 @@ The return rate gap stands out immediately: Central saw `40%` (`0.40`) of its re
 ## Compare counts with chisq.test()
 
 Look at the 150 repairs total: 117 passed (`78%`) and 33 returned (`22%`). If every 50-bike hub truly had the same return rate, each hub would average `39` passes and `11` returns.
+
+<img src="www/lesson-diagrams/Choosing-the-Right-Test/observed-vs-expected.webp" alt="Three equal-height tan rack bays on a workshop rail holding emerald bottom sections and amber top sections, crossed near the top by a dashed charcoal line" data-caption="Equal-size hubs split into emerald passes and amber returns; chi-square measures how far amber counts stray from the dashed expected line." class="lesson-intuition-img">
 
 A **chi-square test** (`chisq.test()`) measures how far the observed counts sit from those expected counts. Central had `20` returns instead of `11`, which is nearly double the overall rate.
 

@@ -64,6 +64,8 @@ Remember those four commuters before any alert exists: Maya (18 trips) and Devon
 
 To dodge opt-in bias, the agency tries a second shortcut: give the alert to everyone on Route 12 in October and compare their trips to September.
 
+<img src="www/lesson-diagrams/Designing-a-Study-That-Can-Answer-the-Question/time-confounding-rain.webp" alt="Two identical emerald-and-tan city buses side by side beneath one shared raincloud dropping uniform charcoal raindrops on both equally, with three amber alert waves radiating from the left bus only" data-caption="The shared raincloud stands for time confounding hitting both routes equally; tracking the left alert bus alone mixes weather with the alert." class="lesson-intuition-img">
+
 | Bus line | September (no alert) | October (test month) | Change |
 |---|---|---|---|
 | Route 12 (gets alert in October) | 14.0 trips | 16.9 trips | +2.9 trips |

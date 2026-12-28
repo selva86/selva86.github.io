@@ -268,6 +268,8 @@ Depot 1 logged 3 vans and Depot 2 logged 30 vans. You run `aggregate()` to get o
 
 A second base R strategy keeps all 120 van rows and gives every depot its own baseline intercept, an approach called **fixed effects**. Because `depot` is stored as integers `1` to `12`, we wrap it in `factor(depot)` so R treats the IDs as 12 separate categories instead of fitting a numeric slope.
 
+<img src="www/lesson-diagrams/Why-Grouped-Data-Breaks-Ordinary-Regression/fixed-effects-absorbs-shift.webp" alt="Two four-legged wooden loading platforms holding identical stacks of four cardboard parcels; a solid ochre amber riser block lifts the shorter right platform so both tabletops sit level under a flat emerald bar" data-caption="An amber riser absorbs the height shift between docks, leveling both platforms under the emerald bar with zero gap left for checklist." class="lesson-intuition-img">
+
 First, try pairing `factor(depot)` with `checklist`, which never changes inside a depot. Inside Depot 1 every van has `checklist = 0`, so knowing the depot already determines `checklist`.
 
 ```r

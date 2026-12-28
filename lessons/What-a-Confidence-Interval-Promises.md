@@ -57,9 +57,9 @@ What is the probability that this specific interval contains 250.0 g?
 === step === concept
 ## Middle 95%, 2.5% in Each Tail
 
-::prose-only introducing the bell curve of batch-mean errors, 2.5% tails, and the cutoff in SE units
-
 Before we see what 95% promises across repeated batches, let us look inside the recipe that built Batch A (`247.4 to 250.3 g`).
+
+<img src="www/lesson-diagrams/What-a-Confidence-Interval-Promises/bell-curve-tails.webp" alt="A symmetric bell curve with a broad emerald green middle region, two slim amber outer tails, and dashed charcoal center and cutoff lines." data-caption="The emerald center holds the middle 95% of batch-mean errors, leaving 2.5% in each amber outer tail past the cutoff." class="lesson-intuition-img">
 
 Across thousands of fresh batches, how far each *batch average* lands from `250.0 g` (measured in standard errors, such as `+1.5 SE` above or `-0.8 SE` below) follows a symmetric bell-shaped curve.
 
@@ -159,9 +159,9 @@ We get that cushion from the bell-shaped **t-curve**: for a batch of `20` jars, 
 === step === concept
 ## Degrees of Freedom and qt()
 
-::prose-only concrete 3-jar intuition before naming degrees of freedom and qt(0.975, df = n - 1)
-
 How does the `t`-curve know how much extra cushion to add?
+
+<img src="www/lesson-diagrams/What-a-Confidence-Interval-Promises/degrees-of-freedom-jars.webp" alt="Three honey jars on a line: two emerald-lidded jars with up-down arrows above them, and one amber-lidded jar beneath a closed charcoal padlock." data-caption="Once the three-jar average is fixed, the two emerald jars vary freely while the amber jar is locked in place." class="lesson-intuition-img">
 
 Suppose 3 honey jars average **250 g**, and the first two weigh **248 g** and **251 g**. The third jar is locked at **251 g** so the average hits 250 g, leaving only `3 - 1 = 2` values free to vary.
 

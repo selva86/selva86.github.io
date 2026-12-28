@@ -175,9 +175,9 @@ For roughly bell-shaped measurements, that ratio follows **Student's t distribut
 
 Take our 4-bottle draw: `501, 502, 502, 503` mL. Its mean is `502` mL, so the four deviations from the mean are `-1, 0, 0, +1`.
 
-Because deviations from a sample mean must always add up to `0`, once the first three (`-1, 0, 0`) are chosen, the fourth is locked to `+1` (`-1 + 0 + 0 + 1 = 0`). That leaves only `3` free choices out of `4`.
+<img src="www/lesson-diagrams/The-Four-Distributions-Inference-Runs-On/df-locked-fourth-bottle.webp" alt="Four corked olive oil bottles in a shallow kraft wooden tray across a dashed horizontal line: three emerald fills sit low, level, and level, while the fourth amber fill sits equally high with a charcoal padlock" data-caption="Once three emerald bottles set their offsets from the mean line, the locked amber bottle must balance them to zero." class="lesson-intuition-img">
 
-::prose-only illustrates df = n - 1 concretely with the 4-bottle deviations right before the interactive dist-shapes widget
+Because deviations from a sample mean must always add up to `0`, once the first three (`-1, 0, 0`) are chosen, the fourth is locked to `+1` (`-1 + 0 + 0 + 1 = 0`). That leaves only `3` free choices out of `4`.
 
 That count of free choices is called the **degrees of freedom**, written `df = n - 1` (here `4 - 1 = 3`), and it is the single knob that sets how thick Student's `t` tails are.
 

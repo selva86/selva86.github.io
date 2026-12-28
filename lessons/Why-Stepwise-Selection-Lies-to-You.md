@@ -300,9 +300,9 @@ n_fake
 === step === concept
 ## Why Post-Selection p-Values Break
 
-::prose-only explains the first distortion before simulating slopes and fresh-week error
-
 What you just watched is caused by **selection bias**: using the exact same rows both to hunt for predictors and to grade the winners.
+
+<img src="www/lesson-diagrams/Why-Stepwise-Selection-Lies-to-You/survivor-shelf.webp" alt="Isometric cutaway showing two ochre-amber dial gauges mounted on a raised emerald shelf in front of a partition wall, with a pile of discarded capped kraft-tan pipe stubs hidden behind it" data-caption="Standard summaries display only the winning gauges on the emerald shelf, hiding every discarded kraft-tan trial dropped behind the wall." class="lesson-intuition-img">
 
 Selection bias produces three distortions we will test one by one. The first is **anti-conservative p-values**, meaning p-values that come out far smaller than the evidence supports.
 
