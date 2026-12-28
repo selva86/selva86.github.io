@@ -639,3 +639,54 @@ CREATE TABLE IF NOT EXISTS user_badges (
   meta_json  TEXT,
   PRIMARY KEY (user_id, badge_id)
 );
+
+-- ===== per-slide clarity feedback (2026-12-28) =====
+-- Teaching telemetry from the lesson player, deliberately isolated from
+-- intent_signals (purchase intent, and its endpoint runs the cart-recovery
+-- sweep) and from the feedback form (Turnstile + email). Written by
+-- functions/api/slide-clarity.ts, read by /api/admin/slide-clarity.
+--
+-- step_heading is the slide's H2, whitespace-collapsed. It is stored next to
+-- step_idx rather than instead of it so that splitting a lesson later, which
+-- renumbers every index after the split, does not silently re-attribute old
+-- rows to the wrong slide: the heading still joins history to the new index,
+-- and step_count tells you which revision of the lesson a row came from.
+CREATE TABLE IF NOT EXISTS slide_clarity_events (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id      TEXT NOT NULL,
+  user_id         TEXT,                        -- null for anonymous readers
+  anon_id         TEXT,
+  slug            TEXT NOT NULL,
+  step_idx        INTEGER NOT NULL,
+  step_heading    TEXT,
+  step_count      INTEGER,                     -- total slides at the time of writing
+  unclear         INTEGER NOT NULL DEFAULT 0,  -- 0/1
+  reason          TEXT,                        -- too_dense | missing_step | unclear_code | NULL
+  undone          INTEGER NOT NULL DEFAULT 0,  -- 0/1, learner pressed Undo
+  backtrack_count INTEGER NOT NULL DEFAULT 0,  -- immediate Back presses INTO this slide
+  quiz_miss_next  INTEGER NOT NULL DEFAULT 0,  -- 0/1, next check was missed first try
+  dwell_ms        INTEGER,
+  partial_beats   INTEGER NOT NULL DEFAULT 0,  -- 0/1, Focus Pace beats left unrevealed
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL,
+  -- One row per learner per slide. "flag -> pick a reason -> undo" collapses
+  -- into that single row through INSERT ... ON CONFLICT DO UPDATE.
+  UNIQUE (session_id, slug, step_idx)
+);
+CREATE INDEX IF NOT EXISTS idx_sc_slug_step ON slide_clarity_events (slug, step_idx);
+CREATE INDEX IF NOT EXISTS idx_sc_heading   ON slide_clarity_events (slug, step_heading);
+CREATE INDEX IF NOT EXISTS idx_sc_created   ON slide_clarity_events (created_at);
+
+-- The denominator. Counted in the browser and shipped as ONE batched payload
+-- per lesson on lesson_complete or pagehide, so an ordinary Continue click
+-- never writes to D1. About 30 writes per lesson become one, and the
+-- unclear/views rate stays exact.
+CREATE TABLE IF NOT EXISTS slide_clarity_views (
+  slug         TEXT NOT NULL,
+  step_heading TEXT NOT NULL DEFAULT '',
+  step_idx     INTEGER NOT NULL,
+  step_count   INTEGER,
+  views        INTEGER NOT NULL DEFAULT 0,
+  updated_at   INTEGER,
+  PRIMARY KEY (slug, step_heading, step_idx)
+);

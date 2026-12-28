@@ -210,10 +210,21 @@
           (windowed ? '<div class="lm-win" hidden></div>' : '') +
           '<div class="lm-daily-strip" hidden></div>' +
           '<div class="lm-stage"></div>' +
+          /* Per-slide clarity feedback. The toast is absolutely positioned
+             against .lm-main (the nearest positioned ancestor) so it floats
+             above the stepper without being inside it, which keeps it clear
+             of the stepper's flex row. */
+          '<div class="lm-clarity-wrap"><div class="lm-clarity-toast" hidden></div></div>' +
           '<div class="lm-stepper">' +
-            '<button class="lm-back" disabled>&larr; Back</button>' +
+            '<button class="lm-back" disabled>&larr; <span class="lm-back-word">Back</span></button>' +
             '<span class="lm-mid"></span>' +
-            '<button class="lm-cont">Continue &rarr;</button>' +
+            '<span class="lm-split-advance">' +
+              '<button class="lm-nc" type="button" hidden>' +
+                '<span class="lm-nc-label">Not clear</span>' +
+                '<span class="lm-nc-arr" aria-hidden="true">&rarr;</span>' +
+              '</button>' +
+              '<button class="lm-cont">Continue &rarr;</button>' +
+            '</span>' +
           '</div>' +
         '</div>' +
       '</div>';
@@ -1234,6 +1245,20 @@
       if ((wasGated || celebrateReplay) && allDone) nudgeContinue();
     }
     function recordMiss(step, el) {
+      /* Passive friction signal: a missed check is evidence against the slide
+         that was supposed to teach it, so the miss is attributed to the
+         nearest preceding teaching slide rather than to the quiz itself. One
+         flag per teaching slide, so a learner who misses three times in a row
+         does not look like three separate failures of the explanation. */
+      try {
+        if (clarityQuizMiss) {
+          var mi = steps.indexOf(step);
+          for (var b = mi - 1; b >= 0; b--) {
+            var bt = (steps[b].getAttribute('data-step-type') || '').toLowerCase();
+            if (bt === 'concept' || bt === 'widget' || bt === 'cover') { clarityQuizMiss[b] = 1; break; }
+          }
+        }
+      } catch (e) {}
       if (state.shield) {
         state.shield = false;
         state.shieldUsed = true;
@@ -1976,6 +2001,277 @@
           body: JSON.stringify({ s: sig, p: location.pathname, m: meta || '', a: a }) }).catch(function () {});
       } catch (e) {}
     }
+
+    /* ====================================================================
+       PER-SLIDE CLARITY FEEDBACK
+       --------------------------------------------------------------------
+       "Not clear" sits in the same control as "Continue" so saying a slide
+       did not land costs the learner nothing and does not stop the lesson.
+       It posts to its own endpoint, never to /api/signal: intent_signals is
+       purchase intent and its handler also runs the abandoned-checkout
+       sweep, so teaching telemetry has no business in it.
+
+       Two write paths, deliberately uneven. Explicit flags and the passive
+       friction signals go one row per (session, slug, step) as they happen;
+       plain Continue clicks are counted in memory and sent as ONE batched
+       views payload per lesson, which is the difference between about 30
+       D1 writes per lesson and one, while still giving an exact
+       unclear/views rate.
+       ==================================================================== */
+    var clarityBtn = app.querySelector('.lm-nc');
+    var clarityToast = app.querySelector('.lm-clarity-toast');
+    var clarityMain = app.querySelector('.lm-main');
+    var CLARITY_TYPES = { cover: 1, concept: 1, widget: 1 };
+    var CLARITY_REASONS = [['too_dense', 'Too dense'], ['missing_step', 'Missing step'], ['unclear_code', 'Code unclear']];
+    var clarityFlags = {};         /* step idx -> true, this session */
+    var clarityReason = {};        /* step idx -> reason slug */
+    var clarityBacktrack = {};     /* step idx -> immediate-Back count */
+    var clarityQuizMiss = {};      /* teaching step idx -> 1 */
+    var clarityViews = {};         /* step idx -> times shown */
+    var clarityDwell = {};         /* step idx -> ms on the slide */
+    var clarityEnteredAt = 0;
+    var clarityEnteredIdx = -1;
+    var clarityToastTimer = null;
+    var clarityFlushed = false;
+
+    var claritySession = (function () {
+      try {
+        var k = 'rsc-lm-sid';
+        var v = sessionStorage.getItem(k);
+        if (!v) { v = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); sessionStorage.setItem(k, v); }
+        return v;
+      } catch (e) { return 'nos' + Math.random().toString(36).slice(2, 10); }
+    })();
+    function clarityAnon() {
+      try {
+        var a = localStorage.getItem('rsc-aid');
+        if (!a) { a = Math.random().toString(36).slice(2, 12); localStorage.setItem('rsc-aid', a); }
+        return a;
+      } catch (e) { return ''; }
+    }
+
+    /* The H2, whitespace-collapsed. Stored alongside step_idx so that
+       splitting a lesson later renumbers the index without orphaning the
+       history: the heading still joins old rows to the new slide. */
+    function clarityHeading(idx) {
+      var s = steps[idx];
+      var h = s && s.querySelector('h2, h3');
+      if (!h) return '';
+      /* Every built heading opens with a copy-link anchor whose text is a
+         literal "#", so a naive textContent read yields "#Normal and t
+         Distributions" and every admin row is prefixed with punctuation.
+         Clone, drop the anchor, then read. */
+      var c = h.cloneNode(true);
+      var a = c.querySelectorAll('.lv2-anchor, .anchor, .headerlink');
+      for (var k = 0; k < a.length; k++) { a[k].parentNode.removeChild(a[k]); }
+      return c.textContent.replace(/^\s*#\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 180);
+    }
+
+    function clarityGateActive() {
+      if (locked || accountLocked || showingPaywall || stripped) return true;
+      var sp = app.querySelector('.lm-stepper');
+      if (sp && sp.classList.contains('lm-gated')) return true;
+      return false;
+    }
+
+    /* Eligible slides are the ones where "I did not follow that" is a
+       sentence about TEACHING. A quiz or try-it already reports difficulty
+       through its own answer, the complete step has nothing left to explain,
+       and a References heading is a list. */
+    function clarityEligible(idx) {
+      if (!clarityBtn) return false;
+      if (lessonKind === 'quiz') return false;
+      if (clarityGateActive()) return false;
+      var s = steps[idx];
+      if (!s) return false;
+      var t = (s.getAttribute('data-step-type') || '').toLowerCase();
+      if (!CLARITY_TYPES[t]) return false;
+      var h = s.querySelector('h2, h3');
+      if (h && /^\s*references\s*$/i.test(h.textContent || '')) return false;
+      return true;
+    }
+
+    function clarityPartialBeats(idx) {
+      var s = steps[idx];
+      try {
+        if (s && s._lrpBeats && s._lrpBeats.length) {
+          return (s._lrpShown || 0) < s._lrpBeats.length ? 1 : 0;
+        }
+      } catch (e) {}
+      return 0;
+    }
+
+    /* Fire and forget. Never awaited, never surfaces an error to the learner:
+       a dropped clarity beacon is a missing data point, not a broken lesson. */
+    function clarityPost(body) {
+      try {
+        var hdrs = { 'Content-Type': 'application/json' };
+        try {
+          var tk = window.RSCExerciseAPI && window.RSCExerciseAPI.token && window.RSCExerciseAPI.token();
+          if (tk) hdrs['Authorization'] = 'Bearer ' + tk;
+        } catch (e) {}
+        fetch('/api/slide-clarity', {
+          method: 'POST', keepalive: true, headers: hdrs, body: JSON.stringify(body)
+        }).catch(function () {});
+      } catch (e) {}
+    }
+
+    function clarityEventBody(idx, extra) {
+      var b = {
+        kind: 'event',
+        session_id: claritySession,
+        anon_id: clarityAnon(),
+        slug: curSlug,
+        step_idx: idx,
+        step_heading: clarityHeading(idx),
+        step_count: total,
+        unclear: 1,
+        reason: clarityReason[idx] || null,
+        undone: 0,
+        backtrack_count: clarityBacktrack[idx] || 0,
+        quiz_miss_next: clarityQuizMiss[idx] || 0,
+        dwell_ms: Math.min(clarityDwell[idx] || 0, 3600000),
+        partial_beats: clarityPartialBeats(idx)
+      };
+      if (extra) { for (var k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) b[k] = extra[k]; } }
+      return b;
+    }
+
+    function clarityClearToastTimer() {
+      if (clarityToastTimer) { clearTimeout(clarityToastTimer); clarityToastTimer = null; }
+    }
+    function clarityHideToast() {
+      clarityClearToastTimer();
+      if (clarityToast) { clarityToast.hidden = true; clarityToast.innerHTML = ''; }
+      if (clarityMain) clarityMain.classList.remove('lm-has-clarity');
+    }
+    function clarityAck(text, ms, muted) {
+      if (!clarityToast) return;
+      clarityClearToastTimer();
+      clarityToast.innerHTML =
+        '<span class="lm-ct-ack' + (muted ? ' muted' : '') + '">' +
+          (muted ? '' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>') +
+          '<span>' + esc(text) + '</span>' +
+        '</span>';
+      clarityToastTimer = setTimeout(clarityHideToast, ms);
+    }
+
+    function clarityShowToast(idx) {
+      if (!clarityToast) return;
+      clarityClearToastTimer();
+      var human = idx + 1;
+      clarityToast.innerHTML =
+        '<span class="lm-ct-msg">Slide ' + human + ' noted as unclear</span>' +
+        '<span class="lm-ct-sep" aria-hidden="true"></span>' +
+        '<span class="lm-ct-tags">' +
+          CLARITY_REASONS.map(function (r) {
+            return '<button type="button" class="lm-ct-tag" data-reason="' + r[0] + '">' + esc(r[1]) + '</button>';
+          }).join('') +
+        '</span>' +
+        '<button type="button" class="lm-ct-undo">Undo</button>' +
+        '<button type="button" class="lm-ct-close" aria-label="Dismiss">&times;</button>' +
+        '<div class="lm-ct-track"><div class="lm-ct-bar"></div></div>';
+      clarityToast.hidden = false;
+      if (clarityMain) clarityMain.classList.add('lm-has-clarity');
+
+      clarityToast.querySelectorAll('.lm-ct-tag').forEach(function (tag) {
+        tag.addEventListener('click', function () {
+          var reason = tag.getAttribute('data-reason');
+          clarityReason[idx] = reason;
+          clarityPost(clarityEventBody(idx, { reason: reason }));
+          clarityAck('Thank you. We will use this to tighten Slide ' + human + '.', 1700, false);
+        });
+      });
+      var undo = clarityToast.querySelector('.lm-ct-undo');
+      if (undo) undo.addEventListener('click', function () {
+        delete clarityFlags[idx];
+        delete clarityReason[idx];
+        clarityPost(clarityEventBody(idx, { unclear: 0, undone: 1, reason: null }));
+        clarityRefreshLabel();
+        clarityAck('Removed: Slide ' + human + ' unmarked.', 1100, true);
+      });
+      var close = clarityToast.querySelector('.lm-ct-close');
+      if (close) close.addEventListener('click', clarityHideToast);
+
+      clarityToastTimer = setTimeout(clarityHideToast, 6500);
+    }
+
+    /* Returning to a slide already flagged this session says so quietly,
+       rather than inviting a second identical flag. */
+    function clarityRefreshLabel() {
+      if (!clarityBtn) return;
+      var lbl = clarityBtn.querySelector('.lm-nc-label');
+      var flagged = !!clarityFlags[i];
+      clarityBtn.classList.toggle('is-flagged', flagged);
+      if (lbl) lbl.textContent = flagged ? 'Noted unclear' : 'Not clear';
+      clarityBtn.setAttribute('aria-label', flagged
+        ? 'Slide ' + (i + 1) + ' already noted as unclear'
+        : 'Note slide ' + (i + 1) + ' as unclear and continue');
+    }
+
+    function clarityOnRender() {
+      if (!clarityBtn) return;
+      var show = clarityEligible(i);
+      clarityBtn.hidden = !show;
+      if (show) clarityRefreshLabel();
+      /* count the view for the batched rollup */
+      if (clarityEnteredIdx !== i) {
+        if (clarityEnteredIdx >= 0 && clarityEnteredAt) {
+          clarityDwell[clarityEnteredIdx] = (clarityDwell[clarityEnteredIdx] || 0) + (Date.now() - clarityEnteredAt);
+        }
+        clarityEnteredIdx = i;
+        clarityEnteredAt = Date.now();
+        clarityViews[i] = (clarityViews[i] || 0) + 1;
+      }
+    }
+
+    if (clarityBtn) {
+      clarityBtn.addEventListener('click', function () {
+        if (clarityGateActive()) return;
+        var idx = i;
+        /* Blur FIRST. The keyboard handler routes Enter and ArrowRight to
+           Continue only when the focused element is not some other button,
+           so leaving focus here would make Enter on the NEXT slide re-fire
+           "Not clear" through the browser's own default activation. */
+        clarityBtn.blur();
+        if (clarityEnteredAt) {
+          clarityDwell[idx] = (clarityDwell[idx] || 0) + (Date.now() - clarityEnteredAt);
+        }
+        dismissContinueNudge(true);
+        clarityFlags[idx] = true;
+        clarityPost(clarityEventBody(idx));
+        clarityShowToast(idx);
+        go(1);
+      });
+    }
+
+    /* ---- the batched views rollup: one payload per lesson ---- */
+    function clarityFlush(reason) {
+      if (clarityFlushed) return;
+      if (clarityEnteredIdx >= 0 && clarityEnteredAt) {
+        clarityDwell[clarityEnteredIdx] = (clarityDwell[clarityEnteredIdx] || 0) + (Date.now() - clarityEnteredAt);
+        clarityEnteredAt = Date.now();
+      }
+      var rows = [];
+      for (var k in clarityViews) {
+        if (!Object.prototype.hasOwnProperty.call(clarityViews, k)) continue;
+        var idx = parseInt(k, 10);
+        if (!clarityEligible(idx) && !clarityFlags[idx]) continue;
+        rows.push({ step_idx: idx, step_heading: clarityHeading(idx), views: clarityViews[k] });
+      }
+      if (!rows.length) return;
+      clarityFlushed = true;
+      var payload = { kind: 'views', slug: curSlug, step_count: total, at: reason || 'pagehide', rows: rows };
+      try {
+        var blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        if (navigator.sendBeacon && navigator.sendBeacon('/api/slide-clarity', blob)) return;
+      } catch (e) {}
+      clarityPost(payload);
+    }
+    window.addEventListener('pagehide', function () { clarityFlush('pagehide'); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') clarityFlush('hidden');
+    });
 
     function renderPaywall() {
       showingPaywall = true;
@@ -2749,6 +3045,7 @@
           ? (nextHref ? 'Next lesson <span class="lm-cont-arrow" aria-hidden="true">&rarr;</span>' : 'Finish &check;')
           : 'Continue <span class="lm-cont-arrow" aria-hidden="true">&rarr;</span>');
       contBtn.disabled = gated(i);
+      clarityOnRender();
       renderDailyStrip();
       if (window.LessonWidgets) window.LessonWidgets.mountAll(steps[i]);
       if (stepChanged) {
@@ -2775,6 +3072,17 @@
       }
       // Gate v2 belt-and-suspenders: no stepping while locked, any direction.
       if (locked && !gateHold && !dailyExpiredPreview) { renderProGate(); return; }
+      /* Passive friction signal: stepping BACK is attributed to the slide the
+         learner returns to, not the one they left, because the thing they
+         failed to absorb is on the destination. "Immediate" means they turned
+         round inside 20 seconds; a Back after a long read is revision, not
+         confusion, and counting it would bury the signal in normal browsing. */
+      if (delta < 0 && target >= 0) {
+        var leftAfter = clarityEnteredAt ? (Date.now() - clarityEnteredAt) : 0;
+        if (leftAfter > 0 && leftAfter < 20000) {
+          clarityBacktrack[target] = (clarityBacktrack[target] || 0) + 1;
+        }
+      }
       navDir = delta > 0 ? 'fwd' : (delta < 0 ? 'back' : 'none');
       prevStepForSweep = delta > 0 ? i : -1;
       if (delta > 0 && contBtn && !prefersReducedMotion()) {
@@ -2809,6 +3117,11 @@
       if (!slug || dailyPreview) return;
       var s = courseState(); s.completed = s.completed || {};
       if (!s.completed[slug]) { s.completed[slug] = true; s.last = slug; courseSave(s); renderRail(); renderDailyStrip(); rsSignal('lesson_complete', courseId ? courseId + ':' + lessonOrder : slug); }
+      /* Send the batched views rollup here as well as on pagehide: a learner
+         who finishes and then clicks straight through to the next lesson can
+         leave before pagehide fires reliably on some mobile browsers, and the
+         flush guards itself against running twice. */
+      try { clarityFlush('lesson_complete'); } catch (e) {}
     }
     /* ---- the drill-up rail: lessons -> section -> track, all from courses.json ----
        Default view is this course's lessons. The up-button climbs to the section

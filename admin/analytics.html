@@ -120,6 +120,14 @@
       <div class="card"><h2>Hot leads <em style="color:var(--mut);font-style:normal;font-weight:400;font-size:12px">most engaged FREE users - your conversion list</em></h2><table id="lb-hot"></table></div>
       <div class="card"><h2>At risk <em style="color:var(--mut);font-style:normal;font-weight:400;font-size:12px">Pro users with no activity in range</em></h2><table id="lb-risk"></table></div>
     </div>
+    <h2 style="font-size:16px;margin:22px 0 10px">Slide Clarity Queue <em id="h-clarity" style="color:var(--mut);font-style:normal;font-weight:400;font-size:12.5px"></em></h2>
+    <div class="cols" style="margin-top:12px">
+      <div class="card" style="grid-column:1/-1">
+        <h2>Slides ranked by learner friction <em style="color:var(--mut);font-style:normal;font-weight:400;font-size:12px">explicit "Not clear" 60%, next-check miss 25%, immediate backtrack 15%</em></h2>
+        <table id="t-clarity"></table>
+        <div id="clarity-note" style="margin-top:10px;font-size:12.5px;color:var(--mut)"></div>
+      </div>
+    </div>
     <div class="foot" id="foot"></div>
   </div>
 </div>
@@ -194,6 +202,67 @@
   function n(x){ return Number(x || 0).toLocaleString(); }
   function tile(label, value, hint){
     return '<div class="tile"><b>' + value + '</b><span>' + label + (hint ? ' · ' + hint : '') + '</span></div>';
+  }
+  /* Slide Clarity Queue. Loaded separately from the main dashboard payload so
+     that a cold table, a migration that has not run yet, or a slow group-by
+     never blocks the rest of the page from rendering. */
+  function loadClarity(mySeq){
+    var tbl = document.getElementById('t-clarity');
+    var note = document.getElementById('clarity-note');
+    var head = document.getElementById('h-clarity');
+    if (!tbl) return;
+    var DAYS = 30, MIN_VIEWS = 20;
+    fetch('/api/admin/slide-clarity?days=' + DAYS + '&min_views=' + MIN_VIEWS + '&limit=40',
+          { headers: { Authorization: 'Bearer ' + tok } })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){
+        if (!d || (typeof seq !== 'undefined' && mySeq !== seq)) return;
+        if (d.pending_migration){
+          if (head) head.textContent = 'waiting on the D1 migration';
+          rows(tbl, ['Slide', 'Views', 'Unclear'], [], function(){ return ''; });
+          if (note) note.innerHTML = 'The <code>slide_clarity_events</code> and <code>slide_clarity_views</code> tables do not exist yet. ' +
+            'Run the migration in <code>schema.sql</code>, or let the first learner create them on the fly.';
+          return;
+        }
+        var t = d.totals || {};
+        if (head) head.textContent = 'last ' + d.days + ' days · ' + n(t.slides_ranked || 0) + ' of ' +
+          n(t.slides_tracked || 0) + ' slides past ' + d.min_views + ' views · ' +
+          n(t.total_unclear || 0) + ' unclear of ' + n(t.total_views || 0) + ' views';
+        var REASON_LBL = { too_dense: 'Too dense', missing_step: 'Missing step', unclear_code: 'Code unclear' };
+        rows(tbl,
+          ['Slide', 'Score', 'Unclear', 'Next-check miss', 'Backtrack', 'Views', 'Top reason'],
+          d.rows || [],
+          function(it){
+            var title = esc(it.step_heading || ('step ' + (it.step_idx + 1)));
+            var flags = '';
+            if (it.stale_revision) flags += ' <span title="recorded when this lesson had ' + it.step_count +
+              ' slides, it now has ' + it.latest_step_count + ', so its numbering predates the current build"' +
+              ' style="font-size:11px;color:var(--mut);border:1px solid var(--line);padding:1px 5px;border-radius:3px;margin-left:6px">pre-rewrite</span>';
+            if (it.below_threshold) flags += ' <span style="font-size:11px;color:var(--mut);margin-left:6px">under ' + d.min_views + ' views</span>';
+            if (it.partial_beats) flags += ' <span title="Focus Pace beats left unrevealed" style="font-size:11px;color:var(--mut);margin-left:6px">' +
+              it.partial_beats + ' partial</span>';
+            var reasonCell = it.top_reason
+              ? esc(REASON_LBL[it.top_reason] || it.top_reason) +
+                ' <span style="color:var(--mut)">(' + (it.reasons || []).map(function(x){
+                    return esc((REASON_LBL[x.reason] || x.reason)) + ' ' + x.n; }).join(', ') + ')</span>'
+              : '<span style="color:var(--mut)">none given</span>';
+            return '<td><a href="/' + esc(it.slug) + '.html" target="_blank" rel="noopener">' + title + '</a>' +
+                     '<div style="font-size:11.5px;color:var(--mut)">' + esc(it.slug) + ' · slide ' + (it.step_idx + 1) +
+                     (it.step_count ? ' of ' + it.step_count : '') + flags + '</div></td>' +
+                   '<td class="num"><b>' + (it.score != null ? it.score.toFixed(1) : '0.0') + '</b></td>' +
+                   '<td class="num">' + n(it.unclear) + ' <span style="color:var(--mut)">' + it.unclear_rate + '%</span></td>' +
+                   '<td class="num">' + n(it.quiz_misses) + ' <span style="color:var(--mut)">' + it.quiz_miss_rate + '%</span></td>' +
+                   '<td class="num">' + n(it.backtracks) + ' <span style="color:var(--mut)">' + it.backtrack_rate + '%</span></td>' +
+                   '<td class="num">' + n(it.views) + '</td>' +
+                   '<td>' + reasonCell + '</td>';
+          });
+        if (note) note.innerHTML = t.stale_rows
+          ? n(t.stale_rows) + ' row(s) marked <b>pre-rewrite</b>: recorded against an earlier slide count for that lesson, so their numbering predates the current build. Judge those on the heading, not the slide number.'
+          : '';
+      })
+      .catch(function(){
+        if (note) note.textContent = 'Slide clarity data could not be loaded.';
+      });
   }
   function rows(el, head, items, cols){
     var h = '<tr>' + head.map(function(x, i){ return '<th class="' + (i ? 'num' : '') + '">' + x + '</th>'; }).join('') + '</tr>';
@@ -401,6 +470,7 @@
       .then(function(data){
         if (mySeq !== seq) return; // a newer request (range switch) superseded this one
         gate.classList.add('hidden'); dash.classList.remove('hidden'); render(data);
+        loadClarity(mySeq);
       })
       .catch(function(e){
         if (mySeq !== seq) return;
