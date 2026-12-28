@@ -1,363 +1,597 @@
 ---
 title: "Time Series Foundations Lesson 2: Tidy temporal data with tsibble"
-catalog_blurb: "Turn a plain data frame into a tsibble and fix its missing dates."
-description: "Convert a data frame into a tsibble with the right index and key, tell an implicit gap from an NA, and fill it with fill_gaps() before aggregating in R."
-keywords: "tsibble in R, as_tsibble, fill_gaps, implicit gaps time series, index_by tsibble, tidy time series data"
-post_type: "LESSON"
+description: "Learn the tidy temporal table contract, distinguish implicit date gaps from explicit NA rows, and fill calendar grids in base R before lags or monthly summaries."
+catalog_blurb: "Turn messy dated logs into gap-free, analysis-ready series tables."
 curriculum_id: "5.10.2"
-webr: true
-mathjax: false
-lesson_access: "free"
 course_id: "ts-foundations"
 course_title: "Time Series Foundations"
 course_lesson: "2"
 course_total: "8"
 course_landing: "Time-Series-Foundations-Course.html"
-course_next: "Time-Series-Analysis-in-R.html"
 course_prev: "What-Makes-Time-Series-Different.html"
+course_next: "Time-Series-Analysis-in-R.html"
+post_type: "LESSON"
+webr: true
+mathjax: false
+lesson_access: "free"
+target_minutes: "14"
 ---
 
 === step === cover
 ## Tidy temporal data with tsibble
 
-Today let's understand tsibble, the data structure R uses for time series, with a real example.
+<img src="www/lesson-scenes/Tidy-Temporal-Data-with-tsibble.webp" alt="A compact grid of calendar tiles inside a charcoal bike-dock arch where two middle tiles have vanished and an amber strap pulls non-adjacent days together" class="lesson-scene-img">
 
-Riverside Bike Share runs two rental kiosks, one at Riverside and one Downtown. Here is each kiosk's daily rentals for June and July 2024, 61 days, one dot per day.
+Imagine managing two neighborhood bike-share docks, `harbor` and `market`, that email one daily CSV export of completed rides.
 
-::widget chart-plotter {"data":[{"x":1,"y":176,"fill":"Riverside"},{"x":2,"y":174,"fill":"Riverside"},{"x":3,"y":153,"fill":"Riverside"},{"x":4,"y":107,"fill":"Riverside"},{"x":5,"y":125,"fill":"Riverside"},{"x":6,"y":119,"fill":"Riverside"},{"x":7,"y":135,"fill":"Riverside"},{"x":8,"y":163,"fill":"Riverside"},{"x":9,"y":159,"fill":"Riverside"},{"x":10,"y":131,"fill":"Riverside"},{"x":11,"y":140,"fill":"Riverside"},{"x":12,"y":146,"fill":"Riverside"},{"x":13,"y":129,"fill":"Riverside"},{"x":14,"y":136,"fill":"Riverside"},{"x":15,"y":162,"fill":"Riverside"},{"x":16,"y":133,"fill":"Riverside"},{"x":17,"y":152,"fill":"Riverside"},{"x":18,"y":129,"fill":"Riverside"},{"x":19,"y":131,"fill":"Riverside"},{"x":20,"y":143,"fill":"Riverside"},{"x":21,"y":135,"fill":"Riverside"},{"x":22,"y":154,"fill":"Riverside"},{"x":23,"y":177,"fill":"Riverside"},{"x":24,"y":126,"fill":"Riverside"},{"x":25,"y":125,"fill":"Riverside"},{"x":26,"y":146,"fill":"Riverside"},{"x":27,"y":107,"fill":"Riverside"},{"x":28,"y":145,"fill":"Riverside"},{"x":29,"y":175,"fill":"Riverside"},{"x":30,"y":173,"fill":"Riverside"},{"x":31,"y":155,"fill":"Riverside"},{"x":32,"y":128,"fill":"Riverside"},{"x":33,"y":149,"fill":"Riverside"},{"x":34,"y":129,"fill":"Riverside"},{"x":35,"y":138,"fill":"Riverside"},{"x":36,"y":132,"fill":"Riverside"},{"x":37,"y":156,"fill":"Riverside"},{"x":38,"y":144,"fill":"Riverside"},{"x":39,"y":131,"fill":"Riverside"},{"x":40,"y":150,"fill":"Riverside"},{"x":41,"y":144,"fill":"Riverside"},{"x":42,"y":133,"fill":"Riverside"},{"x":43,"y":156,"fill":"Riverside"},{"x":44,"y":154,"fill":"Riverside"},{"x":45,"y":132,"fill":"Riverside"},{"x":46,"y":166,"fill":"Riverside"},{"x":47,"y":134,"fill":"Riverside"},{"x":48,"y":143,"fill":"Riverside"},{"x":49,"y":153,"fill":"Riverside"},{"x":50,"y":160,"fill":"Riverside"},{"x":51,"y":161,"fill":"Riverside"},{"x":52,"y":141,"fill":"Riverside"},{"x":53,"y":144,"fill":"Riverside"},{"x":54,"y":128,"fill":"Riverside"},{"x":55,"y":141,"fill":"Riverside"},{"x":56,"y":130,"fill":"Riverside"},{"x":57,"y":156,"fill":"Riverside"},{"x":58,"y":182,"fill":"Riverside"},{"x":59,"y":122,"fill":"Riverside"},{"x":60,"y":148,"fill":"Riverside"},{"x":61,"y":135,"fill":"Riverside"},{"x":1,"y":112,"fill":"Downtown"},{"x":2,"y":115,"fill":"Downtown"},{"x":3,"y":98,"fill":"Downtown"},{"x":4,"y":105,"fill":"Downtown"},{"x":5,"y":100,"fill":"Downtown"},{"x":6,"y":97,"fill":"Downtown"},{"x":7,"y":96,"fill":"Downtown"},{"x":8,"y":115,"fill":"Downtown"},{"x":9,"y":85,"fill":"Downtown"},{"x":10,"y":96,"fill":"Downtown"},{"x":12,"y":88,"fill":"Downtown"},{"x":13,"y":90,"fill":"Downtown"},{"x":14,"y":79,"fill":"Downtown"},{"x":15,"y":102,"fill":"Downtown"},{"x":16,"y":107,"fill":"Downtown"},{"x":17,"y":85,"fill":"Downtown"},{"x":19,"y":100,"fill":"Downtown"},{"x":20,"y":97,"fill":"Downtown"},{"x":21,"y":88,"fill":"Downtown"},{"x":22,"y":109,"fill":"Downtown"},{"x":23,"y":118,"fill":"Downtown"},{"x":24,"y":90,"fill":"Downtown"},{"x":26,"y":111,"fill":"Downtown"},{"x":27,"y":105,"fill":"Downtown"},{"x":28,"y":94,"fill":"Downtown"},{"x":29,"y":116,"fill":"Downtown"},{"x":30,"y":98,"fill":"Downtown"},{"x":31,"y":92,"fill":"Downtown"},{"x":32,"y":97,"fill":"Downtown"},{"x":33,"y":91,"fill":"Downtown"},{"x":34,"y":88,"fill":"Downtown"},{"x":35,"y":103,"fill":"Downtown"},{"x":36,"y":114,"fill":"Downtown"},{"x":37,"y":101,"fill":"Downtown"},{"x":38,"y":92,"fill":"Downtown"},{"x":39,"y":93,"fill":"Downtown"},{"x":40,"y":82,"fill":"Downtown"},{"x":41,"y":101,"fill":"Downtown"},{"x":42,"y":102,"fill":"Downtown"},{"x":43,"y":107,"fill":"Downtown"},{"x":44,"y":100,"fill":"Downtown"},{"x":45,"y":91,"fill":"Downtown"},{"x":46,"y":105,"fill":"Downtown"},{"x":47,"y":84,"fill":"Downtown"},{"x":48,"y":100,"fill":"Downtown"},{"x":49,"y":92,"fill":"Downtown"},{"x":50,"y":100,"fill":"Downtown"},{"x":51,"y":118,"fill":"Downtown"},{"x":52,"y":100,"fill":"Downtown"},{"x":53,"y":112,"fill":"Downtown"},{"x":54,"y":105,"fill":"Downtown"},{"x":55,"y":86,"fill":"Downtown"},{"x":56,"y":102,"fill":"Downtown"},{"x":57,"y":118,"fill":"Downtown"},{"x":58,"y":109,"fill":"Downtown"},{"x":59,"y":94,"fill":"Downtown"},{"x":60,"y":101,"fill":"Downtown"},{"x":61,"y":92,"fill":"Downtown"}],"geoms":["point"],"x":"day","y":"rentals","code":{"point":"ggplot(kiosk_points, aes(day, rentals, colour = group)) +\n  geom_point(size = 2, alpha = 0.85) +\n  labs(colour = \"Kiosk\")"}}
+Last week, `harbor` lost power on June 2 and June 3 and wrote zero rows, while `market` glitched on June 1 and wrote `NA`. In R, `harbor` jumps straight from June 1 (18 rides) to June 4 (22), reporting a `+4` one-day surge that spanned three days.
 
-Riverside's dots run all the way across, one for every day. Downtown's row of dots breaks three times, on June 11, 18 and 25. That break is the whole problem this lesson solves: a plain data frame cannot tell you it has a gap, and a tsibble can.
+What rules keep a multi-series time table from quietly sliding non-adjacent days together?
 
 === step === concept
-## A data frame that happens to have a time column
+## Two missing rows, one fake jump
 
-Before tsibble can help, look at what an ordinary data frame gives you for free, and what it does not.
-
-Riverside Bike Share logs one row per kiosk per day: which kiosk, which date, how many rentals. Build that log for June and July 2024, 61 days at each kiosk, then look at its shape.
+Here is that six-day export (`2026-05-30` to `2026-06-04`) saved as a plain base R `data.frame`, where `as.Date()` turns date text strings into real calendar dates. Below it, `diff()` computes consecutive-row (lag-1) differences in `harbor` rides and dates. Wrapping `diff(harbor$date)` in `as.numeric()` turns that time-difference object into plain day counts.
 
 ```r
-# Build 61 days of rentals for two kiosks, then drop Downtown's 3 outage days
-library(dplyr)
-
-set.seed(614)
-kiosk_dates <- seq(as.Date("2024-06-01"), as.Date("2024-07-31"), by = "day")
-n <- length(kiosk_dates)
-weekend_bump <- ifelse(weekdays(kiosk_dates) %in% c("Saturday", "Sunday"), 1.15, 1)
-riverside_rentals <- round(140 * weekend_bump + rnorm(n, 0, 12))
-downtown_rentals  <- round(95  * weekend_bump + rnorm(n, 0, 9))
-
-bike_long <- bind_rows(
-  data.frame(site = "Riverside", date = kiosk_dates, rentals = riverside_rentals),
-  data.frame(site = "Downtown",  date = kiosk_dates, rentals = downtown_rentals)
+# Compare row-by-row ride changes against actual day gaps for harbor
+raw_logs <- data.frame(
+  date = as.Date(c("2026-05-30", "2026-05-31", "2026-06-01", "2026-06-04",
+                   "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04")),
+  dock = c(rep("harbor", 4), rep("market", 6)),
+  rides = c(14, 16, 18, 22, 20, 22, NA, 19, 21, 24)
 )
-
-outage_dates <- as.Date(c("2024-06-11", "2024-06-18", "2024-06-25"))
-bike_long <- bike_long %>%
-  filter(!(site == "Downtown" & date %in% outage_dates))
-
-glimpse(bike_long)
-#> Rows: 119
-#> Columns: 3
-#> $ site    <chr> "Riverside", "Riverside", "Riverside", "Riverside", "Riverside...
-#> $ date    <date> 2024-06-01, 2024-06-02, 2024-06-03, 2024-06-04, 2024-06-05, 2...
-#> $ rentals <dbl> 176, 174, 153, 107, 125, 119, 135, 163, 159, 131, 140, 146, 12...
+harbor <- raw_logs[raw_logs$dock == "harbor", ]
+diff(harbor$rides)
+#> [1] 2 2 4
+as.numeric(diff(harbor$date))
+#> [1] 1 1 3
 ```
 
-That's 119 rows: 61 for Riverside and 58 for Downtown. Downtown is short because its payment terminal failed to restart on three Tuesdays and logged nothing those days.
-
-But `bike_long` is a plain data frame. R treats `date` as just another column, exactly like `site` or `rentals`. Nothing about it says the rows are in time order, or that the 61 Riverside rows and 58 Downtown rows form two separate ongoing series. You could shuffle every row in `bike_long` and R would not object, even though shuffling a time series destroys the one thing that makes it a time series: the order the values arrived in.
-
-The gap is easy to miss too. Nothing in `bike_long` flags that Downtown's log is short compared to Riverside's, or which dates are missing. You would have to go looking for it by hand. That is exactly what tsibble is built to catch.
-
-=== step === concept
-## The tsibble: an index and a key, and the trip back
-
-A tsibble, short for tidy time series table, is a data frame that knows two extra things: which column is time, and which column separates one series from another.
-
-Convert `bike_long` into a tsibble with `as_tsibble()`, telling it that `date` is the index, the time column, and `site` is the key, the column that separates Riverside's rows from Downtown's.
-
-```r
-# Mark date as the index and site as the key
-library(tsibble)
-
-bike_tsbl <- as_tsibble(bike_long, index = date, key = site)
-bike_tsbl
-#> # A tsibble: 119 x 3 [1D]
-#> # Key:       site [2]
-#>    site     date       rentals
-#>    <chr>    <date>       <dbl>
-#>  1 Downtown 2024-06-01     112
-#>  2 Downtown 2024-06-02     115
-#>  3 Downtown 2024-06-03      98
-#>  4 Downtown 2024-06-04     105
-#>  5 Downtown 2024-06-05     100
-#>  6 Downtown 2024-06-06      97
-#>  7 Downtown 2024-06-07      96
-#>  8 Downtown 2024-06-08     115
-#>  9 Downtown 2024-06-09      85
-#> 10 Downtown 2024-06-10      96
-#> # i 109 more rows
-```
-
-The header now reads `119 x 3 [1D]`, 119 rows and 3 columns, same as before, but `[1D]` is new: tsibble worked out that every kiosk-day is exactly 1 day apart, and it will use that fact from here on. `Key: site [2]` says the 119 rows split into 2 separate series by `site`.
-
-Underneath, `bike_tsbl` is still an ordinary tibble; `as_tsibble()` only adds the index and key on top of it. You can always take them back off with `as_tibble()`.
-
-```r
-# Strip the tsibble class back down to a plain tibble
-bike_plain <- as_tibble(bike_tsbl)
-class(bike_plain)
-#> [1] "tbl_df"     "tbl"        "data.frame"
-```
-
-That is exactly the class of a plain tibble: no index, no key, no interval. Whatever you do to a tsibble mid-analysis, the trip back to an ordinary data frame is one function call away.
-
-=== step === concept
-## Regular vs irregular time intervals
-
-The `[1D]` you just saw is called the interval, and tsibble computes it straight from the index column: the gap between one kiosk-day and the next. Every kiosk-day in `bike_tsbl` sits exactly 1 day after the last one for that site, so the interval is a fixed 1 day, and tsibble calls that a regular tsibble.
-
-Not every time-stamped log works that way. Riverside Bike Share also keeps a repair log: one row every time a technician actually visits a kiosk, whenever something breaks. There is no fixed schedule to it.
-
-```r
-# Four repair visits, logged whenever something actually broke
-maint_log <- data.frame(
-  visit = as.POSIXct(c("2024-06-05 09:15", "2024-06-05 14:40",
-                        "2024-06-19 11:00", "2024-07-22 16:30"), tz = "UTC"),
-  site = c("Riverside", "Downtown", "Riverside", "Downtown"),
-  technician = c("A. Cole", "A. Cole", "B. Reyes", "B. Reyes")
-)
-
-maint_tsbl <- as_tsibble(maint_log, index = visit, regular = FALSE)
-maint_tsbl
-#> # A tsibble: 4 x 3 [!] <UTC>
-#>   visit               site      technician
-#>   <dttm>              <chr>     <chr>     
-#> 1 2024-06-05 09:15:00 Riverside A. Cole   
-#> 2 2024-06-05 14:40:00 Downtown  A. Cole   
-#> 3 2024-06-19 11:00:00 Riverside B. Reyes  
-#> 4 2024-07-22 16:30:00 Downtown  B. Reyes  
-```
-
-The header shows `[!]` instead of a day count. That `!` is tsibble's way of saying there is no fixed interval to check: one visit on June 5 at 09:15, another the same day at 14:40, then nothing again until June 19. `regular = FALSE` tells `as_tsibble()` not to even try computing one.
-
-That distinction matters for what comes next. A regular tsibble like `bike_tsbl` has a fixed interval to check every row against, so tsibble can tell you exactly which dates are missing. An irregular tsibble like `maint_tsbl` has no fixed interval to check against, so the idea of a missing date does not even apply to it.
-
-=== step === concept
-## Implicit gaps: a missing row, not a missing value
-
-Downtown's 3 outage days never became rows in `bike_long` at all. Nobody wrote `NA` for June 11; the row for June 11 simply does not exist. tsibble calls that an implicit gap: a gap the regular interval implies but the data does not show.
-
-Because `bike_tsbl` is regular, with a fixed 1-day interval, tsibble can check every site's rows against that interval and tell you exactly where a day is missing. `has_gaps()` does the check, one row per key.
-
-```r
-# Check every kiosk for missing dates against the fixed 1-day interval
-has_gaps(bike_tsbl)
-#> # A tibble: 2 x 2
-#>   site      .gaps
-#>   <chr>     <lgl>
-#> 1 Downtown  TRUE 
-#> 2 Riverside FALSE
-
-count_gaps(bike_tsbl)
-#> # A tibble: 3 x 4
-#>   site     .from      .to           .n
-#>   <chr>    <date>     <date>     <int>
-#> 1 Downtown 2024-06-11 2024-06-11     1
-#> 2 Downtown 2024-06-18 2024-06-18     1
-#> 3 Downtown 2024-06-25 2024-06-25     1
-```
-
-Downtown's `.gaps` reads `TRUE`, Riverside's reads `FALSE`. `count_gaps()` goes further and lists the missing dates themselves: three separate 1-day gaps, all Downtown, all in June, the 11th, the 18th and the 25th. Those are exactly the three Tuesdays its payment terminal failed to restart.
-
-Plot both kiosks' daily rentals, one dot per day and colored by site, and the three gaps `count_gaps()` just listed show up as three missing dots in Downtown's row.
-
-::widget chart-plotter {"data":[{"x":1,"y":176,"fill":"Riverside"},{"x":2,"y":174,"fill":"Riverside"},{"x":3,"y":153,"fill":"Riverside"},{"x":4,"y":107,"fill":"Riverside"},{"x":5,"y":125,"fill":"Riverside"},{"x":6,"y":119,"fill":"Riverside"},{"x":7,"y":135,"fill":"Riverside"},{"x":8,"y":163,"fill":"Riverside"},{"x":9,"y":159,"fill":"Riverside"},{"x":10,"y":131,"fill":"Riverside"},{"x":11,"y":140,"fill":"Riverside"},{"x":12,"y":146,"fill":"Riverside"},{"x":13,"y":129,"fill":"Riverside"},{"x":14,"y":136,"fill":"Riverside"},{"x":15,"y":162,"fill":"Riverside"},{"x":16,"y":133,"fill":"Riverside"},{"x":17,"y":152,"fill":"Riverside"},{"x":18,"y":129,"fill":"Riverside"},{"x":19,"y":131,"fill":"Riverside"},{"x":20,"y":143,"fill":"Riverside"},{"x":21,"y":135,"fill":"Riverside"},{"x":22,"y":154,"fill":"Riverside"},{"x":23,"y":177,"fill":"Riverside"},{"x":24,"y":126,"fill":"Riverside"},{"x":25,"y":125,"fill":"Riverside"},{"x":26,"y":146,"fill":"Riverside"},{"x":27,"y":107,"fill":"Riverside"},{"x":28,"y":145,"fill":"Riverside"},{"x":29,"y":175,"fill":"Riverside"},{"x":30,"y":173,"fill":"Riverside"},{"x":31,"y":155,"fill":"Riverside"},{"x":32,"y":128,"fill":"Riverside"},{"x":33,"y":149,"fill":"Riverside"},{"x":34,"y":129,"fill":"Riverside"},{"x":35,"y":138,"fill":"Riverside"},{"x":36,"y":132,"fill":"Riverside"},{"x":37,"y":156,"fill":"Riverside"},{"x":38,"y":144,"fill":"Riverside"},{"x":39,"y":131,"fill":"Riverside"},{"x":40,"y":150,"fill":"Riverside"},{"x":41,"y":144,"fill":"Riverside"},{"x":42,"y":133,"fill":"Riverside"},{"x":43,"y":156,"fill":"Riverside"},{"x":44,"y":154,"fill":"Riverside"},{"x":45,"y":132,"fill":"Riverside"},{"x":46,"y":166,"fill":"Riverside"},{"x":47,"y":134,"fill":"Riverside"},{"x":48,"y":143,"fill":"Riverside"},{"x":49,"y":153,"fill":"Riverside"},{"x":50,"y":160,"fill":"Riverside"},{"x":51,"y":161,"fill":"Riverside"},{"x":52,"y":141,"fill":"Riverside"},{"x":53,"y":144,"fill":"Riverside"},{"x":54,"y":128,"fill":"Riverside"},{"x":55,"y":141,"fill":"Riverside"},{"x":56,"y":130,"fill":"Riverside"},{"x":57,"y":156,"fill":"Riverside"},{"x":58,"y":182,"fill":"Riverside"},{"x":59,"y":122,"fill":"Riverside"},{"x":60,"y":148,"fill":"Riverside"},{"x":61,"y":135,"fill":"Riverside"},{"x":1,"y":112,"fill":"Downtown"},{"x":2,"y":115,"fill":"Downtown"},{"x":3,"y":98,"fill":"Downtown"},{"x":4,"y":105,"fill":"Downtown"},{"x":5,"y":100,"fill":"Downtown"},{"x":6,"y":97,"fill":"Downtown"},{"x":7,"y":96,"fill":"Downtown"},{"x":8,"y":115,"fill":"Downtown"},{"x":9,"y":85,"fill":"Downtown"},{"x":10,"y":96,"fill":"Downtown"},{"x":12,"y":88,"fill":"Downtown"},{"x":13,"y":90,"fill":"Downtown"},{"x":14,"y":79,"fill":"Downtown"},{"x":15,"y":102,"fill":"Downtown"},{"x":16,"y":107,"fill":"Downtown"},{"x":17,"y":85,"fill":"Downtown"},{"x":19,"y":100,"fill":"Downtown"},{"x":20,"y":97,"fill":"Downtown"},{"x":21,"y":88,"fill":"Downtown"},{"x":22,"y":109,"fill":"Downtown"},{"x":23,"y":118,"fill":"Downtown"},{"x":24,"y":90,"fill":"Downtown"},{"x":26,"y":111,"fill":"Downtown"},{"x":27,"y":105,"fill":"Downtown"},{"x":28,"y":94,"fill":"Downtown"},{"x":29,"y":116,"fill":"Downtown"},{"x":30,"y":98,"fill":"Downtown"},{"x":31,"y":92,"fill":"Downtown"},{"x":32,"y":97,"fill":"Downtown"},{"x":33,"y":91,"fill":"Downtown"},{"x":34,"y":88,"fill":"Downtown"},{"x":35,"y":103,"fill":"Downtown"},{"x":36,"y":114,"fill":"Downtown"},{"x":37,"y":101,"fill":"Downtown"},{"x":38,"y":92,"fill":"Downtown"},{"x":39,"y":93,"fill":"Downtown"},{"x":40,"y":82,"fill":"Downtown"},{"x":41,"y":101,"fill":"Downtown"},{"x":42,"y":102,"fill":"Downtown"},{"x":43,"y":107,"fill":"Downtown"},{"x":44,"y":100,"fill":"Downtown"},{"x":45,"y":91,"fill":"Downtown"},{"x":46,"y":105,"fill":"Downtown"},{"x":47,"y":84,"fill":"Downtown"},{"x":48,"y":100,"fill":"Downtown"},{"x":49,"y":92,"fill":"Downtown"},{"x":50,"y":100,"fill":"Downtown"},{"x":51,"y":118,"fill":"Downtown"},{"x":52,"y":100,"fill":"Downtown"},{"x":53,"y":112,"fill":"Downtown"},{"x":54,"y":105,"fill":"Downtown"},{"x":55,"y":86,"fill":"Downtown"},{"x":56,"y":102,"fill":"Downtown"},{"x":57,"y":118,"fill":"Downtown"},{"x":58,"y":109,"fill":"Downtown"},{"x":59,"y":94,"fill":"Downtown"},{"x":60,"y":101,"fill":"Downtown"},{"x":61,"y":92,"fill":"Downtown"}],"geoms":["point"],"x":"day","y":"rentals","code":{"point":"ggplot(kiosk_points, aes(day, rentals, colour = group)) +\n  geom_point(size = 2, alpha = 0.85) +\n  labs(colour = \"Kiosk\")"}}
-
-Riverside's dots run unbroken across all 61 days. Downtown's stop exactly at June 11, 18 and 25, the same three dates `count_gaps()` found.
-
-[KEY INSIGHT]
-An implicit gap is a missing row, not a missing value. tsibble can only find it because `bike_tsbl` is regular: a fixed interval gives it something to check every date against. Take away the fixed interval, as with `maint_tsbl`, and the idea of a missing date no longer applies.
-
-=== step === concept
-## fill_gaps(): making the missing dates explicit
-
-An implicit gap is easy to miss and awkward to work with: you cannot filter, plot or model a row that is not there. `fill_gaps()` fixes that by inserting a real row for every date `count_gaps()` found, with `NA` in every other column, turning the implicit gap into an explicit NA.
-
-```r
-# Insert Downtown's 3 missing dates as real rows, with rentals set to NA
-bike_filled <- fill_gaps(bike_tsbl)
-nrow(bike_filled)
-#> [1] 122
-
-bike_filled %>%
-  filter(site == "Downtown", is.na(rentals))
-#> # A tsibble: 3 x 3 [1D]
-#> # Key:       site [1]
-#>   site     date       rentals
-#>   <chr>    <date>       <dbl>
-#> 1 Downtown 2024-06-11      NA
-#> 2 Downtown 2024-06-18      NA
-#> 3 Downtown 2024-06-25      NA
-```
-
-`bike_filled` has 122 rows now: the original 119 plus the 3 Downtown rows `fill_gaps()` just added, one for June 11, 18 and 25. Their `rentals` value is `NA`, not 0.
-
-That distinction matters. The terminal outage means Downtown's rental count for those three days is unknown, not zero. Riverside Bike Share may well have handed out bikes at Downtown that day; the terminal just never recorded them. Writing 0 would claim something you do not know to be true, and it would drag down any total or average that includes those days. `NA` says, correctly, that the value is unknown, and every function you run on `rentals` from here on has to decide, on purpose, what to do with it.
-
-Downtown's row count before and after `fill_gaps()` shows the fix in one picture.
-
-::widget chart-plotter {"data":[{"x":"Before fill_gaps()","y":58},{"x":"After fill_gaps()","y":61}],"geoms":["bar"],"x":"stage","y":"rows","code":{"bar":"ggplot(kiosk_rows, aes(stage, rows)) +\n  geom_col()"}}
-
-`fill_gaps()` brought Downtown level with Riverside: both kiosks now have exactly 61 rows, one per day, June 1 through July 31.
-
-[KEY INSIGHT]
-`fill_gaps()` only ever inserts `NA`. It never guesses, averages or copies a neighbouring value. Deciding what to do with that `NA`, if anything, is a separate step you take on purpose, never something a gap-filling function should decide for you.
+The leading `[1] 2 2` ride changes match the normal 1-day jumps (`[1] 1 1`) from May 30 through June 1. Because `diff()` only subtracts neighboring rows, it has no idea that two days vanished between `2026-06-01` and `2026-06-04`, so it reports `+4` as a one-day jump across a `3`-day gap.
 
 === step === quiz
-## Quick check: gap or NA?
+## What happens when NA is present?
 
-Before `fill_gaps()` runs, Downtown's June 11 row is missing from `bike_tsbl` entirely, and `count_gaps()` lists it as a gap. What does `fill_gaps()` do to fix it, and what value does the new row get?
+Now look at `market`, whose rides over the six days are `20, 22, NA, 19, 21, 24`. Unlike `harbor`, the glitched day on `2026-06-01` is still in the table as an `NA` row.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "beginner"}
-- fill_gaps() estimates what Downtown probably rented that day and writes that number into the new row. ::no
-- The June 11 row already existed with rentals = NA before fill_gaps() ran; fill_gaps() only relabels it. ::no
-- fill_gaps() inserts a new row for June 11 with rentals = NA, turning the implicit gap into an explicit missing value. ::ok Exactly right. The row did not exist before; fill_gaps() creates it and marks the value unknown, it never invents a number.
-- fill_gaps() also removes June 11 from Riverside's series, so both kiosks skip the same dates. ::no fill_gaps() only ever adds rows to close gaps implied by the interval; it never removes rows from a series that already has none. Before it runs, June 11 is not a row at all for Downtown, an implicit gap. fill_gaps() inserts that row with rentals = NA, an explicit missing value, and never guesses a number to put there instead.
-
-=== step === concept
-## index_by(): collapsing daily rentals into monthly totals
-
-With every date accounted for, roll the daily rows up into a coarser total. `index_by()` does for the time index what `group_by()` does for an ordinary column: it groups rows by whatever time expression you give it, ready for `summarise()`. `yearmonth(date)` turns each date into its calendar month.
-
-```r
-# Roll the 122 daily rows up into one total per kiosk per month
-bike_monthly <- bike_filled %>%
-  index_by(month = yearmonth(date)) %>%
-  group_by(site) %>%
-  summarise(total_rentals = sum(rentals, na.rm = TRUE), .groups = "drop")
-
-bike_monthly
-#> # A tsibble: 4 x 3 [1M]
-#> # Key:       site [2]
-#>   site         month total_rentals
-#>   <chr>        <mth>         <dbl>
-#> 1 Downtown  2024 Jun          2696
-#> 2 Downtown  2024 Jul          3072
-#> 3 Riverside 2024 Jun          4306
-#> 4 Riverside 2024 Jul          4475
-```
-
-`bike_filled` had 122 daily rows across 2 kiosks and 2 months; `bike_monthly` collapses that down to 4 rows, one per kiosk per month.
-
-`na.rm = TRUE` inside `sum()` is doing real work here. Without it, Downtown's June total would itself come back `NA`, because 3 of June's 30 rows for Downtown are the `NA`s `fill_gaps()` added. `na.rm = TRUE` tells `sum()` to add up the days it does know and skip the ones it does not.
-
-Here is that same 4-row result as a report-ready table.
-
-::widget styled-table {"cols":["site","month","total_rentals"],"rows":[["Downtown","2024 Jun",2696],["Downtown","2024 Jul",3072],["Riverside","2024 Jun",4306],["Riverside","2024 Jul",4475]],"formats":{"total_rentals":"comma"},"title":"Monthly rentals by kiosk","note":"na.rm = TRUE drops the 3 NA outage rows from the Downtown June total before summing."}
+::predict {"correct":2, "gate":true, "code":"market <- raw_logs[raw_logs$dock == \"market\", ]\ndiff(market$rides)", "ok":"Right. Because the NA row stays in place, both neighboring differences return NA instead of silently jumping across June 1.", "no":"Remember how subtraction works with NA in R: any difference that touches an NA value turns into NA, and the vector still has five differences for six rows."}
+- `[1]  2 -3  2  3`
+- `[1]  2 NA NA  2  3`
+- `[1]  2  3  2  3`
+::hint Count how many consecutive pairs sit inside a six-row series.
+::hint Both `NA - 22` and `19 - NA` evaluate to `NA` in R.
 
 === step === concept
-## Why fable needs a complete, regular tsibble
-::prose-only the visual is the printed R error and the successful fit that follows it
+## Index, key, and unique pairs
 
-tsibble's gap-checking is not just tidiness. fable, the forecasting package that fits models directly on a tsibble, refuses to fit a model until every implied date is present.
+To keep missing days visible without confusing two docks on the same date, every column in a temporal table needs one clear job.
 
-Try fitting an ETS model, a common forecasting model, on Downtown's series before its gaps are filled.
+<img src="www/lesson-diagrams/Tidy-Temporal-Data-with-tsibble/tidy-temporal-anatomy.svg" alt="Diagram labeling date as the index column, dock as the key column, and rides as the measured value column, contrasting valid unique dock-date pairs with an invalid duplicate" class="lesson-diagram">
 
-```r
-# Try to fit an ETS model on Downtown's series before its gaps are filled
-library(fable)
+- **index** (`date`): when each reading happened, stored as a real date or time type.
+- **key** (`dock`): which individual series a row belongs to (`harbor` or `market`).
+- **measured value** (`rides`): what was recorded on that row.
 
-downtown_gappy <- bike_tsbl %>% filter(site == "Downtown")
-downtown_gappy %>% model(ETS(rentals))
-#> # A mable: 1 x 2
-#> # Key:     site [1]
-#>   site     `ETS(rentals)`
-#>   <chr>           <model>
-#> 1 Downtown   <NULL model>
-#> Warning message:
-#> 1 error encountered for ETS(rentals)
-#> [1] .data contains implicit gaps in time. You should check your data and convert implicit gaps into explicit missing values using `tsibble::fill_gaps()` if required.
-```
+Notice `2026-05-30` appears twice in the diagram, once for `harbor` and once for `market`. That is valid because **every key-and-index pair must be unique**, not every date alone.
 
-`model()` prints its result as a mable, short for model table: one row per key, with a model column holding the fit. Here fable will not guess past a hole in the series, so it refuses outright and names the exact problem, implicit gaps, and the exact fix, `fill_gaps()`. The model column shows `<NULL model>`: no model was fit.
+The `tsibble` add-on package enforces this exact contract automatically (via `as_tsibble()`), and the base R code here teaches the same rules from the ground up.
 
-Fit the identical model on the filled series instead.
+=== step === widget
+## Drop a role and watch what breaks
 
-```r
-# Fit the same ETS model on Downtown's series after its gaps are filled
-downtown_filled <- bike_filled %>% filter(site == "Downtown")
-downtown_filled %>% model(ETS(rentals))
-#> # A mable: 1 x 2
-#> # Key:     site [1]
-#>   site     `ETS(rentals)`
-#>   <chr>           <model>
-#> 1 Downtown   <ETS(A,N,N)>
-```
+Toggle `date`, `dock`, and `rides` below to see what happens when any one role disappears. Click Run on the generated base R code to inspect the table's column names, types, and values with `str(df)` (`date` starts as character text here before `as.Date()` enables day math).
 
-Same model, same call, no error this time: `ETS(A,N,N)`, a model fable was able to fit.
+::widget dataframe-builder {"columns":[{"name":"date","type":"character","values":["2026-05-30","2026-05-30","2026-05-31","2026-05-31"]},{"name":"dock","type":"character","values":["harbor","market","harbor","market"]},{"name":"rides","type":"numeric","values":[14,20,16,22]}]}
 
-The reason is that fable places every forecast date by counting forward from the tsibble's own interval, day 62, day 63 and so on. If a day inside the series is silently missing, that count is off from the very first forecast date onward. `fill_gaps()` is not a formality before modelling; it is what keeps that day count accurate, from the very first forecast date onward.
-
-[KEY INSIGHT]
-fable places every forecast date by counting forward from the tsibble's own interval. A silently missing day throws that count off from the very first forecast date, so model() refuses to fit until fill_gaps() has made the interval complete.
+Turn off `dock` and two `2026-05-30` rows collide with no way to tell which dock logged 14 versus 20. Turn off `date` and `harbor` loses its time order completely; turn off `rides` and no measured values remain to analyze.
 
 === step === quiz
-## Quick check: the tsibble pipeline
+## Which rules hold for a tidy temporal table?
 
-Parkside Library logs daily visitor counts, with some days missing because the front desk scanner malfunctioned. You want monthly visitor totals with the gaps handled properly. Which order gets you there?
+A bike-share export logs daily rides for both `harbor` and `market`. Select every statement that holds true for a valid tidy temporal table.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- index_by(yearmonth(date)) + summarise(), then as_tsibble(index = date), then fill_gaps(). ::no
-- as_tsibble(index = date), then fill_gaps(), then index_by(yearmonth(date)) + summarise(na.rm = TRUE). ::ok Right order: mark the index and key, insert the missing dates as explicit NA, then aggregate with na.rm = TRUE so the NAs do not wreck the totals.
-- fill_gaps(), then as_tsibble(index = date), then index_by(yearmonth(date)) + summarise(). ::no
-- as_tsibble(index = date), then index_by(yearmonth(date)) + summarise(), then fill_gaps(). ::no fill_gaps() only works on a tsibble, so as_tsibble() has to come first. And it has to come before you aggregate, or the monthly totals would already be missing whatever fill_gaps() would have added. The order is always: mark the structure, fix the gaps, then roll up.
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. Two different docks may share the same date, and a true date/time index lets R measure calendar spacing.", "no":"Check both the key-index rule and what role rides plays: each (dock, date) pair must be unique, and changing measurements are never the key."}
+- Two rows can share the same `date` if they belong to different `dock` values.
+- A single `dock` can have two rows on the same `date` as long as `rides` differs.
+- The `index` column (`date`) should hold a true date or time type so spacing can be measured.
+- `rides` serves as the `key` because ride counts change every day.
+::hint What identifies which series a row belongs to?
+::hint Does a unique `(key, index)` rule forbid repeating a date across different docks, or repeating the same dock and date?
+
+=== step === concept
+## Sorting and checking unique pairs
+
+Real CSV exports sometimes arrive out of order or sync twice, creating duplicate rows for the same dock and date. Even though `raw_logs` starts sorted, `order(raw_logs$dock, raw_logs$date)` returns row positions sorted by `dock` (with `date` breaking ties), and placing those positions before the comma reorders every column for upcoming gap checks.
+
+Call `anyDuplicated()` on `raw_logs[, c("dock", "date")]` rather than all columns, because two rows with the same dock and date still collide even if `rides` differs.
+
+```r
+# Sort by (dock, date) and check that every pair is unique
+raw_logs <- data.frame(
+  date = as.Date(c("2026-05-30", "2026-05-31", "2026-06-01", "2026-06-04",
+                   "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04")),
+  dock = c(rep("harbor", 4), rep("market", 6)),
+  rides = c(14, 16, 18, 22, 20, 22, NA, 19, 21, 24)
+)
+raw_logs <- raw_logs[order(raw_logs$dock, raw_logs$date), ]
+anyDuplicated(raw_logs[, c("dock", "date")])
+#> [1] 0
+```
+
+Returning `0` confirms every `(dock, date)` pair in `raw_logs` is unique.
+
+=== step === concept
+## Catching a duplicate row
+
+To see how `anyDuplicated()` flags a collision, append a copy of row 4 (`harbor` on `2026-06-04`, `rides = 22`) to the 10-row `raw_logs` table with `rbind(raw_logs, raw_logs[4, ])`.
+
+```r
+# Append a duplicate of row 4 and detect the colliding (dock, date) pair
+raw_logs <- data.frame(
+  date = as.Date(c("2026-05-30", "2026-05-31", "2026-06-01", "2026-06-04",
+                   "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04")),
+  dock = c(rep("harbor", 4), rep("market", 6)),
+  rides = c(14, 16, 18, 22, 20, 22, NA, 19, 21, 24)
+)
+raw_logs <- raw_logs[order(raw_logs$dock, raw_logs$date), ]
+dup_logs <- rbind(raw_logs, raw_logs[4, ])
+anyDuplicated(dup_logs[, c("dock", "date")])
+#> [1] 11
+```
+
+Returning `11` points to that appended duplicate right after the 10 original rows (`harbor` on `2026-06-04`).
+
+=== step === concept
+## Measuring day gaps per dock
+
+Once pairs are unique and sorted, check the spacing inside each series separately (otherwise `diff()` would subtract `harbor`'s June 4 from `market`'s May 30).
+
+`tapply(values, group, FUN)` splits `values` by `group` and runs `FUN` once per dock. Here `function(d) ...` defines a short one-line helper where `d` holds one dock's dates, and `as.numeric(diff(d))` turns its date gaps into plain day numbers.
+
+```r
+# Measure consecutive day gaps inside each dock separately
+raw_logs <- data.frame(
+  date = as.Date(c("2026-05-30", "2026-05-31", "2026-06-01", "2026-06-04",
+                   "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04")),
+  dock = c(rep("harbor", 4), rep("market", 6)),
+  rides = c(14, 16, 18, 22, 20, 22, NA, 19, 21, 24)
+)
+raw_logs <- raw_logs[order(raw_logs$dock, raw_logs$date), ]
+tapply(raw_logs$date, raw_logs$dock, function(d) as.numeric(diff(d)))
+#> $harbor
+#> [1] 1 1 3
+#> 
+#> $market
+#> [1] 1 1 1 1 1
+```
+
+Here `market` steps by `1` every time, confirming consecutive days with no missing rows. At `harbor`, the trailing `3` flags that two calendar days vanished between rows.
 
 === step === tryit
-## Your turn: fill the gaps and aggregate
+## Spot a duplicate and measure day gaps
 
-`bike_tsbl` still holds the 119-row tsibble, before its gaps are filled. Insert Downtown's missing dates with `fill_gaps()`, calling the result `bike_filled`. Then roll `bike_filled` up to one total per kiosk per month with `index_by()` and `summarise()`, remembering `na.rm = TRUE`.
+Fill in the two `____` blanks so `dup_idx` tests whether any `(dock, date)` pair repeats in `raw_logs`, and `gap_days` computes the consecutive spacing in days between `harbor_dates`.
 
 ```r
-# bike_tsbl still holds the 119-row tsibble, before its gaps are filled.
-# Insert the missing dates with fill_gaps(), calling the result bike_filled.
-# Then roll bike_filled up to one total per kiosk per month with index_by()
-# and summarise(total = sum(rentals, na.rm = TRUE)).
-# Press Check when you have both.
+# Check for duplicate (dock, date) pairs and measure harbor spacing in days
+raw_logs <- data.frame(
+  date = as.Date(c("2026-05-30", "2026-05-31", "2026-06-01", "2026-06-04",
+                   "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04")),
+  dock = c(rep("harbor", 4), rep("market", 6)),
+  rides = c(14, 16, 18, 22, 20, 22, NA, 19, 21, 24)
+)
+raw_logs <- raw_logs[order(raw_logs$dock, raw_logs$date), ]
+dup_idx <- ____(raw_logs[, c("dock", "date")])
+harbor_dates <- raw_logs$date[raw_logs$dock == "harbor"]
+gap_days <- as.numeric(____(harbor_dates))
+dup_idx
+gap_days
 ```
-::check {"regex": "fill_gaps[(]bike_tsbl[)][\\s\\S]*index_by[(][\\s\\S]*summarise[(]", "gate": true, "difficulty": "beginner", "ok": "Right: fill_gaps() first, so index_by() and summarise() have every date to work with.", "no": "Two calls, in order: fill_gaps(bike_tsbl) to close the gaps, then index_by(yearmonth(date)) followed by summarise(total = sum(rentals, na.rm = TRUE)) to roll the filled series up to monthly totals."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*dup_idx[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*dup_idx[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*gap_days[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*gap_days[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*gap_days[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bharbor_dates\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*harbor_dates[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*dup_idx[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?anyDuplicated[ \\t]*[(][ \\t]*raw_logs\\x5B[ \\t]*(?:,[ \\t]*)?c[ \\t]*[(][ \\t]*(?:[\"']dock[\"'][ \\t]*,[ \\t]*[\"']date[\"']|[\"']date[\"'][ \\t]*,[ \\t]*[\"']dock[\"'])[ \\t]*[)][ \\t]*\\x5D[ \\t]*[)]|[(][ \\t]*(?:(?:base::)?anyDuplicated[ \\t]*[(][ \\t]*raw_logs\\x5B[ \\t]*(?:,[ \\t]*)?c[ \\t]*[(][ \\t]*(?:[\"']dock[\"'][ \\t]*,[ \\t]*[\"']date[\"']|[\"']date[\"'][ \\t]*,[ \\t]*[\"']dock[\"'])[ \\t]*[)][ \\t]*\\x5D[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*gap_days[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?as\\.(?:numeric|integer)[ \\t]*[(][ \\t]*(?:base::)?diff[ \\t]*[(][ \\t]*harbor_dates[ \\t]*[)][ \\t]*[)]|(?:base::)?diff[ \\t]*[(][ \\t]*harbor_dates[ \\t]*[)])|[(][ \\t]*(?:(?:(?:base::)?as\\.(?:numeric|integer)[ \\t]*[(][ \\t]*(?:base::)?diff[ \\t]*[(][ \\t]*harbor_dates[ \\t]*[)][ \\t]*[)]|(?:base::)?diff[ \\t]*[(][ \\t]*harbor_dates[ \\t]*[)]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. dup_idx returns 0 (no duplicate key-index pairs) and gap_days returns 1, 1, 3, flagging the two missing days at harbor.", "no":"Replace the first blank with the base R function that returns 0 when no rows repeat, and the second blank with the function that takes consecutive differences."}
+::hint For the first blank, use `anyDuplicated` on `raw_logs[, c("dock", "date")]`.
+::hint For the second blank, use `diff` on `harbor_dates`.
 ::solution
 ```r
-# Close the gaps, then roll the filled series up to monthly totals
-bike_filled <- fill_gaps(bike_tsbl)
-
-bike_monthly <- bike_filled %>%
-  index_by(month = yearmonth(date)) %>%
-  group_by(site) %>%
-  summarise(total_rentals = sum(rentals, na.rm = TRUE), .groups = "drop")
-
-bike_monthly
-#> # A tsibble: 4 x 3 [1M]
-#> # Key:       site [2]
-#>   site         month total_rentals
-#>   <chr>        <mth>         <dbl>
-#> 1 Downtown  2024 Jun          2696
-#> 2 Downtown  2024 Jul          3072
-#> 3 Riverside 2024 Jun          4306
-#> 4 Riverside 2024 Jul          4475
+# Check for duplicate (dock, date) pairs and measure harbor spacing in days
+raw_logs <- data.frame(
+  date = as.Date(c("2026-05-30", "2026-05-31", "2026-06-01", "2026-06-04",
+                   "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04")),
+  dock = c(rep("harbor", 4), rep("market", 6)),
+  rides = c(14, 16, 18, 22, 20, 22, NA, 19, 21, 24)
+)
+raw_logs <- raw_logs[order(raw_logs$dock, raw_logs$date), ]
+dup_idx <- anyDuplicated(raw_logs[, c("dock", "date")])
+harbor_dates <- raw_logs$date[raw_logs$dock == "harbor"]
+gap_days <- as.numeric(diff(harbor_dates))
+dup_idx
+gap_days
 ```
+
+=== step === concept
+## Implicit gaps versus explicit NA
+
+That `1, 1, 3` check caught missing days at `harbor` even though no `NA` appeared in its rows. There are two completely different ways a reading can be missing in a time series table.
+
+<img src="www/lesson-diagrams/Tidy-Temporal-Data-with-tsibble/implicit-vs-explicit-gaps.svg" alt="Comparison timeline for harbor showing the raw CSV export with Jun 02 and Jun 03 absent and diff equal to plus 4, above the complete calendar grid with Jun 02 and Jun 03 marked NA and broken diffs equal to NA" class="lesson-diagram">
+
+- An **implicit missing date** has no row at all, like `harbor` on `2026-06-02` and `2026-06-03`.
+- An **explicit NA** has a row present with `NA` in the value column, like `market` on `2026-06-01`.
+
+=== step === concept
+## Regular intervals versus irregular events
+
+Not every blank calendar day is a missing row. Compare two logs recorded over the same six-day window:
+
+| Log type | Recorded dates | What silent June 2 and June 3 mean |
+|---|---|---|
+| On-demand bike repairs | May 30, Jun 04 | Normal: no dock broke on those days |
+| Daily dock ride exports | May 30, May 31, Jun 01, Jun 04 | Missing data: two expected daily rows vanished |
+
+An implicit gap only exists when a table follows a **regular interval**, meaning consecutive rows within each series are supposed to sit the same calendar distance apart (here, one day).
+
+=== step === quiz
+## Name both kinds of missingness
+
+Choose the exact term for each missing reading in `raw_logs`.
+
+::fill-blank {"gate":true, "prompt":"On 2026-06-02, harbor has no row at all, which is an ___ gap; on 2026-06-01, market has a row holding NA, which is an ___ missing value.", "blanks":["implicit","explicit"], "bank":["implicit","explicit","duplicate","irregular"], "ok":"Exactly right. An absent row is implicit; a present row holding NA is explicit.", "no":"Match the wording to row presence: when the row vanishes completely it is implicit, and when the row stays with NA it is explicit."}
+::hint Think of "implicit" as unstated (missing row) and "explicit" as written down (`NA` in a visible row).
+
+=== step === concept
+## Why row counts hide which dates vanished
+
+Even when you know an export follows a regular daily interval, counting rows per dock still hides *which* dates disappeared:
+
+```r
+# Row counts per dock show fewer rows at harbor without naming the absent dates
+raw_logs <- data.frame(
+  date = as.Date(c("2026-05-30", "2026-05-31", "2026-06-01", "2026-06-04",
+                   "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04")),
+  dock = c(rep("harbor", 4), rep("market", 6)),
+  rides = c(14, 16, 18, 22, 20, 22, NA, 19, 21, 24)
+)
+tapply(raw_logs$rides, raw_logs$dock, length)
+#> harbor market 
+#>      4      6
+```
+
+The counts `4` (`harbor`) and `6` (`market`, including `market`'s `NA` row, since `length()` counts every row) show `harbor` is short by two rows without revealing which two dates vanished (start, middle, or end).
+
+=== step === widget
+## Why a chart hides absent dates
+
+Here are `harbor`'s four raw reported rows plotted as evenly spaced date labels. Switch between `bar` and `line` to see how smoothly `2026-06-01` connects straight to `2026-06-04` with zero visual break.
+
+::widget chart-plotter {"data":[{"x":"2026-05-30","y":14},{"x":"2026-05-31","y":16},{"x":"2026-06-01","y":18},{"x":"2026-06-04","y":22}],"geoms":["bar","line"],"x":"date","y":"rides","code":{"bar":"ggplot(df, aes(date, rides)) +\n  geom_col()","line":"ggplot(df, aes(date, rides, group = 1)) +\n  geom_line() +\n  geom_point()"}}
+
+A chart that treats raw date strings as ordered slots hides a two-day outage just like `diff()` does. Putting every calendar day back on the grid exposes the gap before plotting or modeling.
+
+=== step === concept
+## Building the complete calendar grid
+
+To make every vanished date visible in pure base R, build the full sequence of calendar dates with `seq.Date()`, then pair every dock with every date using `expand.grid()`. Setting `stringsAsFactors = FALSE` keeps `dock` as plain character text instead of turning it into a categorical factor.
+
+```r
+# Build every dock-by-date combination across the full calendar span
+raw_logs <- data.frame(
+  date = as.Date(c("2026-05-30", "2026-05-31", "2026-06-01", "2026-06-04",
+                   "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04")),
+  dock = c(rep("harbor", 4), rep("market", 6)),
+  rides = c(14, 16, 18, 22, 20, 22, NA, 19, 21, 24)
+)
+all_dates <- seq.Date(min(raw_logs$date), max(raw_logs$date), by = "day")
+grid <- expand.grid(dock = unique(raw_logs$dock), date = all_dates, stringsAsFactors = FALSE)
+grid
+#>      dock       date
+#> 1  harbor 2026-05-30
+#> 2  market 2026-05-30
+#> 3  harbor 2026-05-31
+#> 4  market 2026-05-31
+#> 5  harbor 2026-06-01
+#> 6  market 2026-06-01
+#> 7  harbor 2026-06-02
+#> 8  market 2026-06-02
+#> 9  harbor 2026-06-03
+#> 10 market 2026-06-03
+#> 11 harbor 2026-06-04
+#> 12 market 2026-06-04
+```
+
+This ride-free grid holds all 12 `(dock, date)` slots: 2 docks across 6 consecutive calendar days.
+
+=== step === quiz
+## Size the complete calendar grid
+
+A CSV export tracks 3 docks over 7 consecutive calendar days, and 2 dock-days vanished from the file. How many rows will the table contain once every implicit gap is filled?
+
+::slider-guess {"gate":true, "min":10, "max":30, "step":1, "start":15, "answer":21, "tol":0, "label":"Total rows in the filled grid", "unit":" rows", "ok":"Spot on: 3 docks times 7 calendar days equals 21 rows, including explicit NA rows for the 2 missing dock-days.", "no":"Multiply the number of series (3 docks) by the full count of calendar days (7) to size the complete grid."}
+::hint Do not subtract the 2 vanished dock-days: filling gaps puts them back as `NA` rows.
+
+=== step === concept
+## Left-joining onto the calendar grid
+
+Now attach the recorded ride counts by left-joining `raw_logs` onto `grid` with `merge(..., by = c("dock", "date"), all.x = TRUE)`, keeping every row on the left (`grid`) so unmatched dates stay as `rides = NA`.
+
+Next, sort by `dock` and `date` with `order()` so each dock stays in chronological order. Because `order()` can carry old row numbers along on unsorted tables (showing labels like `3, 1, 2` instead of `1, 2, 3`), setting `rownames(tidy_logs) <- NULL` tells R to renumber the rows cleanly as `1` through `12`.
+
+```r
+# Left-merge raw_logs onto the full grid, sort, and verify harbor diffs
+raw_logs <- data.frame(
+  date = as.Date(c("2026-05-30", "2026-05-31", "2026-06-01", "2026-06-04",
+                   "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04")),
+  dock = c(rep("harbor", 4), rep("market", 6)),
+  rides = c(14, 16, 18, 22, 20, 22, NA, 19, 21, 24)
+)
+all_dates <- seq.Date(min(raw_logs$date), max(raw_logs$date), by = "day")
+grid <- expand.grid(dock = unique(raw_logs$dock), date = all_dates, stringsAsFactors = FALSE)
+tidy_logs <- merge(grid, raw_logs, by = c("dock", "date"), all.x = TRUE)
+tidy_logs <- tidy_logs[order(tidy_logs$dock, tidy_logs$date), ]
+rownames(tidy_logs) <- NULL
+tidy_logs
+#>      dock       date rides
+#> 1  harbor 2026-05-30    14
+#> 2  harbor 2026-05-31    16
+#> 3  harbor 2026-06-01    18
+#> 4  harbor 2026-06-02    NA
+#> 5  harbor 2026-06-03    NA
+#> 6  harbor 2026-06-04    22
+#> 7  market 2026-05-30    20
+#> 8  market 2026-05-31    22
+#> 9  market 2026-06-01    NA
+#> 10 market 2026-06-02    19
+#> 11 market 2026-06-03    21
+#> 12 market 2026-06-04    24
+diff(tidy_logs$rides[tidy_logs$dock == "harbor"])
+#> [1]  2  2 NA NA NA
+```
+
+Setting `all.x = TRUE` keeps every row of `grid`, so unmatched `(dock, date)` pairs stay as `rides = NA`. Two missing days (`June 2`, `June 3`) produce three `NA` differences in `2, 2, NA, NA, NA`: entering the gap, inside it, and leaving it.
+
+=== step === tryit
+## Fill a missing-day grid in base R
+
+Here is a single-dock export (`north`) covering June 1 to June 6, with June 3 and June 4 absent. Fill the two `____` blanks so `filled` keeps every row of `grid` and turns the two absent days into `NA` rows before running `diff(filled$rides)`.
+
+```r
+# Merge north onto the full 6-day grid so missing days become NA rows
+north <- data.frame(
+  date = as.Date(c("2026-06-01", "2026-06-02", "2026-06-05", "2026-06-06")),
+  rides = c(10, 14, 20, 22)
+)
+all_days <- seq.Date(min(north$date), max(north$date), by = "day")
+grid <- data.frame(date = all_days)
+filled <- ____(grid, north, by = "date", ____ = TRUE)
+filled
+diff(filled$rides)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*filled[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*filled[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*filled[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bgrid\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*grid[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*filled[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bnorth\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*north[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*filled[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?merge[ \\t]*[(][ \\t]*grid[ \\t]*,[ \\t]*north[ \\t]*,[ \\t]*(?:by[ \\t]*=[ \\t]*[\"']date[\"'][ \\t]*,[ \\t]*all(?:\\.x)?[ \\t]*=[ \\t]*(?:TRUE|T)|all(?:\\.x)?[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*,[ \\t]*by[ \\t]*=[ \\t]*[\"']date[\"'])[ \\t]*[)]|(?:base::)?merge[ \\t]*[(][ \\t]*north[ \\t]*,[ \\t]*grid[ \\t]*,[ \\t]*(?:by[ \\t]*=[ \\t]*[\"']date[\"'][ \\t]*,[ \\t]*all(?:\\.y)?[ \\t]*=[ \\t]*(?:TRUE|T)|all(?:\\.y)?[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*,[ \\t]*by[ \\t]*=[ \\t]*[\"']date[\"'])[ \\t]*[)])|[(][ \\t]*(?:(?:(?:base::)?merge[ \\t]*[(][ \\t]*grid[ \\t]*,[ \\t]*north[ \\t]*,[ \\t]*(?:by[ \\t]*=[ \\t]*[\"']date[\"'][ \\t]*,[ \\t]*all(?:\\.x)?[ \\t]*=[ \\t]*(?:TRUE|T)|all(?:\\.x)?[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*,[ \\t]*by[ \\t]*=[ \\t]*[\"']date[\"'])[ \\t]*[)]|(?:base::)?merge[ \\t]*[(][ \\t]*north[ \\t]*,[ \\t]*grid[ \\t]*,[ \\t]*(?:by[ \\t]*=[ \\t]*[\"']date[\"'][ \\t]*,[ \\t]*all(?:\\.y)?[ \\t]*=[ \\t]*(?:TRUE|T)|all(?:\\.y)?[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*,[ \\t]*by[ \\t]*=[ \\t]*[\"']date[\"'])[ \\t]*[)]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. filled now has all 6 dates with NA on June 3 and June 4, so diff(filled$rides) returns 4, NA, NA, NA, 2.", "no":"Use base R merge() with grid on the left and set all.x = TRUE so unmatched calendar dates stay as NA rows."}
+::hint The function that joins two data frames in base R is `merge`.
+::hint To keep every row of the first (`x`) argument, `grid`, set `all.x = TRUE`.
+::solution
+```r
+# Merge north onto the full 6-day grid so missing days become NA rows
+north <- data.frame(
+  date = as.Date(c("2026-06-01", "2026-06-02", "2026-06-05", "2026-06-06")),
+  rides = c(10, 14, 20, 22)
+)
+all_days <- seq.Date(min(north$date), max(north$date), by = "day")
+grid <- data.frame(date = all_days)
+filled <- merge(grid, north, by = "date", all.x = TRUE)
+filled
+diff(filled$rides)
+```
+
+=== step === quiz
+## Order the gap-filling workflow
+
+Drag or move the items into the order you should run them, from raw CSV rows to honest day-over-day (lag-1) differences.
+
+::reorder {"gate":true, "prompt":"Put the tidy temporal workflow in order:", "ok":"Right. Confirm unique pairs before joining onto a full grid, then sort within each key before computing lag-1 differences with diff().", "no":"Start by verifying there are no duplicate (dock, date) rows, build the complete calendar grid next, left-merge onto it, and compute diff() differences last."}
+- Verify that (dock, date) pairs have no duplicates
+- Build the full calendar grid with seq.Date() and expand.grid()
+- Left-merge the raw rows onto the grid using all.x = TRUE
+- Sort by dock and date before computing diff() differences
+::hint Joining onto duplicate keys creates even more duplicates, so check uniqueness first.
+::hint `diff()` only works accurately after the grid is merged and sorted by key and date.
+
+=== step === concept
+## Counting calendar days per month
+
+Now suppose you need a monthly ride summary for each dock. With every missing day explicit, add a year-month label with `format(tidy_logs$date, "%Y-%m")`, where `"%Y"` is the 4-digit year and `"%m"` is the 2-digit month.
+
+Then call `aggregate()` with the formula `rides ~ dock + month`, which groups `rides` by dock and month, with `na.action = na.pass` so `NA` rows are kept:
+
+```r
+# Add a year-month label and count calendar rows per dock and month
+raw_logs <- data.frame(
+  date = as.Date(c("2026-05-30", "2026-05-31", "2026-06-01", "2026-06-04",
+                   "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04")),
+  dock = c(rep("harbor", 4), rep("market", 6)),
+  rides = c(14, 16, 18, 22, 20, 22, NA, 19, 21, 24)
+)
+all_dates <- seq.Date(min(raw_logs$date), max(raw_logs$date), by = "day")
+grid <- expand.grid(dock = unique(raw_logs$dock), date = all_dates, stringsAsFactors = FALSE)
+tidy_logs <- merge(grid, raw_logs, by = c("dock", "date"), all.x = TRUE)
+tidy_logs$month <- format(tidy_logs$date, "%Y-%m")
+aggregate(rides ~ dock + month, data = tidy_logs, na.action = na.pass, FUN = length)
+#>     dock   month rides
+#> 1 harbor 2026-05     2
+#> 2 market 2026-05     2
+#> 3 harbor 2026-06     4
+#> 4 market 2026-06     4
+```
+
+Both docks show `rides = 2` for `2026-05` (`May 30` and `May 31`) and `rides = 4` for `2026-06` because `na.action = na.pass` keeps the `NA` gap rows. The count column keeps the name `rides` because `rides` sits on the left of `~`.
+
+By default, formula `aggregate()` silently drops `NA` rows, which would turn June into `2` rows for `harbor` and `3` for `market` and hide the gap rows you just inserted.
+
+=== step === quiz
+## What if you omit na.action = na.pass?
+
+Recall `harbor`'s June rows in `tidy_logs`: 2 observed days plus 2 explicit `NA` rows, totaling 4 calendar days. If you call `aggregate(rides ~ dock + month, data = tidy_logs, FUN = length)` without `na.action = na.pass`, what row count does `harbor` report for `2026-06`?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Correct. By default, formula aggregate() drops NA rows before counting, so harbor shrinks to 2 and hides both June gap days.", "no":"Remember what formula aggregate() does with NA values by default: it silently drops them before calling FUN = length, keeping only the observed rows."}
+- It stays at `4`, keeping both explicit `NA` rows.
+- It drops to `2`, hiding the two June gap days.
+- It becomes `3`, dropping only one of the gap days.
+- It returns `NA`, refusing to count a group with missing values.
+::hint `harbor` has 2 observed June rows and 2 explicit `NA` rows in `tidy_logs`.
+::hint Without `na.action = na.pass`, formula `aggregate()` drops `NA` rows before running `length`.
+
+=== step === concept
+## Multi-stat monthly summaries
+
+To see total calendar days, observed days, and mean rides together, pass `FUN = function(x) ...`, where `x` holds one dock-month's ride vector. Inside it, `!is.na(x)` means "not NA", so `sum(!is.na(x))` counts observed rows because R adds `TRUE` as `1` and `FALSE` as `0`.
+
+Both NA flags work together here. For `harbor` in June, `na.action = na.pass` keeps the `NA` rows inside `x` so `length(x)` counts all `4` calendar days. Meanwhile, `na.rm = TRUE` tells `mean()` to skip `NA` so `mean_rides` returns `20.0` instead of `NA`. Finally, `round(..., 1)` trims repeating decimals like `market`'s `21.333...` down to `21.3`.
+
+```r
+# Build a multi-stat monthly summary by dock and month
+raw_logs <- data.frame(
+  date = as.Date(c("2026-05-30", "2026-05-31", "2026-06-01", "2026-06-04",
+                   "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04")),
+  dock = c(rep("harbor", 4), rep("market", 6)),
+  rides = c(14, 16, 18, 22, 20, 22, NA, 19, 21, 24))
+all_dates <- seq.Date(min(raw_logs$date), max(raw_logs$date), by = "day")
+grid <- expand.grid(dock = unique(raw_logs$dock), date = all_dates, stringsAsFactors = FALSE)
+tidy_logs <- merge(grid, raw_logs, by = c("dock", "date"), all.x = TRUE)
+tidy_logs$month <- format(tidy_logs$date, "%Y-%m")
+monthly <- aggregate(rides ~ dock + month, data = tidy_logs, na.action = na.pass,
+  FUN = function(x) c(
+    n_days = length(x),
+    n_obs = sum(!is.na(x)),
+    mean_rides = round(mean(x, na.rm = TRUE), 1)
+  ))
+monthly
+#>     dock   month rides.n_days rides.n_obs rides.mean_rides
+#> 1 harbor 2026-05          2.0         2.0             15.0
+#> 2 market 2026-05          2.0         2.0             21.0
+#> 3 harbor 2026-06          4.0         2.0             20.0
+#> 4 market 2026-06          4.0         3.0             21.3
+```
+
+In June, `harbor` averages `20.0` rides across only `2.0` observed days out of `4.0` calendar days, while `market` averages `21.3` across `3.0` of `4.0` (May has all `2.0` days observed at `15.0` and `21.0`).
+
+Notice the `.0` decimal formatting on the integer counts (`2.0`, `4.0`); inspect why and fix it next.
+
+=== step === concept
+## Inspecting the nested matrix column
+
+When `FUN` returns multiple values, `aggregate()` stores them inside a single nested 3-column **matrix**: a numeric grid where every value shares one storage type (`double`, decimal numbers). Because one matrix shares one decimal format (the same number of digits after the decimal point), whole-number counts print with `.0` to match `mean_rides`.
+
+Below, `names(monthly)` prints the real column names, `ncol(monthly)` counts them, and `monthly$rides.n_days` checks whether `rides.n_days` is directly selectable.
+
+```r
+# Build monthly and inspect its real columns and nested matrix
+raw_logs <- data.frame(
+  date = as.Date(c("2026-05-30", "2026-05-31", "2026-06-01", "2026-06-04",
+                   "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04")),
+  dock = c(rep("harbor", 4), rep("market", 6)),
+  rides = c(14, 16, 18, 22, 20, 22, NA, 19, 21, 24))
+all_dates <- seq.Date(min(raw_logs$date), max(raw_logs$date), by = "day")
+grid <- expand.grid(dock = unique(raw_logs$dock), date = all_dates, stringsAsFactors = FALSE)
+tidy_logs <- merge(grid, raw_logs, by = c("dock", "date"), all.x = TRUE)
+tidy_logs$month <- format(tidy_logs$date, "%Y-%m")
+monthly <- aggregate(rides ~ dock + month, data = tidy_logs, na.action = na.pass,
+  FUN = function(x) c(n_days = length(x), n_obs = sum(!is.na(x)),
+                      mean_rides = round(mean(x, na.rm = TRUE), 1)))
+names(monthly)
+#> [1] "dock"  "month" "rides"
+ncol(monthly)
+#> [1] 3
+monthly$rides.n_days
+#> NULL
+```
+
+`names(monthly)` and `ncol(monthly)` prove `monthly` has only 3 real columns (`"dock"`, `"month"`, and `"rides"`), not five. Because `rides.n_days` lives inside the nested `rides` matrix rather than as a top-level column, `monthly$rides.n_days` returns `NULL`, blocking ordinary selection, filtering, or plotting (and leaving padded `.0` formatting in base R `write.csv()` output).
+
+=== step === quiz
+## Why did monthly$rides.n_days return NULL?
+
+When `monthly` printed earlier, five headings appeared: `dock`, `month`, `rides.n_days`, `rides.n_obs`, and `rides.mean_rides`. Why did `monthly$rides.n_days` return `NULL`?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Because rides is a single nested 3-column matrix inside monthly, rides.n_days is not a top-level column yet.", "no":"Look at what names(monthly) and ncol(monthly) printed: monthly has only 3 top-level columns (dock, month, and rides), and the summary stats sit inside that rides matrix."}
+- `aggregate()` removed `n_days` because `na.action = na.pass` skips summary count functions.
+- `rides` is a nested 3-column matrix inside `monthly`, so `rides.n_days` is not a top-level column yet.
+- `monthly` formatted `rides.n_days` with `.0` decimals, so `$` cannot match the printed name.
+- `rides.n_days` remains inaccessible until `rownames(monthly) <- NULL` resets the table rows.
+::hint Check what `names(monthly)` and `ncol(monthly)` printed before `monthly$rides.n_days`.
+::hint Five printed headings can come from three real columns when one column holds a matrix.
+
+=== step === concept
+## Flattening monthly into ordinary columns
+
+To turn that nested `rides` matrix into ordinary columns, hand `monthly`'s pieces directly to `data.frame()`. In base R, a `data.frame` is stored as a list of columns.
+
+`do.call(fn, x)` calls `fn` with each element of `x` as a separate argument. So `do.call(data.frame, monthly)` runs `data.frame(dock, month, rides)`, and `data.frame()` splits any matrix argument into separate regular columns (`5` total).
+
+```r
+# Flatten the nested rides matrix inside monthly into ordinary columns
+raw_logs <- data.frame(
+  date = as.Date(c("2026-05-30", "2026-05-31", "2026-06-01", "2026-06-04",
+                   "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04")),
+  dock = c(rep("harbor", 4), rep("market", 6)),
+  rides = c(14, 16, 18, 22, 20, 22, NA, 19, 21, 24))
+all_dates <- seq.Date(min(raw_logs$date), max(raw_logs$date), by = "day")
+grid <- expand.grid(dock = unique(raw_logs$dock), date = all_dates, stringsAsFactors = FALSE)
+tidy_logs <- merge(grid, raw_logs, by = c("dock", "date"), all.x = TRUE)
+tidy_logs$month <- format(tidy_logs$date, "%Y-%m")
+monthly <- aggregate(rides ~ dock + month, data = tidy_logs, na.action = na.pass,
+  FUN = function(x) c(n_days = length(x), n_obs = sum(!is.na(x)),
+                      mean_rides = round(mean(x, na.rm = TRUE), 1)))
+flat_monthly <- do.call(data.frame, monthly)
+ncol(flat_monthly)
+#> [1] 5
+flat_monthly
+#>     dock   month rides.n_days rides.n_obs rides.mean_rides
+#> 1 harbor 2026-05            2           2             15.0
+#> 2 market 2026-05            2           2             21.0
+#> 3 harbor 2026-06            4           2             20.0
+#> 4 market 2026-06            4           3             21.3
+```
+
+Now `ncol(flat_monthly)` prints `5`. Because each column formats its own decimals independently in a `data.frame`, the whole-number counts `rides.n_days` (`2, 2, 4, 4`) and `rides.n_obs` (`2, 2, 2, 3`) drop `.0` while `rides.mean_rides` keeps one decimal (`15.0, 21.0, 20.0, 21.3`). All five columns can now be selected, filtered, plotted, or exported cleanly without `.0` padding.
+
+=== step === concept
+## How the tsibble package maps to every step
+
+In real-world projects using the `tsibble` package, each base R habit maps directly to one concise verb:
+
+| Task | Pure base R (used here) | `tsibble` verb |
+|---|---|---|
+| Check unique (key, index) pairs | `anyDuplicated(df[, c("dock", "date")])` | `as_tsibble(df, key = dock, index = date)` |
+| Check whether dates are missing | `diff(date)` per key | `has_gaps(ts)` / `scan_gaps(ts)` |
+| Turn implicit gaps into explicit `NA` rows | `seq.Date()` + `expand.grid()` + `merge(..., all.x = TRUE)` | `fill_gaps(ts)` |
+| Group by month or another calendar unit | `format(date, "%Y-%m")` + `aggregate(..., na.action = na.pass)` | `group_by_key()` + `index_by(month = ~ yearmonth(.))` |
+
+Here `ts` is the `tsibble` object returned by `as_tsibble(...)`, whereas base R tracks the key and index columns manually. Use `has_gaps(ts)` for a yes-or-no check per series, and `scan_gaps(ts)` to list the exact missing dates.
+
+For per-dock monthly summaries, pair `group_by_key()` with `index_by()`. Inside `index_by()`, `~` passes a short formula, `.` stands for the index column (`date`), and `yearmonth(.)` (also from `tsibble`) converts dates to a `yearmonth` index object (playing the same monthly grouping role as `format(date, "%Y-%m")`).
+
+=== step === quiz
+## Match each task to its tsibble verb
+
+Pair each gap-handling job you practiced in base R with the `tsibble` verb that automates it.
+
+::match {"gate":true, "prompt":"Match each task to its tsibble verb:", "pairs":[["Declare key and index, checking uniqueness","as_tsibble()"],["Report whether any timestamps are absent","has_gaps()"],["Insert explicit NA rows for missing dates","fill_gaps()"],["Group rows by month or week for summaries","index_by()"]], "ok":"All four matched cleanly. Each verb mirrors the exact base R invariant you built by hand.", "no":"Match each name literally: as_tsibble constructs the table, has_gaps checks for missing timestamps, fill_gaps inserts NA rows, and index_by groups by a calendar period."}
+::hint Start with the two verbs that literally include the word `gaps`.
 
 === step === concept
 ## References
 
-- [tsibble objects, Forecasting: Principles and Practice](https://otexts.com/fpp3/tsibbles.html) - Hyndman and Athanasopoulos (2021), 3rd edition. The index/key structure this lesson builds by hand.
-- [tsibble package reference](https://tsibble.tidyverts.org/) - as_tsibble(), fill_gaps(), index_by() documentation.
-- Wang, E., Cook, D., and Hyndman, R.J. (2020), "A New Tidy Data Structure to Support Exploration and Modeling of Temporal Data," Journal of Computational and Graphical Statistics. The design paper behind index and key.
-- [fable package reference](https://fable.tidyverts.org/) - model()'s gap-checking behavior this lesson demonstrates.
+::prose-only the sources are text, not a visual
+
+- [tsibble package documentation](https://tsibble.tidyverts.org/)
+- [Forecasting: Principles and Practice, Chapter 2: Time series graphics](https://otexts.com/fpp3/graphics.html)
+- [R seq.Date documentation (base package)](https://stat.ethz.ch/R-manual/R-devel/library/base/html/seq.Date.html)
+- [R merge documentation (base package)](https://stat.ethz.ch/R-manual/R-devel/library/base/html/merge.html)
 
 === step === complete
-## Quick recap
+## What you can do now
 
-`as_tsibble(index =, key =)` marks which column is time and which column separates one series from another. A regular interval turns a missing date into a gap tsibble can actually check for, with `has_gaps()` and `count_gaps()`. `fill_gaps()` turns that gap into an explicit `NA`, never a guessed number. `index_by()` and `summarise()` roll the daily rows up to a coarser total once `na.rm = TRUE` is told what to do with those `NA`s. And fable's `model()` only fits once every implied day is present, because that is how it places each forecast date correctly.
+You can inspect any multi-series temporal table by naming its `index`, `key`, and measured values, verifying that every `(key, index)` pair is unique, and telling implicit missing dates apart from explicit `NA` rows.
 
-Next, you will read what a time series actually says before any model touches it: its level, trend, seasonal pattern, cycles and noise, off three real series.
+You also know how to align exports with missing dates onto a full calendar grid with `seq.Date()` and `merge(..., all.x = TRUE)` before taking lag-1 differences (`diff()`) or monthly summaries with `na.action = na.pass`. Each step matches its `tsibble` equivalent (`as_tsibble()`, `has_gaps()`, `fill_gaps()`, `index_by()`), and next up you will explore patterns on gap-free series.

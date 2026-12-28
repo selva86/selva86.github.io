@@ -1,296 +1,433 @@
 ---
 title: "Forecasting Toolbox Lesson 1: Fitted values, residuals and innovations"
-catalog_blurb: "See why a model's fitted line is not proof it can forecast."
-description: "Learn what augment() adds to a fitted fable model, why a one-step fitted value differs from a real forecast, and which residual to trust for diagnostics."
-keywords: "augment fable r, fitted values vs forecast, one-step fitted value, innovation residuals, response residuals, RW drift model r, MASE out of sample accuracy, fable residual diagnostics"
-post_type: "LESSON"
+description: "Separate one-step fitted values from true multi-step forecasts, score test error with MASE, and compare response vs innovation residuals in base R."
+catalog_blurb: "Separate one-step fits from forecasts and read scale-adjusted residuals."
 curriculum_id: "5.30.1"
-webr: true
-mathjax: false
-lesson_access: "pro"
 course_id: "ts-toolbox"
 course_title: "Forecasting Toolbox"
 course_lesson: "1"
 course_total: "6"
 course_landing: "Forecasting-Toolbox-Course.html"
-course_next: "Residual-Diagnostics-and-the-Ljung-Box-Test.html"
 course_prev: ""
+course_next: "Residual-Diagnostics-and-the-Ljung-Box-Test.html"
+post_type: "LESSON"
+webr: true
+mathjax: false
+lesson_access: "free"
+target_minutes: "11"
 ---
 
 === step === cover
+
 ## Fitted values, residuals and innovations
 
-Today let's understand fitted values, residuals and innovations, the three columns a fitted time series model hands back the moment it is fit.
+<img src="www/lesson-scenes/Fitted-Values-Residuals-and-Innovations.webp" alt="A burlap sack of roasted coffee beans beside a rising staircase of kraft shipping boxes; a green line hugs the past boxes neatly before flattening horizontally below the much taller future stack, with an amber bar marking the shortfall" class="lesson-scene-img">
 
-Northfield Outdoor Supply sells hiking and camping gear. Its owner keeps 60 months of revenue on record, January 2020 through December 2024. Revenue starts at $34,451 and climbs most years, with a summer peak that gets bigger in dollar terms as the business grows.
+Alder Creek Roasters ships 5-pound wholesale coffee bags to local cafes. Over two years, monthly orders climbed from 97 bags to 735 bags.
 
-::widget chart-plotter {"data":[{"x":1,"y":34451},{"x":2,"y":34980},{"x":3,"y":37073},{"x":4,"y":41001},{"x":5,"y":48417},{"x":6,"y":52281},{"x":7,"y":51969},{"x":8,"y":49802},{"x":9,"y":44947},{"x":10,"y":41903},{"x":11,"y":37499},{"x":12,"y":39128},{"x":13,"y":39117},{"x":14,"y":39608},{"x":15,"y":36095},{"x":16,"y":46852},{"x":17,"y":49610},{"x":18,"y":56946},{"x":19,"y":52966},{"x":20,"y":51345},{"x":21,"y":57235},{"x":22,"y":50877},{"x":23,"y":48472},{"x":24,"y":42627},{"x":25,"y":43094},{"x":26,"y":40634},{"x":27,"y":47475},{"x":28,"y":54804},{"x":29,"y":52560},{"x":30,"y":61985},{"x":31,"y":59733},{"x":32,"y":62411},{"x":33,"y":58837},{"x":34,"y":59306},{"x":35,"y":49988},{"x":36,"y":48889},{"x":37,"y":47769},{"x":38,"y":47578},{"x":39,"y":51507},{"x":40,"y":59991},{"x":41,"y":61774},{"x":42,"y":68967},{"x":43,"y":72769},{"x":44,"y":77359},{"x":45,"y":62751},{"x":46,"y":62003},{"x":47,"y":57430},{"x":48,"y":54602},{"x":49,"y":53371},{"x":50,"y":59081},{"x":51,"y":56647},{"x":52,"y":62058},{"x":53,"y":68554},{"x":54,"y":71853},{"x":55,"y":75182},{"x":56,"y":71442},{"x":57,"y":76237},{"x":58,"y":66560},{"x":59,"y":64901},{"x":60,"y":57576}],"geoms":["point","line","bar"],"x":"month","y":"revenue"}
+Their spreadsheet uses last month's order to predict this month's. Across the first 18 months, it misses by about 19 bags on average. When the team locks month 18 and plans six months ahead, the warehouse falls short by 170 bags a month.
 
-Look at that climb, and the summer bumps riding on top of it. Once you fit a model to a series shaped like this, R can give back a fitted line that sits almost exactly on top of the real one, and it is tempting to read a line that close as proof the model can forecast. This lesson shows you exactly what that fitted line is built from, and why closeness like that is not the proof it looks like.
-
-=== step === concept
-## What augment() adds to a fitted model
-
-To see what augment() adds, first fit a model to Northfield's revenue. Build the 60 months as a tsibble, the tidyverse's structure for a table indexed by time, then fit a random walk with drift to the logged revenue.
-
-```r
-# Build Northfield's 60 months as a tsibble, then fit a random walk with drift to logged revenue
-library(tsibble)
-library(fable)
-library(fabletools)
-library(dplyr)
-
-set.seed(2024)
-month <- yearmonth("2020 Jan") + 0:59
-level <- 40000 + 480 * (0:59)
-season <- 1 + 0.18 * sin(2 * pi * (((0:59) %% 12) - 3) / 12)
-noise <- exp(rnorm(60, 0, 0.05))
-revenue <- round(level * season * noise)
-
-sales <- tsibble(month = month, revenue = revenue, index = month)
-
-fit_full <- model(sales, drift = RW(log(revenue) ~ drift()))
-invisible(report(fit_full))
-#> Series: revenue
-#> Model: RW w/ drift
-#> Transformation: log(revenue)
-#>
-#> Drift: 0.0087 (se: 0.0123)
-#> sigma^2: 0.0089
-```
-
-report() names the model RW w/ drift, a random walk with drift: its rule is last month's real value plus one constant step, called the drift, repeated every month. Because the model fit log(revenue) rather than revenue itself, that step lives on the log scale. The Drift row reads 0.0087, which works out to revenue growing by about 0.87% from one month to the next, on average across the whole series.
-
-Now ask fabletools for the model's own bookkeeping with augment(). Hand it the mable, the fitted-model table fit_full holds, and it adds three new columns onto the original month and revenue columns.
-
-```r
-# Add the model's own bookkeeping columns onto the original month and revenue columns
-aug_full <- augment(fit_full)
-head(aug_full)
-#> # A tsibble: 6 x 6 [1M]
-#> # Key:       .model [1]
-#>   .model    month revenue .fitted .resid   .innov
-#>   <chr>     <mth>   <dbl>   <dbl>  <dbl>    <dbl>
-#> 1 drift  2020 Jan   34451      NA     NA  NA
-#> 2 drift  2020 Feb   34980   34752.   228.  0.00653
-#> 3 drift  2020 Mar   37073   35286.  1787.  0.0494
-#> 4 drift  2020 Apr   41001   37397.  3604.  0.0920
-#> 5 drift  2020 May   48417   41359.  7058.  0.158
-#> 6 drift  2020 Jun   52281   48840.  3441.  0.0681
-```
-
-Three new columns appear. .fitted holds the model's fitted value for that month, what it predicts revenue should have been. .resid holds the response residual, real revenue minus .fitted, in dollars. .innov holds the innovation residual, the miss measured on the scale the model actually fit, here the logged scale.
-
-Row 1, January 2020, is NA across all three columns. There is no earlier month in this series for the model to build a one-step value from yet.
+Why can a line that hugs past months miss the next six by almost nine times as much?
 
 === step === concept
-## One-step fitted values are not forecasts
 
-Look again at February 2020: .fitted reads 34,752 against a real 34,980, just 228 dollars off. That closeness is not luck. It comes straight from the formula .fitted uses.
+## Peek at four months first
 
-.fitted for month t is built from one rule: take last month's real revenue, move it up by the drift on the log scale, then convert back to dollars. In R that is exp(log(revenue[t-1]) + drift). Check it by hand for a few months and compare against augment()'s own numbers.
+Start small with just the first four months of Alder Creek orders: 97, 104, 124, and 135 bags. Suppose you predict each month with the **naive method**, which simply copies last month's actual order forward.
 
-```r
-# Hand-compute the one-step fitted value for a few months, and compare it to augment()'s own numbers
-drift <- tidy(fit_full)$estimate
-round(drift, 4)
-#> [1] 0.0087
+| Month | Actual bags | One-step fitted value | Error (actual minus fitted) |
+| --- | --- | --- | --- |
+| 1 | 97 | NA | NA |
+| 2 | 104 | 97 | +7 |
+| 3 | 124 | 104 | +20 |
+| 4 | 135 | 124 | +11 |
 
-manual_fitted <- exp(log(sales$revenue[1:5]) + drift)
-round(manual_fitted, 1)
-#> [1] 34752.2 35285.8 37397.1 41359.5 48840.3
+Month 1 has `NA` because no prior month exists yet. Notice what happened at month 3: the prediction of 104 got to peek at month 2's *actual* order, even though if you were planning ahead from month 1, month 2 was still unknown.
 
-round(aug_full$.fitted[2:6], 1)
-#> [1] 34752.2 35285.8 37397.1 41359.5 48840.3
-```
-
-The two rows match exactly. Every .fitted value past the first is a one-step calculation: it only ever needs last month's real revenue plugged into that one formula.
-
-Now compare that with a genuine forecast. Call forecast(fit_full, h = 12) to forecast twelve months ahead, and the very first forecasted month still has a real previous month to plug in, so that first step is really the same one-step calculation you just did by hand. But the second forecasted month has no real revenue yet, the real month has not happened. So the model plugs in its own forecast from the first step instead, and the third step builds on the second one's forecast, and so on. Past the first step, every forecasted value compounds on the model's earlier guesses, never on the real series again.
-
-That is the entire difference between a fitted value and a forecast. A one-step fitted value always has a real number to start from. A forecast, past its first step, never does.
-
-=== step === widget
-## Reading the fitted line against the real series
-
-See that mechanism on the chart itself. Plot Northfield's real revenue and fit_full's .fitted column on the same axis, month by month.
-
-::widget chart-plotter {"data":[{"x":1,"y":34451,"fill":"actual"},{"x":2,"y":34980,"fill":"actual"},{"x":3,"y":37073,"fill":"actual"},{"x":4,"y":41001,"fill":"actual"},{"x":5,"y":48417,"fill":"actual"},{"x":6,"y":52281,"fill":"actual"},{"x":7,"y":51969,"fill":"actual"},{"x":8,"y":49802,"fill":"actual"},{"x":9,"y":44947,"fill":"actual"},{"x":10,"y":41903,"fill":"actual"},{"x":11,"y":37499,"fill":"actual"},{"x":12,"y":39128,"fill":"actual"},{"x":13,"y":39117,"fill":"actual"},{"x":14,"y":39608,"fill":"actual"},{"x":15,"y":36095,"fill":"actual"},{"x":16,"y":46852,"fill":"actual"},{"x":17,"y":49610,"fill":"actual"},{"x":18,"y":56946,"fill":"actual"},{"x":19,"y":52966,"fill":"actual"},{"x":20,"y":51345,"fill":"actual"},{"x":21,"y":57235,"fill":"actual"},{"x":22,"y":50877,"fill":"actual"},{"x":23,"y":48472,"fill":"actual"},{"x":24,"y":42627,"fill":"actual"},{"x":25,"y":43094,"fill":"actual"},{"x":26,"y":40634,"fill":"actual"},{"x":27,"y":47475,"fill":"actual"},{"x":28,"y":54804,"fill":"actual"},{"x":29,"y":52560,"fill":"actual"},{"x":30,"y":61985,"fill":"actual"},{"x":31,"y":59733,"fill":"actual"},{"x":32,"y":62411,"fill":"actual"},{"x":33,"y":58837,"fill":"actual"},{"x":34,"y":59306,"fill":"actual"},{"x":35,"y":49988,"fill":"actual"},{"x":36,"y":48889,"fill":"actual"},{"x":37,"y":47769,"fill":"actual"},{"x":38,"y":47578,"fill":"actual"},{"x":39,"y":51507,"fill":"actual"},{"x":40,"y":59991,"fill":"actual"},{"x":41,"y":61774,"fill":"actual"},{"x":42,"y":68967,"fill":"actual"},{"x":43,"y":72769,"fill":"actual"},{"x":44,"y":77359,"fill":"actual"},{"x":45,"y":62751,"fill":"actual"},{"x":46,"y":62003,"fill":"actual"},{"x":47,"y":57430,"fill":"actual"},{"x":48,"y":54602,"fill":"actual"},{"x":49,"y":53371,"fill":"actual"},{"x":50,"y":59081,"fill":"actual"},{"x":51,"y":56647,"fill":"actual"},{"x":52,"y":62058,"fill":"actual"},{"x":53,"y":68554,"fill":"actual"},{"x":54,"y":71853,"fill":"actual"},{"x":55,"y":75182,"fill":"actual"},{"x":56,"y":71442,"fill":"actual"},{"x":57,"y":76237,"fill":"actual"},{"x":58,"y":66560,"fill":"actual"},{"x":59,"y":64901,"fill":"actual"},{"x":60,"y":57576,"fill":"actual"},{"x":2,"y":34752,"fill":"fitted"},{"x":3,"y":35286,"fill":"fitted"},{"x":4,"y":37397,"fill":"fitted"},{"x":5,"y":41359,"fill":"fitted"},{"x":6,"y":48840,"fill":"fitted"},{"x":7,"y":52738,"fill":"fitted"},{"x":8,"y":52423,"fill":"fitted"},{"x":9,"y":50237,"fill":"fitted"},{"x":10,"y":45340,"fill":"fitted"},{"x":11,"y":42269,"fill":"fitted"},{"x":12,"y":37827,"fill":"fitted"},{"x":13,"y":39470,"fill":"fitted"},{"x":14,"y":39459,"fill":"fitted"},{"x":15,"y":39954,"fill":"fitted"},{"x":16,"y":36411,"fill":"fitted"},{"x":17,"y":47262,"fill":"fitted"},{"x":18,"y":50044,"fill":"fitted"},{"x":19,"y":57444,"fill":"fitted"},{"x":20,"y":53429,"fill":"fitted"},{"x":21,"y":51794,"fill":"fitted"},{"x":22,"y":57735,"fill":"fitted"},{"x":23,"y":51322,"fill":"fitted"},{"x":24,"y":48896,"fill":"fitted"},{"x":25,"y":43000,"fill":"fitted"},{"x":26,"y":43471,"fill":"fitted"},{"x":27,"y":40989,"fill":"fitted"},{"x":28,"y":47890,"fill":"fitted"},{"x":29,"y":55283,"fill":"fitted"},{"x":30,"y":53020,"fill":"fitted"},{"x":31,"y":62527,"fill":"fitted"},{"x":32,"y":60255,"fill":"fitted"},{"x":33,"y":62957,"fill":"fitted"},{"x":34,"y":59351,"fill":"fitted"},{"x":35,"y":59824,"fill":"fitted"},{"x":36,"y":50425,"fill":"fitted"},{"x":37,"y":49316,"fill":"fitted"},{"x":38,"y":48187,"fill":"fitted"},{"x":39,"y":47994,"fill":"fitted"},{"x":40,"y":51957,"fill":"fitted"},{"x":41,"y":60515,"fill":"fitted"},{"x":42,"y":62314,"fill":"fitted"},{"x":43,"y":69570,"fill":"fitted"},{"x":44,"y":73405,"fill":"fitted"},{"x":45,"y":78035,"fill":"fitted"},{"x":46,"y":63300,"fill":"fitted"},{"x":47,"y":62545,"fill":"fitted"},{"x":48,"y":57932,"fill":"fitted"},{"x":49,"y":55079,"fill":"fitted"},{"x":50,"y":53838,"fill":"fitted"},{"x":51,"y":59598,"fill":"fitted"},{"x":52,"y":57142,"fill":"fitted"},{"x":53,"y":62601,"fill":"fitted"},{"x":54,"y":69153,"fill":"fitted"},{"x":55,"y":72481,"fill":"fitted"},{"x":56,"y":75839,"fill":"fitted"},{"x":57,"y":72067,"fill":"fitted"},{"x":58,"y":76904,"fill":"fitted"},{"x":59,"y":67142,"fill":"fitted"},{"x":60,"y":65468,"fill":"fitted"}],"geoms":["line"],"x":"month","y":"revenue","code":{"line":"ggplot(monthly60, aes(month, revenue, color = group)) +\n  geom_line()"}}
-
-The two lines sit almost on top of each other for nearly the whole 60 months. That closeness is not evidence the model can forecast Northfield's revenue. It happens because every fitted point after the first is built from the real previous month's revenue, exactly like you just computed by hand. A fitted line hugging the real series this closely is what a one-step fitted value always looks like, not a sign the same model would do as well forecasting months it has never seen.
+Each trailing estimate is a **one-step fitted value**, written `y_hat[t | t-1]`, meaning the estimate for month `t` given actual data up through month `t-1`. Letting `y[t]` stand for the actual order in month `t`, the leftover gap `y[t] - y_hat[t | t-1]` is an **in-sample residual** ("in-sample" simply means inside the historical training window).
 
 === step === concept
-## Proving it: fit on the past, forecast the future
 
-So test it properly. Split Northfield's 60 months into a training window the model gets to see, 2020 through 2023, 48 months, and a test window it does not, all of 2024, 12 months.
+## Reproducing one-step fits in base R
 
-```r
-# Split Northfield into a training window (2020-2023) and a held-back test window (2024), then fit the same model on training only
-train <- sales |> filter_index("2020 Jan" ~ "2023 Dec")
-test <- sales |> filter_index("2024 Jan" ~ .)
-
-fit_train <- model(train, drift = RW(log(revenue) ~ drift()))
-
-accuracy(fit_train) |>
-  as.data.frame() |>
-  transmute(type = .type, RMSE = round(RMSE), MASE = round(MASE, 2))
-#>      type RMSE MASE
-#>  Training 5085 0.68
-```
-
-RMSE, root mean squared error, says fit_train missed by about $5,085 a month on average, in dollars. MASE, mean absolute scaled error, compares that miss to a naive benchmark, last month's value, computed on the same training data; under 1 means beating naive, and 0.68 looks like a genuinely good model. But every number so far still comes from the training data fit_train has already seen, so none of it has proven anything about forecasting new months yet.
-
-Now forecast the 12 withheld months and score those forecasts against the real 2024 revenue.
+Recreate that four-month table in base R by placing `NA` in front of `first_four[-4]`. The negative index `-4` drops the last element (`135`), leaving `97, 104, 124` so every remaining value shifts forward by one month.
 
 ```r
-# Forecast 12 months ahead with fit_train, then score those forecasts against the real, withheld 2024 revenue
-fc_train <- forecast(fit_train, h = 12)
-
-accuracy(fc_train, sales) |>
-  as.data.frame() |>
-  transmute(type = .type, RMSE = round(RMSE), MASE = round(MASE, 2))
-#>  type RMSE MASE
-#>  Test 8329 1.13
+# Shift the first four orders forward by one month for naive fitted values
+first_four <- c(97, 104, 124, 135)
+one_step <- c(NA, first_four[-4])
+resid_four <- first_four - one_step
+data.frame(month = 1:4, actual = first_four, fitted = one_step, resid = resid_four)
+#>   month actual fitted resid
+#> 1     1     97     NA    NA
+#> 2     2    104     97     7
+#> 3     3    124    104    20
+#> 4     4    135    124    11
 ```
 
-RMSE nearly doubles, to $8,329 a month. MASE crosses 1, to 1.13, worse than the naive guess it was supposed to beat. The exact same model that looked excellent by its training numbers loses to the simplest possible benchmark the moment it has to forecast months it never saw.
-
-That gap, 0.68 in-sample against 1.13 out-of-sample, is the whole point of this lesson. A close-fitting line proves nothing about forecast accuracy until it is checked against data the model never got to see while fitting.
+In plain terms, the `resid` column reproduces the table's misses: `NA` in month 1 (no prior order to copy), `+7` bags in month 2, `+20` bags in month 3, and `+11` bags in month 4.
 
 === step === quiz
-## Quick check: what a good fit on training data actually proves
 
-fit_train's fitted values tracked its training data almost exactly, with a training MASE of 0.68.
+## Who gets to peek?
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- It will forecast well, since fit_train's own fit tracked the training data that closely. ::no
-- It means .resid and .innov must already be identical for this model. ::no
-- It says nothing about forecast accuracy until it is checked against data the model has never seen. ::ok Right. fit_train's training numbers, RMSE 5,085 and MASE 0.68, looked fine on their own. But forecasting the withheld 2024 months gave RMSE 8,329 and MASE 1.13, worse than a naive guess. A close fit on training data and real forecast accuracy are two separate questions, and training accuracy alone never answers the second one.
-- It means fit_train needs more parameters to fit the training data even more closely. ::no A close training fit does not settle forecast skill either way, and it says nothing about which residual column to read or how many parameters a model needs. The only way to know if a model forecasts well is to test it against data it never saw while fitting, exactly what the train and test split just did.
+Before moving to all 24 months, trace what R returns when subtracting naive one-step fitted values from a fresh four-month batch of orders.
+
+::predict {"correct":1, "gate":true, "code":"bags4 <- c(80, 90, 105, 112); bags4 - c(NA, bags4[-4])", "ok":"Right. Month 1 has no prior order, so it returns NA, and months 2 to 4 equal actual minus the month before (90 - 80 = 10, 105 - 90 = 15, 112 - 105 = 7).", "no":"Check the first slot (month 1 has no prior order) and keep the order actual minus prior actual."}
+- `NA 10 15  7`
+- ` 0 10 15  7`
+- `10 15  7 NA`
+::hint Look at the first value inside `c(NA, bags4[-4])`: subtracting `NA` from 80 produces `NA`, not `0`.
 
 === step === concept
-## Response residuals vs innovation residuals
 
-Look again at those two residual columns, .resid and .innov, and see why fable keeps both instead of just one.
+## Fitted values stop at the forecast origin
 
-Pull out two single months, four years apart: March 2020 and March 2024.
+Now view all 24 months at once. Months 1 to 18 form the **training set**, and months 19 to 24 form the held-out **test set** simulating the unknown future.
 
-```r
-# Compare .resid (dollars) against .innov (log scale) for the same month, four years apart
-mar_pair <- aug_full |>
-  filter(month %in% yearmonth(c("2020 Mar", "2024 Mar"))) |>
-  as_tibble() |>
-  mutate(pct_of_revenue = round(.resid / revenue * 100, 1)) |>
-  select(month, revenue, .fitted, .resid, .innov, pct_of_revenue)
-mar_pair
-#> # A tibble: 2 x 6
-#>      month revenue .fitted .resid  .innov pct_of_revenue
-#>      <mth>   <dbl>   <dbl>  <dbl>   <dbl>          <dbl>
-#> 1 2020 Mar   37073  35286.   1787.  0.0494            4.8
-#> 2 2024 Mar  56647.  59598.  -2951. -0.0508           -5.2
-```
+<img src="www/lesson-diagrams/Fitted-Values-Residuals-and-Innovations/one-step-vs-multistep.svg" alt="Line chart of 24 monthly coffee bag orders showing the naive one-step fitted curve hugging months 2 to 18 closely, then freezing flat at 412 bags after the month 18 forecast origin while actual test orders climb to 735" class="lesson-diagram">
 
-March 2020: revenue $37,073 against a fitted $35,286, a .resid of $1,787, about 4.8% of that month's revenue. March 2024: revenue $56,647 against a fitted $59,598, a .resid of -$2,951, about -5.2% of that month's revenue. In dollars those two misses are nowhere close, the 2024 one runs 65% bigger. But .innov barely moves, 0.049 against -0.051, almost the same size in either direction.
+Month 18 is the **forecast origin**, the last month you are allowed to see. Inside training, the green one-step curve resets to actual orders every single month, so it only trails one month of growth.
 
-.innov is the miss measured on the scale the model actually fit, the logged scale, so it tracks the proportion the model got wrong, not the dollar amount. Revenue itself grew by more than half between those two Marches, $37,073 to $56,647, up 53%. So even a model that is equally right or wrong in proportional terms lands a bigger dollar residual on the later, bigger month, purely from that growth, not from the model getting worse.
+Past month 18, actual orders are locked away. A true **multi-step forecast** (horizon `h = 1` to `h = 6` months ahead) predicts future months using only data through the origin.
 
-See the same pattern hold across the whole series, not just these two months.
+Because we are still using the naive method, that forecast freezes flat at month 18's actual order (412 bags), so the amber gap grows wider every single month: +49 at month 19 (461 actual bags) and +323 at month 24 (735 actual bags).
+
+=== step === concept
+
+## Measuring the gap in R
+
+To summarize errors with one number, compute **MAE** (Mean Absolute Error), the average size of misses ignoring sign. Run the full 24-month comparison below (`diff(train)` gives consecutive month-to-month jumps, and `rep()` repeats month 18's value six times).
 
 ```r
-# Compare the typical size of .resid (dollars) against .innov (log scale) across each year
-aug_full |>
-  as_tibble() |>
-  filter(!is.na(.resid)) |>
-  mutate(year = lubridate::year(as.Date(month))) |>
-  group_by(year) |>
-  summarise(mean_abs_resid = round(mean(abs(.resid))), mean_abs_innov = round(mean(abs(.innov)), 3), .groups = "drop")
-#> # A tibble: 5 x 3
-#>    year mean_abs_resid mean_abs_innov
-#>   <dbl>          <dbl>          <dbl>
-#> 1  2020           3119          0.071
-#> 2  2021           4336          0.09
-#> 3  2022           4042          0.077
-#> 4  2023           4483          0.072
-#> 5  2024           4601          0.071
+# Compare naive in-sample MAE against six-month out-of-sample test MAE
+bags <- c(
+  97, 104, 124, 135, 140, 150, 163, 181, 192, 213, 241, 261,
+  275, 300, 325, 374, 367, 412, 461, 510, 563, 589, 636, 735
+)
+train <- bags[1:18]
+test <- bags[19:24]
+naive_train_mae <- mean(abs(diff(train)))
+naive_fc <- rep(train[18], length(test))
+naive_test_err <- test - naive_fc
+naive_test_mae <- mean(abs(naive_test_err))
+round(c(train_mae = naive_train_mae, test_mae = naive_test_mae, ratio = naive_test_mae / naive_train_mae), 2)
+#> train_mae  test_mae     ratio 
+#>     19.35    170.33      8.80
+naive_test_err
+#> [1]  49  98 151 177 224 323
 ```
 
-mean_abs_resid climbs from about $3,119 in 2020 to $4,601 in 2024, right in step with revenue's own growth. mean_abs_innov barely moves, holding between about 0.07 and 0.09 across all five years, no matter how big the series gets. .resid is a dollar-scale summary, so it inflates as the series itself grows even when the model's proportional accuracy has not changed. .innov strips that scale effect out.
+Because `diff(train)` produces `train[t] - train[t-1]`, it drops month 1 (leaving 17 residuals for months 2 to 18) and equals those naive in-sample residuals directly. The `naive_test_err` vector lists each monthly shortfall from month 19 (+49 bags) to month 24 (+323 bags).
 
-On a model with no transformation at all, fit directly to revenue, .resid and .innov are the same column. The split only matters, and only appears, once a model is fit on a transformed scale like this one.
+The summary confirms the warehouse crunch: training MAE is 19.35 bags, yet six-month test MAE jumps to 170.33 bags, about 8.80 times worse.
+
+Small in-sample residuals only tell you how closely a model chased last month's actuals. They do not prove multi-step forecasting skill.
+
+=== step === quiz
+
+## Spotting the difference
+
+Lock in the boundary separating past-data fits from real forecasts.
+
+::fill-blank {"gate":true, "prompt":"A ___ value uses the prior actual outcome inside the training window, while a ___ forecast stops updating with actuals after the forecast origin and projects forward.", "blanks":["one-step fitted","multi-step"], "bank":["one-step fitted","multi-step","training residual","forecast origin"], "ok":"Exactly right. One-step fitted values reset to actuals each month; multi-step forecasts only see data up to the origin.", "no":"Think about which phrase describes trailing inside training and which describes predicting several horizons ahead without peeking."}
+::hint The first blank describes the green curve inside months 2 to 18; the second describes the flat amber line over months 19 to 24.
+
+=== step === concept
+
+## Putting MAE on a yardstick with MASE
+
+Start from the two MAE numbers you just saw. On months 19 to 24, the flat naive forecast missed by 170.33 bags while the naive one-step training MAE was 19.35 bags (`naive_train_mae`): `170.33 / 19.35 = 8.80`.
+
+Now compare a hypothetical better model that misses by 13 bags on those same test months: `13 / 19.35 = 0.67`.
+
+Raw MAE depends on units (bags, dollars, or calls), so dividing test MAE by the naive benchmark's in-sample one-step MAE puts any model on a unit-free yardstick called **MASE (Mean Absolute Scaled Error)**.
+
+Locking that denominator to the naive one-step training MAE keeps the yardstick tied strictly to historical data without peeking at test errors, so any model and forecast horizon share one scale:
+
+- **Below 1**: beats the naive method's typical one-month jump.
+- **Equal to 1**: ties that benchmark.
+- **Above 1**: larger average error than the naive method's in-sample one-step MAE (the typical one-month jump inside training).
+
+=== step === concept
+
+## Why log() straightens percentage growth
+
+The flat naive forecast scored MASE 8.80 on months 19 to 24. To build a model that beats it, first check how fast Alder Creek grows from month to month.
+
+Dividing consecutive orders gives `104 / 97 = 1.07` (months 1 to 2), `163 / 150 = 1.09` (months 6 to 7), and `412 / 367 = 1.12` (months 17 to 18). Across all 18 training months, average monthly growth sits around 8.8%, close to those three spot checks of 7%, 9%, and 12%.
+
+Run this short check to compare expanding raw bag jumps against their `log()` differences at those exact three points:
+
+```r
+# Compare raw bag jumps with log() differences at three points in training
+from_bags <- c(97, 150, 367)
+to_bags <- c(104, 163, 412)
+raw_jump <- to_bags - from_bags
+log_jump <- round(log(to_bags) - log(from_bags), 3)
+data.frame(from = from_bags, to = to_bags, raw_jump = raw_jump, log_jump = log_jump)
+#>   from  to raw_jump log_jump
+#> 1   97 104        7    0.070
+#> 2  150 163       13    0.083
+#> 3  367 412       45    0.116
+```
+
+Raw monthly jumps swelled more than sixfold from 7 bags to 45 bags, yet `log_jump` stayed in a narrow band from `0.070` to `0.116`. Taking `log()` turns steady percentage growth into nearly constant jumps, straightening the curve so a linear model can fit it.
+
+=== step === quiz
+
+## Why transform before fitting?
+
+Alder Creek orders grow by roughly 8.8% per month. Why does fitting `lm()` to `log(train)` work better than fitting a straight line directly to raw `train` bags?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Taking log() converts steady percentage growth into roughly constant jumps, straightening the curve so lm() can fit it cleanly.", "no":"Look back at raw_jump (7, 13, 45) beside log_jump (0.070, 0.083, 0.116): compare which scale stays nearly constant as volume climbs."}
+- It forces every forecast to stay flat at the month 18 order count.
+- It turns steady percentage growth into roughly constant jumps, straightening the curve for `lm()`.
+- It removes the test set so `lm()` can estimate training and test error together.
+::hint Check how `log_jump` changed from `0.070` to `0.116` while `raw_jump` jumped from `7` to `45`.
+
+=== step === concept
+
+## Fitting a log-linear trend in base R
+
+Now fit a straight line on the log scale over months 1 to 18 with `lm(log(train) ~ t_train)`.
+
+Pass the future month numbers into `predict()` via `newdata = data.frame(t_train = t_test)` so R matches the model formula's predictor name. Wrap that result in `exp()` to convert the log-scale forecasts back into bags.
+
+```r
+# Fit a log-linear trend on months 1 to 18 and forecast months 19 to 24
+bags <- c(
+  97, 104, 124, 135, 140, 150, 163, 181, 192, 213, 241, 261,
+  275, 300, 325, 374, 367, 412, 461, 510, 563, 589, 636, 735
+)
+train <- bags[1:18]
+t_train <- 1:18
+t_test <- 19:24
+fit_log <- lm(log(train) ~ t_train)
+trend_fc <- exp(predict(fit_log, newdata = data.frame(t_train = t_test)))
+round(trend_fc, 1)
+#>     1     2     3     4     5     6 
+#> 457.7 498.1 542.0 589.9 641.9 698.5
+```
+
+Headers `1 2 3 4 5 6` mark forecast horizons 1 to 6 (months 19 to 24). Those six predictions climb from 457.7 to 698.5 bags, tracking the held-out actuals (461 to 735 bags) far more closely than a flat line stuck at 412.
+
+=== step === concept
+
+## Scoring naive versus log-linear with MASE
+
+Now compare the flat naive forecast against the log-linear trend on the same unit-free MASE yardstick. Refit `fit_log` and `trend_fc` below so the block runs on its own, and store the naive one-step training MAE in `scale_mae` as the shared denominator.
+
+```r
+# Score naive and log-linear trend forecasts with MASE on months 19 to 24
+bags <- c(
+  97, 104, 124, 135, 140, 150, 163, 181, 192, 213, 241, 261,
+  275, 300, 325, 374, 367, 412, 461, 510, 563, 589, 636, 735
+)
+train <- bags[1:18]
+test <- bags[19:24]
+t_train <- 1:18
+t_test <- 19:24
+fit_log <- lm(log(train) ~ t_train)
+trend_fc <- exp(predict(fit_log, newdata = data.frame(t_train = t_test)))
+scale_mae <- mean(abs(diff(train)))
+naive_mase <- mean(abs(test - rep(train[18], 6))) / scale_mae
+trend_mae <- mean(abs(test - trend_fc))
+trend_mase <- trend_mae / scale_mae
+round(c(scale_mae = scale_mae, naive_mase = naive_mase, trend_mae = trend_mae, trend_mase = trend_mase), 2)
+#>  scale_mae naive_mase  trend_mae trend_mase 
+#>      19.35       8.80      13.24       0.68
+```
+
+Read from left to right: `scale_mae` is 19.35 bags (the naive benchmark's in-sample one-step MAE), and `naive_mase` of 8.80 shows the flat six-month forecast misses by nearly nine times that typical jump. The log-linear trend trims `trend_mae` to 13.24 bags a month and brings `trend_mase` down to 0.68, beating the benchmark on unseen future months.
+
+=== step === tryit
+
+## Your turn: compute test MAE and MASE
+
+The training orders, held-out test orders, and six log-linear forecasts (`trend_fc`, rounded to 0.1 bag) are loaded below. Fill in the two `____` blanks to compute `scale_mae` with `mean()`, `abs()`, and `diff()`, then compute `trend_mase` by dividing the test MAE by `scale_mae`.
+
+```r
+# Compute the naive scaling MAE and test MASE for trend_fc
+train <- c(97, 104, 124, 135, 140, 150, 163, 181, 192, 213, 241, 261, 275, 300, 325, 374, 367, 412)
+test <- c(461, 510, 563, 589, 636, 735)
+trend_fc <- c(457.7, 498.1, 542.0, 589.9, 641.9, 698.5)
+scale_mae <- ____
+trend_mase <- ____
+round(c(scale_mae = scale_mae, trend_mase = trend_mase), 2)
+```
+
+::check {"regex": "^(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*scale_mae[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*(?:base::)?diff[ \\t]*[(][ \\t]*train(?:[ \\t]*,[ \\t]*lag[ \\t]*=[ \\t]*1)?[ \\t]*[)][ \\t]*[)](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*(?:base::)?diff[ \\t]*[(][ \\t]*train(?:[ \\t]*,[ \\t]*lag[ \\t]*=[ \\t]*1)?[ \\t]*[)][ \\t]*[)](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mase[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*(?:test[ \\t]*-[ \\t]*trend_fc|trend_fc[ \\t]*-[ \\t]*test)[ \\t]*[)](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*/[ \\t]*scale_mae|[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*(?:test[ \\t]*-[ \\t]*trend_fc|trend_fc[ \\t]*-[ \\t]*test)[ \\t]*[)](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*/[ \\t]*scale_mae[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mae[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*(?:test[ \\t]*-[ \\t]*trend_fc|trend_fc[ \\t]*-[ \\t]*test)[ \\t]*[)](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*(?:test[ \\t]*-[ \\t]*trend_fc|trend_fc[ \\t]*-[ \\t]*test)[ \\t]*[)](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mase[ \\t]*(?:<-|=)[ \\t]*(?:trend_mae[ \\t]*/[ \\t]*scale_mae|[(][ \\t]*trend_mae[ \\t]*/[ \\t]*scale_mae[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mase[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\btrend_mae\\b(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)trend_mae[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mae[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)trend_mae[ \\t]*(?:<-|=)(?![=]))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*err[ \\t]*(?:<-|=)[ \\t]*(?:(?:test[ \\t]*-[ \\t]*trend_fc|trend_fc[ \\t]*-[ \\t]*test)|[(][ \\t]*(?:test[ \\t]*-[ \\t]*trend_fc|trend_fc[ \\t]*-[ \\t]*test)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mase[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*err[ \\t]*[)](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*/[ \\t]*scale_mae|[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*err[ \\t]*[)](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*/[ \\t]*scale_mae[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mase[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\berr\\b(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)err[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*err[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)err[ \\t]*(?:<-|=)(?![=]))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*err[ \\t]*(?:<-|=)[ \\t]*(?:(?:test[ \\t]*-[ \\t]*trend_fc|trend_fc[ \\t]*-[ \\t]*test)|[(][ \\t]*(?:test[ \\t]*-[ \\t]*trend_fc|trend_fc[ \\t]*-[ \\t]*test)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mae[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*err[ \\t]*[)](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]|[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?abs[ \\t]*[(][ \\t]*err[ \\t]*[)](?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mase[ \\t]*(?:<-|=)[ \\t]*(?:trend_mae[ \\t]*/[ \\t]*scale_mae|[(][ \\t]*trend_mae[ \\t]*/[ \\t]*scale_mae[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mae[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\berr\\b(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)err[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mase[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\btrend_mae\\b(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)trend_mae[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*err[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)err[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mae[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)trend_mae[ \\t]*(?:<-|=)(?![=])))(?![\\s\\S]*(?:#>|____|(?:^|\\n)[ \\t]*> ))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*scale_mae[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)scale_mae[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mase[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)trend_mase[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*trend_mase[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bscale_mae\\b(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)scale_mae[ \\t]*(?:<-|=)(?![=]))[\\s\\S]*$", "gate": true, "ok": "Nice work. Dividing test MAE (13.25 on rounded forecasts) by the naive 19.35 scale yields MASE 0.68.", "no": "Use mean(abs(diff(train))) for scale_mae, then divide mean(abs(test - trend_fc)) by scale_mae."}
+::hint Remember to wrap both `diff(train)` and `test - trend_fc` inside `abs()` before calling `mean()`.
+::hint `scale_mae` uses `train`; `trend_mase` divides the test MAE by `scale_mae`.
+::solution
+```r
+# Compute the naive scaling MAE and test MASE for trend_fc
+train <- c(97, 104, 124, 135, 140, 150, 163, 181, 192, 213, 241, 261, 275, 300, 325, 374, 367, 412)
+test <- c(461, 510, 563, 589, 636, 735)
+trend_fc <- c(457.7, 498.1, 542.0, 589.9, 641.9, 698.5)
+scale_mae <- mean(abs(diff(train)))
+trend_mase <- mean(abs(test - trend_fc)) / scale_mae
+round(c(scale_mae = scale_mae, trend_mase = trend_mase), 2)
+#>  scale_mae trend_mase 
+#>      19.35       0.68
+```
+
+=== step === quiz
+
+## Estimate the benchmark ratio
+
+Alder Creek's naive in-sample MAE is 19.35 bags. Suppose a rival model posts a test MAE of 29.0 bags on months 19 to 24. Slide to estimate its MASE.
+
+::slider-guess {"gate":true, "min":0, "max":3, "step":0.05, "start":0.8, "answer":1.5, "tol":0.1, "label":"Estimated MASE (29.0 / 19.35)", "unit":"", "ok":"Spot on. 29.0 divided by 19.35 is 1.50, so that rival model is 50 percent worse than the naive one-month benchmark.", "no":"Divide 29.0 by 19.35: since 29 is roughly one and a half times 19.35, MASE sits well above 1."}
+::hint Ask yourself: how many times does ~19.3 fit into 29?
+
+=== step === concept
+
+## Why raw bag misses grow with volume
+
+The log-linear model beat the naive benchmark on test data (`MASE = 0.68`). Unlike the trailing naive rule, `fit_log` draws one straight line across all 18 training months (still never touching test months 19 to 24), producing log-scale fitted values (`log_hat`) that `exp()` converts into `Fitted bags` (`y_hat`).
+
+Check whether those training errors hid any trouble by comparing month 3 and month 16 side by side:
+
+| Month | Actual bags | Fitted bags | Bag miss (`y - y_hat`) | Log miss (`log(y) - log_hat`) | Percent miss |
+| --- | --- | --- | --- | --- | --- |
+| 3 | 124 | 118.3 | +5.7 | +0.047 | +4.8% |
+| 16 | 374 | 355.1 | +18.9 | +0.052 | +5.3% |
+
+For small misses, a natural-log difference closely matches the percentage miss (`5.7 / 118.3 = +4.8%`, `log(124) - log(118.3) = +0.047`). Month 16 looks more than three times worse in bags (+18.9 vs +5.7) only because shipments tripled while the percentage miss barely moved (+4.8% vs +5.3%).
+
+=== step === concept
+
+## Response residuals versus innovation residuals
+
+That gap between bag misses and log misses defines two distinct residual types:
+
+- **Response residual** (`y - y_hat`): measured on the original bag scale. Its job is reporting real-world error size so managers know how many bags a typical miss represents.
+- **Innovation residual** (`log(y) - log_hat`): the unexplained shock measured on the model's transformed working scale. Its job is checking diagnostics: verifying that error spread stays steady (instead of flaring out purely from rising volume) and free of hidden patterns.
+
+If you later use the `fable` package, its `augment()` function prints these side by side as `.resid` (response) and `.innov` (innovation).
+
+=== step === concept
+
+## Computing both residuals in base R
+
+Extract both residual scales from `fit_log`, refit below so the block runs on its own. Here `fitted(fit_log)` returns predicted values on the log scale, and `sd()` computes the standard deviation (spread).
+
+Slices `[1:9]` and `[10:18]` split the 18 training months into their first and second halves.
+
+```r
+# Compare spread of response vs innovation residuals in early vs late months
+train <- c(97, 104, 124, 135, 140, 150, 163, 181, 192, 213, 241, 261, 275, 300, 325, 374, 367, 412)
+months <- 1:18
+fit_log <- lm(log(train) ~ months)
+inn_res <- log(train) - fitted(fit_log)
+resp_res <- train - exp(fitted(fit_log))
+round(c(
+  resp_sd_early = sd(resp_res[1:9]),
+  resp_sd_late = sd(resp_res[10:18]),
+  inn_sd_early = sd(inn_res[1:9]),
+  inn_sd_late = sd(inn_res[10:18])
+), 3)
+#> resp_sd_early  resp_sd_late  inn_sd_early   inn_sd_late 
+#>         4.095        10.833         0.032         0.031
+```
+
+Response residual spread more than doubled from 4.095 bags to 10.833 bags (2.65 times wider). Innovation residual spread stayed completely steady at 0.032 vs 0.031 (about 3 percent throughout).
+
+Shortcut tip: `resid(fit_log)` returns the same innovation residuals directly without writing `log(train) - fitted(fit_log)`.
+
+=== step === quiz
+
+## Match each quantity to its job
+
+Pair each definition with the practical question it answers.
+
+::match {"gate":true, "prompt":"Match each forecasting term to its proper job:", "pairs":[["Response residual (y - y_hat)","Reporting real-world error size in bags"],["Innovation residual (log(y) - log_hat)","Checking model diagnostics on a transformed model"],["One-step fitted value (y_hat[t | t-1])","Tracking in-sample fit using prior actuals"]],"ok":"Every pair matches. Use response residuals to talk about bags, innovation residuals to diagnose the model, and keep one-step fits separate from multi-step forecasts.", "no":"Look at the scale: original bags describe business error size, log scale handles diagnostics, and t-1 signals an in-sample one-step fit."}
+::hint Ask which residual stays fair when order volume triples from 124 to 374 bags.
+
+=== step === concept
+
+## Side by side: funnel versus flat band
+
+Plot both residual vectors from `fit_log` across all 18 training months to see why checking the wrong scale misleads you.
+
+<img src="www/lesson-diagrams/Fitted-Values-Residuals-and-Innovations/response-vs-innovation.svg" alt="Two-panel plot of training residuals from the log-linear trend model: response residuals in bags flare from 4.1 SD to 10.8 SD like a funnel, while innovation residuals on the log scale stay inside a flat band around 0.031 SD" class="lesson-diagram">
+
+Looking at the amber panel alone makes the model look unstable after month 10, swinging from +18.9 to -19.5 bags. Switching to the emerald innovation panel exposes the truth: month 3 (+0.047) and month 16 (+0.052) sit at virtually the same height inside a flat horizontal band.
 
 === step === widget
-## Reading a residuals-vs-fitted plot the right way
 
-See what that scale difference means for the shape of a residuals-vs-fitted plot, the standard diagnostic plot for checking a model's assumptions.
+## Practice reading residual patterns
+
+Use this interactive sandbox to train your eye on three classic residuals-vs-fitted shapes:
+
+- Start on **Funnel (non-constant variance)** and watch the right edge fan wider than the left, like Alder Creek's raw bag residuals (for a steady upward trend, fitted values rise right alongside months).
+- Click **Healthy fit** to see an even, flat band around zero, like Alder Creek's log-scale innovation residuals.
+- Click **Curve (missed nonlinearity)** to spot a U-shaped bend, with dots above zero at both ends and dipping below zero in the middle, showing a curve that a straight line misses.
 
 ::widget residual-plot {"start":"funnel"}
 
-This widget builds its own small example, a plain straight-line fit, not Northfield's data. But the funnel shape it shows is exactly what plotting .resid against .fitted would draw here too: since .resid grows with the series' level, exactly what you just measured, $3,119 to $4,601, it would fan out wider at the high end of the series, purely from the log transform, not because the model is failing. Switch a diagnostic plot like this one over to .innov instead and the funnel disappears, since .innov does not grow with the series' level. That is exactly why residual diagnostics get read off .innov, never off .resid, on any model fit on a transformed scale.
-
-=== step === quiz
-## Quick check: choosing the right residual
-
-A colleague plots .resid against .fitted on a series that has been growing for years, sees a funnel widening to the right, and asks whether the model is broken.
-
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Yes, refit the model with more lagged terms; a funnel always signals a missed pattern. ::no
-- Check .innov instead of .resid; on a model fit on a transformed scale, .resid naturally grows with the series' level even when the model is fine. ::ok Right. .resid is a dollar-scale miss, so on a series whose level is growing it naturally fans out even when the model's proportional accuracy has not changed at all, exactly what you measured earlier. .innov, on the log scale the model actually fit, does not carry that scale effect, which is why diagnostics read .innov instead.
-- No, .resid and .innov are always identical, so the funnel does not matter. ::no
-- No, funnel shapes are only a concern outside time series data. ::no The funnel shape is real and worth explaining, but neither of these gets there: .resid and .innov are only identical when a model carries no transformation, and a growing dollar-scale residual is exactly as much of a concern in time series as anywhere else. The fix is to read the right column, .innov, not to dismiss the shape or assume the model is broken.
+Pressing **Run** executes a separate healthy linear-fit example in base R, showing `plot(fit, which = 1)` (residuals vs fitted: look for an even band around 0) beside `plot(fit, which = 2)` (a normal Q-Q plot: points near the diagonal line suggest roughly normal errors; not covered in this lesson).
 
 === step === tryit
-## Your turn: confirm a fitted model's edge really holds on new data
 
-train2 and test2 split Northfield's series differently, and fit2 is already fit on train2 alone.
+## Your turn: extract both residual scales
+
+The fitted log-linear model `fit_log` is already built below. Replace both `____` blanks to compute `inn_res` on the log scale (using `log()` and `fitted()`, or `resid()`) and `resp_res` on the original bag scale (using `exp()` and `fitted()`).
 
 ```r
-# train2/test2 split the series differently, and fit2 is already fit on train2 alone
-train2 <- sales |> filter_index("2020 Jan" ~ "2022 Dec")
-test2 <- sales |> filter_index("2023 Jan" ~ .)
-
-fit2 <- model(train2, drift = RW(log(revenue) ~ drift()))
-
-accuracy(fit2) |>
-  as.data.frame() |>
-  transmute(type = .type, RMSE = round(RMSE), MASE = round(MASE, 2))
-#>      type RMSE MASE
-#>  Training 4754 0.72
-
-# fit2's training MASE is 0.72, printed above.
-# Forecast the 24 held-back months in test2 with fit2, then score
-# those forecasts against the real revenue in sales.
-# Two lines: fc2 <- forecast(...), then accuracy(...).
-# Press Check when you have them.
+# Extract innovation residuals and response residuals from fit_log
+train <- c(97, 104, 124, 135, 140, 150, 163, 181, 192, 213, 241, 261, 275, 300, 325, 374, 367, 412)
+months <- 1:18
+fit_log <- lm(log(train) ~ months)
+inn_res <- ____
+resp_res <- ____
+round(c(inn_sd = sd(inn_res), resp_sd = sd(resp_res)), 3)
 ```
-::check {"regex":"forecast[(]\\s*fit2\\s*,\\s*h\\s*=\\s*24\\s*[)][\\s\\S]*accuracy[(]","gate":true,"difficulty":"intermediate","ok":"Test MASE comes out at 1.3, worse than fit2's training MASE of 0.72, the same gap you already proved once in this lesson. A close fit on training data never told you how the model would do on months it had not seen; only a genuine forecast against withheld data answers that, and here it says fit2 loses to naive again.","no":"Call forecast(fit2, h = 24) to genuinely forecast the 24 withheld months, store the result, then pass it to accuracy() together with sales to score it against the real values."}
+
+::check {"regex": "^(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*inn_res[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?log[ \\t]*[(][ \\t]*train[ \\t]*[)][ \\t]*-[ \\t]*(?:(?:stats::)?fitted(?:\\.values)?[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|fit_log\\$fitted(?:\\.values)?)|(?:(?:stats::)?resid(?:uals)?[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|fit_log\\$residuals))|[(][ \\t]*(?:(?:base::)?log[ \\t]*[(][ \\t]*train[ \\t]*[)][ \\t]*-[ \\t]*(?:(?:stats::)?fitted(?:\\.values)?[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|fit_log\\$fitted(?:\\.values)?)|(?:(?:stats::)?resid(?:uals)?[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|fit_log\\$residuals))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*log_hat[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:stats::)?fitted(?:\\.values)?[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|fit_log\\$fitted(?:\\.values)?)|[(][ \\t]*(?:(?:stats::)?fitted(?:\\.values)?[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|fit_log\\$fitted(?:\\.values)?)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*log_hat[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)log_hat[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*inn_res[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?log[ \\t]*[(][ \\t]*train[ \\t]*[)][ \\t]*-[ \\t]*log_hat|[(][ \\t]*(?:base::)?log[ \\t]*[(][ \\t]*train[ \\t]*[)][ \\t]*-[ \\t]*log_hat[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*inn_res[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\blog_hat\\b(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)log_hat[ \\t]*(?:<-|=)(?![=])))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*resp_res[ \\t]*(?:<-|=)[ \\t]*(?:train[ \\t]*-[ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:stats::)?fitted(?:\\.values)?[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|fit_log\\$fitted(?:\\.values)?)[ \\t]*[)]|[(][ \\t]*train[ \\t]*-[ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:stats::)?fitted(?:\\.values)?[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|fit_log\\$fitted(?:\\.values)?)[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*log_hat[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:stats::)?fitted(?:\\.values)?[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|fit_log\\$fitted(?:\\.values)?)|[(][ \\t]*(?:(?:stats::)?fitted(?:\\.values)?[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|fit_log\\$fitted(?:\\.values)?)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*log_hat[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)log_hat[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*resp_res[ \\t]*(?:<-|=)[ \\t]*(?:train[ \\t]*-[ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*log_hat[ \\t]*[)]|[(][ \\t]*train[ \\t]*-[ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*log_hat[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*resp_res[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\blog_hat\\b(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)log_hat[ \\t]*(?:<-|=)(?![=]))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*y_hat[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:stats::)?fitted(?:\\.values)?[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|fit_log\\$fitted(?:\\.values)?)[ \\t]*[)]|[(][ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:stats::)?fitted(?:\\.values)?[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*fit_log[ \\t]*[)]|fit_log\\$fitted(?:\\.values)?)[ \\t]*[)][ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*y_hat[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)y_hat[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*resp_res[ \\t]*(?:<-|=)[ \\t]*(?:train[ \\t]*-[ \\t]*y_hat|[(][ \\t]*train[ \\t]*-[ \\t]*y_hat[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*resp_res[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\by_hat\\b(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)y_hat[ \\t]*(?:<-|=)(?![=])))(?![\\s\\S]*(?:#>|____|(?:^|\\n)[ \\t]*> ))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*inn_res[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)inn_res[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*resp_res[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*;[ \\t]*|[^\\n]*\\n(?:[\\s\\S]*?\\n)?(?:[^#\\n]*;)?[ \\t]*)resp_res[ \\t]*(?:<-|=)(?![=]))[\\s\\S]*$", "gate": true, "ok": "Correct. Innovation residuals stay on the log scale (SD 0.031) while response residuals translate misses back into bags (SD 7.963).", "no": "Compute inn_res on the log scale with log(train) - fitted(fit_log) or resid(fit_log), and resp_res in bags with train - exp(fitted(fit_log))."}
+::hint Remember that `fit_log` was trained on `log(train)`, so `fitted(fit_log)` is already on the log scale.
+::hint Wrap `fitted(fit_log)` in `exp()` before subtracting from `train` to get bag-scale response residuals.
 ::solution
 ```r
-# Forecast the 24 held-back months with fit2, then score those forecasts against the real revenue in sales
-fc2 <- forecast(fit2, h = 24)
-
-accuracy(fc2, sales) |>
-  as.data.frame() |>
-  transmute(type = .type, RMSE = round(RMSE), MASE = round(MASE, 2))
-#>  type RMSE MASE
-#>  Test 8903  1.3
+# Extract innovation residuals and response residuals from fit_log
+train <- c(97, 104, 124, 135, 140, 150, 163, 181, 192, 213, 241, 261, 275, 300, 325, 374, 367, 412)
+months <- 1:18
+fit_log <- lm(log(train) ~ months)
+inn_res <- log(train) - fitted(fit_log)
+resp_res <- train - exp(fitted(fit_log))
+round(c(inn_sd = sd(inn_res), resp_sd = sd(resp_res)), 3)
+#>  inn_sd resp_sd 
+#>   0.031   7.963
 ```
 
+=== step === quiz
+
+## Which claims hold up?
+
+Select every statement that is true.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Right on both counts. Small one-step training residuals never guarantee multi-step accuracy, and a test MASE below 1 beats the naive one-step benchmark.", "no":"Recheck which scale belongs in model diagnostics (innovation residuals) and whether a log transform keeps response and innovation residuals equal."}
+- A model with tiny one-step training residuals can still fail badly on a six-month test horizon.
+- A log-scale model should be diagnosed using response residuals on the original bag scale.
+- A test MASE of 0.68 means the model beats the naive benchmark's in-sample one-step MAE.
+- Response residuals equal innovation residuals whenever a log transform is applied.
+::hint Think back to month 3 vs month 16: the two scales diverged sharply as order volume grew.
+
 === step === concept
+
 ## References
 
-- [Forecasting: Principles and Practice, section 5.3, Fitted values and residuals](https://otexts.com/fpp3/residuals.html) - Hyndman and Athanasopoulos (3rd ed.), the source for one-step fitted values and the response-versus-innovation residual split used in this lesson.
-- [Forecasting: Principles and Practice, section 5.8, Evaluating point forecast accuracy](https://otexts.com/fpp3/accuracy.html) - Hyndman and Athanasopoulos (3rd ed.), the source for RMSE and MASE as used here.
-- [fabletools package reference documentation for augment()](https://fabletools.tidyverts.org/reference/augment.html)
-- [fabletools package reference documentation for accuracy() and its measures](https://fabletools.tidyverts.org/reference/accuracy.html)
-- Hyndman, R.J. and Koehler, A.B. (2006), "Another look at measures of forecast accuracy," International Journal of Forecasting, 22(4), 679-688. The paper that introduced MASE.
+::prose-only the sources are text, not a visual
+
+- Hyndman, R. J., and Athanasopoulos, G. *Forecasting: Principles and Practice (3rd ed.)*, Section 5.3, Fitted values and residuals: [otexts.com/fpp3/residuals.html](https://otexts.com/fpp3/residuals.html)
+- Hyndman, R. J., and Athanasopoulos, G. *Forecasting: Principles and Practice (3rd ed.)*, Section 5.8, Evaluating point forecast accuracy: [otexts.com/fpp3/accuracy.html](https://otexts.com/fpp3/accuracy.html)
+- R Core Team, `stats::fitted` documentation: [stat.ethz.ch R manual for fitted.values](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/fitted.values.html)
+- Hyndman, R. J., and Koehler, A. B. (2006), *Another look at measures of forecast accuracy*, International Journal of Forecasting: [doi.org/10.1016/j.ijforecast.2006.03.001](https://doi.org/10.1016/j.ijforecast.2006.03.001)
 
 === step === complete
-## What you can do now
 
-You can now call augment() on a fitted mable and name what its three columns hold: .fitted, the model's one-step value built from the real previous observation, .resid, the plain dollar-scale miss, and .innov, the miss on the scale the model actually fit.
+## You can read past fits and residuals honestly
 
-You know why a close-fitting line is not proof of forecast skill: a one-step fitted value always has a real number to build from, while a genuine forecast, past its first step, only has its own earlier guesses to build on. Splitting a series into a training window and a withheld test window is the only way to find out which one you actually have.
-
-And you can pick the right residual for checking a model's assumptions: .innov, never .resid, on any model fit on a transformed scale, since .resid inflates with the series' own level while .innov does not.
-
-The next lesson checks whether a model's residuals actually behave like noise.
+You separated one-step fitted values (`y_hat[t | t-1]`) from true multi-step forecasts, measured held-out error with MAE and naive-scaled MASE, and split response residuals (original units) from innovation residuals (transformed scale) in base R. Next, you can put innovation residuals through formal autocorrelation checks such as the Ljung-Box test to verify whether any predictable signal remains.
